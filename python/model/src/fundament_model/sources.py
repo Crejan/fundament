@@ -1,4 +1,4 @@
-"""Source expansion: a source group, segment or host as the networks it stands for."""
+"""Source expansion: a source group, segment or host as the prefixes it stands for."""
 
 from __future__ import annotations
 
@@ -18,45 +18,41 @@ class Source:
     network: Network
 
 
-def _segment_sources(site: Site, name: str) -> list[Source]:
-    seg = site.segments[name]
-    return [Source(name, seg.network)] + ([Source(name, seg.network6)] if seg.network6 else [])
-
-
-def _host_sources(site: Site, name: str) -> list[Source]:
-    out = []
-    for rec in host_addresses(site_addresses(site), name):
-        out.append(Source(rec.segment, ipaddress.ip_network(rec.address)))
-        if rec.address6:
-            out.append(Source(rec.segment, ipaddress.ip_network(rec.address6)))
-    return out
-
-
-def group_sources(site: Site, name: str, _stack: tuple[str, ...] = ()) -> list[Source]:
-    if name == ANY:
-        return [Source(None, ipaddress.ip_network("0.0.0.0/0")),
-                Source(None, ipaddress.ip_network("::/0"))]
-    if name not in site.groups:
-        raise ModelError([f"no source group {name} in site {site.info.name}"])
-    if name in _stack:
-        raise ModelError([f"source group {name}: groups form a cycle"])
-    group = site.groups[name]
-    out: list[Source] = []
-    for seg in (*group.segments, *group.pools):
-        out += _segment_sources(site, seg)
-    for host in group.hosts:
-        out += _host_sources(site, host)
+def leaves(site: Site, ref: Ref, _stack: tuple[str, ...] = ()) -> list[Ref]:
+    """The segments and hosts a source stands for, groups flattened; `any`
+    stays a group reference. Declaration order, no repeats."""
+    if ref.kind in ("segment", "host"):
+        return [ref]
+    if ref.kind != "group":
+        raise ModelError([f"a source is a group, a segment or a host, not a {ref.kind}"])
+    if ref.name == ANY:
+        return [ref]
+    if ref.name not in site.groups:
+        raise ModelError([f"no source group {ref.name} in site {site.info.name}"])
+    if ref.name in _stack:
+        raise ModelError([f"source group {ref.name}: groups form a cycle"])
+    group = site.groups[ref.name]
+    out = [Ref("segment", s) for s in group.segments] + [Ref("host", h) for h in group.hosts]
     for member in group.groups:
-        out += group_sources(site, member, (*_stack, name))
+        out += leaves(site, Ref("group", member), (*_stack, ref.name))
     return list(dict.fromkeys(out))
 
 
+def leaf_sources(site: Site, leaf: Ref) -> list[Source]:
+    if leaf.kind == "group":  # any
+        return [Source(None, ipaddress.ip_network("0.0.0.0/0")),
+                Source(None, ipaddress.ip_network("::/0"))]
+    if leaf.kind == "segment":
+        seg = site.segments[leaf.name]
+        return [Source(seg.name, net) for net in (seg.prefix, seg.prefix6) if net is not None]
+    out = []
+    for rec in host_addresses(site_addresses(site), leaf.name):
+        for addr in (rec.address, rec.address6):
+            if addr:
+                out.append(Source(rec.segment, ipaddress.ip_network(addr)))
+    return out
+
+
 def ref_sources(site: Site, ref: Ref) -> list[Source]:
-    """The networks a flow's `from` or a share's `clients` stands for."""
-    if ref.kind == "group":
-        return group_sources(site, ref.name)
-    if ref.kind == "segment":
-        return _segment_sources(site, ref.name)
-    if ref.kind == "host":
-        return _host_sources(site, ref.name)
-    raise ModelError([f"a source is a group, a segment or a host, not a {ref.kind}"])
+    """The prefixes a flow's `from` or a share's `clients` stands for."""
+    return list(dict.fromkeys(s for leaf in leaves(site, ref) for s in leaf_sources(site, leaf)))

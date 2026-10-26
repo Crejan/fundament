@@ -1,0 +1,22 @@
+filename: host-desk1
+filters:
+- header:
+    targets:
+      nftables: inet input
+  terms:
+  - name: scrape-tcp
+    source-address: group-operators
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+- header:
+    targets:
+      nftables: inet6 input
+  terms:
+  - name: scrape-tcp
+    source-address: group-operators
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept

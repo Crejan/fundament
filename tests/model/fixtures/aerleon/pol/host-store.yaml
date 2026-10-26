@@ -1,0 +1,34 @@
+filename: host-store
+filters:
+- header:
+    targets:
+      nftables: inet input
+  terms:
+  - name: staff-to-files-tcp
+    source-address: group-staff
+    destination-address: service-files
+    destination-port: files-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-tcp
+    source-address: group-operators
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+- header:
+    targets:
+      nftables: inet6 input
+  terms:
+  - name: staff-to-files-tcp
+    source-address: group-staff
+    destination-address: service-files
+    destination-port: files-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-tcp
+    source-address: group-operators
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept

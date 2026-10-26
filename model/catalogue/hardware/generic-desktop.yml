@@ -1,4 +1,6 @@
 # A placeholder desktop profile.
+manufacturer: Example Systems
+model: ED-200
 description: Desktop tower without a BMC.
 firmware: efi
 tpm: true

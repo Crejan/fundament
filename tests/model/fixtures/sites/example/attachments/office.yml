@@ -1,4 +1,4 @@
-1: {owner: fw, port: vlan20, static: true}
-2: {owner: store, port: net0, plain: true}
-3: {owner: jump, port: net0, plain: true, ipv6: "::a"}
+1: {owner: fw, interface: vlan20, static: true}
+2: {owner: store, interface: net0, plain: true}
+3: {owner: jump, interface: net0, plain: true, ipv6: "::a"}
 20: {owner: desk1}

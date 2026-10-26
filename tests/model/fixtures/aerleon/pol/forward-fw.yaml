@@ -1,0 +1,102 @@
+filename: forward-fw
+filters:
+- header:
+    targets:
+      nftables: inet forward
+  terms:
+  - name: visitors-not-admin-guest
+    comment: Guests never reach the management segment.
+    source-interface: vlan30
+    source-address: segment-guest
+    destination-address: segment-admin
+    action: deny
+    logging: true
+  - name: manage-remote
+    comment: Operators reach everything on the management segment.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: segment-admin
+    action: accept
+  - name: visitors-to-bastion-guest-icmp
+    comment: Guests may only jump through the bastion.
+    source-interface: vlan30
+    source-address: segment-guest
+    destination-address: service-bastion
+    protocol: icmp
+    action: accept
+    logging: true
+  - name: visitors-to-bastion-guest-tcp
+    comment: Guests may only jump through the bastion.
+    source-interface: vlan30
+    source-address: segment-guest
+    destination-address: service-bastion
+    destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+    logging: true
+  - name: staff-to-files-admin-tcp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-files
+    destination-port: files-tcp
+    protocol: tcp
+    action: accept
+  - name: staff-to-files-remote-tcp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-files
+    destination-port: files-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-admin-tcp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-remote-tcp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+- header:
+    targets:
+      nftables: inet6 forward
+  terms:
+  - name: manage-remote
+    comment: Operators reach everything on the management segment.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: segment-admin
+    action: accept
+  - name: staff-to-files-admin-tcp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-files
+    destination-port: files-tcp
+    protocol: tcp
+    action: accept
+  - name: staff-to-files-remote-tcp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-files
+    destination-port: files-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-admin-tcp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-remote-tcp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept

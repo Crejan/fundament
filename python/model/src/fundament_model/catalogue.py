@@ -12,7 +12,6 @@ from ._check import NAME, Check
 from .entities import (
     FIRMWARE,
     HOST_KINDS,
-    PROTOS,
     Catalogue,
     EndpointSpec,
     HardwareProfile,
@@ -30,8 +29,11 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
         return out
     for name, spec in data.items():
         here = f"{where} {name}"
+        if not NAME.match(str(name)):
+            c.add(f"{here}: not a valid type name")
+            continue
         if not c.mapping(spec, here, ("description", "endpoints"),
-                         ("units", "monitoring", "exports")):
+                         ("units", "monitoring", "exports", "leases", "boot_files")):
             continue
         endpoints = []
         if not isinstance(spec["endpoints"], dict):
@@ -39,11 +41,12 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             continue
         for ep_name, ep in spec["endpoints"].items():
             ep_here = f"{here} endpoint {ep_name}"
-            if c.mapping(ep, ep_here, ("port", "proto")):
-                port = c.integer(ep, "port", ep_here, low=1, high=65535)
-                proto = c.text(ep, "proto", ep_here, choices=PROTOS)
-                if port and proto:
-                    endpoints.append(EndpointSpec(str(ep_name), port, proto))
+            if not NAME.match(str(ep_name)):
+                c.add(f"{ep_here}: not a valid endpoint name")
+            elif c.mapping(ep, ep_here, ("proto",), ("port",)):
+                parsed = c.endpoint(ep, ep_here)
+                if parsed:
+                    endpoints.append(EndpointSpec(str(ep_name), *parsed))
         monitoring = spec.get("monitoring")
         if monitoring is not None:
             if c.mapping(monitoring, f"{here} monitoring", ("exporter", "endpoint", "path")):
@@ -52,10 +55,18 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
                           "of the type's endpoints")
             else:
                 monitoring = None
+        boot_files = spec.get("boot_files")
+        if boot_files is not None and not (
+                isinstance(boot_files, dict) and set(boot_files) <= FIRMWARE
+                and all(isinstance(v, str) and v for v in boot_files.values())):
+            c.add(f"{here}: boot_files is a mapping of firmware ({', '.join(sorted(FIRMWARE))}) "
+                  "to a file name")
+            boot_files = None
         out[str(name)] = ServiceType(
             name=str(name), description=str(spec["description"]), endpoints=tuple(endpoints),
             units=c.names(spec, "units", here), monitoring=monitoring,
-            exports=c.text(spec, "exports", here, default=None, choices={"nfs"}))
+            exports=c.text(spec, "exports", here, default=None, choices={"nfs"}),
+            leases=c.flag(spec, "leases", here), boot_files=boot_files)
     return out
 
 
@@ -88,21 +99,26 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
 
 def _hardware(c: Check, path: Path) -> HardwareProfile | None:
     where = f"hardware {path.stem}"
+    if not NAME.match(path.stem):
+        c.add(f"{where}: not a valid profile name")
+        return None
     data = read_yaml(path)
-    if not c.mapping(data, where, ("description", "firmware", "tpm"), ("bmc",)):
+    if not c.mapping(data, where, ("manufacturer", "model", "description", "firmware", "tpm"),
+                     ("bmc",)):
         return None
     bmc = data.get("bmc")
     if bmc is not None and not c.mapping(bmc, f"{where} bmc", ("protocol",), ("console",)):
         bmc = None
     return HardwareProfile(
-        name=path.stem, description=str(data["description"]),
+        name=path.stem, manufacturer=c.text(data, "manufacturer", where) or "",
+        model=c.text(data, "model", where) or "", description=str(data["description"]),
         firmware=c.text(data, "firmware", where, choices=FIRMWARE),
         tpm=c.flag(data, "tpm", where), bmc=bmc)
 
 
 def load_catalogue(directory: Path | str) -> Catalogue:
     """The catalogue under `directory`: service-types.yml, classes.yml and
-    hardware/<model>.yml. Raises ModelError naming every problem."""
+    hardware/<profile>.yml. Raises ModelError naming every problem."""
     root = Path(directory)
     c = Check()
     for required in ("service-types.yml", "classes.yml"):
@@ -113,10 +129,17 @@ def load_catalogue(directory: Path | str) -> Catalogue:
     types = _service_types(c, read_yaml(root / "service-types.yml"), "service type")
     classes = _classes(c, read_yaml(root / "classes.yml"), "class")
     hardware = {}
+    models: dict[tuple[str, str], str] = {}
     for path in sorted((root / "hardware").glob("*.yml")):
         profile = _hardware(c, path)
-        if profile is not None:
-            hardware[profile.name] = profile
+        if profile is None:
+            continue
+        hardware[profile.name] = profile
+        # manufacturer + model is the natural key an inventory export uses.
+        other = models.setdefault((profile.manufacturer, profile.model), profile.name)
+        if other != profile.name:
+            c.add(f"hardware {profile.name}: {profile.manufacturer} {profile.model} is "
+                  f"hardware {other}'s already")
     if c.problems:
         raise ModelError(c.problems)
     return Catalogue(service_types=types, classes=classes, hardware=hardware)

@@ -35,8 +35,8 @@ def site() -> Site:
 
 
 @pytest.fixture(scope="session")
-def twin() -> Site:
-    return load_site(SITES / "example-twin", CATALOGUE)
+def second() -> Site:
+    return load_site(SITES / "example-two", CATALOGUE)
 
 
 class SiteCopy:

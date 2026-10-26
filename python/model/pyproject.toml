@@ -1,6 +1,6 @@
 [project]
 name = "fundament-model"
-version = "0.1.0"
+version = "0.2.0"
 description = "The site model of fundament: schema, loader, queries and derivations."
 requires-python = ">=3.11"
 dependencies = [

@@ -7,10 +7,19 @@ other problems left to find.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .addressing import hex_octet_address6, pool_ranges
-from .entities import BMC_PORT, Catalogue, Endpoint, Host, Service, Site
+from .entities import (
+    BMC_INTERFACE,
+    Catalogue,
+    Endpoint,
+    Host,
+    Service,
+    ServiceType,
+    Site,
+)
 from .errors import ModelError
 from .resolve import Address, Name, host_addresses, site_addresses, site_names
 from .sources import ref_sources
@@ -43,9 +52,20 @@ class Export:
     """A share as its server exports it."""
     share: str
     path: str
-    clients: tuple[str, ...]  # networks
+    clients: tuple[str, ...]  # prefixes
     sec: str
     dataset: str | None
+
+
+@dataclass(frozen=True)
+class DhcpOptions:
+    """What a segment's DHCP server hands out, renderer-agnostic."""
+    segment: str
+    servers: tuple[str, ...]  # the DHCP providers' addresses on the segment
+    routers: str | None
+    domain_name: str | None
+    next_server: str | None  # the boot provider's address on the segment
+    boot_files: tuple[tuple[str, str], ...]  # (firmware, file)
 
 
 def _host(site: Site, host: str) -> Host:
@@ -96,7 +116,7 @@ def hosts_with_class(site: Site, cls: str) -> list[str]:
 
 
 def segments_with_role(site: Site, role: str) -> list[str]:
-    return [s.name for s in site.segments.values() if role in s.roles]
+    return [s.name for s in site.segments.values() if s.role == role]
 
 
 def addresses(site: Site, host: str) -> list[Address]:
@@ -106,18 +126,19 @@ def addresses(site: Site, host: str) -> list[Address]:
     return [a for a in site_addresses(site) if a.owner == host]
 
 
-def address(site: Site, host: str, segment: str, port: str | None = None,
+def address(site: Site, host: str, segment: str, interface: str | None = None,
             family: int = 4, cidr: bool = False) -> str:
-    """The host's one address on the segment; the BMC's only when port is
-    `bmc`. Fails when none or several match: then name the port."""
+    """The host's one address on the segment; the BMC's only when interface
+    is `bmc`. Fails when none or several match: then name the interface."""
     _host(site, host)
     _segment(site, segment)
     hits = [a for a in site_addresses(site)
             if a.owner == host and a.segment == segment and not a.retired
-            and (port is None or a.port == port) and (port == BMC_PORT or a.port != BMC_PORT)]
+            and (interface is None or a.interface == interface)
+            and (interface == BMC_INTERFACE or a.interface != BMC_INTERFACE)]
     if len(hits) != 1:
         raise ModelError([f"{host} on {segment}: {len(hits)} attachment(s) match"
-                          f"{f' port {port}' if port else ''}"])
+                          f"{f' interface {interface}' if interface else ''}"])
     rec = hits[0]
     value = (rec.cidr if cidr else rec.address) if family == 4 else (
         rec.cidr6 if cidr else rec.address6)
@@ -155,35 +176,79 @@ def endpoints(site: Site, service: str) -> tuple[Endpoint, ...]:
     return _service(site, service).endpoints
 
 
+def endpoint_segments(addresses: list[Address], ep: Endpoint, host: str) -> list[str]:
+    """The segments an endpoint is on at one provider: its own list, or every
+    segment the provider holds an address on."""
+    if ep.segments:
+        return list(ep.segments)
+    return list(dict.fromkeys(a.segment for a in host_addresses(addresses, host)))
+
+
+def serving(site: Site, addresses: list[Address], segment: str,
+            kind: Callable[[ServiceType], bool]) -> list[tuple[str, Address]]:
+    """(service, provider address) of every provider of a service whose type
+    `kind` accepts and that has an endpoint on the segment."""
+    out = []
+    for svc in site.services.values():
+        stype = site.catalogue.service_types.get(svc.type)
+        if stype is None or not kind(stype):
+            continue
+        for host in providers(site, svc.name):
+            if any(segment in endpoint_segments(addresses, ep, host) for ep in svc.endpoints):
+                out += [(svc.name, a) for a in host_addresses(addresses, host)
+                        if a.segment == segment]
+    return out
+
+
 def gateway(site: Site, segment: str) -> tuple[str | None, str | None]:
     """The segment's gateway address and IPv6 address (None where it has none)."""
     _segment(site, segment)
     seg = site.segments[segment]
     if seg.gateway is None:
         return None, None
-    v4 = seg.network.network_address + seg.gateway
-    v6 = hex_octet_address6(v4, seg.network6, f"gateway of {segment}") if seg.network6 else None
+    v4 = seg.prefix.network_address + seg.gateway
+    v6 = hex_octet_address6(v4, seg.prefix6, f"gateway of {segment}") if seg.prefix6 else None
     return str(v4), str(v6) if v6 else None
 
 
 def dhcp_pool(site: Site, segment: str) -> list[tuple[str, str]]:
-    """The leased segment's pool: every index but the gateway and the rows the
-    DHCP server holds no reservation for. A reserved row stays inside, since
-    the server never hands a reserved address to another client."""
+    """The segment's pool: every index but the gateway and the rows the DHCP
+    server holds no reservation for. A reserved row stays inside, since the
+    server never hands a reserved address to another client."""
     _segment(site, segment)
     seg = site.segments[segment]
     if not seg.dhcp:
-        raise ModelError([f"segment {segment}: not leased (dhcp: false)"])
+        raise ModelError([f"segment {segment}: has no pool (dhcp: false)"])
     gaps = {seg.gateway} if seg.gateway is not None else set()
     gaps |= {a.index for a in site_addresses(site) if a.segment == segment and not a.lease}
-    return pool_ranges(seg.network, gaps)
+    return pool_ranges(seg.prefix, gaps)
+
+
+def dhcp_options(site: Site, segment: str) -> DhcpOptions:
+    """The segment's DHCP options: its servers, router and domain, and the
+    next server and boot files of the boot service with an endpoint there."""
+    _segment(site, segment)
+    seg = site.segments[segment]
+    if not seg.dhcp:
+        raise ModelError([f"segment {segment}: has no pool (dhcp: false)"])
+    addrs = site_addresses(site)
+    servers = serving(site, addrs, segment, lambda t: t.leases)
+    boot = serving(site, addrs, segment, lambda t: bool(t.boot_files))
+    files = site.catalogue.service_types[site.services[boot[0][0]].type].boot_files if boot else {}
+    return DhcpOptions(
+        segment=segment, servers=tuple(a.address for _, a in servers),
+        routers=gateway(site, segment)[0],
+        domain_name=f"{seg.zone}.{site.info.base_domain}" if seg.zone else None,
+        next_server=boot[0][1].address if boot else None,
+        boot_files=tuple(sorted(files.items())))
 
 
 def scrape_via(svc: Service, ep: Endpoint) -> tuple[str, ...]:
-    """The segments a scraper reaches the service's providers on, in order."""
+    """The segments a scraper reaches the service's providers on, in order;
+    empty: the provider's only segment."""
     if svc.monitoring and svc.monitoring.via:
         return svc.monitoring.via
-    return (ep.segment,) if ep.segment else ()
+    return ep.segments
 
 
 def scrape_targets(site: Site) -> list[ScrapeTarget]:
@@ -194,24 +259,24 @@ def scrape_targets(site: Site) -> list[ScrapeTarget]:
         if svc.monitoring is None:
             continue
         ep = next(e for e in svc.endpoints if e.name == svc.monitoring.endpoint)
-        via = scrape_via(svc, ep)
         for host in providers(site, svc.name):
             own = host_addresses(site_addresses(site), host)
+            via = scrape_via(svc, ep) or tuple(dict.fromkeys(a.segment for a in own))
             rec = next(a for seg in via for a in own if a.segment == seg)
             out.append(ScrapeTarget(svc.name, svc.monitoring.exporter, host, rec.segment,
-                                    rec.address, ep.port, svc.monitoring.path))
+                                    rec.address, ep.ports.first, svc.monitoring.path))
     return sorted(out, key=lambda t: (t.job, t.service, t.host))
 
 
-def _share_server(site: Site, service: str) -> tuple[str, str]:
-    """(host, name clients mount from): the provider's name on the segment of
-    the service's first endpoint, or its address there on a segment without names."""
+def _share_server(site: Site, service: str) -> str:
+    """The name clients mount from: the provider's name on the segment of the
+    service's first endpoint, or its address there on a segment without names."""
     svc = site.services[service]
-    host, segment = svc.provider_host, svc.endpoints[0].segment
+    host, segment = svc.provider_host, svc.endpoints[0].segments[0]
     zone = site.segments[segment].zone
     if zone is None:
-        return host, address(site, host, segment)
-    return host, f"{host}.{zone}.{site.info.base_domain}"
+        return address(site, host, segment)
+    return f"{host}.{zone}.{site.info.base_domain}"
 
 
 def shares_for_class(site: Site, cls: str) -> list[Mount]:
@@ -222,14 +287,13 @@ def shares_for_class(site: Site, cls: str) -> list[Mount]:
     out = []
     for share in site.storage.shares.values():
         if have & set(share.classes):
-            _, server = _share_server(site, share.service)
-            out.append(Mount(share.name, server, share.export, share.mount_path, share.sec,
-                             share.options))
+            out.append(Mount(share.name, _share_server(site, share.service), share.export,
+                             share.mount_path, share.sec, share.options))
     return sorted(out, key=lambda m: m.path)
 
 
 def exports_on(site: Site, host: str) -> list[Export]:
-    """The shares the host serves, each with its clients as networks."""
+    """The shares the host serves, each with its clients as prefixes."""
     _host(site, host)
     out = []
     for share in site.storage.shares.values():

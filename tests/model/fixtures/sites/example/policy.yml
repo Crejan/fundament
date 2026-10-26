@@ -1,10 +1,25 @@
 groups:
-  operators: {segments: [admin], pools: [remote]}
+  operators: {segments: [admin, remote]}
   staff: {segments: [office], groups: [operators]}
   visitors: {segments: [guest]}
 flows:
-  manage: {from: operators, to: {segment: admin}, action: allow}
-  visitors-to-bastion: {from: visitors, to: {service: bastion}, action: allow, log: true}
+  manage:
+    from: operators
+    to: {segment: admin}
+    action: allow
+    description: Operators reach everything on the management segment.
+  visitors-to-bastion:
+    from: visitors
+    to: {service: bastion}
+    action: allow
+    log: true
+    description: Guests may only jump through the bastion.
   staff-to-files: {from: staff, to: {service: files}, action: allow}
   scrape: {from: operators, to: {service: node-metrics}, action: allow}
-  visitors-not-admin: {from: visitors, to: {segment: admin}, action: deny, log: true, order: early}
+  visitors-not-admin:
+    from: visitors
+    to: {segment: admin}
+    action: deny
+    log: true
+    order: early
+    description: Guests never reach the management segment.

@@ -1,5 +1,7 @@
 # A placeholder server profile: a real catalogue names the vendor model and
 # its quirks (serial console, NIC drivers, BIOS write path).
+manufacturer: Example Systems
+model: ES-1100
 description: Rack server with a Redfish BMC.
 firmware: efi
 tpm: true

@@ -1,9 +1,9 @@
 kind: container
 classes: [bastion]
-ports:
-  - {name: net0, mac: "02:00:00:00:02:02"}
-  - {name: net1}
+interfaces:
+  - {name: net0, type: ethernet, mac: "02:00:00:00:02:02"}
+  - {name: net1, type: ethernet}
 placement:
   parent: hv1
   vmid: 202
-  chassis: {memory: 512, cores: 1, disk: 4}
+  chassis: {memory: 512, vcpus: 1, disk: 4}

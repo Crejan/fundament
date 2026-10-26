@@ -1,0 +1,6 @@
+# An independent second site: the example's hosts and indices on other
+# prefixes and another domain, to prove names and indices are site-neutral.
+name: example-two
+base_domain: example.net
+realm: EXAMPLE.NET
+prefix: fnd

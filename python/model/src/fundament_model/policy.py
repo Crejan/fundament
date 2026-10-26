@@ -3,9 +3,9 @@ segment appliance render.
 
 A flow says who (a source group, segment or host) may or may not reach what
 (a service or a segment). A rule is one flow narrowed to one address family
-and one port: sources and destinations as networks. Rules are ordered by the
-flow's order class, then deny before allow (block before pass), then the
-order the flows are written in.
+and one (proto, ports): sources and destinations as prefixes. Rules are
+ordered by the flow's order class, then blocking (deny, reject) before allow,
+then the order the flows are written in.
 """
 
 from __future__ import annotations
@@ -14,9 +14,9 @@ import ipaddress
 from collections import defaultdict
 from dataclasses import dataclass
 
-from .entities import ORDERS, Flow, Site
+from .entities import ICMP_FAMILY, ORDERS, Flow, PortRange, Site
 from .errors import ModelError
-from .query import providers
+from .query import endpoint_segments, providers
 from .resolve import host_addresses, router, site_addresses
 from .sources import Network, Source, ref_sources
 
@@ -28,42 +28,44 @@ class Rule:
     order: str
     log: bool
     family: int
-    proto: str  # tcp, udp or any
-    port: int | None  # None: every port
+    proto: str  # tcp, udp, icmp, icmpv6 or any
+    ports: PortRange | None  # None: every port, or ICMP
     sources: tuple[str, ...]
     destinations: tuple[str, ...]
     service: str | None
-    interface: str | None  # between segments: where the traffic enters; None: anywhere
+    interface: str | None  # between segments: the segment traffic enters on; None: anywhere
 
 
 @dataclass(frozen=True)
 class _Dest:
     segment: str
     network: Network
-    port: int | None
+    ports: PortRange | None
     proto: str
     host: str | None
 
 
-def _host_dests(site: Site, host: str, segment: str | None, port: int | None,
+def _host_dests(site: Site, host: str, segments: list[str] | None, ports: PortRange | None,
                 proto: str) -> list[_Dest]:
     out = []
     for rec in host_addresses(site_addresses(site), host):
-        if segment is None or rec.segment == segment:
+        if segments is None or rec.segment in segments:
             for addr in (rec.address, rec.address6):
                 if addr:
-                    out.append(_Dest(rec.segment, ipaddress.ip_network(addr), port, proto, host))
+                    out.append(_Dest(rec.segment, ipaddress.ip_network(addr), ports, proto, host))
     return out
 
 
 def _destinations(site: Site, flow: Flow) -> list[_Dest]:
     if flow.target.kind == "service":
         svc = site.services[flow.target.name]
+        addrs = site_addresses(site)
         return [d for host in providers(site, svc.name) for ep in svc.endpoints
-                for d in _host_dests(site, host, ep.segment, ep.port, ep.proto)]
+                for d in _host_dests(site, host, endpoint_segments(addrs, ep, host),
+                                     ep.ports, ep.proto)]
     seg = site.segments[flow.target.name]
     return [_Dest(seg.name, net, None, "any", None)
-            for net in (seg.network, seg.network6) if net is not None]
+            for net in (seg.prefix, seg.prefix6) if net is not None]
 
 
 def _sorted(networks) -> tuple[str, ...]:
@@ -72,17 +74,19 @@ def _sorted(networks) -> tuple[str, ...]:
 
 def _rules(flow: Flow, sources: list[Source], dests: list[_Dest],
            interface: str | None) -> list[Rule]:
-    by_key: dict[tuple[int, str, int | None], list[_Dest]] = defaultdict(list)
+    by_key: dict[tuple[int, str, PortRange | None], list[_Dest]] = defaultdict(list)
     for d in dests:
-        by_key[(d.network.version, d.proto, d.port)].append(d)
+        # ICMP and ICMPv6 each exist in one family only.
+        if ICMP_FAMILY.get(d.proto, d.network.version) == d.network.version:
+            by_key[(d.network.version, d.proto, d.ports)].append(d)
     out = []
-    for (family, proto, port), group in by_key.items():
+    for (family, proto, ports), group in by_key.items():
         srcs = [s.network for s in sources if s.network.version == family]
         if not srcs:
-            continue
+            continue  # a family without a source is no rule, never "from anywhere"
         out.append(Rule(
             flow=flow.name, action=flow.action, order=flow.order, log=flow.log, family=family,
-            proto=proto, port=port, sources=_sorted(srcs),
+            proto=proto, ports=ports, sources=_sorted(srcs),
             destinations=_sorted(d.network for d in group),
             service=flow.target.name if flow.target.kind == "service" else None,
             interface=interface))
@@ -92,8 +96,8 @@ def _rules(flow: Flow, sources: list[Source], dests: list[_Dest],
 def _ordered(site: Site, rules: list[Rule]) -> list[Rule]:
     position = {f.name: f.position for f in site.flows}
     return sorted(rules, key=lambda r: (
-        ORDERS.index(r.order), r.action != "deny", position[r.flow], r.interface or "",
-        r.family, r.proto, r.port or 0))
+        ORDERS.index(r.order), r.action == "allow", position[r.flow], r.interface or "",
+        r.family, r.proto, r.ports or PortRange(0, 0)))
 
 
 def flows_to(site: Site, host: str) -> list[Rule]:
@@ -107,7 +111,7 @@ def flows_to(site: Site, host: str) -> list[Rule]:
         if flow.target.kind == "service":
             dests = [d for d in _destinations(site, flow) if d.host == host]
         else:
-            dests = _host_dests(site, host, flow.target.name, None, "any")
+            dests = _host_dests(site, host, [flow.target.name], None, "any")
         if dests:
             rules += _rules(flow, ref_sources(site, flow.source), dests, None)
     return _ordered(site, rules)

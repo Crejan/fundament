@@ -1,0 +1,8 @@
+dhcp:
+  type: dhcp
+  provided_by: {host: fw}
+  segments: [admin, office, guest]
+netboot:
+  type: pxe
+  provided_by: {host: hv1}
+  segments: [admin]

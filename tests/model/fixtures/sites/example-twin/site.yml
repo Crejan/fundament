@@ -1,9 +1,0 @@
-# A twin of the example site: same hosts, indices and names, other networks.
-name: example-twin
-twin_of: example
-rebind:
-  admin: {network: 198.51.100.0/26, network6: "2001:db8:1:10::/64"}
-  office: {network: 198.51.100.64/26, network6: "2001:db8:1:20::/64"}
-  guest: {network: 198.51.100.128/26}
-  backend: {network: 192.0.2.0/26}
-  remote: {network: 192.0.2.128/26, network6: null}

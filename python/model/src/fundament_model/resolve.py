@@ -1,7 +1,8 @@
 """Address and name resolution: the derivations the loader validates through.
 
-Both functions collect problems instead of raising, so the loader can report
-every one of them at once; the query layer raises them as a ModelError.
+Both resolvers collect problems instead of raising, so the loader can report
+every one of them at once; `site_addresses` and `site_names` raise them as a
+ModelError and keep the result on the site.
 """
 
 from __future__ import annotations
@@ -10,18 +11,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .addressing import hex_octet_address6, host_address, interface_address6
-from .entities import BMC_PORT, Port, Site
+from .entities import BMC_INTERFACE, Interface, Site
 from .errors import ModelError
 
 
 @dataclass(frozen=True)
 class Address:
-    """One attachment resolved against the segment's binding."""
+    """One attachment resolved against the segment's prefixes."""
     owner: str
     kind: str
     segment: str
     index: int
-    port: str | None
+    interface: str | None
     label: str  # the DNS label: the owner, or <owner>-bmc for the BMC
     address: str
     address6: str | None
@@ -43,19 +44,24 @@ class Name:
     address6: str | None
 
 
-def effective_mac(ports: dict[str, Port], port: Port | None) -> str | None:
-    """A port's MAC, or the MAC of the port it sits over (a bridge, a VLAN)."""
+def effective_mac(interfaces: dict[str, Interface], iface: Interface | None) -> str | None:
+    """An interface's MAC: its own, a vlan's parent's, a bridge's first port's."""
     seen: set[str] = set()
-    while port is not None and port.name not in seen:
-        if port.mac:
-            return port.mac
-        seen.add(port.name)
-        port = ports.get(port.over) if port.over else None
+    while iface is not None and iface.name not in seen:
+        if iface.mac:
+            return iface.mac
+        seen.add(iface.name)
+        if iface.type == "vlan" and iface.parent:
+            iface = interfaces.get(iface.parent)
+        elif iface.type == "bridge":
+            iface = next((i for i in interfaces.values() if i.bridge == iface.name), None)
+        else:
+            iface = None
     return None
 
 
-def default_port(site: Site, segment: str) -> str | None:
-    prefix = site.segments[segment].port
+def default_interface(site: Site, segment: str) -> str | None:
+    prefix = site.segments[segment].interface_prefix
     return f"{prefix}0" if prefix else None
 
 
@@ -73,56 +79,58 @@ def resolve_addresses(site: Site) -> tuple[list[Address], list[str]]:
         if host is None:
             problems.append(f"{where}: owner {row.owner} is no host of the site")
             continue
-        ports = {p.name: p for p in host.ports} if host.ports is not None else None
-        # An owner without a ports table (a device) has no port to name.
-        port = row.port if row.port is not None or ports is None else default_port(
-            site, row.segment)
+        table = {i.name: i for i in host.interfaces} if host.interfaces is not None else None
+        # An owner without an interfaces table (a device) has no interface to name.
+        name = row.interface if row.interface is not None or table is None else (
+            default_interface(site, row.segment))
         mac = None
-        if row.port is not None and ports is None:
-            problems.append(f"{where}: {row.owner} has no ports table, yet the row names "
-                            f"port {row.port}")
+        if row.interface is not None and table is None:
+            problems.append(f"{where}: {row.owner} has no interfaces table, yet the row names "
+                            f"interface {row.interface}")
             continue
-        elif row.port is not None and row.port not in ports:
-            problems.append(f"{where}: port {row.port} is not one of {row.owner}'s ports")
+        elif row.interface is not None and row.interface not in table:
+            problems.append(f"{where}: interface {row.interface} is not one of "
+                            f"{row.owner}'s interfaces")
             continue
         elif row.mac is not None:
-            if ports is not None:
-                problems.append(f"{where}: a MAC lives on {row.owner}'s port, not on the row")
+            if table is not None:
+                problems.append(f"{where}: a MAC lives on {row.owner}'s interface, "
+                                "not on the row")
                 continue
             mac = row.mac
-        elif ports is not None and port in ports:
-            mac = effective_mac(ports, ports[port])
-        elif ports is not None and seg.dhcp and not row.static and not row.retired:
-            # An unlisted default port is fine where nothing leases; on a
+        elif table is not None and name in table:
+            mac = effective_mac(table, table[name])
+        elif table is not None and seg.dhcp and not row.static and not row.retired:
+            # An unlisted default interface is fine where nothing leases; on a
             # leased segment the MAC has to come from somewhere.
-            problems.append(f"{where}: {row.owner} has no port {port}; name the port")
+            problems.append(f"{where}: {row.owner} has no interface {name}; name the interface")
             continue
-        key = (row.segment, row.owner, port)
+        key = (row.segment, row.owner, name)
         if key in pairs:
-            problems.append(f"{where}: {row.owner}:{port} has a row on {row.segment} already "
+            problems.append(f"{where}: {row.owner}:{name} has a row on {row.segment} already "
                             f"(index {pairs[key]})")
             continue
         pairs[key] = row.index
         try:
-            address = host_address(seg.network, row.index, where)
+            address = host_address(seg.prefix, row.index, where)
             address6 = None
-            if seg.network6 is not None and row.ipv6 is not False:
-                address6 = (interface_address6(seg.network6, row.ipv6, where)
+            if seg.prefix6 is not None and row.ipv6 is not False:
+                address6 = (interface_address6(seg.prefix6, row.ipv6, where)
                             if isinstance(row.ipv6, str)
-                            else hex_octet_address6(address, seg.network6, where))
+                            else hex_octet_address6(address, seg.prefix6, where))
         except ValueError as exc:
             problems.append(str(exc))
             continue
         if seg.dhcp and mac is None and not row.static and not row.retired:
             problems.append(f"{where}: leased segment, but no MAC for {row.owner}: "
-                            "name a port that has one")
+                            "name an interface that has one")
             continue
         out.append(Address(
-            owner=row.owner, kind=host.kind, segment=row.segment, index=row.index, port=port,
-            label=f"{row.owner}-bmc" if port == BMC_PORT else row.owner,
+            owner=row.owner, kind=host.kind, segment=row.segment, index=row.index,
+            interface=name, label=f"{row.owner}-bmc" if name == BMC_INTERFACE else row.owner,
             address=str(address), address6=str(address6) if address6 else None,
-            cidr=f"{address}/{seg.network.prefixlen}",
-            cidr6=f"{address6}/{seg.network6.prefixlen}" if address6 else None,
+            cidr=f"{address}/{seg.prefix.prefixlen}",
+            cidr6=f"{address6}/{seg.prefix6.prefixlen}" if address6 else None,
             mac=mac, static=row.static, plain=row.plain, retired=row.retired,
             # The gateway is the DHCP server itself and reserves nothing for itself.
             lease=(seg.dhcp and mac is not None and not row.retired
@@ -135,7 +143,8 @@ def resolve_addresses(site: Site) -> tuple[list[Address], list[str]]:
 
 def host_addresses(addresses: list[Address], host: str) -> list[Address]:
     """The addresses that are the host's own: not its BMC's, not retired."""
-    return [a for a in addresses if a.owner == host and a.port != BMC_PORT and not a.retired]
+    return [a for a in addresses if a.owner == host and a.interface != BMC_INTERFACE
+            and not a.retired]
 
 
 def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], list[str]]:

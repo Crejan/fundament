@@ -1,13 +1,21 @@
 files:
   type: nfs
   provided_by: {host: store}
-  segment: office
+  segments: [office]
 bastion:
   type: ssh-bastion
   provided_by: {class: bastion}
-  segment: office
-  exposure: public
+  segments: [office]
+  exposure: {segment: uplink, index: 2}
 node-metrics:
   type: node-exporter
   provided_by: {class: managed}
   monitoring: {via: [admin, office]}
+dhcp:
+  type: dhcp
+  provided_by: {host: fw}
+  segments: [admin, office, guest]
+netboot:
+  type: pxe
+  provided_by: {host: hv1}
+  segments: [admin]

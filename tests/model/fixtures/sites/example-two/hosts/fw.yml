@@ -1,0 +1,11 @@
+kind: appliance
+classes: [firewall]
+interfaces:
+  - {name: lan0, type: ethernet, mac: "02:00:00:00:00:01"}
+  - {name: wan0, type: ethernet, mac: "02:00:00:00:00:02"}
+  - {name: vlan10, type: vlan, parent: lan0}
+  - {name: vlan20, type: vlan, parent: lan0}
+  - {name: vlan30, type: vlan, parent: lan0}
+  - {name: wg0, type: wireguard}
+names:
+  - {name: gw, at: admin}

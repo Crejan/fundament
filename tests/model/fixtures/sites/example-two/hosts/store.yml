@@ -1,0 +1,11 @@
+kind: container
+classes: [file-server]
+interfaces:
+  - {name: net0, type: ethernet, mac: "02:00:00:00:02:01"}
+  - {name: net1, type: ethernet}
+names:
+  - {name: files}
+placement:
+  parent: hv1
+  vmid: 201
+  chassis: {memory: 2048, vcpus: 2, disk: 8}

@@ -5,6 +5,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .entities import ICMP_FAMILY, PROTOS, PortRange
+
+_RANGE = re.compile(r"^\d+(-\d+)?$")
 _LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
 NAME = re.compile(rf"^{_LABEL}$")
 DOTTED = re.compile(rf"^{_LABEL}(\.{_LABEL})*$")
@@ -92,6 +95,31 @@ class Check:
         if dup:
             self.add(f"{where}: {key} lists {', '.join(dup)} twice")
         return tuple(dict.fromkeys(v for v in value if v not in bad))
+
+    def endpoint(self, spec: dict, where: str) -> tuple[str, PortRange | None] | None:
+        """(proto, ports) of an endpoint: a port or an `a-b` range for tcp and
+        udp, none for ICMP."""
+        proto = self.text(spec, "proto", where, choices=PROTOS)
+        if proto is None:
+            return None
+        port = spec.get("port")
+        if proto in ICMP_FAMILY:
+            if port is not None:
+                self.add(f"{where}: {proto} has no port")
+                return None
+            return proto, None
+        if isinstance(port, int) and not isinstance(port, bool):
+            first = last = port
+        elif isinstance(port, str) and _RANGE.match(port):
+            first, _, last = port.partition("-")
+            first, last = int(first), int(last or first)
+        else:
+            self.add(f"{where}: port {port!r} is not a port or a range like 60000-60010")
+            return None
+        if not 1 <= first <= last <= 65535:
+            self.add(f"{where}: port {port} is outside 1..65535 or runs backwards")
+            return None
+        return proto, PortRange(first, last)
 
     def mac(self, value: Any, where: str) -> str | None:
         if isinstance(value, int) and not isinstance(value, bool):

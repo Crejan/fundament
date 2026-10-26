@@ -1,0 +1,37 @@
+admin:
+  role: management
+  vlan: 110
+  prefix: 198.51.100.0/26
+  prefix6: 2001:db8:1:10::/64
+  gateway: 1
+  zone: admin
+  interface_prefix: mgt
+  dhcp: true
+office:
+  role: internal
+  vlan: 120
+  prefix: 198.51.100.64/26
+  prefix6: 2001:db8:1:20::/64
+  gateway: 1
+  zone: office
+  interface_prefix: lan
+  dhcp: true
+guest:
+  role: guest
+  vlan: 130
+  prefix: 198.51.100.128/26
+  gateway: 1
+  zone: guest
+  dhcp: true
+backend:
+  role: backend
+  prefix: 192.0.2.0/26
+  gateway: 1
+remote:
+  role: vpn
+  prefix: 192.0.2.64/26
+  gateway: 1
+uplink:
+  role: public
+  prefix: 192.0.2.192/28
+  gateway: 1

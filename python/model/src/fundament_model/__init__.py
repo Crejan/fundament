@@ -9,12 +9,15 @@ Nothing here imports Ansible; plugins are thin wrappers over this package.
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .aerleon import AerleonExport, aerleon_export
 from .catalogue import load_catalogue
-from .entities import Catalogue, Host, Site
+from .entities import Catalogue, Host, PortRange, Site
 from .errors import ModelError
+from .keys import entity_keys, key
 from .loader import load_site
 from .policy import Rule, flows_between_segments, flows_to, routed_segments
 from .query import (
+    DhcpOptions,
     Export,
     Mount,
     ScrapeTarget,
@@ -22,6 +25,7 @@ from .query import (
     addresses,
     classes_of,
     containers,
+    dhcp_options,
     dhcp_pool,
     endpoints,
     exports_on,
@@ -43,10 +47,11 @@ except PackageNotFoundError:  # imported from the source tree before `uv sync` i
     __version__ = "0+source"
 
 __all__ = [
-    "Address", "Catalogue", "Export", "Host", "ModelError", "Mount", "Name", "Rule",
-    "ScrapeTarget", "Site", "address", "addresses", "classes_of", "containers", "dhcp_pool",
-    "endpoints", "exports_on", "flows_between_segments", "flows_to", "gateway",
-    "hosts_with_class", "load_catalogue", "load_site", "names", "profiles", "providers",
-    "routed_segments", "scrape_targets", "segments_with_role", "services_on",
+    "Address", "AerleonExport", "Catalogue", "DhcpOptions", "Export", "Host", "ModelError",
+    "Mount", "Name", "PortRange", "Rule", "ScrapeTarget", "Site", "address", "addresses",
+    "aerleon_export", "classes_of", "containers", "dhcp_options", "dhcp_pool", "endpoints",
+    "entity_keys", "exports_on", "flows_between_segments", "flows_to", "gateway",
+    "hosts_with_class", "key", "load_catalogue", "load_site", "names", "profiles",
+    "providers", "routed_segments", "scrape_targets", "segments_with_role", "services_on",
     "shares_for_class",
 ]

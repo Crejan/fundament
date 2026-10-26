@@ -1,34 +1,38 @@
 admin:
-  roles: [management]
+  role: management
   vlan: 10
-  network: 192.0.2.0/26
-  network6: 2001:db8:0:10::/64
+  prefix: 192.0.2.0/26
+  prefix6: 2001:db8:0:10::/64
   gateway: 1
   zone: admin
-  port: mgt
+  interface_prefix: mgt
   dhcp: true
 office:
-  roles: [trusted]
+  role: internal
   vlan: 20
-  network: 192.0.2.64/26
-  network6: 2001:db8:0:20::/64
+  prefix: 192.0.2.64/26
+  prefix6: 2001:db8:0:20::/64
   gateway: 1
   zone: office
-  port: lan
+  interface_prefix: lan
   dhcp: true
 guest:
-  roles: [guest]
+  role: guest
   vlan: 30
-  network: 192.0.2.128/26
+  prefix: 192.0.2.128/26
   gateway: 1
   zone: guest
   dhcp: true
 backend:          # host-only bridge on the hypervisor, which gateways it
-  roles: [backend]
-  network: 198.51.100.0/26
+  role: backend
+  prefix: 198.51.100.0/26
   gateway: 1
 remote:           # the VPN pool, gatewayed by the firewall
-  roles: [vpn]
-  network: 198.51.100.128/26
-  network6: 2001:db8:0:40::/64
+  role: vpn
+  prefix: 198.51.100.128/26
+  prefix6: 2001:db8:0:40::/64
+  gateway: 1
+uplink:           # the provider's range; its gateway is the provider's router
+  role: public
+  prefix: 198.51.100.192/28
   gateway: 1

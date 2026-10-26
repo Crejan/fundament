@@ -1,0 +1,5 @@
+kind: machine
+classes: [workstation]
+hardware: generic-desktop
+interfaces:
+  - {name: lan0, type: ethernet, mac: "02:00:00:00:03:01"}

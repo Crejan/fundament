@@ -1,0 +1,117 @@
+networks:
+  segment-admin:
+    values:
+    - address: 192.0.2.0/26
+    - address: 2001:db8:0:10::/64
+  segment-office:
+    values:
+    - address: 192.0.2.64/26
+    - address: 2001:db8:0:20::/64
+  segment-guest:
+    values:
+    - address: 192.0.2.128/26
+  segment-backend:
+    values:
+    - address: 198.51.100.0/26
+  segment-remote:
+    values:
+    - address: 198.51.100.128/26
+    - address: 2001:db8:0:40::/64
+  segment-uplink:
+    values:
+    - address: 198.51.100.192/28
+  host-desk1:
+    values:
+    - address: 192.0.2.84/32
+    - address: 2001:db8:0:20::84/128
+  host-fw:
+    values:
+    - address: 192.0.2.1/32
+    - address: 2001:db8:0:10::1/128
+    - address: 192.0.2.65/32
+    - address: 2001:db8:0:20::65/128
+    - address: 192.0.2.129/32
+    - address: 198.51.100.129/32
+    - address: 2001:db8:0:40::129/128
+    - address: 198.51.100.194/32
+  host-hv1:
+    values:
+    - address: 192.0.2.10/32
+    - address: 2001:db8:0:10::10/128
+    - address: 198.51.100.1/32
+  host-jump:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+    - address: 198.51.100.3/32
+  host-store:
+    values:
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+    - address: 198.51.100.2/32
+  host-ups1:
+    values:
+    - address: 192.0.2.40/32
+    - address: 2001:db8:0:10::40/128
+  group-operators:
+    values:
+    - name: segment-admin
+    - name: segment-remote
+  group-staff:
+    values:
+    - name: segment-office
+    - name: group-operators
+  group-visitors:
+    values:
+    - name: segment-guest
+  service-files:
+    values:
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+  service-bastion:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+  service-node-metrics:
+    values:
+    - address: 192.0.2.84/32
+    - address: 2001:db8:0:20::84/128
+    - address: 192.0.2.10/32
+    - address: 2001:db8:0:10::10/128
+    - address: 198.51.100.1/32
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+    - address: 198.51.100.3/32
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+    - address: 198.51.100.2/32
+  service-dhcp:
+    values:
+    - address: 192.0.2.1/32
+    - address: 2001:db8:0:10::1/128
+    - address: 192.0.2.65/32
+    - address: 2001:db8:0:20::65/128
+    - address: 192.0.2.129/32
+  service-netboot:
+    values:
+    - address: 192.0.2.10/32
+    - address: 2001:db8:0:10::10/128
+services:
+  files-tcp:
+  - port: 2049
+    protocol: tcp
+  bastion-tcp:
+  - port: 22
+    protocol: tcp
+  node-metrics-tcp:
+  - port: 9100
+    protocol: tcp
+  dhcp-udp:
+  - port: 67
+    protocol: udp
+  netboot-tcp:
+  - port: 8080
+    protocol: tcp
+  netboot-udp:
+  - port: 69
+    protocol: udp

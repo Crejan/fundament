@@ -1,0 +1,214 @@
+"""The Aerleon export: a site as Aerleon's definitions and policies.
+
+A pure function of the model. Networks: one named set per segment, per host
+(all its own addresses), per source group (naming its members) and per
+service (its providers' addresses on its endpoint segments). Services: one
+set per site service and protocol, ranges included. Policies: one input
+policy per host the flows reach, from `flows_to`, and one forward policy per
+appliance, from `flows_between_segments`, its terms matched on the
+appliance's interface on the ingress segment.
+
+Each policy holds one filter per address family, never a `mixed` one:
+Aerleon 1.18 renders ICMP inside a mixed nftables filter for both families,
+and an nftables term whose source set has no address of the filter's family
+loses its source match and accepts from anywhere. The rule layer already
+drops a family without sources, so a term is written only into a family it
+has addresses in. Terms keep our order: order class, blocking before allow,
+the order the flows are written in.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Any
+
+import yaml
+
+from .entities import ANY, PORT_PROTOS, Flow, Ref, Site
+from .errors import ModelError
+from .policy import Rule, flows_between_segments, flows_to, routed_segments
+from .query import endpoint_segments, providers
+from .resolve import host_addresses, router, site_addresses
+from .sources import leaves
+
+ACTIONS = {"allow": "accept", "deny": "deny", "reject": "reject"}
+FAMILIES = {4: "inet", 6: "inet6"}
+# Aerleon 1.18's nftables generator knows accept and drop only.
+NO_REJECT = frozenset({"nftables"})
+# Header options per policy kind; {family} and {name} are filled per filter.
+DEFAULT_TARGETS = {
+    "input": {"nftables": "{family} input"},
+    "forward": {"nftables": "{family} forward"},
+}
+
+
+@dataclass(frozen=True)
+class AerleonExport:
+    definitions: dict[str, Any]  # {"networks": {...}, "services": {...}}
+    policies: dict[str, dict[str, Any]]  # policy name -> {"filename", "filters"}
+
+
+def token(kind: str, name: str) -> str:
+    return f"{kind}-{name}"
+
+
+def _addresses(values: list[str]) -> list[dict[str, str]]:
+    return [{"address": v} for v in dict.fromkeys(values)]
+
+
+def _host_values(site: Site, host: str, segments: list[str] | None = None) -> list[str]:
+    out = []
+    for rec in host_addresses(site_addresses(site), host):
+        if segments is None or rec.segment in segments:
+            out.append(f"{rec.address}/32")
+            if rec.address6:
+                out.append(f"{rec.address6}/128")
+    return out
+
+
+def _networks(site: Site) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for seg in site.segments.values():
+        out[token("segment", seg.name)] = {"values": _addresses(
+            [str(p) for p in (seg.prefix, seg.prefix6) if p is not None])}
+    for host in sorted(site.hosts):
+        values = _host_values(site, host)
+        if values:
+            out[token("host", host)] = {"values": _addresses(values)}
+    for group in site.groups.values():
+        values: list[dict[str, str]] = [{"name": token("segment", s)} for s in group.segments]
+        values += [{"name": token("host", h)} for h in group.hosts
+                   if token("host", h) in out]
+        for member in group.groups:
+            values += (_addresses(["0.0.0.0/0", "::/0"]) if member == ANY
+                       else [{"name": token("group", member)}])
+        out[token("group", group.name)] = {"values": values}
+    addrs = site_addresses(site)
+    for svc in site.services.values():
+        values = [v for host in providers(site, svc.name) for ep in svc.endpoints
+                  for v in _host_values(site, host, endpoint_segments(addrs, ep, host))]
+        if values:
+            out[token("service", svc.name)] = {"values": _addresses(values)}
+    return out
+
+
+def _services(site: Site) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for svc in site.services.values():
+        for proto in sorted(PORT_PROTOS):
+            ranges = sorted({e.ports for e in svc.endpoints if e.proto == proto})
+            if ranges:
+                out[f"{svc.name}-{proto}"] = [
+                    {"port": r.first if r.first == r.last else str(r), "protocol": proto}
+                    for r in ranges]
+    return out
+
+
+def _source_tokens(site: Site, flow: Flow, interface: str | None, forward: bool) -> list[str]:
+    """The named sets a term's source-address lists: the flow's own source
+    on an input term; on a forward term, its members that enter on the
+    interface. No list matches any source."""
+    if not forward:
+        return [] if flow.source == Ref("group", ANY) else [
+            token(flow.source.kind, flow.source.name)]
+    if interface is None:
+        return []  # the rule layer keys only `any` sources to no interface
+    addrs = site_addresses(site)
+    out = []
+    for leaf in leaves(site, flow.source):
+        if leaf.kind == "segment" and leaf.name == interface:
+            out.append(token("segment", leaf.name))
+        elif leaf.kind == "host" and any(a.segment == interface
+                                         for a in host_addresses(addrs, leaf.name)):
+            out.append(token("host", leaf.name))
+    return out
+
+
+def _term(site: Site, flow: Flow, rule: Rule, iface_name: str | None,
+          forward: bool) -> dict[str, Any]:
+    suffix = "" if rule.proto == "any" else f"-{rule.proto}"
+    where = f"-{rule.interface}" if rule.interface else ""
+    term: dict[str, Any] = {"name": f"{flow.name}{where}{suffix}"}
+    if flow.description:
+        term["comment"] = flow.description
+    if iface_name:
+        term["source-interface"] = iface_name
+    sources = _source_tokens(site, flow, rule.interface, forward)
+    if sources:
+        term["source-address"] = " ".join(sources)
+    term["destination-address"] = token(flow.target.kind, flow.target.name)
+    if rule.proto in PORT_PROTOS:
+        term["destination-port"] = f"{flow.target.name}-{rule.proto}"
+    if rule.proto != "any":
+        term["protocol"] = rule.proto
+    term["action"] = ACTIONS[flow.action]
+    if flow.log:
+        term["logging"] = True
+    return term
+
+
+def _policy(site: Site, name: str, rules: list[Rule], targets: dict[str, str],
+            iface_names: dict[str, str] | None) -> dict[str, Any] | None:
+    """One policy; `iface_names` (segment -> appliance interface) makes it a
+    forward policy."""
+    flows = {f.name: f for f in site.flows}
+    forward = iface_names is not None
+    by_family: dict[int, dict[tuple, dict[str, Any]]] = defaultdict(dict)
+    for rule in rules:  # already in our order; ports of one proto share one term
+        key = (rule.flow, rule.interface, rule.proto)
+        if key not in by_family[rule.family]:
+            by_family[rule.family][key] = _term(
+                site, flows[rule.flow], rule,
+                (iface_names or {}).get(rule.interface or ""), forward)
+    filters = []
+    for family in sorted(by_family):
+        header = {"targets": {target: options.format(family=FAMILIES[family],
+                                                     name=f"{name}-{family}")
+                              for target, options in targets.items()}}
+        filters.append({"header": header, "terms": list(by_family[family].values())})
+    return {"filename": name, "filters": filters} if filters else None
+
+
+def aerleon_export(site: Site, targets: dict[str, dict[str, str]] | None = None
+                   ) -> AerleonExport:
+    """The site as Aerleon definitions and policies. `targets` maps a policy
+    kind (`input`, `forward`) to Aerleon header targets and their options."""
+    targets = targets or DEFAULT_TARGETS
+    for flow in site.flows:
+        blocked = NO_REJECT & {t for kind in targets.values() for t in kind}
+        if flow.action == "reject" and blocked:
+            raise ModelError([f"flow {flow.name}: reject has no rendering on "
+                              f"{', '.join(sorted(blocked))} in Aerleon; use deny"])
+    policies: dict[str, dict[str, Any]] = {}
+    for host in sorted(site.hosts):
+        if site.hosts[host].kind == "device":
+            continue  # a device runs no filter of ours
+        policy = _policy(site, token("host", host), flows_to(site, host),
+                         targets.get("input", {}), None)
+        if policy:
+            policies[policy["filename"]] = policy
+    addrs = site_addresses(site)
+    routers: dict[str, dict[str, str]] = defaultdict(dict)
+    for segment in routed_segments(site):
+        rec = router(site, addrs, segment)
+        routers[rec.owner][segment] = rec.interface
+    rules = flows_between_segments(site)
+    for appliance, iface_names in sorted(routers.items()):
+        own = [r for r in rules if r.interface is None or r.interface in iface_names]
+        policy = _policy(site, token("forward", appliance), own,
+                         targets.get("forward", {}), iface_names)
+        if policy:
+            policies[policy["filename"]] = policy
+    return AerleonExport({"networks": _networks(site), "services": _services(site)}, policies)
+
+
+def render(export: AerleonExport, site: Site) -> dict[str, str]:
+    """The export as the files `aclgen` reads: def/<site>.yaml and pol/<policy>.yaml."""
+    files = {f"def/{site.info.name}.yaml": _dump(export.definitions)}
+    files.update({f"pol/{name}.yaml": _dump(policy) for name, policy in export.policies.items()})
+    return files
+
+
+def _dump(data: Any) -> str:
+    return yaml.safe_dump(data, sort_keys=False, width=100)

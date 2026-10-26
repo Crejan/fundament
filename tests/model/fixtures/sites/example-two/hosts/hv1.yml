@@ -1,0 +1,8 @@
+kind: machine
+classes: [hypervisor]
+hardware: generic-server
+interfaces:
+  - {name: lan0, type: ethernet, mac: "02:00:00:00:01:01", bridge: vmbr0}
+  - {name: bmc, type: ethernet, mac: "02:00:00:00:01:02"}
+  - {name: vmbr0, type: bridge}
+  - {name: vmbr1, type: bridge}

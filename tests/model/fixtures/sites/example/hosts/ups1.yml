@@ -1,2 +1,2 @@
-# A device: no ports table, its row carries the MAC.
+# A device: no interfaces table, its row carries the MAC.
 kind: device
