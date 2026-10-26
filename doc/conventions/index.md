@@ -25,7 +25,8 @@
   named by the branch slug (`agent/<slug>`). A stack of branches is one
   record.
 - `doc/<module>/` - one directory per module, `index.md` first, once the
-  module exists.
+  module exists; one further page per unit of the module beside it
+  (`doc/host/kit.md`).
 
 ## Decision records
 

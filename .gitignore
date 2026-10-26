@@ -4,6 +4,8 @@
 **/.DS_Store
 build
 dist
+# Built by `make wheels`; the role ships it, nobody tracks it.
+collections/ansible_collections/fundament/core/roles/host_kit/files/wheels
 # .claude/ is tracked (the fundament plugin, rules, settings); these parts
 # are per-clone state the harness writes.
 .claude/worktrees

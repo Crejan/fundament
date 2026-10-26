@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from fundament_model import (
     DhcpOptions,
     Export,

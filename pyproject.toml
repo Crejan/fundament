@@ -5,6 +5,7 @@ description = "Development environment of the fundament repository; the products
 requires-python = ">=3.12"
 # The workspace depends on its own packages so `uv run pytest` imports them.
 dependencies = [
+    "fundament-host",
     "fundament-model",
 ]
 
@@ -12,10 +13,17 @@ dependencies = [
 members = ["python/*"]
 
 [tool.uv.sources]
+fundament-host = { workspace = true }
 fundament-model = { workspace = true }
 
 [dependency-groups]
 dev = [
+    # The build backend of every package; `make wheels` builds without isolation so the
+    # wheel the kit ships depends on this lock, not on a resolution at build time.
+    "hatchling>=1.25",
+    # The role tests validate the argument spec with ansible's own validator, render its
+    # expressions through its Jinja environment and run the role in check mode.
+    "ansible-core>=2.18",
     "pytest>=8",
     "ruff>=0.6",
 ]
@@ -31,3 +39,6 @@ extend-exclude = [".cache", ".claude"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["fundament_host", "fundament_model"]

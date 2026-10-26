@@ -1,0 +1,175 @@
+---
+# The host kit: pinned uv, the core environment built beside the live one, proved by the
+# self-test, switched, published. Reads only its inputs and the host's own facts.
+
+- name: End the role when this run already converged the kit on this host
+  ansible.builtin.meta: end_role
+  when: host_kit_converged | default(false)
+
+# One normalised root for every later path: a trailing slash on the prefix would make two
+# strings of one directory and prune what `find` returns.
+- name: Normalise the prefix
+  ansible.builtin.set_fact:
+    host_kit_root: "{{ host_kit_prefix | regex_replace('/+$', '') }}"
+
+# Canonical: absolute, no empty, `.` or `..` component; `//` or `.` would again make two
+# strings of one directory and relative paths depend on the connection's cwd.
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - host_kit_root is match('^(/(?![.]{1,2}(/|$))[^/\n]+)+\Z')
+      - host_kit_keep_builds | int >= 1
+    fail_msg: >-
+      host_kit_prefix must be a canonical absolute path (no empty, . or .. component)
+      and host_kit_keep_builds at least 1; got {{ host_kit_prefix }} and {{ host_kit_keep_builds }}
+
+- name: Probe the C library
+  ansible.builtin.command:
+    argv: [ldd, --version]
+  register: host_kit_ldd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Refuse a target uv has no pinned build for
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['system'] == 'Linux'
+      - ansible_facts['architecture'] in host_kit_architectures
+      - "'musl' not in (host_kit_ldd.stdout ~ host_kit_ldd.stderr)"
+    fail_msg: >-
+      host_kit builds for {{ host_kit_architectures | join(' and ') }} Linux on glibc;
+      this host is {{ ansible_facts['system'] }} {{ ansible_facts['architecture'] }}
+      {{ 'on musl' if 'musl' in (host_kit_ldd.stdout ~ host_kit_ldd.stderr) else '' }}
+
+- name: Derive the uv target triple
+  ansible.builtin.set_fact:
+    host_kit_triple: "{{ ansible_facts['architecture'] }}-unknown-linux-gnu"
+
+- name: Probe the installed uv version
+  ansible.builtin.command:
+    argv: ["{{ host_kit_uv_bin }}", --version]
+  register: host_kit_uv_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# One condition for the whole chain: gating only the download would break a host that
+# has the pinned uv but lost its prefix.
+- name: Install the pinned uv
+  when:
+    - not ansible_check_mode
+    - (host_kit_uv_probe.stdout | default('')).split(' ')[:2] != ['uv', host_kit_uv_version]
+  block:
+    - name: Create the prefix and the uv tree
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - "{{ host_kit_root }}"
+        - "{{ host_kit_root }}/uv-{{ host_kit_uv_version }}"
+
+    - name: Download the uv release tarball
+      ansible.builtin.get_url:
+        url: "{{ host_kit_uv_url.format(version=host_kit_uv_version, triple=host_kit_triple) }}"
+        dest: "{{ host_kit_root }}/uv-{{ host_kit_uv_version }}.tar.gz"
+        checksum: "sha256:{{ host_kit_uv_sha256[host_kit_triple] }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Unpack uv with root ownership
+      ansible.builtin.unarchive:
+        src: "{{ host_kit_root }}/uv-{{ host_kit_uv_version }}.tar.gz"
+        dest: "{{ host_kit_root }}/uv-{{ host_kit_uv_version }}"
+        remote_src: true
+        owner: root
+        group: root
+        extra_opts:
+          - --strip-components=1
+          - --no-same-owner
+
+    - name: Install the uv binary on the system path
+      ansible.builtin.copy:
+        src: "{{ host_kit_root }}/uv-{{ host_kit_uv_version }}/uv"
+        dest: "{{ host_kit_uv_bin }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
+- name: List uv trees and tarballs under the prefix
+  ansible.builtin.find:
+    paths: ["{{ host_kit_root }}"]
+    patterns: ["uv-*"]
+    file_type: any
+    recurse: false
+  register: host_kit_uv_leftovers
+  when: not ansible_check_mode
+
+# By two exact names, never a pattern: a version's dots are wildcards and one pin can be
+# a string prefix of another. <prefix>/python is never pruned: it is the rollback.
+- name: Remove superseded uv tarballs and trees
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ (host_kit_uv_leftovers.files | default([])) | map(attribute='path')
+       | reject('in', [host_kit_root ~ '/uv-' ~ host_kit_uv_version,
+                       host_kit_root ~ '/uv-' ~ host_kit_uv_version ~ '.tar.gz'])
+       | list }}
+  when: not ansible_check_mode
+
+- name: Build the core environment
+  ansible.builtin.include_tasks: env.yml
+  vars:
+    host_kit_env_name: core
+    host_kit_env_manifest: "{{ role_path }}/files/envs/core"
+    host_kit_env_wheels: "{{ role_path }}/files/wheels"
+    host_kit_env_check: >-
+      {{ ['fundament-host-selftest', '--check']
+         + (['--require-tls-trust'] if host_kit_require_tls_trust else []) }}
+
+- name: Ensure the textfile directory exists
+  ansible.builtin.file:
+    path: "{{ host_kit_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Through `current`, so the metric names the build that is live; written only when the
+# text differs, so the file's mtime dates the last environment change.
+- name: Publish the build-info metric
+  ansible.builtin.command:
+    argv:
+      - "{{ host_kit_root }}/current/venv/bin/fundament-host-selftest"
+      - --metric
+      - "{{ host_kit_textfile_dir }}/{{ host_kit_metric_file }}"
+  register: host_kit_metric
+  changed_when: host_kit_metric.stdout_lines[-1] is match('wrote ')
+  when: not ansible_check_mode
+
+- name: Prune the uv cache
+  ansible.builtin.command:
+    argv:
+      - sh
+      - -c
+      - umask 022 && exec "$0" "$@"
+      - "{{ host_kit_uv_bin }}"
+      - cache
+      - prune
+  environment:
+    UV_CACHE_DIR: "{{ host_kit_root }}/cache"
+    UV_NO_PROGRESS: "1"
+  changed_when: false
+  when: not ansible_check_mode
+
+# Last, so a run that failed on the way never marks the host done.
+- name: Record the live build and that this run converged the kit
+  ansible.builtin.set_fact:
+    host_kit_build: "{{ host_kit_env_build_id }}"
+    host_kit_converged: true

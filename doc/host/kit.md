@@ -1,0 +1,229 @@
+# The host kit
+
+The role `fundament.core.host_kit` gives every host that runs a product
+program one Python environment the product pins: an exact interpreter
+patch, the host core library ([index.md](index.md)) and the host
+programs, built from a lock under a local prefix, never the distribution's
+interpreter or packages. A distribution upgrade cannot change what a
+program imports; two hosts converged a month apart run the same bytes; an
+upgrade is built beside the live environment, proved on the host and only
+then switched to; every host publishes which build it runs.
+
+Inputs and their defaults: `meta/argument_specs.yml` of the role (values
+in `defaults/main.yml`, held equal by a test). Product constants that are
+not inputs: `vars/main.yml`, tested against `fundament_host.names`.
+
+## What a site provides
+
+Nothing is required. Optional, through the profile layer: the install
+prefix (`host_kit_prefix`, on local disk), mirrors for the two downloads
+(`host_kit_uv_url`, `host_kit_python_mirror`) and index arguments for
+service environments (`host_kit_uv_extra_args`). The textfile directory
+and the TLS flag are not site values: the profile layer binds them from
+the observability role and from the programs a host carries (not built
+yet; until then the role defaults apply).
+
+Before a converge the controller runs `make wheels` (or `make check`):
+
+```
+make wheels
+```
+
+The wheel is untracked; without it the role fails on the controller,
+before it touches a host.
+
+A host needs egress to the uv release host and the managed-interpreter
+host, unless the two mirror inputs name reachable copies. It must be Linux
+on glibc and one of the architectures in `host_kit_architectures`
+(`vars/main.yml`); anything else is refused by an assert at role start.
+
+## Order of a converge
+
+1. **Run once.** The role ends at once when `host_kit_converged` is set on
+   the host: a dependency gated differently by two consumers is two role
+   instances in one play, and without the guard the kit syncs once per
+   instance. Needs ansible-core 2.18 (`meta: end_role`). The fact is set
+   last, so a run that failed on the way never marks the host done.
+2. **Normalise the prefix** into the fact `host_kit_root`: trailing slashes
+   are stripped, and what remains must be a canonical absolute path (no
+   empty, `.` or `..` component, not `/`), else the role fails with the
+   input in the message. Every later path derives from `host_kit_root`; no
+   later task reads `host_kit_prefix`. Two spellings of one directory
+   (`/opt/fundament/`, `/opt//fundament`) would make the prune miss the
+   live build by string and delete it; a relative path would depend on the
+   connection's working directory. `host_kit_keep_builds` below 1 is
+   refused too.
+3. **Refuse what cannot be built**: not Linux, an architecture without a
+   pinned uv, musl (`ldd --version`). The uv target triple is derived from
+   `ansible_architecture`.
+4. **Install uv.** A read-only probe of `host_kit_uv_bin --version`; when it
+   does not show `host_kit_uv_version`, one block downloads the tarball
+   checked against `host_kit_uv_sha256` for the triple, unpacks it into
+   `<root>/uv-<version>` with root ownership whatever the archive says, and
+   copies only `uv` to `host_kit_uv_bin`. One condition for the whole
+   chain: a host with the pinned uv but a lost prefix must not unpack a
+   tarball nobody fetched. Superseded uv trees and tarballs are removed by
+   comparing against the two exact live names, never by a pattern.
+5. **Build the core environment** through the environment routine
+   ([below](#the-environment-routine)), proved by
+   `fundament-host-selftest --check` (plus `--require-tls-trust` when
+   `host_kit_require_tls_trust` is set).
+6. **Publish the build-info metric** through `current`, so it names the
+   live build ([Self-test](#self-test)).
+7. **Prune the uv cache.**
+8. **Set** `host_kit_build` (the live build id) and `host_kit_converged`.
+
+Idempotency: unchanged inputs name the existing complete build; nothing is
+synced, the switch and the metric are unchanged, nothing restarts.
+
+## The environment routine
+
+`tasks/env.yml` builds one environment; the role runs it for the core
+environment and a consumer includes it for a named service environment.
+Steps, in order:
+
+1. On the controller, find the manifest (`*.toml`, `uv.lock`) and the
+   wheels with their sha256; assert manifest, lock and at least one wheel
+   exist (an empty find would hash to the same name on every host).
+2. **Build id**: sha1 over the sorted entries `<name>:<sha256>` (a wheel as
+   `wheels/<name>`), joined with `|`, followed by the interpreter pin and
+   the uv pin. Names and not only contents, because `copy` never removes a
+   file: a renamed input with unchanged bytes must not reuse a directory.
+   The pins are part of the id, so a new interpreter patch is a new build.
+3. A build directory without its `done` marker is a build that failed
+   halfway: it is removed and rebuilt from scratch.
+4. Ship manifest, lock and wheels into `builds/<id>/`.
+5. `uv sync --locked --no-dev` with the managed interpreter of
+   `host_kit_python_version` only (no distribution interpreter, no system
+   site-packages), under a `umask 022` wrapper that keeps argv intact (a
+   077 become shell would make the environment unreadable to non-root
+   units). `--locked` refuses a lock that no longer describes its manifest.
+   The manifest is `package = false`; then the wheels are installed with
+   `uv pip install --no-deps --no-index`: nothing is resolved for them.
+6. Run the check argv with the new build's own binaries. A failure fails
+   the converge with the old environment still live.
+7. Touch `done`. The change signal of a build is whether `done` existed
+   before, never uv's output: a wording change in uv would otherwise make
+   every converge look unchanged and never restart a consumer.
+8. Switch `current` to the build (a symlink).
+9. Prune: every other build without `done`, and of the complete
+   predecessors ordered by mtime (names are hashes) all but the newest
+   `host_kit_keep_builds - 1`. The live build is excluded by name. Managed
+   interpreters under `<root>/python` are never pruned: predecessor
+   environments link into them and are the rollback.
+
+Check mode runs the probes and the controller-side finds; it builds,
+switches and removes nothing.
+
+### Layout on a host
+
+```
+<uv_bin>
+<root>/uv-<version>/  uv-<version>.tar.gz
+<root>/python/        managed interpreters, shared, never pruned
+<root>/cache/         uv cache
+<root>/builds/<id>/{venv,wheels,pyproject.toml,uv.lock,done}
+<root>/current ->     builds/<id>
+<root>/envs/<name>/{builds/<id>/...,current}    a service environment
+<textfile_dir>/fundament_host_kit.prom
+```
+
+`<root>` is `host_kit_root`. Each build's entry-point scripts name their
+own build's interpreter, so a path through `current` runs one build
+consistently; an environment is not relocatable and is built at its final
+path.
+
+### Service environments
+
+A service whose program needs PyPI dependencies gets its own environment
+under `<root>/envs/<name>`, with the same uv, the same interpreter pin and
+the same build-beside, prove, switch and prune. The core environment has no
+runtime dependencies. A consumer role includes the routine after the kit
+has run on the host:
+
+| Variable | Meaning |
+|---|---|
+| `host_kit_env_name` | the environment's name |
+| `host_kit_env_manifest` | controller directory with `pyproject.toml` and `uv.lock` |
+| `host_kit_env_wheels` | controller directory with the wheels |
+| `host_kit_env_check` | argv proving the build; its first element an entry point of the environment |
+
+It sets `host_kit_env_build_id` and `host_kit_env_root`. No service
+environment exists yet.
+
+## Self-test
+
+`fundament-host-selftest` runs with the environment's own interpreter and
+proves the environment, not the code: it imports every module and
+resolves every export first (lazy loading would otherwise hide a module
+that cannot be imported), then exercises the traps the library closes,
+one case each (`fundament_host.selftest.CASES`). Nothing binds a port or
+dials out.
+
+- **Trust anchors.** It counts the CA certificates the default TLS context
+  loaded plus the hashed entries of the CA directory (OpenSSL reads a
+  hashed directory lazily, so the loaded count is 0 on layouts whose HTTPS
+  works). Zero is a warning, fatal with `--require-tls-trust`. Evidence
+  that anchors exist, not a handshake.
+- **Output**, last line:
+  `checked|wrote|unchanged python=<version> core=<version> build=<id> tls_ca=<n>`.
+  The build id is read from the interpreter's real `sys.prefix`.
+- **Metric.** `--metric PATH` writes the family
+  `fundament_host_kit_build_info{python,core,build} 1` only when the text
+  differs, so the file's mtime dates the last environment change, not the
+  last converge. `--check` writes nothing.
+
+A host left behind shows as a minority `python` or `build` label across
+hosts; no alert reads it yet.
+
+## Holding a daemon to the live build
+
+`tasks/restart_stale.yml`, included by a consumer right after the task that
+starts a long-running unit, with `host_kit_unit`, under the same `when:`
+and tags. It needs `host_kit_build`, so the kit must have run on the host
+in the same play. It reads the unit's main pid and
+`/proc/<pid>/environ`, and restarts the unit when `FUNDAMENT_HOST_KIT_BUILD`
+(`fundament_host.names.BUILD_ENV`) does not equal the live build id; a
+process without the variable counts as stale, a process that went away
+between the reads is not a failure.
+
+Why the process and not the unit file: a handler's restart is lost for good
+when a play aborts after the template wrote the new id, and the next run
+finds the file current. Why host state and not a run fact: a play that ran
+the kit without the daemon's role would use the fact up. `systemctl show
+-p Environment` shows the unit file, not the process; read
+`/proc/<pid>/environ` when checking by hand.
+
+## For a consumer role
+
+No consumer exists yet; this is the contract the first one follows.
+
+- List the kit in `meta/main.yml` so it runs before the program is
+  installed or started. A role whose tasks are included piecemeal
+  (`include_role tasks_from`) keeps no dependencies: `include_role` runs
+  them and would build the kit on every host it reaches.
+- Gate a dependency with the same condition as the leg that needs it, and
+  put tags on the role at its invocation, not on its tasks, so a
+  tag-limited run reaches the dependency.
+- `host_kit_require_tls_trust` is a host-level value, never a dependency
+  parameter (argument spec).
+- A unit runs `ExecStart=<prefix>/current/venv/bin/<entry>` with
+  `SyslogIdentifier=<entry>`, the settings file path in `Environment=`,
+  `FUNDAMENT_UNIT=%n` where the program takes a lock or names its unit,
+  and, when long-running, `FUNDAMENT_HOST_KIT_BUILD=<host_kit_build>`
+  followed by `restart_stale` in the role. A oneshot, timer job or hook
+  starts from `current` each time and needs neither.
+- An entered program follows [index.md#how-a-program-uses-the-library](index.md#how-a-program-uses-the-library).
+- Nothing resolves at run time: no `uv run`, `pip` or fetch in a unit.
+
+## Rolling back by hand
+
+Pointing `current` at a predecessor build, restarting the units that carry
+the build line and republishing the metric buys time only: the next
+converge switches back to the build its inputs name. A lasting rollback is
+a change of the inputs (the wheel or a pin).
+
+## Not verified
+
+What has not run on a Linux host: the decision record of this unit,
+[../decisions/2026-10-26-host-core.md#open](../decisions/2026-10-26-host-core.md#open).

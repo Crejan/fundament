@@ -1,0 +1,12 @@
+---
+namespace: fundament
+name: core
+version: 0.1.0
+readme: README.md
+authors:
+  - fundament
+description: The core collection of fundament; the host kit and the base roles.
+license:
+  - MIT
+tags:
+  - infrastructure

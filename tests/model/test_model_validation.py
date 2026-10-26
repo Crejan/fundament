@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 import pytest
+
 from fundament_model import ModelError
 
 

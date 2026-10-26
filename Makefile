@@ -27,8 +27,15 @@ test: ## Run the unit tests
 lint: ## Lint the Python sources
 	uv run --locked ruff check tools tests python
 
+# The wheel the host_kit role ships; untracked, built by every consumer first.
+WHEELS := collections/ansible_collections/fundament/core/roles/host_kit/files/wheels
+
+.PHONY: wheels
+wheels: ## Build the host package wheel into the host_kit role (no build isolation: the lock pins the backend)
+	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
+
 .PHONY: check
-check: lint test ## Everything a branch must pass before review
+check: wheels lint test ## Everything a branch must pass before review
 
 .PHONY: worktree/%/add
 worktree/%/add: ## Create .claude/worktrees/<slug> on branch agent/<slug> (from develop; BASE=<branch> to stack)

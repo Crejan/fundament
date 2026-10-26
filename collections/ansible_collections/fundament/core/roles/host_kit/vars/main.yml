@@ -1,0 +1,7 @@
+---
+# Product constants, not inputs; a test holds them against fundament_host.names.
+host_kit_build_env: FUNDAMENT_HOST_KIT_BUILD
+host_kit_metric_file: fundament_host_kit.prom
+host_kit_architectures:
+  - x86_64
+  - aarch64

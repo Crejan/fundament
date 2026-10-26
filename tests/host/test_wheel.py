@@ -1,0 +1,65 @@
+"""The distribution: no runtime dependency, the entry point, and a reproducible wheel."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import tomllib
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+HOST = ROOT / "python" / "host"
+
+
+def _uv_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env.setdefault("UV_CACHE_DIR", str(ROOT / ".cache" / "uv"))
+    return env
+
+
+def _build(out: Path) -> Path:
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv is not on PATH")
+    # Without isolation the backend is the dev environment's hatchling, pinned by the lock.
+    subprocess.run([uv, "build", "--wheel", "--no-build-isolation", "--out-dir", str(out),
+                    str(HOST)], check=True, capture_output=True, env=_uv_env(), cwd=ROOT)
+    wheels = list(out.glob("*.whl"))
+    assert len(wheels) == 1, wheels
+    return wheels[0]
+
+
+@pytest.fixture(scope="module")
+def wheel(tmp_path_factory) -> Path:
+    return _build(tmp_path_factory.mktemp("wheel"))
+
+
+def test_pyproject_contract():
+    project = tomllib.loads((HOST / "pyproject.toml").read_text())["project"]
+    assert project["name"] == "fundament-host"
+    assert project["dependencies"] == []
+    assert project["requires-python"] == ">=3.12"
+    assert project["scripts"] == {"fundament-host-selftest": "fundament_host.selftest:main"}
+    assert "version" not in project.get("dynamic", [])
+
+
+def test_wheel_has_no_requires_dist_and_carries_the_certificate(wheel):
+    assert wheel.name == "fundament_host-0.1.0-py3-none-any.whl"
+    with zipfile.ZipFile(wheel) as archive:
+        names = archive.namelist()
+        metadata = archive.read("fundament_host-0.1.0.dist-info/METADATA").decode()
+        entry_points = archive.read("fundament_host-0.1.0.dist-info/entry_points.txt").decode()
+    assert "Requires-Dist:" not in metadata
+    assert "Requires-Python: >=3.12" in metadata
+    assert "fundament_host/selftest.pem" in names
+    assert "fundament-host-selftest = fundament_host.selftest:main" in entry_points
+    assert not any(".venv" in name or "__pycache__" in name for name in names)
+
+
+def test_wheel_is_reproducible(wheel, tmp_path):
+    again = _build(tmp_path / "again")
+    assert again.read_bytes() == wheel.read_bytes()

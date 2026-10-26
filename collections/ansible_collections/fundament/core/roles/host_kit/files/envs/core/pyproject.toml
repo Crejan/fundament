@@ -1,0 +1,10 @@
+[project]
+name = "fundament-host-core-env"
+version = "0"
+description = "The core host environment: the pinned interpreter and the host wheels, nothing from an index."
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+# Not a package: the wheels are installed into the environment after the sync.
+package = false

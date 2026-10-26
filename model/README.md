@@ -77,7 +77,9 @@ Only `site.yml` and `segments.yml` are required. Every name is a slug
 ### site.yml
 
 `name` (equals the directory name), `base_domain`, `realm` (upper case),
-`prefix` (the product prefix in paths, unit names and exported tags),
+`prefix` (the prefix of exported class tags, `<prefix>-<class>`; paths,
+unit, metric and environment names are the product's own,
+`doc/host/index.md#product-names`),
 optional `timezone` and `providers` (name -> `{type, ...}`: public DNS,
 offsite backup, cloud).
 

@@ -1,0 +1,68 @@
+---
+# Every input of the host kit; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: One pinned Python environment per host, built beside the live one
+    description:
+      - Installs a checksummed uv, builds the core environment from a lock and the shipped
+        wheel with a pinned managed interpreter, proves it with the self-test, switches
+        C(current) to it and publishes the build-info metric. Consumers include
+        C(tasks/env.yml) for a service environment and C(tasks/restart_stale.yml) to hold a
+        daemon against the live build.
+    options:
+      host_kit_prefix:
+        type: path
+        default: /opt/fundament
+        description: Install prefix on local storage; never a network mount.
+      host_kit_uv_version:
+        type: str
+        default: 0.13.5
+        description: The uv release the role installs (product release pin).
+      host_kit_uv_sha256:
+        type: dict
+        default:
+          x86_64-unknown-linux-gnu: f68d291c75783122dad58ab77def0e13f3233f358731db5d6d7e8715603b928f
+          aarch64-unknown-linux-gnu: 4bb69cf95ed13f23713bb7bc09f241896ea0c75b7c557e615a20604b82f9c403
+        description: SHA-256 of the uv tarball per target triple, from the release's own
+          C(.sha256) assets.
+      host_kit_uv_url:
+        type: str
+        default: https://github.com/astral-sh/uv/releases/download/{version}/uv-{triple}.tar.gz
+        description: Where the uv tarball comes from; C({version}) and C({triple}) are
+          substituted. An isolated site names its mirror.
+      host_kit_uv_bin:
+        type: path
+        default: /usr/local/bin/uv
+        description: Where the uv binary is installed; a system path, reachable under
+          C(ProtectHome=).
+      host_kit_python_version:
+        type: str
+        default: 3.14.9
+        description: The exact CPython patch of the managed interpreter; part of the build id.
+      host_kit_python_mirror:
+        type: str
+        default: ""
+        description: C(UV_PYTHON_INSTALL_MIRROR) for the managed interpreter; empty means
+          upstream.
+      host_kit_uv_extra_args:
+        type: list
+        elements: str
+        default: []
+        description: Extra arguments for C(uv sync), such as an index mirror for service
+          environments.
+      host_kit_textfile_dir:
+        type: path
+        default: /var/lib/node_exporter/textfile
+        description: The node exporter textfile directory the build-info metric is written
+          to; bound by the profile layer from the observability role's input.
+      host_kit_keep_builds:
+        type: int
+        default: 2
+        description: Builds kept under the prefix including the live one; at least 1.
+      host_kit_require_tls_trust:
+        type: bool
+        default: false
+        description: Fail the self-test when the interpreter finds no trust anchors; derived
+          by the profile layer for a host where a program speaks HTTPS. A host-level value,
+          never a dependency parameter - the role runs once per host and play, so a second
+          instance's value is ignored.
