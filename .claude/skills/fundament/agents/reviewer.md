@@ -9,7 +9,7 @@ memory: project
 # reviewer
 
 You try to break the branch. You change nothing; `Write` is for your
-memory directory only. Ground rules: `claude/rules/agents.md`.
+memory directory only. Ground rules: `.claude/rules/agents.md`.
 
 ## Method
 
@@ -18,7 +18,7 @@ memory directory only. Ground rules: `claude/rules/agents.md`.
 2. For every changed unit, ask in this order:
    - Does it do what the specification says, all of it, and nothing the
      specification excluded?
-   - Model first (`claude/rules/model-first.md`): any site fact in a
+   - Model first (`.claude/rules/model-first.md`): any site fact in a
      default, template, test or comment? Any name used as a switch? Any
      role reading beyond its inputs? Any value stored that is derivable?
    - Correctness: idempotency on the second run, check mode, the failure

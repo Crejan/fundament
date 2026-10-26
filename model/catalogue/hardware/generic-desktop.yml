@@ -1,0 +1,4 @@
+# A placeholder desktop profile.
+description: Desktop tower without a BMC.
+firmware: efi
+tpm: true

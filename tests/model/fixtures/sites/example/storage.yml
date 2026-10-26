@@ -1,0 +1,15 @@
+pools:
+  tank: {host: hv1}
+datasets:
+  tank/homes:
+    quota: 200G
+    backup: true
+    mounts: [{host: store, path: /srv/homes}]
+shares:
+  homes:
+    service: files
+    dataset: tank/homes
+    export: /srv/homes
+    clients: staff
+    sec: krb5p
+    mount: {path: /home, options: [hard], classes: [workstation]}

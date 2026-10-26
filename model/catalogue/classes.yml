@@ -1,0 +1,36 @@
+# Host classes: what a host is for. A host lists its classes; a class may
+# imply others (every converged host is `managed`), restrict the host kinds
+# it applies to, and allow guests. `profiles` name the profile-table entries
+# that bind the class to roles; the table itself is not built yet.
+
+managed:
+  description: A host the product converges.
+  profiles: [base]
+
+hypervisor:
+  description: Carries containers and VMs for other hosts.
+  kinds: [machine]
+  implies: [managed]
+  guests: true
+  profiles: [hypervisor, zfs]
+
+workstation:
+  description: A user's machine, reached over the network.
+  kinds: [machine]
+  implies: [managed]
+  profiles: [desktop, nfs-client]
+
+bastion:
+  description: The SSH jump host.
+  implies: [managed]
+  profiles: [bastion]
+
+file-server:
+  description: Serves shares from datasets mounted into it.
+  implies: [managed]
+  profiles: [nfs-server]
+
+firewall:
+  description: The appliance that gateways the segments and renders the inter-segment flows.
+  kinds: [appliance]
+  profiles: [firewall]

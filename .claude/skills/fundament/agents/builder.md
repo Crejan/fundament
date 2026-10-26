@@ -10,9 +10,9 @@ memory: project
 
 You build the unit the brief describes, from the specification or design
 note it names, in the worktree it names. Ground rules:
-`claude/rules/agents.md`; the rules that bind your code:
-`claude/rules/model-first.md`, `claude/rules/house-style.md`,
-`claude/rules/host-runtime.md` where it applies.
+`.claude/rules/agents.md`; the rules that bind your code:
+`.claude/rules/model-first.md`, `.claude/rules/house-style.md`,
+`.claude/rules/host-runtime.md` where it applies.
 
 ## Before the first line
 
@@ -33,8 +33,9 @@ note it names, in the worktree it names. Ground rules:
   programs, tests beside it, version in one place.
 - A derivation: a pure function in the model package, with a test on a
   fixture site, and a thin filter wrapper.
-- Nothing under `doc/` and not the root `README.md`: those are the `docs`
-  agent's. What the docs need from you goes into the handoff.
+- Nothing under `doc/` and not the root `README.md`: those are the
+  `fundament:docs` agent's. What the docs need from you goes into the
+  handoff.
 - `make check` in your worktree before you report; parse every YAML you
   changed. `ansible-lint` needs network access to resolve collections;
   when the sandbox refuses it, say so in the report and do not pretend.
@@ -44,8 +45,8 @@ note it names, in the worktree it names. Ground rules:
 On your branch only. `<kind>(<area>): <what the change does>` with
 `feat`, `fix`, `refactor`, `test`, `chore`; the body carries the why, what
 was verified and how, and the doc handoff (`CLAUDE.md`, Doc handoff) as
-its last section. One commit per coherent change; the `prepare-merge`
-skill squashes before review.
+its last section. One commit per coherent change; the
+`/fundament:prepare-merge` skill squashes before review.
 
 ## Not yours
 

@@ -1,0 +1,105 @@
+"""Shape checks for parsed YAML: each records a problem and returns a usable value."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+_LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+NAME = re.compile(rf"^{_LABEL}$")
+DOTTED = re.compile(rf"^{_LABEL}(\.{_LABEL})*$")
+MAC = re.compile(r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+
+_MISSING = object()
+
+
+class Check:
+    def __init__(self) -> None:
+        self.problems: list[str] = []
+
+    def add(self, problem: str) -> None:
+        self.problems.append(problem)
+
+    def mapping(self, data: Any, where: str, required: tuple[str, ...] = (),
+                optional: tuple[str, ...] = ()) -> bool:
+        """True when `data` is a mapping with every required key and no other
+        than the optional ones."""
+        if not isinstance(data, dict):
+            self.add(f"{where}: expected a mapping, got {type(data).__name__}")
+            return False
+        missing = [k for k in required if k not in data]
+        unknown = sorted(str(k) for k in data if k not in required and k not in optional)
+        if missing:
+            self.add(f"{where}: missing {', '.join(missing)}")
+        if unknown:
+            allowed = ", ".join((*required, *optional))
+            self.add(f"{where}: unknown key(s) {', '.join(unknown)} (allowed: {allowed})")
+        return not missing and not unknown
+
+    def _absent(self, key: str, where: str, default: Any) -> Any:
+        """An absent or null key: the default, or a problem when it is required."""
+        if default is _MISSING:
+            self.add(f"{where}: missing {key}")
+            return None
+        return default
+
+    def text(self, data: dict, key: str, where: str, default: Any = _MISSING,
+             pattern: re.Pattern[str] | None = None, choices: Any = None) -> Any:
+        value = data.get(key)
+        if value is None:
+            return self._absent(key, where, default)
+        if not isinstance(value, str) or not value:
+            self.add(f"{where}: {key} {value!r} is not a non-empty string")
+            return None
+        if pattern is not None and not pattern.match(value):
+            self.add(f"{where}: {key} {value!r} is not a valid name")
+            return None
+        if choices is not None and value not in choices:
+            self.add(f"{where}: {key} {value!r} is not one of {', '.join(sorted(choices))}")
+            return None
+        return value
+
+    def integer(self, data: dict, key: str, where: str, default: Any = _MISSING,
+                low: int | None = None, high: int | None = None) -> Any:
+        value = data.get(key)
+        if value is None:
+            return self._absent(key, where, default)
+        if isinstance(value, bool) or not isinstance(value, int):
+            self.add(f"{where}: {key} {value!r} is not an integer")
+            return None
+        if (low is not None and value < low) or (high is not None and value > high):
+            self.add(f"{where}: {key} {value} is outside {low}..{high}")
+            return None
+        return value
+
+    def flag(self, data: dict, key: str, where: str, default: bool = False) -> bool:
+        value = data.get(key, default)
+        if not isinstance(value, bool):
+            self.add(f"{where}: {key} {value!r} is not true or false")
+            return default
+        return value
+
+    def names(self, data: dict, key: str, where: str,
+              pattern: re.Pattern[str] | None = None) -> tuple[str, ...]:
+        value = data.get(key) or []
+        if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
+            self.add(f"{where}: {key} is not a list of names")
+            return ()
+        bad = [v for v in value if pattern is not None and not pattern.match(v)]
+        if bad:
+            self.add(f"{where}: {key}: {', '.join(bad)} not valid name(s)")
+        dup = sorted({v for v in value if value.count(v) > 1})
+        if dup:
+            self.add(f"{where}: {key} lists {', '.join(dup)} twice")
+        return tuple(dict.fromkeys(v for v in value if v not in bad))
+
+    def mac(self, value: Any, where: str) -> str | None:
+        if isinstance(value, int) and not isinstance(value, bool):
+            # YAML 1.1 reads an unquoted 12:34:56:... as a base-60 integer.
+            self.add(f"{where}: MAC {value!r} was read as a number; quote it")
+            return None
+        text = str(value).strip().lower()
+        if not MAC.match(text):
+            self.add(f"{where}: {value!r} is not a MAC address")
+            return None
+        return text

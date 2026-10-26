@@ -15,7 +15,7 @@ holds the model data, the secrets binding and the site documentation.
 - **Model first.** A fact about a site lives in the model and nowhere else.
   A role carries mechanism defaults only: never a domain, realm, address,
   host name, pool or dataset name. Everything derivable is derived, never
-  stored twice. Rules: `claude/rules/model-first.md`.
+  stored twice. Rules: `.claude/rules/model-first.md`.
 - **Customer-neutral.** Nothing here is specific to one site. Examples in
   documentation, fixtures and tests use the documentation ranges and an
   invented fixture site.
@@ -38,10 +38,11 @@ Present now:
 
 - `CLAUDE.md`, `README.md`, `Makefile`, `pyproject.toml` (the dev
   environment; `uv sync`).
-- `claude/` - the tracked Claude Code setup: `agents/`, `rules/`,
-  `skills/`, `settings.json`. The harness reads `.claude/`, which is not
-  tracked: `make claude/install` links it to `claude/` once per clone, and
-  every merge is live without a second step.
+- `.claude/` - tracked. `skills/fundament/` is the repository plugin the
+  harness loads in place at session start (agents, the `prepare-merge`
+  skill, the guard hook); `rules/` the path-scoped rules; `settings.json`
+  the permissions. `worktrees/`, `agent-memory/` and `settings.local.json`
+  are per-clone state and ignored.
 - `tools/` - stdlib-only programs that make and the hooks run:
   `guard.py` (git operations no agent may run), `worktree.py`. Tested as
   programs under `tests/`.
@@ -62,7 +63,7 @@ Intended, built unit by unit:
 - `playbooks/` - the generic converge playbook, the profile table and the
   lifecycle actions. No playbook names a host.
 - `doc/` - mechanism documentation for the product; written only by the
-  `docs` agent.
+  `fundament:docs` agent.
 - `tests/` - unit tests, with fixture sites that name nobody.
 
 ## Working here
@@ -80,11 +81,17 @@ Intended, built unit by unit:
   (`cd <path> && ...`) or use absolute paths and `git -C <path>`; never
   leave the shell in a subdirectory. Shell state does not persist between
   tool calls.
-- **The guard hook** (`claude/settings.json`, `tools/guard.py`) refuses
-  `git push`, `--no-verify`, direct `git worktree` changes and any commit,
-  merge, rebase, reset, switch or checkout in the root checkout, which is
-  pinned to `main`. A hook that cannot run reports a non-blocking error:
-  read it, it means the check you rely on is off.
+- **The sandbox protects `.claude/`** in the root checkout: no shell
+  command may write the plugin, the rules or the settings there, so no
+  session can change what it runs under. A change to them is made on an
+  agent branch in a worktree, where the checkout is writable, and becomes
+  live when the operator merges it.
+- **The guard hook** (`.claude/skills/fundament/hooks/hooks.json`,
+  `tools/guard.py`) refuses `git push`, `--no-verify`, direct
+  `git worktree` changes and any commit, merge, rebase, reset, switch or
+  checkout in the root checkout, which is pinned to `main`. A hook that
+  cannot run reports a non-blocking error: read it, it means the check you
+  rely on is off.
 
 ## Agent workflow
 
@@ -92,18 +99,19 @@ The session that talks to the operator orchestrates: it makes small edits
 itself and delegates the rest. It creates the worktree
 (`make worktree/<slug>/add`), briefs the agent with that path and routes:
 
-- design questions, entity and boundary decisions to `architect`
+- design questions, entity and boundary decisions to `fundament:architect`
   (read-only, writes a design note to the path the brief names);
-- code to `builder` (works and commits in its worktree, ends with a doc
-  handoff);
-- every change under `doc/` and the root `README.md` to `docs`
+- code to `fundament:builder` (works and commits in its worktree, ends
+  with a doc handoff);
+- every change under `doc/` and the root `README.md` to `fundament:docs`
   (the only agent that writes documentation);
-- a finished branch to `reviewer` before it is forwarded to the operator.
+- a finished branch to `fundament:reviewer` before it is forwarded to the
+  operator.
 
 Agents run in the background by default; the orchestrator names the model
 it picked when it reports a delegation. One theme, one worktree: a
 follow-up on the same theme continues in the same worktree and branch.
-Ground rules for every agent: `claude/rules/agents.md`. The operator
+Ground rules for every agent: `.claude/rules/agents.md`. The operator
 reviews and merges manually. Nobody pushes; nobody commits on `main`; the
 guard hook enforces both.
 
@@ -133,12 +141,11 @@ Doc handoff
 - Not verified: <what did not run>
 ```
 
-The orchestrator passes it to `docs`, which decides where the information
-lands and commits on the same branch. A branch is ready for review only
-after that commit.
+The orchestrator passes it to `fundament:docs`, which decides where the
+information lands and commits on the same branch. A branch is ready for
+review only after that commit.
 
 ## Setting up a clone
 
-Once, outside a sandboxed shell: `make claude/install` (links `.claude/`
-to `claude/`) and `make sync` (the dev environment). `make check` must be
-green before any work starts.
+Accept the workspace trust dialog in this directory (the repository
+plugin loads only after it), then `make sync` and `make check`.

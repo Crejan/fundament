@@ -1,0 +1,8 @@
+groups:
+  admins: {tier: role, description: Operators of the site}
+  staff: {tier: role, description: Everyone who works at the site}
+  files-users: {tier: entitlement, description: May mount the shared homes}
+access:
+  hypervisor: [admins]
+  workstation: [staff, admins]
+  bastion: [staff, admins]

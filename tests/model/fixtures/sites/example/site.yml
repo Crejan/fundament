@@ -1,0 +1,9 @@
+# The invented fixture site: documentation ranges and example.org only.
+name: example
+base_domain: example.org
+realm: EXAMPLE.ORG
+prefix: fnd
+timezone: Etc/UTC
+providers:
+  public-dns: {type: rfc2136, zone: example.org}
+  offsite-backup: {type: restic-s3, endpoint: backup.example.net}

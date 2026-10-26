@@ -1,0 +1,80 @@
+"""Flows as rules on the fixture site: per host and between segments."""
+
+from __future__ import annotations
+
+from fundament_model import flows_between_segments, flows_to, routed_segments
+
+
+def compact(rules):
+    return [(r.flow, r.action, r.interface, r.family, r.proto, r.port, r.sources, r.destinations)
+            for r in rules]
+
+
+OPERATORS4 = ("192.0.2.0/26", "198.51.100.128/26")
+OPERATORS6 = ("2001:db8:0:10::/64", "2001:db8:0:40::/64")
+
+
+def test_flows_to_a_service_provider(site):
+    assert compact(flows_to(site, "store")) == [
+        ("staff-to-files", "allow", None, 4, "tcp", 2049,
+         ("192.0.2.0/26", "192.0.2.64/26", "198.51.100.128/26"), ("192.0.2.66/32",)),
+        ("staff-to-files", "allow", None, 6, "tcp", 2049,
+         ("2001:db8:0:10::/64", "2001:db8:0:20::/64", "2001:db8:0:40::/64"),
+         ("2001:db8:0:20::66/128",)),
+        ("scrape", "allow", None, 4, "tcp", 9100, OPERATORS4,
+         ("192.0.2.66/32", "198.51.100.2/32")),
+        ("scrape", "allow", None, 6, "tcp", 9100, OPERATORS6, ("2001:db8:0:20::66/128",)),
+    ]
+
+
+def test_flows_to_a_host_on_a_targeted_segment_puts_the_early_deny_first(site):
+    assert compact(flows_to(site, "hv1")) == [
+        ("visitors-not-admin", "deny", None, 4, "any", None, ("192.0.2.128/26",),
+         ("192.0.2.10/32",)),
+        ("manage", "allow", None, 4, "any", None, OPERATORS4, ("192.0.2.10/32",)),
+        ("manage", "allow", None, 6, "any", None, OPERATORS6, ("2001:db8:0:10::10/128",)),
+        ("scrape", "allow", None, 4, "tcp", 9100, OPERATORS4,
+         ("192.0.2.10/32", "198.51.100.1/32")),
+        ("scrape", "allow", None, 6, "tcp", 9100, OPERATORS6, ("2001:db8:0:10::10/128",)),
+    ]
+    assert flows_to(site, "hv1")[0].log is True
+
+
+def test_flows_to_a_device_carry_only_its_segment_flows(site):
+    assert compact(flows_to(site, "ups1")) == [
+        ("visitors-not-admin", "deny", None, 4, "any", None, ("192.0.2.128/26",),
+         ("192.0.2.40/32",)),
+        ("manage", "allow", None, 4, "any", None, OPERATORS4, ("192.0.2.40/32",)),
+        ("manage", "allow", None, 6, "any", None, OPERATORS6, ("2001:db8:0:10::40/128",)),
+    ]
+
+
+def test_routed_segments_are_the_ones_an_appliance_gateways(site):
+    assert routed_segments(site) == ["admin", "office", "guest", "remote"]
+
+
+def test_flows_between_segments(site):
+    office4 = ("192.0.2.66/32", "192.0.2.67/32", "192.0.2.84/32")
+    office6 = ("2001:db8:0:20::a/128", "2001:db8:0:20::66/128", "2001:db8:0:20::84/128")
+    assert compact(flows_between_segments(site)) == [
+        ("visitors-not-admin", "deny", "guest", 4, "any", None,
+         ("192.0.2.128/26",), ("192.0.2.0/26",)),
+        ("manage", "allow", "remote", 4, "any", None, ("198.51.100.128/26",), ("192.0.2.0/26",)),
+        ("manage", "allow", "remote", 6, "any", None,
+         ("2001:db8:0:40::/64",), ("2001:db8:0:10::/64",)),
+        ("visitors-to-bastion", "allow", "guest", 4, "tcp", 22,
+         ("192.0.2.128/26",), ("192.0.2.67/32",)),
+        ("staff-to-files", "allow", "admin", 4, "tcp", 2049, ("192.0.2.0/26",), ("192.0.2.66/32",)),
+        ("staff-to-files", "allow", "admin", 6, "tcp", 2049,
+         ("2001:db8:0:10::/64",), ("2001:db8:0:20::66/128",)),
+        ("staff-to-files", "allow", "remote", 4, "tcp", 2049,
+         ("198.51.100.128/26",), ("192.0.2.66/32",)),
+        ("staff-to-files", "allow", "remote", 6, "tcp", 2049,
+         ("2001:db8:0:40::/64",), ("2001:db8:0:20::66/128",)),
+        ("scrape", "allow", "admin", 4, "tcp", 9100, ("192.0.2.0/26",), office4),
+        ("scrape", "allow", "admin", 6, "tcp", 9100, ("2001:db8:0:10::/64",), office6),
+        ("scrape", "allow", "remote", 4, "tcp", 9100, ("198.51.100.128/26",),
+         ("192.0.2.10/32", *office4)),
+        ("scrape", "allow", "remote", 6, "tcp", 9100, ("2001:db8:0:40::/64",),
+         ("2001:db8:0:10::10/128", *office6)),
+    ]

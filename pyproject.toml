@@ -3,7 +3,16 @@ name = "fundament-workspace"
 version = "0.0.0"
 description = "Development environment of the fundament repository; the products are the packages under python/."
 requires-python = ">=3.12"
-dependencies = []
+# The workspace depends on its own packages so `uv run pytest` imports them.
+dependencies = [
+    "fundament-model",
+]
+
+[tool.uv.workspace]
+members = ["python/*"]
+
+[tool.uv.sources]
+fundament-model = { workspace = true }
 
 [dependency-groups]
 dev = [

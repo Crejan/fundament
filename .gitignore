@@ -4,7 +4,10 @@
 **/.DS_Store
 build
 dist
-# The harness reads .claude/; `make claude/install` links it to the tracked
-# claude/ setup, and worktrees and agent memory live under it too.
-.claude
+# .claude/ is tracked (the fundament plugin, rules, settings); these parts
+# are per-clone state the harness writes.
+.claude/worktrees
+.claude/agent-memory
+.claude/settings.local.json
+.claude/.cc-writes
 *~

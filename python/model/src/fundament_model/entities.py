@@ -1,0 +1,280 @@
+"""The entities of the site model: what a site declares, as frozen dataclasses.
+
+Declared entities only. Everything derived (addresses, names, rules, scrape
+targets, mounts) is computed by the query layer and has its own record types
+there; nothing here stores a value that can be derived.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from dataclasses import dataclass, field
+from typing import Any
+
+# Vocabularies code selects on. Product-level, so they live here and not in a
+# site; the catalogue holds what a site may extend (types, classes, hardware).
+SEGMENT_ROLES = frozenset({"management", "trusted", "guest", "backend", "vpn", "public", "pxe"})
+HOST_KINDS = frozenset({"machine", "container", "vm", "appliance", "device", "cloud_vm"})
+GUEST_KINDS = frozenset({"container", "vm"})
+PROTOS = frozenset({"tcp", "udp"})
+ACTIONS = frozenset({"allow", "deny"})
+ORDERS = ("early", "normal", "late")  # rule order classes, in rendering order
+EXPOSURES = frozenset({"internal", "public"})
+TLS_MODES = frozenset({"none", "acme", "internal-ca"})
+NFS_SEC = frozenset({"sys", "krb5", "krb5i", "krb5p"})
+GROUP_TIERS = frozenset({"role", "entitlement", "builtin"})
+FIRMWARE = frozenset({"efi", "bios"})
+BMC_PORT = "bmc"  # a BMC's own NIC: no OS sees it, its name is <owner>-bmc
+ANY = "any"  # the reserved source group: every address, both families
+
+Network4 = ipaddress.IPv4Network
+Network6 = ipaddress.IPv6Network
+
+
+@dataclass(frozen=True)
+class ServiceType:
+    name: str
+    description: str
+    endpoints: tuple[EndpointSpec, ...]
+    units: tuple[str, ...]
+    monitoring: dict[str, Any] | None  # {exporter, endpoint, path}
+    exports: str | None  # the share protocol a provider of this type serves
+
+
+@dataclass(frozen=True)
+class EndpointSpec:
+    name: str
+    port: int
+    proto: str
+
+
+@dataclass(frozen=True)
+class HostClass:
+    name: str
+    description: str
+    kinds: tuple[str, ...] | None  # None: any kind
+    implies: tuple[str, ...]
+    guests: bool  # a host of this class may carry containers and VMs
+    profiles: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class HardwareProfile:
+    name: str
+    description: str
+    firmware: str
+    tpm: bool
+    bmc: dict[str, Any] | None  # {protocol, console}
+
+
+@dataclass(frozen=True)
+class Catalogue:
+    service_types: dict[str, ServiceType]
+    classes: dict[str, HostClass]
+    hardware: dict[str, HardwareProfile]
+
+
+@dataclass(frozen=True)
+class SiteInfo:
+    name: str
+    base_domain: str
+    realm: str
+    prefix: str
+    timezone: str
+    providers: dict[str, dict[str, Any]]
+    twin_of: str | None
+
+
+@dataclass(frozen=True)
+class Segment:
+    name: str
+    roles: tuple[str, ...]
+    network: Network4
+    network6: Network6 | None
+    vlan: int | None
+    gateway: int | None
+    zone: str | None  # label under the base domain; None: no names on the segment
+    port: str | None  # default port prefix of a host on this segment; the port is <prefix>0
+    dhcp: bool
+
+
+@dataclass(frozen=True)
+class Row:
+    """One attachment: what an owner holds on a segment at an index."""
+    segment: str
+    index: int
+    owner: str
+    port: str | None
+    static: bool
+    plain: bool
+    retired: bool
+    ipv6: bool | str | None  # None: the hex-octet rule; False: no IPv6; str: an interface id
+    mac: str | None  # only for an owner without a ports table
+
+
+@dataclass(frozen=True)
+class Port:
+    name: str
+    mac: str | None
+    members: tuple[str, ...]  # a bond
+    over: str | None  # a bridge or VLAN interface over another port
+    description: str | None
+
+
+@dataclass(frozen=True)
+class ExtraName:
+    name: str  # relative to the base domain
+    at: str | None
+
+
+@dataclass(frozen=True)
+class Placement:
+    parent: str
+    vmid: int
+    chassis: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Host:
+    name: str
+    kind: str
+    classes: tuple[str, ...]
+    hardware: str | None
+    ports: tuple[Port, ...] | None  # None: no ports table; its rows carry the MAC
+    names: tuple[ExtraName, ...]
+    placement: Placement | None
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    service: str
+    name: str
+    port: int
+    proto: str
+    segment: str | None  # None: on every address the provider holds
+
+
+@dataclass(frozen=True)
+class Monitoring:
+    exporter: str
+    endpoint: str
+    path: str
+    via: tuple[str, ...]  # segments the scraper reaches providers on, in preference order
+
+
+@dataclass(frozen=True)
+class Service:
+    name: str
+    type: str
+    provider_host: str | None
+    provider_class: str | None
+    endpoints: tuple[Endpoint, ...]
+    exposure: str
+    tls: str
+    monitoring: Monitoring | None
+    units: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Ref:
+    """A reference by kind: group, segment, host or service."""
+    kind: str
+    name: str
+
+
+@dataclass(frozen=True)
+class SourceGroup:
+    name: str
+    segments: tuple[str, ...]
+    pools: tuple[str, ...]
+    hosts: tuple[str, ...]
+    groups: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Flow:
+    name: str
+    source: Ref  # group, segment or host
+    target: Ref  # service or segment
+    action: str
+    log: bool
+    order: str
+    position: int  # declaration order, the last sort key
+
+
+@dataclass(frozen=True)
+class Group:
+    name: str
+    tier: str
+    description: str
+
+
+@dataclass(frozen=True)
+class Identity:
+    groups: dict[str, Group]
+    access: dict[str, tuple[str, ...]]  # class -> groups that may log in
+
+
+@dataclass(frozen=True)
+class ZfsPool:
+    name: str
+    host: str
+
+
+@dataclass(frozen=True)
+class DatasetMount:
+    host: str
+    path: str
+
+
+@dataclass(frozen=True)
+class Dataset:
+    name: str
+    quota: str | None
+    backup: bool
+    mounts: tuple[DatasetMount, ...]
+
+
+@dataclass(frozen=True)
+class Share:
+    name: str
+    service: str
+    dataset: str | None
+    export: str
+    clients: Ref  # group or segment
+    sec: str
+    mount_path: str
+    options: tuple[str, ...]
+    classes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Storage:
+    pools: dict[str, ZfsPool]
+    datasets: dict[str, Dataset]
+    shares: dict[str, Share]
+
+
+@dataclass(frozen=True)
+class Job:
+    """A stub: the scheduled-job entity is not designed yet."""
+    name: str
+    host: str
+    schedule: str
+
+
+@dataclass(frozen=True)
+class Site:
+    info: SiteInfo
+    catalogue: Catalogue
+    segments: dict[str, Segment]
+    rows: tuple[Row, ...]
+    hosts: dict[str, Host]
+    services: dict[str, Service]
+    groups: dict[str, SourceGroup]
+    flows: tuple[Flow, ...]
+    identity: Identity
+    storage: Storage
+    jobs: dict[str, Job]
+    # Derived views, memoised per loaded site; never part of equality.
+    cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)

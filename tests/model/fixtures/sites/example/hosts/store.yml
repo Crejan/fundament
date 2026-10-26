@@ -1,0 +1,11 @@
+kind: container
+classes: [file-server]
+ports:
+  - {name: net0, mac: "02:00:00:00:02:01"}
+  - {name: net1}
+names:
+  - {name: files}
+placement:
+  parent: hv1
+  vmid: 201
+  chassis: {memory: 2048, cores: 2, disk: 8}

@@ -1,0 +1,5 @@
+{
+  "name": "fundament",
+  "description": "The product's agents (architect, builder, reviewer, docs), the prepare-merge skill and the git guard hook.",
+  "author": { "name": "operator" }
+}

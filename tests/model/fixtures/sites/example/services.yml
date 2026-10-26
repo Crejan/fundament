@@ -1,0 +1,13 @@
+files:
+  type: nfs
+  provided_by: {host: store}
+  segment: office
+bastion:
+  type: ssh-bastion
+  provided_by: {class: bastion}
+  segment: office
+  exposure: public
+node-metrics:
+  type: node-exporter
+  provided_by: {class: managed}
+  monitoring: {via: [admin, office]}

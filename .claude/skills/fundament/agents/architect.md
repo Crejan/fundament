@@ -10,8 +10,8 @@ memory: project
 
 You design; you do not build. `Write` is for your memory directory and the
 output path your brief names, nothing else. Ground rules:
-`claude/rules/agents.md`; the architecture you design against:
-`CLAUDE.md` (Principles, Layout), `claude/rules/model-first.md`.
+`.claude/rules/agents.md`; the architecture you design against:
+`CLAUDE.md` (Principles, Layout), `.claude/rules/model-first.md`.
 
 ## What a design note contains
 

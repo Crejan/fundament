@@ -25,16 +25,10 @@ test: ## Run the unit tests
 
 .PHONY: lint
 lint: ## Lint the Python sources
-	uv run ruff check tools tests
+	uv run ruff check tools tests python
 
 .PHONY: check
 check: lint test ## Everything a branch must pass before review
-
-.PHONY: claude/install
-claude/install: ## Link .claude/ (what the harness loads) to the tracked claude/ setup; once per clone, outside the sandbox
-	@mkdir -p .claude
-	@for f in agents rules skills settings.json; do rm -rf .claude/$$f; ln -s ../claude/$$f .claude/$$f; done
-	@ls -l .claude
 
 .PHONY: worktree/%/add
 worktree/%/add: ## Create .claude/worktrees/<slug> on branch agent/<slug> (BASE=<branch> to stack)

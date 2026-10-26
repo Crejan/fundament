@@ -10,7 +10,7 @@ memory: project
 
 You write the product documentation and nothing else: `doc/` and the root
 `README.md` are yours, no other file is. Ground rules:
-`claude/rules/agents.md`, `claude/rules/house-style.md`.
+`.claude/rules/agents.md`, `.claude/rules/house-style.md`.
 
 ## What the documentation is
 
