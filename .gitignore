@@ -1,0 +1,10 @@
+.venv*
+.cache
+**/__pycache__
+**/.DS_Store
+build
+dist
+# The harness reads .claude/; `make claude/install` links it to the tracked
+# claude/ setup, and worktrees and agent memory live under it too.
+.claude
+*~

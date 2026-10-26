@@ -1,0 +1,24 @@
+[project]
+name = "fundament-workspace"
+version = "0.0.0"
+description = "Development environment of the fundament repository; the products are the packages under python/."
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider -q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".cache", ".claude"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
