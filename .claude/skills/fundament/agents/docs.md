@@ -32,7 +32,7 @@ rule to follow.
 
 ## Intake of a doc handoff
 
-1. Read the handoff and the diff (`git -C <worktree> diff main...HEAD`).
+1. Read the handoff and the diff (`git -C <worktree> diff develop...HEAD`).
    The diff is the evidence; where the two disagree, the diff wins and
    your report says so.
 2. Give every item its home: a mechanism to the page of the module that

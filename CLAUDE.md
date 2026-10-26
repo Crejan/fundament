@@ -88,8 +88,9 @@ Intended, built unit by unit:
   live when the operator merges it.
 - **The guard hook** (`.claude/skills/fundament/hooks/hooks.json`,
   `tools/guard.py`) refuses `git push`, `--no-verify`, direct
-  `git worktree` changes and any commit, merge, rebase, reset, switch or
-  checkout in the root checkout, which is pinned to `main`. A hook that
+  `git worktree` changes, any git write in the root checkout (pinned to
+  `main`) and any commit, merge, rebase, reset, cherry-pick or branch
+  switch in a checkout of `main` wherever it lives. A hook that
   cannot run reports a non-blocking error: read it, it means the check you
   rely on is off.
 
@@ -105,23 +106,30 @@ itself and delegates the rest. It creates the worktree
   with a doc handoff);
 - every change under `doc/` and the root `README.md` to `fundament:docs`
   (the only agent that writes documentation);
-- a finished branch to `fundament:reviewer` before it is forwarded to the
-  operator.
+- a finished branch to `fundament:reviewer`; once the reviewer passed and
+  `make check` is green, the orchestrator integrates it with
+  `make integrate/<slug>`.
 
 Agents run in the background by default; the orchestrator names the model
 it picked when it reports a delegation. One theme, one worktree: a
 follow-up on the same theme continues in the same worktree and branch.
 Ground rules for every agent: `.claude/rules/agents.md`. The operator
-reviews and merges manually. Nobody pushes; nobody commits on `main`; the
-guard hook enforces both.
+tests on `develop` and merges `develop` into `main` manually. Nobody
+pushes; nobody commits on `main`; the guard hook enforces both.
 
 ### Branches and worktrees
 
+`develop` is the integration branch and the base of every agent branch.
+`main` moves only when the operator merges `develop` into it.
 The repository root is pinned to `main` and nobody commits there. Every
 task runs in `.claude/worktrees/<slug>` on branch `agent/<slug>`, created by
-the orchestrator or the operator with `make worktree/<slug>/add`
-(`BASE=<branch>` to stack on another agent branch) and removed after the
-merge with `make worktree/<slug>/rm`. Teardown is not optional: the
+the orchestrator or the operator with `make worktree/<slug>/add` (from
+`develop`; `BASE=<branch>` to stack on another agent branch).
+`make integrate/<slug>` rebases the branch onto `develop` and fast-forwards
+it into the long-lived worktree `.claude/worktrees/develop`, so `develop`
+stays linear, one commit per theme, and a theme can be bisected or
+cherry-picked. The branch and worktree are removed once it is on `develop`
+with `make worktree/<slug>/rm`. Teardown is not optional: the
 sandbox grows a deny rule per registered worktree and the shell stops
 starting past a dozen. An agent never creates a worktree and works nowhere
 but the one its brief names.

@@ -7,6 +7,8 @@ What `CLAUDE.md` says binds; this is the rest.
   path its brief names. You never create a worktree, never touch `main`,
   never push; the guard hook refuses these, and a refusal is not a thing
   to work around.
+- **Branches.** Your base and the integration target are `develop`; see
+  `CLAUDE.md`, Branches and worktrees.
 - **Shell.** `cd <worktree> && ...` in every command that needs it, or
   absolute paths and `git -C <path>`; never leave the shell in a
   subdirectory. Files you read back later go under `<worktree>/.cache/`
@@ -23,6 +25,6 @@ What `CLAUDE.md` says binds; this is the rest.
   English, ASCII hyphens, no padding, no closing summary.
 - **Commits.** On your branch only, `<kind>(<area>): <what the change
   does>`, body with the why and the doc handoff. Commit finished work
-  without asking; never amend a commit that is already on `main`.
+  without asking; never amend a commit that is already on `develop` or `main`.
 - **Memory.** Record decisions the operator made and facts you verified
   the hard way, so the next run does not ask again.

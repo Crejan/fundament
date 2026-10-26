@@ -51,15 +51,18 @@ def hook_payload():
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A repository on main with one commit and one linked worktree."""
+    """A repository on main with one commit, a develop branch and one linked
+    worktree on agent/task (from develop)."""
     root = tmp_path / "repo"
     root.mkdir()
     _git(root, "init", "-q", "-b", "main")
     _git(root, "config", "user.email", "test@example.org")
     _git(root, "config", "user.name", "Test")
     (root / "README.md").write_text("fixture\n")
-    _git(root, "add", "README.md")
+    (root / "Makefile").write_text("check:\n\t@true\n")
+    _git(root, "add", "README.md", "Makefile")
     _git(root, "commit", "-q", "-m", "fixture")
+    _git(root, "branch", "develop", "main")
     wt = root / ".claude" / "worktrees" / "task"
-    _git(root, "worktree", "add", "-q", str(wt), "-b", "agent/task", "main")
+    _git(root, "worktree", "add", "-q", str(wt), "-b", "agent/task", "develop")
     return root

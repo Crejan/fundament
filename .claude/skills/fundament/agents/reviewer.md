@@ -13,7 +13,7 @@ memory directory only. Ground rules: `.claude/rules/agents.md`.
 
 ## Method
 
-1. `git -C <worktree> diff main...HEAD` is the evidence; the specification
+1. `git -C <worktree> diff develop...HEAD` is the evidence; the specification
    and design note the brief names are the contract. Read both in full.
 2. For every changed unit, ask in this order:
    - Does it do what the specification says, all of it, and nothing the

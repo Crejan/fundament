@@ -13,6 +13,16 @@ def guard(run_tool):
     return call
 
 
+@pytest.fixture
+def on_main(repo: Path) -> Path:
+    """A linked worktree with main checked out (the root is detached)."""
+    subprocess.run(["git", "-C", str(repo), "switch", "-q", "--detach"], check=True)
+    wt = repo / ".claude" / "worktrees" / "m"
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(wt), "main"],
+                   check=True)
+    return wt
+
+
 def test_push_is_blocked_everywhere(guard, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
     for cwd in (repo, wt):
@@ -39,11 +49,8 @@ def test_dash_c_resolves_the_target_repo(guard, repo: Path):
     assert guard(f"git -C {repo} switch -c other", wt).returncode == 2
 
 
-def test_commit_on_main_in_a_worktree_is_blocked(guard, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    subprocess.run(["git", "-C", str(repo), "switch", "-q", "--detach"], check=True)
-    subprocess.run(["git", "-C", str(wt), "switch", "-q", "main"], check=True)
-    assert guard("git commit -m x", wt).returncode == 2
+def test_commit_on_main_in_a_worktree_is_blocked(guard, on_main: Path):
+    assert guard("git commit -m x", on_main).returncode == 2
 
 
 def test_worktree_verbs_are_blocked_but_list_passes(guard, repo: Path):
@@ -66,3 +73,72 @@ def test_read_only_git_and_non_git_pass(guard, repo: Path):
 
 def test_unreadable_payload_passes(run_tool):
     assert run_tool("guard.py", stdin="not json").returncode == 0
+
+
+@pytest.mark.parametrize("command", [
+    "git commit -m x", "git merge agent/task", "git rebase develop",
+    "git reset --hard HEAD~1", "git cherry-pick abc", "git switch develop",
+    "git switch -c other", "git checkout develop", "git checkout -b other",
+    "git checkout agent/task", "git revert HEAD", "git am x.patch",
+    "git checkout develop --", "git checkout --detach",
+    "git switch --detach",
+])
+def test_main_is_protected_in_a_linked_worktree(guard, on_main: Path, command: str):
+    assert guard(command, on_main).returncode == 2, command
+
+
+def test_checkout_of_a_path_on_main_passes(guard, on_main: Path):
+    for command in ("git checkout -- README.md", "git checkout .",
+                    "git checkout develop -- README.md", "git status"):
+        assert guard(command, on_main).returncode == 0, command
+
+
+def test_agent_branch_verbs_pass(guard, repo: Path):
+    wt = repo / ".claude" / "worktrees" / "task"
+    for command in ("git merge develop", "git rebase develop", "git reset --hard HEAD",
+                    "git cherry-pick abc", "git switch -c other", "git checkout develop"):
+        assert guard(command, wt).returncode == 0, command
+
+
+def test_root_checkout_stays_closed(guard, repo: Path):
+    for command in ("git merge develop", "git rebase develop", "git reset --hard",
+                    "git cherry-pick abc", "git switch develop", "git checkout -b x"):
+        assert guard(command, repo).returncode == 2, command
+
+
+def test_main_ref_is_protected_from_anywhere(guard, repo: Path):
+    wt = repo / ".claude" / "worktrees" / "task"
+    for command in ("git update-ref refs/heads/main abc", "git branch -f main abc",
+                    "git branch -D main", "git branch -m main old"):
+        assert guard(command, wt).returncode == 2, command
+    for command in ("git branch -f other main", "git branch -D other",
+                    "git update-ref refs/heads/other abc"):
+        assert guard(command, wt).returncode == 0, command
+
+
+def test_cd_prefix_env_and_newlines_are_followed(guard, repo: Path, on_main: Path):
+    wt = repo / ".claude" / "worktrees" / "task"
+    assert guard(f"cd {on_main} && git commit -m x", wt).returncode == 2
+    assert guard(f"cd {repo} && git commit -m x", wt).returncode == 2
+    assert guard(f"cd {on_main}\ngit commit -m x", wt).returncode == 2
+    assert guard("GIT_AUTHOR_NAME=x git commit -m x", on_main).returncode == 2
+    assert guard("env FOO=1 git commit -m x", on_main).returncode == 2
+    assert guard(f"cd {wt} && git commit -m x", on_main).returncode == 0
+
+
+def test_cd_that_loses_the_target_keeps_the_cwd(guard, repo: Path, on_main: Path):
+    wt = repo / ".claude" / "worktrees" / "task"
+    assert guard(f"cd {wt} && cd - && git commit -m x", on_main).returncode == 2
+    assert guard("cd && git commit -m x", on_main).returncode == 2
+    assert guard("cd /nonexistent-dir && git commit -m x", on_main).returncode == 2
+
+
+def test_env_options_are_skipped(guard, on_main: Path):
+    assert guard("env -i X=1 git commit -m x", on_main).returncode == 2
+
+
+def test_head_moves_on_main_are_refused(guard, repo: Path, on_main: Path):
+    wt = repo / ".claude" / "worktrees" / "task"
+    assert guard("git update-ref HEAD abc", on_main).returncode == 2
+    assert guard("git symbolic-ref HEAD refs/heads/other", on_main).returncode == 2
+    assert guard("git update-ref HEAD abc", wt).returncode == 0

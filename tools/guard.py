@@ -9,8 +9,16 @@ the command would:
 - add, remove, move or prune a worktree directly (worktrees are created and
   removed through `make worktree/<slug>/add|rm` by the orchestrator);
 - commit, merge, rebase, reset, switch, checkout, cherry-pick, stash or
-  delete a branch inside the ROOT checkout, which is pinned to main, or
-  commit on main anywhere.
+  delete a branch inside the ROOT checkout, which is pinned to main;
+- commit, merge, rebase, reset, cherry-pick, revert, am or switch branches
+  in any checkout whose current branch is main, or move or delete the main
+  ref (update-ref, branch -f/-d/-m) from anywhere.
+
+`cd <dir> &&` and `VAR=x`/`env` prefixes are followed, and newlines split
+commands. Subshells and `sh -c '...'` are not looked into: the guard is a
+tripwire; the sandbox and the operator's merge are the wall. A heredoc line
+that reads like a git command is inspected too: a false refusal is the safe
+direction.
 
 Everything else passes. A command the parser cannot read passes too, with a
 note: a guard that blocks on its own confusion wedges the session, and the
@@ -28,9 +36,11 @@ import sys
 from pathlib import Path
 
 SPLIT_RE = re.compile(r"\s*(?:&&|\|\||;|\|)\s*")
+BRANCH_FORCE = {"-f", "--force", "-d", "-D", "-m", "-M", "--delete", "--move"}
 GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 ROOT_ONLY_VERBS = {"commit", "merge", "rebase", "reset", "switch", "checkout",
                    "cherry-pick", "stash", "am", "apply", "revert"}
+MAIN_BLOCKED = {"commit", "merge", "rebase", "reset", "cherry-pick", "revert", "am"}
 WORKTREE_BLOCKED = {"add", "remove", "move", "prune", "lock", "unlock"}
 
 
@@ -53,18 +63,45 @@ def current_branch(cwd: Path) -> str:
     return git(cwd, "branch", "--show-current")
 
 
-def git_segments(command: str) -> list[list[str]]:
-    """The token lists of every git invocation in a compound command."""
+def switches_branch(verb: str, rest: list[str], repo: Path) -> bool:
+    """switch always; checkout with -b/-B/--detach or a ref not followed by paths."""
+    if verb == "switch":
+        return True
+    if verb != "checkout":
+        return False
+    if any(a in ("-b", "-B", "--detach") for a in rest):
+        return True
+    if "--" in rest:
+        k = rest.index("--")
+        if rest[k + 1:]:
+            return False  # restores paths from a tree-ish
+        rest = rest[:k]
+    return any(not a.startswith("-") and (a == "-" or git(
+        repo, "rev-parse", "--verify", "--quiet", f"{a}^{{commit}}")) for a in rest)
+
+
+def git_segments(command: str, cwd: Path) -> list[tuple[Path, list[str]]]:
+    """(cwd, tokens) of every git invocation; a `cd` segment moves later cwds."""
     out = []
-    for part in SPLIT_RE.split(command.strip()):
+    prev = cwd
+    for part in (p for line in command.splitlines() for p in SPLIT_RE.split(line.strip())):
         try:
             tokens = shlex.split(part)
         except ValueError:
             tokens = part.split()
+        if tokens and tokens[0] == "env":
+            tokens.pop(0)
+            while tokens and (tokens[0].startswith("-") or "=" in tokens[0]):
+                tokens.pop(0)
         while tokens and "=" in tokens[0] and not tokens[0].startswith("-"):
-            tokens.pop(0)  # VAR=value prefixes
-        if tokens and os.path.basename(tokens[0]) == "git":
-            out.append(tokens[1:])
+            tokens.pop(0)
+        if tokens and tokens[0] == "cd":
+            arg = tokens[1] if len(tokens) > 1 else "."
+            target = prev if arg == "-" else (cwd / Path(arg).expanduser()).resolve()
+            if target.is_dir():  # else keep the cwd: never lose the attribution
+                prev, cwd = cwd, target
+        elif tokens and os.path.basename(tokens[0]) == "git":
+            out.append((cwd, tokens[1:]))
     return out
 
 
@@ -89,8 +126,8 @@ def parse(args: list[str], cwd: Path) -> tuple[Path, str, list[str]]:
 
 def check(command: str, cwd: Path) -> list[str]:
     reasons = []
-    for args in git_segments(command):
-        repo, verb, rest = parse(args, cwd)
+    for seg_cwd, args in git_segments(command, cwd):
+        repo, verb, rest = parse(args, seg_cwd)
         if verb == "push":
             reasons.append("git push: nobody pushes; the operator merges and pushes")
         if "--no-verify" in args:
@@ -102,11 +139,24 @@ def check(command: str, cwd: Path) -> list[str]:
             if is_root_checkout(repo):
                 reasons.append(f"git branch {rest[0]} in the root checkout: branches are "
                                "removed by make worktree/<slug>/rm")
+        if verb in ("update-ref", "symbolic-ref") and (
+                "refs/heads/main" in rest
+                or ("HEAD" in rest and current_branch(repo) == "main")):
+            reasons.append(f"git {verb} on main: main moves only by the operator's merge")
+        if verb == "branch" and BRANCH_FORCE & set(rest):
+            names = [a for a in rest if not a.startswith("-")]
+            names = names[:1] if {"-f", "--force"} & set(rest) else names
+            if "main" in names:
+                reasons.append("git branch on main: main moves only by the operator's merge")
         if verb in ROOT_ONLY_VERBS and is_root_checkout(repo):
             reasons.append(f"git {verb} in the root checkout, which is pinned to main: "
                            "work in the worktree your brief names")
-        elif verb == "commit" and current_branch(repo) == "main":
-            reasons.append("git commit on main: commit on your agent/<slug> branch")
+        elif current_branch(repo) == "main":
+            if verb in MAIN_BLOCKED:
+                reasons.append(f"git {verb} on main: main moves only when the operator "
+                               "merges develop; work on your agent/<slug> branch")
+            elif switches_branch(verb, rest, repo):
+                reasons.append(f"git {verb} from main: this checkout stays on main")
     return reasons
 
 

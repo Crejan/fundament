@@ -1,29 +1,31 @@
 ---
 name: prepare-merge
-description: Consolidate a finished agent branch for review and merge into main - squash the commits into as few as the change genuinely needs, rewrite the decision records so they state outcomes rather than the drafting path, bump the versions the change touches, and verify the tree is unchanged. Use when a branch is finished, or when asked to squash, tidy the history or prepare a branch for main.
+description: Consolidate a finished agent branch for review and integration into develop - squash the commits into as few as the change genuinely needs, rewrite the decision records so they state outcomes rather than the drafting path, bump the versions the change touches, and verify the tree is unchanged. Use when a branch is finished, or when asked to squash, tidy the history or prepare a branch for develop.
 ---
 
-# Prepare a branch for merge into `main`
+# Prepare a branch for integration into `develop`
 
-The working history records how the work happened; `main` should carry a
-history that records what the change is. Never merge, never push, never
-touch `main`: the operator merges after reading the result.
+The working history records how the work happened; `develop` should carry a
+history that records what the change is: one commit per theme, so it can be
+bisected or cherry-picked. Never merge, never push, never touch `develop`
+or `main`: the orchestrator integrates after review, the operator merges
+`develop` into `main`.
 
 ## 1. Ground truth
 
 Work in the branch's worktree, never the repository root. If the branch is
-stacked on another agent branch, resolve the stack down to `main` and treat
+stacked on another agent branch, resolve the stack down to `develop` and treat
 it as one unit unless told otherwise.
 
 ```
-git -C <worktree> log --oneline main..HEAD
-git -C <worktree> diff --stat main..HEAD
+git -C <worktree> log --oneline develop..HEAD
+git -C <worktree> diff --stat develop..HEAD
 git -C <worktree> rev-parse HEAD      # save: the tree must come out identical
 ```
 
 ## 2. Commit structure
 
-Default to one commit. Split only where a reader of `main` could say why
+Default to one commit. Split only where a reader of `develop` could say why
 these are two changes: if reverting one alone would not make sense, it is
 one commit. Being authored at different times or in different directories
 is not a reason.
@@ -39,7 +41,7 @@ reverted, the order the work happened in, a draft entry revised on the same
 branch. Keep findings about the system that explain the design. One file
 per branch; merge the files of a stack.
 
-Records already on `main` are never rewritten.
+Records already on `develop` are never rewritten.
 
 ## 4. Versions
 
@@ -51,12 +53,12 @@ for a change a consumer's files or workflow do not survive. One bump per
 branch, sized by the largest change.
 
 ```
-git -C <worktree> diff --stat main..HEAD -- <package dir>
+git -C <worktree> diff --stat develop..HEAD -- <package dir>
 ```
 
 ## 5. Rewrite and verify
 
-Soft reset to the merge base and one fresh commit, or an interactive rebase,
+Soft reset to the merge base with `develop` and one fresh commit, or an interactive rebase,
 whichever is less error-prone for the stack in hand. Then, without
 exception:
 
@@ -77,5 +79,5 @@ the sandbox refuses it, say so.
   operator can object to a judgement rather than discover it.
 - Versions touched, what each became and why that size, or why none.
 - Check results.
-- The command the operator runs to merge, and any step the change needs
-  after the merge.
+- The final command, for the orchestrator: `make integrate/<slug>`; and
+  any step the change needs after integration.
