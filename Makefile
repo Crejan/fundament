@@ -30,8 +30,11 @@ lint: ## Lint the Python sources
 # The wheel the host_kit role ships; untracked, built by every consumer first.
 WHEELS := collections/ansible_collections/fundament/core/roles/host_kit/files/wheels
 
+# Without build isolation the backend comes from .venv, which a fresh checkout
+# (every new develop worktree) does not have yet; the locked sync is a no-op otherwise.
 .PHONY: wheels
 wheels: ## Build the host package wheel into the host_kit role (no build isolation: the lock pins the backend)
+	uv sync --locked
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
 
 .PHONY: check

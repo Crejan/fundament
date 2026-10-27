@@ -13,11 +13,12 @@
     host_kit_root: "{{ host_kit_prefix | regex_replace('/+$', '') }}"
 
 # Canonical: absolute, no empty, `.` or `..` component; `//` or `.` would again make two
-# strings of one directory and relative paths depend on the connection's cwd.
+# strings of one directory and relative paths depend on the connection's cwd. Jinja decodes
+# escapes in its string literals and `\Z` is not one, hence the doubled backslash.
 - name: Refuse inputs the role cannot honour
   ansible.builtin.assert:
     that:
-      - host_kit_root is match('^(/(?![.]{1,2}(/|$))[^/\n]+)+\Z')
+      - host_kit_root is match('^(/(?![.]{1,2}(/|$))[^/\n]+)+\\Z')
       - host_kit_keep_builds | int >= 1
     fail_msg: >-
       host_kit_prefix must be a canonical absolute path (no empty, . or .. component)
