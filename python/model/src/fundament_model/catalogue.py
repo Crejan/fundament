@@ -169,7 +169,7 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
     return out
 
 
-HARDWARE_KEYS = ("bmc", "memory", "cores", "wol", "consoles", "bios")
+HARDWARE_KEYS = ("bmc", "memory", "memory_reserve", "cores", "wol", "consoles", "bios")
 
 
 def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
@@ -186,15 +186,27 @@ def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
     bios = data.get("bios")
     if bios is not None and not c.mapping(bios, f"{where} bios", (), tuple(sorted(BIOS_KEYS))):
         bios = None
+    memory = c.integer(data, "memory", where, default=None, low=1)
+    reserve = c.integer(data, "memory_reserve", where, default=None, low=0)
+    if memory is not None and data.get("memory_reserve") is None:  # absent or null
+        c.add(f"{where}: memory needs memory_reserve, the MiB the host keeps for itself")
+    elif memory is None and reserve is not None:
+        c.add(f"{where}: memory_reserve without memory; declare both or neither")
+    elif memory is not None and reserve is not None and reserve >= memory:
+        c.add(f"{where}: memory_reserve {reserve} is not below memory {memory}")
     return HardwareProfile(
         name=name, manufacturer=c.text(data, "manufacturer", where) or "",
         model=c.text(data, "model", where) or "", description=str(data["description"]),
         firmware=c.text(data, "firmware", where, choices=FIRMWARE),
         tpm=c.flag(data, "tpm", where), bmc=bmc,
-        memory=c.integer(data, "memory", where, default=None, low=1),
+        memory=memory, memory_reserve=reserve,
         cores=c.integer(data, "cores", where, default=None, low=1),
         wol=c.flag(data, "wol", where), consoles=c.names(data, "consoles", where),
         bios=dict(bios or {}))
+
+
+TYPES_FILE, CLASSES_FILE, HARDWARE_DIR = "service-types.yml", "classes.yml", "hardware"
+CATALOGUE_FILES = (TYPES_FILE, CLASSES_FILE)  # the files a catalogue layer reads
 
 
 def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
@@ -207,10 +219,10 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
             return None
         return read_yaml(path)
 
-    types = data("service-types.yml")
-    classes = data("classes.yml")
+    types = data(TYPES_FILE)
+    classes = data(CLASSES_FILE)
     hardware = {}
-    folder = root / "hardware"
+    folder = root / HARDWARE_DIR
     if folder.is_dir():
         for path in sorted(folder.iterdir(), key=lambda p: p.name):
             if path.name.endswith(".yml"):

@@ -90,6 +90,9 @@ RECEIVER_KINDS = frozenset({"chat", "mail", "issues"})
 # The diag dispatcher's core nouns on every host that carries it (observability/diag.md 2),
 # beside the verbs the catalogue contributes.
 DIAG_CORE_NOUNS = ("sys", "net", "fs")
+# The product's command account the diag dispatcher's agent runs as (catalogue class
+# `managed`): beside the site's persons, the one login a diag identity may name.
+DIAG_AGENT = "diag-agent"
 COLLECTOR_TIERS = frozenset({"fast", "slow"})
 ACCOUNT_KINDS = frozenset({"bind", "service", "shared"})
 ACCOUNT_AUTH = frozenset({"password", "keytab", "pubkey"})
@@ -106,7 +109,8 @@ COMMAND_AT = frozenset({"providers", "push-consumers"})
 RESERVED_LOGINS = frozenset({"root", "nobody", "sshd", "rlm"})
 # Groups the product relies on: root's, the anonymous owner NFS exports and SMB guests
 # map to (nobody:nogroup, the export directory default), and the licence server's.
-RESERVED_GROUPS = frozenset({"root", "nobody", "nogroup", "rlm"})
+# sshd: the privilege separation user's group on RHEL-family hosts.
+RESERVED_GROUPS = frozenset({"root", "nobody", "nogroup", "sshd", "rlm"})
 # Below this, ids belong to the distribution's system accounts and groups (adm, sudo).
 FIRST_ID = 1000
 # The product class every converged class implies: a host the product configures.
@@ -115,6 +119,9 @@ ACCESS_ALL = "all"  # the access key for every joined host
 FIRMWARE = frozenset({"efi", "bios"})
 BMC_INTERFACE = "bmc"  # a BMC's own NIC: no OS sees it, its name is <owner>-bmc
 ANY = "any"  # the reserved source group: every address, both families
+# A catalogue command account's `from:` that leaves the callers to the site (policy.yml
+# command_callers); reserved as a source group name so the two never read alike.
+SITE_CALLERS = "site"
 # A parameter's type; `map` is a table of name -> value (a static site's sites,
 # a proxy's redirects), the one shape the scalar types cannot hold.
 PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map"})
@@ -212,6 +219,7 @@ class HardwareProfile:
     tpm: bool
     bmc: dict[str, Any] | None  # {protocol}
     memory: int | None  # MiB
+    memory_reserve: int | None  # MiB the host keeps for itself (OS, ARC); set with memory
     cores: int | None
     wol: bool  # the board wakes on LAN
     consoles: tuple[str, ...]  # serial consoles the board offers, first the preferred
@@ -520,7 +528,9 @@ class CommandAccount:
     """A local account that exists to receive one forced command over SSH (decision 29)."""
     name: str
     command: str
-    source: Ref  # who may call: a source group, or {type} the providers of a service type
+    # Who may call: {type} the providers of a service type; None in the catalogue for
+    # `from: site`, which command_blocks replaces with the site's group or segment.
+    source: Ref | None
     expiry_days: int
     at: str  # providers (of the entry's type or members of its class) or push-consumers
     origin: str  # the catalogue entry that declares it
@@ -793,6 +803,8 @@ class Site:
     persons: dict[str, Person]
     maintenance: Maintenance | None
     observability: Observability
+    # policy.yml command_callers: account -> the group or segment its callers come from.
+    command_callers: dict[str, Ref] = field(default_factory=dict)
     dns_records: tuple[dict[str, Any], ...] = ()  # declared public records
     dns_remove: tuple[dict[str, str], ...] = ()  # withdrawn public records, deleted where allowed
     # Derived views, memoised per loaded site; never part of equality.

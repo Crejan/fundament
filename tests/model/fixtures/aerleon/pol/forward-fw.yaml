@@ -160,26 +160,10 @@ filters:
     destination-port: flow-command-diag-agent-desk1-tcp
     protocol: tcp
     action: accept
-  - name: command-diag-agent-desk1-remote-tcp
-    comment: Callers of diag-agent reach desk1.
-    source-interface: wg0
-    source-address: segment-remote
-    destination-address: flow-command-diag-agent-desk1
-    destination-port: flow-command-diag-agent-desk1-tcp
-    protocol: tcp
-    action: accept
   - name: command-diag-agent-hv1-admin-tcp
     comment: Callers of diag-agent reach hv1.
     source-interface: vlan10
     source-address: segment-admin
-    destination-address: flow-command-diag-agent-hv1
-    destination-port: flow-command-diag-agent-hv1-tcp
-    protocol: tcp
-    action: accept
-  - name: command-diag-agent-hv1-remote-tcp
-    comment: Callers of diag-agent reach hv1.
-    source-interface: wg0
-    source-address: segment-remote
     destination-address: flow-command-diag-agent-hv1
     destination-port: flow-command-diag-agent-hv1-tcp
     protocol: tcp
@@ -196,14 +180,6 @@ filters:
     comment: Callers of diag-agent reach store.
     source-interface: vlan10
     source-address: segment-admin
-    destination-address: flow-command-diag-agent-store
-    destination-port: flow-command-diag-agent-store-tcp
-    protocol: tcp
-    action: accept
-  - name: command-diag-agent-store-remote-tcp
-    comment: Callers of diag-agent reach store.
-    source-interface: wg0
-    source-address: segment-remote
     destination-address: flow-command-diag-agent-store
     destination-port: flow-command-diag-agent-store-tcp
     protocol: tcp
@@ -337,26 +313,10 @@ filters:
     destination-port: flow-command-diag-agent-desk1-tcp
     protocol: tcp
     action: accept
-  - name: command-diag-agent-desk1-remote-tcp
-    comment: Callers of diag-agent reach desk1.
-    source-interface: wg0
-    source-address: segment-remote
-    destination-address: flow-command-diag-agent-desk1
-    destination-port: flow-command-diag-agent-desk1-tcp
-    protocol: tcp
-    action: accept
   - name: command-diag-agent-hv1-admin-tcp
     comment: Callers of diag-agent reach hv1.
     source-interface: vlan10
     source-address: segment-admin
-    destination-address: flow-command-diag-agent-hv1
-    destination-port: flow-command-diag-agent-hv1-tcp
-    protocol: tcp
-    action: accept
-  - name: command-diag-agent-hv1-remote-tcp
-    comment: Callers of diag-agent reach hv1.
-    source-interface: wg0
-    source-address: segment-remote
     destination-address: flow-command-diag-agent-hv1
     destination-port: flow-command-diag-agent-hv1-tcp
     protocol: tcp
@@ -373,14 +333,6 @@ filters:
     comment: Callers of diag-agent reach store.
     source-interface: vlan10
     source-address: segment-admin
-    destination-address: flow-command-diag-agent-store
-    destination-port: flow-command-diag-agent-store-tcp
-    protocol: tcp
-    action: accept
-  - name: command-diag-agent-store-remote-tcp
-    comment: Callers of diag-agent reach store.
-    source-interface: wg0
-    source-address: segment-remote
     destination-address: flow-command-diag-agent-store
     destination-port: flow-command-diag-agent-store-tcp
     protocol: tcp

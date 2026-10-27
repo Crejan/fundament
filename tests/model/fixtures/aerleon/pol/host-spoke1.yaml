@@ -26,7 +26,7 @@ filters:
     action: accept
   - name: command-diag-agent-spoke1-tcp
     comment: Callers of diag-agent reach spoke1.
-    source-address: group-admin-sources
+    source-address: segment-admin
     destination-address: flow-command-diag-agent-spoke1
     destination-port: flow-command-diag-agent-spoke1-tcp
     protocol: tcp
@@ -57,7 +57,7 @@ filters:
     action: accept
   - name: command-diag-agent-spoke1-tcp
     comment: Callers of diag-agent reach spoke1.
-    source-address: group-admin-sources
+    source-address: segment-admin
     destination-address: flow-command-diag-agent-spoke1
     destination-port: flow-command-diag-agent-spoke1-tcp
     protocol: tcp

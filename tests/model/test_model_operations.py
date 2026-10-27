@@ -164,3 +164,32 @@ def test_diag_identities_are_validated(copy, identity, problem):
     copy.replace("observability.yml", "    alice: {nouns: [host]}\n",
                  f"    alice: {{nouns: [host, sys]}}\n{identity}")
     fails(copy, problem)
+
+
+@pytest.mark.parametrize("login", ["root", "sshd", "staff", "mallory"])
+def test_a_diag_identity_names_a_person_or_the_agent(copy, login):
+    """Ruling 7 (second round): a system login, a group or nobody at all is refused."""
+    copy.replace("observability.yml", "    alice: {nouns: [host]}\n",
+                 f"    alice: {{nouns: [host]}}\n    {login}: {{nouns: [sys]}}\n")
+    fails(copy, f"observability.yml diag identity {login}: names no person of the site and is "
+                "not the product's diag-agent account")
+
+
+def test_the_diag_agent_is_a_diag_identity(copy):
+    from fundament_model.entities import DIAG_AGENT
+    from fundament_model.people import command_blocks
+
+    assert any(DIAG_AGENT in accounts for _, accounts in command_blocks(copy.load()))
+    copy.replace("observability.yml", "    alice: {nouns: [host]}\n",
+                 f"    alice: {{nouns: [host]}}\n    {DIAG_AGENT}: {{nouns: [sys, host]}}\n")
+    assert DIAG_AGENT in copy.load().observability.diag["identities"]
+
+
+def test_the_diag_agent_is_no_identity_while_inactive(copy):
+    """Review round 1 finding 4: without a command_callers entry no host carries the
+    account, so an identity naming it is refused, and the message says why."""
+    copy.replace("policy.yml", "  diag-agent: {segment: admin}\n", "")
+    copy.replace("observability.yml", "    alice: {nouns: [host]}\n",
+                 "    alice: {nouns: [host]}\n    diag-agent: {nouns: [sys]}\n")
+    fails(copy, "observability.yml diag identity diag-agent: the diag-agent account is "
+                "inactive; policy.yml command_callers names its callers")

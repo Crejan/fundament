@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .edge import push_targets
-from .entities import ACCESS_ALL, ADMIN_SOURCES, MANAGED, CommandAccount, Grant, Person, Ref, Site
+from .entities import ACCESS_ALL, MANAGED, CommandAccount, Grant, Person, Ref, Site
 from .errors import ModelError
 from .query import (
     active_classes,
@@ -187,25 +187,13 @@ def account_hosts(site: Site, entry: str, acct: CommandAccount) -> list[str]:
 
 def callers(site: Site, acct: CommandAccount) -> list[str]:
     """The prefixes the account's `from=` admits."""
-    if acct.source.kind == "group":
-        if no_callers(site, acct):
-            return []
+    if acct.source.kind != "type":
         nets = {s.network for s in ref_sources(site, acct.source)}
     else:
         hosts = {h for s in site.services.values() if s.type == acct.source.name
                  for h in providers(site, s.name)}
         nets = {s.network for h in sorted(hosts) for s in ref_sources(site, Ref("host", h))}
     return [str(n) for n in sorted(nets, key=lambda n: (n.version, n))]
-
-
-def no_callers(site: Site, acct: CommandAccount) -> bool:
-    """The reserved `admin-sources` group is site data: a site without it, or with it
-    empty, has no admin sources, so an account called from it has no callers and no
-    caller flow."""
-    if acct.source != Ref("group", ADMIN_SOURCES):
-        return False
-    group = site.groups.get(ADMIN_SOURCES)
-    return group is None or not (group.segments or group.hosts or group.groups)
 
 
 def command_accounts(site: Site, host: str) -> list[CommandAccountOn]:
@@ -220,12 +208,31 @@ def command_accounts(site: Site, host: str) -> list[CommandAccountOn]:
     return sorted(out, key=lambda a: a.name)
 
 
-def command_blocks(site: Site) -> list[tuple[str, dict[str, CommandAccount]]]:
+def catalogue_command_blocks(site: Site) -> list[tuple[str, dict[str, CommandAccount]]]:
+    """The command accounts the active catalogue entries declare, as declared: an account
+    `from: site` has no source yet. For the name checks; everything else reads
+    command_blocks."""
     cat = site.catalogue
     out = [(f"service type {t}", cat.service_types[t].command_accounts)
            for t in sorted(active_types(site)) if t in cat.service_types]
     out += [(f"class {c}", cat.classes[c].command_accounts)
             for c in sorted(active_classes(site)) if c in cat.classes]
+    return out
+
+
+def command_blocks(site: Site) -> list[tuple[str, dict[str, CommandAccount]]]:
+    """The command accounts in effect: an account `from: site` takes the source policy.yml
+    command_callers names for it; one the site names none for is inactive and left out,
+    so it has no caller flow, no slot and no host account."""
+    out = []
+    for entry, accounts in catalogue_command_blocks(site):
+        block = {}
+        for name, acct in accounts.items():
+            if acct.source is not None:
+                block[name] = acct
+            elif name in site.command_callers:
+                block[name] = replace(acct, source=site.command_callers[name])
+        out.append((entry, block))
     return out
 
 

@@ -13,10 +13,11 @@ from pathlib import Path
 from fundament_secrets.errors import RefError
 from fundament_secrets.refs import parse_ref
 from fundament_secrets.routes import parse_config
+from fundament_secrets.store import PUBLIC_DIR
 
 from ._check import DOTTED, NAME, Check
 from ._parse import data_of, named, ref_of, table, tables_of
-from .catalogue import extend, product_catalogue
+from .catalogue import CATALOGUE_FILES, HARDWARE_DIR, extend, product_catalogue
 from .entities import (
     MIRROR_FAMILIES,
     PROVIDER_TYPES,
@@ -110,10 +111,42 @@ def load_site_info(site_dir: str | Path) -> SiteInfo:
 SITE_FILES = ("site.yml", "segments.yml", "services.yml", "policy.yml", "identity.yml",
               "storage.yml", "jobs.yml", "virt.yml", "backups.yml", "persons.yml",
               "maintenance.yml", "observability.yml", "dns-records.yml")
-
-
 # The directories of one file per entity.
 TABLE_DIRS = ("hosts", "attachments")
+CATALOGUE_DIR = "catalogue"
+# The layout the loader reads: a directory -> (the files it names, or None for one file per
+# entity; its subdirectories). Nothing else under a site directory is read. PUBLIC_DIR is
+# the secret store's (the public halves it writes on init): named, never read or checked.
+LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
+    "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR)),
+    **{d: (None, ()) for d in TABLE_DIRS},
+    CATALOGUE_DIR: (CATALOGUE_FILES, (HARDWARE_DIR,)),
+    f"{CATALOGUE_DIR}/{HARDWARE_DIR}": (None, ()),
+}
+_YAML_SUFFIXES = (".yml", ".yaml")
+
+
+def _layout(c: Check, site_dir: Path) -> None:
+    """Every file the loader would ignore is refused by name: a YAML suffix in another
+    case or spelling, a model file the layout does not name, a directory it does not
+    name (nested ones included). Dot files are an editor's or a tool's, never a typo."""
+    where = f"site {site_dir.name}"
+    for rel, (files, subdirs) in LAYOUT.items():
+        folder = site_dir / rel
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.iterdir()):
+            name = path.relative_to(site_dir).as_posix()
+            if path.name.startswith("."):
+                continue
+            if path.is_dir():
+                if path.name not in subdirs:
+                    c.add(f"{where}: {name} is no directory of the layout "
+                          f"({', '.join(subdirs) or 'none here'})")
+            elif path.suffix.lower() in _YAML_SUFFIXES and path.suffix != ".yml":
+                c.add(f"{where}: {name} is ignored; model files end in .yml")
+            elif path.suffix == ".yml" and files is not None and path.name not in files:
+                c.add(f"{where}: {name} is no model file ({', '.join(files)})")
 
 
 def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site:
@@ -123,17 +156,10 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
     site_dir = Path(site_dir).resolve()
     if not site_dir.is_dir():
         raise ModelError([f"site {site_dir}: no such directory"])
-    catalogue = extend(product or product_catalogue(), site_dir / "catalogue")
+    catalogue = extend(product or product_catalogue(), site_dir / CATALOGUE_DIR)
     c = Check()
     info = _site_info(c, site_dir)
-    for path in sorted(site_dir.glob("*.yml")):
-        if path.name not in SITE_FILES:
-            c.add(f"site {site_dir.name}: {path.name} is no model file "
-                  f"({', '.join(SITE_FILES)})")
-    for sub in ("", *TABLE_DIRS):  # read as .yml only, so a .yaml would be ignored
-        for path in sorted((site_dir / sub).glob("*.yaml")):
-            c.add(f"site {site_dir.name}: {path.relative_to(site_dir)} is ignored; model "
-                  "files end in .yml")
+    _layout(c, site_dir)
     if not (site_dir / "segments.yml").is_file():
         c.add(f"site {site_dir.name}: no segments.yml")
     segments = segments_of(c, data_of(site_dir, "segments.yml"))
@@ -143,14 +169,15 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
         if host is not None:
             hosts[name] = host
     records = records_of(c, data_of(site_dir, "dns-records.yml"))
-    groups, flows = policy_of(c, data_of(site_dir, "policy.yml"))
+    groups, flows, callers = policy_of(c, data_of(site_dir, "policy.yml"))
     if info is None:
         raise ModelError(c.problems)
     site = Site(
         info=info, catalogue=catalogue, segments=segments,
         rows=rows_of(c, tables_of(site_dir, "attachments")), hosts=hosts,
         services=services_of(c, data_of(site_dir, "services.yml"), catalogue),
-        groups=groups, flows=flows, identity=identity_of(c, data_of(site_dir, "identity.yml")),
+        groups=groups, flows=flows, command_callers=callers,
+        identity=identity_of(c, data_of(site_dir, "identity.yml")),
         storage=storage_of(c, data_of(site_dir, "storage.yml")),
         jobs=jobs_of(c, data_of(site_dir, "jobs.yml")),
         virt=virt_of(c, data_of(site_dir, "virt.yml")),

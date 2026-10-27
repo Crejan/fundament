@@ -178,10 +178,53 @@ def test_an_unknown_model_file_is_refused(copy):
         copy.load()
 
 
-@pytest.mark.parametrize("rel", ["backup.yaml", "hosts/desk1.yaml", "attachments/office.yaml"])
+@pytest.mark.parametrize("rel", [
+    "backup.yaml", "hosts/desk1.yaml", "attachments/office.yaml",
+    # Ruling 6 (second round): every directory the loader reads, any case of the suffix.
+    # New stems: a case-insensitive file system would overwrite desk1.yml with desk1.YML.
+    "hosts/desk9.YML", "backup.Yml", "catalogue/classes.yaml",
+    "catalogue/hardware/generic-box.YAML"])
 def test_a_yaml_file_is_refused_not_ignored(copy, rel):
     """Decision 5's typo guard covers the other spelling of the extension too."""
     (copy.root / rel).write_text("x: 1\n")
     with pytest.raises(ModelError, match=re.escape(
             f"site example: {rel} is ignored; model files end in .yml")):
         copy.load()
+
+
+@pytest.mark.parametrize("rel, problem", [
+    ("hosts/sub/desk9.yml", "hosts/sub is no directory of the layout (none here)"),
+    ("host/desk9.yml",
+     "host is no directory of the layout (hosts, attachments, catalogue, public)"),
+    ("catalogue/hw/box.yml", "catalogue/hw is no directory of the layout (hardware)"),
+    ("catalogue/slots.yml",
+     "catalogue/slots.yml is no model file (service-types.yml, classes.yml)"),
+])
+def test_a_path_the_layout_does_not_name_is_refused(copy, rel, problem):
+    path = copy.root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("x: 1\n")
+    with pytest.raises(ModelError, match=re.escape(f"site example: {problem}")):
+        copy.load()
+
+
+def test_a_dot_file_is_no_model_file(copy):
+    (copy.root / ".DS_Store").write_text("")
+    (copy.root / "hosts" / ".desk1.yml.swp").write_text("")
+    copy.load()
+
+
+def test_the_store_public_halves_are_part_of_the_layout(copy):
+    """Review round 1 finding 1: the secret store writes `public/<ref>.pub` into the site
+    directory on init; the loader names the directory and never reads it, so the site
+    loads afterwards, directly and through the registered site view."""
+    from fundament_secrets import load_view
+    from fundament_secrets.store import PUBLIC_DIR
+
+    half = copy.root / PUBLIC_DIR / "site" / "automation-key.pub"
+    half.parent.mkdir(parents=True)
+    half.write_text("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey automation\n")
+    (copy.root / PUBLIC_DIR / "notes.yaml").write_text("never read\n")
+    copy.load()
+    copy.append("site.yml", "secrets: {type: git-crypt}\n")
+    assert load_view(copy.root).name == "example"

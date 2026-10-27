@@ -64,8 +64,12 @@ settings the board requires. Profiles are site rows
 A host may state its own BIOS policy, keys from the vocabulary in
 `entities.py`. It needs a hardware profile, and it may never contradict the
 profile's required settings: the loader refuses the host, so a policy that
-would brick the board never reaches a renderer. The profile's memory is
-also the hypervisor's budget ([virt.md#queries](virt.md#queries)).
+would brick the board never reaches a renderer.
+
+A profile's `memory` comes with `memory_reserve`, the MiB the host keeps
+for itself: required with `memory` (`null` counts as absent and is
+refused), refused without it, and below it (0 is a statement and loads). The two are the hypervisor's budget
+([virt.md#queries](virt.md#queries)).
 
 ## Other host attributes
 

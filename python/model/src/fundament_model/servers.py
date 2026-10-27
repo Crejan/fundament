@@ -12,7 +12,7 @@ import ipaddress
 from dataclasses import dataclass
 
 from .derived import SERVER_TYPES
-from .entities import Site
+from .entities import Flow, Site
 from .errors import ModelError
 from .policy import Rule, flows_between_segments, flows_to, routed_segments
 from .query import (
@@ -70,12 +70,14 @@ def _first(rules: list[Rule], source: Network, address: str, proto: str,
 
 
 def verdict(site: Site, source: Network, segment: str, provider: str, address: str,
-            address_segment: str, proto: str, port: int) -> str | None:
+            address_segment: str, proto: str, port: int,
+            flows: tuple[Flow, ...] | None = None) -> str | None:
     """Whether traffic from `source` on `segment` reaches the provider's address: its
     own firewall's rules (port rules, not interface ones) and, where it crosses the
     appliance, the appliance's rules for the ingress segment. None: admitted; else what
-    denied it, the rule's flow or no rule at all, and where."""
-    own = [r for r in flows_to(site, provider) if r.interface is None]
+    denied it, the rule's flow or no rule at all, and where. `flows`: the subset of the
+    rendered flows to judge by; all of them by default."""
+    own = [r for r in flows_to(site, provider, flows) if r.interface is None]
     rule = _first(own, source, address, proto, port)
     if rule is None or rule.action != "allow":
         return (f"no rule on {provider} admits it" if rule is None
@@ -84,7 +86,8 @@ def verdict(site: Site, source: Network, segment: str, provider: str, address: s
     routed = set(routed_segments(site))
     if (address_segment != segment and segment in routed and address_segment in routed
             and gate is not None and gate.owner != provider):
-        forward = [r for r in flows_between_segments(site) if r.interface in (segment, None)]
+        forward = [r for r in flows_between_segments(site, flows)
+                   if r.interface in (segment, None)]
         rule = _first(forward, source, address, proto, port)
         if rule is None or rule.action != "allow":
             return (f"no rule on {gate.owner} admits it from {segment}" if rule is None

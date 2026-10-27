@@ -28,6 +28,6 @@ wiki:
   command_accounts:
     wiki-mirror:
       command: /usr/local/bin/wiki-export
-      from: operators
+      from: site
       expiry_days: 90
       at: providers

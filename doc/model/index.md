@@ -9,7 +9,9 @@ mechanism: what the loader checks in which order, what each query derives
 from which entities, which assumption is load-bearing. Decisions:
 [../decisions/2026-10-27-model-revision-3.md](../decisions/2026-10-27-model-revision-3.md),
 revised by
-[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md).
+[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md)
+and
+[../decisions/2026-10-27-model-revision-3-fixes-2.md](../decisions/2026-10-27-model-revision-3-fixes-2.md).
 
 | Theme | Page |
 |---|---|
@@ -32,11 +34,24 @@ is a site every query can answer. In order:
 1. The catalogue: the product's from the package, the site's
    `catalogue/` merged on top ([catalogue.md](catalogue.md)). `product`
    replaces the package's for tests only.
-2. `site.yml`, then a refusal of every top-level `*.yml` that is no model
-   file (the list is `loader.SITE_FILES`) and of every `*.yaml` at the top
-   level and in the one-file-per-entity directories `hosts/` and
-   `attachments/` (`loader.TABLE_DIRS`): a misspelt file is never
-   ignored.
+2. `site.yml`, then the layout check: the site layout is closed, so a
+   misspelt path is refused by name, never ignored. `loader.LAYOUT` lists
+   every directory the loader reads (the top level, `hosts/`,
+   `attachments/`, `catalogue/`, `catalogue/hardware/`) with the files
+   and subdirectories each names; the top level's files are
+   `loader.SITE_FILES`, the catalogue's `catalogue.CATALOGUE_FILES`, and
+   the others hold one file per entity. In each, a YAML suffix other than
+   `.yml` in any case, a `.yml` a fixed directory does not name, and a
+   directory the layout does not name (nested ones included) are
+   refused. Dot files (editor swap files, a desktop's metadata) are
+   skipped, being no typo of a model file, and a file without a YAML
+   suffix (a README) is left alone. The top level also names the secret
+   store's `public/` (`fundament_secrets.store.PUBLIC_DIR`, imported, one
+   home), the one directory the product writes into a site directory: the
+   public halves `init` writes
+   ([../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)).
+   The loader never descends into it, so nothing under it is read or
+   checked.
 3. Every file is parsed into entities, each by its own `load_*` module.
    Parsing refuses shapes and vocabulary; it resolves nothing.
 4. Addresses and names resolve, then the network, guest, mount, service,
@@ -77,7 +92,7 @@ when present.
 | `segments.yml`, `attachments/` | the address plan, egress and NAT per segment | [hosts.md](hosts.md), [policy.md](policy.md) |
 | `hosts/` | one file per host: interfaces, routes, placement, BIOS policy | [hosts.md](hosts.md), [virt.md](virt.md) |
 | `services.yml` | bindings with params, forwards, publications, TLS | [services.md](services.md), [edge.md](edge.md) |
-| `policy.yml` | source groups (with `admin-sources`) and declared flows | [policy.md](policy.md) |
+| `policy.yml` | source groups (with `admin-sources`), declared flows, command callers | [policy.md](policy.md) |
 | `identity.yml`, `persons.yml` | realm, groups, access, grants, accounts; persons | [people.md](people.md) |
 | `storage.yml`, `backups.yml` | pools, datasets, snapshots, volumes, shares; backups | [storage.md](storage.md) |
 | `virt.yml` | Proxmox storages, guest images, clusters, cloud templates | [virt.md](virt.md) |

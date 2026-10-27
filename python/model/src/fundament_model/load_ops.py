@@ -9,6 +9,7 @@ from ._check import NAME, Check
 from ._parse import named, table
 from .entities import (
     COLLECTOR_TIERS,
+    DIAG_AGENT,
     DIAG_CORE_NOUNS,
     MAINTENANCE_SCOPES,
     RECEIVER_KINDS,
@@ -23,6 +24,7 @@ from .entities import (
 from .load_identity import login_of
 from .operations import active_contributions, hypervisor
 from .params import bind, parse_specs
+from .people import command_blocks
 
 WINDOW_KEYS = ("refresh", "install", "apply", "jitter")
 RETENTION_KEYS = ("metrics_days", "metrics_size", "logs_days", "archive_days")
@@ -220,7 +222,14 @@ def check_ops(c: Check, site: Site) -> None:
     nouns = set(DIAG_CORE_NOUNS) | {v for entry in (*site.catalogue.service_types.values(),
                                                     *site.catalogue.classes.values())
                                     if entry.observability for v in entry.observability.verbs}
+    agent = any(DIAG_AGENT in accounts for _, accounts in command_blocks(site))
     for login, spec in obs.diag.get("identities", {}).items():
+        if login == DIAG_AGENT and not agent:
+            c.add(f"observability.yml diag identity {login}: the {DIAG_AGENT} account is "
+                  "inactive; policy.yml command_callers names its callers")
+        elif login not in site.persons and login != DIAG_AGENT:
+            c.add(f"observability.yml diag identity {login}: names no person of the site "
+                  f"and is not the product's {DIAG_AGENT} account")
         unknown = [n for n in spec["nouns"] if n not in nouns]
         if unknown:
             c.add(f"observability.yml diag identity {login}: noun {', '.join(unknown)} is not "

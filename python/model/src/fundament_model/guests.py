@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import certificate_share
 from .entities import Host, Image, MountRow, Site
 from .errors import ModelError
@@ -56,12 +57,18 @@ class GuestSpec:
     options: dict[str, Any]  # the VM's or the container's keys, defaults filled in
 
 
+# MiB a guest without `memory` gets: the hypervisor's config defaults (Proxmox pct.conf
+# and qm.conf `memory`, both 512). Counted by the budget only; the guest spec keeps None.
+GUEST_MEMORY_DEFAULT = {"container": 512, "vm": 512}
+
+
 @dataclass(frozen=True)
 class MemoryBudget:
     node: str
     total: int | None  # the node's memory from its hardware profile, MiB
-    guests: int  # the sum of the memory of the guests that start with the node
-    free: int | None
+    reserve: int | None  # what the profile keeps for the node itself, MiB
+    guests: int  # the memory of the guests that start with the node, defaults counted
+    free: int | None  # total less the reserve and the guests
 
 
 @dataclass(frozen=True)
@@ -161,14 +168,19 @@ def guest(site: Site, host: str) -> GuestSpec:
 
 
 def memory_budget(site: Site, node: str) -> MemoryBudget:
-    """The node's memory against the guests that start with it."""
+    """The node's memory against its reserve and the guests that start with it; a guest
+    without `memory` counts its kind's GUEST_MEMORY_DEFAULT."""
     if node not in site.hosts:
         raise ModelError([f"no host {node} in site {site.info.name}"])
     profile = site.catalogue.hardware.get(site.hosts[node].hardware or "")
     total = profile.memory if profile else None
-    used = sum(h.placement.chassis.get("memory") or 0 for h in site.hosts.values()
+    reserve = profile.memory_reserve if profile else None
+    # A placement on another kind is refused by the host check; it counts nothing here.
+    used = sum(h.placement.chassis.get("memory") or GUEST_MEMORY_DEFAULT.get(h.kind, 0)
+               for h in site.hosts.values()
                if h.placement and h.placement.parent == node and onboot(site, h))
-    return MemoryBudget(node, total, used, None if total is None else total - used)
+    return MemoryBudget(node, total, reserve, used,
+                        None if total is None else total - (reserve or 0) - used)
 
 
 def cluster_peers(site: Site, host: str) -> list[ClusterPeer]:
@@ -209,6 +221,9 @@ def _ssh_address(site: Site, host: str) -> tuple[str | None, list[str]]:
     ep = next(e for e in site.services[svc].endpoints if e.name == "ssh")
     segs = endpoint_segments(addrs, ep, host)
     sources = [s for s in ref_sources(site, site.info.controller) if s.segment is not None]
+    # A forced-command account's caller flow opens sshd to one command, never to the
+    # controller's session: only declared flows and the other derived ones count.
+    flows = tuple(f for f in rendered_flows(site) if f.origin != COMMAND_ORIGIN)
     denied: list[str] = []
     for family in (4, 6):
         mine = [s for s in sources if s.network.version == family]
@@ -220,7 +235,7 @@ def _ssh_address(site: Site, host: str) -> tuple[str | None, list[str]]:
                 continue
             why = [w for src in mine if (w := verdict(
                 site, src.network, src.segment, host, address, rec.segment, ep.proto,
-                ep.ports.first)) is not None]
+                ep.ports.first, flows)) is not None]
             if not why:
                 return address, []
             denied += [f"{address}: {w}" for w in dict.fromkeys(why)]

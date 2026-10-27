@@ -32,7 +32,7 @@ filters:
     action: accept
   - name: command-diag-agent-store-tcp
     comment: Callers of diag-agent reach store.
-    source-address: group-admin-sources
+    source-address: segment-admin
     destination-address: flow-command-diag-agent-store
     destination-port: flow-command-diag-agent-store-tcp
     protocol: tcp
@@ -69,7 +69,7 @@ filters:
     action: accept
   - name: command-diag-agent-store-tcp
     comment: Callers of diag-agent reach store.
-    source-address: group-admin-sources
+    source-address: segment-admin
     destination-address: flow-command-diag-agent-store
     destination-port: flow-command-diag-agent-store-tcp
     protocol: tcp

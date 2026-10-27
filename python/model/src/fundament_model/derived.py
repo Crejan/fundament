@@ -12,15 +12,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 
-from .entities import INTERNET, Flow, PortRange, Ref, Site
+from .destinations import destinations
+from .entities import ICMP_FAMILY, INTERNET, Flow, PortRange, Ref, Site
 from .errors import ModelError
-from .people import account_hosts, command_blocks, no_callers
-from .query import endpoint_segments, providers, scrape_via, serving, ssh_service
-from .resolve import Address, host_addresses, site_addresses
+from .people import account_hosts, command_blocks
+from .query import providers, scrape_via, serving, ssh_service
+from .resolve import Address, site_addresses
 from .sources import Network, ref_sources
 
 # The product types whose providers a host is pointed at (resolver, time server).
 SERVER_TYPES = ("dns", "ntp")
+DERIVED_ORDER = "normal"  # a derived flow's class: after a site's early flows, before late
 EGRESS_ALLOW = "allow"  # the segment egress that derives its internet flow
 # The product type whose providers scrape the targets the model derives.
 SCRAPER_TYPE = "prometheus"
@@ -74,9 +76,7 @@ def _callers(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
     """A command account's callers to the account's host, on its ssh endpoint."""
     for entry, accounts in command_blocks(site):
         for acct in accounts.values():
-            if no_callers(site, acct):
-                continue
-            if acct.source.kind == "group":
+            if acct.source.kind != "type":  # the group or segment the site names
                 sources = [acct.source]
             else:
                 sources = [Ref("host", h) for s in site.services.values()
@@ -88,7 +88,7 @@ def _callers(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
                 for source in dict.fromkeys(sources):
                     suffix = f"-{source.name}" if source.kind == "host" else ""
                     yield f"command-{acct.name}-{host}{suffix}", dict(
-                        source=source, target=Ref("service", svc), origin="command-account",
+                        source=source, target=Ref("service", svc), origin=COMMAND_ORIGIN,
                         hosts=(host,), endpoints=("ssh",),
                         description=f"Callers of {acct.name} reach {host}.")
 
@@ -126,55 +126,47 @@ def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
     out: list[Flow] = []
     for contribute in CONTRIBUTORS:
         for name, spec in contribute(site, addresses):
-            out.append(Flow(name=name, action="allow", log=False, order="normal",
+            out.append(Flow(name=name, action="allow", log=False, order=DERIVED_ORDER,
                             position=len(site.flows) + len(out), **spec))
     return tuple(out)
 
 
+COMMAND_ORIGIN = "command-account"  # a forced-command account's callers: no admin path
 # Derived flows whose rules hold more than their atoms (the DHCP broadcast): never dropped
 # as covered.
 KEPT_ORIGINS = frozenset({"dhcp"})
-# One piece of what a flow admits: a source prefix, a destination (an address, a
-# segment prefix, the internet or an interface), a protocol and its ports.
-Atom = tuple[Network, str, str, PortRange | None]
+# One piece of what a flow admits, in one family: a source prefix, a destination, a
+# protocol, its ports and its ICMP types (empty: all). A destination is a kind and a
+# prefix: `net` an address or a segment's prefix, `internet` every address outside the
+# site's prefixes, `interface:<host>/<name>` an interface without an address.
+Atom = tuple[Network, tuple[str, Network], str, PortRange | None, tuple[str, ...]]
 
 
 def _atoms(site: Site, flow: Flow) -> list[Atom]:
-    """The flow's effective rules as atoms, its narrowing (hosts, endpoints, segments)
-    applied; a group alias and its members give the same atoms."""
+    """The flow's effective rules as atoms, the same destinations the rule layer renders;
+    a group alias and its members give the same atoms."""
     try:
         sources = [s.network for s in ref_sources(site, flow.source)]
     except ModelError:
         return []  # an unknown source, refused by the reference checks
-    addrs = site_addresses(site)
-    dests: list[tuple[str, str, PortRange | None]] = []
-    target = flow.target
-    if target.kind == "service" and target.name in site.services:
-        svc = site.services[target.name]
-        for host in providers(site, svc.name):
-            if flow.hosts is not None and host not in flow.hosts:
-                continue
-            for ep in svc.endpoints:
-                if flow.endpoints is not None and ep.name not in flow.endpoints:
-                    continue
-                segs = [g for g in endpoint_segments(addrs, ep, host)
-                        if flow.segments is None or g in flow.segments]
-                for rec in host_addresses(addrs, host):
-                    if rec.segment in segs:
-                        dests += [(a, ep.proto, ep.ports) for a in (rec.address, rec.address6)
-                                  if a]
-    else:
-        dests.append((f"{target.kind}:{target.name}", "any", None))
-    return [(net, dest, proto, ports) for net in sources for dest, proto, ports in dests]
+    out = []
+    for d in destinations(site, flow):
+        if ICMP_FAMILY.get(d.proto, d.network.version) != d.network.version:
+            continue  # ICMP and ICMPv6 each exist in one family only
+        kind = (f"interface:{flow.target.name}" if d.anywhere
+                else INTERNET if d.segment == INTERNET else "net")
+        out += [(net, (kind, d.network), d.proto, d.ports, d.icmp_types)
+                for net in sources if net.version == d.network.version]
+    return out
 
 
 def _within(atom: Atom, others: list[Atom]) -> bool:
-    net, dest, proto, ports = atom
-    return any(dest == d and net.version == n.version and net.subnet_of(n)
-               and (p == "any" or p == proto)
+    net, (kind, dest), proto, ports, types = atom
+    return any(kind == k and dest.subnet_of(d) and net.subnet_of(n)
+               and (p == "any" or (p == proto and (not t or (types and set(types) <= set(t)))))
                and (r is None or (ports is not None and r.first <= ports.first
                                   and ports.last <= r.last))
-               for n, d, p, r in others)
+               for n, (k, d), p, r, t in others if n.version == net.version)
 
 
 def _subset(mine: list[Atom], theirs: list[Atom]) -> bool:
@@ -198,17 +190,19 @@ def covered(site: Site, derived: tuple[Flow, ...]) -> frozenset[str]:
 
 def check_derived(site: Site, derived: tuple[Flow, ...]) -> list[str]:
     """A declared flow named like a derived one is refused, and so is a declared allow
-    whose effective rules a derived flow already holds (ruling 13: a subset, not the
-    same source and target); a broader one loads and covers the derived flow."""
+    with the same effect as a derived flow: its effective rules a subset of the derived
+    flow's, in the same order class, without `log`. A broader one loads and covers the
+    derived flow. A command account's caller flow is never a twin: it admits one forced
+    command, the declared flow a session (connection reads only the latter)."""
     problems = []
     by_name = {f.name: f for f in derived}
-    atoms = [(f, _atoms(site, f)) for f in derived]
+    atoms = [(f, _atoms(site, f)) for f in derived if f.origin != COMMAND_ORIGIN]
     for flow in site.flows:
         if flow.name in by_name:
             problems.append(f"flow {flow.name}: the name of a flow the model derives "
                             f"({by_name[flow.name].origin}); name it otherwise")
-        if flow.action != "allow":
-            continue
+        if flow.action != "allow" or flow.order != DERIVED_ORDER or flow.log:
+            continue  # another class or a log is another effect: the site's to state
         mine = _atoms(site, flow)
         twin = next((f for f, theirs in atoms if _subset(mine, theirs)), None)
         if twin is not None:

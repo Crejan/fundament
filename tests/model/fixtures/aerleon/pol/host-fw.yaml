@@ -49,27 +49,6 @@ filters:
     destination-port: flow-dhcp-admin-fw-udp
     protocol: udp
     action: accept
-  - name: dns-admin-fw-tcp
-    comment: Clients on admin reach their dns provider.
-    source-address: segment-admin
-    destination-address: flow-dns-admin-fw
-    destination-port: flow-dns-admin-fw-tcp
-    protocol: tcp
-    action: accept
-  - name: dns-admin-fw-udp
-    comment: Clients on admin reach their dns provider.
-    source-address: segment-admin
-    destination-address: flow-dns-admin-fw
-    destination-port: flow-dns-admin-fw-udp
-    protocol: udp
-    action: accept
-  - name: ntp-admin-fw-udp
-    comment: Clients on admin reach their ntp provider.
-    source-address: segment-admin
-    destination-address: flow-ntp-admin-fw
-    destination-port: flow-ntp-admin-fw-udp
-    protocol: udp
-    action: accept
   - name: dhcp-office-fw-udp
     comment: Clients on office reach their dhcp provider.
     source-address: segment-office
@@ -164,27 +143,6 @@ filters:
     comment: The controller and the admin pool reach the management segment.
     source-address: group-admin-sources
     destination-address: segment-admin
-    action: accept
-  - name: dns-admin-fw-tcp
-    comment: Clients on admin reach their dns provider.
-    source-address: segment-admin
-    destination-address: flow-dns-admin-fw
-    destination-port: flow-dns-admin-fw-tcp
-    protocol: tcp
-    action: accept
-  - name: dns-admin-fw-udp
-    comment: Clients on admin reach their dns provider.
-    source-address: segment-admin
-    destination-address: flow-dns-admin-fw
-    destination-port: flow-dns-admin-fw-udp
-    protocol: udp
-    action: accept
-  - name: ntp-admin-fw-udp
-    comment: Clients on admin reach their ntp provider.
-    source-address: segment-admin
-    destination-address: flow-ntp-admin-fw
-    destination-port: flow-ntp-admin-fw-udp
-    protocol: udp
     action: accept
   - name: dns-office-fw-tcp
     comment: Clients on office reach their dns provider.

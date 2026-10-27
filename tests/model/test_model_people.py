@@ -89,11 +89,14 @@ def test_local_users_follow_access_on_a_site_without_a_directory(site, second):
 
 
 def test_command_accounts_and_their_flow(site):
-    admin = ("192.0.2.0/26", "198.51.100.128/26", "2001:db8:0:10::/64", "2001:db8:0:40::/64")
+    # policy.yml command_callers: the diag agent from admin, the wiki export from operators.
+    admin = ("192.0.2.0/26", "2001:db8:0:10::/64")
+    operators = ("192.0.2.0/26", "198.51.100.128/26", "2001:db8:0:10::/64",
+                 "2001:db8:0:40::/64")
     assert command_accounts(site, "jump") == [
         CommandAccountOn("diag-agent", "fundament-diag-dispatch agent", admin,
                          365, "class managed"),
-        CommandAccountOn("wiki-mirror", "/usr/local/bin/wiki-export", admin, 90,
+        CommandAccountOn("wiki-mirror", "/usr/local/bin/wiki-export", operators, 90,
                          "service type wiki")]
     # Every managed host carries the diag agent; nothing else lands on hv1.
     assert [a.name for a in command_accounts(site, "hv1")] == ["diag-agent"]
@@ -134,8 +137,10 @@ def test_command_accounts_and_their_flow(site):
      "person alice: groups are the directory's on a site with one; drop them"),
     ("persons.yml", '"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyBob', '"AAAAexample',
      "person bob: 'AAAAexample bob@example.'... is not an SSH public key line"),
-    ("catalogue/service-types.yml", "      from: operators", "      from: crew",
-     "service type wiki command account wiki-mirror: from crew is no source group"),
+    # The group form is gone: the site names a command account's callers (ruling 1).
+    ("catalogue/service-types.yml", "      from: site", "      from: operators",
+     "service type wiki command account wiki-mirror: from is site (policy.yml "
+     "command_callers names them) or {type: <service type>}"),
     ("catalogue/service-types.yml", "      at: providers", "      at: everyone", "at 'everyone'"),
 ])
 def test_identity_refusals(copy, rel, old, new, problem):
@@ -197,7 +202,7 @@ def test_a_person_and_a_command_account_never_share_a_name(copy):
 def test_two_entries_never_declare_one_command_account(copy):
     classes = copy.data("catalogue/classes.yml")
     classes["laptop"]["command_accounts"] = {"wiki-mirror": {
-        "command": "/usr/bin/true", "from": "operators", "expiry_days": 1, "at": "providers"}}
+        "command": "/usr/bin/true", "from": "site", "expiry_days": 1, "at": "providers"}}
     copy.write("catalogue/classes.yml", classes)
     fails(copy, "command account wiki-mirror: declared by class laptop and service type wiki")
 
@@ -253,7 +258,7 @@ def test_the_edge_node_is_converged(site):
     assert "journal" in [g.name for g in grants_on(site, "spoke1")]
 
 
-@pytest.mark.parametrize("name", ["root", "nobody", "nogroup"])
+@pytest.mark.parametrize("name", ["root", "nobody", "nogroup", "sshd", "rlm"])
 def test_a_reserved_group_name_is_refused(copy, name):
     copy.replace("identity.yml", "  files-users: {tier: entitlement,",
                  f"  {name}: {{tier: entitlement,")
@@ -338,8 +343,12 @@ def test_a_directory_site_states_its_id_range(copy):
      "identity group directory-admins: gid 5 is outside the directory's id range 1000-199999"),
     ("persons.yml", "uid: 10001", "uid: 200000",
      "person alice: uid 200000 is outside the directory's id range 1000-199999"),
-    ("identity.yml", "id_range: {first: 1000, last: 199999}", "id_range: {first: 9, last: 1}",
-     "identity.yml realm id_range: first 9 is above last 1"),
+    ("identity.yml", "id_range: {first: 1000, last: 199999}", "id_range: {first: 9000, last: 1000}",
+     "identity.yml realm id_range: first 9000 is above last 1000"),
+    # A range from 1 would admit the distribution's tty group (gid 5) again.
+    ("identity.yml", "id_range: {first: 1000, last: 199999}", "id_range: {first: 1, last: 199999}",
+     "identity.yml realm id_range: first 1 is below 1000, where the distribution's system "
+     "accounts and groups live"),
 ])
 def test_a_pinned_id_lies_in_the_directory_range(copy, rel, old, new, problem):
     copy.replace(rel, old, new)

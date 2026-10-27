@@ -56,7 +56,9 @@ Two halves, following the hub rule of `.claude/rules/model-first.md`:
   packs with parameters, dashboards, diag verbs, units, probes). Only
   active blocks count. `observability_contributions(site)` merges them,
   each rule pack with the entries that ship it and its bound parameters;
-  `diag_nouns(site)` lists the active verbs.
+  `diag_nouns(site)` lists the active blocks' verbs, what the dispatcher
+  on this site can run. It is not the vocabulary a diag identity is
+  checked against (below).
 - **Site configuration** is `observability.yml`: alert receivers, digest,
   relay, runbook base, retention, dashboard roles, diag identities, and the
   rule packs' parameters. A pack's parameters are bound against its typed
@@ -64,14 +66,20 @@ Two halves, following the hub rule of `.claude/rules/model-first.md`:
   a pack must be shipped by an active entry, and a pack with a required
   parameter must be listed.
 
-A diag identity is `<login> -> {nouns}`: the login in the login grammar
-([people.md#logins](people.md#logins)), every noun from the diag
-vocabulary, which is the `verbs` of every catalogue entry's
-`observability` block, active or not, plus the core nouns
-`entities.DIAG_CORE_NOUNS` that no entry owns. An identity narrowed to a
-noun outside it, or a row that is no such mapping, is refused. Every
+A diag identity is `<login> -> {nouns}`. The login, in the login grammar
+([people.md#logins](people.md#logins)), names a person of the site or
+`entities.DIAG_AGENT`, the product's command account the dispatcher's
+agent runs as ([people.md#command-accounts](people.md#command-accounts)),
+while that account is active: until `policy.yml` `command_callers` names
+its callers no host carries it, so the identity names nothing and is
+refused, the message pointing at `command_callers`. Anything else (`root`, a group, a system account, nobody at all) is
+refused, since an identity is a caller the dispatcher narrows. Every noun
+comes from the one vocabulary `check_ops` uses: the `verbs` of every
+catalogue entry's `observability` block, active or not, plus the core
+nouns `entities.DIAG_CORE_NOUNS` that no entry owns. An identity narrowed
+to a noun outside it, or a row that is no such mapping, is refused. Every
 entry's verbs count, so an identity may name a noun before the site binds
-the type that brings it.
+the type that brings it; `diag_nouns(site)` is the narrower, active list.
 
 `monitored_units(site, host)` is the units of the services the host
 provides, of its jobs and of its types' and classes' blocks. Scrape

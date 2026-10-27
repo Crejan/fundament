@@ -19,6 +19,7 @@ from .entities import (
     KEYTAB_AUTH,
     RESERVED_GROUPS,
     RESERVED_LOGINS,
+    SITE_CALLERS,
     Account,
     CommandAccount,
     Grant,
@@ -29,7 +30,13 @@ from .entities import (
     Ref,
     Site,
 )
-from .people import account_hosts, active_grants, command_blocks, grant_blocks, no_callers
+from .people import (
+    account_hosts,
+    active_grants,
+    catalogue_command_blocks,
+    command_blocks,
+    grant_blocks,
+)
 from .query import ssh_service
 
 _DURATION = re.compile(r"^\d+[smhdw]$")
@@ -105,12 +112,14 @@ def command_accounts_of(c: Check, raw: Any, where: str, origin: str
         if not c.mapping(spec, here, ("command", "from", "expiry_days", "at")):
             continue
         source = spec["from"]
-        if isinstance(source, str):
-            ref = Ref("group", source)
+        ref: Ref | None
+        if source == SITE_CALLERS:
+            ref = None
         elif isinstance(source, dict) and set(source) == {"type"}:
             ref = Ref("type", str(source["type"]))
         else:
-            c.add(f"{here}: from is a source group or {{type: <service type>}}")
+            c.add(f"{here}: from is {SITE_CALLERS} (policy.yml command_callers names them) "
+                  "or {type: <service type>}")
             continue
         command = c.text(spec, "command", here) or ""
         program = command.split(" ", 1)[0]
@@ -136,7 +145,10 @@ def _realm(c: Check, raw: Any) -> Realm | None:
                                                      ("first", "last")):
         first = c.integer(raw["id_range"], "first", f"{where} id_range", low=1)
         last = c.integer(raw["id_range"], "last", f"{where} id_range", low=1)
-        if first and last and first > last:
+        if first and first < FIRST_ID:  # the directory's ids share every host with these
+            c.add(f"{where} id_range: first {first} is below {FIRST_ID}, where the "
+                  "distribution's system accounts and groups live")
+        elif first and last and first > last:
             c.add(f"{where} id_range: first {first} is above last {last}")
         elif first and last:
             id_range = (first, last)
@@ -338,7 +350,7 @@ def check_identity(site: Site, directory: bool) -> list[str]:
             problems.append(f"grant {name}: {entry} contributes it; the site names its own "
                             "otherwise")
     commanded: dict[str, str] = {}
-    for entry, accounts in command_blocks(site):
+    for entry, accounts in catalogue_command_blocks(site):
         for name in sorted(accounts):
             other = commanded.setdefault(name, entry)
             if other != entry:
@@ -346,10 +358,15 @@ def check_identity(site: Site, directory: bool) -> list[str]:
     for kind, names in (("person", site.persons), ("account", ident.accounts)):
         for name in sorted(set(names) & RESERVED_LOGINS):
             problems.append(f"{kind} {name}: {name} is a system account the product relies on")
-    for entry, accounts in command_blocks(site):
+    for entry, accounts in catalogue_command_blocks(site):
         for name in sorted(set(accounts) & RESERVED_LOGINS):
             problems.append(f"{entry} command account {name}: {name} is a system account the "
                             "product relies on")
+    site_named = {name for _, accounts in catalogue_command_blocks(site)
+                  for name, acct in accounts.items() if acct.source is None}
+    for name in sorted(set(site.command_callers) - site_named):
+        problems.append(f"policy.yml command_callers {name}: no active catalogue entry "
+                        f"declares a command account {name} with from: {SITE_CALLERS}")
     for name in sorted(set(ident.accounts) & set(commanded)):
         problems.append(f"account {name}: named like the command account of {commanded[name]}")
     for name in sorted(set(site.persons) & set(commanded)):
@@ -379,9 +396,6 @@ def check_identity(site: Site, directory: bool) -> list[str]:
                 if ssh_service(site, host) is None:
                     problems.append(f"{where}: {host} provides no service with an ssh "
                                     "endpoint for its callers to reach")
-            if (acct.source.kind == "group" and acct.source.name not in site.groups
-                    and not no_callers(site, acct)):
-                problems.append(f"{where}: from {acct.source.name} is no source group")
             if acct.source.kind == "type" and acct.source.name not in cat.service_types:
                 problems.append(f"{where}: from type {acct.source.name} is not in the "
                                 "catalogue")

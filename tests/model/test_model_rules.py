@@ -344,3 +344,73 @@ def test_a_late_declared_flow_covers_nothing(copy):
                  "bastion}, action: allow, order: late}")
     names = {f.name for f in rendered_flows(copy.load())}
     assert {"command-diag-agent-jump", "command-wiki-mirror-jump"} <= names
+
+
+def test_a_declared_flow_to_a_segment_covers_the_service_flows_inside_it(site):
+    """Ruling 4 (second round): `manage` reaches every port on the admin prefix, so the
+    derived client flows to fw's and hv1's admin addresses leave rendering; fw's office
+    address lies outside it, so the office flow stays."""
+    names = {f.name for f in rendered_flows(site)}
+    assert not names & {"dns-admin-fw", "ntp-admin-fw", "pxe-admin-hv1"}
+    assert {"dns-admin-fw", "ntp-admin-fw", "pxe-admin-hv1"} <= {f.name for f in all_flows(site)}
+    assert "dns-office-fw" in names
+    manage = [r for r in flows_to(site, "fw") if r.flow == "manage"]
+    assert {r.proto for r in manage} == {"any"}
+
+
+def test_a_declared_flow_narrower_than_a_derived_one_is_refused(copy):
+    copy.append("policy.yml", "  desk-out: {from: {host: desk1}, to: internet, action: allow}\n")
+    fails(copy, "flow desk-out: says what the derived flow egress-office (egress) says; drop it")
+
+
+def test_a_declared_flow_spanning_two_derived_ones_covers_both(copy):
+    copy.append("policy.yml", "  clients-out: {from: clients, to: internet, action: allow}\n")
+    copy.replace("policy.yml", "  visitors: {segments: [guest]}\n",
+                 "  visitors: {segments: [guest]}\n  clients: {segments: [office, guest]}\n")
+    names = {f.name for f in rendered_flows(copy.load())}
+    assert "clients-out" in names and not names & {"egress-office", "egress-guest"}
+
+
+def test_a_narrowed_icmp_flow_never_covers_every_type(site):
+    """Ruling 5: the atoms carry the ICMP types. wiki's echo endpoint admits echo-request
+    only, bastion's every type, both on jump's office address; no product derived flow
+    targets an ICMP endpoint, so the atoms are compared directly."""
+    from fundament_model.derived import _atoms, _subset
+    from fundament_model.entities import Flow, Ref
+
+    def flow(service: str) -> Flow:
+        return Flow(name=service, source=Ref("group", "staff"), target=Ref("service", service),
+                    action="allow", log=False, order="normal", position=0, description=None,
+                    endpoints=("echo",))
+
+    narrow, every = _atoms(site, flow("wiki")), _atoms(site, flow("bastion"))
+    assert narrow and every
+    assert {a[4] for a in narrow} == {("echo-request",)} and {a[4] for a in every} == {()}
+    assert not _subset(every, narrow)
+    assert _subset(narrow, every)
+
+
+@pytest.mark.parametrize("extra", ["log: true", "order: early", "order: late, log: true"])
+def test_a_narrower_allow_with_another_effect_loads_and_renders(copy, extra):
+    """Ruling 10 (second round): a log or another order class is not the derived flow's
+    effect, so the site may state it; the derived flow renders beside it."""
+    copy.append("policy.yml", f"  desk-out: {{from: {{host: desk1}}, to: internet, "
+                              f"action: allow, {extra}}}\n")
+    names = {f.name for f in rendered_flows(copy.load())}
+    assert {"desk-out", "egress-office"} <= names
+
+
+def test_an_explicit_normal_class_is_still_a_duplicate(copy):
+    copy.append("policy.yml", "  desk-out: {from: {host: desk1}, to: internet, action: allow, "
+                              "order: normal}\n")
+    fails(copy, "flow desk-out: says what the derived flow egress-office (egress) says; drop it")
+
+
+def test_an_early_deny_carves_an_exception_from_egress_allow(copy):
+    """By design: the deny renders before the derived egress term."""
+    copy.append("policy.yml", "  desk-no-out: {from: {host: desk1}, to: internet, "
+                              "action: deny, order: early}\n")
+    site = copy.load()
+    terms = [r.flow for r in flows_between_segments(site) if r.flow in {"desk-no-out",
+                                                                       "egress-office"}]
+    assert terms.index("desk-no-out") < terms.index("egress-office")

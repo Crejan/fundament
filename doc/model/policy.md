@@ -21,6 +21,11 @@ a declared flow from the segment to `internet` is its duplicate or covers
 it like any other ([Duplicates and coverage](#duplicates-and-coverage)).
 `egress(site, segment)` answers the attribute itself.
 
+A declared `early` deny from an `egress: allow` segment toward the
+internet loads by design: it carves an exception (a host, a range) out of
+the segment's default and renders before the egress flow. The model does
+not refuse a deny that contradicts a derived allow; order decides.
+
 ## NAT
 
 `masquerade` on a `backend` segment is the one NAT mechanism: the segment's
@@ -58,7 +63,7 @@ cannot forget or contradict them:
 | `dns-<segment>-<provider>`, `ntp-<segment>-<provider>` | every segment | each `dns` and `ntp` provider serving on it (`derived.SERVER_TYPES`; [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers)) |
 | `scrape-<host>-<service>` | the provider of the product type `prometheus` | every scrape target |
 | `proxy-<proxy>-<service>` | a reverse proxy | each upstream on another host ([edge.md](edge.md)) |
-| `command-<account>-<host>` | a command account's callers | the account host's `ssh` endpoint ([people.md#command-accounts](people.md#command-accounts)) |
+| `command-<account>-<host>` | a command account's callers ([Command callers](#command-callers)) | the account host's `ssh` endpoint ([people.md#command-accounts](people.md#command-accounts)) |
 | `egress-<segment>` | a routed segment with `egress: allow` | `internet`, last ([Egress](#egress)) |
 
 Each is `allow`, order class `normal`, sorted after the declared flows,
@@ -77,17 +82,43 @@ admit the cross product.
 
 ### Duplicates and coverage
 
-The check compares effective rules, not names. A flow's atoms are its
-(source prefix, destination, protocol, ports), with its narrowing (hosts,
-endpoints, segments) applied and a source group expanded to its members,
-so an alias of a derived flow's source counts as that source.
+The check compares effective rules, not names. A flow's atoms are the
+rules the rule layer renders for it, per family: (source prefix,
+destination prefix, protocol, ports, ICMP types), with its narrowing
+(hosts, endpoints, segments) applied and a source group expanded to its
+members, so an alias of a derived flow's source counts as that source.
+The destinations come from one module, `fundament_model.destinations`,
+which the rule layer renders from as well, so the check judges exactly
+what the firewall would hold: a service target is its providers'
+addresses on its endpoints, a segment target the segment's prefixes, an
+interface target its addresses (or the interface alone), `internet`
+every address outside the site's prefixes. One atom lies within another
+when its source and destination prefixes are contained in the other's,
+the protocol matches (or the other's is any), its ports lie inside, and
+its ICMP types are a subset (no types meaning all). So a declared flow to
+a segment holds a derived flow to a provider whose address lies in that
+segment, and an ICMP flow narrowed to some types never holds one that
+admits all.
 
-- A declared allow whose atoms all lie within one derived flow's (same or
-  narrower sources, the same destinations, ports within) is a duplicate
-  and refused, naming the derived flow.
+- A declared allow with the derived flow's effect, order class `normal`
+  (`derived.DERIVED_ORDER`) and no `log`, whose atoms all lie within one
+  derived flow's is a duplicate and refused, naming the derived flow. An
+  explicit `order: normal` is that effect too. A command account's caller
+  flow is never such a twin: it admits one forced command, a declared
+  flow a session, and only the declared one is a path for `connection`
+  ([virt.md#connection](virt.md#connection)). A declared ssh flow equal
+  to a caller flow therefore loads; coverage in rendering is unchanged
+  (an equal flow covers nothing, a broader one may still take the caller
+  flow's place, which admits the same).
+- A narrower declared allow with `log: true` or in `early` or `late` says
+  something the derived flow does not (it is logged, or ordered
+  elsewhere): it loads and renders beside the derived flow. This is how a
+  site logs one host's egress or one segment's DNS without turning the
+  derived flow off.
 - A declared allow broader than a derived flow, in order class `early` or
   `normal`, loads and covers every derived flow whose atoms it holds
-  whole. `derived.covered(site, derived)` names the covered flows.
+  whole, each of the derived flow's per-family atoms inside the declared
+  flow's. `derived.covered(site, derived)` names the covered flows.
 - A `late` declared flow covers nothing: it renders after the derived
   flows, so it cannot stand in for one.
 - The DHCP flow is never covered (`derived.KEPT_ORIGINS`): its broadcast
@@ -108,7 +139,10 @@ host's sshd covers the derived caller flows of the diag agent
 ([people.md#command-accounts](people.md#command-accounts)); a flow from a
 segment to its `dns` or `ntp` service as a whole admits the providers'
 addresses on every segment, more than the derived per-segment flow, so it
-loads and covers that one.
+loads and covers that one; an operators' flow to a whole segment covers
+the derived resolver, time server and boot flows to providers inside it.
+A deny is never checked against derived flows: it is the site's to
+order ([Egress](#egress)).
 
 ### The DHCP flow
 
@@ -133,15 +167,36 @@ the boot provider.
 ## Admin sources
 
 `admin-sources` is a reserved source-group name the product reads (a jail's
-ignore list, the callers of a command account,
-[people.md#command-accounts](people.md#command-accounts)); its members are
-site data, and a site may declare none. `admin_sources(site)` resolves it.
+ignore list, the bound of the controller and of a command account's
+callers); its members are site data, and a site may declare none.
+`admin_sources(site)` resolves it. Two other source-group names are
+reserved and refused as group names: `any` (every address) and `site`
+(`entities.SITE_CALLERS`, the catalogue's `from: site`, so the two never
+read alike).
+
+## Command callers
+
+`policy.yml` `command_callers` maps a command account to the source of its
+callers, a group name or `{segment: <name>}`, in the grammar of the
+controller below. It is the site's half of an account the catalogue
+declares `from: site`
+([people.md#command-accounts](people.md#command-accounts)): the product
+declares the account, the site decides its reach. Each source must lie
+inside `admin-sources`, the same check the controller passes
+(`load_policy._inside_admin`), so a site without that group activates no
+such account. A key naming no `from: site` account of an active catalogue
+entry is refused.
+
+A caller flow opens the account host's sshd to the whole source, not only
+to the forced command, so the reach of a product account into every
+managed host is a site value with no product default.
 
 ## The controller
 
 `site.yml` `controller` says where the controller runs, in the flow source
 grammar: a source group or `{segment: <name>}`. It is required while
-`admin-sources` has members, and every prefix of it lies inside them; on a
+`admin-sources` has members, and every prefix of it lies inside them
+([Command callers](#command-callers) share the check); on a
 site whose `admin-sources` has none it is refused. It exists so that
 `connection` checks the rules from the controller's own prefixes, not from
 whichever admin source happens to be admitted

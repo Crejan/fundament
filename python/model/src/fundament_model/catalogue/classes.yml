@@ -8,13 +8,14 @@ managed:
   profiles: [base]
   secrets:  # the controller's automation key, root's on every host (base/baseline.md 2)
     - {ns: site, key: automation-key, kind: blob, gate: generate, generator: ssh-key}
-  # The diag dispatcher's agent entrance, reached from the admin sources
-  # (observability/diag.md 3, decisions 23 and 29), on the hosts that run sshd.
+  # The diag dispatcher's agent entrance (observability/diag.md 3, decisions 23 and 29),
+  # on the hosts that run sshd. Its reach is the site's: policy.yml command_callers names
+  # the callers' source; until it does, the account is inactive.
   command_accounts:
     diag-agent:
       # A kit program: the converge resolves it against the kit prefix, a role input.
       command: fundament-diag-dispatch agent
-      from: admin-sources
+      from: site
       # A year: the key rotates with the yearly maintenance, and a leaked one dies on its own.
       expiry_days: 365
       at: providers

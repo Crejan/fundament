@@ -36,7 +36,7 @@ decides what a row must and may say:
 | `groups` | refused: memberships are the directory's | required |
 | `uid` | optional, pins, inside `realm.id_range` | required, from `entities.FIRST_ID` up |
 | group `gid` in `identity.yml` | optional, pins, inside `realm.id_range`; unique | required for every group a person names; unique; from `entities.FIRST_ID` up |
-| `realm` in `identity.yml` | required, with `id_range` | optional, without `id_range` |
+| `realm` in `identity.yml` | required, with `id_range`, `first` from `entities.FIRST_ID` up | optional, without `id_range` |
 
 A membership therefore has exactly one home per site. Two groups with one
 gid are refused on both backends: on a directory site a gid is a pin, and
@@ -45,8 +45,9 @@ two groups pinned to one number are as wrong as two local ones. The floor
 directory site's pin must lie in the range its directory allocates from,
 `realm.id_range: {first, last}`, a site value with no product default (the
 directory's own range); a pin below it collides with a distribution's
-system group on every host. A local site states no range: its floor is
-`entities.FIRST_ID` already. Accounts carry no uid in the model, so only
+system group on every host, so the range itself starts at
+`entities.FIRST_ID` or above: one floor for both backends. A local site
+states no range: its floor is `entities.FIRST_ID` already. Accounts carry no uid in the model, so only
 groups and persons are checked.
 `local_users(site, host)` gives the persons a converged host's access
 rules admit.
@@ -118,12 +119,20 @@ One login is one account. Refused at load, on both backends:
 - two catalogue entries declaring one command account;
 - a group with a reserved name (`entities.RESERVED_GROUPS`): `root`
   (root's own group), `nobody` and `nogroup` (the anonymous owner of the
-  NFS export default), `rlm` (created with the licence server's user).
+  NFS export default), `sshd` (the privilege separation user's group on
+  RHEL-family hosts), `rlm` (created with the licence server's user).
 
 The reserved names are the product roles' own accounts, not a
 distribution's list: the forced-command accounts the area specifications
 name are command accounts, checked against persons, accounts and groups
-like any other.
+like any other. The product owns its reserved logins and groups: there is
+no override, and a site whose person, account or group needs one of these
+names renames it.
+
+The name checks read the command accounts as the active entries declare
+them (`people.catalogue_command_blocks`), whether or not the site activates
+them ([Command accounts](#command-accounts)): a product account's name
+stays taken on every site whose entry is active.
 
 ## Command accounts
 
@@ -131,8 +140,9 @@ A local account that exists only to receive one forced command over SSH
 (a log mirror source, a diagnostic dispatcher, a certificate push receiver)
 is declared by the catalogue entry whose mechanism needs it: a
 `command_accounts` block on a type or class, active by the active rule, on
-both backends. Each names the command, who may call (`from`: a source group,
-or `{type}` for that type's providers), the key expiry, and where the
+both backends. Each names the command, who may call (`from`: `site`, the
+callers the site names, or `{type}` for that type's providers), the key
+expiry, and where the
 account lives (`at`: the type's providers or the class's hosts, or
 `push-consumers`, the hosts a certificate is pushed to,
 [edge.md#tls-and-certificate-delivery](edge.md#tls-and-certificate-delivery)).
@@ -157,13 +167,24 @@ covers the caller flow in rendering only; the caller flow stays in
 `all_flows` and keeps its dependency
 ([policy.md#duplicates-and-coverage](policy.md#duplicates-and-coverage)).
 An account no host carries derives neither a key slot nor an account
-entity. An account `from: admin-sources` on a site whose `admin-sources`
-group is absent or empty (no segments, hosts or member groups) has no
-callers (`people.no_callers`): no `from=` prefix and no caller flow,
-rather than a refusal, since the group is site data. Any other source
-group must exist.
-`command_accounts(site, host)` gives each account on a host with its
-`from=` prefixes.
+entity.
+
+Who may call is the reach of a forced command into every host the account
+lands on, and the firewall cannot scope a flow to one key's command: the
+caller flow opens the host's sshd. So the product names a caller source
+only where its own model fixes it (`{type}`, the providers of a service
+type). An account `from: site` leaves the callers to the site, in
+`policy.yml` `command_callers`
+([policy.md#command-callers](policy.md#command-callers)), and
+`people.command_blocks` resolves it there:
+
+- named: the account takes that group or segment as its source;
+- not named: the account is inactive. It lands on no host and derives no
+  caller flow, no key slot and no account entity; the catalogue entry
+  stays active for everything else it carries.
+
+`command_accounts(site, host)` gives each account in effect on a host with
+its `from=` prefixes.
 
 `command` starts with a kit program's name, which the converge resolves
 against the kit prefix (a role input, so no absolute path of the product
@@ -175,12 +196,14 @@ year (the product default; no specification names one):
 
 | Account | Entry | Command | Callers |
 |---|---|---|---|
-| `diag-agent` | class `managed`, on its hosts that run sshd | the kit program `fundament-diag-dispatch agent` | `admin-sources` |
+| `diag-agent` | class `managed`, on its hosts that run sshd | the kit program `fundament-diag-dispatch agent` | `site` |
 | `log-pull` | type `log-source`, on its providers | the distribution's `/usr/bin/rrsync -ro` | the `syslog` providers |
 
-`diag-agent` is the diag dispatcher's agent entrance. A managed host
-without sshd carries no diag agent; a site with no or an empty
-`admin-sources` loads with diag agents nobody may call. `log-pull` is the sink pulling a source's log directory read-only.
+`diag-agent` (`entities.DIAG_AGENT`) is the diag dispatcher's agent
+entrance. Its reach is the site's: no host carries it until `policy.yml`
+`command_callers` names its callers, and then only the managed hosts that
+run sshd. `log-pull` is the sink pulling a source's log directory
+read-only.
 Their exact rows are `catalogue/classes.yml` and
 `catalogue/service-types.yml`.
 

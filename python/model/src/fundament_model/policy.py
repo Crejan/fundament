@@ -11,20 +11,18 @@ in, derived flows after declared ones.
 
 from __future__ import annotations
 
-import ipaddress
 from collections import defaultdict
 from dataclasses import dataclass, replace
 
 from .derived import rendered_flows
+from .destinations import Dest, destinations, host_dests
 from .entities import ADMIN_SOURCES, ICMP_FAMILY, INTERNET, ORDERS, Flow, PortRange, Ref, Site
 from .errors import ModelError
 from .hostnet import default_of
 from .query import endpoint_segments, providers
 from .resolve import host_addresses, router, site_addresses
-from .sources import Network, Source, ref_sources
+from .sources import Source, ref_sources
 
-_ANY4 = ipaddress.ip_network("0.0.0.0/0")
-_ANY6 = ipaddress.ip_network("::/0")
 # DHCPDISCOVER and DHCPREQUEST before a lease: RFC 2131 4.1, the client has no address yet.
 UNSPECIFIED = "0.0.0.0/32"
 BROADCAST = "255.255.255.255/32"
@@ -73,59 +71,6 @@ class Nat:
     service: str | None
 
 
-@dataclass(frozen=True)
-class _Dest:
-    segment: str | None  # INTERNET for the internet; None for an interface
-    network: Network
-    ports: PortRange | None
-    proto: str
-    host: str | None
-    icmp_types: tuple[str, ...] = ()
-    anywhere: bool = False  # an interface without an address: match on the interface alone
-
-
-def _host_dests(site: Site, host: str, segments: list[str] | None, ports: PortRange | None,
-                proto: str, icmp_types: tuple[str, ...] = (),
-                interface: str | None = None) -> list[_Dest]:
-    out = []
-    for rec in host_addresses(site_addresses(site), host):
-        if (segments is None or rec.segment in segments) and (
-                interface is None or rec.interface == interface):
-            for addr in (rec.address, rec.address6):
-                if addr:
-                    out.append(_Dest(rec.segment, ipaddress.ip_network(addr), ports, proto,
-                                     host, icmp_types))
-    return out
-
-
-def _destinations(site: Site, flow: Flow) -> list[_Dest]:
-    target = flow.target
-    if target.kind == "service":
-        svc = site.services[target.name]
-        addrs = site_addresses(site)
-        out = []
-        for host in providers(site, svc.name):
-            if flow.hosts is not None and host not in flow.hosts:
-                continue
-            for ep in svc.endpoints:
-                if flow.endpoints is not None and ep.name not in flow.endpoints:
-                    continue
-                segs = [s for s in endpoint_segments(addrs, ep, host)
-                        if flow.segments is None or s in flow.segments]
-                out += _host_dests(site, host, segs, ep.ports, ep.proto, ep.icmp_types)
-        return out
-    if target.kind == "internet":
-        return [_Dest(INTERNET, net, None, "any", None) for net in (_ANY4, _ANY6)]
-    if target.kind == "interface":
-        host, _, name = target.name.partition("/")
-        found = _host_dests(site, host, None, None, "any", interface=name)
-        return found or [_Dest(None, net, None, "any", host, anywhere=True)
-                         for net in (_ANY4, _ANY6)]
-    seg = site.segments[target.name]
-    return [_Dest(seg.name, net, None, "any", None)
-            for net in (seg.prefix, seg.prefix6) if net is not None]
-
-
 def _sorted(networks) -> tuple[str, ...]:
     return tuple(str(n) for n in sorted(set(networks)))
 
@@ -135,9 +80,9 @@ def _site_prefixes(site: Site, family: int) -> tuple[str, ...]:
                    if p is not None and p.version == family)
 
 
-def _rules(site: Site, flow: Flow, sources: list[Source], dests: list[_Dest],
+def _rules(site: Site, flow: Flow, sources: list[Source], dests: list[Dest],
            interface: str | None) -> list[Rule]:
-    by_key: dict[tuple, list[_Dest]] = defaultdict(list)
+    by_key: dict[tuple, list[Dest]] = defaultdict(list)
     for d in dests:
         # ICMP and ICMPv6 each exist in one family only.
         if ICMP_FAMILY.get(d.proto, d.network.version) == d.network.version:
@@ -167,23 +112,23 @@ def _ordered(site: Site, rules: list[Rule]) -> list[Rule]:
         r.family, r.proto, r.ports or PortRange(0, 0), r.icmp_types))
 
 
-def flows_to(site: Site, host: str) -> list[Rule]:
+def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> list[Rule]:
     """The host's inbound rule set: every flow to a service the host provides
     (narrowed to its endpoints), to a segment it is on (every port, to its
     address there) or to one of its interfaces (every port, matched on the
     interface; `Rule.interface` names it). A guest's set is the same. The BMC
-    is no part of the host."""
+    is no part of the host. `flows`: a subset of rendered_flows to read instead."""
     if host not in site.hosts:
         raise ModelError([f"no host {host} in site {site.info.name}"])
     rules: list[Rule] = []
-    for flow in rendered_flows(site):
+    for flow in rendered_flows(site) if flows is None else flows:
         interface = None
         if flow.target.kind == "service":
-            dests = [d for d in _destinations(site, flow) if d.host == host]
+            dests = [d for d in destinations(site, flow) if d.host == host]
         elif flow.target.kind == "segment":
-            dests = _host_dests(site, host, [flow.target.name], None, "any")
+            dests = host_dests(site, host, [flow.target.name], None, "any")
         elif flow.target.kind == "interface" and flow.target.name.split("/")[0] == host:
-            dests = _destinations(site, flow)
+            dests = destinations(site, flow)
             interface = flow.target.name.split("/", 1)[1]
         else:
             continue
@@ -221,17 +166,18 @@ def routed_segments(site: Site) -> list[str]:
     return out
 
 
-def flows_between_segments(site: Site) -> list[Rule]:
+def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None) -> list[Rule]:
     """The appliance's rule set: every flow narrowed to the traffic that
     crosses it, one rule per ingress segment (`interface`), family and port.
     Traffic inside one segment never reaches the appliance and is left out;
     so is a segment the appliance does not gateway. A flow to the internet
     leaves through it toward every address but the site's own; a flow to an
-    addressed interface crosses it like one to the host's address there."""
+    addressed interface crosses it like one to the host's address there. `flows`: a
+    subset of rendered_flows to read instead."""
     routed = set(routed_segments(site))
     rules: list[Rule] = []
-    for flow in rendered_flows(site):
-        found = _destinations(site, flow)
+    for flow in rendered_flows(site) if flows is None else flows:
+        found = destinations(site, flow)
         if any(d.anywhere for d in found):
             continue  # a port without an address: only its host's firewall can match it
         dests = [d for d in found if d.segment in routed or d.segment == INTERNET]

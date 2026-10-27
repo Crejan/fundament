@@ -194,18 +194,6 @@ networks:
   flow-dhcp-admin-fw:
     values:
     - address: 192.0.2.1/32
-  flow-pxe-admin-hv1:
-    values:
-    - address: 192.0.2.10/32
-    - address: 2001:db8:0:10::10/128
-  flow-dns-admin-fw:
-    values:
-    - address: 192.0.2.1/32
-    - address: 2001:db8:0:10::1/128
-  flow-ntp-admin-fw:
-    values:
-    - address: 192.0.2.1/32
-    - address: 2001:db8:0:10::1/128
   flow-dhcp-office-fw:
     values:
     - address: 192.0.2.65/32
@@ -335,21 +323,6 @@ services:
     protocol: tcp
   flow-dhcp-admin-fw-udp:
   - port: 67
-    protocol: udp
-  flow-pxe-admin-hv1-tcp:
-  - port: 8080
-    protocol: tcp
-  flow-pxe-admin-hv1-udp:
-  - port: 69
-    protocol: udp
-  flow-dns-admin-fw-tcp:
-  - port: 53
-    protocol: tcp
-  flow-dns-admin-fw-udp:
-  - port: 53
-    protocol: udp
-  flow-ntp-admin-fw-udp:
-  - port: 123
     protocol: udp
   flow-dhcp-office-fw-udp:
   - port: 67

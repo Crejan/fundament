@@ -241,13 +241,14 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
     rows = _row_keys()
     for key, owner in site.info.shared_slots.items():
         where = f"site.yml shared_slots {key}"
+        # The catalogue first: a site slot keyed like an entity row is still the site's.
+        hits = sorted(r for r in declared if parse_ref(r).key == key
+                      and parse_ref(r).namespace != SITE)
         row = next((e for e, pattern in rows if pattern.match(key)), None)
-        if row is not None:
+        if not hits and row is not None:
             problems.append(f"{where}: {key} is a slot of the {row} row of slots.yml; "
                             "shared_slots shares catalogue type and class slots only")
             continue
-        hits = sorted(r for r in declared if parse_ref(r).key == key
-                      and parse_ref(r).namespace != SITE)
         if not hits:
             if key not in {cs.slot.key for e in (*cat.service_types.values(),
                                                  *cat.classes.values()) for cs in e.secrets}:

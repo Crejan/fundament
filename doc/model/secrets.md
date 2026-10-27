@@ -67,8 +67,10 @@ site's `public/`,
 [../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)),
 a backup repository's password and key, a credential per provider of
 each provider type (an offsite backup provider's admin key and the quota
-probe's key), an alert receiver's credential by kind (a mail receiver has
-none: it sends through the site's relay), a wireless interface's network
+probe's key), an alert receiver's credential by kind (a mail receiver's
+is optional: the SMTP AUTH record, user and password, for a relay that
+asks for one; absent, the receiver sends without AUTH, and the gate does
+not stop on it), a wireless interface's network
 record, and a BMC's login on each host whose hardware profile has one,
 with the site's BMC administrator password and an optional factory login.
 
@@ -90,7 +92,9 @@ the appliance's API pair, root hash, config push key and optional
 firmware subscription (class `firewall`). The rows, each commented with
 the specification it comes from, are `catalogue/service-types.yml` and
 `catalogue/classes.yml`; the list with its sources is
-[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md).
+[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md),
+its mail receiver row revised by
+[../decisions/2026-10-27-model-revision-3-fixes-2.md](../decisions/2026-10-27-model-revision-3-fixes-2.md).
 
 ## Person and account slots
 
@@ -113,8 +117,9 @@ the specification it comes from, are `catalogue/service-types.yml` and
 - A command account has the caller's SSH key, generated; the account host
   installs its public half with `from=` and the expiry
   ([people.md#command-accounts](people.md#command-accounts)). An account
-  no host carries derives no key slot. The diag agent key is this slot of
-  the `diag-agent` account.
+  no host carries, an inactive `from: site` account among them, derives
+  no key slot. The diag agent key is this slot of the `diag-agent`
+  account, derived once the site names its callers.
 
 ## The disk passphrase
 
@@ -138,8 +143,11 @@ own:
   `shared_slots: {disk-passphrase: site/disk-passphrase}`. It shares only
   slots a catalogue type or class declares, never an entity row of
   `slots.yml`: one line must not give every local person one password or
-  every command account one key. A key matching a `slots.yml` row's key
-  (`{name}` standing for any slug) is refused naming the row.
+  every command account one key. The catalogue is looked up first: a key
+  a type or class declares is shared even where it looks like a row's
+  (a site class's host slot `keytab`). Only a key no catalogue entry
+  declares and that matches a `slots.yml` row's key (`{name}` standing
+  for any slug) is refused naming the row.
 - An entity's own `secrets: {<key>: <ref>}` (on a host, service, person or
   account) points that entity's slot; it wins over `shared_slots`.
 
@@ -163,7 +171,7 @@ package's catalogue and returns `SiteView` with:
 
 - `entities`: the names of every namespace, `host`, `service`, `person`
   and `account` (identity accounts and the command accounts some host
-  carries); none is left unmodelled, so the store checks every namespaced
+  carries, so an inactive one is none); none is left unmodelled, so the store checks every namespaced
   ref against the model;
 - `slots`: every derived slot, pointing refs excluded;
 - `shared`: pointing ref -> owner ref.
@@ -179,6 +187,8 @@ a consistent view. What the store does with it (`check`, `gate`, `init`):
   records, the installer's and the appliance's root hashes, wherever the
   entity or the active entry exists. The gate generates the rest. A local
   site's person passwords are generated, never imported.
+- A mail receiver's SMTP AUTH record where the relay asks for one; the
+  gate passes without it.
 - `shared_slots` where it wants one value for many entities, on catalogue
   slot keys only.
 - A `secrets:` pointer on an entity that shares a value the catalogue

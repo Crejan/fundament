@@ -72,11 +72,21 @@ is refused. The source of a dataset mount on the parent is the dataset's
 
 - `guest(site, host)` -> `GuestSpec`: vmid, node, size, onboot, startup,
   storages, image, NICs with the parent's bridge, mounts, the kind's keys.
-- `memory_budget(site, node)`: the node's hardware profile memory against
-  the guests that start with it. Where the profile declares `memory`, the
-  budget is a loader check as well: a node whose `onboot` guests' memory
-  exceeds it is refused. A guest that does not start with the node is not
-  counted, and a node whose profile is silent keeps the budget a query.
+- `memory_budget(site, node)` -> `MemoryBudget(node, total, reserve,
+  guests, free)`: the node's hardware profile `memory` less its
+  `memory_reserve` (what the host keeps for its OS and the ZFS ARC)
+  against the guests that start with it; `free` is total less reserve
+  less guests. A guest without `memory` counts its kind's default,
+  `guests.GUEST_MEMORY_DEFAULT`, the hypervisor's config default for the
+  kind (Proxmox `pct.conf` and `qm.conf` `memory`), so
+  an unsized guest is never free; `guest()` keeps its `memory` unset,
+  since the default is the hypervisor's to apply. Where the profile
+  declares `memory`, the budget is a loader check as well: a node whose
+  `onboot` guests take more than total less reserve is refused, the
+  message naming the reserve. A guest that does not start with the node
+  is not counted, and a node whose profile is silent keeps the budget a
+  query. A profile's `memory` and `memory_reserve` come together
+  ([hosts.md#hardware-profiles-and-bios-policy](hosts.md#hardware-profiles-and-bios-policy)).
 - `cluster_peers(site, host)`.
 
 vmids are unique within the model; nothing checks them against a live
@@ -102,11 +112,19 @@ effective rules:
    denied it or that no rule admits it: no address is guessed.
 
 Every controller prefix of a family must be admitted, since the model
-cannot know which of them the controller sits in. An earlier deny wins
-over a later allow, and a host without an ssh endpoint is never reached by
-ssh. On a site without a `controller` (one whose `admin-sources` has no
+cannot know which of them the controller sits in. A family the rules deny
+falls through to the next: with IPv4 denied and IPv6 admitted, the answer
+is ssh on the host's IPv6 address. An earlier deny wins over a later
+allow, and a host without an ssh endpoint is never reached by ssh.
+
+The rules judged are those of the declared flows and of the derived flows
+other than a command account's caller flows (`derived.COMMAND_ORIGIN`;
+`servers.verdict` takes the flow subset). A caller flow opens sshd for one
+forced command, never for the controller's session, so it is no path even
+where its source holds the controller; removing every declared admin flow
+leaves `connection` refused. On a site without a `controller` (one whose `admin-sources` has no
 members) `connection` refuses every host, a container too, since its
 node is reached by ssh. A
-site makes a host reachable by binding its ssh service and writing the
+site makes a host reachable by binding its ssh service and declaring the
 flow from the controller; the same rules open the firewall the connection
 then uses.

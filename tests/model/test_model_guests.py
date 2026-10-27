@@ -14,6 +14,7 @@ from fundament_model import (
     guest,
     guest_mounts,
     memory_budget,
+    rendered_flows,
 )
 from fundament_model.guests import ClusterPeer, Connection, GuestMount, MemoryBudget, Nic
 
@@ -80,8 +81,8 @@ def test_guest_mounts_keep_declared_slots(site, copy):
 
 def test_memory_budget(site, second):
     # vm1 does not start with the node; store, jump, dir1 and acme1 do.
-    assert memory_budget(site, "hv1") == MemoryBudget("hv1", 65536, 6912, 58624)
-    assert memory_budget(site, "desk1") == MemoryBudget("desk1", 16384, 0, 16384)
+    assert memory_budget(site, "hv1") == MemoryBudget("hv1", 65536, 8192, 6912, 50432)
+    assert memory_budget(site, "desk1") == MemoryBudget("desk1", 16384, 2048, 0, 14336)
     assert memory_budget(second, "hv1").total == 131072
 
 
@@ -101,8 +102,9 @@ def test_cloud_templates(site):
 def test_connection(site):
     assert connection(site, "hv1") == Connection("ssh", "192.0.2.10", None)
     assert connection(site, "jump") == Connection("ssh", "192.0.2.67", None)
-    # The diag agent's caller flow admits the admin sources to every managed host's sshd.
-    assert connection(site, "store") == Connection("ssh", "192.0.2.66", None)
+    # No declared flow admits the controller to store's sshd on office; the diag agent's
+    # caller flow does, but a forced command is no session (ruling 1, second round).
+    assert connection(site, "store") == Connection("pct", "192.0.2.10", "hv1")
     assert connection(site, "dir1") == Connection("pct", "192.0.2.10", "hv1")  # unmanaged
     with pytest.raises(ModelError, match=re.escape(
             "vm1: the controller reaches no ssh endpoint on it, and it is no container to "
@@ -242,7 +244,7 @@ def test_the_onboot_guests_fit_the_node(copy):
     """A loader check where the profile declares memory (65536 MiB on hv1)."""
     copy.replace("hosts/store.yml", "memory: 2048,", "memory: 10000000,")
     fails(copy, "host hv1: the guests that start with it take 10004864 MiB, its profile has "
-                "65536 MiB")
+                "65536 MiB and keeps 8192 MiB for the host")
 
 
 def test_a_guest_that_does_not_start_with_the_node_is_not_counted(copy):
@@ -257,7 +259,7 @@ def test_a_silent_profile_keeps_the_budget_a_query(copy):
         text = path.read_text()
         if "memory:" in text:
             path.write_text("\n".join(line for line in text.splitlines()
-                                      if not line.startswith("memory:")) + "\n")
+                                      if not line.startswith("memory")) + "\n")
     site = copy.load()
     assert memory_budget(site, "hv1").total is None
 
@@ -270,3 +272,80 @@ def test_a_container_refused_through_its_node_names_the_node(second):
             "controller reaches no ssh endpoint on it, and it is no container to reach "
             "through its node (hv1 provides no service with an ssh endpoint))")):
         connection(second, "store")
+
+
+def test_a_command_account_flow_is_no_controller_path(copy):
+    """Ruling 1 (second round): with every declared admin flow gone, the diag agent's
+    caller flow still opens sshd on hv1 from admin, and connection is refused all the same."""
+    policy = copy.data("policy.yml")
+    for name in ("manage", "admin-ssh", "admin-bastion", "scrape"):
+        del policy["flows"][name]
+    copy.write("policy.yml", policy)
+    site = copy.load()
+    assert "command-diag-agent-hv1" in {f.name for f in rendered_flows(site)}
+    with pytest.raises(ModelError, match=re.escape(
+            "hv1: the controller reaches no ssh endpoint on it, and it is no container to "
+            "reach through its node (192.0.2.10: no rule on hv1 admits it;")):
+        connection(site, "hv1")
+
+
+def test_connection_answers_over_ipv6(copy):
+    """Ruling 12: a controller on the IPv4-only guest segment and the VPN pool; no rule
+    admits guest to hv1's sshd, so IPv4 is denied, and admin-ssh admits the pool's IPv6
+    prefix to hv1's admin address."""
+    copy.replace("policy.yml", "  admin-sources: {segments: [admin, remote]}\n",
+                 "  admin-sources: {segments: [admin, remote, guest]}\n"
+                 "  controllers: {segments: [guest, remote]}\n")
+    copy.replace("site.yml", "controller: {segment: admin}\n", "controller: controllers\n")
+    assert connection(copy.load(), "hv1") == Connection("ssh", "2001:db8:0:10::10", None)
+
+
+def test_a_guest_without_memory_counts_its_kind_default(copy):
+    """Ruling 9 (second round): acme1 drops its 256 MiB and counts the container default
+    (512); its spec keeps no memory."""
+    from fundament_model.guests import GUEST_MEMORY_DEFAULT
+
+    copy.replace("hosts/acme1.yml", "chassis: {memory: 256, ", "chassis: {")
+    site = copy.load()
+    assert guest(site, "acme1").memory is None
+    assert memory_budget(site, "hv1").guests == 6912 - 256 + GUEST_MEMORY_DEFAULT["container"]
+
+
+def test_the_reserve_stays_free(copy):
+    """The guests fit the total (65536 MiB) but not the total less the reserve (8192)."""
+    copy.replace("hosts/store.yml", "memory: 2048,", "memory: 60000,")
+    fails(copy, "host hv1: the guests that start with it take 64864 MiB, its profile has "
+                "65536 MiB and keeps 8192 MiB for the host")
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("memory_reserve: 8192\n", "",
+     "hardware generic-server: memory needs memory_reserve, the MiB the host keeps for itself"),
+    # Review round 1 finding 3: an explicit null is no reserve either.
+    ("memory_reserve: 8192\n", "memory_reserve: null\n",
+     "hardware generic-server: memory needs memory_reserve, the MiB the host keeps for itself"),
+    ("memory: 65536\n", "",
+     "hardware generic-server: memory_reserve without memory; declare both or neither"),
+    ("memory_reserve: 8192\n", "memory_reserve: 65536\n",
+     "hardware generic-server: memory_reserve 65536 is not below memory 65536"),
+])
+def test_a_profile_with_memory_declares_its_reserve(copy, old, new, problem):
+    copy.replace("catalogue/hardware/generic-server.yml", old, new)
+    fails(copy, problem)
+
+
+def test_a_declared_ssh_flow_equal_to_a_caller_flow_loads_and_counts(copy):
+    """Review round 1 finding 2: hv1's only sshd on admin, the diag agent called from admin.
+    The declared flow says what the caller flow says but means a session: it is no
+    duplicate, and connection reaches hv1 through it."""
+    copy.append("services.yml", "hv1-ssh:\n  type: ssh\n  provided_by: {host: hv1}\n"
+                                "  segments: [admin]\n")
+    policy = copy.data("policy.yml")
+    for name in ("manage", "admin-ssh"):
+        del policy["flows"][name]
+    policy["flows"]["ops-hv1"] = {"from": {"segment": "admin"},
+                                  "to": {"service": "hv1-ssh"}, "action": "allow"}
+    copy.write("policy.yml", policy)
+    site = copy.load()
+    assert "command-diag-agent-hv1" in {f.name for f in rendered_flows(site)}
+    assert connection(site, "hv1") == Connection("ssh", "192.0.2.10", None)

@@ -40,13 +40,15 @@ provider:
     - {ns: site, key: "provider/{name}/token", kind: text, gate: stop}
 
 receiver:
-  # An alert receiver's credential by kind (observability/alerts.md 2); a mail receiver
-  # sends through the site's relay, an endpoint with no credential of its own.
+  # An alert receiver's credential by kind (observability/alerts.md 2). A mail receiver
+  # sends through the site's relay: its SMTP AUTH login, user and password, where the
+  # relay asks for one; absent, the receiver sends without AUTH.
   chat:
     - {ns: site, key: "alerting/{name}/bot", kind: blob, gate: stop}
   issues:
     - {ns: site, key: "alerting/{name}/token", kind: text, gate: stop}
-  mail: []
+  mail:
+    - {ns: site, key: "alerting/{name}/smtp", kind: record, gate: stop, required: false}
 
 wireless:
   # The network a wireless interface joins: SSID and passphrase together

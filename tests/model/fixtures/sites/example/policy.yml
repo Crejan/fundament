@@ -3,6 +3,11 @@ groups:
   operators: {segments: [admin, remote]}
   staff: {segments: [office], groups: [operators]}
   visitors: {segments: [guest]}
+# Who may call the forced-command accounts the site's active entries declare `from: site`:
+# the diag agent from the management segment only, the wiki export from the operators.
+command_callers:
+  diag-agent: {segment: admin}
+  wiki-mirror: operators
 flows:
   manage:
     from: operators

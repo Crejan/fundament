@@ -26,20 +26,6 @@ filters:
     source-address: group-admin-sources
     destination-address: segment-admin
     action: accept
-  - name: pxe-admin-hv1-tcp
-    comment: Clients on admin reach their pxe provider.
-    source-address: segment-admin
-    destination-address: flow-pxe-admin-hv1
-    destination-port: flow-pxe-admin-hv1-tcp
-    protocol: tcp
-    action: accept
-  - name: pxe-admin-hv1-udp
-    comment: Clients on admin reach their pxe provider.
-    source-address: segment-admin
-    destination-address: flow-pxe-admin-hv1
-    destination-port: flow-pxe-admin-hv1-udp
-    protocol: udp
-    action: accept
   - name: scrape-store-node-metrics-tcp
     comment: The metrics server scrapes node-metrics.
     source-address: host-store
@@ -49,7 +35,7 @@ filters:
     action: accept
   - name: command-diag-agent-hv1-tcp
     comment: Callers of diag-agent reach hv1.
-    source-address: group-admin-sources
+    source-address: segment-admin
     destination-address: flow-command-diag-agent-hv1
     destination-port: flow-command-diag-agent-hv1-tcp
     protocol: tcp
@@ -74,20 +60,6 @@ filters:
     source-address: group-admin-sources
     destination-address: segment-admin
     action: accept
-  - name: pxe-admin-hv1-tcp
-    comment: Clients on admin reach their pxe provider.
-    source-address: segment-admin
-    destination-address: flow-pxe-admin-hv1
-    destination-port: flow-pxe-admin-hv1-tcp
-    protocol: tcp
-    action: accept
-  - name: pxe-admin-hv1-udp
-    comment: Clients on admin reach their pxe provider.
-    source-address: segment-admin
-    destination-address: flow-pxe-admin-hv1
-    destination-port: flow-pxe-admin-hv1-udp
-    protocol: udp
-    action: accept
   - name: scrape-store-node-metrics-tcp
     comment: The metrics server scrapes node-metrics.
     source-address: host-store
@@ -97,7 +69,7 @@ filters:
     action: accept
   - name: command-diag-agent-hv1-tcp
     comment: Callers of diag-agent reach hv1.
-    source-address: group-admin-sources
+    source-address: segment-admin
     destination-address: flow-command-diag-agent-hv1
     destination-port: flow-command-diag-agent-hv1-tcp
     protocol: tcp

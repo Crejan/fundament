@@ -7,6 +7,8 @@ firmware: efi
 tpm: true
 bmc: {protocol: redfish}
 memory: 65536
+# The node keeps this much for its OS and the ZFS ARC.
+memory_reserve: 8192
 cores: 16
 wol: true
 consoles: [ttyS1, tty0]

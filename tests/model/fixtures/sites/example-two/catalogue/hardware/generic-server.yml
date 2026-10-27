@@ -5,6 +5,7 @@ firmware: bios
 tpm: false
 bmc: {protocol: ipmi}
 memory: 131072
+memory_reserve: 16384
 cores: 32
 consoles: [ttyS0]
 bios: {hyperthreading: false}

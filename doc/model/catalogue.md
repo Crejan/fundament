@@ -14,7 +14,9 @@ The product catalogue ships inside the package
 passes. `model/` keeps the schema only.
 
 A site's own rows live in `<site>/catalogue/` with the same layout, every
-file optional. `catalogue.extend` merges the product first and the site on
+file optional; a site layer holds types, classes and hardware only, so any
+other file there (a `slots.yml`) is refused by the layout check
+([index.md#loading](index.md#loading)). `catalogue.extend` merges the product first and the site on
 top:
 
 - A site row named like a product row is refused. A site adds rows under
@@ -29,7 +31,7 @@ always starts from it and merges the given site directories in order;
 ## Hardware profiles are site rows
 
 The product ships the structure of a hardware profile (board facts,
-interface naming, BMC, firmware, TPM, memory, cores, consoles, the BIOS
+interface naming, BMC, firmware, TPM, memory and its reserve, cores, consoles, the BIOS
 keys a profile may require) and no profile. Customers run different
 hardware; a board two sites share is copied between their repositories,
 never hoisted into the product. The same split holds for every

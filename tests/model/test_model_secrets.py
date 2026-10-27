@@ -52,7 +52,8 @@ def test_the_registered_site_view(copy):
         "host/fw/root-password-hash", "host/fw/wireguard-wg0", "host/hv1/bmc-login",
         "host/hv1/zfs-key-tank", "host/spoke1/luks-data", "host/spoke1/wireguard-wg0",
         "service/directory/admin-password", "service/directory/directory-manager-password",
-        "service/wiki/admin-password", "site/alerting/ops/bot", "site/automation-key",
+        "service/wiki/admin-password", "site/alerting/mail/smtp", "site/alerting/ops/bot",
+        "site/automation-key",
         "site/backup/offsite/key", "site/backup/offsite/password", "site/bmc/admin-password",
         "site/bmc/factory", "site/disk-passphrase", "site/install/passphrase",
         "site/install/root-hash", "site/provider/certs/account",
@@ -342,7 +343,9 @@ def test_the_product_slots_the_area_specs_name(copy):
     shape = {ref: (s.kind, s.gate, s.generator, s.required) for ref, s in refs.items()}
     assert shape["site/provider/vault-box/probe-key"] == ("blob", "generate", "ssh-key", True)
     assert shape["site/alerting/ops/bot"] == ("blob", "stop", None, True)  # a chat receiver
-    assert not any(r.startswith("site/alerting/mail") for r in refs)  # mail: the relay's
+    # Ruling 2 (second round): the mail receiver's SMTP AUTH login, kept where the relay
+    # asks for one.
+    assert shape["site/alerting/mail/smtp"] == ("record", "stop", None, False)
     assert shape["host/desk1/wifi-wl0"] == ("record", "stop", None, True)
     assert shape["host/hv1/bmc-login"] == ("record", "stop", None, True)
     assert shape["site/bmc/admin-password"] == ("text", "generate", "password", True)
@@ -378,8 +381,8 @@ def test_a_log_source_has_the_pull_account(copy):
 
 
 def test_the_diag_agent_lands_on_every_managed_host_with_sshd(site):
-    """The diag agent's key is the command account's slot; its callers are the admin
-    sources; the kit program is named, never a path."""
+    """The diag agent's key is the command account's slot; its callers are the segment
+    policy.yml command_callers names; the kit program is named, never a path."""
     from fundament_model import command_accounts
     from fundament_model.secret_slots import derive
 
@@ -401,25 +404,26 @@ def test_no_sshd_and_no_admin_sources_no_diag_agent(second):
     from fundament_model import command_accounts
     from fundament_model.secret_slots import derive
 
-    assert "admin-sources" not in second.groups
+    assert "admin-sources" not in second.groups and second.command_callers == {}
     assert not any(f.name.startswith("command-diag-agent-") for f in all_flows(second))
     assert not any(a.name == "diag-agent" for h in second.hosts
                    for a in command_accounts(second, h))
     assert "account/diag-agent/ssh-key" not in {d.ref for d in derive(second)[0]}
 
 
-def test_an_account_from_admin_sources_without_the_group_has_no_callers(copy):
+def test_an_account_the_site_names_no_callers_for_is_inactive(copy):
+    """Ruling 1 (second round): `from: site` without a command_callers entry lands nowhere,
+    derives no flow and no slot; the other accounts keep theirs."""
     from fundament_model import command_accounts
+    from fundament_model.secret_slots import derive
 
-    copy.replace("policy.yml", "  admin-sources: {segments: [admin, remote]}\n", "")
-    copy.replace("policy.yml", "    from: admin-sources\n", "    from: operators\n")
-    copy.replace("policy.yml", "{from: admin-sources, to: {service: bastion}",
-                 "{from: operators, to: {service: bastion}")
-    copy.replace("site.yml", "controller: {segment: admin}\n", "")
+    copy.replace("policy.yml", "  diag-agent: {segment: admin}\n", "")
     site = copy.load()
-    (acct,) = [a for a in command_accounts(site, "hv1") if a.name == "diag-agent"]
-    assert acct.sources == ()
+    assert not any(a.name == "diag-agent" for h in site.hosts
+                   for a in command_accounts(site, h))
     assert not any(f.name.startswith("command-diag-agent-") for f in all_flows(site))
+    refs = {d.ref for d in derive(site)[0]}
+    assert "account/diag-agent/ssh-key" not in refs and "account/wiki-mirror/ssh-key" in refs
 
 
 def test_admin_sources_without_sshd_still_no_diag_agent(copy_two):
@@ -434,17 +438,28 @@ def test_admin_sources_without_sshd_still_no_diag_agent(copy_two):
                    for a in command_accounts(site, h))
 
 
-def test_an_empty_admin_sources_group_has_no_callers(copy):
-    from fundament_model import command_accounts
+@pytest.mark.parametrize("callers, problem", [
+    ("  diag-agent: visitors\n",
+     "policy.yml command_callers diag-agent: 192.0.2.128/26 lies outside admin-sources"),
+    ("  diag-agent: {segment: nowhere}\n",
+     "policy.yml command_callers diag-agent: no such segment nowhere"),
+    ("  nosuch: operators\n", "policy.yml command_callers nosuch: no active catalogue entry "
+                             "declares a command account nosuch with from: site"),
+    # log-pull's callers are its type's providers: the site names none.
+    ("  log-pull: operators\n", "policy.yml command_callers log-pull: no active catalogue "
+                               "entry declares a command account log-pull with from: site"),
+])
+def test_command_callers_are_checked(copy, callers, problem):
+    copy.replace("policy.yml", "  diag-agent: {segment: admin}\n", callers)
+    with pytest.raises(ModelError, match=re.escape(problem)):
+        copy.load()
 
-    copy.replace("policy.yml", "  admin-sources: {segments: [admin, remote]}\n",
-                 "  admin-sources: {}\n")
-    copy.replace("policy.yml", "    from: admin-sources\n", "    from: operators\n")
-    copy.replace("site.yml", "controller: {segment: admin}\n", "")
-    site = copy.load()
-    (acct,) = [a for a in command_accounts(site, "hv1") if a.name == "diag-agent"]
-    assert acct.sources == ()
-    assert not any(f.name.startswith("command-diag-agent-") for f in all_flows(site))
+
+def test_site_is_a_reserved_source_group(copy):
+    copy.replace("policy.yml", "  visitors: {segments: [guest]}\n",
+                 "  visitors: {segments: [guest]}\n  site: {segments: [guest]}\n")
+    with pytest.raises(ModelError, match="source group site: site is reserved"):
+        copy.load()
 
 
 @pytest.mark.parametrize("spec", [
@@ -479,3 +494,22 @@ def test_a_bind_account_binds_with_a_password(copy, spec):
     with pytest.raises(ModelError, match=re.escape(
             "account x-bind: a bind account binds with a password; say auth: password")):
         copy.load()
+
+
+def test_a_catalogue_slot_keyed_like_an_entity_row_is_shareable(copy):
+    """Ruling 11 (second round): the catalogue lookup runs first, so a site class's host
+    slot `keytab` is shared like any other, not refused as the account row's."""
+    from fundament_model.secret_slots import derive
+
+    copy.replace("catalogue/classes.yml",
+                 "    - {ns: host, key: disk-passphrase, kind: text, gate: generate, "
+                 "generator: password}\n",
+                 "    - {ns: host, key: disk-passphrase, kind: text, gate: generate, "
+                 "generator: password}\n"
+                 "    - {ns: host, key: keytab, kind: text, gate: generate, "
+                 "generator: password}\n")
+    copy.replace("site.yml", "shared_slots: {disk-passphrase: site/disk-passphrase}",
+                 "shared_slots: {disk-passphrase: site/disk-passphrase, keytab: site/one-keytab}")
+    slots, shared, problems = derive(copy.load())
+    assert problems == []
+    assert shared["host/desk1/keytab"] == "site/one-keytab"

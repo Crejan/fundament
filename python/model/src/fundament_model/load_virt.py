@@ -306,7 +306,8 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
         budget = memory_budget(site, node)
         if budget.free is not None and budget.free < 0:
             problems.append(f"host {node}: the guests that start with it take "
-                            f"{budget.guests} MiB, its profile has {budget.total} MiB")
+                            f"{budget.guests} MiB, its profile has {budget.total} MiB and "
+                            f"keeps {budget.reserve} MiB for the host")
     for family, rows in virt.templates.items():
         for version, image in rows:
             found = virt.images.get(image)
