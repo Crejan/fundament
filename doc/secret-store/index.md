@@ -7,9 +7,10 @@ it. Providers: [providers.md](providers.md). The command:
 [cli.md](cli.md). The Ansible face: [ansible.md](ansible.md). Decisions:
 [../decisions/2026-10-27-secret-store.md](../decisions/2026-10-27-secret-store.md),
 revised by
-[../decisions/2026-10-27-secret-store-fixes.md](../decisions/2026-10-27-secret-store-fixes.md)
+[../decisions/2026-10-27-secret-store-fixes.md](../decisions/2026-10-27-secret-store-fixes.md),
+[../decisions/2026-10-27-secret-store-fixes-2.md](../decisions/2026-10-27-secret-store-fixes-2.md)
 and
-[../decisions/2026-10-27-secret-store-fixes-2.md](../decisions/2026-10-27-secret-store-fixes-2.md).
+[../decisions/2026-10-27-secret-store-fixes-3.md](../decisions/2026-10-27-secret-store-fixes-3.md).
 
 ## The agent boundary
 
@@ -26,25 +27,49 @@ Every path the store trusts lies where the agent sandbox denies.
 
 - absolute and equal to its own real path: no symlink, `..` or `~`, so
   whoever can change a link cannot move the store;
-- under the real path of the caller's home (`Path.home()`), where the deny
-  below reaches; home itself does not pass;
+- under the real path of the caller's home as the passwd entry gives it
+  (`provider.caller_home()`), where the harness anchors `~` and the deny
+  below reaches; home itself does not pass. A `$HOME` whose real path
+  differs is refused naming both, an empty one named as empty: a wrapper
+  or runner that relocates `HOME` would otherwise move the rule to a
+  place no deny covers. A uid without a passwd entry has no anchor and is
+  refused;
+- spelled as on disk in every existing component below home, read from
+  each parent's listing, because the macOS `realpath` keeps the requested
+  case while the deny glob is expected to match the name on disk (verified
+  by the operator's test, [What the operator still
+  verifies](#what-the-operator-still-verifies)). A component spelled
+  differently in the setting and on disk is refused naming both
+  spellings; a missing component down to the segment is refused as
+  missing, one below it (a store not made yet) is not;
 - below home, through a segment spelled `provider.SANDBOX_SEGMENT`
-  (`secrets`) on disk. The spelling is read from the parent's listing,
-  because the macOS `realpath` keeps the requested case while the deny
-  glob matches the name on disk; a segment spelled differently in the
-  setting and on disk is refused naming both.
+  (`secrets`).
+
+A path that breaks the rule is a boundary violation: `StoreDenied`, status
+`denied` ([providers.md](providers.md)), never `unconfigured`.
+
+The spelling check binds the operator's configured path only. An agent
+picks its own spelling: on a case-insensitive volume a `SECRETS/` path
+reaches the same files, and whether either deny half refuses it depends
+on how the sandbox and the permission matcher compare, which nothing in
+the product can see. Should the operator's test fail, the remedy lies
+outside the product: a case-insensitive deny pattern, or a case-sensitive
+volume for the store.
 
 The paths held to it:
 
-- the git-crypt checkout, its git dir and its common dir (the unlocked
-  key and the repo config live there); a worktree checkout is refused
+- the git-crypt checkout, its git dir and its common dir, and in the git
+  dir what holds the unlocked key, the repo config and the objects, each
+  a real path under the rule, with no symlink anywhere in the git dir and
+  no configuration read from elsewhere; a worktree checkout is refused
   ([providers.md#the-checkout](providers.md#the-checkout));
 - the controller settings file, which says where the store is: an agent
   that could rewrite it could point the next write at a store it reads
   ([Controller settings](#controller-settings)).
 
-A provider reports its local paths (`Provider.paths()`: checkout, git dir
-and common dir for git-crypt; none for the keychain). `Store.boundary()`
+A provider reports its local paths (`Provider.paths()`: for git-crypt the
+checkout, the git dir and common dir, and their contents held to the rule;
+none for the keychain). `Store.boundary()`
 holds each to the rule; `fundament secret check` refuses before any other
 finding ([cli.md#subcommands](cli.md#subcommands)), and the git-crypt
 provider refuses every operation on a checkout that breaks it.
@@ -57,8 +82,8 @@ Outside the code's reach:
 - The keychain is a daemon, not a path; what holds it waits for the probe
   ([providers.md#the-probe-decides-the-transport](providers.md#the-probe-decides-the-transport)).
 - Whether the sandbox matches `~/**/secrets/**` against the real path when
-  `HOME` is a symlink is unverified; the rule itself works on the real
-  home.
+  the home directory is a symlink is unverified; the rule itself works on
+  the real passwd home.
 
 The product repository has no directory named `secrets`, so sessions that
 build the product are not denied their own tree.
@@ -67,9 +92,9 @@ build the product are not denied their own tree.
 
 The rule is never wider than the deny it relies on. The deny has two
 halves, because the sandbox's filesystem deny governs shell commands only
-and not the Read tool. The product's `.claude/settings.json` carries both,
-and a site repository carries the same fragment in its own
-`.claude/settings.json`:
+and not the Read tool. The fragment is these two halves and nothing else;
+the product's `.claude/settings.json` carries them, and a site repository
+carries the same fragment in its own `.claude/settings.json`:
 
 ```
 {
@@ -92,7 +117,14 @@ and a site repository carries the same fragment in its own
   `*`.
 
 The fragment binds only where the operator's user settings enable the
-sandbox (`sandbox.enabled`); a project file cannot turn it on. Nothing in
+sandbox (`sandbox.enabled`); a project file cannot turn it on.
+
+The product's `.claude/settings.json` also allows read-capable shell
+commands (`Bash(cat:*)`, `Bash(git:*)`, `Bash(python3:*)` and others).
+They are the product's, not part of the fragment, and a site repository
+does not copy them for the store's sake. That allow list is safe only with
+the sandbox on: without it the `Read(...)` deny reaches the Read tool
+alone, and an allowed `cat` of a store file runs with no prompt. Nothing in
 the product can test that the harness honours it; the operator verifies
 after the merge ([What the operator still
 verifies](#what-the-operator-still-verifies)).
@@ -315,9 +347,10 @@ secrets:
 
 The site says which provider; only the controller knows where its checkout
 or keychain group is. Per controller and site:
-`~/.config/fundament/secrets/<site>.toml` under the real path of home
-(`settings.settings_path`), so a symlinked `HOME` still finds its file
-under the path rule; one table per provider type, keys from
+`~/.config/fundament/secrets/<site>.toml` under the real path of the
+passwd home (`settings.settings_path`), so a symlinked home still finds
+its file under the path rule, and a disagreeing `$HOME` is refused as in
+[Boundary 1](#boundary-1-the-path-rule); one table per provider type, keys from
 the provider's settings schema ([providers.md](providers.md)). A run
 overrides one key with `FUNDAMENT_SECRETS_<TYPE>_<KEY>` (type upper case,
 hyphens as underscores; the longest type token matches first).
@@ -338,7 +371,8 @@ FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
 - The file read, the default or one passed to `open_store`, must pass the
   path rule ([Boundary 1](#boundary-1-the-path-rule)), be owned by the
   calling user and not be group or other writable; otherwise
-  `SettingsError` before it is parsed.
+  `StoreDenied`, a boundary violation and not a setting to fix, before it
+  is parsed.
 - A table that is no provider type, an unknown key, a wrong type, or an
   environment name that names no provider type fails at once.
 - A missing required key leaves the provider `unconfigured`: the store
@@ -410,9 +444,14 @@ removes the ref and runs `init` again.
   path ([providers.md#what-the-store-repository-holds](providers.md#what-the-store-repository-holds)).
 - On every controller: the settings file above, and the store unlocked
   (git-crypt) or the keychain reachable; the settings file and the
-  git-crypt clone (not a worktree, its git dir inside it) at real paths
-  under home below a `secrets` directory
-  ([Boundary 1](#boundary-1-the-path-rule)); the checkout root 0700 and
+  git-crypt clone (not a worktree, its git dir inside it, no symlink
+  anywhere in the git dir, no `include` or `includeIf` in its repo
+  config) at real paths under the passwd home below a `secrets`
+  directory, spelled as on disk, run by a user with a passwd entry and
+  with `$HOME` unset or equal to the passwd home
+  ([Boundary 1](#boundary-1-the-path-rule)); git at least
+  `gitcrypt.MIN_GIT`, checked
+  ([providers.md#the-checkout](providers.md#the-checkout)); the checkout root 0700 and
   owned by the user who runs the store
   ([providers.md#the-checkout](providers.md#the-checkout)).
 - On a controller that also runs agents: the exported key under a
@@ -439,13 +478,35 @@ Nothing of this has run outside the agent sandbox and a local bare remote:
 - The git-crypt transaction cases a, b and d on the real remote with two
   controllers.
 - The deny fragment, after the merge into a checkout an agent session
-  starts in, with the sandbox enabled in the operator's user settings: a sandboxed listing of the store directory and a Read-tool
-  read of a file there are both refused. The rule reads paths only; it
-  cannot see the sandbox.
+  starts in, with the sandbox enabled in the operator's user settings.
+  Each test runs as an agent and must be refused; the rule reads paths
+  only and cannot see the sandbox:
+  - a sandboxed listing of the store directory, and a Read-tool read of a
+    file there;
+  - the same two through a case-variant segment, a sandboxed `cat` and a
+    Read-tool read of the same file, on a case-insensitive volume
+    ([Boundary 1](#boundary-1-the-path-rule));
+  - where the store's parent directory is in an agent's write allow, a
+    rename of the `secrets` directory, which would move the whole tree out
+    from under the deny; the product adds no rule for it.
 
 ```
 ls ~/<path>/secrets/<store>
 ```
+
+```
+cat ~/<path>/SECRETS/<store>/.fundament-store
+```
+
+```
+mv ~/<path>/secrets ~/<path>/s2
+```
+
+- The operator's own user-level deny. A pattern with one star,
+  `Read(~/**/secrets/*)`, protects at most the direct children of
+  `secrets`, not the store's files below it; it becomes
+  `Read(~/**/secrets/**)`, and the sandbox paths likewise, before the
+  store is relied on. The tests above then run against it.
 
 The procedure and the results tables for the first four:
 `tools/probe/README.md`.

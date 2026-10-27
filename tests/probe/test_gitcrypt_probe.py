@@ -149,3 +149,19 @@ def test_clone_mode_runs_hermetic_git(run_tool, tmp_path: Path, monkeypatch):
                       "GIT_CONFIG_VALUE_0": str(script)})
     assert r.returncode == 0, r.stdout + r.stderr
     assert "txn: probe/four -> pushed" in r.stdout and not (ran / "log").exists()
+
+
+def test_the_probe_refuses_a_git_older_than_the_products_minimum(run_tool, tmp_path):
+    """Review 3 round 1 finding 2: the probe's pull --rebase passed where the product's
+    rebase options fail."""
+    import shutil
+
+    bin_dir = tmp_path / "old-git"
+    bin_dir.mkdir()
+    (bin_dir / "git").write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo "git version '
+                                 f'2.30.2"; exit 0; fi\nexec {shutil.which("git")} "$@"\n')
+    (bin_dir / "git").chmod(0o755)
+    import os
+
+    r = run_tool("probe/gitcrypt.py", env={"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"})
+    assert r.returncode == 2 and "git 2.38 or later is needed, found 2.30" in r.stderr

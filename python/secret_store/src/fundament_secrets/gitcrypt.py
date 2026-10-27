@@ -18,8 +18,11 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import functools
 import json
 import os
+import re
+import secrets
 import shlex
 import socket
 import stat
@@ -46,12 +49,19 @@ from .refs import Ref, parse_ref
 SENTINEL = ".fundament-store"
 HEADER = b"\0GITCRYPT\0"
 LOCK = "fundament-store.lock"
-# In the git dir while the store's own pull --rebase runs: a rebase found with it is a dead
-# run's, which a write may abort; one without it is the operator's.
+# In the git dir while the store's own pull --rebase runs, holding a nonce that the rebase
+# writes into its state directory once it has started: a rebase whose state directory holds
+# the marker's nonce is a dead run's, which a write may abort; any other is the operator's.
 REBASING = "fundament-store.rebasing"
+NONCE = "fundament-store.nonce"
 # In the git dir: plaintext blobs a failed expunge left; every write re-checks them first.
 SURVIVORS = "fundament-store.survivors"
 FORMAT = 1
+# The oldest git that takes the store's rebase options (--no-update-refs is 2.38's).
+MIN_GIT = (2, 38)
+# Entries under the git dir walked for links before a store refuses to vouch for it; a
+# store's loose objects stay far below it, and git gc packs them.
+WALK_LIMIT = 200_000
 # A rejected push is rebased and retried; the bound keeps a hot ref from spinning.
 PUSH_ATTEMPTS = 3
 _LOCK_POLL_SEC = 0.2
@@ -61,8 +71,9 @@ _LOCK_POLL_SEC = 0.2
 BATCH_SSH = "ssh -o BatchMode=yes"
 # Store git is hermetic (decision 40): no system or global config, no inherited GIT_*, so no
 # configured program (fsmonitor, a filter or credential helper, hooks, a signing program)
-# runs inside the operator's transaction; the repo config is under the path rule. Auto-gc
-# is off so no detached gc races the expunge; the identity is fixed, the lock names the pid.
+# runs inside the operator's transaction; the repo config is a real file under the path
+# rule. Auto-gc is off so no detached gc races the expunge; the identity is fixed, the lock
+# names the pid.
 GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
            "GIT_TERMINAL_PROMPT": "0"}
 
@@ -93,22 +104,31 @@ def git_env(environ: Mapping[str, str]) -> dict[str, str]:
     return {**env, **GIT_ENV}
 
 
+# The remote's programs named on the command line: the repo config's remote.<r>.receivepack
+# and uploadpack would run them locally for a path remote, and git keeps the first value
+# of either, so a `-c` default loses to the repo config.
+RECEIVE_PACK = "--receive-pack=git-receive-pack"
+UPLOAD_PACK = "--upload-pack=git-upload-pack"
+
+
 class _Git:
     def __init__(self, cwd: Path) -> None:
         self.cwd = cwd
         self.env = git_env(os.environ)
         self.config = git_config()
 
-    def run(self, *args: str, check: bool = True, data: bool = False):
-        r = subprocess.run(["git", *self.config, *args], cwd=self.cwd, env=self.env,
+    def run(self, *args: str, check: bool = True, data: bool = False,
+            env: Mapping[str, str] | None = None, stdin: str | None = None):
+        r = subprocess.run(["git", *self.config, *args], cwd=self.cwd,
+                           env={**self.env, **(env or {})}, input=stdin,
                            capture_output=True, text=not data, check=False)
         if check and r.returncode != 0:
             err = r.stderr if not data else r.stderr.decode(errors="replace")
             raise StoreDenied(f"git {args[0]}: {err.strip()}")
         return r
 
-    def ok(self, *args: str) -> bool:
-        return self.run(*args, check=False).returncode == 0
+    def ok(self, *args: str, env: Mapping[str, str] | None = None) -> bool:
+        return self.run(*args, check=False, env=env).returncode == 0
 
     def out(self, *args: str) -> str:
         return self.run(*args).stdout.strip()
@@ -135,13 +155,17 @@ class GitCrypt(Provider):
         return root
 
     def paths(self) -> tuple[Path, ...]:
-        """The checkout, and its git dir and common dir (the unlocked key, the repo config)
-        once the checkout itself passes the rule: git runs in no checkout outside it."""
+        """The checkout, its git dir and common dir, and what in them holds the unlocked key,
+        the repo config and the objects; each level once the one above passes the rule: git
+        runs in no checkout outside it, and contents are moot under a git dir outside it."""
         if self.unconfigured() is not None:
             return ()
         if outside_sandbox(self.root) or not self.root.is_dir():
             return (self.root,)
-        return tuple(dict.fromkeys((self.root, *self._git_dirs(self._git()))))
+        dirs = self._git_dirs(self._git())
+        if not dirs or any(outside_sandbox(d) for d in dirs):
+            return tuple(dict.fromkeys((self.root, *dirs)))
+        return tuple(dict.fromkeys((self.root, *dirs, *_contents(dirs[-1]))))
 
     def _git(self) -> _Git:
         return _Git(self.root)
@@ -198,10 +222,16 @@ class GitCrypt(Provider):
             else ()
 
     def _located(self) -> _Git:
-        """The checkout and its git dirs under the path rule (decision 40), one repository."""
+        """The checkout, its git dirs and their contents under the path rule (decision 40),
+        one repository, read by a git that takes the store's options. A path outside the
+        rule is a boundary violation: StoreDenied."""
         problem = outside_sandbox(self.root)
         if problem:
-            raise SettingsError(f"{self.type}.checkout {problem}")
+            raise StoreDenied(f"{self.type}.checkout {problem}")
+        found = _git_version()
+        if found is None or found < MIN_GIT:
+            raise SettingsError(f"{self.type}: git {'.'.join(map(str, MIN_GIT))} or later is "
+                                f"needed, found {_version_text(found)}")
         git = self._git()
         if not self.root.is_dir():
             raise SettingsError(f"{self.type}.checkout {self.root}: no such directory")
@@ -212,25 +242,56 @@ class GitCrypt(Provider):
         for name, path in (("git dir", gitdir), ("common dir", common)):
             problem = outside_sandbox(path)
             if problem:
-                raise SettingsError(f"{self.type}.checkout {self.root}: its {name} (which "
-                                    f"holds the unlocked key and the repo config) {problem}")
+                raise StoreDenied(f"{self.type}.checkout {self.root}: its {name} (which "
+                                  f"holds the unlocked key and the repo config) {problem}")
         if gitdir != common:
             raise SettingsError(
                 f"{self.type}.checkout {self.root}: a worktree (git dir {gitdir}, common dir "
                 f"{common}); refused: worktrees take separate locks while sharing the objects "
                 "an expunge rewrites; use a clone")
+        for problem in (_linked(gitdir), *map(outside_sandbox, _contents(gitdir))):
+            if problem:
+                raise StoreDenied(
+                    f"{self.type}.checkout {self.root}: in or named by its git dir {gitdir}, "
+                    f"{problem}; the key, the repo config (which names the filter programs), "
+                    "the refs and the objects must be real paths under the rule, not links "
+                    "out of it")
+        self._config_origins(git, gitdir)
         return git
+
+    def _config_origins(self, git: _Git, gitdir: Path) -> None:
+        """The store's git reads its own `-c` pairs and the repo config file, nothing else:
+        an include pulls a file from outside the rule, whose filter program sees plaintext."""
+        raw = git.run("config", "--list", "--show-origin", "-z").stdout.split("\0")
+        own = os.path.realpath(gitdir / "config")
+        for origin, entry in zip(raw[0::2], raw[1::2], strict=False):
+            key = entry.split("\n", 1)[0].lower()
+            if key.startswith(("include.", "includeif.")):
+                raise StoreDenied(f"{self.type}.checkout {self.root}: its repo config sets "
+                                  f"{key}, which reads a file the rule does not hold; remove "
+                                  "the include from the store's config")
+            if origin == "command line:":
+                continue
+            if not origin.startswith("file:") or \
+                    os.path.realpath(self.root / origin[len("file:"):]) != own:
+                raise StoreDenied(f"{self.type}.checkout {self.root}: the store's git reads "
+                                  f"{key} from {origin}, not from {own}; only the repo "
+                                  "config, under the rule, may configure the store")
 
     def _interrupted(self, git: _Git) -> str | None:
         """`ours` (a rebase the store started and never finished: a run killed inside its
         rebase), `rebase` or `merge` (the operator's), `detached`, or None. A rebase is ours
-        only when the marker names the commit and branch the rebase started from."""
+        only when its state directory holds the marker's nonce: one the operator starts
+        after a hand abort left the marker has none. `unbound`: a marker, and a rebase
+        without its nonce, which is never aborted and never named for --continue: the
+        operator's, or the store's killed before its editor ran."""
         gitdir = Path(git.out("rev-parse", "--absolute-git-dir"))
         for name in ("rebase-merge", "rebase-apply"):
             if os.path.lexists(gitdir / name):
-                started = (_read_text(gitdir / name / "orig-head"),
-                           _read_text(gitdir / name / "head-name"))
-                return "ours" if _marker(gitdir) == started else "rebase"
+                nonce = _marker(gitdir)
+                if nonce is None:
+                    return "rebase"
+                return "ours" if _read_text(gitdir / name / NONCE) == nonce else "unbound"
         if os.path.lexists(gitdir / "MERGE_HEAD"):
             return "merge"
         return None if git.ok("symbolic-ref", "-q", "HEAD") else "detached"
@@ -255,11 +316,16 @@ class GitCrypt(Provider):
             handle.close()
         if state is None:
             return
+        marker = Path(git.out("rev-parse", "--absolute-git-dir")) / REBASING
         raise StoreDenied(f"{self.root}: " + {
             "ours": "a rebase of the store's is in progress (an interrupted run); run git "
-                    "rebase --abort in it, or let the next write abort it",
+                    f"rebase --abort in it and rm {marker}, or let the next write do both",
             "rebase": "a rebase is in progress (not the store's); finish it (git rebase "
                       "--continue) or run git rebase --abort in it",
+            "unbound": "a rebase is in progress without the store's nonce while its marker "
+                       f"{marker} is present: a store run killed as its rebase began leaves "
+                       f"this; run git rebase --abort in it and rm {marker}; if you started "
+                       f"this rebase yourself, rm {marker} and carry on with it",
             "merge": "a merge is in progress (the store never merges); finish it (git "
                      "commit) or run git merge --abort in it",
             "detached": "HEAD is detached; run git switch <the store's branch> in it",
@@ -302,7 +368,7 @@ class GitCrypt(Provider):
             _survivors_gone(git, clear=False)
         except StoreDenied as exc:
             return Status("denied", str(exc))
-        if remote and not git.ok("ls-remote", "-q", self.settings["remote"]):
+        if remote and not self._reachable(git):
             return Status("unreachable", f"git ls-remote {self.settings['remote']} failed")
         return Status("usable", str(self.root))
 
@@ -389,17 +455,25 @@ class GitCrypt(Provider):
         return handle
 
     def _reachable(self, git: _Git) -> bool:
-        return git.ok("ls-remote", "-q", self.settings["remote"])
+        return git.ok("ls-remote", "-q", UPLOAD_PACK, self.settings["remote"])
 
     def _rebase(self, git: _Git, branch: str) -> bool:
         """`pull --rebase` as fetch, then a rebase onto the upstream under the store's marker;
         a failure is aborted, never left. The marker is written after the fetch, so a run
         killed in the network leaves none; it stays only when this process dies inside the
-        rebase, and the next write knows that rebase is its own and aborts it."""
-        if not git.ok("fetch", "-q", self.settings["remote"], branch):
+        rebase, and the next write knows that rebase is its own by the nonce and aborts it.
+
+        The rebase is interactive only to run the store's own sequence editor, which leaves
+        the list untouched and writes the nonce into the state directory: it runs once the
+        rebase has started and before the first pick. The options keep the list what a plain
+        rebase would replay whatever the repo config says."""
+        if not git.ok("fetch", "-q", UPLOAD_PACK, self.settings["remote"], branch):
             return False
-        _mark(git)
-        if git.ok("rebase", "-q"):
+        nonce = _mark(git)
+        state = Path(git.out("rev-parse", "--absolute-git-dir")) / "rebase-merge" / NONCE
+        editor = f"printf '%s\\n' {nonce} > {shlex.quote(str(state))} && :"
+        if git.ok("rebase", "-q", "-i", "--empty=drop", "--no-autosquash", "--no-update-refs",
+                  env={"GIT_SEQUENCE_EDITOR": editor}):
             _unmark(git)
             return True
         git.run("rebase", "--abort", check=False)
@@ -412,7 +486,7 @@ class GitCrypt(Provider):
     def _push(self, git: _Git, branch: str) -> str:
         """`pushed`, `conflict` (rebase failed), or `unpushed` (remote down or still refusing)."""
         for _ in range(PUSH_ATTEMPTS):
-            if git.ok("push", "-q", self.settings["remote"], f"HEAD:{branch}"):
+            if git.ok("push", "-q", RECEIVE_PACK, self.settings["remote"], f"HEAD:{branch}"):
                 return "pushed"
             if not self._reachable(git):
                 return "unpushed"
@@ -422,7 +496,9 @@ class GitCrypt(Provider):
         return "unpushed"
 
     def _pending_encrypted(self, git: _Git) -> None:
-        """Every blob a pending commit brings at a ref path is ciphertext, or nothing is pushed.
+        """Every blob a pending commit brings at a ref path, or at any path the attributes
+        route to git-crypt (an editor's copy, a mistyped ref), is ciphertext, or nothing is
+        pushed.
 
         The objects of `rev-list --objects @{upstream}..HEAD` are what a push sends: merge
         commits and type changes included, and a blob a later commit removes still travels.
@@ -449,25 +525,27 @@ class GitCrypt(Provider):
                 trees[commit] = found
             return trees[commit]
 
-        verdict: dict[str, bool] = {}
-        bad: dict[str, list[tuple[str, str]]] = {}
         merges = []
+        new: list[tuple[str, str, str]] = []
         for commit in commits:
             parents = git.out("rev-list", "--parents", "-n", "1", commit).split()[1:]
             if len(parents) > 1:
                 merges.append(commit)
             inherited = set().union(*(entries(p) for p in parents))
-            for path, mode, sha in sorted(entries(commit) - inherited):
-                if sha not in sent or mode not in ("100644", "100755"):
-                    continue  # pushed already; a symlink is never filtered and reads refuse it
-                try:
-                    ref = parse_ref(path)
-                except RefError:
-                    continue  # .gitattributes, a README: not secrets
-                if sha not in verdict:
-                    verdict[sha] = _encrypted(git, sha)
-                if not verdict[sha]:
-                    bad.setdefault(commit, []).append((ref, sha))
+            # Pushed already, or not a regular file: a symlink is never filtered and reads
+            # refuse it.
+            new += [(commit, path, sha) for path, mode, sha in sorted(entries(commit) - inherited)
+                    if sha in sent and mode in ("100644", "100755")]
+        routed = _routed(git, {path for _c, path, _s in new})
+        verdict: dict[str, bool] = {}
+        bad: dict[str, list[tuple[str, str]]] = {}
+        for commit, path, sha in new:
+            if path not in routed and not _ref_shaped(path):
+                continue  # .gitattributes, a README: neither secret nor filtered
+            if sha not in verdict:
+                verdict[sha] = _encrypted(git, sha)
+            if not verdict[sha]:
+                bad.setdefault(commit, []).append((path, sha))
         if not bad:
             return
         refs = ", ".join(dict.fromkeys(r for c in commits for r, _ in bad.get(c, [])))
@@ -576,16 +654,93 @@ class GitCrypt(Provider):
             handle.close()
 
 
-def _mark(git: _Git) -> None:
-    """The commit and branch the store's rebase starts from, which git records as the
-    rebase's orig-head and head-name."""
-    path = Path(git.out("rev-parse", "--absolute-git-dir")) / REBASING
-    path.write_text(f"{git.out('rev-parse', 'HEAD')}\n{git.out('symbolic-ref', 'HEAD')}\n")
+def _mark(git: _Git) -> str:
+    """A fresh nonce in the marker, which the store's rebase copies into its state directory."""
+    nonce = secrets.token_hex(16)
+    (Path(git.out("rev-parse", "--absolute-git-dir")) / REBASING).write_text(f"{nonce}\n")
+    return nonce
 
 
-def _marker(gitdir: Path) -> tuple[str, str] | None:
-    lines = (_read_text(gitdir / REBASING) or "").splitlines()
-    return (lines[0], lines[1]) if len(lines) == 2 else None
+def _marker(gitdir: Path) -> str | None:
+    """The marker's nonce; None for no marker or a partial one, which counts as the
+    operator's rebase (fail closed)."""
+    nonce = _read_text(gitdir / REBASING) or ""
+    return nonce if len(nonce) == 32 and nonce.isalnum() else None
+
+
+@functools.cache
+def _git_version() -> tuple[int, int] | None:
+    r = subprocess.run(["git", "--version"], capture_output=True, text=True, check=False)
+    found = re.search(r"(\d+)\.(\d+)", r.stdout) if r.returncode == 0 else None
+    return (int(found[1]), int(found[2])) if found else None
+
+
+def _version_text(found: tuple[int, int] | None) -> str:
+    return ".".join(map(str, found)) if found else "no readable git --version"
+
+
+def _linked(gitdir: Path) -> str | None:
+    """The first symlink anywhere under the git dir, named as a problem; links are never
+    followed. A tree past WALK_LIMIT entries is refused rather than half checked."""
+    seen, pending = 0, [gitdir]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                seen += 1
+                if seen > WALK_LIMIT:
+                    return (f"{gitdir} holds more than {WALK_LIMIT} entries, too many to "
+                            "check for links; run git gc in the store")
+                if entry.is_symlink():
+                    return (f"{entry.path} is a symlink to {os.readlink(entry.path)}; a link "
+                            "lets whoever can change its target change the store")
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(Path(entry.path))
+    return None
+
+
+def _contents(gitdir: Path) -> list[Path]:
+    """What in the git dir `check` lists and the rule holds by path: the config (git-crypt's
+    filter programs and the remote's), the key tree, the objects and their info, the info
+    directory; plus every object store an alternates file adds, and theirs. Links anywhere
+    in the git dir are refused by `_linked`."""
+    found = [gitdir / "config", gitdir / "info", gitdir / "git-crypt"]
+    if os.path.isdir(found[-1]) and not os.path.islink(found[-1]):
+        for top, dirs, files in os.walk(found[-1]):
+            found += [Path(top, name) for name in sorted(dirs + files)]
+    stores, seen = [gitdir / "objects"], set()
+    while stores:
+        objects = stores.pop(0)
+        if objects in seen:
+            continue
+        seen.add(objects)
+        alternates = objects / "info" / "alternates"
+        found += [objects, objects / "info", alternates]
+        if os.path.islink(alternates) or not os.path.isfile(alternates):
+            continue  # a link is refused as one; it is not followed
+        for line in (_read_text(alternates) or "").splitlines():
+            if line.strip() and not line.startswith("#"):
+                target = Path(os.path.normpath(os.path.join(objects, line.strip())))
+                found.append(target)
+                stores.append(target)
+    return [p for p in dict.fromkeys(found) if os.path.lexists(p)]
+
+
+def _routed(git: _Git, paths: set[str]) -> set[str]:
+    """The paths whose `filter` attribute names a git-crypt key."""
+    if not paths:
+        return set()
+    out = git.run("check-attr", "-z", "--stdin", "filter", stdin="\0".join(sorted(paths)) + "\0")
+    fields = out.stdout.split("\0")
+    return {fields[i] for i in range(0, len(fields) - 2, 3)
+            if fields[i + 2] == "git-crypt" or fields[i + 2].startswith("git-crypt-")}
+
+
+def _ref_shaped(path: str) -> bool:
+    try:
+        parse_ref(path)
+    except RefError:
+        return False
+    return True
 
 
 def _read_text(path: Path) -> str | None:

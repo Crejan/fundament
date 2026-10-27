@@ -17,15 +17,17 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from .errors import SettingsError
+from .errors import SettingsError, StoreDenied
 
 ENV_PREFIX = "FUNDAMENT_SECRETS_"
 
 
 def _home() -> Path:
-    """The real home: the path rule refuses a path through a symlink, and a symlinked home
-    (a Linux /home link, a macOS /tmp) is the controller's, not an agent's pointer."""
-    return Path(os.path.realpath(Path.home()))
+    """The real passwd home: the path rule refuses a path through a symlink, and a symlinked
+    home (a Linux /home link, a macOS /tmp) is the controller's, not an agent's pointer."""
+    from .provider import caller_home
+
+    return caller_home()
 
 
 def settings_path(site: str) -> Path:
@@ -42,15 +44,16 @@ def moved_settings(site: str) -> str | None:
 
 
 def _trusted(file: Path) -> None:
-    """The settings file passes the path rule, is the caller's and nobody else writes it."""
+    """The settings file passes the path rule, is the caller's and nobody else writes it;
+    StoreDenied otherwise, a boundary violation and not a setting to fix."""
     from .provider import outside_sandbox
 
     problem = outside_sandbox(file)
     if problem:
-        raise SettingsError(f"settings file {problem}")
+        raise StoreDenied(f"settings file {problem}")
     info = os.stat(file)
     if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o022:
-        raise SettingsError(f"{file}: owner uid {info.st_uid}, mode "
+        raise StoreDenied(f"{file}: owner uid {info.st_uid}, mode "
                             f"{stat.S_IMODE(info.st_mode):04o}; the settings file must be owned "
                             f"by uid {os.getuid()} and not group or other writable")
 

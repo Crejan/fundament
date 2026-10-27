@@ -38,9 +38,13 @@ The command is the operator's; an agent never runs it against a store
 ([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule)),
 printing one line per path with the reason, before it looks at any ref: a
 store there is readable by every agent on the controller. For git-crypt it
-reports the checkout, its git dir and its common dir. A settings file that
-breaks the rule fails every subcommand, `check` included, when the store
-is opened ([index.md#controller-settings](index.md#controller-settings)).
+reports the checkout, its git dirs and their contents
+([providers.md#the-checkout](providers.md#the-checkout)). A settings file
+that breaks the rule or its owner and mode check, a `$HOME` that
+disagrees with the passwd home and a uid without a passwd entry fail
+every subcommand, `check` included,
+when the store is opened, with the "store unavailable" exit code
+([index.md#controller-settings](index.md#controller-settings)).
 
 ## Rules
 
@@ -75,9 +79,11 @@ unreachable) are distinct. `status` of an unconfigured provider is a
 failure, not "unavailable": the fix is a setting, not an unlock; its
 detail names a settings file left at the old place
 ([index.md#controller-settings](index.md#controller-settings)). `status`
-is `denied` for a checkout mid-rebase, mid-merge or detached and while a
-failed expunge's plaintext objects are still present, naming the repair
-([providers.md#interrupted-runs](providers.md#interrupted-runs),
+is `denied` for a store path outside the path rule, a checkout mid-rebase,
+mid-merge or detached and while a failed expunge's plaintext objects are
+still present, naming the repair
+([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule),
+[providers.md#interrupted-runs](providers.md#interrupted-runs),
 [providers.md#three-checks-keep-plaintext-off-the-remote](providers.md#three-checks-keep-plaintext-off-the-remote));
 it changes nothing.
 

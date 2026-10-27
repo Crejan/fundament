@@ -1,9 +1,9 @@
 """Controller settings, the environment override, provider schemas, routes and the site loader."""
 
 import pytest
-from secret_fakes import MemoryProvider
+from secret_fakes import MemoryProvider, home_at
 
-from fundament_secrets import SettingsError, load_settings, load_view, parse_config
+from fundament_secrets import SettingsError, StoreDenied, load_settings, load_view, parse_config
 from fundament_secrets.routes import Route, StoreConfig
 
 TYPES = ["git-crypt", "keychain", "git"]
@@ -15,7 +15,7 @@ def test_no_file_is_no_settings(tmp_path):
 
 def settings_file(tmp_path, monkeypatch, text: str):
     """The site's settings file at its default place, home being the temp directory."""
-    monkeypatch.setenv("HOME", str(tmp_path))
+    home_at(monkeypatch, tmp_path)
     path = tmp_path / ".config" / "fundament" / "secrets" / "example.toml"
     path.parent.mkdir(parents=True)
     path.write_text(text)
@@ -60,14 +60,14 @@ def test_a_settings_file_outside_the_rule_is_refused(tmp_path, monkeypatch):
     path = settings_file(tmp_path, monkeypatch, '[git-crypt]\ncheckout = "/x"\n')
     outside = tmp_path / ".config" / "fundament" / "example.toml"
     outside.write_text(path.read_text())
-    with pytest.raises(SettingsError, match="no 'secrets' path segment"):
+    with pytest.raises(StoreDenied, match="no 'secrets' path segment"):
         load_settings("example", path=outside, env={}, types=TYPES)
     link = tmp_path / "linked.toml"
     link.symlink_to(path)
-    with pytest.raises(SettingsError, match="not its real path"):
+    with pytest.raises(StoreDenied, match="not its real path"):
         load_settings("example", path=link, env={}, types=TYPES)
     path.chmod(0o620)
-    with pytest.raises(SettingsError, match="not group or other writable"):
+    with pytest.raises(StoreDenied, match="not group or other writable"):
         load_settings("example", env={}, types=TYPES)
 
 
@@ -143,7 +143,7 @@ def test_a_symlinked_home_finds_its_default_settings(tmp_path, monkeypatch):
     link = tmp_path / "home-link"
     link.symlink_to(real)
     settings_file(real, monkeypatch, '[keychain]\naccess_group = "T.g"\n')
-    monkeypatch.setenv("HOME", str(link))
+    home_at(monkeypatch, link)
     assert load_settings("example", env={}, types=TYPES) == {"keychain": {"access_group": "T.g"}}
 
 
@@ -152,7 +152,7 @@ def test_the_020_settings_place_is_named_not_read(tmp_path, monkeypatch):
     import fundament_secrets.store as store_mod
     from fundament_secrets import SiteView
 
-    monkeypatch.setenv("HOME", str(tmp_path))
+    home_at(monkeypatch, tmp_path)
     old = tmp_path / ".config" / "fundament" / "example.toml"
     old.parent.mkdir(parents=True)
     old.write_text('[memory]\nmax_bytes = 10\n')

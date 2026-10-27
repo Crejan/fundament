@@ -8,7 +8,7 @@ import stat
 from pathlib import Path
 
 import pytest
-from secret_fakes import sandboxed
+from secret_fakes import home_at, sandboxed
 
 from fundament_secrets import cli
 from fundament_secrets.provider import Status
@@ -235,7 +235,7 @@ class PathProvider:
 
 
 def test_check_refuses_a_store_path_without_a_secrets_segment(run, store, tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    home_at(monkeypatch, tmp_path)
     outside = tmp_path / "store"
     outside.mkdir()
     store.providers["memory"] = PathProvider(mem(store), outside)
@@ -295,3 +295,16 @@ def test_get_warns_when_every_user_may_read(run, store, tmp_path):
     code, _, err = run("get", "site/x", "--kind", "text", "--to-file", str(tmp_path / "w"),
                        "--mode", "0640")
     assert code == 0 and "warning" not in err
+
+
+def test_a_uid_without_a_passwd_entry_exits_denied(run, monkeypatch):
+    """Review 3 round 1 finding 4: exit 1 "failed" with a bare KeyError, not 4."""
+    from fundament_secrets.settings import settings_path
+
+    def missing(uid):
+        raise KeyError(f"getpwuid(): uid not found: {uid}")
+
+    monkeypatch.setattr("pwd.getpwuid", missing)
+    monkeypatch.setattr(cli, "open_store", lambda site: settings_path("example"))
+    code, _, err = run("status")
+    assert code == 4 and "has no passwd entry" in err

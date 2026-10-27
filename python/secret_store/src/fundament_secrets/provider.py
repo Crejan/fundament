@@ -7,6 +7,7 @@ register the same way, so a site's own provider is a package, never a patch.
 from __future__ import annotations
 
 import os
+import pwd
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -14,7 +15,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any, ClassVar
 
-from .errors import SettingsError
+from .errors import SettingsError, StoreDenied
 from .refs import Ref
 
 GROUP = "fundament.secrets.providers"
@@ -129,15 +130,37 @@ class Provider(ABC):
     def delete(self, ref: Ref) -> None: ...
 
 
+def _passwd_home() -> str:
+    return pwd.getpwuid(os.getuid()).pw_dir
+
+
+def caller_home() -> Path:
+    """The real path of the caller's home from the passwd entry, where the agent harness
+    anchors `~`; StoreDenied when `$HOME` names another directory, which a wrapper or a
+    runner may set to a place no agent deny covers."""
+    try:
+        home = os.path.realpath(_passwd_home())
+    except KeyError:
+        raise StoreDenied(f"uid {os.getuid()} has no passwd entry; the store's path rule "
+                          "anchors at the passwd home, where the agent sandbox's deny is") from None
+    env = os.environ.get("HOME")
+    if env is not None and (not env or os.path.realpath(env) != home):
+        raise StoreDenied(f"$HOME is {env or 'empty'}, the passwd home of uid {os.getuid()} "
+                          f"is {home}; the store's path rule anchors at the passwd home, where "
+                          f"the agent sandbox's deny is: unset HOME or set it to {home}")
+    return Path(home)
+
+
 def outside_sandbox(path: str | os.PathLike) -> str | None:
     """Why `path` breaks the path rule, or None (decision 40).
 
     The rule is never wider than the deny it relies on (`~/**/secrets/**`, read and write):
     an absolute path that is its own real path, so no symlink, `..` or `~` lets whoever can
-    change it move the store; under the real path of the caller's home, where the harness's
-    deny reaches; with a segment below home spelled `secrets` on disk. The spelling is read
-    from the parent's listing: APFS `realpath` keeps the requested case, a deny glob matches
-    the name on disk.
+    change it move the store; under the real path of the caller's passwd home, where the
+    harness's deny reaches; every existing component spelled as on disk, and a segment below
+    home spelled `secrets` on disk. The spelling is read from each parent's listing: APFS
+    `realpath` keeps the requested case, and the deny glob is expected to match the name on
+    disk (the operator's test verifies it).
     """
     text = os.fspath(path)
     if not os.path.isabs(text):
@@ -146,28 +169,41 @@ def outside_sandbox(path: str | os.PathLike) -> str | None:
     if real != str(Path(text)):
         return (f"{text} is not its real path ({real}); a symlink or '..' in a store path "
                 "lets whoever can change it move the store; configure the real path")
-    home = os.path.realpath(Path.home())
+    try:
+        home = str(caller_home())
+    except StoreDenied as exc:
+        return f"{text}: {exc}"
     if not Path(real).is_relative_to(home) or real == home:
         return (f"{text} is not under {home}, the caller's home; the agent sandbox's deny "
                 "of the secrets segment is relied on only there")
     parts = Path(real).relative_to(home).parts
-    mismatch = None
+    segment = False
     for index, part in enumerate(parts):
-        if part.lower() != SANDBOX_SEGMENT:
-            continue
         parent = Path(home, *parts[:index])
         try:
             names = os.listdir(parent)
         except OSError as exc:
             return f"{text}: {parent} cannot be listed ({exc.strerror}); the rule is unverified"
-        if SANDBOX_SEGMENT in names and part == SANDBOX_SEGMENT:
-            return None
-        on_disk = next((n for n in names if n.lower() == SANDBOX_SEGMENT), None)
-        mismatch = mismatch or (on_disk and (part, on_disk))
-    if mismatch:
-        return (f"{text}: the segment is {mismatch[0]!r} here and {mismatch[1]!r} on disk; "
-                f"both must be {SANDBOX_SEGMENT!r}, since the sandbox's deny matches one "
-                "spelling: rename the directory or the setting")
+        if part not in names:
+            on_disk = next((n for n in names if n.lower() == part.lower()), None)
+            if on_disk is None and (segment or SANDBOX_SEGMENT not in
+                                    (p.lower() for p in parts[index:])):
+                break  # the store's own directory, not made yet, or no segment at all
+            if on_disk is None:
+                return (f"{text}: {parent / part} does not exist; the rule is checked on "
+                        "disk, down to the secrets segment")
+            what = "the segment" if part.lower() == SANDBOX_SEGMENT else f"{parent}/{part}"
+            return (f"{text}: {what} is {part!r} here and {on_disk!r} on disk; the two "
+                    "spellings must match, since the sandbox's deny and git see the one on "
+                    "disk: rename the directory or the setting")
+        segment = segment or part == SANDBOX_SEGMENT
+    if segment:
+        return None
+    variant = next((p for p in parts if p.lower() == SANDBOX_SEGMENT), None)
+    if variant is not None:
+        return (f"{text}: the segment is {variant!r} here and on disk; it must be "
+                f"{SANDBOX_SEGMENT!r}, since the sandbox's deny matches one spelling: rename "
+                "the directory and the setting")
     return (f"{text} has no {SANDBOX_SEGMENT!r} path segment; the agent sandbox denies that "
             f"segment, which keeps agents out of the store; move the store under a "
             f"{SANDBOX_SEGMENT}/ directory below {home}")

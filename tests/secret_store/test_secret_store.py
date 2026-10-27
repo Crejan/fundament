@@ -4,7 +4,7 @@ import os
 import stat
 
 import pytest
-from secret_fakes import SLOTS, derived
+from secret_fakes import SLOTS, derived, home_at
 
 from fundament_secrets import (
     GeneratorError,
@@ -270,6 +270,7 @@ def test_check_holds_store_paths_to_the_path_rule(store, tmp_path, monkeypatch):
     ("relative", "not an absolute path"),
     ("dotdot", "not its real path"),
     ("case", "on disk"),
+    ("intermediate-case", "'X' here and 'x' on disk"),
 ])
 def test_the_path_rule_is_exact(tmp_path, monkeypatch, where, problem):
     """Review 2 finding 3: the rule is never wider than the deny it relies on."""
@@ -277,7 +278,7 @@ def test_the_path_rule_is_exact(tmp_path, monkeypatch, where, problem):
 
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
+    home_at(monkeypatch, home)
     (home / "secrets" / "store").mkdir(parents=True)
     assert outside_sandbox(home / "secrets" / "store") is None
     if where == "outside-home":
@@ -287,12 +288,36 @@ def test_the_path_rule_is_exact(tmp_path, monkeypatch, where, problem):
         path = "secrets/store"
     elif where == "dotdot":
         path = f"{home}/secrets/../secrets/store"
-    else:
+    elif where == "case":
         (home / "x" / "Secrets").mkdir(parents=True)
         if not (home / "x" / "secrets").exists():
             pytest.skip("a case-sensitive file system: no case variant resolves")
         path = home / "x" / "secrets"
+    else:  # review 3 finding 9: a component above the segment
+        (home / "x" / "secrets" / "store").mkdir(parents=True)
+        path = home / "X" / "secrets" / "store"
+        if not path.exists():
+            pytest.skip("a case-sensitive file system: no case variant resolves")
     assert problem in outside_sandbox(path)
+
+
+def test_home_is_the_passwd_entry_and_a_disagreeing_home_variable_is_refused(tmp_path,
+                                                                            monkeypatch):
+    """Review 3 finding 3: the rule anchored at $HOME, the agent harness's deny at the
+    passwd home; a wrapper's HOME made any directory below it pass."""
+    import pwd
+
+    from fundament_secrets import StoreDenied, load_settings
+    from fundament_secrets.provider import outside_sandbox
+
+    passwd = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / "secrets" / "store").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(elsewhere))
+    problem = outside_sandbox(elsewhere / "secrets" / "store")
+    assert problem and f"$HOME is {elsewhere}" in problem and passwd in problem
+    with pytest.raises(StoreDenied, match=f"passwd home of uid {os.getuid()} is {passwd}"):
+        load_settings("example", env={}, types=["memory"])
 
 
 # -- review 1, findings 4 and 21: the public half --------------------------------------
@@ -360,3 +385,29 @@ def test_pair_generators_and_only_they_return_a_public_half():
     for name in ("password", "token", "wireguard", "ssh-key"):
         gen = generator(name)
         assert (gen.generate({})[1].public_half is not None) is gen.pair, name
+
+
+def test_an_empty_home_variable_is_named_as_empty(tmp_path, monkeypatch):
+    """Review 3 round 1 finding 5: "$HOME is , ..."."""
+    from fundament_secrets.provider import outside_sandbox
+
+    monkeypatch.setenv("HOME", "")
+    assert "$HOME is empty, the passwd home" in outside_sandbox(tmp_path / "secrets" / "s")
+
+
+def test_a_uid_without_a_passwd_entry_is_denied(tmp_path, monkeypatch):
+    """Review 3 round 1 finding 4: a container's uid with no passwd entry raised a bare
+    KeyError through status and the gate."""
+    from fundament_secrets import StoreDenied
+    from fundament_secrets.gitcrypt import GitCrypt
+    from fundament_secrets.settings import settings_path
+
+    def missing(uid):
+        raise KeyError(f"getpwuid(): uid not found: {uid}")
+
+    monkeypatch.setattr("pwd.getpwuid", missing)
+    monkeypatch.delenv("HOME", raising=False)
+    status = GitCrypt("example", {"checkout": str(tmp_path / "secrets" / "s")}).status()
+    assert status.state == "denied" and "has no passwd entry" in status.detail
+    with pytest.raises(StoreDenied, match="has no passwd entry"):
+        settings_path("example")

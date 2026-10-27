@@ -211,7 +211,7 @@ requires-dist = [
 
 [[package]]
 name = "fundament-secrets"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "python/secret_store" }
 
 [package.optional-dependencies]

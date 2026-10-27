@@ -20,8 +20,8 @@ types and defaults below are cited from there, not copied.
 | `usable` | operations will run |
 | `locked` | the store holds ciphertext only (git-crypt checkout without its key) |
 | `unreachable` | the remote or the keychain daemon did not answer |
-| `denied` | the platform refused, the store is another site's or not a store, the git-crypt checkout is not private, it is mid-rebase, mid-merge or detached ([Interrupted runs](#interrupted-runs)), or a failed expunge left plaintext objects ([Three checks](#three-checks-keep-plaintext-off-the-remote)) |
-| `unconfigured` | a required setting is missing, or a setting names nothing usable (a git-crypt checkout that does not exist, is a worktree, or breaks the path rule with it or its git dirs) |
+| `denied` | the platform refused, a local store path breaks the path rule ([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule)), the git-crypt git dir holds a symlink or its git reads configuration other than its own ([The checkout](#the-checkout)), the store is another site's or not a store, the git-crypt checkout is not private, it is mid-rebase, mid-merge or detached ([Interrupted runs](#interrupted-runs)), or a failed expunge left plaintext objects ([Three checks](#three-checks-keep-plaintext-off-the-remote)) |
+| `unconfigured` | a required setting is missing, or a setting names nothing usable (a git-crypt checkout that does not exist or is a worktree), or the controller's git is older than `gitcrypt.MIN_GIT` |
 
 ## git-crypt
 
@@ -30,8 +30,8 @@ an unlocked checkout of the store repository, one transaction per write.
 
 Settings (`GitCrypt.settings_schema`): `checkout` (required, absolute; the
 top of a checkout whose branch tracks a branch of `remote`; a missing
-directory or any other checkout is `unconfigured`, and every operation
-raises `SettingsError`), `remote`,
+directory or a worktree is `unconfigured`, and every operation raises
+`SettingsError`; a path outside the rule is `denied`), `remote`,
 `lock_wait_sec`, `key_name` (empty for the default key, else the name given
 to `git-crypt init -k`). Ref `a/b/c` is the file `<checkout>/a/b/c`, mode
 0600, written atomically.
@@ -42,7 +42,10 @@ Before every operation, reads and `status` included, in this order:
 
 1. `checkout` passes the path rule
    ([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule))
-   before any git call, and is a directory.
+   before any git call; git is at least `gitcrypt.MIN_GIT` (`git
+   --version`, read once per process), since the store's rebase needs
+   `--no-update-refs` ([Interrupted runs](#interrupted-runs)); the
+   checkout is a directory.
 2. Its git dir and common dir, as git reports them
    (`rev-parse --path-format=absolute`, symlinks resolved by git), pass
    the rule too: they hold the unlocked key and the repo config. A git dir
@@ -50,12 +53,35 @@ Before every operation, reads and `status` included, in this order:
    worktrees take separate locks while sharing the objects an expunge
    rewrites; the store is a clone. A clone made with
    `--separate-git-dir` outside the segment is refused by the rule.
-   Steps 1 and 2 fail with `SettingsError`, status `unconfigured`.
-3. No interrupted run is left in it ([Interrupted runs](#interrupted-runs)).
-4. It is exactly the top of a git checkout on a branch.
-5. [The sentinel](#the-sentinel): a keyless clone is `locked` whatever its
+3. Nothing anywhere under the git dir is a symlink: one walk, links never
+   followed (`gitcrypt._linked`), so whoever can change a link target
+   cannot move the key, the config, the refs or the objects. The walk
+   stops past `gitcrypt.WALK_LIMIT` entries and refuses rather than check
+   half, naming `git gc` (auto-gc is off, so loose objects accumulate).
+   What holds the key, the configuration and the objects is also held to
+   the rule by path and listed by `paths()` (`gitcrypt._contents`):
+   `config` (it names git-crypt's filter programs), `info/` (per-repo
+   attributes, which route the filter, and excludes), `git-crypt/` and
+   everything under it (the unlocked key), `objects/`, `objects/info/`,
+   `objects/info/alternates`, and every object store an alternates file
+   names, followed through their own alternates.
+4. The store's git reads only its own `-c` pairs and the git dir's
+   `config` (`git config --list --show-origin` under the hermetic
+   environment): a value from any other origin is refused, and so is any
+   `include.*` or `includeIf.*` key, active or not, since an include pulls
+   a file the rule does not hold, whose filter program would see every
+   value, and an inactive `includeIf` turns active on another branch or
+   path.
+
+   A path or link that breaks the rule in steps 1 to 4, and a foreign
+   configuration, is `StoreDenied`, status `denied`; an old git, a
+   missing directory or a worktree is `SettingsError`, status
+   `unconfigured`.
+5. No interrupted run is left in it ([Interrupted runs](#interrupted-runs)).
+6. It is exactly the top of a git checkout on a branch.
+7. [The sentinel](#the-sentinel): a keyless clone is `locked` whatever its
    mode.
-6. The root is mode 0700 and owned by the calling user; otherwise
+8. The root is mode 0700 and owned by the calling user; otherwise
    `StoreDenied`, status `denied`. Git checks files out at the umask's mode
    (0644 on pull and unlock), so only the root keeps them from other local
    users; one check on the root has no window and nothing to forget on a
@@ -134,8 +160,13 @@ Before pending commits are pushed ([The transaction](#the-transaction),
 step 3), and again after every rebase of a retried push (step 8), every
 blob the push would send is checked: the objects of `git rev-list
 --objects @{upstream}..HEAD`. Each blob a pending commit introduces (its
-tree entry is in no parent's tree) at a ref path as a regular file gets
-check 3. Merge commits and type changes (a symlink turned file) are
+tree entry is in no parent's tree) as a regular file gets check 3 when its
+path is one `git check-attr filter` routes to a git-crypt key or is
+ref-shaped: an editor's copy or a mistyped ref under the filter is as
+secret as a ref, and a ref under an unfiltered pattern is still a ref.
+The attributes are those of the clean checkout at HEAD, so a pending
+commit that changes `.gitattributes` is judged by the new ones. Merge
+commits and type changes (a symlink turned file) are
 covered, and a blob a later commit removes still counts, since the push
 still sends it. Symlinks are skipped, since git-crypt never filters one
 and reads refuse them. A process killed between its commit and its check
@@ -256,18 +287,34 @@ A run killed inside the store's rebase leaves the checkout mid-rebase,
 and every branch lookup fails on it. The store pulls as `fetch`, then
 `rebase` (the transaction's pull and every retry of a push), and writes
 the marker `<git-dir>/fundament-store.rebasing` between the two, so a run
-killed in the network leaves none. The marker holds two lines, the start
-commit and the branch ref; it is removed after a success or the store's
-own abort. A rebase is the store's only when git's record of it
-(`orig-head`, `head-name`) equals the marker; any other rebase is the
-operator's, and so is a `MERGE_HEAD`, since the store never merges.
+killed in the network leaves none. The marker holds a fresh random nonce;
+it is removed after a success or the store's own abort.
+
+The nonce binds the marker to the one rebase it guards. The store's
+rebase is interactive only to run the store's own sequence editor, which
+leaves the todo list untouched and copies the nonce into
+`rebase-merge/fundament-store.nonce`: the one hook that runs after git
+has created the state directory and before the first pick.
+`--empty=drop --no-autosquash --no-update-refs` keep the list what a
+plain rebase replays whatever the repo config says; `--no-update-refs`
+needs the git `gitcrypt.MIN_GIT` names, checked in step 1 of [The
+checkout](#the-checkout). A rebase is the store's only when its state
+directory (`rebase-merge` or `rebase-apply`) holds the marker's nonce.
+
+A rebase without the nonce while the marker is present is unbound: a
+store run killed as its rebase began, before its editor ran, or an
+operator's rebase started after a hand abort left the marker. Nothing
+tells the two apart, so it is never aborted and never named for `git
+rebase --continue`, which would replay a store's half-started rebase.
+Without a marker (or with a partial one, which matches nothing), a rebase
+is the operator's. A `MERGE_HEAD` is the operator's too, since the store
+never merges.
 
 A marker with no rebase in progress is a run's that died before its
-rebase began: the next read or write removes it under the store's lock,
-where no rebase of the store's runs, so a later rebase of the operator's
-is never taken for the store's.
+rebase began, or one a hand abort left: the next read or write removes it
+under the store's lock, where no rebase of the store's runs.
 
-In step 3 of [The checkout](#the-checkout), before the branch check, the
+In step 5 of [The checkout](#the-checkout), before the branch check, the
 provider looks for `rebase-merge`, `rebase-apply` and `MERGE_HEAD` in the
 git dir and for a detached HEAD, and when one is there it takes the lock.
 A live transaction rebases only under the exclusive lock, so a state still
@@ -275,7 +322,10 @@ seen under the lock is no live run's:
 
 - the store's own dead rebase: a write takes the lock exclusive, aborts
   it, removes the marker and goes on; a read is denied naming `git rebase
-  --abort` or the next write;
+  --abort` and the marker's removal, or the next write, which does both;
+- an unbound rebase: never aborted; reads and writes are denied naming
+  `git rebase --abort` and the marker's removal, or, for an operator who
+  started that rebase, the marker's removal alone;
 - the operator's rebase or merge: never aborted, since that would discard
   a person's conflict resolution. Reads and writes are denied
   (`StoreDenied`) naming the repair: finish it (`git rebase --continue`,
@@ -289,6 +339,7 @@ seen under the lock is no live run's:
 ```
 git rebase --continue
 git rebase --abort
+rm <git-dir>/fundament-store.rebasing
 git commit
 git merge --abort
 git switch <branch>
@@ -302,8 +353,16 @@ run inside the operator's transaction with the value being written. So
 every git call of the store (`gitcrypt.git_env`, `gitcrypt.git_config`):
 
 - reads no system or global configuration (`GIT_CONFIG_NOSYSTEM`,
-  `GIT_CONFIG_GLOBAL` set to the null device); the repo config is under
-  the path rule ([The checkout](#the-checkout));
+  `GIT_CONFIG_GLOBAL` set to the null device); the repo config, which
+  still names git-crypt's filter programs, is a real file under the path
+  rule and the only configuration file read, with no include
+  ([The checkout](#the-checkout), steps 3 and 4);
+- names the remote's programs on the command line
+  (`gitcrypt.RECEIVE_PACK` on push, `gitcrypt.UPLOAD_PACK` on fetch and
+  `ls-remote`), so a `remote.<name>.receivepack` or `uploadpack` in the
+  repo config, which git runs locally for a path remote, is ignored. A
+  `-c` default would not do: git keeps the first value of either key, so
+  the repo config's wins;
 - inherits no `GIT_*` variable from the caller (`GIT_DIR`,
   `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS` and the rest), except the
   ssh command and `GIT_SSH_VARIANT` ([Unattended git](#unattended-git));
@@ -317,8 +376,10 @@ every git call of the store (`gitcrypt.git_env`, `gitcrypt.git_config`):
 
 Identity, signing, helpers and ssh settings in the operator's global git
 configuration do not apply to the store. The git-crypt probe's `--clone`
-runs with a copy of the same environment and `-c` set
-(`tools/probe/gitcrypt.py`, `hermetic_env`, `hermetic_config`).
+runs with a copy of the same environment and `-c` set and names the
+remote's programs the same way, and refuses a git older than the store's
+minimum (`tools/probe/gitcrypt.py`,
+`hermetic_env`, `hermetic_config`, `REMOTE_PROGRAMS`).
 
 ### Unattended git
 

@@ -68,11 +68,17 @@ class MemoryProvider(Provider):
         del self.data[ref]
 
 
+def home_at(monkeypatch, path: Path) -> None:
+    """The caller's home is `path`: `$HOME` and the passwd entry the path rule anchors at."""
+    monkeypatch.setenv("HOME", str(path))
+    monkeypatch.setattr("fundament_secrets.provider._passwd_home", lambda: str(path))
+
+
 def sandboxed(tmp_path: Path, monkeypatch, name: str = "store") -> Path:
     """A directory under a `secrets` segment below the caller's home (the store's path rule,
     decision 40): home is the test's temp directory, since the product tree may hold no
     directory of that name (decision 13) and a real home is not the test's to write."""
-    monkeypatch.setenv("HOME", str(tmp_path))
+    home_at(monkeypatch, tmp_path)
     path = tmp_path / "secrets" / name
     try:
         path.mkdir(parents=True)

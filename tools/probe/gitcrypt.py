@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import os
+import re
 import secrets
 import shlex
 import shutil
@@ -37,6 +38,8 @@ ATTRIBUTES = """\
 README !filter !diff
 public/** !filter !diff
 """
+# The product's minimum: its rebase takes --no-update-refs, git 2.38's.
+MIN_GIT = (2, 38)
 # --work is removed recursively: only a directory inside this checkout's scratch directory.
 SCRATCH = Path(__file__).resolve().parents[2] / ".cache"
 DEFAULT_WORK = SCRATCH / "probe-gitcrypt"
@@ -78,6 +81,14 @@ def hermetic_config() -> tuple[str, ...]:
     return tuple(arg for pair in pairs for arg in ("-c", pair))
 
 
+# The remote's programs on the command line, as the product names them: a `-c` default loses
+# to the repo config's remote.<r>.receivepack and uploadpack, since git keeps the first.
+REMOTE_PROGRAMS = {"push": "--receive-pack=git-receive-pack",
+                   "fetch": "--upload-pack=git-upload-pack",
+                   "pull": "--upload-pack=git-upload-pack",
+                   "ls-remote": "--upload-pack=git-upload-pack"}
+
+
 @dataclass
 class Env:
     work: Path
@@ -94,6 +105,8 @@ class Env:
         return r
 
     def git(self, cwd: Path, *argv: str, check: bool = True) -> subprocess.CompletedProcess:
+        if argv and argv[0] in REMOTE_PROGRAMS:
+            argv = (argv[0], REMOTE_PROGRAMS[argv[0]], *argv[1:])
         return self.run(cwd, "git", *self.config, *argv, check=check)
 
     def out(self, cwd: Path, *argv: str) -> str:
@@ -105,6 +118,12 @@ class Env:
         self.git(self.work, "clone", "-q", f"--separate-git-dir={self.work / name}.gitdir",
                  str(self.remote), str(path))
         return path
+
+
+def git_version() -> tuple[int, int] | None:
+    r = subprocess.run(["git", "--version"], capture_output=True, text=True, check=False)
+    found = re.search(r"(\d+)\.(\d+)", r.stdout) if r.returncode == 0 else None
+    return (int(found[1]), int(found[2])) if found else None
 
 
 def scratch(work: Path) -> Path:
@@ -428,6 +447,12 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     if not shutil.which("git-crypt"):
         print("gitcrypt probe: git-crypt not on PATH", file=sys.stderr)
+        return 2
+    found = git_version()
+    if found is None or found < MIN_GIT:
+        print(f"gitcrypt probe: git {'.'.join(map(str, MIN_GIT))} or later is needed, found "
+              f"{'.'.join(map(str, found)) if found else 'no readable git --version'}",
+              file=sys.stderr)
         return 2
     if args.clone:
         if not args.ref:
