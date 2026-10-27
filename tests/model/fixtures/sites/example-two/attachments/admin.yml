@@ -2,3 +2,5 @@
 10: {owner: hv1, interface: vmbr0, static: true}
 11: {owner: hv1, interface: bmc}
 40: {owner: ups1, mac: "02:00:00:00:04:01"}
+12: {owner: hv2, interface: vmbr0, static: true}
+50: {owner: quorum, interface: net0}

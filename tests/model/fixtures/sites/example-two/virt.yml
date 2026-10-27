@@ -1,0 +1,9 @@
+storages:
+  local: {type: lvmthin, backing: pve/data, nodes: [hv1, hv2]}
+clusters:
+  pair:
+    members: [hv1, hv2]
+    master: hv1
+    link: admin
+    ha: true
+    qdevice: quorum

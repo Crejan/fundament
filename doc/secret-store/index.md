@@ -84,9 +84,9 @@ blocks a write elsewhere. A shared prefix inside a segment (`site/a`,
 `site/ab`) is no collision.
 
 The entity of a namespaced ref must be an entity of the model
-(`refs.entity_check`). A namespace the model does not model yet is
-accepted unchecked, and `check` says so. Until the model's revision 3 every
-namespace is in that state ([Site view](#site-view)).
+(`refs.entity_check`). A namespace the view leaves unmodelled (`None`) is
+accepted unchecked, and `check` says so; the model fills all four
+([Site view](#site-view)), so with it every namespaced ref is checked.
 
 ## Kinds
 
@@ -246,20 +246,18 @@ FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
 (`fundament_secrets.site`) is everything the store knows of the model,
 loaded through the one registration in `fundament.secrets.site`; without
 it the store fails naming `fundament-model`. The model registers
-`fundament_model.secret_site.load`, built on the public
-`fundament_model.load_site_info(site_dir)`, which reads and validates
-`site.yml` alone: the name, the directory, the `secrets` binding
-(`SiteInfo.secrets`, `None` for a site without a store; problems raise the
-model's `ModelError`). It derives no
-slots yet and leaves every namespace unmodelled.
+`fundament_model.secret_site.load`, which loads the whole site with the
+package's catalogue (a load problem raises the model's `ModelError`) and
+returns the name, the directory, the `secrets` binding (`SiteInfo.secrets`,
+`None` for a site without a store), the entity names of every namespace,
+the derived slots and the pointers (`shared`: pointing ref -> owner ref).
+How the model derives slots, refs and pointers:
+[../model/secrets.md](../model/secrets.md).
 
-Revision 3 of the model fills the rest: slots on catalogue entries through
-`parse_slot`, derived refs through `slot_ref`, entity names per namespace,
-and `secret: <ref>` pointers onto owning slots (`shared`). Until then
-`gate` has nothing to gate, `check` reports every stored ref as an
-orphan, and every ref is refused where a slot is required
-([Slots and gates](#slots-and-gates)): values come in through the
-operator's `put --kind` and `import`.
+So `gate` gates every derived slot and `check` reports a stored ref no slot
+derives as an orphan and a ref naming an entity the model lacks. A ref no
+slot derives is refused where a slot is required
+([Slots and gates](#slots-and-gates)).
 
 ## Public halves
 

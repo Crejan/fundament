@@ -1,0 +1,261 @@
+"""Edge: publications on services, TLS modes, the edge providers, dns-records.yml."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ._check import DOTTED, NAME, Check
+from .edge import certificate_share, certificates
+from .entities import (
+    AUTH_KINDS,
+    RATE_CLASSES,
+    RECORD_TYPES,
+    TLS_MODES,
+    UPSTREAM_TLS,
+    Publication,
+    Site,
+)
+from .query import endpoint_segments, providers
+from .resolve import Address, host_addresses
+
+PUBLISH_KEYS = ("aliases", "path", "endpoint", "upstream_tls", "rate_limit", "locations",
+                "listen", "hidden", "default")
+# What a provider of each edge type states: required, optional.
+PROVIDER_FIELDS = {
+    "acme": (("directory", "dns"), ("contact", "key_type", "challenge", "wildcard")),
+    "web-hosting": (("host", "account", "docroot", "transport"), ("keep",)),
+    "public-dns": (("zone", "driver"), ("deletes",)),
+    "mesh": ((), ("driver", "management")),
+    "cloud": (("driver",), ("region",)),
+}
+CHALLENGES = frozenset({"dns-01", "http-01"})
+TRANSPORTS = frozenset({"sftp", "rsync"})
+SITE_KEYS = ("auth", "target", "keep_releases")
+
+
+def tls_of(c: Check, raw: Any, where: str) -> tuple[str, str | None]:
+    """`tls`: a mode, or `{mode: acme, delivery: self}` for a service that issues itself."""
+    if raw is None:
+        return "none", None
+    if isinstance(raw, dict):
+        if c.mapping(raw, f"{where} tls", ("mode", "delivery")):
+            if raw["mode"] != "acme" or raw["delivery"] != "self":
+                c.add(f"{where} tls: the mapping form is {{mode: acme, delivery: self}}; "
+                      "share and push derive")
+            return "acme", "self"
+        return "none", None
+    if raw not in TLS_MODES:
+        c.add(f"{where}: tls {raw!r} is not one of {', '.join(sorted(TLS_MODES))}")
+        return "none", None
+    return raw, None
+
+
+def _auth(c: Check, raw: Any, where: str) -> tuple[str, Any] | None:
+    if raw == "none":
+        return "none", None
+    if isinstance(raw, dict) and len(raw) == 1 and next(iter(raw)) in AUTH_KINDS:
+        ((kind, spec),) = raw.items()
+        here = f"{where} auth {kind}"
+        if kind == "oidc" and c.mapping(spec, here, ("groups",)):
+            return kind, c.names(spec, "groups", here)
+        if kind == "basic" and c.mapping(spec, here, ("slot",)):
+            return kind, c.text(spec, "slot", here, pattern=NAME)
+        if kind == "network" and c.mapping(spec, here, ("segments",)):
+            return kind, c.names(spec, "segments", here)
+        return None
+    c.add(f"{where}: auth is none, {{oidc: {{groups}}}}, {{basic: {{slot}}}} or "
+          "{network: {segments}}; it has no default")
+    return None
+
+
+def publish_of(c: Check, raw: Any, where: str) -> tuple[Publication, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        c.add(f"{where}: publish is a list of publications")
+        return ()
+    out = []
+    for n, spec in enumerate(raw):
+        here = f"{where} publication {n}"
+        if not c.mapping(spec, here, ("names", "via", "auth"), PUBLISH_KEYS):
+            continue
+        auth = _auth(c, spec["auth"], here)
+        names = c.names(spec, "names", here, pattern=DOTTED)
+        if not names:
+            c.add(f"{here}: names lists at least the canonical name")
+        locations = []
+        for m, loc in enumerate(spec.get("locations") or []):
+            if c.mapping(loc, f"{here} location {m}", ("path", "return")):
+                locations.append(dict(loc))
+        path = c.text(spec, "path", here, default=None)
+        if path is not None and not path.startswith("/"):
+            c.add(f"{here}: path {path} starts with /")
+        if auth is None or not names:
+            continue
+        out.append(Publication(
+            names=names, aliases=c.names(spec, "aliases", here, pattern=DOTTED),
+            via=c.text(spec, "via", here, pattern=NAME) or "", path=path,
+            endpoint=c.text(spec, "endpoint", here, default="", pattern=NAME),
+            upstream_tls=c.text(spec, "upstream_tls", here, default="none",
+                                choices=UPSTREAM_TLS),
+            auth=auth, rate_limit=c.text(spec, "rate_limit", here, default=None,
+                                         choices=RATE_CLASSES),
+            locations=tuple(locations), listen=c.text(spec, "listen", here, default=None),
+            hidden=c.flag(spec, "hidden", here), default=c.flag(spec, "default", here)))
+    return tuple(out)
+
+
+def records_of(c: Check, data: Any) -> tuple[tuple[dict, ...], tuple[dict, ...]]:
+    where = "dns-records.yml"
+    if data is None or not c.mapping(data, where, (), ("records", "remove")):
+        return (), ()
+    records, remove = [], []
+    for n, rec in enumerate(data.get("records") or []):
+        here = f"{where} record {n}"
+        if c.mapping(rec, here, ("name", "type", "values"), ("ttl", "prio", "mode")):
+            c.text(rec, "type", here, choices=RECORD_TYPES)
+            c.integer(rec, "ttl", here, default=None, low=60)
+            c.integer(rec, "prio", here, default=None, low=0)
+            if not isinstance(rec["values"], list) or not rec["values"]:
+                c.add(f"{here}: values is a non-empty list")
+                continue
+            records.append({**rec, "values": [str(v) for v in rec["values"]]})
+    for n, rec in enumerate(data.get("remove") or []):
+        if c.mapping(rec, f"{where} remove {n}", ("name", "type")):
+            remove.append({"name": str(rec["name"]), "type": str(rec["type"])})
+    return tuple(records), tuple(remove)
+
+
+def provider_problems(site: Site) -> list[str]:
+    problems = []
+    providers = site.info.providers
+    for name, spec in providers.items():
+        kind = spec.get("type")
+        if kind not in PROVIDER_FIELDS:
+            continue
+        where = f"site {site.info.name} provider {name}"
+        required, optional = PROVIDER_FIELDS[kind]
+        missing = [k for k in required if k not in spec]
+        unknown = sorted(set(spec) - {"type"} - set(required) - set(optional))
+        if missing:
+            problems.append(f"{where}: missing {', '.join(missing)}")
+        if unknown:
+            problems.append(f"{where}: unknown key(s) {', '.join(unknown)} (a {kind} states "
+                            f"{', '.join((*required, *optional))})")
+        if kind == "acme":
+            if providers.get(spec.get("dns"), {}).get("type") != "public-dns":
+                problems.append(f"{where}: dns {spec.get('dns')} is no public-dns provider")
+            if spec.get("challenge", "dns-01") not in CHALLENGES:
+                problems.append(f"{where}: challenge is one of {', '.join(sorted(CHALLENGES))}")
+        if kind == "web-hosting" and spec.get("transport") not in TRANSPORTS:
+            problems.append(f"{where}: transport is one of {', '.join(sorted(TRANSPORTS))}")
+        if kind == "public-dns" and not isinstance(spec.get("deletes", False), bool):
+            problems.append(f"{where}: deletes is true or false")
+    return problems
+
+
+def _reach(addresses: list[Address], proxy: str, host: str,
+           segments: list[str]) -> Address | None:
+    """The provider's address the proxy reaches it on: on a segment both hold."""
+    held = {a.segment for a in host_addresses(addresses, proxy)}
+    return next((a for a in host_addresses(addresses, host)
+                 if a.segment in segments and a.segment in held), None)
+
+
+def check_edge(site: Site, addresses: list[Address]) -> list[str]:
+    problems = provider_problems(site)
+    cat = site.catalogue
+    issuers = [s for s in site.services.values() if s.type == "acme-issuer"]
+    acme = [n for n, p in site.info.providers.items() if p.get("type") == "acme"]
+    defaults: dict[str, str] = {}
+    for svc in site.services.values():
+        where = f"service {svc.name}"
+        stype = cat.service_types.get(svc.type)
+        if stype is None:
+            continue
+        if svc.tls == "acme" and not acme:
+            problems.append(f"{where}: tls acme, but site.yml has no acme provider")
+        if svc.tls == "acme" and svc.delivery is None and not issuers:
+            problems.append(f"{where}: tls acme, but no acme-issuer service delivers it; or "
+                            "say {mode: acme, delivery: self}")
+        if svc.type == "reverse-proxy":
+            for name, target in svc.params.get("redirects", {}).items():
+                if not DOTTED.match(name):
+                    problems.append(f"{where}: redirect {name!r} is not a name")
+                elif not (isinstance(target, str) and DOTTED.match(target)):
+                    problems.append(f"{where}: redirect {name}: target {target!r} is not a "
+                                    "name")
+                elif target not in {n for other in site.services.values()
+                                    for pub in other.publish if pub.via == svc.name
+                                    for n in (*pub.names, *pub.aliases)}:
+                    problems.append(f"{where}: redirect {name}: target {target} is no name "
+                                    "the proxy publishes")
+        if svc.type == "static-site":
+            for name, spec in svc.params.get("sites", {}).items():
+                if not isinstance(spec, dict) or not set(spec) <= set(SITE_KEYS) or (
+                        "auth" not in spec):
+                    problems.append(f"{where}: site {name} is {{auth, target?, "
+                                    "keep_releases?}}")
+                elif "target" in spec and site.info.providers.get(spec["target"], {}).get(
+                        "type") != "web-hosting":
+                    problems.append(f"{where}: site {name} target {spec['target']} is no "
+                                    "web-hosting provider")
+        for pub in svc.publish:
+            here = f"{where} publication {pub.names[0]}"
+            if pub.via == "self":
+                proxy_host = svc.provider_host
+            else:
+                proxy = site.services.get(pub.via)
+                if proxy is None or proxy.type != "reverse-proxy":
+                    problems.append(f"{here}: via {pub.via} is no reverse-proxy service")
+                    continue
+                if proxy.provider_host is None:
+                    problems.append(f"{here}: proxy {pub.via} is provided by a class; a "
+                                    "publication names one host")
+                    continue
+                proxy_host = proxy.provider_host
+                if pub.default:
+                    other = defaults.setdefault(pub.via, svc.name)
+                    if other != svc.name:
+                        problems.append(f"{here}: proxy {pub.via} serves {other} by default "
+                                        "already")
+            ep_name = pub.endpoint or "http"
+            ep = next((e for e in svc.endpoints if e.name == ep_name), None)
+            if ep is None or ep.ports is None:
+                problems.append(f"{here}: endpoint {ep_name} is no port endpoint of the "
+                                "service; name it")
+                continue
+            if pub.auth[0] == "none" and not (stype.own_auth or pub.listen):
+                problems.append(f"{here}: auth none needs a type that authenticates its own "
+                                "users or a listen restriction (publishing adds no "
+                                "authentication)")
+            if pub.auth[0] == "oidc":
+                for group in pub.auth[1]:
+                    if group not in site.identity.groups:
+                        problems.append(f"{here}: oidc group {group} is no identity group")
+            if pub.auth[0] == "network":
+                for seg in pub.auth[1]:
+                    if seg not in site.segments:
+                        problems.append(f"{here}: network segment {seg} is no segment")
+            if pub.listen is not None and not any(
+                    a.segment == pub.listen for a in host_addresses(addresses, proxy_host or "")):
+                problems.append(f"{here}: listen {pub.listen}: the proxy holds no address "
+                                "there")
+            if pub.via == "self":
+                continue
+            for host in providers(site, svc.name):
+                rec = _reach(addresses, proxy_host, host,
+                             endpoint_segments(addresses, ep, host))
+                if host != proxy_host and rec is None:
+                    problems.append(f"{here}: proxy {proxy_host} holds no address on a "
+                                    f"segment {host} serves {ep_name} on")
+                elif (pub.upstream_tls == "none" and host != proxy_host
+                      and site.segments[rec.segment].role != "backend"):
+                    problems.append(f"{here}: a plain upstream runs on a backend segment or "
+                                    "on the proxy itself; say upstream_tls")
+    if not problems:
+        for cert in certificates(site):
+            if cert.delivery == "share" and certificate_share(site, cert.host) is None:
+                problems.append(f"certificate of {cert.host}: delivered by share, but no "
+                                f"dataset is mounted on {cert.issuer} at the issuer's store")
+    return problems

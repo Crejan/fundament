@@ -1,0 +1,25 @@
+storages:
+  guests: {type: zfspool, backing: tank/guests, nodes: [hv1]}
+  local: {type: dir, backing: /var/lib/vz, nodes: [hv1]}
+  secure: {type: zfspool, backing: vault/vms, nodes: [hv1]}
+images:
+  debian-ct:
+    kind: template
+    family: debian
+    arch: amd64
+    source: http://images.example.org/debian-12-standard.tar.zst
+    version: "12"
+    cloud_init: none
+  debian-cloud:
+    kind: cloud
+    family: debian
+    arch: amd64
+    source: http://images.example.org/debian-12-generic.qcow2
+    version: "12"
+    sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    cloud_init: nocloud
+    ostype: l26
+    secure_boot: true
+templates:
+  debian:
+    - {version: "12", image: debian-cloud}

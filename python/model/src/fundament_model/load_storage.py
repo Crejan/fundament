@@ -1,0 +1,414 @@
+"""storage.yml and backups.yml: pools, datasets, shares, snapshots, volumes, backup entries."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from ._check import NAME, Check
+from ._parse import check_ref, named, ref_of, table
+from .entities import (
+    BACKUP_DEFAULT_KEYS,
+    DATASET_PROPERTIES,
+    FIXED_POOL_PROPERTIES,
+    NFS_EXPORT_DEFAULTS,
+    NFS_SEC,
+    OFFSITE_KINDS,
+    POOL_KEYS,
+    POOL_PROPERTIES,
+    SMB_KEYS,
+    VDEVS,
+    BackupEntry,
+    Backups,
+    Dataset,
+    PoolClass,
+    Repository,
+    Share,
+    Site,
+    SnapshotPolicy,
+    Storage,
+    Volume,
+    ZfsPool,
+)
+from .load_virt import mount_rows
+
+_DATASET = re.compile(r"^[a-z0-9][a-z0-9_.-]*(/[a-z0-9][a-z0-9_.-]*)*$")
+_MODE = re.compile(r"^0?[0-7]{3,4}$")
+SNAPSHOT_COUNTS = ("hourly", "daily", "monthly", "yearly")
+PRUNE_KEYS = ("schedule", "keep", "max_repack", "timeout", "stale_after")
+CHECK_KEYS = ("schedule", "read_groups", "timeout", "stale_after")
+VERIFY_KEYS = ("schedule", "datasets", "list_command", "timeout", "stale_after")
+ENTRY_SETTINGS = ("engine", "timeout", "stale_after", "lock_group", "upload_limit", "runbook")
+# What an offsite-backup provider of each kind states (backup.md 3.4).
+OFFSITE_FIELDS = {
+    "zfs-host": (("host", "admin_login", "dataset"),
+                 ("snapshot_ttl", "accounts", "telemetry_command")),
+    "sftp-box": (("host",), ("port", "account")),
+}
+
+
+def _properties(c: Check, raw: Any, where: str, allowed: frozenset[str],
+                fixed: frozenset[str] = frozenset()) -> dict[str, Any]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        c.add(f"{where}: properties is a mapping")
+        return {}
+    for key in sorted(set(raw) & fixed):
+        c.add(f"{where}: property {key} is fixed by the product")
+    unknown = sorted(set(raw) - allowed - fixed)
+    if unknown:
+        c.add(f"{where}: unknown propert(ies) {', '.join(unknown)} "
+              f"(a site sets {', '.join(sorted(allowed))})")
+    return {k: v for k, v in raw.items() if k in allowed}
+
+
+def _pool(c: Check, name: str, raw: Any) -> ZfsPool | None:
+    where = f"pool {name}"
+    if not c.mapping(raw, where, ("host", "key"), ("layout", "options", "properties",
+                                                    "snapshots")):
+        return None
+    layout = raw.get("layout")
+    if layout is not None:
+        if c.mapping(layout, f"{where} layout", ("vdev", "drives")):
+            vdev = c.text(layout, "vdev", f"{where} layout", choices=VDEVS)
+            drives = c.names(layout, "drives", f"{where} layout")
+            for drive in drives:
+                if not drive.startswith("/dev/disk/by-id/") or "/" in drive[16:]:
+                    c.add(f"{where} layout: drive {drive} is not a /dev/disk/by-id/ path")
+            layout = {"vdev": vdev, "drives": drives}
+        else:
+            layout = None
+    options = raw.get("options") or {}
+    if c.mapping(options, f"{where} options", (), ("ashift",)):
+        options = {k: c.integer(options, k, f"{where} options", low=9, high=16)
+                   for k in options}
+    else:
+        options = {}
+    return ZfsPool(
+        name=name, host=c.text(raw, "host", where, pattern=NAME) or "", layout=layout,
+        options=options,
+        properties=_properties(c, raw.get("properties"), where, POOL_PROPERTIES,
+                               FIXED_POOL_PROPERTIES),
+        key=c.text(raw, "key", where, choices=POOL_KEYS) or "file",
+        snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME))
+
+
+def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
+    where = f"dataset {name}"
+    if not _DATASET.match(str(name)):
+        c.add(f"{where}: not a dataset path")
+        return None
+    if not c.mapping(raw, where, (), ("quota", "backup", "mounts", "parent", "properties",
+                                      "received", "homes", "snapshots")):
+        return None
+    homes = raw.get("homes")
+    if homes is not None:
+        homes = ({"quota": c.text(homes, "quota", f"{where} homes")}
+                 if c.mapping(homes, f"{where} homes", ("quota",)) else None)
+    return Dataset(
+        name=name, quota=c.text(raw, "quota", where, default=None),
+        backup=c.flag(raw, "backup", where),
+        mounts=mount_rows(c, raw.get("mounts"), f"{where} mount"),
+        parent=c.flag(raw, "parent", where),
+        properties=_properties(c, raw.get("properties"), where, DATASET_PROPERTIES),
+        received=c.flag(raw, "received", where), homes=homes,
+        snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME))
+
+
+def _share(c: Check, name: str, raw: Any) -> Share | None:
+    where = f"share {name}"
+    if not c.mapping(raw, where, ("service", "export", "clients"),
+                     ("dataset", "binds", "sec", "mount", "options", "owner", "group", "mode",
+                      "smb")):
+        return None
+    mount = raw.get("mount")
+    if mount is not None and not c.mapping(mount, f"{where} mount", ("path", "classes"),
+                                           ("options",)):
+        return None
+    clients = ref_of(c, raw["clients"], f"{where} clients", ("group", "segment"))
+    export = c.text(raw, "export", where) or ""
+    path = c.text(mount, "path", f"{where} mount") if mount else None
+    for value in (export, path):
+        if value and not value.startswith("/"):
+            c.add(f"{where}: {value} is not an absolute path")
+    options = raw.get("options") or {}
+    if c.mapping(options, f"{where} options", (), tuple(NFS_EXPORT_DEFAULTS)):
+        options = {k: c.flag(options, k, f"{where} options") for k in options}
+    else:
+        options = {}
+    smb = raw.get("smb") or {}
+    if not c.mapping(smb, f"{where} smb", (), SMB_KEYS):
+        smb = {}
+    mode = raw.get("mode")
+    if mode is not None and not (isinstance(mode, str) and _MODE.match(mode)):
+        c.add(f"{where}: mode {mode!r} is an octal string like \"0755\"")
+    if clients is None:
+        return None
+    return Share(
+        name=name, service=c.text(raw, "service", where) or "",
+        dataset=c.text(raw, "dataset", where, default=None), export=export, clients=clients,
+        sec=c.text(raw, "sec", where, default=None, choices=NFS_SEC), mount_path=path,
+        options=c.names(mount, "options", f"{where} mount") if mount else (),
+        classes=c.names(mount, "classes", f"{where} mount") if mount else (),
+        binds=mount_rows(c, raw.get("binds"), f"{where} bind"),
+        export_options=options, owner=c.text(raw, "owner", where, default=None),
+        group=c.text(raw, "group", where, default=None),
+        mode=mode if isinstance(mode, str) else None, smb=dict(smb))
+
+
+def storage_of(c: Check, data: Any) -> Storage:
+    pools: dict[str, ZfsPool] = {}
+    datasets: dict[str, Dataset] = {}
+    shares: dict[str, Share] = {}
+    snapshots: dict[str, SnapshotPolicy] = {}
+    volumes: dict[str, Volume] = {}
+    out = Storage(pools, datasets, shares, snapshots, volumes)
+    if data is None or not c.mapping(data, "storage.yml", (), (
+            "pools", "datasets", "shares", "snapshots", "volumes")):
+        return out
+    for name, raw in table(c, data, "pools", "storage.yml"):
+        if named(c, name, f"pool {name}") and (pool := _pool(c, name, raw)):
+            pools[name] = pool
+    for name, raw in table(c, data, "datasets", "storage.yml"):
+        if ds := _dataset(c, name, raw):
+            datasets[name] = ds
+    for name, raw in table(c, data, "shares", "storage.yml"):
+        if named(c, name, f"share {name}") and (share := _share(c, name, raw)):
+            shares[name] = share
+    for name, raw in table(c, data, "snapshots", "storage.yml"):
+        where = f"snapshot policy {name}"
+        if named(c, name, where) and c.mapping(raw, where, SNAPSHOT_COUNTS, ("offset",)):
+            counts = [c.integer(raw, k, where, low=0) for k in SNAPSHOT_COUNTS]
+            if None not in counts:
+                snapshots[name] = SnapshotPolicy(
+                    name, *counts, c.integer(raw, "offset", where, default=None, low=0,
+                                             high=59))
+    for name, raw in table(c, data, "volumes", "storage.yml"):
+        where = f"volume {name}"
+        if named(c, name, where) and c.mapping(raw, where, ("host", "mount", "size"),
+                                                ("device",)):
+            mount = c.text(raw, "mount", where) or ""
+            if mount and not mount.startswith("/"):
+                c.add(f"{where}: mount {mount} is not absolute")
+            size = c.integer(raw, "size", where, low=1)
+            if size:
+                volumes[name] = Volume(name, c.text(raw, "host", where, pattern=NAME) or "",
+                                       mount, size, c.text(raw, "device", where, default=None))
+    return out
+
+
+def _block(c: Check, raw: Any, where: str, keys: tuple[str, ...]) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    return dict(raw) if c.mapping(raw, where, ("schedule",), keys[1:]) else None
+
+
+def backups_of(c: Check, data: Any) -> Backups:
+    out = Backups({}, {}, {}, {})
+    if data is None or not c.mapping(data, "backups.yml", (), (
+            "defaults", "repositories", "pool_classes", "entries")):
+        return out
+    defaults = data.get("defaults") or {}
+    if c.mapping(defaults, "backups.yml defaults", (), BACKUP_DEFAULT_KEYS):
+        out.defaults.update(defaults)
+    for name, raw in table(c, data, "repositories", "backups.yml"):
+        where = f"repository {name}"
+        if named(c, name, where) and c.mapping(raw, where, ("provider", "path"),
+                                                ("known_hosts",)):
+            out.repositories[name] = Repository(
+                name, c.text(raw, "provider", where, pattern=NAME) or "",
+                c.text(raw, "path", where) or "", c.names(raw, "known_hosts", where))
+    for name, raw in table(c, data, "pool_classes", "backups.yml"):
+        where = f"pool class {name}"
+        if named(c, name, where) and c.mapping(raw, where, ("prefix", "numbers", "retention")):
+            numbers = raw.get("numbers")
+            if not isinstance(numbers, list) or not all(
+                    isinstance(n, int) and not isinstance(n, bool) for n in numbers):
+                c.add(f"{where}: numbers is a list of integers")
+                numbers = []
+            retention = raw.get("retention")
+            if not c.mapping(retention, f"{where} retention", (), SNAPSHOT_COUNTS):
+                retention = {}
+            out.pool_classes[name] = PoolClass(name, c.text(raw, "prefix", where) or "",
+                                               tuple(numbers), dict(retention))
+    for name, raw in table(c, data, "entries", "backups.yml"):
+        where = f"backup {name}"
+        if not named(c, name, where) or not c.mapping(
+                raw, where, ("host", "source", "target", "schedule"),
+                (*ENTRY_SETTINGS, "prune", "check", "verify")):
+            continue
+        source = raw["source"]
+        if not (isinstance(source, dict) and len(source) == 1
+                and next(iter(source)) in ("zfs", "service", "tree")):
+            c.add(f"{where}: source is {{zfs: [roots]}}, {{service: <name>}} or "
+                  "{tree: [paths]}")
+            continue
+        ((kind, value),) = source.items()
+        if kind == "service":
+            value = c.text(source, "service", where, pattern=NAME)
+        else:
+            value = c.names(source, kind, where)
+        target = raw["target"]
+        if not (isinstance(target, dict) and len(target) == 1
+                and next(iter(target)) in ("restic", "zpool_class")):
+            c.add(f"{where}: target is {{restic: <repository>}} or {{zpool_class: <class>}}")
+            continue
+        ((tkind, tvalue),) = target.items()
+        out.entries[name] = BackupEntry(
+            name=name, host=c.text(raw, "host", where, pattern=NAME) or "",
+            source=(kind, value), target=(tkind, str(tvalue)),
+            schedule=str(raw["schedule"]),
+            settings={k: raw[k] for k in ENTRY_SETTINGS if k in raw},
+            prune=_block(c, raw.get("prune"), f"{where} prune", PRUNE_KEYS),
+            check=_block(c, raw.get("check"), f"{where} check", CHECK_KEYS),
+            verify=_block(c, raw.get("verify"), f"{where} verify", VERIFY_KEYS))
+    return out
+
+
+def offsite_problems(site: Site) -> list[str]:
+    """An offsite-backup provider states its kind and that kind's fields."""
+    problems = []
+    for name, spec in site.info.providers.items():
+        if spec.get("type") != "offsite-backup":
+            continue
+        where = f"site {site.info.name} provider {name}"
+        kind = spec.get("kind")
+        if kind not in OFFSITE_KINDS:
+            problems.append(f"{where}: kind is one of {', '.join(sorted(OFFSITE_KINDS))}")
+            continue
+        required, optional = OFFSITE_FIELDS[kind]
+        keys = set(spec) - {"type", "kind"}
+        missing = [k for k in required if k not in spec]
+        unknown = sorted(keys - set(required) - set(optional))
+        if missing:
+            problems.append(f"{where}: missing {', '.join(missing)}")
+        if unknown:
+            problems.append(f"{where}: unknown key(s) {', '.join(unknown)} (a {kind} states "
+                            f"{', '.join((*required, *optional))})")
+    return problems
+
+
+def _under(dataset: str, roots: tuple[str, ...]) -> bool:
+    return any(dataset == r or dataset.startswith(r + "/") for r in roots)
+
+
+def check_storage(c: Check, site: Site) -> None:
+    storage = site.storage
+    cat = site.catalogue
+    for pool in storage.pools.values():
+        if pool.host not in site.hosts:
+            c.add(f"pool {pool.name}: no such host {pool.host}")
+        if pool.snapshots and pool.snapshots not in storage.snapshots:
+            c.add(f"pool {pool.name}: no snapshot policy {pool.snapshots}")
+    homes_on: dict[str, str] = {}
+    for ds in storage.datasets.values():
+        pool = storage.pools.get(ds.name.split("/")[0])
+        if pool is None:
+            c.add(f"dataset {ds.name}: no pool {ds.name.split('/')[0]}")
+            continue
+        if ds.snapshots and ds.snapshots not in storage.snapshots:
+            c.add(f"dataset {ds.name}: no snapshot policy {ds.snapshots}")
+        if ds.homes is not None:
+            other = homes_on.setdefault(pool.host, ds.name)
+            if other != ds.name:
+                c.add(f"dataset {ds.name}: {pool.host} has a homes parent already ({other})")
+        for mount in ds.mounts:
+            host = site.hosts.get(mount.host)
+            if host is None:
+                c.add(f"dataset {ds.name}: mount on {mount.host}, which is no host")
+            elif host.kind == "vm":
+                c.add(f"dataset {ds.name}: mount on {host.name}, a vm; mount slots are a "
+                      "container's")
+            elif host.name != pool.host and (host.placement is None
+                                             or host.placement.parent != pool.host):
+                c.add(f"dataset {ds.name}: mount on {host.name}, which does not run on "
+                      f"the pool's host {pool.host}")
+    for vol in storage.volumes.values():
+        if vol.host not in site.hosts:
+            c.add(f"volume {vol.name}: no such host {vol.host}")
+    for share in storage.shares.values():
+        where = f"share {share.name}"
+        check_ref(c, site, share.clients, f"{where} clients")
+        for cls in share.classes:
+            if cls not in cat.classes:
+                c.add(f"{where}: class {cls} is not in the catalogue")
+        svc = site.services.get(share.service)
+        if svc is None:
+            c.add(f"{where}: no such service {share.service}")
+            continue
+        stype = cat.service_types.get(svc.type)
+        if stype is None:
+            continue  # reported with the service
+        if stype.exports is None:
+            c.add(f"{where}: service {svc.name} is a {svc.type}, which exports no share")
+            continue
+        if stype.exports == "nfs" and (share.sec is None or share.smb):
+            c.add(f"{where}: an nfs share states sec and no smb block")
+        if stype.exports == "smb" and (share.sec is not None or share.binds):
+            c.add(f"{where}: an smb share has no sec and no binds")
+        if stype.exports == "smb" and share.export_options:
+            c.add(f"{where}: an smb share takes no nfs options")
+        if svc.provider_host is None:
+            c.add(f"{where}: service {svc.name} is provided by a class; a share needs one host")
+            continue
+        if not svc.endpoints or not svc.endpoints[0].segments:
+            c.add(f"{where}: service {svc.name} names no segment its clients mount from")
+        if share.dataset is not None:
+            ds = storage.datasets.get(share.dataset)
+            if ds is None:
+                c.add(f"{where}: no dataset {share.dataset}")
+            elif not any(m.host == svc.provider_host and m.path == share.export
+                         for m in ds.mounts):
+                c.add(f"{where}: dataset {share.dataset} is not mounted at {share.export} "
+                      f"on {svc.provider_host}")
+    _check_backups(c, site)
+
+
+def _check_backups(c: Check, site: Site) -> None:
+    backups = site.backups
+    providers = site.info.providers
+    c.problems += offsite_problems(site)
+    for repo in backups.repositories.values():
+        if providers.get(repo.provider, {}).get("type") != "offsite-backup":
+            c.add(f"repository {repo.name}: provider {repo.provider} is no offsite-backup "
+                  "provider of site.yml")
+    for entry in backups.entries.values():
+        where = f"backup {entry.name}"
+        if entry.host not in site.hosts:
+            c.add(f"{where}: no such host {entry.host}")
+        kind, value = entry.source
+        if kind == "zfs":
+            for root in value:
+                pool = site.storage.pools.get(root.split("/")[0])
+                if pool is None:
+                    c.add(f"{where}: root {root} is on no pool")
+                elif pool.host != entry.host:
+                    c.add(f"{where}: root {root} is on {pool.host}, not on {entry.host}")
+        elif kind == "service":
+            svc = site.services.get(value)
+            stype = site.catalogue.service_types.get(svc.type) if svc else None
+            if svc is None:
+                c.add(f"{where}: no such service {value}")
+            elif stype is not None and stype.restore is None:
+                c.add(f"{where}: service {value} is a {svc.type}, whose type declares no "
+                      "restore")
+        tkind, tvalue = entry.target
+        if tkind == "restic" and tvalue not in backups.repositories:
+            c.add(f"{where}: no repository {tvalue}")
+        if tkind == "zpool_class" and tvalue not in backups.pool_classes:
+            c.add(f"{where}: no pool class {tvalue}")
+    roots = tuple(r for e in backups.entries.values() if e.source[0] == "zfs"
+                  for r in e.source[1])
+    for ds in site.storage.datasets.values():
+        if ds.backup and not _under(ds.name, roots):
+            c.add(f"dataset {ds.name}: backup is set, but no backup entry's zfs roots hold it")
+    for svc in site.services.values():
+        if svc.backup is None:
+            continue
+        entry = backups.entries.get(svc.backup)
+        if entry is None:
+            c.add(f"service {svc.name}: backup {svc.backup} is no entry of backups.yml")
+        elif entry.source != ("service", svc.name):
+            c.add(f"service {svc.name}: backup {svc.backup} does not take the service as its "
+                  "source")

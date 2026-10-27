@@ -62,6 +62,112 @@ filters:
     destination-port: node-metrics-tcp
     protocol: tcp
     action: accept
+  - name: admin-updates-admin
+    comment: The management segment fetches updates; its default is deny.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: internet
+    destination-exclude: site
+    action: accept
+  - name: ping-wiki-admin-icmp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-wiki
+    protocol: icmp
+    icmp-type: echo-request
+    action: accept
+  - name: ping-wiki-admin-tcp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-wiki
+    destination-port: wiki-tcp
+    protocol: tcp
+    action: accept
+  - name: ping-wiki-remote-icmp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-wiki
+    protocol: icmp
+    icmp-type: echo-request
+    action: accept
+  - name: ping-wiki-remote-tcp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-wiki
+    destination-port: wiki-tcp
+    protocol: tcp
+    action: accept
+  - name: admin-ssh-remote
+    comment: The controller and the admin pool reach the management segment.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: segment-admin
+    action: accept
+  - name: admin-bastion-admin-icmp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-bastion
+    protocol: icmp
+    action: accept
+  - name: admin-bastion-admin-tcp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-bastion
+    destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+  - name: admin-bastion-remote-icmp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-bastion
+    protocol: icmp
+    action: accept
+  - name: admin-bastion-remote-tcp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-bastion
+    destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+  - name: visitors-time-guest-udp
+    source-interface: vlan30
+    source-address: segment-guest
+    destination-address: service-time
+    destination-port: time-udp
+    protocol: udp
+    action: accept
+  - name: scrape-store-node-metrics-office-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-interface: vlan20
+    source-address: host-store
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-wiki-mirror-jump-admin-tcp
+    comment: Callers of wiki-mirror reach jump.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-wiki-mirror-jump
+    destination-port: flow-command-wiki-mirror-jump-tcp
+    protocol: tcp
+    action: accept
+  - name: command-wiki-mirror-jump-remote-tcp
+    comment: Callers of wiki-mirror reach jump.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: flow-command-wiki-mirror-jump
+    destination-port: flow-command-wiki-mirror-jump-tcp
+    protocol: tcp
+    action: accept
+  - name: command-cert-push-spoke1-acme1-admin-tcp
+    comment: Callers of cert-push reach spoke1.
+    source-interface: vlan10
+    source-address: host-acme1
+    destination-address: flow-command-cert-push-spoke1-acme1
+    destination-port: flow-command-cert-push-spoke1-acme1-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 forward
@@ -98,5 +204,90 @@ filters:
     source-address: segment-remote
     destination-address: service-node-metrics
     destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: admin-updates-admin
+    comment: The management segment fetches updates; its default is deny.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: internet
+    destination-exclude: site
+    action: accept
+  - name: ping-wiki-admin-tcp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-wiki
+    destination-port: wiki-tcp
+    protocol: tcp
+    action: accept
+  - name: ping-wiki-remote-tcp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-wiki
+    destination-port: wiki-tcp
+    protocol: tcp
+    action: accept
+  - name: admin-ssh-remote
+    comment: The controller and the admin pool reach the management segment.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: segment-admin
+    action: accept
+  - name: admin-bastion-admin-icmpv6
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-bastion
+    protocol: icmpv6
+    action: accept
+  - name: admin-bastion-admin-tcp
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: service-bastion
+    destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+  - name: admin-bastion-remote-icmpv6
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-bastion
+    protocol: icmpv6
+    action: accept
+  - name: admin-bastion-remote-tcp
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: service-bastion
+    destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-store-node-metrics-office-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-interface: vlan20
+    source-address: host-store
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-wiki-mirror-jump-admin-tcp
+    comment: Callers of wiki-mirror reach jump.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-wiki-mirror-jump
+    destination-port: flow-command-wiki-mirror-jump-tcp
+    protocol: tcp
+    action: accept
+  - name: command-wiki-mirror-jump-remote-tcp
+    comment: Callers of wiki-mirror reach jump.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: flow-command-wiki-mirror-jump
+    destination-port: flow-command-wiki-mirror-jump-tcp
+    protocol: tcp
+    action: accept
+  - name: command-cert-push-spoke1-acme1-admin-tcp
+    comment: Callers of cert-push reach spoke1.
+    source-interface: vlan10
+    source-address: host-acme1
+    destination-address: flow-command-cert-push-spoke1-acme1
+    destination-port: flow-command-cert-push-spoke1-acme1-tcp
     protocol: tcp
     action: accept

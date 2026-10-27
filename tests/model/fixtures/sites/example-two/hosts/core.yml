@@ -1,0 +1,2 @@
+# The core switch; the second site cables its hypervisor's bond to it.
+kind: appliance

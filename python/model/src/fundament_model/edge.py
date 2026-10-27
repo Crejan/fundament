@@ -1,0 +1,269 @@
+"""The edge as its units render it: a proxy's publications, certificates, public records,
+certificate probes."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from .entities import Publication, Service, Site
+from .errors import ModelError
+from .query import endpoint_segments, providers
+from .resolve import host_addresses, site_addresses
+
+
+@dataclass(frozen=True)
+class Route:
+    path: str  # `/` or the publication's subpath
+    upstream: str  # scheme://address:port, on a segment the proxy holds
+    rate_limit: str | None
+    locations: tuple[dict[str, Any], ...]
+
+
+@dataclass(frozen=True)
+class Published:
+    """One publication as its proxy renders it."""
+    service: str
+    names: tuple[str, ...]  # fqdns, canonical first
+    aliases: tuple[str, ...]  # fqdns that redirect to the canonical name
+    routes: tuple[Route, ...]
+    auth: tuple[str, Any]
+    listen: str | None  # the proxy's address the server binds to; None: every address
+    hidden: bool
+    default: bool
+    trusts_proxy: bool  # the upstream reads the forwarded headers
+
+
+@dataclass(frozen=True)
+class Certificate:
+    host: str  # the consumer
+    primary: str
+    sans: tuple[str, ...]  # every name but the primary, redirect names included
+    delivery: str  # share, push, self
+    issuer: str | None  # the issuing host; None for self
+    units: tuple[str, ...]  # what reloads on a new certificate
+
+
+@dataclass(frozen=True)
+class Record:
+    name: str  # relative to the zone, `@` for its apex
+    type: str
+    values: tuple[str, ...]
+    ttl: int | None = None
+    prio: int | None = None
+
+
+@dataclass(frozen=True)
+class PublicRecords:
+    zone: str
+    records: tuple[Record, ...]
+    remove: tuple[tuple[str, str], ...]  # (name, type) withdrawn
+    deletes: bool  # the site lets the reconciler delete what `remove` lists
+
+
+@dataclass(frozen=True)
+class Probe:
+    name: str
+    port: int
+
+
+def _fqdn(site: Site, name: str) -> str:
+    return f"{name}.{site.info.base_domain}"
+
+
+def _proxy(site: Site, proxy: str) -> Service:
+    svc = site.services.get(proxy)
+    if svc is None or svc.type != "reverse-proxy":
+        raise ModelError([f"no reverse-proxy service {proxy} in site {site.info.name}"])
+    return svc
+
+
+def _upstream(site: Site, svc: Service, pub: Publication, proxy_host: str) -> list[str]:
+    addrs = site_addresses(site)
+    ep = next(e for e in svc.endpoints if e.name == (pub.endpoint or "http"))
+    scheme = "http" if pub.upstream_tls == "none" else "https"
+    held = {a.segment for a in host_addresses(addrs, proxy_host)}
+    out = []
+    for host in providers(site, svc.name):
+        if host == proxy_host:
+            out.append(f"{scheme}://127.0.0.1:{ep.ports.first}")
+            continue
+        segs = endpoint_segments(addrs, ep, host)
+        rec = next(a for a in host_addresses(addrs, host) if a.segment in segs
+                   and a.segment in held)
+        out.append(f"{scheme}://{rec.address}:{ep.ports.first}")
+    return out
+
+
+def publications(site: Site, proxy: str) -> list[Published]:
+    """What a reverse-proxy service renders: every publication through it, with the
+    upstream resolved on a segment the proxy holds an address on."""
+    svc_proxy = _proxy(site, proxy)
+    host = svc_proxy.provider_host
+    addrs = site_addresses(site)
+    out = []
+    for svc in site.services.values():
+        stype = site.catalogue.service_types[svc.type]
+        for pub in svc.publish:
+            if pub.via != proxy:
+                continue
+            routes = tuple(Route(pub.path or "/", url, pub.rate_limit, pub.locations)
+                           for url in _upstream(site, svc, pub, host))
+            listen = None
+            if pub.listen is not None:
+                listen = next(a.address for a in host_addresses(addrs, host)
+                              if a.segment == pub.listen)
+            out.append(Published(
+                svc.name, tuple(_fqdn(site, n) for n in pub.names),
+                tuple(_fqdn(site, n) for n in pub.aliases), routes, pub.auth, listen,
+                pub.hidden, pub.default, stype.trusts_proxy))
+    return out
+
+
+def _issuer(site: Site) -> str | None:
+    hosts = [h for s in site.services.values() if s.type == "acme-issuer"
+             for h in providers(site, s.name)]
+    return hosts[0] if hosts else None
+
+
+def delivery(site: Site, host: str, declared: str | None) -> str:
+    """How a certificate reaches its consumer: `self` where declared; `share` for a
+    guest of the issuer's node (a directory mounted in); `push` everywhere else."""
+    if declared:
+        return declared
+    issuer = _issuer(site)
+    place = site.hosts[host].placement
+    node = site.hosts[issuer].placement.parent if issuer and site.hosts[issuer].placement \
+        else None
+    return "share" if place is not None and node is not None and place.parent == node \
+        else "push"
+
+
+def certificates(site: Site) -> list[Certificate]:
+    """Per consumer host, one ACME certificate: a proxy's for every name and alias it
+    publishes and every redirect it answers, a self-publishing service's for its own."""
+    by_host: dict[str, dict[str, Any]] = {}
+    for svc in site.services.values():
+        if svc.tls != "acme":
+            continue
+        names: list[str] = []
+        if svc.type == "reverse-proxy":
+            for other in site.services.values():
+                for pub in other.publish:
+                    if pub.via == svc.name:
+                        names += [*pub.names, *pub.aliases]
+            names += [*svc.params.get("redirects", {})]
+        names += [n for pub in svc.publish if pub.via == "self"
+                  for n in (*pub.names, *pub.aliases)]
+        for host in providers(site, svc.name):
+            entry = by_host.setdefault(host, {"names": [], "units": [], "declared": None})
+            entry["names"] += [n for n in names if n not in entry["names"]]
+            entry["units"] += [u for u in svc.units if u not in entry["units"]]
+            entry["declared"] = entry["declared"] or svc.delivery
+    out = []
+    for host, entry in sorted(by_host.items()):
+        if not entry["names"]:
+            continue
+        fqdns = [_fqdn(site, n) for n in entry["names"]]
+        how = delivery(site, host, entry["declared"])
+        out.append(Certificate(host, fqdns[0], tuple(fqdns[1:]), how,
+                               None if how == "self" else _issuer(site),
+                               tuple(entry["units"])))
+    return out
+
+
+def _public_dns(site: Site) -> tuple[str, dict[str, Any]] | None:
+    found = [(n, p) for n, p in site.info.providers.items() if p.get("type") == "public-dns"]
+    return found[0] if found else None
+
+
+def public_records(site: Site) -> PublicRecords | None:
+    """The public zone's records: every name published through a service with an
+    exposure, and every redirect of an exposed proxy, at that exposure's address;
+    every public extra name; the declared records; the withdrawn ones listed apart.
+    None without a public-dns provider."""
+    found = _public_dns(site)
+    if found is None:
+        return None
+    _, provider = found
+    zone = provider["zone"]
+    addrs = site_addresses(site)
+    out: list[Record] = []
+
+    def relative(fqdn: str) -> str | None:
+        if fqdn == zone:
+            return "@"
+        return fqdn[:-len(zone) - 1] if fqdn.endswith("." + zone) else None
+
+    def add(fqdn: str, address: str, address6: str | None) -> None:
+        name = relative(fqdn)
+        if name is None:
+            return
+        out.append(Record(name, "A", (address,)))
+        if address6:
+            out.append(Record(name, "AAAA", (address6,)))
+
+    for svc in site.services.values():
+        for pub in svc.publish:
+            front = svc if pub.via == "self" else site.services[pub.via]
+            if front.exposure is None:
+                continue
+            seg = site.segments[front.exposure.segment]
+            rec = next((a for a in addrs if a.segment == seg.name
+                        and a.index == front.exposure.index), None)
+            if rec is None:
+                continue
+            for n in (*pub.names, *pub.aliases):
+                add(_fqdn(site, n), rec.address, rec.address6)
+    for proxy in site.services.values():
+        if proxy.type != "reverse-proxy" or proxy.exposure is None:
+            continue
+        rec = next((a for a in addrs if a.segment == proxy.exposure.segment
+                    and a.index == proxy.exposure.index), None)
+        for name in proxy.params.get("redirects", {}) if rec else ():
+            add(_fqdn(site, name), rec.address, rec.address6)
+    for host in site.hosts.values():
+        for extra in host.names:
+            if extra.public and not extra.retired:
+                rec = next(a for a in host_addresses(addrs, host.name) if a.segment == extra.at)
+                add(_fqdn(site, extra.name), rec.address, rec.address6)
+    for rec in site.dns_records:
+        out.append(Record(str(rec["name"]), str(rec["type"]), tuple(rec["values"]),
+                          rec.get("ttl"), rec.get("prio")))
+    unique = list(dict.fromkeys(out))
+    return PublicRecords(zone, tuple(unique),
+                         tuple((r["name"], r["type"]) for r in site.dns_remove),
+                         bool(provider.get("deletes", False)))
+
+
+def cert_probes(site: Site) -> list[Probe]:
+    """The public certificate expiry and reachability probe: every name the public zone
+    answers for a publication."""
+    records = public_records(site)
+    if records is None:
+        return []
+    published = {_fqdn(site, n) for svc in site.services.values() for pub in svc.publish
+                 for n in pub.names}
+    names = sorted({f"{r.name}.{records.zone}" if r.name != "@" else records.zone
+                    for r in records.records if r.type in ("A", "AAAA")})
+    return [Probe(n, 443) for n in names if n in published]
+
+
+def push_targets(site: Site) -> list[str]:
+    """The hosts a certificate is pushed to."""
+    return [c.host for c in certificates(site) if c.delivery == "push"]
+
+
+def certificate_share(site: Site, host: str) -> tuple[str, str] | None:
+    """For a consumer that receives by share: (the issuer's store dataset, its path),
+    the source of the mount the guest gets; None otherwise."""
+    cert = next((c for c in certificates(site) if c.host == host), None)
+    if cert is None or cert.delivery != "share":
+        return None
+    issuer_svc = next(s for s in site.services.values() if s.type == "acme-issuer")
+    store = issuer_svc.params.get("store")
+    for ds in site.storage.datasets.values():
+        for row in ds.mounts:
+            if row.host == cert.issuer and row.path == store:
+                return ds.name, store
+    return None

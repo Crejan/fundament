@@ -1,10 +1,37 @@
 pools:
-  tank: {host: hv1}
+  tank:
+    host: hv1
+    key: file
+    layout:
+      vdev: mirror
+      drives: [/dev/disk/by-id/ata-EXAMPLE-0001, /dev/disk/by-id/ata-EXAMPLE-0002]
+    options: {ashift: 12}
+    properties: {compression: zstd, sync: standard}
+    snapshots: standard
+  vault:
+    host: hv1
+    key: prompt
+snapshots:
+  standard: {hourly: 24, daily: 30, monthly: 3, yearly: 0}
+  frequent: {hourly: 48, daily: 14, monthly: 0, yearly: 0, offset: 15}
 datasets:
   tank/homes:
     quota: 200G
+    parent: true
+    homes: {quota: 20G}
     backup: true
-    mounts: [{host: store, path: /srv/homes}]
+    snapshots: frequent
+    mounts: [{host: store, path: /srv/homes, slot: 2, shift: true}]
+  tank/guests:
+    properties: {recordsize: 16K}
+  tank/received:
+    received: true
+  tank/certs:
+    mounts: [{host: acme1, path: /srv/certificates}]
+  vault/vms:
+    properties: {recordsize: 64K}
+volumes:
+  data: {host: spoke1, mount: /srv/data, size: 100}
 shares:
   homes:
     service: files
@@ -12,4 +39,16 @@ shares:
     export: /srv/homes
     clients: staff
     sec: krb5p
+    options: {crossmnt: true}
+    owner: root
+    group: root
+    mode: "0755"
     mount: {path: /home, options: [hard], classes: [workstation]}
+  scratch:
+    service: files
+    export: /srv/scratch
+    clients: {segment: office}
+    sec: sys
+    mount: {path: /scratch, classes: [hypervisor]}
+    binds:
+      - {host: jump, path: /scratch, ro: true, subdir: shared}

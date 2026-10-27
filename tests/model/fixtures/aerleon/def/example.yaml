@@ -20,10 +20,18 @@ networks:
   segment-uplink:
     values:
     - address: 198.51.100.192/28
+  host-acme1:
+    values:
+    - address: 192.0.2.42/32
+    - address: 2001:db8:0:10::42/128
   host-desk1:
     values:
     - address: 192.0.2.84/32
     - address: 2001:db8:0:20::84/128
+  host-dir1:
+    values:
+    - address: 192.0.2.68/32
+    - address: 2001:db8:0:20::68/128
   host-fw:
     values:
     - address: 192.0.2.1/32
@@ -38,12 +46,18 @@ networks:
     values:
     - address: 192.0.2.10/32
     - address: 2001:db8:0:10::10/128
+    - address: 192.0.2.69/32
+    - address: 2001:db8:0:20::69/128
     - address: 198.51.100.1/32
   host-jump:
     values:
     - address: 192.0.2.67/32
     - address: 2001:db8:0:20::a/128
     - address: 198.51.100.3/32
+  host-spoke1:
+    values:
+    - address: 198.51.100.138/32
+    - address: 2001:db8:0:40::138/128
   host-store:
     values:
     - address: 192.0.2.66/32
@@ -53,6 +67,14 @@ networks:
     values:
     - address: 192.0.2.40/32
     - address: 2001:db8:0:10::40/128
+  host-vm1:
+    values:
+    - address: 192.0.2.94/32
+    - address: 2001:db8:0:20::94/128
+  group-admin-sources:
+    values:
+    - name: segment-admin
+    - name: segment-remote
   group-operators:
     values:
     - name: segment-admin
@@ -78,10 +100,14 @@ networks:
     - address: 2001:db8:0:20::84/128
     - address: 192.0.2.10/32
     - address: 2001:db8:0:10::10/128
+    - address: 192.0.2.69/32
+    - address: 2001:db8:0:20::69/128
     - address: 198.51.100.1/32
     - address: 192.0.2.67/32
     - address: 2001:db8:0:20::a/128
     - address: 198.51.100.3/32
+    - address: 198.51.100.138/32
+    - address: 2001:db8:0:40::138/128
     - address: 192.0.2.66/32
     - address: 2001:db8:0:20::66/128
     - address: 198.51.100.2/32
@@ -96,6 +122,135 @@ networks:
     values:
     - address: 192.0.2.10/32
     - address: 2001:db8:0:10::10/128
+  service-wiki:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+  service-metrics:
+    values:
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+  service-resolver:
+    values:
+    - address: 192.0.2.1/32
+    - address: 2001:db8:0:10::1/128
+    - address: 192.0.2.65/32
+    - address: 2001:db8:0:20::65/128
+    - address: 192.0.2.129/32
+  service-time:
+    values:
+    - address: 192.0.2.1/32
+    - address: 2001:db8:0:10::1/128
+    - address: 192.0.2.65/32
+    - address: 2001:db8:0:20::65/128
+  service-logs:
+    values:
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+  service-directory:
+    values:
+    - address: 192.0.2.68/32
+    - address: 2001:db8:0:20::68/128
+  service-sshd:
+    values:
+    - address: 192.0.2.84/32
+    - address: 2001:db8:0:20::84/128
+    - address: 192.0.2.10/32
+    - address: 2001:db8:0:10::10/128
+    - address: 192.0.2.69/32
+    - address: 2001:db8:0:20::69/128
+    - address: 198.51.100.1/32
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+    - address: 198.51.100.3/32
+    - address: 198.51.100.138/32
+    - address: 2001:db8:0:40::138/128
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+    - address: 198.51.100.2/32
+  service-proxy:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+  service-pages:
+    values:
+    - address: 198.51.100.138/32
+    - address: 2001:db8:0:40::138/128
+  internet:
+    values:
+    - address: 0.0.0.0/0
+    - address: ::/0
+  site:
+    values:
+    - address: 192.0.2.0/26
+    - address: 2001:db8:0:10::/64
+    - address: 192.0.2.64/26
+    - address: 2001:db8:0:20::/64
+    - address: 192.0.2.128/26
+    - address: 198.51.100.0/26
+    - address: 198.51.100.128/26
+    - address: 2001:db8:0:40::/64
+    - address: 198.51.100.192/28
+  flow-dhcp-admin:
+    values:
+    - address: 192.0.2.1/32
+    - address: 2001:db8:0:10::1/128
+  flow-pxe-admin:
+    values:
+    - address: 192.0.2.10/32
+    - address: 2001:db8:0:10::10/128
+  flow-dns-admin:
+    values:
+    - address: 192.0.2.1/32
+    - address: 2001:db8:0:10::1/128
+  flow-ntp-admin:
+    values:
+    - address: 192.0.2.1/32
+    - address: 2001:db8:0:10::1/128
+  flow-dhcp-office:
+    values:
+    - address: 192.0.2.65/32
+    - address: 2001:db8:0:20::65/128
+  flow-dns-office:
+    values:
+    - address: 192.0.2.65/32
+    - address: 2001:db8:0:20::65/128
+  flow-ntp-office:
+    values:
+    - address: 192.0.2.65/32
+    - address: 2001:db8:0:20::65/128
+  flow-dhcp-guest:
+    values:
+    - address: 192.0.2.129/32
+  flow-dns-guest:
+    values:
+    - address: 192.0.2.129/32
+  flow-scrape-store-node-metrics:
+    values:
+    - address: 192.0.2.84/32
+    - address: 2001:db8:0:20::84/128
+    - address: 192.0.2.10/32
+    - address: 192.0.2.69/32
+    - address: 2001:db8:0:10::10/128
+    - address: 2001:db8:0:20::69/128
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+    - address: 198.51.100.138/32
+    - address: 2001:db8:0:40::138/128
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+  flow-scrape-store-metrics:
+    values:
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+  flow-command-wiki-mirror-jump:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+  flow-command-cert-push-spoke1-acme1:
+    values:
+    - address: 198.51.100.138/32
+    - address: 2001:db8:0:40::138/128
 services:
   files-tcp:
   - port: 2049
@@ -115,3 +270,97 @@ services:
   netboot-udp:
   - port: 69
     protocol: udp
+  wiki-tcp:
+  - port: 8443
+    protocol: tcp
+  metrics-tcp:
+  - port: 9090
+    protocol: tcp
+  resolver-tcp:
+  - port: 53
+    protocol: tcp
+  resolver-udp:
+  - port: 53
+    protocol: udp
+  time-udp:
+  - port: 123
+    protocol: udp
+  logs-tcp:
+  - port: 514
+    protocol: tcp
+  - port: 6514
+    protocol: tcp
+  directory-tcp:
+  - port: 88
+    protocol: tcp
+  - port: 443
+    protocol: tcp
+  - port: 464
+    protocol: tcp
+  - port: 636
+    protocol: tcp
+  directory-udp:
+  - port: 88
+    protocol: udp
+  sshd-tcp:
+  - port: 22
+    protocol: tcp
+  proxy-tcp:
+  - port: 80
+    protocol: tcp
+  - port: 443
+    protocol: tcp
+  pages-tcp:
+  - port: 8080
+    protocol: tcp
+  flow-dhcp-admin-udp:
+  - port: 67
+    protocol: udp
+  flow-pxe-admin-tcp:
+  - port: 8080
+    protocol: tcp
+  flow-pxe-admin-udp:
+  - port: 69
+    protocol: udp
+  flow-dns-admin-tcp:
+  - port: 53
+    protocol: tcp
+  flow-dns-admin-udp:
+  - port: 53
+    protocol: udp
+  flow-ntp-admin-udp:
+  - port: 123
+    protocol: udp
+  flow-dhcp-office-udp:
+  - port: 67
+    protocol: udp
+  flow-dns-office-tcp:
+  - port: 53
+    protocol: tcp
+  flow-dns-office-udp:
+  - port: 53
+    protocol: udp
+  flow-ntp-office-udp:
+  - port: 123
+    protocol: udp
+  flow-dhcp-guest-udp:
+  - port: 67
+    protocol: udp
+  flow-dns-guest-tcp:
+  - port: 53
+    protocol: tcp
+  flow-dns-guest-udp:
+  - port: 53
+    protocol: udp
+  flow-scrape-store-node-metrics-tcp:
+  - port: 9100
+    protocol: tcp
+  flow-scrape-store-metrics-tcp:
+  - port: 9090
+    protocol: tcp
+  flow-command-wiki-mirror-jump-tcp:
+  - port: 22
+    protocol: tcp
+  flow-command-cert-push-spoke1-acme1-tcp:
+  - port: 22
+    protocol: tcp

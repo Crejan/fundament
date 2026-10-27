@@ -6,4 +6,9 @@ interfaces:
 placement:
   parent: hv1
   vmid: 202
+  storage: guests
   chassis: {memory: 512, vcpus: 1, disk: 4}
+  unprivileged: false
+  devices: [tun]
+  idmap:
+    - {type: uid, inside: 0, outside: 100000, count: 65536}

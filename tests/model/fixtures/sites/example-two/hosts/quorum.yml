@@ -1,0 +1,8 @@
+kind: container
+interfaces:
+  - {name: net0, type: ethernet, mac: "02:00:00:00:08:02"}
+placement:
+  parent: hv1
+  vmid: 250
+  storage: local
+  chassis: {memory: 256, vcpus: 1, disk: 2}

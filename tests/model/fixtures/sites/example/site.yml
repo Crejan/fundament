@@ -2,8 +2,17 @@
 name: example
 base_domain: example.org
 realm: EXAMPLE.ORG
-prefix: fnd
 timezone: Etc/UTC
+locale: en_US.UTF-8
+contact: hostmaster@example.org
+mirrors: {debian: "http://mirror.example.org/debian"}
 providers:
-  public-dns: {type: rfc2136, zone: example.org}
-  offsite-backup: {type: restic-s3, endpoint: backup.example.net}
+  dns-host: {type: public-dns, zone: example.org, driver: rfc2136}
+  certs: {type: acme, directory: "https://acme.example.net/directory", dns: dns-host,
+          wildcard: [office]}
+  webspace: {type: web-hosting, host: web.example.net, account: site, docroot: /htdocs,
+             transport: sftp, keep: [downloads]}
+  vault-box: {type: offsite-backup, kind: sftp-box, host: backup.example.net, port: 23,
+              account: u0001}
+# One passphrase for every encrypted disk: the fleet-wide choice decision 26 leaves open.
+shared_slots: {disk-passphrase: site/disk-passphrase}

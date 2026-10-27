@@ -18,6 +18,8 @@ workstation:
   description: A user's machine, reached over the network.
   kinds: [machine]
   implies: [managed]
+  # Switched off at night and on leave: a missing scrape is no incident.
+  presence: on-demand
   profiles: [desktop, nfs-client]
 
 bastion:

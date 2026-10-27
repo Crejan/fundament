@@ -16,6 +16,20 @@ filters:
     destination-port: node-metrics-tcp
     protocol: tcp
     action: accept
+  - name: scrape-store-node-metrics-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-address: host-store
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-store-metrics-tcp
+    comment: The metrics server scrapes metrics.
+    source-address: host-store
+    destination-address: flow-scrape-store-metrics
+    destination-port: flow-scrape-store-metrics-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -30,5 +44,19 @@ filters:
     source-address: group-operators
     destination-address: service-node-metrics
     destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-store-node-metrics-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-address: host-store
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-store-metrics-tcp
+    comment: The metrics server scrapes metrics.
+    source-address: host-store
+    destination-address: flow-scrape-store-metrics
+    destination-port: flow-scrape-store-metrics-tcp
     protocol: tcp
     action: accept

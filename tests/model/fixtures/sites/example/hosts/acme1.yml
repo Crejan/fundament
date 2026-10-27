@@ -1,0 +1,10 @@
+# The certificate issuer: runs on its timer, not expected up between runs.
+kind: container
+presence: ephemeral
+interfaces:
+  - {name: net0, type: ethernet, mac: "02:00:00:00:02:05"}
+placement:
+  parent: hv1
+  vmid: 204
+  storage: guests
+  chassis: {memory: 256, vcpus: 1, disk: 2}

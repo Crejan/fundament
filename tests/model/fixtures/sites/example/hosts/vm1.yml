@@ -1,0 +1,18 @@
+# A VM that owns the hypervisor's passed-through device.
+kind: vm
+interfaces:
+  - {name: net0, type: ethernet, mac: "02:00:00:00:07:01"}
+placement:
+  parent: hv1
+  vmid: 301
+  storage: secure
+  efi_storage: secure
+  image: debian-cloud
+  chassis: {memory: 8192, vcpus: 4, disk: 64, onboot: false}
+  secure_boot: true
+  cpu_affinity: 0-3
+  balloon: false
+  serial: true
+  pci: ["0000:41:00.0", "41:00.1"]
+  pci_primary: "0000:41:00.0"
+  usb: ["1d6b:0002"]

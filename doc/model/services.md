@@ -1,0 +1,87 @@
+# Services, names and DHCP
+
+A service is a binding of a catalogue type to providers. Fields and the
+product type list with each type's parameters:
+[model/README.md#servicesyml](../../model/README.md#servicesyml). Parsing is
+`load_svc.py`; names are `resolve.py`; the search list, resolvers, time
+servers and DHCP options are `servers.py` (exported from the package under
+the same names).
+Publications and TLS on a binding: [edge.md](edge.md).
+
+## Types and bindings
+
+The product catalogue carries a type for every service an area names, so a
+renderer selects by type and never by service name. A binding sets the
+type's typed parameters
+([catalogue.md#typed-parameters](catalogue.md#typed-parameters)). Where a
+type's units are named, they are the software's own unit names.
+
+`syslog`'s `transport` (`plain-tcp`, `tls` or `pull`) has no default and
+every binding states it: a safety-relevant attribute is declared, never
+defaulted, the pattern of a publication's `auth` and a segment's `egress`.
+
+## Forwards
+
+`forwards` publishes one endpoint (a single port) on another host's address
+by DNAT. The `via` host is never a provider of the service, and the
+service needs a host provider: DNAT reaches one address, not a class. A
+forward is not `exposure` (an address on a public segment); it feeds
+`nat(site, host)` of the `via` host ([policy.md#nat](policy.md#nat)).
+
+## Search list
+
+A segment's `search` names the zones a short name is tried in (default the
+segment's own zone); the base domain is always last. `search_list(site,
+segment)` is the one list for `resolv.conf` and DHCP option 119 alike, so
+the two cannot drift; there is no separate `domain_search`.
+
+## Resolvers and time servers
+
+`resolvers(site, host)` and `time_servers(site, host)` follow one rule
+over the `dns` and `ntp` providers, and `dhcp_options` hands a pool's
+clients the same:
+
+1. A provider serving on one of the client's own segments is reached
+   there. The model derives the flow that admits the segment to it
+   (`dns-<segment>`, `ntp-<segment>`,
+   [policy.md#derived-flows](policy.md#derived-flows)), so its own
+   firewall lets the clients in.
+2. Otherwise, per provider, the nearest address the declared flows admit:
+   routed segments first, then site order, taking the first address that
+   the first matching rule of the provider's firewall and, where the
+   traffic crosses it, of the appliance allows from the client's segment
+   (or the host's address) on any port endpoint of the service, with the
+   endpoint's own segments and protocol. No matching rule means dropped.
+   The ports are the binding's, never restated: a binding that moves its
+   endpoint is checked on the moved port.
+
+`servers.admits` is that rule evaluation; the connection projection uses
+it too ([virt.md#connection](virt.md#connection)). A server the model's own
+flows deny is therefore never handed out. A pool whose clients reach no
+server of a type the site runs is refused at load, naming the segment and
+the type: the site writes the flow that admits them. A site that binds no
+`dns` or `ntp` service gets neither derived.
+
+## Names
+
+`names()` carries every DNS name with two flags from the host's extra
+names:
+
+- `retired`: kept so nobody takes it, still unique, never answered.
+- `public`: the name sits at a `public` segment and is also a public
+  record ([edge.md#public-records](edge.md#public-records)).
+
+Every non-retired name is repeated under each suffix a `dns` binding lists
+in its `suffixes` parameter. Published and redirect names join `names()` at
+the proxy's address
+([edge.md#what-a-publication-contributes](edge.md#what-a-publication-contributes)).
+
+## DHCP
+
+DHCP and network boot are services, never segment flags; the rules a site
+must satisfy (one leases provider per pool, at most one boot provider) are
+the README's. `dhcp_options(site, segment)` derives servers, router,
+domain name, next server and boot files, the search list, and the
+resolvers and time servers a client on that segment uses, by the rule
+above. A client's flows to its DHCP and boot providers derive
+([policy.md#derived-flows](policy.md#derived-flows)).

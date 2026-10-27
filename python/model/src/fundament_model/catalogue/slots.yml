@@ -1,0 +1,54 @@
+# Secret slots keyed by the entity they belong to, the store's slot shape plus `ns`
+# (where the ref derives) and `when` (a condition on the entity or the site). `{name}`
+# in a key is the entity's name. Types and classes declare their own slots in their
+# `secrets` block; these are the entities no catalogue entry owns.
+
+pool:
+  # A file-keyed pool's raw key: 32 random bytes, hex, delivered as a root-only file.
+  - {ns: host, key: "zfs-key-{name}", kind: text, gate: generate, generator: token,
+     params: {encoding: hex}, when: {key: file}}
+
+volume:
+  - {ns: host, key: "luks-{name}", kind: text, gate: generate, generator: password,
+     params: {length: 48}}
+
+wireguard:
+  - {ns: host, key: "wireguard-{name}", kind: text, gate: generate, generator: wireguard}
+
+repository:
+  - {ns: site, key: "backup/{name}/password", kind: text, gate: generate, generator: password,
+     params: {length: 48}}
+  - {ns: site, key: "backup/{name}/key", kind: blob, gate: generate, generator: ssh-key}
+
+provider:
+  public-dns:
+    - {ns: site, key: "provider/{name}/token", kind: text, gate: stop}
+  acme:
+    - {ns: site, key: "provider/{name}/account", kind: blob, gate: mint}
+  web-hosting:
+    - {ns: site, key: "provider/{name}/deploy-key", kind: blob, gate: generate,
+       generator: ssh-key}
+  offsite-backup:
+    - {ns: site, key: "provider/{name}/admin-key", kind: blob, gate: stop}
+  mesh:
+    - {ns: site, key: "provider/{name}/setup-key", kind: text, gate: stop}
+  cloud:
+    - {ns: site, key: "provider/{name}/token", kind: text, gate: stop}
+
+person:
+  # Without a directory: the password itself; the crypt hash and the SMB NT hash derive
+  # from it at converge, so no stored value can disagree with another.
+  - {ns: person, key: password, kind: text, gate: generate, generator: password,
+     when: {backend: local}}
+
+account:
+  bind:
+    - {ns: account, key: password, kind: text, gate: generate, generator: password,
+       when: {auth: password}}
+  service:
+    - {ns: account, key: keytab, kind: blob, gate: mint, when: {auth: keytab}}
+  shared: []
+
+command-account:
+  # The caller's half: the account host installs the public key with from= and expiry.
+  - {ns: account, key: ssh-key, kind: blob, gate: generate, generator: ssh-key}

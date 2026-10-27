@@ -1,0 +1,11 @@
+# The directory server of the realm.
+kind: container
+interfaces:
+  - {name: net0, type: ethernet, mac: "02:00:00:00:02:04"}
+names:
+  - {name: ipa-ca}
+placement:
+  parent: hv1
+  vmid: 203
+  storage: guests
+  chassis: {memory: 4096, vcpus: 2, disk: 16}

@@ -1,0 +1,33 @@
+# The site's own service types: rows the product does not ship.
+wiki:
+  description: The site's wiki, served by one of its containers.
+  endpoints:
+    https: {port: 8443, proto: tcp}
+  units: [wiki.service]
+  params:
+    theme: {type: enum, choices: [light, dark], default: light}
+    editors: {type: list}
+    max_upload_mb: {type: int, default: 20}
+  trusts_proxy: true
+  restore: {dump: wiki-dump, guard: wiki-stop, load: wiki-load}
+  secrets:
+    - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
+  observability:
+    rules:
+      - id: wiki
+        params:
+          max_latency_ms: {type: int}
+    dashboards: [wiki]
+    verbs: [wiki]
+    units: [wiki-index.timer]
+  grants:
+    wiki-admin:
+      description: Admins run the wiki's admin tool
+      group: admins
+      commands: [/usr/local/bin/wiki-admin]
+  command_accounts:
+    wiki-mirror:
+      command: /usr/local/bin/wiki-export
+      from: operators
+      expiry_days: 90
+      at: providers

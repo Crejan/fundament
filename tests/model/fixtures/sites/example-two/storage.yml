@@ -1,0 +1,13 @@
+pools:
+  tank: {host: hv1, key: none, layout: {vdev: raidz2, drives: [/dev/disk/by-id/nvme-S1, /dev/disk/by-id/nvme-S2, /dev/disk/by-id/nvme-S3, /dev/disk/by-id/nvme-S4]}}
+datasets:
+  tank/family:
+    backup: true
+    mounts: [{host: store, path: /srv/family}]
+shares:
+  family:
+    service: smbfiles
+    dataset: tank/family
+    export: /srv/family
+    clients: {segment: office}
+    smb: {writable: true, force_group: family, create_mode: "0660"}

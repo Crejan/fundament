@@ -15,13 +15,7 @@ sys.path.insert(0, str(ROOT / "python" / "model" / "src"))
 
 from fundament_model import Site, load_site  # noqa: E402
 
-CATALOGUE = ROOT / "model" / "catalogue"
 SITES = Path(__file__).resolve().parent / "fixtures" / "sites"
-
-
-@pytest.fixture(scope="session")
-def catalogue_dir() -> Path:
-    return CATALOGUE
 
 
 @pytest.fixture(scope="session")
@@ -31,12 +25,12 @@ def sites_dir() -> Path:
 
 @pytest.fixture(scope="session")
 def site() -> Site:
-    return load_site(SITES / "example", CATALOGUE)
+    return load_site(SITES / "example")
 
 
 @pytest.fixture(scope="session")
 def second() -> Site:
-    return load_site(SITES / "example-two", CATALOGUE)
+    return load_site(SITES / "example-two")
 
 
 class SiteCopy:
@@ -62,7 +56,7 @@ class SiteCopy:
             handle.write(text)
 
     def load(self) -> Site:
-        return load_site(self.root, CATALOGUE)
+        return load_site(self.root)
 
 
 @pytest.fixture

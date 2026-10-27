@@ -1,1 +1,2 @@
 1: {owner: fw, interface: wg0, static: true}
+10: {owner: spoke1, interface: wg0, static: true}

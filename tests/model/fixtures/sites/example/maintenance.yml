@@ -1,0 +1,5 @@
+windows: {refresh: "*-*-* 04:00", install: "*-*-* 05:00", apply: "Sun 06:00", jitter: 30m}
+scope: security
+exclude: [hypervisor]
+overdue_days: 14
+feature_updates: {classes: [workstation], reference_host: desk1}

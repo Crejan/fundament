@@ -1,8 +1,32 @@
+realm:
+  ticket: {max_life: 18h, max_renew: 7d}
+  cert_profiles:
+    remote: {id: remoteCert, description: Remote access certificate, eku: 1.3.6.1.5.5.7.3.2,
+             requires_group: ent-remote}
 groups:
-  admins: {tier: role, description: Operators of the site}
-  staff: {tier: role, description: Everyone who works at the site}
+  admins: {tier: role, description: Operators of the site, watch: true}
+  staff: {tier: role, description: Everyone who works at the site, watch: true}
   files-users: {tier: entitlement, description: May mount the shared homes}
+  ent-remote: {tier: entitlement, description: A remote access certificate may be issued, watch: true}
+  directory-admins: {tier: builtin, gid: 1500}
 access:
+  all: [admins]
   hypervisor: [admins]
   workstation: [staff, admins]
   bastion: [staff, admins]
+grants:
+  journal:
+    description: Admins read every journal
+    group: admins
+    commands: [/usr/bin/journalctl]
+    options: ["!authenticate"]
+  restart-wiki:
+    description: Staff restart the wiki
+    group: staff
+    commands: [/usr/bin/systemctl restart wiki.service]
+    runas: root
+    hosts: [bastion]
+accounts:
+  svc-bind: {kind: bind, auth: password, rbac_role: read-only}
+  svc-desktops: {kind: service, auth: [keytab], shell: /bin/bash, groups: [staff], unattended: true}
+  demo: {kind: shared, shell: /bin/bash, pubkeys_from_group: staff, home: true, groups: [staff, files-users]}

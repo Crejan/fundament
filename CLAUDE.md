@@ -49,8 +49,10 @@ Present now:
 
 Intended, built unit by unit:
 
-- `model/` - the schema of the site model and the product catalogue
-  (service types, hardware profiles, host classes), no site data.
+- `model/` - the schema of the site model (`model/README.md`); the
+  product catalogue (service types, host classes, slots) ships in the
+  model package, `python/model/src/fundament_model/catalogue/`; hardware
+  profiles are site rows. No site data.
 - `python/` - packages: the model and its query layer (controller), the
   host core library and host programs (fleet), the diag toolkit, the ops
   CLI, the image builder. Each is a real package with its own

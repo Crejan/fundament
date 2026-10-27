@@ -1,0 +1,203 @@
+"""A host's own network: uplink, routes, default route, unattached ports, WireGuard peers.
+
+Each query takes the site and a host. The loader runs the same checks on the
+addresses it resolves, so a loaded site answers every query.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from dataclasses import dataclass
+
+from .entities import BMC_INTERFACE, Host, Interface, Site
+from .errors import ModelError
+from .resolve import Address, host_addresses, site_addresses
+
+
+@dataclass(frozen=True)
+class Route:
+    prefix: str
+    gateway: str
+
+
+@dataclass(frozen=True)
+class Peer:
+    """One WireGuard peer of an interface, resolved against the model."""
+    host: str
+    interface: str  # the peer's wireguard interface
+    allowed: tuple[str, ...]  # prefixes routed to the peer
+    endpoint: str | None  # the address the peer is dialled on
+    port: int | None  # the peer's listen port
+    keepalive: int | None
+
+
+def _host(site: Site, host: str) -> Host:
+    if host not in site.hosts:
+        raise ModelError([f"no host {host} in site {site.info.name}"])
+    return site.hosts[host]
+
+
+def in_use(host: Host, addrs: list[Address]) -> set[str]:
+    """The interfaces an attachment names, and every one beneath them: a vlan's
+    parent, a bridge's ports, a bond's members."""
+    table = {i.name: i for i in host.interfaces or ()}
+    todo = [a.interface for a in addrs if a.owner == host.name and a.interface]
+    out: set[str] = set()
+    while todo:
+        name = todo.pop()
+        if name in out or name not in table:
+            continue
+        out.add(name)
+        iface = table[name]
+        todo += list(iface.members) + ([iface.parent] if iface.parent else [])
+        todo += [i.name for i in table.values() if i.bridge == name]
+    return out
+
+
+def leased(addrs: list[Address], host: str) -> list[Address]:
+    return [a for a in host_addresses(addrs, host) if a.lease and not a.static]
+
+
+def uplink_of(host: Host, addrs: list[Address]) -> str | None:
+    flagged = [i.name for i in host.interfaces or () if i.uplink]
+    if flagged:
+        return flagged[0]
+    leases = leased(addrs, host.name)
+    return leases[0].interface if len(leases) == 1 else None
+
+
+def gatewayed(site: Site, addrs: list[Address], host: str) -> list[Address]:
+    """The host's attachments on segments with a gateway that is not the host itself."""
+    out = []
+    for rec in host_addresses(addrs, host):
+        seg = site.segments[rec.segment]
+        if seg.gateway is not None and seg.gateway != rec.index:
+            out.append(rec)
+    return out
+
+
+def default_of(site: Site, host: Host, addrs: list[Address]) -> Address | None:
+    """The declared segment's attachment; else the uplink's lease; else the one
+    static attachment behind a gateway."""
+    candidates = gatewayed(site, addrs, host.name)
+    if host.default_route is not None:
+        return next((a for a in candidates if a.segment == host.default_route), None)
+    up = uplink_of(host, addrs)
+    lease = next((a for a in candidates if a.lease and a.interface == up), None)
+    if lease is not None:
+        return lease
+    static = [a for a in candidates if a.static]
+    return static[0] if len(static) == 1 else None
+
+
+def check_network(site: Site, addrs: list[Address]) -> list[str]:
+    """What only resolved addresses show: roles on attached ports, peers, routes,
+    the default route and the uplink."""
+    problems: list[str] = []
+    for host in site.hosts.values():
+        where = f"{host.kind} {host.name}"
+        own = host_addresses(addrs, host.name)
+        used = in_use(host, addrs)
+        for iface in host.interfaces or ():
+            here = f"{where} interface {iface.name}"
+            if iface.role and iface.name in used:
+                problems.append(f"{here}: role {iface.role} is for an interface without an "
+                                "attachment")
+            if iface.key and host.kind != "appliance":
+                problems.append(f"{here}: an interface key belongs to an appliance")
+            if iface.far_end is not None:
+                switch = site.hosts.get(iface.far_end.switch)
+                if switch is None or switch.kind not in ("device", "appliance"):
+                    problems.append(f"{here}: far_end switch {iface.far_end.switch} is no "
+                                    "device or appliance of the site")
+            for peer in iface.peers:
+                other = site.hosts.get(peer.host)
+                if other is None or not any(i.type == "wireguard"
+                                            for i in other.interfaces or ()):
+                    problems.append(f"{here}: peer {peer.host} is no host with a wireguard "
+                                    "interface")
+                    continue
+                for seg in peer.allowed:
+                    if seg not in site.segments:
+                        problems.append(f"{here}: peer {peer.host} allowed: no segment {seg}")
+                if peer.endpoint is not None and not any(
+                        a.segment == peer.endpoint for a in host_addresses(addrs, peer.host)):
+                    problems.append(f"{here}: peer {peer.host} holds no address on "
+                                    f"{peer.endpoint} to be dialled on")
+        nets = [ipaddress.ip_network(a.cidr, strict=False) for a in own]
+        nets += [ipaddress.ip_network(a.cidr6, strict=False) for a in own if a.cidr6]
+        for prefix, gateway in host.routes:
+            if not any(ipaddress.ip_address(gateway) in n for n in nets):
+                problems.append(f"{where}: route {prefix} via {gateway}, which is on none of "
+                                "its segments")
+        candidates = gatewayed(site, addrs, host.name)
+        if host.default_route is not None:
+            if not any(a.segment == host.default_route for a in candidates):
+                problems.append(f"{where}: default_route {host.default_route} is no segment "
+                                "the host holds an address on behind a gateway")
+        elif len({a.segment for a in candidates if a.static}) > 1:
+            problems.append(f"{where}: static attachments on "
+                            f"{', '.join(sorted({a.segment for a in candidates if a.static}))} "
+                            "each have a gateway; say default_route")
+        if len(leased(addrs, host.name)) > 1 and not any(i.uplink for i in host.interfaces
+                                                         or ()):
+            problems.append(f"{where}: leases on two segments; mark the uplink interface")
+        if len(set(host.passthrough)) != len(host.passthrough):
+            problems.append(f"{where}: passthrough lists an address twice")
+    return problems
+
+
+def uplink(site: Site, host: str) -> str:
+    """The endpoint's uplink: the flagged interface, else the one that leases."""
+    found = uplink_of(_host(site, host), site_addresses(site))
+    if found is None:
+        raise ModelError([f"{host}: no uplink (no lease and no interface marked uplink)"])
+    return found
+
+
+def routes(site: Site, host: str) -> tuple[Route, ...]:
+    return tuple(Route(p, g) for p, g in _host(site, host).routes)
+
+
+def default_route(site: Site, host: str) -> Address | None:
+    """The attachment the default route leaves through; its segment's gateway is the hop."""
+    return default_of(site, _host(site, host), site_addresses(site))
+
+
+def accept_ra(site: Site, host: str) -> list[str]:
+    """The interfaces that accept router advertisements: the one carrying the
+    management attachment, unless the host turns them off."""
+    h = _host(site, host)
+    if not h.accept_ra:
+        return []
+    return [a.interface for a in host_addresses(site_addresses(site), host)
+            if site.segments[a.segment].role == "management" and a.interface]
+
+
+def unattached(site: Site, host: str, role: str | None = None) -> list[Interface]:
+    """The interfaces no attachment uses, directly or beneath; `role` narrows them."""
+    h = _host(site, host)
+    used = in_use(h, site_addresses(site))
+    return [i for i in h.interfaces or () if i.name not in used and i.name != BMC_INTERFACE
+            and (role is None or i.role == role)]
+
+
+def wireguard_peers(site: Site, host: str, interface: str) -> list[Peer]:
+    h = _host(site, host)
+    iface = next((i for i in h.interfaces or () if i.name == interface), None)
+    if iface is None or iface.type != "wireguard":
+        raise ModelError([f"{host}: no wireguard interface {interface}"])
+    addrs = site_addresses(site)
+    out = []
+    for peer in iface.peers:
+        other = site.hosts[peer.host]
+        wg = next(i for i in other.interfaces or () if i.type == "wireguard")
+        allowed = [str(n) for s in peer.allowed
+                   for n in (site.segments[s].prefix, site.segments[s].prefix6) if n]
+        endpoint = None
+        if peer.endpoint is not None:
+            endpoint = next(a.address for a in host_addresses(addrs, peer.host)
+                            if a.segment == peer.endpoint)
+        out.append(Peer(peer.host, wg.name, tuple(allowed), endpoint, wg.listen_port,
+                        peer.keepalive))
+    return out

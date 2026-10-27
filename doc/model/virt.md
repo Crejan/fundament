@@ -1,0 +1,99 @@
+# Guests, clusters and mounts
+
+Containers and VMs on a hypervisor, the Proxmox storages and images they
+use, clusters, and how the controller reaches a host. Fields:
+[model/README.md#hostshostyml](../../model/README.md#hostshostyml)
+(`placement`), [model/README.md#virtyml](../../model/README.md#virtyml).
+Parsing and checks are `load_virt.py`; queries `guests.py`.
+
+## Placement
+
+A guest is a host with `placement` on a parent, a machine of a class with
+`guests`. Its hardware and options sit on the placement, beside `chassis`,
+which stays the size (memory, swap, disk, vCPUs, onboot, startup). Each key
+has its product default; a VM key on a container or a container key on a
+VM is refused.
+
+The parent holds an attachment on every segment its guests use: that
+attachment is the bridge a guest's NIC joins, so a guest on a segment its
+parent does not hold is refused rather than left without a bridge. A
+guest's `pci` must be a subset of the parent's `passthrough`.
+
+`onboot` left out reads true, except for a guest on a pool keyed by
+`prompt`: there it derives false and an explicit `onboot: true` is refused,
+because the guest cannot start before a person has typed the pool's key
+([storage.md#pools-and-datasets](storage.md#pools-and-datasets)). A guest
+sits on such a pool through its storage's backing or, for a container,
+through a mount row from it; a VM relates to a pool through its storage
+only. `prompt_guests(site, node)` lists those guests in startup order.
+
+## virt.yml
+
+- **Storages**: a storage names its backing and the nodes that see it. A
+  guest's `storage` and `efi_storage` must be storages its parent is a node
+  of; a storage node that carries no guests is refused. The backing is
+  checked against the model: a `zfspool` names a pool or a declared dataset
+  of `storage.yml`, and every node is that pool's host (pools are per host);
+  a `dir` backing is an absolute path. An `lvmthin` backing has no model
+  entity to check against and stays unchecked. An unchecked typo would
+  otherwise drop a passphrase pool from `prompt_guests` silently.
+- **Images**: a container takes a `template`, a VM any other kind. An
+  image's `secure_boot` defaults to false, so an image must declare that it
+  boots with Secure Boot before a guest wanting it may use it.
+- **Clusters**: every member holds an address on the `link` segment and is
+  in one cluster only; the `master` is a member; a `qdevice` is a `qnetd`
+  service.
+- **Templates**: the cloud node registry, family -> versions with their
+  image (`cloud_templates(site, family)`).
+
+Storages, images and clusters are site rows with stable keys
+([model/README.md#identifiers-and-export](../../model/README.md#identifiers-and-export)).
+
+## Mount rows
+
+One shape serves every directory mounted into a host: `{host, path, slot?,
+ro?, subdir?, shift?}`, under a dataset's `mounts` (on the pool's host or
+one of its container guests) and under a share's `binds` (the share's mount
+on the guest's parent, which must mount the share). The ACME issuer's store
+is a third source: a `share` certificate delivery derives a read-only mount
+row into its consumer
+([edge.md#tls-and-certificate-delivery](edge.md#tls-and-certificate-delivery)).
+
+Mount slots are a container's: a dataset mount or a share bind on a VM is
+refused, naming the dataset or share and the VM. A VM reaches storage
+through its own `storage`.
+
+`guest_mounts(site, host)` assigns slots: declared slots are kept, the
+rest take the free slots in the order of their source. A slot taken twice
+is refused. The source of a dataset mount on the parent is the dataset's
+`mountpoint` property ([storage.md](storage.md)).
+
+## Queries
+
+- `guest(site, host)` -> `GuestSpec`: vmid, node, size, onboot, startup,
+  storages, image, NICs with the parent's bridge, mounts, the kind's keys.
+- `memory_budget(site, node)`: the node's hardware profile memory against
+  the guests that start with it.
+- `cluster_peers(site, host)`.
+
+vmids are unique within the model; nothing checks them against a live
+cluster.
+
+## Connection
+
+`connection(site, host)` says how the controller reaches a host, from the
+effective rules:
+
+1. `ssh` to the host's address on its ssh endpoint (a service with an
+   `ssh` endpoint it provides, the product type `ssh`) that the first
+   matching rule of its firewall and, where the traffic crosses it, of the
+   appliance admits from an `admin-sources` member, evaluated per member
+   segment in IPv4 (`servers.admits`,
+   [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers));
+2. else, for a container, `pct` through its parent's connection;
+3. else the query raises `ModelError`: no address is guessed.
+
+An earlier deny wins over a later allow, and a host without an ssh
+endpoint is never reached by ssh. A site makes a host reachable by binding
+its ssh service and writing the flow; the same rules open the firewall the
+connection then uses.

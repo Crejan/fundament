@@ -1,0 +1,36 @@
+filename: host-acme1
+filters:
+- header:
+    targets:
+      nftables: inet input
+  terms:
+  - name: visitors-not-admin
+    comment: Guests never reach the management segment.
+    source-address: group-visitors
+    destination-address: segment-admin
+    action: deny
+    logging: true
+  - name: manage
+    comment: Operators reach everything on the management segment.
+    source-address: group-operators
+    destination-address: segment-admin
+    action: accept
+  - name: admin-ssh
+    comment: The controller and the admin pool reach the management segment.
+    source-address: group-admin-sources
+    destination-address: segment-admin
+    action: accept
+- header:
+    targets:
+      nftables: inet6 input
+  terms:
+  - name: manage
+    comment: Operators reach everything on the management segment.
+    source-address: group-operators
+    destination-address: segment-admin
+    action: accept
+  - name: admin-ssh
+    comment: The controller and the admin pool reach the management segment.
+    source-address: group-admin-sources
+    destination-address: segment-admin
+    action: accept

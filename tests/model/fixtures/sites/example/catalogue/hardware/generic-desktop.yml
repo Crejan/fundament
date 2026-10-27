@@ -4,3 +4,6 @@ model: ED-200
 description: Desktop tower without a BMC.
 firmware: efi
 tpm: true
+memory: 16384
+cores: 8
+bios: {secure_boot: true}

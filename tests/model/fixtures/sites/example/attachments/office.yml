@@ -1,4 +1,7 @@
 1: {owner: fw, interface: vlan20, static: true}
 2: {owner: store, interface: net0, plain: true}
+5: {owner: hv1, interface: vmbr2, static: true}
 3: {owner: jump, interface: net0, plain: true, ipv6: "::a"}
 20: {owner: desk1}
+30: {owner: vm1, interface: net0}
+4: {owner: dir1, interface: net0}

@@ -25,6 +25,43 @@ filters:
     destination-port: node-metrics-tcp
     protocol: tcp
     action: accept
+  - name: ping-wiki-icmp
+    source-address: group-staff
+    destination-address: service-wiki
+    protocol: icmp
+    icmp-type: echo-request
+    action: accept
+  - name: ping-wiki-tcp
+    source-address: group-staff
+    destination-address: service-wiki
+    destination-port: wiki-tcp
+    protocol: tcp
+    action: accept
+  - name: admin-bastion-icmp
+    source-address: group-admin-sources
+    destination-address: service-bastion
+    protocol: icmp
+    action: accept
+  - name: admin-bastion-tcp
+    source-address: group-admin-sources
+    destination-address: service-bastion
+    destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-store-node-metrics-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-address: host-store
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-wiki-mirror-jump-tcp
+    comment: Callers of wiki-mirror reach jump.
+    source-address: group-operators
+    destination-address: flow-command-wiki-mirror-jump
+    destination-port: flow-command-wiki-mirror-jump-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -33,5 +70,36 @@ filters:
     source-address: group-operators
     destination-address: service-node-metrics
     destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: ping-wiki-tcp
+    source-address: group-staff
+    destination-address: service-wiki
+    destination-port: wiki-tcp
+    protocol: tcp
+    action: accept
+  - name: admin-bastion-icmpv6
+    source-address: group-admin-sources
+    destination-address: service-bastion
+    protocol: icmpv6
+    action: accept
+  - name: admin-bastion-tcp
+    source-address: group-admin-sources
+    destination-address: service-bastion
+    destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+  - name: scrape-store-node-metrics-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-address: host-store
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-wiki-mirror-jump-tcp
+    comment: Callers of wiki-mirror reach jump.
+    source-address: group-operators
+    destination-address: flow-command-wiki-mirror-jump
+    destination-port: flow-command-wiki-mirror-jump-tcp
     protocol: tcp
     action: accept

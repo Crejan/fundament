@@ -55,6 +55,7 @@ def test_addresses(site):
             for a in addresses(site, "hv1")] == [
         ("admin", 10, "vmbr0", "192.0.2.10", "2001:db8:0:10::10", "02:00:00:00:01:01", True),
         ("admin", 11, "bmc", "192.0.2.11", "2001:db8:0:10::11", "02:00:00:00:01:02", True),
+        ("office", 5, "vmbr2", "192.0.2.69", "2001:db8:0:20::69", "02:00:00:00:01:01", True),
         ("backend", 1, "vmbr1", "198.51.100.1", None, None, False),
     ]
     assert [(a.segment, a.interface, a.mac, a.lease) for a in addresses(site, "ups1")] == [
@@ -64,41 +65,45 @@ def test_addresses(site):
 
 
 def test_names(site):
-    assert [(n.fqdn, n.address, n.address6) for n in names(site, "store")] == [
+    def base(host):
+        return [n for n in names(site, host) if n.suffix is None]
+
+    assert [(n.fqdn, n.address, n.address6) for n in base("store")] == [
         ("files.example.org", "192.0.2.66", "2001:db8:0:20::66"),
         ("store.example.org", "192.0.2.66", "2001:db8:0:20::66"),
         ("store.office.example.org", "192.0.2.66", "2001:db8:0:20::66"),
     ]
-    assert [n.fqdn for n in names(site, "hv1")] == [
-        "hv1-bmc.admin.example.org", "hv1.admin.example.org"]
-    assert [(n.fqdn, n.address) for n in names(site, "fw")] == [
+    assert [n.fqdn for n in base("hv1")] == [
+        "hv1-bmc.admin.example.org", "hv1.admin.example.org", "hv1.office.example.org"]
+    assert [(n.fqdn, n.address) for n in base("fw")] == [
         ("fw.admin.example.org", "192.0.2.1"), ("fw.guest.example.org", "192.0.2.129"),
-        ("fw.office.example.org", "192.0.2.65"), ("gw.example.org", "192.0.2.1")]
+        ("fw.office.example.org", "192.0.2.65"),
+        ("gw.example.org", "192.0.2.1"), ("vpn.example.org", "198.51.100.194")]
 
 
 def test_containers(site):
     assert [(h.name, h.placement.vmid) for h in containers(site, "hv1")] == [
-        ("store", 201), ("jump", 202)]
+        ("store", 201), ("jump", 202), ("dir1", 203), ("acme1", 204), ("vm1", 301)]
     assert containers(site, "desk1") == []
 
 
 def test_hosts_with_class_follows_implied_classes(site):
-    assert hosts_with_class(site, "managed") == ["desk1", "hv1", "jump", "store"]
+    assert hosts_with_class(site, "managed") == ["desk1", "hv1", "jump", "spoke1", "store"]
     assert hosts_with_class(site, "bastion") == ["jump"]
     assert profiles(site, "hv1") == ("base", "hypervisor", "zfs")
 
 
 def test_services_on(site):
-    assert services_on(site, "store") == ["files", "node-metrics"]
-    assert services_on(site, "jump") == ["bastion", "node-metrics"]
-    assert services_on(site, "fw") == ["dhcp"]
-    assert services_on(site, "hv1") == ["netboot", "node-metrics"]
+    assert services_on(site, "store") == ["files", "logs", "metrics", "node-metrics", "sshd"]
+    assert services_on(site, "jump") == ["bastion", "node-metrics", "proxy", "sshd", "wiki"]
+    assert services_on(site, "fw") == ["dhcp", "resolver", "time"]
+    assert services_on(site, "hv1") == ["netboot", "node-metrics", "sshd"]
 
 
 def test_providers(site):
     assert providers(site, "files") == ["store"]
     assert providers(site, "bastion") == ["jump"]
-    assert providers(site, "node-metrics") == ["desk1", "hv1", "jump", "store"]
+    assert providers(site, "node-metrics") == ["desk1", "hv1", "jump", "spoke1", "store"]
 
 
 def test_endpoints(site):
@@ -117,10 +122,16 @@ def test_dhcp_options_derive_from_the_dhcp_and_boot_services(site):
     assert dhcp_options(site, "admin") == DhcpOptions(
         segment="admin", servers=("192.0.2.1",), routers="192.0.2.1",
         domain_name="admin.example.org", next_server="192.0.2.10",
-        boot_files=(("bios", "pxelinux.0"), ("efi", "bootx64.efi")))
+        boot_files=(("bios", "pxelinux.0"), ("efi", "bootx64.efi")),
+        search=("admin.example.org", "example.org"), dns=("192.0.2.1",), ntp=("192.0.2.1",))
+    # No time server on the guest segment: the provider's address the flows admit.
     assert dhcp_options(site, "guest") == DhcpOptions(
         segment="guest", servers=("192.0.2.129",), routers="192.0.2.129",
-        domain_name="guest.example.org", next_server=None, boot_files=())
+        domain_name="guest.example.org", next_server=None, boot_files=(),
+        search=("guest.example.org", "example.org"), dns=("192.0.2.129",),
+        ntp=("192.0.2.65",))
+    assert dhcp_options(site, "office").search == ("office.example.org", "admin.example.org",
+                                                   "example.org")
     with pytest.raises(ModelError, match="segment backend: has no pool"):
         dhcp_options(site, "backend")
 
@@ -137,18 +148,28 @@ def test_segments_by_role_gateway_and_pool(site):
 
 
 def test_scrape_targets(site):
+    T = ScrapeTarget
     assert scrape_targets(site) == [
-        ScrapeTarget("node-metrics", "node", "desk1", "office", "192.0.2.84", 9100, "/metrics"),
-        ScrapeTarget("node-metrics", "node", "hv1", "admin", "192.0.2.10", 9100, "/metrics"),
-        ScrapeTarget("node-metrics", "node", "jump", "office", "192.0.2.67", 9100, "/metrics"),
-        ScrapeTarget("node-metrics", "node", "store", "office", "192.0.2.66", 9100, "/metrics"),
+        T("node-metrics", "node", "desk1", "office", "192.0.2.84", 9100, "/metrics", "desk1",
+          None, ("laptop",)),
+        T("node-metrics", "node", "hv1", "admin", "192.0.2.10", 9100, "/metrics", "hv1", None,
+          ("hypervisor",)),
+        T("node-metrics", "node", "jump", "office", "192.0.2.67", 9100, "/metrics", "jump",
+          "hv1", ("bastion",)),
+        T("node-metrics", "node", "spoke1", "remote", "198.51.100.138", 9100, "/metrics",
+          "spoke1", None, ("edge-node",)),
+        T("node-metrics", "node", "store", "office", "192.0.2.66", 9100, "/metrics", "store",
+          "hv1", ("file-server",)),
+        T("metrics", "prometheus", "store", "office", "192.0.2.66", 9090, "/metrics", "store",
+          "hv1", ("file-server",)),
     ]
 
 
 def test_shares_for_class(site):
     assert shares_for_class(site, "workstation") == [
         Mount("homes", "store.office.example.org", "/srv/homes", "/home", "krb5p", ("hard",))]
-    assert shares_for_class(site, "hypervisor") == []
+    assert shares_for_class(site, "hypervisor") == [
+        Mount("scratch", "store.office.example.org", "/srv/scratch", "/scratch", "sys", ())]
 
 
 def test_exports_on(site):
@@ -156,5 +177,6 @@ def test_exports_on(site):
         "homes", "/srv/homes",
         ("192.0.2.0/26", "192.0.2.64/26", "198.51.100.128/26",
          "2001:db8:0:10::/64", "2001:db8:0:20::/64", "2001:db8:0:40::/64"),
-        "krb5p", "tank/homes")]
+        "krb5p", "tank/homes"), Export(
+        "scratch", "/srv/scratch", ("192.0.2.64/26", "2001:db8:0:20::/64"), "sys", None)]
     assert exports_on(site, "hv1") == []

@@ -47,8 +47,9 @@ templates are one contract. Home: `fundament_host.names`; the kit role's
 | `METRIC_PREFIX` | `fundament_` | every metric family the product publishes |
 | `SYSTEM_PATH` | the fixed system search path | `process.which`: bare command names never resolve over the process `PATH` |
 
-The site's own prefix (`site.prefix`, `model/README.md`) names export tags
-only, never a path, unit, metric or environment variable. The one
+A site has no name prefix: where one site must be told from another
+(export namespace, federation labels) `site.name` is the discriminator
+([model/README.md#siteyml](../../model/README.md#siteyml)). The one
 site-chosen path is the kit's install prefix, a role input.
 
 ## Conventions the library fixes

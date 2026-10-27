@@ -10,7 +10,7 @@ bastion:
 node-metrics:
   type: node-exporter
   provided_by: {class: managed}
-  monitoring: {via: [admin, office]}
+  monitoring: {via: [admin, office, remote]}
 dhcp:
   type: dhcp
   provided_by: {host: fw}
@@ -19,3 +19,66 @@ netboot:
   type: pxe
   provided_by: {host: hv1}
   segments: [admin]
+wiki:
+  type: wiki
+  provided_by: {host: jump}
+  segments: [office]
+  params: {editors: [staff], theme: dark}
+  backup: wiki-state
+  endpoints:
+    echo: {proto: icmp, icmp_types: [echo-request]}
+  publish:
+    - names: [wiki]
+      aliases: [docs]
+      via: proxy
+      endpoint: https
+      auth: {oidc: {groups: [staff]}}
+      rate_limit: general
+      locations: [{path: /admin, return: 404}]
+metrics:
+  type: prometheus
+  provided_by: {host: store}
+  segments: [office]
+resolver:
+  type: dns
+  provided_by: {host: fw}
+  segments: [admin, office, guest]
+  params: {suffixes: [intra.example]}
+time:
+  type: ntp
+  provided_by: {host: fw}
+  segments: [admin, office]
+  params: {upstream: [ntp.example.net]}
+logs:
+  type: syslog
+  provided_by: {host: store}
+  segments: [office]
+  params: {transport: tls}
+  forwards:
+    - {endpoint: tls, via: hv1, segment: admin, port: 16514}
+directory:
+  type: identity
+  provided_by: {host: dir1}
+  segments: [office]
+sshd:
+  type: ssh
+  provided_by: {class: managed}
+proxy:
+  type: reverse-proxy
+  provided_by: {host: jump}
+  segments: [office]
+  tls: acme
+  exposure: {segment: uplink, index: 2}
+  params: {redirects: {old-wiki: wiki}}
+issuer:
+  type: acme-issuer
+  provided_by: {host: acme1}
+pages:
+  type: static-site
+  provided_by: {host: spoke1}
+  tls: acme
+  params:
+    sites:
+      handbook: {auth: none, target: webspace, keep_releases: 3}
+  publish:
+    - {names: [pages], via: self, auth: none, listen: remote}

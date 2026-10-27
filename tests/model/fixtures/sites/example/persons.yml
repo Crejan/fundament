@@ -1,0 +1,10 @@
+alice:
+  name: Alice Example
+  mail: alice@example.org
+  uid: 10001
+  keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyAlice alice@example.org"]
+  root: true
+bob:
+  name: Bob Example
+  keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyBob bob@example.org"]
+  enabled: false

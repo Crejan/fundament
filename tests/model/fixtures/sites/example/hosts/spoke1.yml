@@ -1,0 +1,10 @@
+# A cloud node that dials the appliance's WireGuard hub.
+kind: cloud_vm
+classes: [edge-node]
+presence: ephemeral
+interfaces:
+  - {name: eth0, type: ethernet, mac: "02:00:00:00:05:01"}
+  - name: wg0
+    type: wireguard
+    peers:
+      - {host: fw, allowed: [admin, office], endpoint: {segment: uplink}, keepalive: 25}

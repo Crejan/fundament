@@ -34,6 +34,11 @@ class ScrapeTarget:
     address: str
     port: int
     path: str
+    # Labels on every target: `instance` is the model host name (never an address),
+    # `placement` the parent of a guest, `classes` the host's declared classes.
+    instance: str = ""
+    placement: str | None = None
+    classes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -57,30 +62,19 @@ class Export:
     dataset: str | None
 
 
-@dataclass(frozen=True)
-class DhcpOptions:
-    """What a segment's DHCP server hands out, renderer-agnostic."""
-    segment: str
-    servers: tuple[str, ...]  # the DHCP providers' addresses on the segment
-    routers: str | None
-    domain_name: str | None
-    next_server: str | None  # the boot provider's address on the segment
-    boot_files: tuple[tuple[str, str], ...]  # (firmware, file)
-
-
-def _host(site: Site, host: str) -> Host:
+def require_host(site: Site, host: str) -> Host:
     if host not in site.hosts:
         raise ModelError([f"no host {host} in site {site.info.name}"])
     return site.hosts[host]
 
 
-def _service(site: Site, service: str) -> Service:
+def require_service(site: Site, service: str) -> Service:
     if service not in site.services:
         raise ModelError([f"no service {service} in site {site.info.name}"])
     return site.services[service]
 
 
-def _segment(site: Site, segment: str) -> None:
+def require_segment(site: Site, segment: str) -> None:
     if segment not in site.segments:
         raise ModelError([f"no segment {segment} in site {site.info.name}"])
 
@@ -100,7 +94,7 @@ def expand_classes(catalogue: Catalogue, classes: tuple[str, ...] | list[str]) -
 
 
 def classes_of(site: Site, host: str) -> frozenset[str]:
-    return expand_classes(site.catalogue, _host(site, host).classes)
+    return expand_classes(site.catalogue, require_host(site, host).classes)
 
 
 def profiles(site: Site, host: str) -> tuple[str, ...]:
@@ -122,7 +116,7 @@ def segments_with_role(site: Site, role: str) -> list[str]:
 def addresses(site: Site, host: str) -> list[Address]:
     """Every attachment the host holds, its BMC's and retired ones included,
     in segment order then index."""
-    _host(site, host)
+    require_host(site, host)
     return [a for a in site_addresses(site) if a.owner == host]
 
 
@@ -130,8 +124,8 @@ def address(site: Site, host: str, segment: str, interface: str | None = None,
             family: int = 4, cidr: bool = False) -> str:
     """The host's one address on the segment; the BMC's only when interface
     is `bmc`. Fails when none or several match: then name the interface."""
-    _host(site, host)
-    _segment(site, segment)
+    require_host(site, host)
+    require_segment(site, segment)
     hits = [a for a in site_addresses(site)
             if a.owner == host and a.segment == segment and not a.retired
             and (interface is None or a.interface == interface)
@@ -149,31 +143,31 @@ def address(site: Site, host: str, segment: str, interface: str | None = None,
 
 def names(site: Site, host: str) -> list[Name]:
     """Every name that resolves to the host or its BMC, sorted by fqdn."""
-    _host(site, host)
+    require_host(site, host)
     return [n for n in site_names(site) if n.owner == host]
 
 
 def containers(site: Site, parent: str) -> list[Host]:
     """The guests (containers and VMs) placed on a host, by vmid."""
-    _host(site, parent)
+    require_host(site, parent)
     guests = [h for h in site.hosts.values() if h.placement and h.placement.parent == parent]
     return sorted(guests, key=lambda h: h.placement.vmid)
 
 
 def providers(site: Site, service: str) -> list[str]:
-    svc = _service(site, service)
+    svc = require_service(site, service)
     if svc.provider_host is not None:
         return [svc.provider_host]
     return hosts_with_class(site, svc.provider_class)
 
 
 def services_on(site: Site, host: str) -> list[str]:
-    _host(site, host)
+    require_host(site, host)
     return sorted(s for s in site.services if host in providers(site, s))
 
 
 def endpoints(site: Site, service: str) -> tuple[Endpoint, ...]:
-    return _service(site, service).endpoints
+    return require_service(site, service).endpoints
 
 
 def endpoint_segments(addresses: list[Address], ep: Endpoint, host: str) -> list[str]:
@@ -202,7 +196,7 @@ def serving(site: Site, addresses: list[Address], segment: str,
 
 def gateway(site: Site, segment: str) -> tuple[str | None, str | None]:
     """The segment's gateway address and IPv6 address (None where it has none)."""
-    _segment(site, segment)
+    require_segment(site, segment)
     seg = site.segments[segment]
     if seg.gateway is None:
         return None, None
@@ -215,32 +209,13 @@ def dhcp_pool(site: Site, segment: str) -> list[tuple[str, str]]:
     """The segment's pool: every index but the gateway and the rows the DHCP
     server holds no reservation for. A reserved row stays inside, since the
     server never hands a reserved address to another client."""
-    _segment(site, segment)
+    require_segment(site, segment)
     seg = site.segments[segment]
     if not seg.dhcp:
         raise ModelError([f"segment {segment}: has no pool (dhcp: false)"])
     gaps = {seg.gateway} if seg.gateway is not None else set()
     gaps |= {a.index for a in site_addresses(site) if a.segment == segment and not a.lease}
     return pool_ranges(seg.prefix, gaps)
-
-
-def dhcp_options(site: Site, segment: str) -> DhcpOptions:
-    """The segment's DHCP options: its servers, router and domain, and the
-    next server and boot files of the boot service with an endpoint there."""
-    _segment(site, segment)
-    seg = site.segments[segment]
-    if not seg.dhcp:
-        raise ModelError([f"segment {segment}: has no pool (dhcp: false)"])
-    addrs = site_addresses(site)
-    servers = serving(site, addrs, segment, lambda t: t.leases)
-    boot = serving(site, addrs, segment, lambda t: bool(t.boot_files))
-    files = site.catalogue.service_types[site.services[boot[0][0]].type].boot_files if boot else {}
-    return DhcpOptions(
-        segment=segment, servers=tuple(a.address for _, a in servers),
-        routers=gateway(site, segment)[0],
-        domain_name=f"{seg.zone}.{site.info.base_domain}" if seg.zone else None,
-        next_server=boot[0][1].address if boot else None,
-        boot_files=tuple(sorted(files.items())))
 
 
 def scrape_via(svc: Service, ep: Endpoint) -> tuple[str, ...]:
@@ -263,8 +238,11 @@ def scrape_targets(site: Site) -> list[ScrapeTarget]:
             own = host_addresses(site_addresses(site), host)
             via = scrape_via(svc, ep) or tuple(dict.fromkeys(a.segment for a in own))
             rec = next(a for seg in via for a in own if a.segment == seg)
+            placed = site.hosts[host].placement
             out.append(ScrapeTarget(svc.name, svc.monitoring.exporter, host, rec.segment,
-                                    rec.address, ep.ports.first, svc.monitoring.path))
+                                    rec.address, ep.ports.first, svc.monitoring.path, host,
+                                    placed.parent if placed else None,
+                                    site.hosts[host].classes))
     return sorted(out, key=lambda t: (t.job, t.service, t.host))
 
 
@@ -294,7 +272,7 @@ def shares_for_class(site: Site, cls: str) -> list[Mount]:
 
 def exports_on(site: Site, host: str) -> list[Export]:
     """The shares the host serves, each with its clients as prefixes."""
-    _host(site, host)
+    require_host(site, host)
     out = []
     for share in site.storage.shares.values():
         if site.services[share.service].provider_host != host:
@@ -303,3 +281,14 @@ def exports_on(site: Site, host: str) -> list[Export]:
         clients = tuple(str(n) for n in sorted(nets, key=lambda n: (n.version, n)))
         out.append(Export(share.name, share.export, clients, share.sec, share.dataset))
     return sorted(out, key=lambda e: e.path)
+
+
+def active_types(site: Site) -> frozenset[str]:
+    """The service types with at least one provider: their catalogue blocks are active."""
+    return frozenset(svc.type for svc in site.services.values() if providers(site, svc.name))
+
+
+def active_classes(site: Site) -> frozenset[str]:
+    """The classes at least one host has, implied ones included: their blocks are active."""
+    return frozenset(cls for h in site.hosts.values()
+                     for cls in expand_classes(site.catalogue, h.classes))

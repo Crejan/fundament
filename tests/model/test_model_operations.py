@@ -1,0 +1,151 @@
+"""Base and observability (R3.10): presence, install layout, maintenance, reboot tiers,
+observability.yml, the contributions block, monitored units, diag nouns, jobs."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from fundament_model import (
+    ModelError,
+    diag_nouns,
+    install_layout,
+    monitored_units,
+    observability_contributions,
+    presence,
+    reboot_tiers,
+)
+from fundament_model.entities import Schedule
+
+
+def fails(copy, expected: str) -> None:
+    with pytest.raises(ModelError, match=re.escape(expected)):
+        copy.load()
+
+
+def test_presence(site, second):
+    assert presence(site, "desk1") == "on-demand"  # laptop implies workstation
+    assert presence(site, "spoke1") == "ephemeral"  # the host's own
+    assert presence(site, "hv1") == "always"
+    assert presence(second, "desk1") == "on-demand"
+
+
+def test_install_layout_from_kind_and_class(site):
+    assert install_layout(site, "desk1") == "encrypted"
+    assert install_layout(site, "hv1") == "plain"
+    assert install_layout(site, "vm1") == "plain"
+    assert install_layout(site, "store") is None
+    assert install_layout(site, "fw") is None
+
+
+def test_maintenance(site, second):
+    m = site.maintenance
+    assert m.windows == {"refresh": "*-*-* 04:00", "install": "*-*-* 05:00",
+                         "apply": "Sun 06:00", "jitter": "30m"}
+    assert (m.scope, m.exclude, m.overdue_days) == ("security", ("hypervisor",), 14)
+    assert m.feature_updates == {"classes": ("workstation",), "reference_host": "desk1"}
+    assert second.maintenance.scope == "all"
+
+
+def test_reboot_tiers_derive_from_consumption_or_are_declared(site, second):
+    # store serves shares others mount, dir1 is the directory; hv1 carries guests.
+    # Converged hosts only (managed); store serves the homes desk1 mounts.
+    assert reboot_tiers(site) == (("desk1", "jump", "spoke1"), ("store",))
+    assert reboot_tiers(second) == (("desk1", "lab1"), ("store", "jump"))
+
+
+def test_jobs(site):
+    job = site.jobs["homes-snapshot"]
+    assert (job.command, job.runbook, job.after, job.idle) == (
+        "/usr/local/sbin/snapshot-homes", "snapshots", ("zfs-mount.service",), True)
+    assert job.schedules[1] == Schedule("daily", "2d", "1h", "daily")
+
+
+def test_observability_yml(site):
+    obs = site.observability
+    assert obs.receivers["ops"].driver == "matrix" and obs.receivers["mail"].persons == (
+        "alice",)
+    assert (obs.digest, obs.relay) == ({"receiver": "mail", "schedule": "daily"},
+                                       "mail.example.org:25")
+    assert obs.retention == {"metrics_days": 30, "logs_days": 90}
+    assert obs.dashboard_roles == {"admin": "admins", "editor": "staff"}
+    assert obs.diag == {"identities": {"alice": {"nouns": ["host"]}}}
+
+
+def test_contributions_are_the_active_blocks(site, copy):
+    c = observability_contributions(site)
+    assert c.rules == {"nfs-server": {}, "node": {"disk_free_percent": 5},
+                       "wiki": {"max_latency_ms": 500}}
+    assert c.dashboards == ("nfs-per-client", "node", "wiki")
+    assert c.collectors == ({"name": "nfsd", "tier": "slow",
+                             "entry": "fundament-nfsd-exporter"},)
+    assert c.sources["wiki"] == ("service type wiki",)
+    assert diag_nouns(site) == ("nfs-server", "host", "wiki")
+    copy.replace("services.yml", "files:\n  type: nfs", "files:\n  type: smb")
+    copy.replace("storage.yml", "    sec: krb5p\n", "")
+    copy.replace("storage.yml", "    options: {crossmnt: true}\n", "")
+    copy.replace("storage.yml", "    sec: sys\n", "")
+    copy.replace("storage.yml", "    binds:\n      - {host: jump, path: /scratch, ro: true, "
+                 "subdir: shared}\n", "")
+    assert "nfs-server" not in observability_contributions(copy.load()).rules
+
+
+def test_monitored_units(site):
+    assert monitored_units(site, "hv1") == (
+        "pxe-server.service", "prometheus-node-exporter.service", "ssh.service",
+        "homes-snapshot-hourly.service", "homes-snapshot-daily.service")
+    assert "nfs-server.service" in monitored_units(site, "store")
+    assert monitored_units(site, "jump")[-1] == "wiki-index.timer"
+
+
+@pytest.mark.parametrize("rel, old, new, problem", [
+    ("observability.yml", "  wiki: {params: {max_latency_ms: 500}}\n", "",
+     "observability.yml pack wiki: param max_latency_ms is required"),
+    ("observability.yml", "max_latency_ms: 500", "max_latency_ms: fast",
+     "pack wiki: param max_latency_ms 'fast' is not a int"),
+    ("observability.yml", "  node: {params:", "  kernel: {params:",
+     "pack kernel: no active entry ships that rule pack"),
+    ("observability.yml", "persons: [alice]", "persons: [bob]",
+     "receiver mail: person bob has no mail"),
+    ("observability.yml", "kind: chat", "kind: pager", "kind 'pager' is not one of"),
+    ("observability.yml", "editor: staff", "editor: crew",
+     "dashboard_roles editor: no identity group crew"),
+    ("observability.yml", "{receiver: mail,", "{receiver: pager,",
+     "digest: no receiver pager"),
+    ("maintenance.yml", "scope: security", "scope: kernel", "scope 'kernel' is not one of"),
+    ("maintenance.yml", "reference_host: desk1", "reference_host: desk9",
+     "reference_host desk9 is no host"),
+    ("maintenance.yml", "exclude: [hypervisor]", "exclude: [realtime]",
+     "maintenance.yml: class realtime is not in the catalogue"),
+    ("jobs.yml", "    - {on_calendar: hourly, stale_after: 3h, mode: hourly}\n", "",
+     None),
+    ("jobs.yml", "mode: hourly}", "mode: daily}", "two schedules need a mode each"),
+    ("jobs.yml", "command: /usr/local/sbin/snapshot-homes", "command: snapshot-homes",
+     "command snapshot-homes is not an absolute path"),
+    ("hosts/spoke1.yml", "presence: ephemeral", "presence: sometimes",
+     "presence 'sometimes' is not one of"),
+    ("catalogue/classes.yml", "  presence: on-demand", "  presence: maybe",
+     "class kiosk: presence 'maybe'"),
+])
+def test_operations_refusals(copy, rel, old, new, problem):
+    copy.replace(rel, old, new)
+    if problem is None:
+        copy.load()
+    else:
+        fails(copy, problem)
+
+
+def test_derived_tiers_keep_the_order_between_servers(copy):
+    # dir1 becomes a converged file server; store, also converged, mounts nothing of it,
+    # but a flow from store to the directory makes store depend on dir1.
+    copy.replace("hosts/dir1.yml", "kind: container\n", "kind: container\nclasses: [bastion]\n")
+    copy.append("policy.yml", "  store-dir: {from: {host: store}, to: {service: directory}, "
+                              "action: allow}\n")
+    assert reboot_tiers(copy.load()) == (("desk1", "jump", "spoke1"), ("store",), ("dir1",))
+
+
+def test_a_declared_tier_never_holds_a_hypervisor(copy):
+    copy.append("maintenance.yml", "tiers:\n  - [store, hv1]\n")
+    fails(copy, "maintenance.yml: tier host hv1 carries guests; the hypervisor tier is never "
+                "rebooted by the product")

@@ -5,4 +5,9 @@ model: ES-1100
 description: Rack server with a Redfish BMC.
 firmware: efi
 tpm: true
-bmc: {protocol: redfish, console: ttyS1}
+bmc: {protocol: redfish}
+memory: 65536
+cores: 16
+wol: true
+consoles: [ttyS1, tty0]
+bios: {virtualization: true, iommu: true}

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ._check import DOTTED
 from .addressing import hex_octet_address6, host_address, interface_address6
 from .entities import BMC_INTERFACE, Interface, Site
 from .errors import ModelError
@@ -42,6 +43,9 @@ class Name:
     segment: str
     address: str
     address6: str | None
+    retired: bool = False  # kept so nobody takes it; not answered
+    public: bool = False  # also published as a public record
+    suffix: str | None = None  # the extra suffix of the `dns` service it answers under
 
 
 def effective_mac(interfaces: dict[str, Interface], iface: Interface | None) -> str | None:
@@ -147,22 +151,34 @@ def host_addresses(addresses: list[Address], host: str) -> list[Address]:
             and not a.retired]
 
 
+def _suffixes(site: Site) -> list[str]:
+    """The extra answer suffixes of every `dns` service that has a provider."""
+    out: list[str] = []
+    for svc in site.services.values():
+        if svc.type == "dns" and (svc.provider_host or svc.provider_class):
+            out += [x for x in svc.params.get("suffixes", []) if x not in out]
+    return out
+
+
 def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], list[str]]:
     """Every name the site answers. An attachment on a segment with a zone is
     <label>.<zone>.<base>; `plain` adds <label>.<base>; a host's extra names
-    are <name>.<base> at one of its attachments. A name written twice, case
-    aside, fails naming both homes."""
+    are <name>.<base> at one of its attachments, flagged when retired or
+    public. Each name also answers under every suffix of the `dns` service.
+    A name written twice, case aside, fails naming both homes."""
     base = site.info.base_domain
     problems: list[str] = []
     homes: dict[str, str] = {}
     out: list[Name] = []
 
-    def add(fqdn: str, rec: Address, source: str) -> None:
+    def add(fqdn: str, rec: Address, source: str, retired: bool = False,
+            public: bool = False) -> None:
         other = homes.setdefault(fqdn.lower(), source)
         if other != source:
             problems.append(f"duplicate name {fqdn}: {other} and {source}")
             return
-        out.append(Name(fqdn, rec.owner, rec.segment, rec.address, rec.address6))
+        out.append(Name(fqdn, rec.owner, rec.segment, rec.address, rec.address6, retired,
+                        public))
 
     for rec in addresses:
         zone = site.segments[rec.segment].zone
@@ -185,7 +201,30 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
                 problems.append(f"{where}: {len(hits)} attachment(s) at "
                                 f"{extra.at or 'a leased segment'}; say `at`")
                 continue
-            add(f"{extra.name}.{base}", hits[0], where)
+            if extra.public and site.segments[hits[0].segment].role != "public":
+                problems.append(f"{where}: a public name sits at a segment with role public")
+                continue
+            add(f"{extra.name}.{base}", hits[0], where, extra.retired, extra.public)
+    for svc in site.services.values():
+        for pub in svc.publish:
+            host = svc.provider_host if pub.via == "self" else (
+                site.services[pub.via].provider_host if pub.via in site.services else None)
+            own = host_addresses(addresses, host) if host else []
+            if not own:
+                continue  # the edge check names the publication
+            for name in (*pub.names, *pub.aliases):
+                add(f"{name}.{base}", own[0], f"service {svc.name} publication {name}")
+        if svc.type == "reverse-proxy" and svc.provider_host is not None:
+            own = host_addresses(addresses, svc.provider_host)
+            for name in svc.params.get("redirects", {}):
+                if own and isinstance(name, str) and DOTTED.match(name):
+                    add(f"{name}.{base}", own[0], f"service {svc.name} redirect {name}")
+    for suffix in _suffixes(site):
+        for name in list(out):
+            if name.suffix is None and not name.retired and name.fqdn.endswith("." + base):
+                rel = name.fqdn[:-len(base) - 1]
+                out.append(Name(f"{rel}.{suffix}", name.owner, name.segment, name.address,
+                                name.address6, suffix=suffix))
     out.sort(key=lambda n: n.fqdn)
     return out, problems
 

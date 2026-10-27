@@ -1,0 +1,37 @@
+filename: host-jump
+filters:
+- header:
+    targets:
+      nftables: inet input
+  terms:
+  - name: visitors-to-bastion-icmp
+    comment: Guests may only jump through the bastion.
+    source-address: group-visitors
+    destination-address: service-bastion
+    protocol: icmp
+    action: accept
+    logging: true
+  - name: visitors-to-bastion-tcp
+    comment: Guests may only jump through the bastion.
+    source-address: group-visitors
+    destination-address: service-bastion
+    destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+    logging: true
+  - name: scrape-tcp
+    source-address: group-operators
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+- header:
+    targets:
+      nftables: inet6 input
+  terms:
+  - name: scrape-tcp
+    source-address: group-operators
+    destination-address: service-node-metrics
+    destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept

@@ -1,0 +1,10 @@
+manufacturer: Sample Works
+model: SW-R7
+description: Rack server with an IPMI BMC.
+firmware: bios
+tpm: false
+bmc: {protocol: ipmi}
+memory: 131072
+cores: 32
+consoles: [ttyS0]
+bios: {hyperthreading: false}

@@ -21,6 +21,32 @@ filters:
     destination-port: node-metrics-tcp
     protocol: tcp
     action: accept
+  - name: admin-ssh
+    comment: The controller and the admin pool reach the management segment.
+    source-address: group-admin-sources
+    destination-address: segment-admin
+    action: accept
+  - name: pxe-admin-tcp
+    comment: Clients on admin reach their pxe provider.
+    source-address: segment-admin
+    destination-address: flow-pxe-admin
+    destination-port: flow-pxe-admin-tcp
+    protocol: tcp
+    action: accept
+  - name: pxe-admin-udp
+    comment: Clients on admin reach their pxe provider.
+    source-address: segment-admin
+    destination-address: flow-pxe-admin
+    destination-port: flow-pxe-admin-udp
+    protocol: udp
+    action: accept
+  - name: scrape-store-node-metrics-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-address: host-store
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -34,5 +60,31 @@ filters:
     source-address: group-operators
     destination-address: service-node-metrics
     destination-port: node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: admin-ssh
+    comment: The controller and the admin pool reach the management segment.
+    source-address: group-admin-sources
+    destination-address: segment-admin
+    action: accept
+  - name: pxe-admin-tcp
+    comment: Clients on admin reach their pxe provider.
+    source-address: segment-admin
+    destination-address: flow-pxe-admin
+    destination-port: flow-pxe-admin-tcp
+    protocol: tcp
+    action: accept
+  - name: pxe-admin-udp
+    comment: Clients on admin reach their pxe provider.
+    source-address: segment-admin
+    destination-address: flow-pxe-admin
+    destination-port: flow-pxe-admin-udp
+    protocol: udp
+    action: accept
+  - name: scrape-store-node-metrics-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-address: host-store
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
     protocol: tcp
     action: accept

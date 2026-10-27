@@ -1,0 +1,214 @@
+# Service types: what a kind of service listens on, which units carry it and
+# how it is scraped. A site's service names a type and inherits all of this;
+# it overrides an endpoint by name and names the segments it is reached on.
+# Ports are the ones the software itself defines; a range is "first-last".
+# ICMP endpoints carry no port.
+
+nfs:
+  description: NFSv4 file service; a provider exports shares (storage.yml).
+  endpoints:
+    nfs: {port: 2049, proto: tcp}
+  units: [nfs-server.service]
+  exports: nfs
+  observability:
+    collectors: [{name: nfsd, tier: slow, entry: fundament-nfsd-exporter}]
+    rules: [{id: nfs-server}]
+    dashboards: [nfs-per-client]
+    verbs: [nfs-server]
+    units: [nfs-server.service]
+
+ssh:
+  description: A host's SSH daemon; flows to it reach the host, a command account's callers too.
+  endpoints:
+    ssh: {port: 22, proto: tcp}
+  units: [ssh.service]
+
+ssh-bastion:
+  description: The SSH entry point users and admins jump through; answers ping.
+  endpoints:
+    ssh: {port: 22, proto: tcp}
+    echo: {proto: icmp}
+    echo6: {proto: icmpv6}
+  units: [ssh.service]
+
+node-exporter:
+  description: Host metrics, scraped from every provider.
+  endpoints:
+    metrics: {port: 9100, proto: tcp}
+  units: [prometheus-node-exporter.service]
+  monitoring: {exporter: node, endpoint: metrics, path: /metrics}
+  observability:
+    rules:
+      - id: node
+        params:
+          # Percent of a file system free below which the disk alert fires.
+          disk_free_percent: {type: int, default: 10}
+    dashboards: [node]
+    verbs: [host]
+
+prometheus:
+  description: The metrics server that scrapes the targets the model derives.
+  endpoints:
+    http: {port: 9090, proto: tcp}
+  units: [prometheus.service]
+  monitoring: {exporter: prometheus, endpoint: http, path: /metrics}
+
+syslog:
+  description: The log sink; the site states how hosts deliver to it, there is no default.
+  endpoints:
+    plain: {port: 514, proto: tcp}
+    tls: {port: 6514, proto: tcp}
+  units: [rsyslog.service]
+  params:
+    transport: {type: enum, choices: [plain-tcp, tls, pull]}
+
+identity:
+  description: Directory and Kerberos KDC of the realm.
+  endpoints:
+    kerberos-tcp: {port: 88, proto: tcp}
+    kerberos-udp: {port: 88, proto: udp}
+    kpasswd-tcp: {port: 464, proto: tcp}
+    ldaps: {port: 636, proto: tcp}
+    https: {port: 443, proto: tcp}
+  units: [ipa.service]
+  # A provider makes the site a directory site: persons become directory users.
+  directory: true
+  params:
+    # The provider carries a restored copy of the realm: no bootstrap, no backup, no issuance.
+    restored_copy: {type: bool, default: false}
+
+dhcp:
+  description: The DHCP server of every segment with a pool its endpoints are on.
+  endpoints:
+    dhcp: {port: 67, proto: udp}
+  units: [kea-dhcp4.service]
+  leases: true
+  params:
+    # false: the server hands out the pool only and reserves no row (another server does).
+    reservations: {type: bool, default: true}
+    # false: the subnets exist on the server already and the product only adds to them.
+    owns_subnets: {type: bool, default: true}
+
+pxe:
+  description: Network boot; the DHCP options of its segments point clients here.
+  endpoints:
+    tftp: {port: 69, proto: udp}
+    http: {port: 8080, proto: tcp}
+  units: [pxe-server.service]
+  boot_files: {efi: bootx64.efi, bios: pxelinux.0}
+
+media-relay:
+  description: Real-time media relay; one UDP range for the media streams.
+  endpoints:
+    control: {port: 3478, proto: udp}
+    media: {port: "49152-49407", proto: udp}
+  units: [media-relay.service]
+
+http-app:
+  description: A web application behind TLS; the site names its port when it is not 443.
+  endpoints:
+    https: {port: 443, proto: tcp}
+  units: []
+
+dns:
+  description: The site's resolver; hosts and DHCP clients are pointed at its providers.
+  endpoints:
+    dns-udp: {port: 53, proto: udp}
+    dns-tcp: {port: 53, proto: tcp}
+  units: [unbound.service]
+  params:
+    # Extra domains every internal name answers under besides the base domain.
+    suffixes: {type: list, default: []}
+
+ntp:
+  description: Time for the site; hosts and DHCP clients are pointed at its providers.
+  endpoints:
+    ntp: {port: 123, proto: udp}
+  units: [chrony.service]
+  params:
+    # The external sources the providers follow.
+    upstream: {type: list, default: []}
+
+smb:
+  description: SMB file service; a provider serves the shares that name it.
+  endpoints:
+    smb: {port: 445, proto: tcp}
+  units: [smbd.service]
+  exports: smb
+  params:
+    workgroup: {type: str, default: WORKGROUP}
+
+qnetd:
+  description: The quorum device a cluster of two nodes votes with.
+  endpoints:
+    qnetd: {port: 5403, proto: tcp}
+  units: [corosync-qnetd.service]
+
+reverse-proxy:
+  description: The TLS front of the services published through it.
+  endpoints:
+    http: {port: 80, proto: tcp}
+    https: {port: 443, proto: tcp}
+  units: [nginx.service]
+  params:
+    # Retired or short names -> the name they redirect to; each joins the certificate.
+    redirects: {type: map, default: {}}
+
+acme-issuer:
+  description: Obtains the site's ACME certificates and delivers them to their consumers.
+  endpoints: {}
+  units: [acme-issuer.timer]
+  params:
+    # Where the issuer keeps the certificates; a share delivery mounts it from the
+    # dataset mounted here into each consumer at the same path.
+    store: {type: str, default: /srv/certificates}
+
+static-site:
+  description: Serves static sites from released trees.
+  endpoints:
+    http: {port: 8080, proto: tcp}
+  units: [static-site.service]
+  params:
+    # Site name -> {auth, target, keep_releases}.
+    sites: {type: map, default: {}}
+
+alerting:
+  description: Routes alerts to the receivers observability.yml names.
+  endpoints:
+    http: {port: 9093, proto: tcp}
+  units: [prometheus-alertmanager.service]
+
+dashboards:
+  description: The dashboard server; dashboards arrive as contributions.
+  endpoints:
+    http: {port: 3000, proto: tcp}
+  units: [grafana-server.service]
+
+log-store:
+  description: The query layer over the log archive.
+  endpoints:
+    http: {port: 3100, proto: tcp}
+  units: [loki.service]
+
+log-source:
+  description: A host whose log directory the sink pulls over a forced command.
+  endpoints: {}
+  units: []
+  params:
+    directory: {type: str}
+    include: {type: list, default: []}
+
+mesh-peer:
+  description: A peer of the site's mesh overlay; a routing peer forwards for its segments.
+  endpoints:
+    mesh: {port: 51820, proto: udp}
+  units: []
+  params:
+    provider: {type: str}
+    routing: {type: bool, default: false}
+
+firewall-gui:
+  description: The appliance's management interface; the site sets its port.
+  endpoints:
+    https: {port: 443, proto: tcp}
+  units: []

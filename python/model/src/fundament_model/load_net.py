@@ -1,0 +1,449 @@
+"""Segments, attachments and hosts: the address plan and what holds it."""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from pathlib import Path
+from typing import Any
+
+from ._check import DOTTED, NAME, Check
+from ._parse import named, pointers_of, prefix_of
+from .addressing import host_address
+from .entities import (
+    BIOS_KEYS,
+    BMC_INTERFACE,
+    BOND_MODES,
+    EGRESS,
+    GUEST_KINDS,
+    HOST_KINDS,
+    INTERFACE_ROLES,
+    INTERFACE_TYPES,
+    PRESENCE,
+    SEGMENT_ROLES,
+    ExtraName,
+    FarEnd,
+    Host,
+    Interface,
+    Row,
+    Segment,
+    Site,
+    WireguardPeer,
+)
+from .load_virt import placement_of
+from .query import expand_classes
+from .yamlio import read_yaml
+
+
+def _link_local(c: Check, spec: dict, where: str) -> str | None:
+    value = spec.get("gateway6")
+    if value is None:
+        return None
+    try:
+        address = ipaddress.IPv6Address(str(value))
+    except ValueError:
+        address = None
+    if address is None or not address.is_link_local:
+        c.add(f"{where}: gateway6 {value!r} is not a link-local IPv6 address; a global "
+              "gateway derives from the gateway index")
+        return None
+    if spec.get("prefix6") is None:
+        c.add(f"{where}: gateway6 without prefix6")
+    return str(address)
+
+
+def _portal(c: Check, spec: dict, where: str) -> dict[str, str] | None:
+    raw = spec.get("portal")
+    if raw is None:
+        return None
+    if not c.mapping(raw, f"{where} portal", ("zone", "template")):
+        return None
+    if spec.get("role") != "guest":
+        c.add(f"{where}: a captive portal gates a guest segment")
+    return {k: c.text(raw, k, f"{where} portal") or "" for k in ("zone", "template")}
+
+
+def segments_of(c: Check, data: Any) -> dict[str, Segment]:
+    out: dict[str, Segment] = {}
+    if not isinstance(data, dict) or not data:
+        c.add("segments.yml: expected a mapping of segment name to segment")
+        return out
+    for name, spec in data.items():
+        where = f"segment {name}"
+        if not named(c, name, where):
+            continue
+        if not c.mapping(spec, where, ("prefix", "role"),
+                         ("prefix6", "vlan", "gateway", "zone", "interface_prefix", "dhcp",
+                          "gateway6", "search", "egress", "masquerade", "portal")):
+            continue
+        prefix = prefix_of(c, spec["prefix"], f"{where} prefix", 4)
+        prefix6 = (prefix_of(c, spec["prefix6"], f"{where} prefix6", 6)
+                   if spec.get("prefix6") else None)
+        role = c.text(spec, "role", where, choices=SEGMENT_ROLES)
+        gateway = c.integer(spec, "gateway", where, default=None)
+        if prefix is None or role is None:
+            continue
+        if prefix6 is not None and prefix.prefixlen < 24:
+            c.add(f"{where}: IPv6 by the hex-octet rule needs a /24 or longer, "
+                  f"{prefix} would give two indices one octet")
+        if spec.get("masquerade") and role != "backend":
+            c.add(f"{where}: masquerade is the NAT of a backend segment through its gateway host")
+        if gateway is not None:
+            try:
+                host_address(prefix, gateway, f"{where} gateway")
+            except ValueError as exc:
+                c.add(str(exc))
+        out[name] = Segment(
+            name=name, role=role, prefix=prefix, prefix6=prefix6,
+            vlan=c.integer(spec, "vlan", where, default=None, low=1, high=4094),
+            gateway=gateway, zone=c.text(spec, "zone", where, default=None, pattern=DOTTED),
+            interface_prefix=c.text(spec, "interface_prefix", where, default=None, pattern=NAME),
+            dhcp=c.flag(spec, "dhcp", where),
+            gateway6=_link_local(c, spec, where),
+            search=c.names(spec, "search", where, pattern=DOTTED) if "search" in spec else None,
+            egress=c.text(spec, "egress", where, default=None, choices=EGRESS),
+            masquerade=c.flag(spec, "masquerade", where),
+            portal=_portal(c, spec, where))
+    segs = list(out.values())
+    zones = {s.zone for s in segs if s.zone}
+    for seg in segs:
+        for zone in seg.search or ():
+            if zone not in zones:
+                c.add(f"segment {seg.name}: search zone {zone} is no segment's zone")
+    for i, a in enumerate(segs):
+        for b in segs[i + 1:]:
+            if a.prefix.overlaps(b.prefix):
+                c.add(f"segment {a.name}: {a.prefix} overlaps segment {b.name}'s {b.prefix}")
+            if a.prefix6 and b.prefix6 and a.prefix6.overlaps(b.prefix6):
+                c.add(f"segment {a.name}: {a.prefix6} overlaps segment {b.name}'s {b.prefix6}")
+            if a.vlan is not None and a.vlan == b.vlan:
+                c.add(f"segment {a.name}: vlan {a.vlan} is segment {b.name}'s already")
+    return out
+
+
+def rows_of(c: Check, tables: dict[str, Path]) -> tuple[Row, ...]:
+    rows = []
+    for segment, path in tables.items():
+        data = read_yaml(path) or {}
+        if not isinstance(data, dict):
+            c.add(f"attachments {segment}: a table is a mapping of index to row")
+            continue
+        for key, raw in data.items():
+            where = f"attachments {segment} {key}"
+            if isinstance(key, bool) or not isinstance(key, int):
+                c.add(f"{where}: an index is an integer")
+                continue
+            if not c.mapping(raw, where, ("owner",),
+                             ("interface", "static", "plain", "retired", "ipv6", "mac")):
+                continue
+            owner = c.text(raw, "owner", where, pattern=NAME)
+            ipv6 = raw.get("ipv6")
+            if ipv6 is not None and ipv6 is not False and not isinstance(ipv6, str):
+                c.add(f"{where}: ipv6 is false or an interface id like ::a")
+                ipv6 = None
+            if owner is None:
+                continue
+            rows.append(Row(
+                segment=segment, index=key, owner=owner,
+                interface=c.text(raw, "interface", where, default=None, pattern=NAME),
+                static=c.flag(raw, "static", where), plain=c.flag(raw, "plain", where),
+                retired=c.flag(raw, "retired", where), ipv6=ipv6,
+                mac=c.mac(raw["mac"], where) if raw.get("mac") is not None else None))
+    return tuple(rows)
+
+
+_KEY = re.compile(r"^(wan|lan|opt[1-9][0-9]*)$")
+_PCI = re.compile(r"^([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$")
+INTERFACE_KEYS = ("name", "type", "mac", "members", "parent", "bridge", "description", "mtu",
+                  "dhcp", "coalesce", "match", "mode", "primary", "uplink", "role", "far_end",
+                  "key", "listen_port", "peers")
+
+
+def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        c.add(f"{here}: peers is a list of {{host, allowed, endpoint?, keepalive?}}")
+        return ()
+    out = []
+    for n, peer in enumerate(raw):
+        where = f"{here} peer {n}"
+        if not c.mapping(peer, where, ("host", "allowed"), ("endpoint", "keepalive")):
+            continue
+        endpoint = peer.get("endpoint")
+        if endpoint is not None and not c.mapping(endpoint, f"{where} endpoint", ("segment",)):
+            endpoint = None
+        host = c.text(peer, "host", where, pattern=NAME)
+        if host:
+            out.append(WireguardPeer(
+                host=host, allowed=c.names(peer, "allowed", where),
+                endpoint=c.text(endpoint, "segment", f"{where} endpoint") if endpoint else None,
+                keepalive=c.integer(peer, "keepalive", where, default=None, low=1)))
+    return tuple(out)
+
+
+def _interface(c: Check, spec: dict, here: str) -> Interface | None:
+    if not c.mapping(spec, here, ("name", "type"), INTERFACE_KEYS):
+        return None
+    name = c.text(spec, "name", here, pattern=NAME)
+    kind = c.text(spec, "type", here, choices=INTERFACE_TYPES)
+    if name is None or kind is None:
+        return None
+    coalesce = spec.get("coalesce")
+    if coalesce is not None:
+        if c.mapping(coalesce, f"{here} coalesce", ("rx_usecs", "tx_usecs")):
+            coalesce = {k: c.integer(coalesce, k, f"{here} coalesce", low=0)
+                        for k in ("rx_usecs", "tx_usecs")}
+        else:
+            coalesce = None
+    match = spec.get("match")
+    if match is not None:
+        ok = (c.mapping(match, f"{here} match", ("driver",), ("wireless",))
+              if isinstance(match, dict) and "original_name" not in match
+              else c.mapping(match, f"{here} match", ("original_name",)))
+        if ok and "driver" in match:
+            c.text(match, "driver", f"{here} match")
+            c.flag(match, "wireless", f"{here} match")
+        elif ok:
+            c.text(match, "original_name", f"{here} match")
+        match = dict(match) if ok else None
+    far_end = spec.get("far_end")
+    if far_end is not None:
+        if c.mapping(far_end, f"{here} far_end", ("switch", "port"), ("bundle",)):
+            far_end = FarEnd(c.text(far_end, "switch", f"{here} far_end", pattern=NAME) or "",
+                             str(far_end["port"]),
+                             c.text(far_end, "bundle", f"{here} far_end", default=None))
+        else:
+            far_end = None
+    key = c.text(spec, "key", here, default=None)
+    if key is not None and not _KEY.match(key):
+        c.add(f"{here}: key {key!r} is wan, lan or opt<N>")
+    return Interface(
+        name=name, type=kind,
+        mac=c.mac(spec["mac"], here) if spec.get("mac") is not None else None,
+        members=c.names(spec, "members", here),
+        parent=c.text(spec, "parent", here, default=None),
+        bridge=c.text(spec, "bridge", here, default=None),
+        description=c.text(spec, "description", here, default=None),
+        mtu=c.integer(spec, "mtu", here, default=None, low=576, high=65535),
+        dhcp=c.flag(spec, "dhcp", here), coalesce=coalesce, match=match,
+        mode=c.text(spec, "mode", here, default=None, choices=BOND_MODES),
+        primary=c.text(spec, "primary", here, default=None),
+        uplink=c.flag(spec, "uplink", here),
+        role=c.text(spec, "role", here, default=None, choices=INTERFACE_ROLES),
+        far_end=far_end, key=key,
+        listen_port=c.integer(spec, "listen_port", here, default=None, low=1, high=65535),
+        peers=_peers(c, spec.get("peers"), here))
+
+
+def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
+    if not isinstance(raw, list):
+        c.add(f"{where}: interfaces is a list of {{name, type, ...}}")
+        return ()
+    out = []
+    for n, spec in enumerate(raw):
+        here = f"{where} interface {spec.get('name', n) if isinstance(spec, dict) else n}"
+        iface = _interface(c, spec, here)
+        if iface is not None:
+            out.append(iface)
+    by_name = {i.name: i for i in out}
+    names = [i.name for i in out]
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        c.add(f"{where}: interface {name} written twice")
+    keys = [i.key for i in out if i.key]
+    for key in sorted({k for k in keys if keys.count(k) > 1}):
+        c.add(f"{where}: interface key {key} written twice")
+    if sum(i.uplink for i in out) > 1:
+        c.add(f"{where}: more than one interface is the uplink")
+    for iface in out:
+        here = f"{where} interface {iface.name}"
+        for ref in (*iface.members, *(r for r in (iface.parent, iface.bridge) if r)):
+            if ref not in by_name:
+                c.add(f"{here}: {ref} is not an interface")
+        if (iface.type == "vlan") != (iface.parent is not None):
+            c.add(f"{here}: a vlan has a parent, and only a vlan")
+        if (iface.type == "bond") != bool(iface.members):
+            c.add(f"{here}: a bond has members, and only a bond")
+        if iface.type == "bond" and not iface.mac:
+            # An unpinned bond takes the MAC of whichever member enslaves first.
+            c.add(f"{here}: a bond pins its MAC; give member 0's")
+        if iface.type != "bond" and (iface.mode or iface.primary):
+            c.add(f"{here}: mode and primary belong to a bond")
+        if iface.primary and iface.primary not in iface.members:
+            c.add(f"{here}: primary {iface.primary} is not a member")
+        if iface.bridge and iface.bridge in by_name and by_name[iface.bridge].type != "bridge":
+            c.add(f"{here}: bridge {iface.bridge} is a {by_name[iface.bridge].type}")
+        if iface.type in ("vlan", "wireguard") and iface.mac:
+            c.add(f"{here}: a {iface.type} has no MAC of its own")
+        if iface.match and iface.mac:
+            c.add(f"{here}: match is for an interface without a MAC to pin by; not both")
+        if iface.match and iface.type not in ("ethernet", "wireless"):
+            c.add(f"{here}: only a physical port or a radio is matched")
+        if iface.type == "wireless" and not (iface.mac or iface.match):
+            c.add(f"{here}: a radio is pinned by its MAC or matched by its driver")
+        if iface.type != "wireguard" and (iface.listen_port or iface.peers):
+            c.add(f"{here}: listen_port and peers belong to a wireguard interface")
+    return tuple(out)
+
+
+def _routes(c: Check, raw: Any, where: str) -> tuple[tuple[str, str], ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        c.add(f"{where}: routes is a list of {{prefix, gateway}}")
+        return ()
+    out = []
+    for n, route in enumerate(raw):
+        here = f"{where} route {n}"
+        if not c.mapping(route, here, ("prefix", "gateway")):
+            continue
+        try:
+            prefix = ipaddress.ip_network(str(route["prefix"]), strict=True)
+            gateway = ipaddress.ip_address(str(route["gateway"]))
+        except ValueError as exc:
+            c.add(f"{here}: {exc}")
+            continue
+        if prefix.version != gateway.version:
+            c.add(f"{here}: {prefix} and gateway {gateway} are of two families")
+            continue
+        out.append((str(prefix), str(gateway)))
+    return tuple(out)
+
+
+def _pci(c: Check, data: dict, key: str, where: str) -> tuple[str, ...]:
+    out = []
+    for value in c.names(data, key, where):
+        if not _PCI.match(value):
+            c.add(f"{where}: {key} {value!r} is not a PCI address like 0000:41:00.0")
+            continue
+        out.append(value if value.count(":") == 2 else f"0000:{value}")
+    return tuple(out)
+
+
+def bios_of(c: Check, raw: Any, where: str) -> dict[str, Any]:
+    if raw is None:
+        return {}
+    if not c.mapping(raw, f"{where} bios", (), tuple(sorted(BIOS_KEYS))):
+        return {}
+    for key, value in raw.items():
+        if not isinstance(value, (bool, int, str)):
+            c.add(f"{where} bios: {key} is a plain value")
+    return dict(raw)
+
+
+HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
+             "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
+             "disposable", "bios", "presence", "secrets")
+
+
+def host_of(c: Check, name: str, path: Path) -> Host | None:
+    where = f"host {name}"
+    if not named(c, name, where):
+        return None
+    data = read_yaml(path)
+    if not c.mapping(data, where, ("kind",), HOST_KEYS):
+        return None
+    kind = c.text(data, "kind", where, choices=HOST_KINDS)
+    extra = []
+    raw_names = data.get("names") or []
+    if not isinstance(raw_names, list):
+        c.add(f"{where}: names is a list of {{name, at}}")
+        raw_names = []
+    for entry in raw_names:
+        if c.mapping(entry, f"{where} names", ("name",), ("at", "retired", "public")):
+            label = c.text(entry, "name", f"{where} names", pattern=DOTTED)
+            if label:
+                here = f"{where} name {label}"
+                extra.append(ExtraName(label, c.text(entry, "at", here, default=None),
+                                       c.flag(entry, "retired", here),
+                                       c.flag(entry, "public", here)))
+    placement = (placement_of(c, data["placement"], data.get("kind"), where)
+                 if data.get("placement") is not None else None)
+    hold = data.get("kernel_hold")
+    if hold is not None:
+        if c.mapping(hold, f"{where} kernel_hold", ("series", "reason")):
+            hold = {k: str(hold[k]) for k in ("series", "reason")}
+        else:
+            hold = None
+    if kind is None:
+        return None
+    return Host(
+        name=name, kind=kind, classes=c.names(data, "classes", where),
+        hardware=c.text(data, "hardware", where, default=None),
+        interfaces=(_interfaces(c, data["interfaces"], where)
+                    if "interfaces" in data else None),
+        names=tuple(extra), placement=placement,
+        routes=_routes(c, data.get("routes"), where),
+        default_route=c.text(data, "default_route", where, default=None, pattern=NAME),
+        accept_ra=c.flag(data, "accept_ra", where, default=True),
+        passthrough=_pci(c, data, "passthrough", where), kernel_hold=hold,
+        network_managed=c.flag(data, "network_managed", where, default=True),
+        disposable=c.flag(data, "disposable", where),
+        bios=bios_of(c, data.get("bios"), where),
+        presence=c.text(data, "presence", where, default=None, choices=PRESENCE),
+        secrets=pointers_of(c, data.get("secrets"), where))
+
+
+def validate_hosts(c: Check, site: Site) -> None:
+    cat = site.catalogue
+    vmids: dict[int, str] = {}
+    for host in site.hosts.values():
+        where = f"{host.kind} {host.name}"
+        for cls in host.classes:
+            if cls not in cat.classes:
+                c.add(f"{where}: class {cls} is not in the catalogue")
+        for cls in sorted(expand_classes(cat, host.classes)):
+            spec = cat.classes.get(cls)
+            if spec and spec.kinds is not None and host.kind not in spec.kinds:
+                c.add(f"{where}: class {cls} is for {', '.join(spec.kinds)}, not {host.kind}")
+        if host.hardware is not None:
+            hardware = cat.hardware.get(host.hardware)
+            if hardware is None:
+                c.add(f"{where}: hardware {host.hardware} is not in the catalogue")
+            else:
+                if hardware.bmc is None and any(i.name == BMC_INTERFACE
+                                                for i in host.interfaces or ()):
+                    c.add(f"{where}: interface {BMC_INTERFACE}, but hardware {hardware.name} "
+                          "has no BMC")
+                for key, value in sorted(host.bios.items()):
+                    if key in hardware.bios and hardware.bios[key] != value:
+                        c.add(f"{where}: bios {key} {value!r} contradicts hardware "
+                              f"{hardware.name}, which requires {hardware.bios[key]!r}")
+        elif host.bios:
+            c.add(f"{where}: a BIOS policy needs the host's hardware profile")
+        if host.passthrough and host.kind != "machine":
+            c.add(f"{where}: passthrough belongs to a machine")
+        if host.disposable and host.kind == "device":
+            c.add(f"{where}: a device is not converged, so not disposable")
+        if host.kind in GUEST_KINDS and host.placement is None:
+            c.add(f"{where}: a {host.kind} needs a placement")
+        if host.kind not in GUEST_KINDS and host.placement is not None:
+            c.add(f"{where}: only a container or a vm has a placement")
+        if host.placement is not None:
+            parent = site.hosts.get(host.placement.parent)
+            if parent is None:
+                c.add(f"{where}: placement parent {host.placement.parent} is no host")
+            elif parent.kind != "machine" or not any(
+                    cat.classes[cls].guests for cls in expand_classes(cat, parent.classes)
+                    if cls in cat.classes):
+                c.add(f"{where}: parent {parent.name} is no machine of a class that carries guests")
+            other = vmids.setdefault(host.placement.vmid, host.name)
+            if other != host.name:
+                c.add(f"{where}: vmid {host.placement.vmid} is {other}'s already")
+    macs: dict[str, str] = {}
+
+    def seen(mac: str, here: str) -> None:
+        other = macs.setdefault(mac, here)
+        if other != here:
+            c.add(f"duplicate mac {mac}: {other} and {here}")
+
+    for host in site.hosts.values():
+        for iface in host.interfaces or ():
+            # A bridge or a bond carries a member's MAC: no duplicate.
+            if iface.mac and iface.type == "ethernet":
+                seen(iface.mac, f"{host.kind} {host.name} interface {iface.name}")
+    for row in site.rows:
+        if row.mac:
+            seen(row.mac, f"attachments {row.segment} {row.index} ({row.owner})")
+
+

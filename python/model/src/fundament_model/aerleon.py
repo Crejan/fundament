@@ -14,7 +14,14 @@ and an nftables term whose source set has no address of the filter's family
 loses its source match and accepts from anywhere. The rule layer already
 drops a family without sources, so a term is written only into a family it
 has addresses in. Terms keep our order: order class, blocking before allow,
-the order the flows are written in.
+the order the flows are written in, derived flows after declared ones.
+
+A derived flow narrows its target (one provider, one endpoint, one segment),
+so its term names a network and a service set of its own (`flow-<name>`)
+holding exactly its rules' destinations and ports. The internet is `internet`
+(every address) with the site's prefixes (`site`) as `destination-exclude`.
+A flow to an interface matches on the interface (`source-interface` on the
+host's input filter) and on the interface's own addresses where it has any.
 """
 
 from __future__ import annotations
@@ -25,7 +32,8 @@ from typing import Any
 
 import yaml
 
-from .entities import ANY, PORT_PROTOS, Flow, Ref, Site
+from .derived import all_flows
+from .entities import ANY, INTERNET, PORT_PROTOS, Flow, Ref, Site
 from .errors import ModelError
 from .policy import Rule, flows_between_segments, flows_to, routed_segments
 from .query import endpoint_segments, providers
@@ -90,18 +98,62 @@ def _networks(site: Site) -> dict[str, Any]:
                   for v in _host_values(site, host, endpoint_segments(addrs, ep, host))]
         if values:
             out[token("service", svc.name)] = {"values": _addresses(values)}
+    flows = all_flows(site)
+    if any(f.target.kind == "internet" for f in flows):
+        out[INTERNET] = {"values": _addresses(["0.0.0.0/0", "::/0"])}
+        out["site"] = {"values": _addresses(
+            [str(p) for s in site.segments.values() for p in (s.prefix, s.prefix6) if p])}
+    for flow in flows:
+        if flow.target.kind == "interface":
+            host, _, name = flow.target.name.partition("/")
+            values = [v for rec in host_addresses(addrs, host) if rec.interface == name
+                      for v in (f"{rec.address}/32",
+                                *([f"{rec.address6}/128"] if rec.address6 else []))]
+            if values:
+                out[_interface_token(flow)] = {"values": _addresses(values)}
+    for flow in flows:
+        if flow.origin is not None and flow.target.kind == "service":
+            values = [d for r in _flow_rules(site, flow) for d in r.destinations]
+            if values:
+                out[token("flow", flow.name)] = {"values": _addresses(values)}
     return out
+
+
+def _interface_token(flow: Flow) -> str:
+    return token("interface", flow.target.name.replace("/", "-"))
+
+
+def _flow_rules(site: Site, flow: Flow) -> list[Rule]:
+    """Every rule a flow yields anywhere: on its hosts and on the appliance."""
+    if "flow-rules" not in site.cache:
+        rules: dict[str, list[Rule]] = defaultdict(list)
+        for host in sorted(site.hosts):
+            for r in flows_to(site, host):
+                rules[r.flow].append(r)
+        for r in flows_between_segments(site):
+            rules[r.flow].append(r)
+        site.cache["flow-rules"] = rules
+    return site.cache["flow-rules"][flow.name]
+
+
+def _port_set(ranges, proto: str) -> list[dict[str, Any]]:
+    return [{"port": r.first if r.first == r.last else str(r), "protocol": proto}
+            for r in sorted(set(ranges))]
 
 
 def _services(site: Site) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for svc in site.services.values():
         for proto in sorted(PORT_PROTOS):
-            ranges = sorted({e.ports for e in svc.endpoints if e.proto == proto})
+            ranges = [e.ports for e in svc.endpoints if e.proto == proto]
             if ranges:
-                out[f"{svc.name}-{proto}"] = [
-                    {"port": r.first if r.first == r.last else str(r), "protocol": proto}
-                    for r in ranges]
+                out[f"{svc.name}-{proto}"] = _port_set(ranges, proto)
+    for flow in all_flows(site):
+        if flow.origin is not None and flow.target.kind == "service":
+            for proto in sorted(PORT_PROTOS):
+                ranges = [r.ports for r in _flow_rules(site, flow) if r.proto == proto]
+                if ranges:
+                    out[f"flow-{flow.name}-{proto}"] = _port_set(ranges, proto)
     return out
 
 
@@ -112,6 +164,8 @@ def _source_tokens(site: Site, flow: Flow, interface: str | None, forward: bool)
     if not forward:
         return [] if flow.source == Ref("group", ANY) else [
             token(flow.source.kind, flow.source.name)]
+    if flow.target.kind == "internet" and interface is None:
+        return []
     if interface is None:
         return []  # the rule layer keys only `any` sources to no interface
     addrs = site_addresses(site)
@@ -137,11 +191,24 @@ def _term(site: Site, flow: Flow, rule: Rule, iface_name: str | None,
     sources = _source_tokens(site, flow, rule.interface, forward)
     if sources:
         term["source-address"] = " ".join(sources)
-    term["destination-address"] = token(flow.target.kind, flow.target.name)
+    narrowed = flow.origin is not None and flow.target.kind == "service"
+    if flow.target.kind == "internet":
+        term["destination-address"] = INTERNET
+        term["destination-exclude"] = "site"
+    elif flow.target.kind == "interface":
+        if rule.destinations:
+            term["destination-address"] = _interface_token(flow)
+    elif narrowed:
+        term["destination-address"] = token("flow", flow.name)
+    else:
+        term["destination-address"] = token(flow.target.kind, flow.target.name)
     if rule.proto in PORT_PROTOS:
-        term["destination-port"] = f"{flow.target.name}-{rule.proto}"
+        term["destination-port"] = (f"flow-{flow.name}-{rule.proto}" if narrowed
+                                    else f"{flow.target.name}-{rule.proto}")
     if rule.proto != "any":
         term["protocol"] = rule.proto
+    if rule.icmp_types:
+        term["icmp-type"] = " ".join(rule.icmp_types)
     term["action"] = ACTIONS[flow.action]
     if flow.log:
         term["logging"] = True
@@ -152,15 +219,15 @@ def _policy(site: Site, name: str, rules: list[Rule], targets: dict[str, str],
             iface_names: dict[str, str] | None) -> dict[str, Any] | None:
     """One policy; `iface_names` (segment -> appliance interface) makes it a
     forward policy."""
-    flows = {f.name: f for f in site.flows}
+    flows = {f.name: f for f in all_flows(site)}
     forward = iface_names is not None
     by_family: dict[int, dict[tuple, dict[str, Any]]] = defaultdict(dict)
     for rule in rules:  # already in our order; ports of one proto share one term
-        key = (rule.flow, rule.interface, rule.proto)
+        key = (rule.flow, rule.interface, rule.proto, rule.icmp_types)
         if key not in by_family[rule.family]:
-            by_family[rule.family][key] = _term(
-                site, flows[rule.flow], rule,
-                (iface_names or {}).get(rule.interface or ""), forward)
+            # On a host, a flow to an interface matches traffic arriving on it.
+            iface = (iface_names or {}).get(rule.interface or "") if forward else rule.interface
+            by_family[rule.family][key] = _term(site, flows[rule.flow], rule, iface, forward)
     filters = []
     for family in sorted(by_family):
         header = {"targets": {target: options.format(family=FAMILIES[family],
@@ -175,7 +242,7 @@ def aerleon_export(site: Site, targets: dict[str, dict[str, str]] | None = None
     """The site as Aerleon definitions and policies. `targets` maps a policy
     kind (`input`, `forward`) to Aerleon header targets and their options."""
     targets = targets or DEFAULT_TARGETS
-    for flow in site.flows:
+    for flow in all_flows(site):
         blocked = NO_REJECT & {t for kind in targets.values() for t in kind}
         if flow.action == "reject" and blocked:
             raise ModelError([f"flow {flow.name}: reject has no rendering on "

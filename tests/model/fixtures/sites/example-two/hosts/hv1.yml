@@ -1,8 +1,15 @@
 kind: machine
 classes: [hypervisor]
 hardware: generic-server
+default_route: admin
 interfaces:
-  - {name: lan0, type: ethernet, mac: "02:00:00:00:01:01", bridge: vmbr0}
+  - {name: eth0, type: ethernet, mac: "02:00:00:00:01:01", far_end: {switch: core, port: "7", bundle: po1}}
+  - {name: eth1, type: ethernet, mac: "02:00:00:00:01:03", far_end: {switch: core, port: "8", bundle: po1}}
+  - {name: lan0, type: bond, members: [eth0, eth1], mode: active-backup, primary: eth0, mac: "02:00:00:00:01:01", bridge: vmbr0}
   - {name: bmc, type: ethernet, mac: "02:00:00:00:01:02"}
   - {name: vmbr0, type: bridge}
   - {name: vmbr1, type: bridge}
+  - {name: vlan20, type: vlan, parent: vmbr0, bridge: vmbr2}
+  - {name: vmbr2, type: bridge, description: guest bridge on the office segment}
+accept_ra: false
+network_managed: false

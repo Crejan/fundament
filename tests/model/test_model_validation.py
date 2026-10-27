@@ -17,8 +17,8 @@ def fails(copy, expected: str) -> ModelError:
 
 
 def test_unknown_owner(copy):
-    copy.append("attachments/office.yml", "30: {owner: ghost}\n")
-    fails(copy, "attachments office 30: owner ghost is no host of the site")
+    copy.append("attachments/office.yml", "31: {owner: ghost}\n")
+    fails(copy, "attachments office 31: owner ghost is no host of the site")
 
 
 def test_unknown_interface(copy):
@@ -57,18 +57,18 @@ def test_mac_read_as_a_number(copy):
 
 
 def test_vlan_without_parent(copy):
-    copy.replace("hosts/fw.yml", "{name: vlan10, type: vlan, parent: lan0}",
-                 "{name: vlan10, type: vlan}")
+    copy.replace("hosts/fw.yml", "{name: vlan10, type: vlan, parent: lan0,",
+                 "{name: vlan10, type: vlan,")
     fails(copy, "host fw interface vlan10: a vlan has a parent, and only a vlan")
 
 
 def test_bridge_port_of_no_bridge(copy):
-    copy.replace("hosts/hv1.yml", "bridge: vmbr0}", "bridge: bmc}")
+    copy.replace("hosts/hv1.yml", "bridge: vmbr0\n", "bridge: bmc\n")
     fails(copy, "host hv1 interface lan0: bridge bmc is a ethernet")
 
 
 def test_unknown_interface_type(copy):
-    copy.replace("hosts/fw.yml", "{name: wg0, type: wireguard}", "{name: wg0, type: tunnel}")
+    copy.replace("hosts/fw.yml", "type: wireguard\n    key", "type: tunnel\n    key")
     fails(copy, "host fw interface wg0: type 'tunnel' is not one of")
 
 
@@ -78,7 +78,8 @@ def test_chassis_units_are_whole_numbers(copy):
 
 
 def test_duplicate_name(copy):
-    copy.append("hosts/desk1.yml", "names: [{name: files}]\n")
+    copy.replace("hosts/desk1.yml", "  - {name: old-desk, retired: true}",
+                 "  - {name: old-desk, retired: true}\n  - {name: files}")
     fails(copy, "duplicate name files.example.org: machine desk1 name files")
 
 
@@ -160,8 +161,8 @@ def test_source_groups_list_segments_only(copy):
 
 
 def test_unknown_class_on_a_host(copy):
-    copy.replace("hosts/desk1.yml", "classes: [workstation]", "classes: [workstation, kiosk]")
-    fails(copy, "machine desk1: class kiosk is not in the catalogue")
+    copy.replace("hosts/desk1.yml", "classes: [laptop]", "classes: [laptop, lectern]")
+    fails(copy, "machine desk1: class lectern is not in the catalogue")
 
 
 def test_class_for_another_kind(copy):
@@ -191,6 +192,6 @@ def test_names_are_slugs(copy):
 
 def test_every_problem_is_reported_at_once(copy):
     copy.replace("services.yml", "type: nfs", "type: nfsd")
-    copy.append("attachments/office.yml", "30: {owner: ghost}\n")
+    copy.append("attachments/office.yml", "31: {owner: ghost}\n")
     error = fails(copy, "2 problem(s)")
     assert len(error.problems) == 2

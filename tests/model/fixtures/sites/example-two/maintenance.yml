@@ -1,0 +1,6 @@
+windows: {refresh: "*-*-* 02:00", install: "*-*-* 03:00", apply: "Sat 03:00", jitter: 1h}
+scope: all
+overdue_days: 30
+tiers:
+  - [desk1, lab1]
+  - [store, jump]

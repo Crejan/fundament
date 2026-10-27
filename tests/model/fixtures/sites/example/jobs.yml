@@ -1,1 +1,10 @@
-homes-snapshot: {host: hv1, schedule: hourly}
+homes-snapshot:
+  host: hv1
+  description: Snapshot the homes and prune old snapshots.
+  command: /usr/local/sbin/snapshot-homes
+  runbook: snapshots
+  schedules:
+    - {on_calendar: hourly, stale_after: 3h, mode: hourly}
+    - {on_calendar: daily, stale_after: 2d, timeout: 1h, mode: daily}
+  after: [zfs-mount.service]
+  idle: true

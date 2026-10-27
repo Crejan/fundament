@@ -8,4 +8,8 @@ names:
 placement:
   parent: hv1
   vmid: 201
-  chassis: {memory: 2048, vcpus: 2, disk: 8}
+  storage: guests
+  image: debian-ct
+  chassis: {memory: 2048, vcpus: 2, disk: 8, swap: 512, startup: {order: 1, up: 30}}
+  features: [nesting, "mount=nfs"]
+  devices: [autofs]

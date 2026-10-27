@@ -152,9 +152,9 @@ the invocation (the content, the slurp). Their results are `no_log` too.
 `secret_gate` and `secret_init` results are not: missing refs and public
 fields are what the operator needs to see.
 
-With the model's revision 3 not built, a site derives no slots yet
-([index.md#site-view](index.md#site-view)), so the lookup's value read,
-`secret_put` and `secret_init` refuse every ref until it is.
+The slots a site derives: [../model/secrets.md](../model/secrets.md). The
+lookup's value read, `secret_put` and `secret_init` refuse a ref no slot
+derives.
 
 ## Debug mode
 

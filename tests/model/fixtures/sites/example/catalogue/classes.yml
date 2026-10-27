@@ -1,0 +1,30 @@
+# The site's own classes; one implies a product class, none has a host yet.
+kiosk:
+  description: A shared display terminal in a public room.
+  kinds: [machine]
+  implies: [workstation]
+  profiles: [kiosk]
+  presence: on-demand
+  params:
+    idle_minutes: {type: int, default: 10}
+  secrets:
+    - {ns: host, key: autologin-password, kind: text, gate: generate, generator: password}
+laptop:
+  description: A workstation that travels; its disk is encrypted.
+  kinds: [machine]
+  implies: [workstation]
+  profiles: [laptop]
+  encrypted: true
+  secrets:
+    - {ns: host, key: disk-passphrase, kind: text, gate: generate, generator: password}
+edge-node:
+  description: A cloud node at the edge; it receives its certificate by push.
+  kinds: [cloud_vm]
+  implies: [managed]
+  profiles: [edge]
+  command_accounts:
+    cert-push:
+      command: /usr/local/sbin/cert-receive
+      from: {type: acme-issuer}
+      expiry_days: 365
+      at: push-consumers

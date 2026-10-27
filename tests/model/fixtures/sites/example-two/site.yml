@@ -3,4 +3,14 @@
 name: example-two
 base_domain: example.net
 realm: EXAMPLE.NET
-prefix: fnd
+providers:
+  overlay: {type: mesh}
+  far-box:
+    type: offsite-backup
+    kind: zfs-host
+    host: far.example.net
+    admin_login: admin
+    dataset: backups
+    snapshot_ttl: 30d
+    accounts:
+      site: {uid: 2001, quota: 500G, init: true}

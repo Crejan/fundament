@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from fundament_model import flows_between_segments, flows_to, routed_segments
 
+# The flows of revision 2; the rules revision 3 adds are tested in test_model_rules.py.
+REVISION_2 = {"manage", "visitors-to-bastion", "staff-to-files", "scrape", "visitors-not-admin"}
+
 
 def compact(rules):
     return [(r.flow, r.action, r.interface, r.family, r.proto,
-             str(r.ports) if r.ports else None, r.sources, r.destinations) for r in rules]
+             str(r.ports) if r.ports else None, r.sources, r.destinations) for r in rules
+            if r.flow in REVISION_2]
 
 
 OPERATORS4 = ("192.0.2.0/26", "198.51.100.128/26")
@@ -46,8 +50,9 @@ def test_flows_to_a_host_on_a_targeted_segment_puts_the_early_deny_first(site):
         ("manage", "allow", None, 4, "any", None, OPERATORS4, ("192.0.2.10/32",)),
         ("manage", "allow", None, 6, "any", None, OPERATORS6, ("2001:db8:0:10::10/128",)),
         ("scrape", "allow", None, 4, "tcp", "9100", OPERATORS4,
-         ("192.0.2.10/32", "198.51.100.1/32")),
-        ("scrape", "allow", None, 6, "tcp", "9100", OPERATORS6, ("2001:db8:0:10::10/128",)),
+         ("192.0.2.10/32", "192.0.2.69/32", "198.51.100.1/32")),
+        ("scrape", "allow", None, 6, "tcp", "9100", OPERATORS6,
+         ("2001:db8:0:10::10/128", "2001:db8:0:20::69/128")),
     ]
     assert flows_to(site, "hv1")[0].log is True
 
@@ -67,8 +72,10 @@ def test_routed_segments_are_the_ones_an_appliance_gateways(site):
 
 
 def test_flows_between_segments(site):
-    office4 = ("192.0.2.66/32", "192.0.2.67/32", "192.0.2.84/32")
-    office6 = ("2001:db8:0:20::a/128", "2001:db8:0:20::66/128", "2001:db8:0:20::84/128")
+    # The hypervisor's office address (.69) joined with revision 3 (guest bridges).
+    office4 = ("192.0.2.66/32", "192.0.2.67/32", "192.0.2.69/32", "192.0.2.84/32")
+    office6 = ("2001:db8:0:20::a/128", "2001:db8:0:20::66/128", "2001:db8:0:20::69/128",
+               "2001:db8:0:20::84/128")
     assert compact(flows_between_segments(site)) == [
         ("visitors-not-admin", "deny", "guest", 4, "any", None,
          ("192.0.2.128/26",), ("192.0.2.0/26",)),
@@ -87,8 +94,11 @@ def test_flows_between_segments(site):
          ("198.51.100.128/26",), ("192.0.2.66/32",)),
         ("staff-to-files", "allow", "remote", 6, "tcp", "2049",
          ("2001:db8:0:40::/64",), ("2001:db8:0:20::66/128",)),
-        ("scrape", "allow", "admin", 4, "tcp", "9100", ("192.0.2.0/26",), office4),
-        ("scrape", "allow", "admin", 6, "tcp", "9100", ("2001:db8:0:10::/64",), office6),
+        # spoke1 (remote) is a node-metrics provider since its class implies managed.
+        ("scrape", "allow", "admin", 4, "tcp", "9100", ("192.0.2.0/26",),
+         (*office4, "198.51.100.138/32")),
+        ("scrape", "allow", "admin", 6, "tcp", "9100", ("2001:db8:0:10::/64",),
+         (*office6, "2001:db8:0:40::138/128")),
         ("scrape", "allow", "remote", 4, "tcp", "9100", ("198.51.100.128/26",),
          ("192.0.2.10/32", *office4)),
         ("scrape", "allow", "remote", 6, "tcp", "9100", ("2001:db8:0:40::/64",),

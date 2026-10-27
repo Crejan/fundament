@@ -1,0 +1,75 @@
+# Interfaces, hosts and hardware profiles
+
+What the network and virt renderers need of a host: its ports, routes and
+board. Fields: [model/README.md#hostshostyml](../../model/README.md#hostshostyml),
+[model/README.md#segmentsyml](../../model/README.md#segmentsyml). Parsing is
+`load_net.py`; the checks that need resolved addresses and the queries are
+`hostnet.py`, each `(site, host, ...)`.
+
+## Interfaces
+
+An interface row carries what a renderer writes into the host's network
+configuration, never an address: addresses derive from attachments.
+Load-bearing rules:
+
+- A port is identified by its MAC, or by `match` where nobody has read the
+  MAC (a driver for a radio, the original kernel name as the last resort),
+  never both.
+- `role` (a field port, a test pair) is admitted only on an interface no
+  attachment uses: a port with an address has its role from the segment.
+- An appliance's `key` (`wan`, `lan`, `opt<N>`) is unique; the appliance's
+  NIC order is the list order.
+- A WireGuard interface's `peers` name hosts that have a WireGuard
+  interface themselves; `allowed` segments route to the peer, `endpoint` is
+  the segment it is dialled on (`wireguard_peers(site, host, iface)`).
+- A static address without a segment of its own (a host-only bridge, a
+  transfer link) is a one-row segment of role `backend`. There is no
+  segment-less address kind, so every address still resolves as (segment,
+  index).
+
+`unattached(site, host, role=None)` lists the ports without an
+attachment.
+
+## Uplink and default route
+
+`uplink(site, host)` is the interface that leases the host's way out. It
+is marked only on a host that leases on two segments; with one lease it
+derives.
+
+`default_route(site, host)` resolves in this precedence:
+
+1. the declared `default_route` segment's gateway;
+2. the uplink's lease;
+3. the one static attachment behind a gateway.
+
+A host with static attachments on two gatewayed segments must declare
+`default_route`: the model refuses to guess between them. `routes(site,
+host)` gives the declared extra routes; each gateway lies on one of the
+host's segments.
+
+## Router advertisements
+
+`accept_ra` is a host switch, not an interface field. When on (the
+default), only the interface carrying the management attachment accepts
+router advertisements (`accept_ra(site, host)`); off turns them off
+everywhere.
+
+## Hardware profiles and BIOS policy
+
+A profile states the board's facts (memory, cores, wake-on-LAN, serial
+consoles with the preferred one first, firmware, TPM, BMC) and the BIOS
+settings the board requires. Profiles are site rows
+([catalogue.md#hardware-profiles-are-site-rows](catalogue.md#hardware-profiles-are-site-rows)).
+
+A host may state its own BIOS policy, keys from the vocabulary in
+`entities.py`. It needs a hardware profile, and it may never contradict the
+profile's required settings: the loader refuses the host, so a policy that
+would brick the board never reaches a renderer. The profile's memory is
+also the hypervisor's budget ([virt.md#queries](virt.md#queries)).
+
+## Other host attributes
+
+`passthrough` lists the PCI devices guests may own (machines only;
+[virt.md](virt.md) checks a guest's `pci` against it). `kernel_hold`,
+`network_managed` and `disposable` are read by the base and enroll areas;
+their meaning is the README's.

@@ -1,25 +1,85 @@
-"""The product catalogue: service types, host classes, hardware profiles.
+"""The catalogue: service types, host classes, hardware profiles.
 
-Product-level data every site shares; a site references it by name and never
-copies it.
+Two layers. The product catalogue ships in this package (`catalogue/`, read
+through importlib.resources) and holds the product's types and classes, no
+hardware. A site's catalogue is `<site>/catalogue/`, same layout, every file
+optional: its own types, classes and the site's hardware profiles. The layers
+merge product first; a site row named like a product row is refused, so a site
+extends the product and never redefines it. A site class may imply a product
+class.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+from functools import cache
+from importlib import resources
+from importlib.resources.abc import Traversable
 from pathlib import Path
+from typing import Any
+
+from fundament_secrets.slots import parse_slot
 
 from ._check import NAME, Check
 from .entities import (
+    BIOS_KEYS,
+    CLASS_SLOT_NS,
     FIRMWARE,
     HOST_KINDS,
+    PRESENCE,
+    SHARE_PROTOCOLS,
+    TYPE_SLOT_NS,
     Catalogue,
+    CatalogueSlot,
     EndpointSpec,
     HardwareProfile,
     HostClass,
     ServiceType,
 )
 from .errors import ModelError
+from .load_identity import command_accounts_of, grants_of
+from .load_ops import contribution_of
+from .params import parse_specs
 from .yamlio import read_yaml
+
+PRODUCT = resources.files(__package__) / "catalogue"
+DISK_PASSPHRASE = "disk-passphrase"
+TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params", "secrets",
+             "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
+             "trusts_proxy")
+CLASS_KEYS = ("kinds", "implies", "guests", "params", "secrets", "grants", "command_accounts",
+              "observability", "encrypted", "presence")
+
+
+def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str]) -> tuple[CatalogueSlot, ...]:
+    """A `secrets` block: slots as the store's parse_slot reads them, plus the namespace."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        c.add(f"{where} secrets: a list of slots {{ns, key, kind, gate, ...}}")
+        return ()
+    out = []
+    for n, entry in enumerate(raw):
+        here = f"{where} secret {n}"
+        if not isinstance(entry, dict) or entry.get("ns") not in allowed:
+            c.add(f"{here}: ns is one of {', '.join(sorted(allowed))}")
+            continue
+        slot = parse_slot({k: v for k, v in entry.items() if k != "ns"}, here, c.problems)
+        if slot is not None:
+            out.append(CatalogueSlot(entry["ns"], slot))
+    keys = [(s.ns, s.slot.key) for s in out]
+    for ns, key in sorted({k for k in keys if keys.count(k) > 1}):
+        c.add(f"{where} secrets: {ns} slot {key} declared twice")
+    return tuple(out)
+
+
+def _restore(c: Check, raw: Any, where: str) -> dict[str, str] | None:
+    """How a provider's state is dumped and loaded back: what a service backup source reads."""
+    if raw is None:
+        return None
+    if not c.mapping(raw, f"{where} restore", ("dump",), ("guard", "load")):
+        return None
+    return {k: c.text(raw, k, f"{where} restore") or "" for k in raw}
 
 
 def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]:
@@ -32,8 +92,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
         if not NAME.match(str(name)):
             c.add(f"{here}: not a valid type name")
             continue
-        if not c.mapping(spec, here, ("description", "endpoints"),
-                         ("units", "monitoring", "exports", "leases", "boot_files")):
+        if not c.mapping(spec, here, ("description", "endpoints"), TYPE_KEYS):
             continue
         endpoints = []
         if not isinstance(spec["endpoints"], dict):
@@ -43,10 +102,11 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             ep_here = f"{here} endpoint {ep_name}"
             if not NAME.match(str(ep_name)):
                 c.add(f"{ep_here}: not a valid endpoint name")
-            elif c.mapping(ep, ep_here, ("proto",), ("port",)):
+            elif c.mapping(ep, ep_here, ("proto",), ("port", "icmp_types")):
                 parsed = c.endpoint(ep, ep_here)
                 if parsed:
-                    endpoints.append(EndpointSpec(str(ep_name), *parsed))
+                    endpoints.append(EndpointSpec(str(ep_name), *parsed,
+                                                  c.icmp_types(ep, parsed[0], ep_here)))
         monitoring = spec.get("monitoring")
         if monitoring is not None:
             if c.mapping(monitoring, f"{here} monitoring", ("exporter", "endpoint", "path")):
@@ -65,8 +125,17 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
         out[str(name)] = ServiceType(
             name=str(name), description=str(spec["description"]), endpoints=tuple(endpoints),
             units=c.names(spec, "units", here), monitoring=monitoring,
-            exports=c.text(spec, "exports", here, default=None, choices={"nfs"}),
-            leases=c.flag(spec, "leases", here), boot_files=boot_files)
+            exports=c.text(spec, "exports", here, default=None, choices=SHARE_PROTOCOLS),
+            leases=c.flag(spec, "leases", here), boot_files=boot_files,
+            params=parse_specs(c, spec.get("params"), here),
+            secrets=_slots(c, spec.get("secrets"), here, TYPE_SLOT_NS),
+            restore=_restore(c, spec.get("restore"), here),
+            directory=c.flag(spec, "directory", here),
+            grants=grants_of(c, spec.get("grants"), here, origin=here),
+            command_accounts=command_accounts_of(c, spec.get("command_accounts"), here, here),
+            observability=contribution_of(c, spec.get("observability"), here),
+            own_auth=c.flag(spec, "own_auth", here),
+            trusts_proxy=c.flag(spec, "trusts_proxy", here))
     return out
 
 
@@ -80,7 +149,7 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
         if not NAME.match(str(name)):
             c.add(f"{here}: not a valid class name")
             continue
-        if not c.mapping(spec, here, ("description", "profiles"), ("kinds", "implies", "guests")):
+        if not c.mapping(spec, here, ("description", "profiles"), CLASS_KEYS):
             continue
         kinds = c.names(spec, "kinds", here) if "kinds" in spec else None
         for kind in kinds or ():
@@ -89,57 +158,129 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
         out[str(name)] = HostClass(
             name=str(name), description=str(spec["description"]), kinds=kinds,
             implies=c.names(spec, "implies", here), guests=c.flag(spec, "guests", here),
-            profiles=c.names(spec, "profiles", here, pattern=NAME))
-    for cls in out.values():
-        for implied in cls.implies:
-            if implied not in out:
-                c.add(f"{where} {cls.name}: implies {implied}, which is no class")
+            profiles=c.names(spec, "profiles", here, pattern=NAME),
+            params=parse_specs(c, spec.get("params"), here),
+            secrets=_slots(c, spec.get("secrets"), here, CLASS_SLOT_NS),
+            grants=grants_of(c, spec.get("grants"), here, origin=here),
+            command_accounts=command_accounts_of(c, spec.get("command_accounts"), here, here),
+            observability=contribution_of(c, spec.get("observability"), here),
+            encrypted=c.flag(spec, "encrypted", here),
+            presence=c.text(spec, "presence", here, default=None, choices=PRESENCE))
     return out
 
 
-def _hardware(c: Check, path: Path) -> HardwareProfile | None:
-    where = f"hardware {path.stem}"
-    if not NAME.match(path.stem):
+HARDWARE_KEYS = ("bmc", "memory", "cores", "wol", "consoles", "bios")
+
+
+def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
+    where = f"hardware {name}"
+    if not NAME.match(name):
         c.add(f"{where}: not a valid profile name")
         return None
-    data = read_yaml(path)
     if not c.mapping(data, where, ("manufacturer", "model", "description", "firmware", "tpm"),
-                     ("bmc",)):
+                     HARDWARE_KEYS):
         return None
     bmc = data.get("bmc")
-    if bmc is not None and not c.mapping(bmc, f"{where} bmc", ("protocol",), ("console",)):
+    if bmc is not None and not c.mapping(bmc, f"{where} bmc", ("protocol",)):
         bmc = None
+    bios = data.get("bios")
+    if bios is not None and not c.mapping(bios, f"{where} bios", (), tuple(sorted(BIOS_KEYS))):
+        bios = None
     return HardwareProfile(
-        name=path.stem, manufacturer=c.text(data, "manufacturer", where) or "",
+        name=name, manufacturer=c.text(data, "manufacturer", where) or "",
         model=c.text(data, "model", where) or "", description=str(data["description"]),
         firmware=c.text(data, "firmware", where, choices=FIRMWARE),
-        tpm=c.flag(data, "tpm", where), bmc=bmc)
+        tpm=c.flag(data, "tpm", where), bmc=bmc,
+        memory=c.integer(data, "memory", where, default=None, low=1),
+        cores=c.integer(data, "cores", where, default=None, low=1),
+        wol=c.flag(data, "wol", where), consoles=c.names(data, "consoles", where),
+        bios=dict(bios or {}))
 
 
-def load_catalogue(directory: Path | str) -> Catalogue:
-    """The catalogue under `directory`: service-types.yml, classes.yml and
-    hardware/<profile>.yml. Raises ModelError naming every problem."""
-    root = Path(directory)
-    c = Check()
-    for required in ("service-types.yml", "classes.yml"):
-        if not (root / required).is_file():
-            c.add(f"catalogue {root}: no {required}")
-    if c.problems:
-        raise ModelError(c.problems)
-    types = _service_types(c, read_yaml(root / "service-types.yml"), "service type")
-    classes = _classes(c, read_yaml(root / "classes.yml"), "class")
+def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
+    """One catalogue directory as it stands, before merging."""
+    def data(rel: str) -> Any:
+        path = root / rel
+        if not path.is_file():
+            if required:
+                c.add(f"catalogue {root}: no {rel}")
+            return None
+        return read_yaml(path)
+
+    types = data("service-types.yml")
+    classes = data("classes.yml")
     hardware = {}
+    folder = root / "hardware"
+    if folder.is_dir():
+        for path in sorted(folder.iterdir(), key=lambda p: p.name):
+            if path.name.endswith(".yml"):
+                profile = _hardware(c, path.name[:-len(".yml")], read_yaml(path))
+                if profile is not None:
+                    hardware[profile.name] = profile
+    return Catalogue(
+        service_types=_service_types(c, types, "service type") if types is not None else {},
+        classes=_classes(c, classes, "class") if classes is not None else {},
+        hardware=hardware)
+
+
+def _validate(c: Check, cat: Catalogue) -> None:
+    for cls in cat.classes.values():
+        if cls.encrypted and not any(
+                s.ns == "host" and s.slot.key == DISK_PASSPHRASE and s.slot.generator == "password"
+                for s in cls.secrets):
+            # One passphrase per host (decision 26); shared_slots may make it fleet-wide.
+            c.add(f"class {cls.name}: encrypted, so it declares the host slot "
+                  f"{DISK_PASSPHRASE} with generator password")
+        for implied in cls.implies:
+            if implied not in cat.classes:
+                c.add(f"class {cls.name}: implies {implied}, which is no class")
     models: dict[tuple[str, str], str] = {}
-    for path in sorted((root / "hardware").glob("*.yml")):
-        profile = _hardware(c, path)
-        if profile is None:
-            continue
-        hardware[profile.name] = profile
+    for profile in cat.hardware.values():
         # manufacturer + model is the natural key an inventory export uses.
         other = models.setdefault((profile.manufacturer, profile.model), profile.name)
         if other != profile.name:
             c.add(f"hardware {profile.name}: {profile.manufacturer} {profile.model} is "
                   f"hardware {other}'s already")
+
+
+def _merge(c: Check, base: Catalogue, layer: Catalogue, where: str) -> Catalogue:
+    for kind, mine, theirs in (("service type", layer.service_types, base.service_types),
+                               ("class", layer.classes, base.classes),
+                               ("hardware", layer.hardware, base.hardware)):
+        for name in sorted(set(mine) & set(theirs)):
+            c.add(f"{where}: {kind} {name} is a product row; a site adds rows under its own "
+                  "names and never redefines one")
+    return replace(base, service_types={**base.service_types, **layer.service_types},
+                   classes={**base.classes, **layer.classes},
+                   hardware={**base.hardware, **layer.hardware})
+
+
+@cache
+def product_catalogue() -> Catalogue:
+    """The product's own catalogue, shipped in this package."""
+    c = Check()
+    cat = _layer(c, PRODUCT, required=True)
+    _validate(c, cat)
     if c.problems:
         raise ModelError(c.problems)
-    return Catalogue(service_types=types, classes=classes, hardware=hardware)
+    return cat
+
+
+def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
+    """`base` with each site catalogue directory merged on top, in order."""
+    c = Check()
+    out = base
+    for directory in dirs:
+        root = Path(directory)
+        if root.is_dir():
+            out = _merge(c, out, _layer(c, root, required=False), f"site catalogue {root}")
+    _validate(c, out)
+    if c.problems:
+        raise ModelError(c.problems)
+    return out
+
+
+def load_catalogue(*dirs: Path | str) -> Catalogue:
+    """The product catalogue with the site catalogue directories `dirs` merged on top.
+    Raises ModelError naming every problem."""
+    return extend(product_catalogue(), *dirs)

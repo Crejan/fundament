@@ -421,7 +421,7 @@ def test_secret_init_refuses_a_ref_no_slot_derives(store):
 
 @pytest.fixture
 def real_view_store(tmp_path, monkeypatch):
-    """The model's own registration (`fundament_model.secret_site`), slots still empty."""
+    """The model's own registration (`fundament_model.secret_site`) over the fixture site."""
     import shutil
 
     from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
@@ -434,15 +434,16 @@ def real_view_store(tmp_path, monkeypatch):
     with (site / "site.yml").open("a") as handle:
         handle.write("secrets: {type: git-crypt}\n")
     view = load_view(site)
-    assert view.slots == ()
+    assert view.slots and "site/api-token" not in {d.ref for d in view.slots}
     s = Store(view, {"git-crypt": MemoryProvider(type_="git-crypt")})
     monkeypatch.setattr(secret_store, "open_store", lambda directory: s)
     return s
 
 
-def test_the_real_view_refuses_every_write_and_kind(real_view_store, lookup, monkeypatch):
-    """Review finding 6: until the model derives slots, secret_put, secret_init and the
-    lookup refuse with the rule, never a kind or generator to name instead."""
+def test_the_real_view_refuses_a_ref_no_slot_derives(real_view_store, lookup, monkeypatch):
+    """Review finding 6: for a ref the model derives no slot for, secret_put,
+    secret_init and the lookup refuse with the rule, never a kind or generator to name
+    instead."""
     from ansible.errors import AnsibleLookupError
 
     put = action("secret_put", {"ref": "site/api-token", "src": "/root/t"})
@@ -454,6 +455,25 @@ def test_the_real_view_refuses_every_write_and_kind(real_view_store, lookup, mon
     with pytest.raises(AnsibleLookupError, match="no slot derives this ref"):
         lookup.run(["site/api-token"], VARS, kind="text")
     assert real_view_store.providers["git-crypt"].data == {}
+
+
+def test_the_real_view_accepts_its_derived_refs(real_view_store, lookup):
+    """A ref the model derives goes through: secret_init fills a generate slot, the gate
+    generates the rest once the stop slots are imported and lists the mint slots, and the
+    lookup reads a derived value back."""
+    data = real_view_store.providers["git-crypt"].data
+    result = action("secret_init", {"ref": "host/hv1/zfs-key-tank"}).run(task_vars=VARS)
+    assert result["changed"] and "host/hv1/zfs-key-tank" in data
+    real_view_store.put("site/provider/dns-host/token", b"t0k")
+    real_view_store.put("site/provider/vault-box/admin-key", b"k3y")
+    result = action("secret_gate", {}).run(task_vars=VARS)
+    assert not result.get("failed"), result
+    assert {"host/desk1/disk-passphrase", "site/backup/offsite/password"} & set(
+        result["generated"]) == {"site/backup/offsite/password"}  # desk1's is a pointer
+    assert "site/disk-passphrase" in result["generated"]
+    assert set(result["to_mint"]) == {"account/svc-desktops/keytab",
+                                      "site/provider/certs/account"}
+    assert lookup.run(["site/provider/dns-host/token"], VARS) == ["t0k"]
 
 
 def test_module_temp_file_is_unique_prefixed_and_cleaned(tmp_path, monkeypatch):

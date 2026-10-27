@@ -6,3 +6,29 @@ netboot:
   type: pxe
   provided_by: {host: hv1}
   segments: [admin]
+resolver:
+  type: dns
+  provided_by: {host: hv1}
+  segments: [admin]
+time:
+  type: ntp
+  provided_by: {host: hv1}
+  segments: [admin]
+logs:
+  type: syslog
+  provided_by: {host: hv1}
+  segments: [admin]
+  params: {transport: plain-tcp}
+mesh:
+  type: mesh-peer
+  provided_by: {host: hv1}
+  params: {provider: overlay, routing: true}
+quorum:
+  type: qnetd
+  provided_by: {host: quorum}
+  segments: [admin]
+smbfiles:
+  type: smb
+  provided_by: {host: store}
+  segments: [office]
+  params: {workgroup: SAMPLE}

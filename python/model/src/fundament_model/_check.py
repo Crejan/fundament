@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .entities import ICMP_FAMILY, PROTOS, PortRange
+from .entities import ICMP_FAMILY, ICMP_TYPES, PROTOS, PortRange
 
 _RANGE = re.compile(r"^\d+(-\d+)?$")
 _LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
@@ -120,6 +120,20 @@ class Check:
             self.add(f"{where}: port {port} is outside 1..65535 or runs backwards")
             return None
         return proto, PortRange(first, last)
+
+    def icmp_types(self, spec: dict, proto: str, where: str) -> tuple[str, ...]:
+        """An ICMP endpoint's message types; none on a port endpoint."""
+        if "icmp_types" not in spec:
+            return ()
+        if proto not in ICMP_FAMILY:
+            self.add(f"{where}: icmp_types belong to an icmp or icmpv6 endpoint")
+            return ()
+        types = self.names(spec, "icmp_types", where)
+        bad = [t for t in types if t not in ICMP_TYPES]
+        if bad:
+            self.add(f"{where}: icmp_types {', '.join(bad)} not one of "
+                     f"{', '.join(sorted(ICMP_TYPES))}")
+        return tuple(t for t in types if t not in bad)
 
     def mac(self, value: Any, where: str) -> str | None:
         if isinstance(value, int) and not isinstance(value, bool):

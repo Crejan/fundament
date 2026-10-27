@@ -1,4 +1,5 @@
 admin:
+  egress: deny
   role: management
   vlan: 10
   prefix: 192.0.2.0/26
@@ -8,15 +9,19 @@ admin:
   interface_prefix: mgt
   dhcp: true
 office:
+  egress: allow
   role: internal
   vlan: 20
   prefix: 192.0.2.64/26
   prefix6: 2001:db8:0:20::/64
   gateway: 1
   zone: office
+  search: [office, admin]
   interface_prefix: lan
   dhcp: true
 guest:
+  portal: {zone: visitors, template: welcome}
+  egress: allow
   role: guest
   vlan: 30
   prefix: 192.0.2.128/26
@@ -24,14 +29,17 @@ guest:
   zone: guest
   dhcp: true
 backend:          # host-only bridge on the hypervisor, which gateways it
+  masquerade: true
   role: backend
   prefix: 198.51.100.0/26
   gateway: 1
 remote:           # the VPN pool, gatewayed by the firewall
+  egress: deny
   role: vpn
   prefix: 198.51.100.128/26
   prefix6: 2001:db8:0:40::/64
   gateway: 1
+  gateway6: fe80::1
 uplink:           # the provider's range; its gateway is the provider's router
   role: public
   prefix: 198.51.100.192/28

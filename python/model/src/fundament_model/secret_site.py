@@ -1,22 +1,29 @@
 """The site as the secret store sees it: the model's registration in `fundament.secrets.site`.
 
-The store never imports the model; it calls this through the entry point. Revision 3 adds
-the slots on catalogue entries, the derived refs, the entity names and the pointers; until
-then the view has no slots and every namespace is "not modelled yet".
+The store never imports the model; it calls `load` through the entry point. The slots,
+entity names and pointers derive in `secret_slots`.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from fundament_secrets.refs import NAMESPACES
 from fundament_secrets.site import SiteView
 
-from .loader import load_site_info
+from .entities import Site
+from .errors import ModelError
+from .loader import load_site
+from .secret_slots import derive, entities
+
+
+def view(site: Site, site_dir: Path) -> SiteView:
+    slots, shared, problems = derive(site)
+    if problems:
+        raise ModelError(problems)
+    return SiteView(name=site.info.name, site_dir=site_dir, config=site.info.secrets,
+                    entities=entities(site), slots=tuple(slots), shared=shared)
 
 
 def load(site_dir: Path) -> SiteView:
     site_dir = Path(site_dir)
-    info = load_site_info(site_dir)
-    return SiteView(name=info.name, site_dir=site_dir, config=info.secrets,
-                    entities={ns: None for ns in NAMESPACES}, slots=(), shared={})
+    return view(load_site(site_dir), site_dir)

@@ -1,0 +1,12 @@
+carol:
+  name: Carol Sample
+  uid: 1001
+  groups: [staff, family]
+  keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyCarol carol@example.net"]
+  root: true
+dave:
+  name: Dave Sample
+  mail: dave@example.net
+  uid: 1002
+  groups: [family, ent-media]
+  keys: []

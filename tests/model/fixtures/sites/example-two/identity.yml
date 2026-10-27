@@ -1,0 +1,7 @@
+groups:
+  staff: {tier: role, gid: 2001}
+  family: {tier: role, gid: 2000, watch: true}
+  ent-media: {tier: entitlement, gid: 2002}
+access:
+  all: [staff]
+  workstation: [family]

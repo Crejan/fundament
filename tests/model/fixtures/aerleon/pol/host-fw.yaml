@@ -15,6 +15,94 @@ filters:
     source-address: group-operators
     destination-address: segment-admin
     action: accept
+  - name: admin-ssh
+    comment: The controller and the admin pool reach the management segment.
+    source-address: group-admin-sources
+    destination-address: segment-admin
+    action: accept
+  - name: visitors-time-udp
+    source-address: group-visitors
+    destination-address: service-time
+    destination-port: time-udp
+    protocol: udp
+    action: accept
+  - name: dhcp-admin-udp
+    comment: Clients on admin reach their dhcp provider.
+    source-address: segment-admin
+    destination-address: flow-dhcp-admin
+    destination-port: flow-dhcp-admin-udp
+    protocol: udp
+    action: accept
+  - name: dns-admin-tcp
+    comment: Clients on admin reach their dns provider.
+    source-address: segment-admin
+    destination-address: flow-dns-admin
+    destination-port: flow-dns-admin-tcp
+    protocol: tcp
+    action: accept
+  - name: dns-admin-udp
+    comment: Clients on admin reach their dns provider.
+    source-address: segment-admin
+    destination-address: flow-dns-admin
+    destination-port: flow-dns-admin-udp
+    protocol: udp
+    action: accept
+  - name: ntp-admin-udp
+    comment: Clients on admin reach their ntp provider.
+    source-address: segment-admin
+    destination-address: flow-ntp-admin
+    destination-port: flow-ntp-admin-udp
+    protocol: udp
+    action: accept
+  - name: dhcp-office-udp
+    comment: Clients on office reach their dhcp provider.
+    source-address: segment-office
+    destination-address: flow-dhcp-office
+    destination-port: flow-dhcp-office-udp
+    protocol: udp
+    action: accept
+  - name: dns-office-tcp
+    comment: Clients on office reach their dns provider.
+    source-address: segment-office
+    destination-address: flow-dns-office
+    destination-port: flow-dns-office-tcp
+    protocol: tcp
+    action: accept
+  - name: dns-office-udp
+    comment: Clients on office reach their dns provider.
+    source-address: segment-office
+    destination-address: flow-dns-office
+    destination-port: flow-dns-office-udp
+    protocol: udp
+    action: accept
+  - name: ntp-office-udp
+    comment: Clients on office reach their ntp provider.
+    source-address: segment-office
+    destination-address: flow-ntp-office
+    destination-port: flow-ntp-office-udp
+    protocol: udp
+    action: accept
+  - name: dhcp-guest-udp
+    comment: Clients on guest reach their dhcp provider.
+    source-address: segment-guest
+    destination-address: flow-dhcp-guest
+    destination-port: flow-dhcp-guest-udp
+    protocol: udp
+    action: accept
+  - name: dns-guest-tcp
+    comment: Clients on guest reach their dns provider.
+    source-address: segment-guest
+    destination-address: flow-dns-guest
+    destination-port: flow-dns-guest-tcp
+    protocol: tcp
+    action: accept
+  - name: dns-guest-udp
+    comment: Clients on guest reach their dns provider.
+    source-address: segment-guest
+    destination-address: flow-dns-guest
+    destination-port: flow-dns-guest-udp
+    protocol: udp
+    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -23,4 +111,65 @@ filters:
     comment: Operators reach everything on the management segment.
     source-address: group-operators
     destination-address: segment-admin
+    action: accept
+  - name: admin-ssh
+    comment: The controller and the admin pool reach the management segment.
+    source-address: group-admin-sources
+    destination-address: segment-admin
+    action: accept
+  - name: dhcp-admin-udp
+    comment: Clients on admin reach their dhcp provider.
+    source-address: segment-admin
+    destination-address: flow-dhcp-admin
+    destination-port: flow-dhcp-admin-udp
+    protocol: udp
+    action: accept
+  - name: dns-admin-tcp
+    comment: Clients on admin reach their dns provider.
+    source-address: segment-admin
+    destination-address: flow-dns-admin
+    destination-port: flow-dns-admin-tcp
+    protocol: tcp
+    action: accept
+  - name: dns-admin-udp
+    comment: Clients on admin reach their dns provider.
+    source-address: segment-admin
+    destination-address: flow-dns-admin
+    destination-port: flow-dns-admin-udp
+    protocol: udp
+    action: accept
+  - name: ntp-admin-udp
+    comment: Clients on admin reach their ntp provider.
+    source-address: segment-admin
+    destination-address: flow-ntp-admin
+    destination-port: flow-ntp-admin-udp
+    protocol: udp
+    action: accept
+  - name: dhcp-office-udp
+    comment: Clients on office reach their dhcp provider.
+    source-address: segment-office
+    destination-address: flow-dhcp-office
+    destination-port: flow-dhcp-office-udp
+    protocol: udp
+    action: accept
+  - name: dns-office-tcp
+    comment: Clients on office reach their dns provider.
+    source-address: segment-office
+    destination-address: flow-dns-office
+    destination-port: flow-dns-office-tcp
+    protocol: tcp
+    action: accept
+  - name: dns-office-udp
+    comment: Clients on office reach their dns provider.
+    source-address: segment-office
+    destination-address: flow-dns-office
+    destination-port: flow-dns-office-udp
+    protocol: udp
+    action: accept
+  - name: ntp-office-udp
+    comment: Clients on office reach their ntp provider.
+    source-address: segment-office
+    destination-address: flow-ntp-office
+    destination-port: flow-ntp-office-udp
+    protocol: udp
     action: accept

@@ -1,0 +1,5 @@
+records:
+  - {name: "@", type: MX, values: ["10 mail.example.net."], ttl: 3600, prio: 10}
+  - {name: www, type: CNAME, values: [wiki.example.org.]}
+remove:
+  - {name: legacy, type: A}

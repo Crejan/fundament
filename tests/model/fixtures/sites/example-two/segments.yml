@@ -1,4 +1,5 @@
 admin:
+  egress: allow
   role: management
   vlan: 110
   prefix: 198.51.100.0/26
@@ -8,6 +9,7 @@ admin:
   interface_prefix: mgt
   dhcp: true
 office:
+  egress: allow
   role: internal
   vlan: 120
   prefix: 198.51.100.64/26
@@ -17,6 +19,7 @@ office:
   interface_prefix: lan
   dhcp: true
 guest:
+  egress: deny
   role: guest
   vlan: 130
   prefix: 198.51.100.128/26
@@ -24,10 +27,12 @@ guest:
   zone: guest
   dhcp: true
 backend:
+  masquerade: true
   role: backend
   prefix: 192.0.2.0/26
   gateway: 1
 remote:
+  egress: allow
   role: vpn
   prefix: 192.0.2.64/26
   gateway: 1
