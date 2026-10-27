@@ -25,7 +25,7 @@ test: ## Run the unit tests
 
 .PHONY: lint
 lint: ## Lint the Python sources
-	uv run --locked ruff check tools tests python
+	uv run --locked ruff check tools tests python collections
 
 # The wheel the host_kit role ships; untracked, built by every consumer first.
 WHEELS := collections/ansible_collections/fundament/core/roles/host_kit/files/wheels

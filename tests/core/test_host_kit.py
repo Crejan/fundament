@@ -36,7 +36,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def _role_files(role: Path):
     for path in sorted(role.rglob("*")):
-        if path.is_file() and "wheels" not in path.parts:
+        # The plugin tests import the collection's Python; outside make that writes bytecode
+        # here, which is no file of the role and not text.
+        if path.is_file() and "wheels" not in path.parts and "__pycache__" not in path.parts:
             yield path
 
 

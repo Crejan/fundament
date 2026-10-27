@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from fundament_secrets.routes import parse_config
+
 from ._check import DOTTED, NAME, Check
 from .addressing import host_address
 from .catalogue import load_catalogue
@@ -100,7 +102,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     data = read_yaml(path)
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm", "prefix"),
-                     ("timezone", "providers")):
+                     ("timezone", "providers", "secrets")):
         return None
     name = c.text(data, "name", where, pattern=NAME)
     if name and name != site_dir.name:
@@ -112,13 +114,26 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     for key, spec in providers.items():
         if not isinstance(spec, dict) or not isinstance(spec.get("type"), str):
             c.add(f"{where} provider {key}: a provider is {{type, ...}}")
+    secrets = None
+    if data.get("secrets") is not None:
+        secrets = parse_config(data["secrets"], where, c.problems)
     return SiteInfo(
         name=name or site_dir.name,
         base_domain=c.text(data, "base_domain", where, pattern=DOTTED) or "",
         realm=c.text(data, "realm", where, pattern=_REALM) or "",
         prefix=c.text(data, "prefix", where, pattern=NAME) or "",
         timezone=c.text(data, "timezone", where, default="Etc/UTC"),
-        providers=providers)
+        providers=providers,
+        secrets=secrets)
+
+
+def load_site_info(site_dir: str | Path) -> SiteInfo:
+    """site.yml alone, validated: for a reader that needs the site's settings, not its model."""
+    c = Check()
+    info = _site_info(c, Path(site_dir))
+    if c.problems or info is None:
+        raise ModelError(c.problems)
+    return info
 
 
 def _prefix(c: Check, value: Any, where: str, version: int) -> Any:

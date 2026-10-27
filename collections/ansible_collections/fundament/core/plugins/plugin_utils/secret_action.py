@@ -1,0 +1,46 @@
+"""The base of the secret actions: validated args, the site's store, results without bytes."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ansible.plugins.action import ActionBase
+from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import (
+    argument_spec,
+    describe,
+    store_for,
+)
+
+
+class SecretAction(ActionBase):
+    """Runs on the controller; a subclass sets DOCUMENTATION and implements `act`."""
+
+    TRANSFERS_FILES = False
+    _requires_connection = False
+    DOCUMENTATION = ""
+    # True for the actions that hold a value in memory: their results carry none, but a
+    # failure could quote a module's message, so nothing of theirs is shown.
+    NO_LOG = False
+
+    def run(self, tmp=None, task_vars=None):
+        result = super().run(tmp, task_vars)
+        task_vars = task_vars or {}
+        if self.NO_LOG:
+            result["_ansible_no_log"] = True
+            # Core sets a module invocation's _ansible_no_log from the task: without this a
+            # task lacking no_log lets the target log the invocation (the checksum at least).
+            self._task.no_log = True
+        _validation, args = self.validate_argument_spec(argument_spec(self.DOCUMENTATION))
+        try:
+            store = store_for(task_vars)
+        except Exception as exc:
+            return {**result, "failed": True, "msg": f"{self._task.action}: {exc}"}
+        try:
+            result.update(self.act(store, args, task_vars))
+        except Exception as exc:
+            ref = args.get("ref", "-")
+            result.update(failed=True, msg=f"{self._task.action}: {describe(store, ref, exc)}")
+        return result
+
+    def act(self, store, args: dict[str, Any], task_vars: dict[str, Any]) -> dict[str, Any]:
+        raise NotImplementedError

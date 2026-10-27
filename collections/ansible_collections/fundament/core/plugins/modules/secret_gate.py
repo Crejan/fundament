@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+DOCUMENTATION = r"""
+module: secret_gate
+author: fundament
+short_description: Phase 0 of a run, the secret gates
+description:
+  - Runs once on the controller before any host changes. An absent C(stop) slot fails the
+    run; all of them are named in the one failure. An absent C(generate) slot is created
+    through its generator. An absent C(mint) slot is listed in C(to_mint) for the play.
+    An absent optional slot is listed in C(disabled), so its feature goes off visibly.
+  - Before creating or minting, the store's remote is checked; when it is down the gate
+    stops before any change.
+  - An action plugin; this module only documents it.
+options:
+  slots:
+    description: The refs to gate, each derived by a slot; empty is every slot of the site.
+    type: list
+    elements: str
+    default: []
+"""
+
+EXAMPLES = r"""
+- name: Secret gates
+  fundament.core.secret_gate:
+  run_once: true
+"""
+
+RETURN = r"""
+generated:
+  description: Ref to the public fields of what was created.
+  type: dict
+  returned: always
+to_mint:
+  description: The refs the play mints and writes back with secret_put.
+  type: list
+  returned: always
+disabled:
+  description: Optional refs that are absent.
+  type: list
+  returned: always
+missing:
+  description: Required refs that stop the run.
+  type: list
+  returned: failed
+"""
+
+from ansible.module_utils.basic import AnsibleModule  # noqa: E402
+
+
+def main() -> None:
+    AnsibleModule(argument_spec={}).fail_json(msg="secret_gate runs on the controller as an "
+                                                  "action plugin; the module only documents it")
+
+
+if __name__ == "__main__":
+    main()

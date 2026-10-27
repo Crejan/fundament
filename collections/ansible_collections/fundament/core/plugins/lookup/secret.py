@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+DOCUMENTATION = r"""
+name: secret
+author: fundament
+short_description: Read a secret from the site's store
+description:
+  - Returns the value of each ref, decoded by its slot's kind (C(text) and C(hash) as a
+    string, C(record) as a dict of strings), as unsafe data that is never templated.
+  - A C(blob) is never returned; deliver it with M(fundament.core.secret_file).
+  - Bind a secret role input lazily, so it resolves only where a task uses it,
+    C("{{ lookup('fundament.core.secret', '<ref>') }}"), never into every host's vars.
+  - The site comes from the play variable C(fundament_site_dir).
+options:
+  _terms:
+    description: The refs.
+    required: true
+    type: list
+    elements: str
+  kind:
+    description: The kind of a ref no slot derives; must equal the slot's otherwise.
+    type: str
+    choices: [text, record, hash]
+  exists:
+    description: Return whether each ref is present instead of its value.
+    type: bool
+    default: false
+"""
+
+EXAMPLES = r"""
+- name: Configure the admin password
+  ansible.builtin.command: set-admin-password --stdin
+  args:
+    stdin: "{{ lookup('fundament.core.secret', 'service/idp/admin-password') }}"
+  no_log: true
+"""
+
+RETURN = r"""
+_raw:
+  description: One value (or bool with exists) per ref.
+  type: list
+"""
+
+from ansible.errors import AnsibleLookupError  # noqa: E402
+from ansible.plugins.lookup import LookupBase  # noqa: E402
+from ansible.utils.unsafe_proxy import wrap_var  # noqa: E402
+from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import (  # noqa: E402
+    describe,
+    store_for,
+)
+
+from fundament_secrets import parse_ref  # noqa: E402
+
+
+class LookupModule(LookupBase):
+    def run(self, terms, variables=None, **kwargs):
+        self.set_options(var_options=variables, direct=kwargs)
+        try:
+            store = store_for(variables or {})
+        except Exception as exc:
+            raise AnsibleLookupError(f"secret: {exc}") from None
+        kind, exists = self.get_option("kind"), self.get_option("exists")
+        out = []
+        for ref in terms:
+            try:
+                if exists:
+                    out.append(store.exists(ref))
+                    continue
+                resolved = store.kind_of(parse_ref(ref), kind)
+                if resolved == "blob":
+                    raise ValueError("a blob is delivered with fundament.core.secret_file, "
+                                     "never returned")
+                out.append(wrap_var(store.get(ref, resolved)))
+            except Exception as exc:
+                raise AnsibleLookupError(f"secret: {describe(store, ref, exc)}") from None
+        return out

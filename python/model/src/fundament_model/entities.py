@@ -11,6 +11,8 @@ import ipaddress
 from dataclasses import dataclass, field
 from typing import Any
 
+from fundament_secrets.routes import StoreConfig
+
 # Vocabularies code selects on. Product-level, so they live here and not in a
 # site; the catalogue holds what a site may extend (types, classes, hardware).
 SEGMENT_ROLES = frozenset({"management", "internal", "guest", "backend", "vpn", "public"})
@@ -97,6 +99,7 @@ class SiteInfo:
     prefix: str
     timezone: str
     providers: dict[str, dict[str, Any]]
+    secrets: StoreConfig | None  # the store binding; None: the site has no secret store yet
 
 
 @dataclass(frozen=True)

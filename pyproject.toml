@@ -5,16 +5,20 @@ description = "Development environment of the fundament repository; the products
 requires-python = ">=3.12"
 # The workspace depends on its own packages so `uv run pytest` imports them.
 dependencies = [
+    "fundament-cli",
     "fundament-host",
     "fundament-model",
+    "fundament-secrets[import]",
 ]
 
 [tool.uv.workspace]
 members = ["python/*"]
 
 [tool.uv.sources]
+fundament-cli = { workspace = true }
 fundament-host = { workspace = true }
 fundament-model = { workspace = true }
+fundament-secrets = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -41,4 +45,4 @@ extend-exclude = [".cache", ".claude"]
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["fundament_host", "fundament_model"]
+known-first-party = ["fundament_cli", "fundament_host", "fundament_model", "fundament_secrets"]

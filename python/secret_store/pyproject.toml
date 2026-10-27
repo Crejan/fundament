@@ -1,0 +1,30 @@
+[project]
+name = "fundament-secrets"
+version = "0.1.0"
+description = "The secret store of fundament: refs, kinds, generators and providers behind one interface, standard library only."
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+# Only the one-off migration reads the old store's YAML files.
+import = ["PyYAML>=6"]
+
+[project.entry-points."fundament.secrets.generators"]
+password = "fundament_secrets.generators:Password"
+token = "fundament_secrets.generators:Token"
+wireguard = "fundament_secrets.generators:WireGuard"
+ssh-key = "fundament_secrets.generators:SshKey"
+
+[project.entry-points."fundament.commands"]
+secret = "fundament_secrets.cli:main"
+
+[project.entry-points."fundament.secrets.providers"]
+git-crypt = "fundament_secrets.gitcrypt:GitCrypt"
+keychain = "fundament_secrets.keychain:Keychain"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fundament_secrets"]

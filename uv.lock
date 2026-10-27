@@ -4,8 +4,10 @@ requires-python = ">=3.12"
 
 [manifest]
 members = [
+    "fundament-cli",
     "fundament-host",
     "fundament-model",
+    "fundament-secrets",
     "fundament-workspace",
 ]
 
@@ -183,28 +185,53 @@ wheels = [
 ]
 
 [[package]]
+name = "fundament-cli"
+version = "0.1.0"
+source = { editable = "python/cli" }
+
+[[package]]
 name = "fundament-host"
 version = "0.1.0"
 source = { editable = "python/host" }
 
 [[package]]
 name = "fundament-model"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "python/model" }
 dependencies = [
+    { name = "fundament-secrets" },
     { name = "pyyaml" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pyyaml", specifier = ">=6" }]
+requires-dist = [
+    { name = "fundament-secrets", editable = "python/secret_store" },
+    { name = "pyyaml", specifier = ">=6" },
+]
+
+[[package]]
+name = "fundament-secrets"
+version = "0.1.0"
+source = { editable = "python/secret_store" }
+
+[package.optional-dependencies]
+import = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", marker = "extra == 'import'", specifier = ">=6" }]
+provides-extras = ["import"]
 
 [[package]]
 name = "fundament-workspace"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "fundament-cli" },
     { name = "fundament-host" },
     { name = "fundament-model" },
+    { name = "fundament-secrets", extra = ["import"] },
 ]
 
 [package.dev-dependencies]
@@ -217,8 +244,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fundament-cli", editable = "python/cli" },
     { name = "fundament-host", editable = "python/host" },
     { name = "fundament-model", editable = "python/model" },
+    { name = "fundament-secrets", extras = ["import"], editable = "python/secret_store" },
 ]
 
 [package.metadata.requires-dev]

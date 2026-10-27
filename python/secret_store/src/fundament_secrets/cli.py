@@ -1,0 +1,341 @@
+"""`fundament secret`: the operator's and the agent's door to the store.
+
+No value on argv, in a prompt or on stdout: `put` and `import` read files, `get --to-file`
+is the only plaintext exit. `put`, `rm`, `import` and every `--replace` need a terminal on
+stdin and the ref typed back, so an agent (no terminal) can only `init` through a
+generator (decision 14). One stderr line per call: `secret <op> <ref> <outcome>`.
+
+Exit: 0 ok, 1 failure, 2 usage or refused, 3 missing, 4 locked, denied or unreachable.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from .errors import (
+    RefError,
+    SecretError,
+    SecretExists,
+    SecretMissing,
+    SettingsError,
+    StoreDenied,
+    StoreLocked,
+    StoreUnreachable,
+)
+from .kinds import KINDS, encode, normalise
+from .refs import parse_ref
+from .store import Store, open_store
+
+OK, FAILED, USAGE, MISSING, UNAVAILABLE = 0, 1, 2, 3, 4
+SITE_ENV = "FUNDAMENT_SITE_DIR"
+
+
+class Refused(Exception):
+    """A call made the wrong way (no terminal, a wrong confirmation, a forbidden path)."""
+
+
+def _code(exc: Exception) -> int:
+    if isinstance(exc, Refused):
+        return USAGE
+    if isinstance(exc, SecretMissing):
+        return MISSING
+    if isinstance(exc, StoreLocked | StoreDenied | StoreUnreachable):
+        return UNAVAILABLE
+    return FAILED
+
+
+def _log(op: str, ref: str, outcome: str) -> None:
+    print(f"secret {op} {ref or '-'} {outcome}", file=sys.stderr, flush=True)
+
+
+def _confirm(what: str, typed: str) -> None:
+    """A terminal on stdin and `typed` typed back; the prompt shows no value."""
+    if not sys.stdin.isatty():
+        raise Refused(f"{what} needs a terminal on stdin (an operator, not an agent)")
+    sys.stderr.write(f"{what}: type {typed!r} to confirm: ")
+    sys.stderr.flush()
+    if sys.stdin.readline().strip() != typed:
+        raise Refused(f"{what}: confirmation did not match")
+
+
+def _params(items: list[str]) -> dict[str, str]:
+    out = {}
+    for item in items:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            raise Refused(f"--param {item!r}: expected K=V")
+        out[key] = value
+    return out
+
+
+def _in_repository(path: Path) -> Path | None:
+    for parent in path.parents:
+        if (parent / ".git").exists():
+            return parent
+    return None
+
+
+def _write_exclusive(path: Path, data: bytes, mode: int, owner: str | None,
+                     group: str | None) -> None:
+    holder = _in_repository(path.resolve().parent / path.name)
+    if holder is not None:
+        raise Refused(f"{path}: inside the repository checkout {holder}; plaintext stays out")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags, mode)
+    except FileExistsError:
+        raise Refused(f"{path}: exists; get writes only a new file") from None
+    try:
+        os.fchmod(fd, mode)
+        if owner or group:
+            import grp
+            import pwd
+
+            uid = pwd.getpwnam(owner).pw_uid if owner else -1
+            gid = grp.getgrnam(group).gr_gid if group else -1
+            os.fchown(fd, uid, gid)
+        with os.fdopen(fd, "wb") as handle:
+            fd = -1
+            handle.write(data)
+    except BaseException:
+        if fd != -1:
+            os.close(fd)
+        path.unlink(missing_ok=True)
+        raise
+
+
+# -- commands --------------------------------------------------------------------------
+
+
+def cmd_init(store: Store, args) -> str:
+    public = store.init(args.ref, args.generator, _params(args.param) if args.param else None)
+    for key, value in sorted(public.fields.items()):
+        print(f"{key}: {value}")
+    if public.public_half is not None:
+        print(f"public file: {store.public_path(args.ref)}")
+    return "created"
+
+
+def cmd_put(store: Store, args) -> str:
+    _confirm("put --replace" if args.replace else "put", args.ref)
+    data = Path(args.from_file).read_bytes()
+    changed = store.put(args.ref, data, args.kind, replace=args.replace)
+    if not changed:
+        return "unchanged"
+    return "replaced" if args.replace else "created"
+
+
+def cmd_get(store: Store, args) -> str:
+    ref = parse_ref(args.ref)
+    kind = store.kind_of(ref, args.kind)
+    data = encode(kind, store.get(ref, kind), ref=ref)
+    _write_exclusive(Path(args.to_file), data, int(args.mode, 8), args.owner, args.group)
+    return f"written to {args.to_file}"
+
+
+def cmd_exists(store: Store, args) -> str:
+    if not store.exists(args.ref):
+        raise SecretMissing(f"{args.ref}: absent")
+    return "present"
+
+
+def cmd_list(store: Store, args) -> str:
+    refs = store.list(args.prefix or "")
+    for ref in refs:
+        print(ref)
+    return f"{len(refs)} ref(s)"
+
+
+def cmd_rm(store: Store, args) -> str:
+    _confirm("rm", args.ref)
+    public = store.delete(args.ref)
+    return "removed" + (" with its public file" if public else "")
+
+
+def cmd_status(store: Store, args) -> str:
+    states = store.status(remote=args.remote)
+    for type_, status in states.items():
+        print(f"{type_}: {status.state} {status.detail}".rstrip())
+    bad = {t: s for t, s in states.items() if not s.usable}
+    if bad:
+        first = next(iter(bad.values()))
+        raise {"locked": StoreLocked, "unreachable": StoreUnreachable,
+               "unconfigured": SettingsError}.get(first.state, StoreDenied)(
+            ", ".join(f"{t} {s.state}" for t, s in bad.items()))
+    return "usable"
+
+
+def cmd_check(store: Store, args) -> str:
+    findings = store.check()
+    for f in findings:
+        print(f"{f.ref}: {f.problem}")
+    if findings:
+        raise SecretError(f"{len(findings)} finding(s)")
+    return "clean"
+
+
+def _yaml():
+    try:
+        import yaml
+    except ImportError:
+        raise SettingsError("import --map reads YAML; install fundament-secrets[import]") from None
+    return yaml
+
+
+def _import_value(yaml, path: Path, row: dict, kind: str) -> bytes:
+    raw = path.read_bytes()
+    if "key" not in row and kind != "record":
+        return raw
+    data = yaml.safe_load(raw)
+    if "key" in row:
+        if not isinstance(data, dict) or row["key"] not in data:
+            raise SecretError(f"{path}: no key {row['key']!r}")
+        data = data[row["key"]]
+    if kind == "record":
+        return encode("record", data)
+    if isinstance(data, bytes):
+        return data
+    if not isinstance(data, str):
+        raise SecretError(f"{path}: key {row.get('key')!r} is a {type(data).__name__}, "
+                          f"not a string; quote it in the old store")
+    return data.encode()
+
+
+def cmd_import(store: Store, args) -> str:
+    """Even the dry run reads every value of the old store: an operator's command."""
+    _confirm("import --apply" if args.apply else "import", store.view.name)
+    yaml = _yaml()
+    try:
+        rows = yaml.safe_load(Path(args.map).read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        # PyYAML's message quotes the offending line; it may hold a value.
+        raise SecretError(f"{args.map}: not YAML") from None
+    if not isinstance(rows, list):
+        raise SecretError(f"{args.map}: a list of rows {{from, key?, ref, kind}} or "
+                          "{from, public}")
+    source = Path(args.from_dir)
+    mapped: set[Path] = set()
+    failed = 0
+    for n, row in enumerate(rows, 1):
+        where = f"{args.map} row {n}"
+        try:
+            if not isinstance(row, dict) or "from" not in row:
+                raise SecretError(f"{where}: needs from")
+            path = source / str(row["from"])
+            mapped.add(path.resolve())
+            if not path.is_file():
+                raise SecretError(f"{where}: {row['from']}: no such file")
+            if "public" in row:
+                if set(row) - {"from", "public"}:
+                    raise SecretError(f"{where}: a public row is {{from, public}}")
+                print(_import_public(store, parse_ref(row["public"]), path, args.apply))
+                continue
+            if set(row) - {"from", "key", "ref", "kind"} or "ref" not in row:
+                raise SecretError(f"{where}: a row is {{from, key?, ref, kind}}")
+            ref = parse_ref(row["ref"])
+            kind = store.kind_of(ref, row.get("kind"))
+            data = normalise(kind, _import_value(yaml, path, row, kind), ref=ref)
+            if store.exists(ref):
+                print(f"{ref}: exists, skipped")
+            elif args.apply:
+                store.put(ref, data, kind)
+                print(f"{ref}: imported ({kind}, {len(data)} bytes)")
+            else:
+                print(f"{ref}: would import ({kind}, {len(data)} bytes)")
+        except (SecretError, OSError) as exc:
+            failed += 1
+            print(f"{where}: failed: {exc}")
+        except yaml.YAMLError:
+            failed += 1
+            print(f"{where}: {row['from']}: not YAML")
+        except Exception as exc:  # a parser's message may quote a value: the type only
+            failed += 1
+            print(f"{where}: failed ({type(exc).__name__})")
+    for path in sorted(p for p in source.rglob("*") if p.is_file()):
+        if path.resolve() not in mapped:
+            print(f"unmapped: {path.relative_to(source)}")
+    if failed:
+        raise SecretError(f"{failed} row(s) failed")
+    return "imported" if args.apply else "dry run"
+
+
+def _import_public(store: Store, ref, path: Path, apply: bool) -> str:
+    target = store.public_path(ref)
+    data = path.read_bytes().rstrip(b"\n") + b"\n"
+    if target.exists():
+        if target.read_bytes() == data:
+            return f"{ref}: public file present, skipped"
+        raise SecretExists(f"{ref}: {target} exists and differs")
+    if not apply:
+        return f"{ref}: would write public file {target}"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+    return f"{ref}: public file written {target}"
+
+
+COMMANDS = {"init": cmd_init, "put": cmd_put, "get": cmd_get, "exists": cmd_exists,
+            "list": cmd_list, "rm": cmd_rm, "status": cmd_status, "check": cmd_check,
+            "import": cmd_import}
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="fundament secret", description=__doc__.splitlines()[0])
+    p.add_argument("--site", default=os.environ.get(SITE_ENV, "."),
+                   help=f"the site directory (default: ${SITE_ENV} or .)")
+    sub = p.add_subparsers(dest="op", required=True)
+    s = sub.add_parser("init", help="create a secret with a generator; prints the public part")
+    s.add_argument("ref")
+    s.add_argument("--generator")
+    s.add_argument("--param", action="append", default=[], metavar="K=V")
+    s = sub.add_parser("put", help="import a value from a file (operator, create-only)")
+    s.add_argument("ref")
+    s.add_argument("--from-file", required=True)
+    s.add_argument("--kind", choices=KINDS)
+    s.add_argument("--replace", action="store_true")
+    s = sub.add_parser("get", help="write a value to a new file, the only plaintext exit")
+    s.add_argument("ref")
+    s.add_argument("--to-file", required=True)
+    s.add_argument("--mode", default="0600")
+    s.add_argument("--owner")
+    s.add_argument("--group")
+    s.add_argument("--kind", choices=KINDS)
+    s = sub.add_parser("exists", help="exit 0 when present, 3 when absent")
+    s.add_argument("ref")
+    s = sub.add_parser("list", help="the refs under a prefix")
+    s.add_argument("prefix", nargs="?")
+    s = sub.add_parser("rm", help="remove a ref and its public file (operator)")
+    s.add_argument("ref")
+    s = sub.add_parser("status", help="each provider's state")
+    s.add_argument("--remote", action="store_true", help="also reach the remote")
+    sub.add_parser("check", help="missing, malformed, orphaned and misrouted refs")
+    s = sub.add_parser("import", help="migrate an old store directory (operator)")
+    s.add_argument("--map", required=True)
+    s.add_argument("--from", dest="from_dir", required=True)
+    s.add_argument("--apply", action="store_true", help="write; without it a dry run")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        args = parser().parse_args(sys.argv[1:] if argv is None else argv)
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    ref = getattr(args, "ref", None) or getattr(args, "prefix", None) or ""
+    try:
+        if ref and args.op != "list":
+            parse_ref(ref)
+        store = open_store(args.site)
+        outcome = COMMANDS[args.op](store, args)
+    except (SecretError, Refused, OSError, KeyError, ValueError) as exc:
+        if isinstance(exc, RefError):
+            _log(args.op, ref, f"refused: {exc}")
+            return USAGE
+        _log(args.op, ref, f"failed: {exc}")
+        return _code(exc)
+    _log(args.op, ref, outcome)
+    return OK

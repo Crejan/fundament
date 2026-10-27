@@ -1,0 +1,98 @@
+"""Fakes of the secret store tests: an in-memory provider and derived slots without a model."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fundament_secrets import (
+    DerivedSlot,
+    Limits,
+    Provider,
+    SecretExists,
+    SecretMissing,
+    SiteView,
+    Slot,
+    Status,
+    Store,
+    StoreConfig,
+    parse_ref,
+)
+
+
+class MemoryProvider(Provider):
+    """Bytes in a dict; `state` and `limits_` let a test put the provider in any state."""
+
+    type = "memory"
+    settings_schema = {"max_bytes": (int, 0)}
+
+    def __init__(self, site="example", settings=None, type_="memory"):
+        super().__init__(site, settings or {})
+        self.type = type_
+        self.data: dict[str, bytes] = {}
+        self.state = Status("usable")
+        self.remote_checks = 0
+        self.refused: frozenset[str] = frozenset()
+
+    @property
+    def limits(self):
+        return Limits(self.settings["max_bytes"] or None, self.refused)
+
+    def status(self, *, remote=False):
+        self.remote_checks += remote
+        return self.state
+
+    def get(self, ref):
+        if ref not in self.data:
+            raise SecretMissing(ref)
+        return self.data[ref]
+
+    def exists(self, ref):
+        return ref in self.data
+
+    def put(self, ref, data, *, replace=False):
+        if ref in self.data and not replace:
+            raise SecretExists(ref)
+        if self.data.get(ref) == bytes(data):
+            return False
+        self.data[ref] = bytes(data)
+        return True
+
+    def list(self, prefix=""):
+        return sorted(parse_ref(r) for r in self.data)
+
+    def delete(self, ref):
+        if ref not in self.data:
+            raise SecretMissing(ref)
+        del self.data[ref]
+
+
+def derived(ref: str, kind: str, gate: str, required=True, generator=None, params=None):
+    key = ref.split("/", 1)[1] if ref.startswith("site/") else ref.split("/", 2)[2]
+    return DerivedSlot(parse_ref(ref), Slot(key, kind, gate, required, generator, params or {}))
+
+
+SLOTS = (
+    derived("host/h1/ssh-host-key", "blob", "generate", generator="ssh-key"),
+    derived("host/h1/bmc-login", "record", "stop"),
+    derived("service/idp/admin-password", "text", "generate", generator="password",
+            params={"length": 32}),
+    derived("account/svc-a/keytab", "blob", "mint"),
+    derived("site/licence", "blob", "stop", required=False),
+)
+
+
+def build_store(site_dir: Path, slots=SLOTS, routes=(), entities=None, shared=None) -> Store:
+    from fundament_secrets.routes import Route
+
+    view = SiteView(
+        name="example", site_dir=site_dir,
+        config=StoreConfig("memory", tuple(Route(p, t) for p, t in routes)),
+        entities=entities if entities is not None else {
+            "host": frozenset({"h1"}), "service": frozenset({"idp"}), "account": None,
+            "person": None},
+        slots=tuple(slots), shared=shared or {})
+    site_dir.mkdir(exist_ok=True)
+    providers = {"memory": MemoryProvider()}
+    for _p, t in routes:
+        providers[t] = MemoryProvider(type_=t)
+    return Store(view, providers)

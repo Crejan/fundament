@@ -14,7 +14,7 @@ from .catalogue import load_catalogue
 from .entities import Catalogue, Host, PortRange, Site
 from .errors import ModelError
 from .keys import entity_keys, key
-from .loader import load_site
+from .loader import load_site, load_site_info
 from .policy import Rule, flows_between_segments, flows_to, routed_segments
 from .query import (
     DhcpOptions,
@@ -51,7 +51,7 @@ __all__ = [
     "Mount", "Name", "PortRange", "Rule", "ScrapeTarget", "Site", "address", "addresses",
     "aerleon_export", "classes_of", "containers", "dhcp_options", "dhcp_pool", "endpoints",
     "entity_keys", "exports_on", "flows_between_segments", "flows_to", "gateway",
-    "hosts_with_class", "key", "load_catalogue", "load_site", "names", "profiles",
+    "hosts_with_class", "key", "load_catalogue", "load_site", "load_site_info", "names", "profiles",
     "providers", "routed_segments", "scrape_targets", "segments_with_role", "services_on",
     "shares_for_class",
 ]
