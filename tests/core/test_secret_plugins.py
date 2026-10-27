@@ -457,6 +457,11 @@ def test_the_real_view_refuses_a_ref_no_slot_derives(real_view_store, lookup, mo
     assert real_view_store.providers["git-crypt"].data == {}
 
 
+# One valid value per kind, for the stop slots an operator imports.
+IMPORTED = {"text": b"x", "blob": b"x", "record": b'{"user": "x"}',
+            "hash": b"$5$saltsalt$" + b"A" * 43}
+
+
 def test_the_real_view_accepts_its_derived_refs(real_view_store, lookup):
     """A ref the model derives goes through: secret_init fills a generate slot, the gate
     generates the rest once the stop slots are imported and lists the mint slots, and the
@@ -465,7 +470,9 @@ def test_the_real_view_accepts_its_derived_refs(real_view_store, lookup):
     result = action("secret_init", {"ref": "host/hv1/zfs-key-tank"}).run(task_vars=VARS)
     assert result["changed"] and "host/hv1/zfs-key-tank" in data
     real_view_store.put("site/provider/dns-host/token", b"t0k")
-    real_view_store.put("site/provider/vault-box/admin-key", b"k3y")
+    for d in real_view_store.view.slots:  # the operator imports every other stop slot
+        if d.slot.gate == "stop" and d.slot.required and d.ref not in data:
+            real_view_store.put(d.ref, IMPORTED[d.slot.kind])
     result = action("secret_gate", {}).run(task_vars=VARS)
     assert not result.get("failed"), result
     assert {"host/desk1/disk-passphrase", "site/backup/offsite/password"} & set(

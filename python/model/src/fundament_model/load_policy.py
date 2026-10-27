@@ -7,8 +7,10 @@ from typing import Any
 from ._check import NAME, Check
 from ._parse import check_ref, named, ref_of, table
 from .derived import check_derived, derive_flows
-from .entities import ACTIONS, ANY, ORDERS, Flow, Site, SourceGroup
+from .entities import ACTIONS, ADMIN_SOURCES, ANY, ORDERS, Flow, Ref, Site, SourceGroup
+from .errors import ModelError
 from .resolve import Address, router
+from .sources import ref_sources
 
 
 def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, ...]]:
@@ -70,6 +72,35 @@ def validate_policy(c: Check, site: Site) -> None:
     for flow in site.flows:
         check_ref(c, site, flow.source, f"flow {flow.name} from")
         check_ref(c, site, flow.target, f"flow {flow.name} to")
+    _controller(c, site)
+
+
+def _controller(c: Check, site: Site) -> None:
+    """Declared once while `admin-sources` has members, and inside them."""
+    where = f"site {site.info.name} controller"
+    admin = site.groups.get(ADMIN_SOURCES)
+    ref = site.info.controller
+    if ref is None:
+        if admin is not None and (admin.segments or admin.hosts or admin.groups):
+            c.add(f"{where}: {ADMIN_SOURCES} has members, so site.yml names the controller's "
+                  "source (a segment or group inside them)")
+        return
+    before = len(c.problems)
+    check_ref(c, site, ref, where)
+    if admin is None:
+        c.add(f"{where}: the site has no {ADMIN_SOURCES} group to sit inside")
+    if len(c.problems) > before or admin is None:
+        return
+    try:
+        inside = [s.network for s in ref_sources(site, Ref("group", ADMIN_SOURCES))]
+        mine = ref_sources(site, ref)
+    except ModelError:
+        return  # a group cycle, reported above
+    outside = [str(s.network) for s in mine
+               if not any(s.network.version == n.version and s.network.subnet_of(n)
+                          for n in inside)]
+    if outside:
+        c.add(f"{where}: {', '.join(outside)} lies outside {ADMIN_SOURCES}")
 
 
 def check_rules(site: Site, addresses: list[Address]) -> list[str]:

@@ -73,6 +73,12 @@ identity:
   units: [ipa.service]
   # A provider makes the site a directory site: persons become directory users.
   directory: true
+  # The directory's admin and the LDAP directory manager (identity/directory-server.md 2);
+  # the client join and the people lifecycle read the admin slot.
+  secrets:
+    - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
+    - {ns: service, key: directory-manager-password, kind: text, gate: generate,
+       generator: password}
   params:
     # The provider carries a restored copy of the realm: no bootstrap, no backup, no issuance.
     restored_copy: {type: bool, default: false}
@@ -96,6 +102,11 @@ pxe:
     http: {port: 8080, proto: tcp}
   units: [pxe-server.service]
   boot_files: {efi: bootx64.efi, bios: pxelinux.0}
+  # The installer's disk passphrase and the installed root hash, one each for the site
+  # (enroll/pxe-and-autoinstall.md 2, enroll/media.md 2).
+  secrets:
+    - {ns: site, key: install/passphrase, kind: text, gate: generate, generator: password}
+    - {ns: site, key: install/root-hash, kind: hash, gate: stop}
 
 media-relay:
   description: Real-time media relay; one UDP range for the media streams.
@@ -183,6 +194,8 @@ dashboards:
   endpoints:
     http: {port: 3000, proto: tcp}
   units: [grafana-server.service]
+  secrets:  # the server's own admin (observability/dashboards.md 2)
+    - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
 
 log-store:
   description: The query layer over the log archive.
@@ -197,6 +210,15 @@ log-source:
   params:
     directory: {type: str}
     include: {type: list, default: []}
+  # The sink pulls the directory over rrsync, read-only (observability/logs.md 3.4).
+  command_accounts:
+    log-pull:
+      # The distribution's binary (rsync's restricted wrapper), so an absolute path.
+      command: /usr/bin/rrsync -ro
+      from: {type: syslog}
+      # A year: the key rotates with the yearly maintenance, and a leaked one dies on its own.
+      expiry_days: 365
+      at: providers
 
 mesh-peer:
   description: A peer of the site's mesh overlay; a routing peer forwards for its segments.

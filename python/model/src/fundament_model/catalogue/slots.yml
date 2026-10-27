@@ -30,10 +30,36 @@ provider:
        generator: ssh-key}
   offsite-backup:
     - {ns: site, key: "provider/{name}/admin-key", kind: blob, gate: stop}
+    # The quota probe's keypair, its public half under a forced command on the box
+    # (storage/backup.md 2).
+    - {ns: site, key: "provider/{name}/probe-key", kind: blob, gate: generate,
+       generator: ssh-key}
   mesh:
     - {ns: site, key: "provider/{name}/setup-key", kind: text, gate: stop}
   cloud:
     - {ns: site, key: "provider/{name}/token", kind: text, gate: stop}
+
+receiver:
+  # An alert receiver's credential by kind (observability/alerts.md 2); a mail receiver
+  # sends through the site's relay, an endpoint with no credential of its own.
+  chat:
+    - {ns: site, key: "alerting/{name}/bot", kind: blob, gate: stop}
+  issues:
+    - {ns: site, key: "alerting/{name}/token", kind: text, gate: stop}
+  mail: []
+
+wireless:
+  # The network a wireless interface joins: SSID and passphrase together
+  # (network/renderers/interfaces.md 2).
+  - {ns: host, key: "wifi-{name}", kind: record, gate: stop}
+
+bmc:
+  # A host whose hardware profile has a BMC (enroll/bmc.md 2, enroll/intake.md 2): its own
+  # login record, the site's administrator password the BMC and the BIOS share, and the
+  # factory login an intake reads off the carton, kept where there is one.
+  - {ns: host, key: bmc-login, kind: record, gate: stop}
+  - {ns: site, key: bmc/admin-password, kind: text, gate: generate, generator: password}
+  - {ns: site, key: bmc/factory, kind: record, gate: stop, required: false}
 
 person:
   # Without a directory: the password itself; the crypt hash and the SMB NT hash derive

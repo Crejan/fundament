@@ -176,3 +176,12 @@ def test_an_unknown_model_file_is_refused(copy):
     copy.write("backup.yml", {"entries": {}})
     with pytest.raises(ModelError, match="backup.yml is no model file"):
         copy.load()
+
+
+@pytest.mark.parametrize("rel", ["backup.yaml", "hosts/desk1.yaml", "attachments/office.yaml"])
+def test_a_yaml_file_is_refused_not_ignored(copy, rel):
+    """Decision 5's typo guard covers the other spelling of the extension too."""
+    (copy.root / rel).write_text("x: 1\n")
+    with pytest.raises(ModelError, match=re.escape(
+            f"site example: {rel} is ignored; model files end in .yml")):
+        copy.load()

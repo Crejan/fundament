@@ -51,8 +51,9 @@ def search_list(site: Site, segment: str) -> tuple[str, ...]:
     return (*(f"{z}.{base}" for z in zones), base)
 
 
-def _allows(rules: list[Rule], source: Network, address: str, proto: str, port: int) -> bool:
-    """The verdict of the first rule matching the traffic; no rule: dropped."""
+def _first(rules: list[Rule], source: Network, address: str, proto: str,
+           port: int) -> Rule | None:
+    """The first rule matching the traffic; None: no rule, dropped."""
     target = ipaddress.ip_address(address)
     for r in rules:
         if r.family != source.version or (r.proto != "any" and r.proto != proto):
@@ -64,25 +65,38 @@ def _allows(rules: list[Rule], source: Network, address: str, proto: str, port: 
         if r.destinations and not any(target in ipaddress.ip_network(n)
                                       for n in r.destinations):
             continue
-        return r.action == "allow"
-    return False
+        return r
+    return None
 
 
-def admits(site: Site, source: Network, segment: str, provider: str, address: str,
-           address_segment: str, proto: str, port: int) -> bool:
+def verdict(site: Site, source: Network, segment: str, provider: str, address: str,
+            address_segment: str, proto: str, port: int) -> str | None:
     """Whether traffic from `source` on `segment` reaches the provider's address: its
     own firewall's rules (port rules, not interface ones) and, where it crosses the
-    appliance, the appliance's rules for the ingress segment."""
+    appliance, the appliance's rules for the ingress segment. None: admitted; else what
+    denied it, the rule's flow or no rule at all, and where."""
     own = [r for r in flows_to(site, provider) if r.interface is None]
-    if not _allows(own, source, address, proto, port):
-        return False
+    rule = _first(own, source, address, proto, port)
+    if rule is None or rule.action != "allow":
+        return (f"no rule on {provider} admits it" if rule is None
+                else f"flow {rule.flow} ({rule.action}) on {provider}")
     gate = router(site, site_addresses(site), address_segment)
     routed = set(routed_segments(site))
     if (address_segment != segment and segment in routed and address_segment in routed
             and gate is not None and gate.owner != provider):
         forward = [r for r in flows_between_segments(site) if r.interface in (segment, None)]
-        return _allows(forward, source, address, proto, port)
-    return True
+        rule = _first(forward, source, address, proto, port)
+        if rule is None or rule.action != "allow":
+            return (f"no rule on {gate.owner} admits it from {segment}" if rule is None
+                    else f"flow {rule.flow} ({rule.action}) on {gate.owner}")
+    return None
+
+
+def admits(site: Site, source: Network, segment: str, provider: str, address: str,
+           address_segment: str, proto: str, port: int) -> bool:
+    """`verdict` as a yes or no."""
+    return verdict(site, source, segment, provider, address, address_segment, proto,
+                   port) is None
 
 
 def _servers(site: Site, type_name: str, segments: list[str],

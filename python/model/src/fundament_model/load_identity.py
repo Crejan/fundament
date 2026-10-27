@@ -7,14 +7,16 @@ from typing import Any
 
 from ._check import NAME, Check
 from ._parse import named, pointers_of, table
-from .derived import ssh_service
 from .entities import (
     ACCESS_ALL,
     ACCOUNT_AUTH,
     ACCOUNT_KINDS,
+    BIND_AUTH,
+    BIND_KIND,
     COMMAND_AT,
     FIRST_ID,
     GROUP_TIERS,
+    KEYTAB_AUTH,
     RESERVED_GROUPS,
     RESERVED_LOGINS,
     Account,
@@ -27,16 +29,31 @@ from .entities import (
     Ref,
     Site,
 )
-from .people import account_hosts, active_grants, command_blocks, grant_blocks
+from .people import account_hosts, active_grants, command_blocks, grant_blocks, no_callers
+from .query import ssh_service
 
 _DURATION = re.compile(r"^\d+[smhdw]$")
 _KEY = re.compile(r"^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+) \S+")
-_LOGIN = re.compile(r"^[a-z_][a-z0-9_-]*$")
 # Mechanism defaults of the directory's global configuration.
 AUTH_TYPES = ("password", "passkey")
+MAX_LOGIN = 32  # the login length limit of shadow-utils (utmp's user field)
 DEFAULT_SHELL = "/bin/bash"
 ACCOUNT_SHELL = "/sbin/nologin"
 CERT_PROFILE_KEYS = ("id", "description", "display_name", "eku", "acl", "requires_group")
+
+
+def login_of(c: Check, name: Any, where: str) -> bool:
+    """One grammar for every login: the slug, because a login is also a secret ref segment
+    (`person/<login>/password`), so a login the store cannot name never loads."""
+    if not (isinstance(name, str) and NAME.match(name)):
+        c.add(f"{where}: {name!r} is not a valid login (lower case, digits, inner hyphens; "
+              "it names the entity's secret refs too)")
+        return False
+    if name.isdigit() or len(name) > MAX_LOGIN:  # what useradd refuses on every backend
+        c.add(f"{where}: {name!r} is not a valid login (not all digits, at most "
+              f"{MAX_LOGIN} characters)")
+        return False
+    return True
 
 
 def grants_of(c: Check, raw: Any, where: str, origin: str | None = None) -> dict[str, Grant]:
@@ -83,8 +100,7 @@ def command_accounts_of(c: Check, raw: Any, where: str, origin: str
         return out
     for name, spec in raw.items():
         here = f"{where} command account {name}"
-        if not (isinstance(name, str) and _LOGIN.match(name)):
-            c.add(f"{here}: not a valid account name")
+        if not login_of(c, name, here):
             continue
         if not c.mapping(spec, here, ("command", "from", "expiry_days", "at")):
             continue
@@ -97,8 +113,12 @@ def command_accounts_of(c: Check, raw: Any, where: str, origin: str
             c.add(f"{here}: from is a source group or {{type: <service type>}}")
             continue
         command = c.text(spec, "command", here) or ""
-        if command and not command.startswith("/"):
-            c.add(f"{here}: command {command} is not an absolute path")
+        program = command.split(" ", 1)[0]
+        # A kit program by name (the converge resolves it against the kit prefix, a role
+        # input), or a distribution binary by its absolute path.
+        if command and not (program.startswith("/") or NAME.match(program)):
+            c.add(f"{here}: command {command} is neither a kit program name nor an "
+                  "absolute path")
         days = c.integer(spec, "expiry_days", here, low=1)
         at = c.text(spec, "at", here, choices=COMMAND_AT)
         if days and at:
@@ -109,8 +129,17 @@ def command_accounts_of(c: Check, raw: Any, where: str, origin: str
 def _realm(c: Check, raw: Any) -> Realm | None:
     where = "identity.yml realm"
     if raw is None or not c.mapping(raw, where, ("ticket",), (
-            "reauth_after", "auth_types", "default_shell", "cert_profiles")):
+            "reauth_after", "auth_types", "default_shell", "cert_profiles", "id_range")):
         return None
+    id_range = None
+    if raw.get("id_range") is not None and c.mapping(raw["id_range"], f"{where} id_range",
+                                                     ("first", "last")):
+        first = c.integer(raw["id_range"], "first", f"{where} id_range", low=1)
+        last = c.integer(raw["id_range"], "last", f"{where} id_range", low=1)
+        if first and last and first > last:
+            c.add(f"{where} id_range: first {first} is above last {last}")
+        elif first and last:
+            id_range = (first, last)
     ticket = raw["ticket"]
     if not c.mapping(ticket, f"{where} ticket", ("max_life", "max_renew")):
         return None
@@ -131,14 +160,14 @@ def _realm(c: Check, raw: Any) -> Realm | None:
         reauth_after=durations["reauth_after"],
         auth_types=c.names(raw, "auth_types", where) if "auth_types" in raw else AUTH_TYPES,
         default_shell=c.text(raw, "default_shell", where, default=DEFAULT_SHELL),
-        cert_profiles=profiles)
+        cert_profiles=profiles, id_range=id_range)
 
 
 def _accounts(c: Check, data: dict) -> dict[str, Account]:
     out: dict[str, Account] = {}
     for name, spec in table(c, data, "accounts", "identity.yml"):
         where = f"account {name}"
-        if not named(c, name, where) or not c.mapping(spec, where, ("kind",), (
+        if not login_of(c, name, where) or not c.mapping(spec, where, ("kind",), (
                 "description", "display", "auth", "groups", "rbac_role", "shell", "pubkey",
                 "pubkeys_from_group", "home", "unattended", "secrets")):
             continue
@@ -192,8 +221,7 @@ def persons_of(c: Check, data: Any) -> dict[str, Person]:
     out: dict[str, Person] = {}
     for login, raw in table(c, {"persons": data}, "persons", "persons.yml"):
         where = f"person {login}"
-        if not (isinstance(login, str) and _LOGIN.match(login)):
-            c.add(f"{where}: not a valid login")
+        if not login_of(c, login, where):
             continue
         if not c.mapping(raw, where, ("name",), ("mail", "uid", "keys", "root", "groups",
                                                  "enabled", "secrets")):
@@ -230,6 +258,21 @@ def check_identity(site: Site, directory: bool) -> list[str]:
     if directory and ident.realm is None:
         problems.append("identity.yml: a site with a directory states realm: {ticket: "
                         "{max_life, max_renew}}")
+    id_range = ident.realm.id_range if ident.realm else None
+    if directory and ident.realm is not None and id_range is None:
+        problems.append("identity.yml realm: a site with a directory states id_range: "
+                        "{first, last}, the range the directory allocates ids from")
+    if not directory and id_range is not None:
+        problems.append("identity.yml realm: id_range is a directory's; a site without one "
+                        "drops it")
+    if directory and id_range is not None:
+        first, last = id_range
+        pinned = [(f"identity group {g.name}: gid {g.gid}", g.gid) for g in groups.values()]
+        pinned += [(f"person {p.login}: uid {p.uid}", p.uid) for p in site.persons.values()]
+        for what, number in pinned:
+            if number is not None and not first <= number <= last:
+                problems.append(f"{what} is outside the directory's id range "
+                                f"{first}-{last}")
     for profile in (ident.realm.cert_profiles.values() if ident.realm else ()):
         need = profile.get("requires_group")
         if need is not None and need not in groups:
@@ -250,12 +293,20 @@ def check_identity(site: Site, directory: bool) -> list[str]:
             problems.append(f"{where}: named like a group")
         if acct.name in site.persons:
             problems.append(f"{where}: named like a person")
+        if acct.kind == BIND_KIND and BIND_AUTH not in acct.auth:
+            problems.append(f"{where}: a {BIND_KIND} account binds with a password; say "
+                            f"auth: {BIND_AUTH}")
+        if not directory and KEYTAB_AUTH in acct.auth:
+            problems.append(f"{where}: auth {KEYTAB_AUTH} needs a directory to mint it; "
+                            "this site has none")
         for group in (*acct.groups, *((acct.pubkeys_from_group,) if acct.pubkeys_from_group
                                       else ())):
             if group not in groups:
                 problems.append(f"{where}: no identity group {group}")
     for person in site.persons.values():
         where = f"person {person.login}"
+        if person.login in groups:  # its user-private group would be that group
+            problems.append(f"{where}: named like a group")
         if directory:
             if person.groups is not None:
                 problems.append(f"{where}: groups are the directory's on a site with one; "
@@ -303,6 +354,9 @@ def check_identity(site: Site, directory: bool) -> list[str]:
         problems.append(f"account {name}: named like the command account of {commanded[name]}")
     for name in sorted(set(site.persons) & set(commanded)):
         problems.append(f"person {name}: named like the command account of {commanded[name]}")
+    for name in sorted(set(groups) & set(commanded)):
+        problems.append(f"identity group {name}: named like the command account of "
+                        f"{commanded[name]}")
     for name in sorted(set(groups) & RESERVED_GROUPS):
         problems.append(f"identity group {name}: {name} is a system group the product relies "
                         "on")
@@ -325,7 +379,8 @@ def check_identity(site: Site, directory: bool) -> list[str]:
                 if ssh_service(site, host) is None:
                     problems.append(f"{where}: {host} provides no service with an ssh "
                                     "endpoint for its callers to reach")
-            if acct.source.kind == "group" and acct.source.name not in site.groups:
+            if (acct.source.kind == "group" and acct.source.name not in site.groups
+                    and not no_callers(site, acct)):
                 problems.append(f"{where}: from {acct.source.name} is no source group")
             if acct.source.kind == "type" and acct.source.name not in cat.service_types:
                 problems.append(f"{where}: from type {acct.source.name} is not in the "

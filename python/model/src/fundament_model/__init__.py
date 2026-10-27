@@ -24,7 +24,7 @@ from .datasets import (
     snapshot_policy,
     volumes_on,
 )
-from .derived import all_flows
+from .derived import all_flows, rendered_flows
 from .edge import cert_probes, certificates, public_records, publications
 from .entities import Catalogue, Host, PortRange, Site
 from .errors import ModelError
@@ -120,7 +120,8 @@ __all__ = [
     "load_site", "load_site_info", "local_users", "memory_budget", "monitored_units", "names",
     "nat", "observability_contributions", "persons", "pools_on", "presence",
     "product_catalogue", "profiles", "prompt_guests", "providers", "public_records",
-    "publications", "realm", "reboot_tiers", "resolvers", "restorable", "root_keys",
+    "publications", "realm", "reboot_tiers", "rendered_flows", "resolvers", "restorable",
+    "root_keys",
     "routed_segments", "routes", "scrape_targets", "search_list", "segments_with_role",
     "services_on", "share_protocol", "shares_for_class", "shares_on", "snapshot_policy",
     "time_servers", "unattached", "uplink", "volumes_on", "watched_groups", "wireguard_peers",

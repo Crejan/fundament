@@ -73,7 +73,10 @@ is refused. The source of a dataset mount on the parent is the dataset's
 - `guest(site, host)` -> `GuestSpec`: vmid, node, size, onboot, startup,
   storages, image, NICs with the parent's bridge, mounts, the kind's keys.
 - `memory_budget(site, node)`: the node's hardware profile memory against
-  the guests that start with it.
+  the guests that start with it. Where the profile declares `memory`, the
+  budget is a loader check as well: a node whose `onboot` guests' memory
+  exceeds it is refused. A guest that does not start with the node is not
+  counted, and a node whose profile is silent keeps the budget a query.
 - `cluster_peers(site, host)`.
 
 vmids are unique within the model; nothing checks them against a live
@@ -84,16 +87,26 @@ cluster.
 `connection(site, host)` says how the controller reaches a host, from the
 effective rules:
 
-1. `ssh` to the host's address on its ssh endpoint (a service with an
-   `ssh` endpoint it provides, the product type `ssh`) that the first
+1. `ssh` to the host's first address on its ssh endpoint (a service with
+   an `ssh` endpoint it provides, the product type `ssh`) where the first
    matching rule of its firewall and, where the traffic crosses it, of the
-   appliance admits from an `admin-sources` member, evaluated per member
-   segment in IPv4 (`servers.admits`,
+   appliance admits every prefix of the site's `controller`
+   ([policy.md#the-controller](policy.md#the-controller)) on the
+   endpoint's port, for each address family the controller has, IPv4
+   first (`servers.verdict`,
    [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers));
-2. else, for a container, `pct` through its parent's connection;
-3. else the query raises `ModelError`: no address is guessed.
+2. else, for a container, `pct` through its parent's connection; where
+   the node is unreachable too, the refusal names the node and carries
+   the node's reasons;
+3. else the query raises `ModelError` naming, per address, the flow that
+   denied it or that no rule admits it: no address is guessed.
 
-An earlier deny wins over a later allow, and a host without an ssh
-endpoint is never reached by ssh. A site makes a host reachable by binding
-its ssh service and writing the flow; the same rules open the firewall the
-connection then uses.
+Every controller prefix of a family must be admitted, since the model
+cannot know which of them the controller sits in. An earlier deny wins
+over a later allow, and a host without an ssh endpoint is never reached by
+ssh. On a site without a `controller` (one whose `admin-sources` has no
+members) `connection` refuses every host, a container too, since its
+node is reached by ssh. A
+site makes a host reachable by binding its ssh service and writing the
+flow from the controller; the same rules open the firewall the connection
+then uses.

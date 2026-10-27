@@ -60,7 +60,7 @@ def test_self_delivery_is_declared(copy):
 
 
 def test_a_push_consumer_carries_the_receiver_account(site):
-    (acct,) = command_accounts(site, "spoke1")
+    (acct,) = [a for a in command_accounts(site, "spoke1") if a.name == "cert-push"]
     assert (acct.name, acct.sources) == ("cert-push", ("192.0.2.42/32",
                                                        "2001:db8:0:10::42/128"))
     flow = next(f for f in all_flows(site) if f.name == "command-cert-push-spoke1-acme1")

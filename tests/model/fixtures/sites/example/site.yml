@@ -14,5 +14,7 @@ providers:
              transport: sftp, keep: [downloads]}
   vault-box: {type: offsite-backup, kind: sftp-box, host: backup.example.net, port: 23,
               account: u0001}
+# The controller runs on the management segment, one of the admin sources.
+controller: {segment: admin}
 # One passphrase for every encrypted disk: the fleet-wide choice decision 26 leaves open.
 shared_slots: {disk-passphrase: site/disk-passphrase}

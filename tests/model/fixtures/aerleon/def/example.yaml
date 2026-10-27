@@ -191,38 +191,36 @@ networks:
     - address: 198.51.100.128/26
     - address: 2001:db8:0:40::/64
     - address: 198.51.100.192/28
-  flow-dhcp-admin:
+  flow-dhcp-admin-fw:
     values:
     - address: 192.0.2.1/32
-    - address: 2001:db8:0:10::1/128
-  flow-pxe-admin:
+  flow-pxe-admin-hv1:
     values:
     - address: 192.0.2.10/32
     - address: 2001:db8:0:10::10/128
-  flow-dns-admin:
+  flow-dns-admin-fw:
     values:
     - address: 192.0.2.1/32
     - address: 2001:db8:0:10::1/128
-  flow-ntp-admin:
+  flow-ntp-admin-fw:
     values:
     - address: 192.0.2.1/32
     - address: 2001:db8:0:10::1/128
-  flow-dhcp-office:
+  flow-dhcp-office-fw:
+    values:
+    - address: 192.0.2.65/32
+  flow-dns-office-fw:
     values:
     - address: 192.0.2.65/32
     - address: 2001:db8:0:20::65/128
-  flow-dns-office:
+  flow-ntp-office-fw:
     values:
     - address: 192.0.2.65/32
     - address: 2001:db8:0:20::65/128
-  flow-ntp-office:
-    values:
-    - address: 192.0.2.65/32
-    - address: 2001:db8:0:20::65/128
-  flow-dhcp-guest:
+  flow-dhcp-guest-fw:
     values:
     - address: 192.0.2.129/32
-  flow-dns-guest:
+  flow-dns-guest-fw:
     values:
     - address: 192.0.2.129/32
   flow-scrape-store-node-metrics:
@@ -243,14 +241,36 @@ networks:
     values:
     - address: 192.0.2.66/32
     - address: 2001:db8:0:20::66/128
-  flow-command-wiki-mirror-jump:
-    values:
-    - address: 192.0.2.67/32
-    - address: 2001:db8:0:20::a/128
   flow-command-cert-push-spoke1-acme1:
     values:
     - address: 198.51.100.138/32
     - address: 2001:db8:0:40::138/128
+  flow-command-diag-agent-desk1:
+    values:
+    - address: 192.0.2.84/32
+    - address: 2001:db8:0:20::84/128
+  flow-command-diag-agent-hv1:
+    values:
+    - address: 192.0.2.10/32
+    - address: 192.0.2.69/32
+    - address: 198.51.100.1/32
+    - address: 2001:db8:0:10::10/128
+    - address: 2001:db8:0:20::69/128
+  flow-command-diag-agent-spoke1:
+    values:
+    - address: 198.51.100.138/32
+    - address: 2001:db8:0:40::138/128
+  flow-command-diag-agent-store:
+    values:
+    - address: 192.0.2.66/32
+    - address: 198.51.100.2/32
+    - address: 2001:db8:0:20::66/128
+  unspecified:
+    values:
+    - address: 0.0.0.0/32
+  broadcast:
+    values:
+    - address: 255.255.255.255/32
 services:
   files-tcp:
   - port: 2049
@@ -313,43 +333,43 @@ services:
   pages-tcp:
   - port: 8080
     protocol: tcp
-  flow-dhcp-admin-udp:
+  flow-dhcp-admin-fw-udp:
   - port: 67
     protocol: udp
-  flow-pxe-admin-tcp:
+  flow-pxe-admin-hv1-tcp:
   - port: 8080
     protocol: tcp
-  flow-pxe-admin-udp:
+  flow-pxe-admin-hv1-udp:
   - port: 69
     protocol: udp
-  flow-dns-admin-tcp:
+  flow-dns-admin-fw-tcp:
   - port: 53
     protocol: tcp
-  flow-dns-admin-udp:
+  flow-dns-admin-fw-udp:
   - port: 53
     protocol: udp
-  flow-ntp-admin-udp:
+  flow-ntp-admin-fw-udp:
   - port: 123
     protocol: udp
-  flow-dhcp-office-udp:
+  flow-dhcp-office-fw-udp:
   - port: 67
     protocol: udp
-  flow-dns-office-tcp:
+  flow-dns-office-fw-tcp:
   - port: 53
     protocol: tcp
-  flow-dns-office-udp:
+  flow-dns-office-fw-udp:
   - port: 53
     protocol: udp
-  flow-ntp-office-udp:
+  flow-ntp-office-fw-udp:
   - port: 123
     protocol: udp
-  flow-dhcp-guest-udp:
+  flow-dhcp-guest-fw-udp:
   - port: 67
     protocol: udp
-  flow-dns-guest-tcp:
+  flow-dns-guest-fw-tcp:
   - port: 53
     protocol: tcp
-  flow-dns-guest-udp:
+  flow-dns-guest-fw-udp:
   - port: 53
     protocol: udp
   flow-scrape-store-node-metrics-tcp:
@@ -358,9 +378,18 @@ services:
   flow-scrape-store-metrics-tcp:
   - port: 9090
     protocol: tcp
-  flow-command-wiki-mirror-jump-tcp:
+  flow-command-cert-push-spoke1-acme1-tcp:
   - port: 22
     protocol: tcp
-  flow-command-cert-push-spoke1-acme1-tcp:
+  flow-command-diag-agent-desk1-tcp:
+  - port: 22
+    protocol: tcp
+  flow-command-diag-agent-hv1-tcp:
+  - port: 22
+    protocol: tcp
+  flow-command-diag-agent-spoke1-tcp:
+  - port: 22
+    protocol: tcp
+  flow-command-diag-agent-store-tcp:
   - port: 22
     protocol: tcp

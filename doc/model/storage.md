@@ -59,7 +59,17 @@ mount on the guest's parent is a mount row
 
 `backups.yml` holds the plan: shared `defaults` the host program and the
 monitor read alike, `repositories` on `offsite-backup` providers,
-`pool_classes` for the local replica's rotating pools, and `entries`. An
+`pool_classes` for the local replica's rotating pools, and `entries`.
+
+A pool of `storage.yml` named `<prefix><n>` of a class an entry targets is
+a replica of that entry's one source pool (`datasets.replicas`). It
+receives the source's encrypted datasets, so both state `key: file` and
+the replica opens with the source's key: its key slot points at the
+source pool's ([secrets.md#entity-slots](secrets.md#entity-slots)). A
+replica or source with another key, and an entry whose zfs roots span
+several pools, are refused.
+
+An
 entry's source is one of:
 
 - `{zfs: [roots]}` on the host's pools;

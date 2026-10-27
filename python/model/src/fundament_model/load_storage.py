@@ -7,6 +7,7 @@ from typing import Any
 
 from ._check import NAME, Check
 from ._parse import check_ref, named, ref_of, table
+from .datasets import replicas
 from .entities import (
     BACKUP_DEFAULT_KEYS,
     DATASET_PROPERTIES,
@@ -398,6 +399,16 @@ def _check_backups(c: Check, site: Site) -> None:
             c.add(f"{where}: no repository {tvalue}")
         if tkind == "zpool_class" and tvalue not in backups.pool_classes:
             c.add(f"{where}: no pool class {tvalue}")
+    for rep in replicas(site):
+        where = f"pool {rep.pool}"
+        pool = site.storage.pools[rep.pool]
+        source = site.storage.pools.get(rep.source or "")
+        if source is None:
+            c.add(f"{where}: a replica of entry {rep.entry}, whose zfs roots name no one "
+                  "source pool to share the key of")
+        elif pool.key != "file" or source.key != "file":
+            c.add(f"{where}: a replica of {source.name} (entry {rep.entry}) opens with its "
+                  f"file key; both say key: file (here {pool.key}, {source.name} {source.key})")
     roots = tuple(r for e in backups.entries.values() if e.source[0] == "zfs"
                   for r in e.source[1])
     for ds in site.storage.datasets.values():

@@ -21,6 +21,13 @@ filters:
     destination-port: flow-scrape-store-node-metrics-tcp
     protocol: tcp
     action: accept
+  - name: command-diag-agent-desk1-tcp
+    comment: Callers of diag-agent reach desk1.
+    source-address: group-admin-sources
+    destination-address: flow-command-diag-agent-desk1
+    destination-port: flow-command-diag-agent-desk1-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -40,5 +47,12 @@ filters:
     source-address: host-store
     destination-address: flow-scrape-store-node-metrics
     destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-desk1-tcp
+    comment: Callers of diag-agent reach desk1.
+    source-address: group-admin-sources
+    destination-address: flow-command-diag-agent-desk1
+    destination-port: flow-command-diag-agent-desk1-tcp
     protocol: tcp
     action: accept

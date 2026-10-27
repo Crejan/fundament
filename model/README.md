@@ -118,7 +118,8 @@ dns-records.yml            declared public records and the withdrawn ones
 ```
 
 Only `site.yml` and `segments.yml` are required. Any other `*.yml` at the
-top level is refused, so a misspelt file is never ignored. Every name is a
+top level is refused, and so is a `*.yaml` there or in `hosts/` or
+`attachments/`, so a misspelt file is never ignored. Every name is a
 slug (lower case, digits, hyphens).
 
 ### site.yml
@@ -138,7 +139,9 @@ wildcard?}` (`dns` a public-dns provider, `challenge` `dns-01` or
 of the site's secret store, and `routes`, ref prefix -> the provider type
 that holds the refs under it; `doc/secret-store/providers.md`) and
 `shared_slots` (slot key -> one `site/...` ref every entity's slot of that
-key points at). The site has no name prefix: paths, unit, metric and
+key points at) and `controller` (where the controller runs: a source group
+or `{segment: <name>}`, required while the reserved group `admin-sources`
+has members and lying inside them; `connection` checks the rules from it). The site has no name prefix: paths, unit, metric and
 environment names are the product's own (`doc/host/index.md#product-names`)
 and class tags live in the site's export namespace.
 
@@ -270,7 +273,9 @@ and the resolvers and time servers a client there uses.
 
 `forwards`: list of `{endpoint, via, segment, port?}`: the endpoint (one
 port) published on host `via`'s address on `segment` by DNAT, on `port`
-(the endpoint's own by default); `via` is not a provider. This is distinct
+(the endpoint's own by default); `via` is not a provider, and the port is
+free there: no endpoint `via` provides on `segment` and no other forward
+takes the same protocol and port. This is distinct
 from `exposure`, which is an address on a public segment.
 
 Product types and what a binding sets: `dhcp` (`reservations`,
@@ -353,7 +358,9 @@ diagrams.
 Segment attributes the rules read: `egress: allow|deny`, the routed
 segment's default toward the internet, required on every segment an
 appliance gateways and refused elsewhere (no product default; `egress(site,
-segment)`); `masquerade` on a `backend` segment: its gateway host NATs it
+segment)`); `allow` derives the segment's flow to the internet
+(`egress-<segment>`, after every other flow, so the forward filter carries
+its internet term), `deny` derives none; `masquerade` on a `backend` segment: its gateway host NATs it
 out of its default route, the one NAT mechanism (`nat(site, host)`, which
 also lists the forwards naming the host); `portal: {zone, template}` on a
 `guest` segment, the captive portal that gates it. An ICMP endpoint takes
@@ -361,15 +368,33 @@ also lists the forwards naming the host); `portal: {zone, template}` on a
 ...).
 
 The model derives flows no site writes: every pool's clients to their DHCP
-server and boot provider (`dhcp-<segment>`, `pxe-<segment>`), every
-segment's hosts to the `dns` and `ntp` providers serving on it
-(`dns-<segment>`, `ntp-<segment>`), and the
+server and boot provider (`dhcp-<segment>-<provider>`,
+`pxe-<segment>-<provider>`), every segment's hosts to the `dns` and `ntp`
+providers serving on it (`dns-<segment>-<provider>`,
+`ntp-<segment>-<provider>`; one flow per provider host, so two providers
+never merge into one set), and the
 metrics server (a `prometheus` provider) to every scrape target
-(`scrape-<host>-<service>`). They are `allow` in `normal`, after the
+(`scrape-<host>-<service>`), and every `egress: allow` segment to the
+internet (`egress-<segment>`, last). They are `allow` in `normal`, after the
 declared flows, carry their `origin`, and narrow their target to the
 providers, endpoints and segments they need. A declared flow named like a
-derived one or saying what one says is refused. `all_flows(site)` lists
-both.
+derived one is refused, and so is a declared `allow` whose effective rules
+(its source prefixes, destinations, protocols and ports, a group alias
+counted as its members) all lie within one derived flow's. A broader
+declared `allow` (not `late`) loads and covers the derived flows it holds
+whole: the rule layer and the export skip them, so the declared flow
+renders alone; a DHCP flow, whose broadcast rule is more than its atoms,
+is always rendered. `all_flows(site)` lists every declared and derived
+flow, for every consumer (reboot dependents among them);
+`rendered_flows(site)` is what `flows_to`, `flows_between_segments` and
+the Aerleon export render. The DHCP flow states the protocol (DHCPv4): beside the unicast
+renewal from the segment's prefix, its server's rule set holds two
+broadcasts to `255.255.255.255/32` on the server's interface on the
+segment: a client without a lease, from `0.0.0.0/32` (`Rule.broadcast`
+`init`; Aerleon `<flow>-broadcast-udp` over the sets `unspecified` and
+`broadcast`), and a rebinding client, from the segment's prefix
+(`rebind`; `<flow>-rebind-udp`); no IPv6 rule. PXE needs no such term:
+TFTP after the offer is unicast to the boot provider's address.
 
 A flow becomes rules, one per address family and (protocol, ports, ICMP
 types): `flows_to(site, host)` gives the host's inbound set (flows to a
@@ -399,11 +424,15 @@ changed, the export is the one revision 2 wrote.
 ### identity.yml
 
 - `realm`: `{ticket: {max_life, max_renew}, reauth_after?, auth_types?,
-  default_shell?, cert_profiles?}`; durations like `18h`, `7d`;
+  default_shell?, cert_profiles?, id_range?}`; durations like `18h`, `7d`;
   `reauth_after` defaults to `max_life`, `auth_types` to `[password,
   passkey]`, `default_shell` to `/bin/bash`; `cert_profiles`: name -> `{id,
   description, display_name?, eku?, acl?, requires_group?}`. Required on a
   site with a directory. The realm's name is `site.yml`'s `realm`.
+  `id_range: {first, last}` is the range the directory allocates uids and
+  gids from (a site value): required on a site with a directory, refused
+  on one without; a pinned group `gid` or person `uid` outside it is
+  refused.
 - `groups`: name -> `{tier, description?, watch?, gid?}` (`role`,
   `entitlement`, `builtin`). `watch`: membership is a security decision,
   reported and alerted on. `gid`: required for a group local users are in,
@@ -419,7 +448,12 @@ changed, the export is the one revision 2 wrote.
   rbac_role?, shell?, pubkey? | pubkeys_from_group?, home?, unattended?}`;
   `kind` is `bind`, `service` or `shared`; `auth` is `password`, `keytab`,
   `pubkey` or a list; `groups` are structural memberships only; `shell`
-  defaults to `/sbin/nologin`.
+  defaults to `/sbin/nologin`. Every `password` or `keytab` auth has the
+  account kind's row in `slots.yml` (`bind`: `password`, `service`:
+  `keytab`), and a pair without a row is refused; `pubkey` and an account
+  without `auth` need no slot and load on both backends, except a `bind`
+  account, which exists to bind with a password and says `auth: password`. `keytab` needs a directory to mint
+  it.
 
 The backend is derived, never declared: an active service of a type with
 `directory: true` (the product's `identity`) makes a directory site, else
@@ -428,7 +462,12 @@ entry with the class's hosts), `watched_groups`, `grants_on(site, host)`.
 
 Catalogue blocks: `grants` (as above) and `command_accounts`: name ->
 `{command, from, expiry_days, at}` on a type or class, the forced-command
-accounts of decision 29 on either backend. `from` is a source group or
+accounts of decision 29 on either backend. `command` starts with a kit
+program's name (resolved against the kit prefix at converge) or a
+distribution binary's absolute path. A class's account lands only on its
+hosts that provide an `ssh` endpoint, and an account no host carries
+derives no slot; an account `from: admin-sources` on a site without that
+group, or with it empty, has no callers and no caller flow. `from` is a source group or
 `{type: <service type>}` (its providers); `at` is `providers` (of the type,
 or the class's hosts) or `push-consumers`. The account's host must provide
 a service with an `ssh` endpoint (the product's `ssh` type); the model
@@ -445,6 +484,18 @@ without a directory `groups` and `uid` are required and every named group
 has a `gid` (`local_users(site, host)`: the persons the host's access rules
 admit); on a directory site `groups` are refused (memberships are the
 directory's) and `uid` only pins. uids are unique.
+
+A login is a slug (lower case, digits, inner hyphens), the same grammar
+as a secret ref segment, because it names the entity's refs
+(`person/<login>/password`): persons, identity accounts and command
+accounts alike, and not all digits nor longer than 32 characters (what
+useradd refuses). Any other login is refused by the loader.
+
+Names never collide, on either backend: a person is not named like a group
+(its user-private group would be that group), a group not like a command
+account, an account not like a group, a person or a command account. The
+logins `root`, `nobody`, `sshd` and `rlm` and the groups `root`, `nobody`,
+`nogroup` and `rlm` are the product's own system accounts and refused.
 
 ### storage.yml
 
@@ -506,7 +557,11 @@ the source; `shift` maps ids for an unprivileged guest.
   `accounts?`, `telemetry_command?`; `sftp-box`: `host`, `port?`,
   `account?`).
 - `pool_classes`: name -> `{prefix, numbers, retention}`: the local
-  replica's rotating pools.
+  replica's rotating pools. A pool of `storage.yml` named `<prefix><n>` of a
+  class an entry targets is a replica of the entry's one source pool: both
+  have `key: file`, and the replica's key slot points at the source pool's
+  (it receives the source's encrypted datasets), so the rotation adds no
+  slot.
 - `entries`: name -> `{host, source, target, schedule, engine?, timeout?,
   stale_after?, lock_group?, upload_limit?, runbook?, prune?, check?,
   verify?}`. `source` is `{zfs: [roots]}` (on the host's pools), `{service:
@@ -535,10 +590,16 @@ Queries: `guest(site, host)` (vmid, node, size, `onboot`, startup, storages,
 image, NICs with the parent's bridge, mounts, the kind's keys),
 `guest_mounts` (declared slots kept, the rest take the free slots in the
 order of their source), `memory_budget(site, node)` (the profile's memory
-against the guests that start with the node), `cluster_peers`,
+against the guests that start with the node; where the profile declares
+`memory`, the loader refuses a node whose `onboot` guests take more, and
+where it is silent the budget stays a query), `cluster_peers`,
 `cloud_templates(site, family)` and `connection(site, host)`: `ssh` to the
-address an allow flow from `admin-sources` reaches on an `ssh` endpoint or
-a segment, else `pct` through the parent's connection.
+first address on the host's `ssh` endpoint, IPv4 first, where the first
+matching rule (the host's, and the appliance's where the traffic crosses
+it) admits every prefix of the site's `controller` on the endpoint's port,
+else `pct` through the parent's connection; otherwise refused, naming the
+flow that denied each address or that no rule admits it (a container
+refused because its node is names the node and gives the node's reason).
 
 ### jobs.yml
 
@@ -571,7 +632,10 @@ host). A host that carries guests is in no tier.
 - `packs`: rule pack id -> `{params}`, bound against the pack's typed
   parameters; a pack must be shipped by an active entry, and a pack with a
   required parameter must be listed.
-- `diag`: `{identities}`.
+- `diag`: `{identities}`: login (the login grammar) -> `{nouns}`, the
+  nouns the identity is narrowed to, from the diag vocabulary: the `verbs`
+  of the catalogue's `observability` blocks plus the core nouns `sys`,
+  `net` and `fs`.
 
 Catalogue block `observability` on a type or class: `{collectors: [{name,
 tier, entry}], rules: [{id, params?}], dashboards, verbs, units, probes?}`.
@@ -602,9 +666,13 @@ Python:
   (`service/<service>/<key>`), `site` slots once while the entry is active
   (`site/<key>`);
 - the product's `catalogue/slots.yml`, keyed by entity: `pool` (a file-keyed
-  pool's `host/<host>/zfs-key-<pool>`), `volume`, `wireguard` (per
-  interface), `repository` (`site/backup/<repo>/...`), `provider` (per
-  provider type), `person` (`password` on a site without a directory, the
+  pool's `host/<host>/zfs-key-<pool>`), `volume`, `wireguard` and
+  `wireless` (per interface of that type), `bmc` (per host whose hardware
+  profile has a BMC, and the site's BMC slots once), `repository`
+  (`site/backup/<repo>/...`), `provider` (per provider type; an
+  `offsite-backup` provider has its `admin-key` and the quota `probe-key`),
+  `receiver` (per alert receiver kind: `chat` a bot, `issues` a token, `mail`
+  none), `person` (`password` on a site without a directory, the
   password itself, from which the crypt and SMB NT hashes derive at
   converge; a directory site's person slots are the people unit's),
   `account` (per kind) and `command-account`; `{name}` in a key is the
@@ -612,12 +680,34 @@ Python:
   entity attribute.
 
 An `encrypted` class declares the host slot `disk-passphrase` with the
-generator `password` (one passphrase per host, decision 26).
+generator `password` (one passphrase per host, decision 26). The product
+types and classes declare the credentials the area specifications name:
+`identity` its admin and directory-manager passwords, `dashboards` its
+admin password, `pxe` the installer passphrase and root hash (site),
+`managed` the automation key (site), `firewall` the appliance's API pair,
+root hash, config push key and optional firmware subscription. Two command
+accounts carry a product default expiry of a year: `managed` contributes
+`diag-agent` (the diag dispatcher's agent entrance, the kit program
+`fundament-diag-dispatch agent`, called from `admin-sources`; its key is
+the diag agent key), and `log-source` contributes `log-pull` (the sink's
+providers pull the directory over the distribution's `/usr/bin/rrsync
+-ro`).
 `site.yml` `shared_slots` (`{disk-passphrase: site/disk-passphrase}`)
-makes every entity's slot of that key a pointer at one site ref; an
-entity's own `secrets: {<key>: <ref>}` (on a host, a service, a person or
-an account) does the same for that entity and wins. A ref two entries
-derive differently is refused. The view lists the entity names of every
+makes every entity's slot of that key a pointer at one ref, the owner; it
+shares slots a catalogue type or class declares, and a key that names a
+`slots.yml` row (a person's `password`, an account's `keytab`, a pool's
+`zfs-key-<pool>`) is refused. An entity's own `secrets: {<key>: <ref>}`
+(on a host, a service, a person or an account) makes that entity's slot a
+pointer and wins over `shared_slots`.
+
+A ref two entries derive differently is refused, and so is a pointer
+whose owner is not a slot of its own shape: the owner is a derived slot
+(or the one `shared_slots` creates, always under `site/`) equal to the
+pointer's but for the key
+(kind, gate, required, generator, params, replace), on an entity the model
+knows, never the pointer itself and never a pointer. No derived ref, owner
+or not, lies above another on whole segments (`site/backup/offsite` beside
+`site/backup/offsite/key`): the store cannot hold both. The view lists the entity names of every
 namespace (host, service, account with the command accounts, person), the
 derived slots and the pointers.
 
@@ -653,3 +743,11 @@ routed somehow, with hosts and services declared like anywhere else.
   account backends, grants, accounts and command accounts; presence,
   maintenance and observability; publications, certificates and public
   records; the secret site view.
+- 0.4.1 - the revision 3 review fixes: one login grammar; pointers checked
+  like derived slots, `shared_slots` on catalogue slots only, no prefix pairs;
+  account auth backed by a slot row; name clashes and the product's system
+  logins refused; `*.yaml` files refused; derived client flows named per
+  provider; the DHCP broadcast term; forward port clashes refused; the memory
+  budget a loader check; the directory's id range; `egress: allow` rendered;
+  `site.yml controller` and `connection` from it; diag identities validated,
+  replica pools on their source pool's key; the product's credential slots.

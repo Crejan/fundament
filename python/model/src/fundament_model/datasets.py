@@ -138,3 +138,31 @@ def restorable(site: Site, service: str) -> Restorable | None:
         return None
     return Restorable(service, entry.name, restore["dump"], restore.get("guard"),
                       restore.get("load"))
+
+
+@dataclass(frozen=True)
+class Replica:
+    """A declared rotation pool and the pool whose file key it shares (storage question
+    13): the replica receives the source's encrypted datasets, so it opens with that key."""
+    pool: str  # <prefix><number> of the pool class
+    entry: str  # the backup entry that targets the class
+    source: str | None  # the entry's one source pool; None: its roots span several or none
+
+
+def replicas(site: Site) -> list[Replica]:
+    """Every declared pool named like a pool class an entry targets, with its source."""
+    out = []
+    for entry in site.backups.entries.values():
+        kind, name = entry.target
+        cls = site.backups.pool_classes.get(name) if kind == "zpool_class" else None
+        if cls is None:
+            continue
+        roots = entry.source[1] if entry.source[0] == "zfs" else ()
+        sources = {r.split("/")[0] for r in roots}
+        source = next(iter(sources)) if len(sources) == 1 else None
+        for number in cls.numbers:
+            pool = f"{cls.prefix}{number}"
+            if pool in site.storage.pools:
+                out.append(Replica(pool, entry.name, source))
+    return out
+

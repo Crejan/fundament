@@ -137,7 +137,7 @@ def test_an_on_segment_server_is_admitted_by_its_own_firewall(site):
         (server,) = getattr(dhcp_options(site, "office"), kind)
         port = 53 if kind == "dns" else 123
         assert admits(site, office, "office", "fw", server, "office", "udp", port), kind
-    flow = next(f for f in all_flows(site) if f.name == "dns-office")
+    flow = next(f for f in all_flows(site) if f.name == "dns-office-fw")
     assert (flow.origin, flow.hosts, flow.segments) == ("dns", ("fw",), ("office",))
 
 

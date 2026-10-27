@@ -15,7 +15,7 @@ from fundament_secrets.refs import parse_ref
 from fundament_secrets.routes import parse_config
 
 from ._check import DOTTED, NAME, Check
-from ._parse import data_of, named, table, tables_of
+from ._parse import data_of, named, ref_of, table, tables_of
 from .catalogue import extend, product_catalogue
 from .entities import (
     MIRROR_FAMILIES,
@@ -32,7 +32,7 @@ from .load_net import host_of, rows_of, segments_of, validate_hosts
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of
 from .load_policy import check_rules, policy_of, validate_policy
 from .load_storage import backups_of, check_storage, storage_of
-from .load_svc import services_of, validate_dhcp, validate_services
+from .load_svc import check_forwards, services_of, validate_dhcp, validate_services
 from .load_virt import check_guests, check_mounts, virt_of
 from .people import directory_services as directory_services_of
 from .resolve import resolve_addresses, resolve_names
@@ -51,7 +51,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots")):
+                      "shared_slots", "controller")):
         return None
     name = c.text(data, "name", where, pattern=NAME)
     if name and name != site_dir.name:
@@ -78,6 +78,9 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
             shared[key] = parse_ref(ref)
         except RefError as exc:
             c.add(f"{where} shared_slots {key}: {exc}")
+    controller = None
+    if data.get("controller") is not None:
+        controller = ref_of(c, data["controller"], f"{where} controller", ("group", "segment"))
     secrets = None
     if data.get("secrets") is not None:
         secrets = parse_config(data["secrets"], where, c.problems)
@@ -89,7 +92,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         # A base locale every family ships, so no host needs a locale package for it.
         locale=c.text(data, "locale", where, default="C.UTF-8"),
         contact=c.text(data, "contact", where, default=None),
-        mirrors=dict(mirrors), providers=providers, shared_slots=shared, secrets=secrets)
+        mirrors=dict(mirrors), providers=providers, shared_slots=shared, secrets=secrets,
+        controller=controller)
 
 
 def load_site_info(site_dir: str | Path) -> SiteInfo:
@@ -108,6 +112,10 @@ SITE_FILES = ("site.yml", "segments.yml", "services.yml", "policy.yml", "identit
               "maintenance.yml", "observability.yml", "dns-records.yml")
 
 
+# The directories of one file per entity.
+TABLE_DIRS = ("hosts", "attachments")
+
+
 def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site:
     """The site under `site_dir`, validated against the product catalogue
     (`product`, for tests; the package's own by default) with the site's
@@ -122,6 +130,10 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
         if path.name not in SITE_FILES:
             c.add(f"site {site_dir.name}: {path.name} is no model file "
                   f"({', '.join(SITE_FILES)})")
+    for sub in ("", *TABLE_DIRS):  # read as .yml only, so a .yaml would be ignored
+        for path in sorted((site_dir / sub).glob("*.yaml")):
+            c.add(f"site {site_dir.name}: {path.relative_to(site_dir)} is ignored; model "
+                  "files end in .yml")
     if not (site_dir / "segments.yml").is_file():
         c.add(f"site {site_dir.name}: no segments.yml")
     segments = segments_of(c, data_of(site_dir, "segments.yml"))
@@ -156,6 +168,8 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
     c.problems += check_mounts(site)
     validate_services(c, site, addresses)
     validate_dhcp(c, site, addresses)
+    if not c.problems:  # the providers the clash check reads are validated above
+        check_forwards(c, site, addresses)
     validate_policy(c, site)
     if not c.problems:  # derived flows read the services and groups validated above
         c.problems += check_identity(site, bool(directory_services_of(site)))

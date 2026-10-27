@@ -144,22 +144,6 @@ filters:
     destination-port: flow-scrape-store-node-metrics-tcp
     protocol: tcp
     action: accept
-  - name: command-wiki-mirror-jump-admin-tcp
-    comment: Callers of wiki-mirror reach jump.
-    source-interface: vlan10
-    source-address: segment-admin
-    destination-address: flow-command-wiki-mirror-jump
-    destination-port: flow-command-wiki-mirror-jump-tcp
-    protocol: tcp
-    action: accept
-  - name: command-wiki-mirror-jump-remote-tcp
-    comment: Callers of wiki-mirror reach jump.
-    source-interface: wg0
-    source-address: segment-remote
-    destination-address: flow-command-wiki-mirror-jump
-    destination-port: flow-command-wiki-mirror-jump-tcp
-    protocol: tcp
-    action: accept
   - name: command-cert-push-spoke1-acme1-admin-tcp
     comment: Callers of cert-push reach spoke1.
     source-interface: vlan10
@@ -167,6 +151,76 @@ filters:
     destination-address: flow-command-cert-push-spoke1-acme1
     destination-port: flow-command-cert-push-spoke1-acme1-tcp
     protocol: tcp
+    action: accept
+  - name: command-diag-agent-desk1-admin-tcp
+    comment: Callers of diag-agent reach desk1.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-desk1
+    destination-port: flow-command-diag-agent-desk1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-desk1-remote-tcp
+    comment: Callers of diag-agent reach desk1.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: flow-command-diag-agent-desk1
+    destination-port: flow-command-diag-agent-desk1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-hv1-admin-tcp
+    comment: Callers of diag-agent reach hv1.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-hv1
+    destination-port: flow-command-diag-agent-hv1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-hv1-remote-tcp
+    comment: Callers of diag-agent reach hv1.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: flow-command-diag-agent-hv1
+    destination-port: flow-command-diag-agent-hv1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-spoke1-admin-tcp
+    comment: Callers of diag-agent reach spoke1.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-spoke1
+    destination-port: flow-command-diag-agent-spoke1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-store-admin-tcp
+    comment: Callers of diag-agent reach store.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-store
+    destination-port: flow-command-diag-agent-store-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-store-remote-tcp
+    comment: Callers of diag-agent reach store.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: flow-command-diag-agent-store
+    destination-port: flow-command-diag-agent-store-tcp
+    protocol: tcp
+    action: accept
+  - name: egress-office
+    comment: office reaches the internet; its egress is allow.
+    source-interface: vlan20
+    source-address: segment-office
+    destination-address: internet
+    destination-exclude: site
+    action: accept
+  - name: egress-guest
+    comment: guest reaches the internet; its egress is allow.
+    source-interface: vlan30
+    source-address: segment-guest
+    destination-address: internet
+    destination-exclude: site
     action: accept
 - header:
     targets:
@@ -267,22 +321,6 @@ filters:
     destination-port: flow-scrape-store-node-metrics-tcp
     protocol: tcp
     action: accept
-  - name: command-wiki-mirror-jump-admin-tcp
-    comment: Callers of wiki-mirror reach jump.
-    source-interface: vlan10
-    source-address: segment-admin
-    destination-address: flow-command-wiki-mirror-jump
-    destination-port: flow-command-wiki-mirror-jump-tcp
-    protocol: tcp
-    action: accept
-  - name: command-wiki-mirror-jump-remote-tcp
-    comment: Callers of wiki-mirror reach jump.
-    source-interface: wg0
-    source-address: segment-remote
-    destination-address: flow-command-wiki-mirror-jump
-    destination-port: flow-command-wiki-mirror-jump-tcp
-    protocol: tcp
-    action: accept
   - name: command-cert-push-spoke1-acme1-admin-tcp
     comment: Callers of cert-push reach spoke1.
     source-interface: vlan10
@@ -290,4 +328,67 @@ filters:
     destination-address: flow-command-cert-push-spoke1-acme1
     destination-port: flow-command-cert-push-spoke1-acme1-tcp
     protocol: tcp
+    action: accept
+  - name: command-diag-agent-desk1-admin-tcp
+    comment: Callers of diag-agent reach desk1.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-desk1
+    destination-port: flow-command-diag-agent-desk1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-desk1-remote-tcp
+    comment: Callers of diag-agent reach desk1.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: flow-command-diag-agent-desk1
+    destination-port: flow-command-diag-agent-desk1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-hv1-admin-tcp
+    comment: Callers of diag-agent reach hv1.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-hv1
+    destination-port: flow-command-diag-agent-hv1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-hv1-remote-tcp
+    comment: Callers of diag-agent reach hv1.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: flow-command-diag-agent-hv1
+    destination-port: flow-command-diag-agent-hv1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-spoke1-admin-tcp
+    comment: Callers of diag-agent reach spoke1.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-spoke1
+    destination-port: flow-command-diag-agent-spoke1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-store-admin-tcp
+    comment: Callers of diag-agent reach store.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-store
+    destination-port: flow-command-diag-agent-store-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-store-remote-tcp
+    comment: Callers of diag-agent reach store.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: flow-command-diag-agent-store
+    destination-port: flow-command-diag-agent-store-tcp
+    protocol: tcp
+    action: accept
+  - name: egress-office
+    comment: office reaches the internet; its egress is allow.
+    source-interface: vlan20
+    source-address: segment-office
+    destination-address: internet
+    destination-exclude: site
     action: accept

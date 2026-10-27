@@ -171,7 +171,10 @@ and `init` refuse such a ref at write time with a `RefError` naming the
 other, for every provider type. Only the provider the ref is routed to is
 asked, so a routed provider that is unconfigured on this controller never
 blocks a write elsewhere. A shared prefix inside a segment (`site/a`,
-`site/ab`) is no collision.
+`site/ab`) is no collision. The model's own view never holds such a pair:
+it refuses one among its derived refs at load
+([../model/secrets.md#derived-refs](../model/secrets.md#derived-refs)), so
+the write-time check guards refs from elsewhere only.
 
 The entity of a namespaced ref must be an entity of the model
 (`refs.entity_check`). A namespace the view leaves unmodelled (`None`) is
@@ -348,7 +351,8 @@ FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
 loaded through the one registration in `fundament.secrets.site`; without
 it the store fails naming `fundament-model`. The model registers
 `fundament_model.secret_site.load`, which loads the whole site with the
-package's catalogue (a load problem raises the model's `ModelError`) and
+package's catalogue (a load problem, a name the ref grammar refuses
+included, raises the model's `ModelError`, never a `RefError`) and
 returns the name, the directory, the `secrets` binding (`SiteInfo.secrets`,
 `None` for a site without a store), the entity names of every namespace,
 the derived slots and the pointers (`shared`: pointing ref -> owner ref).

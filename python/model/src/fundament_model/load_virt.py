@@ -24,7 +24,7 @@ from .entities import (
     Site,
     Virt,
 )
-from .guests import prompt_pools
+from .guests import memory_budget, prompt_pools
 from .query import expand_classes
 from .resolve import Address, host_addresses
 
@@ -300,6 +300,13 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             svc = site.services.get(cluster.qdevice)
             if svc is None or svc.type != "qnetd":
                 problems.append(f"{where}: qdevice {cluster.qdevice} is no qnetd service")
+    parents = sorted({h.placement.parent for h in site.hosts.values()
+                      if h.placement and h.placement.parent in site.hosts})
+    for node in parents:  # where the profile declares memory; a silent one stays a query
+        budget = memory_budget(site, node)
+        if budget.free is not None and budget.free < 0:
+            problems.append(f"host {node}: the guests that start with it take "
+                            f"{budget.guests} MiB, its profile has {budget.total} MiB")
     for family, rows in virt.templates.items():
         for version, image in rows:
             found = virt.images.get(image)

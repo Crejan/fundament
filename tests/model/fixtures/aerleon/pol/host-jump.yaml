@@ -55,13 +55,6 @@ filters:
     destination-port: flow-scrape-store-node-metrics-tcp
     protocol: tcp
     action: accept
-  - name: command-wiki-mirror-jump-tcp
-    comment: Callers of wiki-mirror reach jump.
-    source-address: group-operators
-    destination-address: flow-command-wiki-mirror-jump
-    destination-port: flow-command-wiki-mirror-jump-tcp
-    protocol: tcp
-    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -94,12 +87,5 @@ filters:
     source-address: host-store
     destination-address: flow-scrape-store-node-metrics
     destination-port: flow-scrape-store-node-metrics-tcp
-    protocol: tcp
-    action: accept
-  - name: command-wiki-mirror-jump-tcp
-    comment: Callers of wiki-mirror reach jump.
-    source-address: group-operators
-    destination-address: flow-command-wiki-mirror-jump
-    destination-port: flow-command-wiki-mirror-jump-tcp
     protocol: tcp
     action: accept

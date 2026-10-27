@@ -292,3 +292,10 @@ def active_classes(site: Site) -> frozenset[str]:
     """The classes at least one host has, implied ones included: their blocks are active."""
     return frozenset(cls for h in site.hosts.values()
                      for cls in expand_classes(site.catalogue, h.classes))
+
+
+def ssh_service(site: Site, host: str) -> str | None:
+    """The service with an `ssh` endpoint the host provides: where its sshd is reached."""
+    return next((svc.name for svc in site.services.values()
+                 if host in providers(site, svc.name)
+                 and any(e.name == "ssh" for e in svc.endpoints)), None)

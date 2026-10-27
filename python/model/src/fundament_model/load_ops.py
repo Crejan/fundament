@@ -9,6 +9,7 @@ from ._check import NAME, Check
 from ._parse import named, table
 from .entities import (
     COLLECTOR_TIERS,
+    DIAG_CORE_NOUNS,
     MAINTENANCE_SCOPES,
     RECEIVER_KINDS,
     Contribution,
@@ -19,6 +20,7 @@ from .entities import (
     Schedule,
     Site,
 )
+from .load_identity import login_of
 from .operations import active_contributions, hypervisor
 from .params import bind, parse_specs
 
@@ -170,6 +172,12 @@ def observability_of(c: Check, data: Any) -> Observability:
     diag = data.get("diag") or {}
     if not c.mapping(diag, f"{where} diag", (), ("identities",)):
         diag = {}
+    identities = {}
+    for login, raw in table(c, diag, "identities", f"{where} diag"):
+        at = f"{where} diag identity {login}"
+        if login_of(c, login, at) and c.mapping(raw, at, ("nouns",)):
+            identities[login] = {"nouns": list(c.names(raw, "nouns", at))}
+    diag = {"identities": identities} if identities else {}
     return Observability(receivers, dict(digest) if digest else None, relay, runbook,
                          dict(retention), {k: str(v) for k, v in roles.items()}, packs,
                          dict(diag))
@@ -209,6 +217,14 @@ def check_ops(c: Check, site: Site) -> None:
     for role, group in obs.dashboard_roles.items():
         if group not in groups:
             c.add(f"observability.yml dashboard_roles {role}: no identity group {group}")
+    nouns = set(DIAG_CORE_NOUNS) | {v for entry in (*site.catalogue.service_types.values(),
+                                                    *site.catalogue.classes.values())
+                                    if entry.observability for v in entry.observability.verbs}
+    for login, spec in obs.diag.get("identities", {}).items():
+        unknown = [n for n in spec["nouns"] if n not in nouns]
+        if unknown:
+            c.add(f"observability.yml diag identity {login}: noun {', '.join(unknown)} is not "
+                  f"in the diag vocabulary ({', '.join(sorted(nouns))})")
     rules = {pack: specs for contribution in active_contributions(site)
              for pack, specs in contribution.rules.items()}
     for pack, params in obs.packs.items():

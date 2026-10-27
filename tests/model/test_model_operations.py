@@ -149,3 +149,18 @@ def test_a_declared_tier_never_holds_a_hypervisor(copy):
     copy.append("maintenance.yml", "tiers:\n  - [store, hv1]\n")
     fails(copy, "maintenance.yml: tier host hv1 carries guests; the hypervisor tier is never "
                 "rebooted by the product")
+
+
+@pytest.mark.parametrize("identity, problem", [
+    ("    mallory: {nouns: [everything]}\n",
+     "observability.yml diag identity mallory: noun everything is not in the diag vocabulary "
+     "(fs, host, net, nfs-server, sys, wiki)"),
+    ("    x: junk\n", "observability.yml diag identity x: expected a mapping, got str"),
+    ("    eve_s: {nouns: [sys]}\n", "observability.yml diag identity eve_s: 'eve_s' is not a "
+                                    "valid login"),
+    ("    bob: {verbs: [sys]}\n", "observability.yml diag identity bob: missing nouns"),
+])
+def test_diag_identities_are_validated(copy, identity, problem):
+    copy.replace("observability.yml", "    alice: {nouns: [host]}\n",
+                 f"    alice: {{nouns: [host, sys]}}\n{identity}")
+    fails(copy, problem)

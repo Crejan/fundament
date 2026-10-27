@@ -28,6 +28,14 @@ service needs a host provider: DNAT reaches one address, not a class. A
 forward is not `exposure` (an address on a public segment); it feeds
 `nat(site, host)` of the `via` host ([policy.md#nat](policy.md#nat)).
 
+The forwarded port must be free on the `via` host's address on the
+segment: a forward whose protocol and port fall inside an endpoint (port
+ranges included) of any service `via` provides there is refused, and so
+is a second forward on the same `via`, segment, protocol and port. The
+collision is per protocol: a udp forward beside a tcp endpoint of the same
+number is fine. The check runs after the service and DHCP checks, whose
+providers it reads.
+
 ## Search list
 
 A segment's `search` names the zones a short name is tried in (default the
@@ -43,7 +51,7 @@ clients the same:
 
 1. A provider serving on one of the client's own segments is reached
    there. The model derives the flow that admits the segment to it
-   (`dns-<segment>`, `ntp-<segment>`,
+   (`dns-<segment>-<provider>`, `ntp-<segment>-<provider>`,
    [policy.md#derived-flows](policy.md#derived-flows)), so its own
    firewall lets the clients in.
 2. Otherwise, per provider, the nearest address the declared flows admit:
@@ -55,8 +63,10 @@ clients the same:
    The ports are the binding's, never restated: a binding that moves its
    endpoint is checked on the moved port.
 
-`servers.admits` is that rule evaluation; the connection projection uses
-it too ([virt.md#connection](virt.md#connection)). A server the model's own
+`servers.verdict` is that rule evaluation: `None` where the rules admit,
+else the reason (the flow that denied it, or that no rule matches);
+`servers.admits` is the verdict as a bool. The connection projection
+reports the verdict ([virt.md#connection](virt.md#connection)). A server the model's own
 flows deny is therefore never handed out. A pool whose clients reach no
 server of a type the site runs is refused at load, naming the segment and
 the type: the site writes the flow that admits them. A site that binds no
@@ -83,5 +93,6 @@ must satisfy (one leases provider per pool, at most one boot provider) are
 the README's. `dhcp_options(site, segment)` derives servers, router,
 domain name, next server and boot files, the search list, and the
 resolvers and time servers a client on that segment uses, by the rule
-above. A client's flows to its DHCP and boot providers derive
-([policy.md#derived-flows](policy.md#derived-flows)).
+above. A client's flows to its DHCP and boot providers derive, the DHCP
+flow with the broadcasts of a client without a lease and of a rebinding
+one ([policy.md#the-dhcp-flow](policy.md#the-dhcp-flow)).

@@ -5,9 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .edge import push_targets
-from .entities import ACCESS_ALL, MANAGED, CommandAccount, Grant, Person, Ref, Site
+from .entities import ACCESS_ALL, ADMIN_SOURCES, MANAGED, CommandAccount, Grant, Person, Ref, Site
 from .errors import ModelError
-from .query import active_classes, active_types, expand_classes, hosts_with_class, providers
+from .query import (
+    active_classes,
+    active_types,
+    expand_classes,
+    hosts_with_class,
+    providers,
+    ssh_service,
+)
 from .sources import ref_sources
 
 
@@ -22,6 +29,7 @@ class RealmInfo:
     auth_types: tuple[str, ...]
     default_shell: str | None
     cert_profiles: dict
+    id_range: tuple[int, int] | None = None  # the directory's (first, last)
 
 
 @dataclass(frozen=True)
@@ -77,7 +85,7 @@ def realm(site: Site) -> RealmInfo:
         max_life=r.max_life if r else None, max_renew=r.max_renew if r else None,
         reauth_after=(r.reauth_after or r.max_life) if r else None,
         auth_types=r.auth_types if r else (), default_shell=r.default_shell if r else None,
-        cert_profiles=dict(r.cert_profiles) if r else {})
+        cert_profiles=dict(r.cert_profiles) if r else {}, id_range=r.id_range if r else None)
 
 
 def hbac(site: Site) -> list[HbacRule]:
@@ -167,22 +175,37 @@ def push_consumers(site: Site) -> list[str]:
 
 
 def account_hosts(site: Site, entry: str, acct: CommandAccount) -> list[str]:
-    """Where a command account lives: the providers of its entry's type or the hosts
-    of its entry's class, or the hosts a certificate is pushed to."""
+    """Where a command account lives: the providers of its entry's type, the hosts of its
+    entry's class that provide an ssh endpoint, or the hosts a certificate is pushed to."""
     if acct.at == "push-consumers":
         return push_consumers(site)
-    return entry_hosts(site, entry)
+    hosts = entry_hosts(site, entry)
+    if entry.startswith("class "):  # a class's account lands where its hosts run sshd
+        return [h for h in hosts if ssh_service(site, h) is not None]
+    return hosts
 
 
 def callers(site: Site, acct: CommandAccount) -> list[str]:
     """The prefixes the account's `from=` admits."""
     if acct.source.kind == "group":
+        if no_callers(site, acct):
+            return []
         nets = {s.network for s in ref_sources(site, acct.source)}
     else:
         hosts = {h for s in site.services.values() if s.type == acct.source.name
                  for h in providers(site, s.name)}
         nets = {s.network for h in sorted(hosts) for s in ref_sources(site, Ref("host", h))}
     return [str(n) for n in sorted(nets, key=lambda n: (n.version, n))]
+
+
+def no_callers(site: Site, acct: CommandAccount) -> bool:
+    """The reserved `admin-sources` group is site data: a site without it, or with it
+    empty, has no admin sources, so an account called from it has no callers and no
+    caller flow."""
+    if acct.source != Ref("group", ADMIN_SOURCES):
+        return False
+    group = site.groups.get(ADMIN_SOURCES)
+    return group is None or not (group.segments or group.hosts or group.groups)
 
 
 def command_accounts(site: Site, host: str) -> list[CommandAccountOn]:

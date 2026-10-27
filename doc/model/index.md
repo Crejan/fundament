@@ -7,7 +7,9 @@ never stores a site fact; it asks a query. The rule is
 default, is [model/README.md](../../model/README.md). These pages are the
 mechanism: what the loader checks in which order, what each query derives
 from which entities, which assumption is load-bearing. Decisions:
-[../decisions/2026-10-27-model-revision-3.md](../decisions/2026-10-27-model-revision-3.md).
+[../decisions/2026-10-27-model-revision-3.md](../decisions/2026-10-27-model-revision-3.md),
+revised by
+[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md).
 
 | Theme | Page |
 |---|---|
@@ -31,7 +33,9 @@ is a site every query can answer. In order:
    `catalogue/` merged on top ([catalogue.md](catalogue.md)). `product`
    replaces the package's for tests only.
 2. `site.yml`, then a refusal of every top-level `*.yml` that is no model
-   file (the list is `loader.SITE_FILES`): a misspelt file is never
+   file (the list is `loader.SITE_FILES`) and of every `*.yaml` at the top
+   level and in the one-file-per-entity directories `hosts/` and
+   `attachments/` (`loader.TABLE_DIRS`): a misspelt file is never
    ignored.
 3. Every file is parsed into entities, each by its own `load_*` module.
    Parsing refuses shapes and vocabulary; it resolves nothing.
@@ -55,6 +59,9 @@ An unknown name raises `ModelError` through the public accessors
 imports another's private name.
 Derived values are never stored back and never exported as declared
 ([model/README.md#declared-and-derived](../../model/README.md#declared-and-derived)).
+A query states the model whole; where a renderer needs less, it has its
+own query (`all_flows` for what reaches what, `rendered_flows` for the
+firewall rules, [policy.md#duplicates-and-coverage](policy.md#duplicates-and-coverage)).
 
 ## What a site provides
 
@@ -65,7 +72,7 @@ when present.
 
 | File | Holds | Mechanism |
 |---|---|---|
-| `site.yml` | name, base domain, realm, locale, contact, mirrors, providers, secrets binding, `shared_slots` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md) |
+| `site.yml` | name, base domain, realm, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
 | `segments.yml`, `attachments/` | the address plan, egress and NAT per segment | [hosts.md](hosts.md), [policy.md](policy.md) |
 | `hosts/` | one file per host: interfaces, routes, placement, BIOS policy | [hosts.md](hosts.md), [virt.md](virt.md) |

@@ -87,17 +87,26 @@ GROUP_TIERS = frozenset({"role", "entitlement", "builtin"})
 PRESENCE = frozenset({"always", "on-demand", "ephemeral"})
 MAINTENANCE_SCOPES = frozenset({"security", "all"})
 RECEIVER_KINDS = frozenset({"chat", "mail", "issues"})
+# The diag dispatcher's core nouns on every host that carries it (observability/diag.md 2),
+# beside the verbs the catalogue contributes.
+DIAG_CORE_NOUNS = ("sys", "net", "fs")
 COLLECTOR_TIERS = frozenset({"fast", "slow"})
 ACCOUNT_KINDS = frozenset({"bind", "service", "shared"})
 ACCOUNT_AUTH = frozenset({"password", "keytab", "pubkey"})
+PUBLIC_AUTH = "pubkey"  # the key is model data, so the one auth that needs no secret slot
+KEYTAB_AUTH = "keytab"  # minted by the directory's KDC: a site without one has none
+# A bind account exists to bind with a password (identity/model-shape.md 2.5).
+BIND_KIND, BIND_AUTH = "bind", "password"
 COMMAND_AT = frozenset({"providers", "push-consumers"})
-# System accounts the product renders itself: root is enrollment, automation and
-# break-glass (decision 12), nobody the anonymous owner NFS and SMB map to. A person, an
-# account or a command account of that login would merge with them on every host.
-RESERVED_LOGINS = frozenset({"root", "nobody"})
-# Groups the product relies on: root's, and the anonymous owner NFS exports and SMB guests
-# map to (nobody:nogroup, the export directory default).
-RESERVED_GROUPS = frozenset({"root", "nobody", "nogroup"})
+# System accounts the product's own roles rely on: root is enrollment, automation and
+# break-glass (decision 12), nobody the anonymous owner NFS and SMB map to, sshd the SSH
+# server's privilege separation user, rlm the licence server's service user
+# (workstation/dcv-license-server.md 3). A person, an account or a command account of that
+# login would merge with them on every host. Not a distribution's list: only these.
+RESERVED_LOGINS = frozenset({"root", "nobody", "sshd", "rlm"})
+# Groups the product relies on: root's, the anonymous owner NFS exports and SMB guests
+# map to (nobody:nogroup, the export directory default), and the licence server's.
+RESERVED_GROUPS = frozenset({"root", "nobody", "nogroup", "rlm"})
 # Below this, ids belong to the distribution's system accounts and groups (adm, sudo).
 FIRST_ID = 1000
 # The product class every converged class implies: a host the product configures.
@@ -228,6 +237,9 @@ class SiteInfo:
     providers: dict[str, dict[str, Any]]  # name -> {type, ...}
     shared_slots: dict[str, str]  # slot key -> the one site ref every entity's slot points at
     secrets: StoreConfig | None  # the store binding; None: the site has no secret store yet
+    # Where the controller runs: a segment or group inside `admin-sources`; `connection`
+    # checks the rules from it, never from any member. None: no admin sources.
+    controller: Ref | None = None
 
 
 @dataclass(frozen=True)
@@ -467,6 +479,9 @@ class Realm:
     auth_types: tuple[str, ...]
     default_shell: str
     cert_profiles: dict[str, dict[str, Any]]
+    # The directory's id range, first and last: every uid and gid it allocates, and every
+    # one a site pins, lies inside. None only on a site without a directory.
+    id_range: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -757,7 +772,7 @@ class Observability:
     retention: dict[str, Any]
     dashboard_roles: dict[str, str]  # dashboard role -> identity group
     packs: dict[str, dict[str, Any]]  # rule pack id -> bound params
-    diag: dict[str, Any]  # {identities: name -> {nouns}}
+    diag: dict[str, Any]  # {identities: login -> {nouns}}, validated
 
 
 @dataclass(frozen=True)

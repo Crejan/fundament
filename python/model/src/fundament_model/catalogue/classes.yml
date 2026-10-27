@@ -6,6 +6,18 @@
 managed:
   description: A host the product converges.
   profiles: [base]
+  secrets:  # the controller's automation key, root's on every host (base/baseline.md 2)
+    - {ns: site, key: automation-key, kind: blob, gate: generate, generator: ssh-key}
+  # The diag dispatcher's agent entrance, reached from the admin sources
+  # (observability/diag.md 3, decisions 23 and 29), on the hosts that run sshd.
+  command_accounts:
+    diag-agent:
+      # A kit program: the converge resolves it against the kit prefix, a role input.
+      command: fundament-diag-dispatch agent
+      from: admin-sources
+      # A year: the key rotates with the yearly maintenance, and a leaked one dies on its own.
+      expiry_days: 365
+      at: providers
 
 hypervisor:
   description: Carries containers and VMs for other hosts.
@@ -36,3 +48,11 @@ firewall:
   description: The appliance that gateways the segments and renders the inter-segment flows.
   kinds: [appliance]
   profiles: [firewall]
+  # The appliance's API pair, root hash, config push key and an optional firmware
+  # subscription (network/firewall.md 2).
+  secrets:
+    - {ns: host, key: api-key, kind: text, gate: generate, generator: token}
+    - {ns: host, key: api-secret, kind: text, gate: generate, generator: token}
+    - {ns: host, key: root-password-hash, kind: hash, gate: stop}
+    - {ns: host, key: config-push-key, kind: blob, gate: generate, generator: ssh-key}
+    - {ns: host, key: firmware-subscription, kind: blob, gate: stop, required: false}

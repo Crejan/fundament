@@ -26,81 +26,129 @@ filters:
     destination-port: time-udp
     protocol: udp
     action: accept
-  - name: dhcp-admin-udp
+  - name: dhcp-admin-fw-udp
     comment: Clients on admin reach their dhcp provider.
     source-address: segment-admin
-    destination-address: flow-dhcp-admin
-    destination-port: flow-dhcp-admin-udp
+    destination-address: flow-dhcp-admin-fw
+    destination-port: flow-dhcp-admin-fw-udp
     protocol: udp
     action: accept
-  - name: dns-admin-tcp
+  - name: dhcp-admin-fw-broadcast-udp
+    comment: Clients on admin reach their dhcp provider.
+    source-interface: vlan10
+    source-address: unspecified
+    destination-address: broadcast
+    destination-port: flow-dhcp-admin-fw-udp
+    protocol: udp
+    action: accept
+  - name: dhcp-admin-fw-rebind-udp
+    comment: Clients on admin reach their dhcp provider.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: broadcast
+    destination-port: flow-dhcp-admin-fw-udp
+    protocol: udp
+    action: accept
+  - name: dns-admin-fw-tcp
     comment: Clients on admin reach their dns provider.
     source-address: segment-admin
-    destination-address: flow-dns-admin
-    destination-port: flow-dns-admin-tcp
+    destination-address: flow-dns-admin-fw
+    destination-port: flow-dns-admin-fw-tcp
     protocol: tcp
     action: accept
-  - name: dns-admin-udp
+  - name: dns-admin-fw-udp
     comment: Clients on admin reach their dns provider.
     source-address: segment-admin
-    destination-address: flow-dns-admin
-    destination-port: flow-dns-admin-udp
+    destination-address: flow-dns-admin-fw
+    destination-port: flow-dns-admin-fw-udp
     protocol: udp
     action: accept
-  - name: ntp-admin-udp
+  - name: ntp-admin-fw-udp
     comment: Clients on admin reach their ntp provider.
     source-address: segment-admin
-    destination-address: flow-ntp-admin
-    destination-port: flow-ntp-admin-udp
+    destination-address: flow-ntp-admin-fw
+    destination-port: flow-ntp-admin-fw-udp
     protocol: udp
     action: accept
-  - name: dhcp-office-udp
+  - name: dhcp-office-fw-udp
     comment: Clients on office reach their dhcp provider.
     source-address: segment-office
-    destination-address: flow-dhcp-office
-    destination-port: flow-dhcp-office-udp
+    destination-address: flow-dhcp-office-fw
+    destination-port: flow-dhcp-office-fw-udp
     protocol: udp
     action: accept
-  - name: dns-office-tcp
+  - name: dhcp-office-fw-broadcast-udp
+    comment: Clients on office reach their dhcp provider.
+    source-interface: vlan20
+    source-address: unspecified
+    destination-address: broadcast
+    destination-port: flow-dhcp-office-fw-udp
+    protocol: udp
+    action: accept
+  - name: dhcp-office-fw-rebind-udp
+    comment: Clients on office reach their dhcp provider.
+    source-interface: vlan20
+    source-address: segment-office
+    destination-address: broadcast
+    destination-port: flow-dhcp-office-fw-udp
+    protocol: udp
+    action: accept
+  - name: dns-office-fw-tcp
     comment: Clients on office reach their dns provider.
     source-address: segment-office
-    destination-address: flow-dns-office
-    destination-port: flow-dns-office-tcp
+    destination-address: flow-dns-office-fw
+    destination-port: flow-dns-office-fw-tcp
     protocol: tcp
     action: accept
-  - name: dns-office-udp
+  - name: dns-office-fw-udp
     comment: Clients on office reach their dns provider.
     source-address: segment-office
-    destination-address: flow-dns-office
-    destination-port: flow-dns-office-udp
+    destination-address: flow-dns-office-fw
+    destination-port: flow-dns-office-fw-udp
     protocol: udp
     action: accept
-  - name: ntp-office-udp
+  - name: ntp-office-fw-udp
     comment: Clients on office reach their ntp provider.
     source-address: segment-office
-    destination-address: flow-ntp-office
-    destination-port: flow-ntp-office-udp
+    destination-address: flow-ntp-office-fw
+    destination-port: flow-ntp-office-fw-udp
     protocol: udp
     action: accept
-  - name: dhcp-guest-udp
+  - name: dhcp-guest-fw-udp
     comment: Clients on guest reach their dhcp provider.
     source-address: segment-guest
-    destination-address: flow-dhcp-guest
-    destination-port: flow-dhcp-guest-udp
+    destination-address: flow-dhcp-guest-fw
+    destination-port: flow-dhcp-guest-fw-udp
     protocol: udp
     action: accept
-  - name: dns-guest-tcp
+  - name: dhcp-guest-fw-broadcast-udp
+    comment: Clients on guest reach their dhcp provider.
+    source-interface: vlan30
+    source-address: unspecified
+    destination-address: broadcast
+    destination-port: flow-dhcp-guest-fw-udp
+    protocol: udp
+    action: accept
+  - name: dhcp-guest-fw-rebind-udp
+    comment: Clients on guest reach their dhcp provider.
+    source-interface: vlan30
+    source-address: segment-guest
+    destination-address: broadcast
+    destination-port: flow-dhcp-guest-fw-udp
+    protocol: udp
+    action: accept
+  - name: dns-guest-fw-tcp
     comment: Clients on guest reach their dns provider.
     source-address: segment-guest
-    destination-address: flow-dns-guest
-    destination-port: flow-dns-guest-tcp
+    destination-address: flow-dns-guest-fw
+    destination-port: flow-dns-guest-fw-tcp
     protocol: tcp
     action: accept
-  - name: dns-guest-udp
+  - name: dns-guest-fw-udp
     comment: Clients on guest reach their dns provider.
     source-address: segment-guest
-    destination-address: flow-dns-guest
-    destination-port: flow-dns-guest-udp
+    destination-address: flow-dns-guest-fw
+    destination-port: flow-dns-guest-fw-udp
     protocol: udp
     action: accept
 - header:
@@ -117,59 +165,45 @@ filters:
     source-address: group-admin-sources
     destination-address: segment-admin
     action: accept
-  - name: dhcp-admin-udp
-    comment: Clients on admin reach their dhcp provider.
-    source-address: segment-admin
-    destination-address: flow-dhcp-admin
-    destination-port: flow-dhcp-admin-udp
-    protocol: udp
-    action: accept
-  - name: dns-admin-tcp
+  - name: dns-admin-fw-tcp
     comment: Clients on admin reach their dns provider.
     source-address: segment-admin
-    destination-address: flow-dns-admin
-    destination-port: flow-dns-admin-tcp
+    destination-address: flow-dns-admin-fw
+    destination-port: flow-dns-admin-fw-tcp
     protocol: tcp
     action: accept
-  - name: dns-admin-udp
+  - name: dns-admin-fw-udp
     comment: Clients on admin reach their dns provider.
     source-address: segment-admin
-    destination-address: flow-dns-admin
-    destination-port: flow-dns-admin-udp
+    destination-address: flow-dns-admin-fw
+    destination-port: flow-dns-admin-fw-udp
     protocol: udp
     action: accept
-  - name: ntp-admin-udp
+  - name: ntp-admin-fw-udp
     comment: Clients on admin reach their ntp provider.
     source-address: segment-admin
-    destination-address: flow-ntp-admin
-    destination-port: flow-ntp-admin-udp
+    destination-address: flow-ntp-admin-fw
+    destination-port: flow-ntp-admin-fw-udp
     protocol: udp
     action: accept
-  - name: dhcp-office-udp
-    comment: Clients on office reach their dhcp provider.
-    source-address: segment-office
-    destination-address: flow-dhcp-office
-    destination-port: flow-dhcp-office-udp
-    protocol: udp
-    action: accept
-  - name: dns-office-tcp
+  - name: dns-office-fw-tcp
     comment: Clients on office reach their dns provider.
     source-address: segment-office
-    destination-address: flow-dns-office
-    destination-port: flow-dns-office-tcp
+    destination-address: flow-dns-office-fw
+    destination-port: flow-dns-office-fw-tcp
     protocol: tcp
     action: accept
-  - name: dns-office-udp
+  - name: dns-office-fw-udp
     comment: Clients on office reach their dns provider.
     source-address: segment-office
-    destination-address: flow-dns-office
-    destination-port: flow-dns-office-udp
+    destination-address: flow-dns-office-fw
+    destination-port: flow-dns-office-fw-udp
     protocol: udp
     action: accept
-  - name: ntp-office-udp
+  - name: ntp-office-fw-udp
     comment: Clients on office reach their ntp provider.
     source-address: segment-office
-    destination-address: flow-ntp-office
-    destination-port: flow-ntp-office-udp
+    destination-address: flow-ntp-office-fw
+    destination-port: flow-ntp-office-fw-udp
     protocol: udp
     action: accept

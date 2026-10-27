@@ -5,13 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .derived import ssh_service
 from .edge import certificate_share
-from .entities import ADMIN_SOURCES, Host, Image, MountRow, Ref, Site
+from .entities import Host, Image, MountRow, Site
 from .errors import ModelError
-from .query import endpoint_segments, gateway
+from .query import endpoint_segments, gateway, ssh_service
 from .resolve import host_addresses, site_addresses
-from .servers import admits
+from .servers import verdict
 from .sources import ref_sources
 
 
@@ -197,37 +196,54 @@ def cloud_templates(site: Site, family: str) -> list[tuple[str, Image]]:
             for version, image in site.virt.templates.get(family, ())]
 
 
-def _ssh_address(site: Site, host: str) -> str | None:
+def _ssh_address(site: Site, host: str) -> tuple[str | None, list[str]]:
     """The host's address on its ssh endpoint that the effective rules (its firewall's,
-    and the appliance's where the traffic crosses it) admit from `admin-sources`; an
-    earlier deny counts. None without an ssh endpoint or such an address."""
+    and the appliance's where the traffic crosses it) admit from the controller's every
+    prefix, IPv4 first, on the port the endpoint answers; else None and what denied it."""
     svc = ssh_service(site, host)
-    if svc is None or ADMIN_SOURCES not in site.groups:
-        return None
+    if svc is None:
+        return None, [f"{host} provides no service with an ssh endpoint"]
+    if site.info.controller is None:
+        return None, [f"site {site.info.name} names no controller"]
     addrs = site_addresses(site)
     ep = next(e for e in site.services[svc].endpoints if e.name == "ssh")
     segs = endpoint_segments(addrs, ep, host)
-    sources = [s for s in ref_sources(site, Ref("group", ADMIN_SOURCES))
-               if s.network.version == 4 and s.segment is not None]
-    for rec in host_addresses(addrs, host):
-        if rec.segment in segs and any(
-                admits(site, src.network, src.segment, host, rec.address, rec.segment,
-                       ep.proto, ep.ports.first) for src in sources):
-            return rec.address
-    return None
+    sources = [s for s in ref_sources(site, site.info.controller) if s.segment is not None]
+    denied: list[str] = []
+    for family in (4, 6):
+        mine = [s for s in sources if s.network.version == family]
+        if not mine:
+            continue
+        for rec in host_addresses(addrs, host):
+            address = rec.address if family == 4 else rec.address6
+            if rec.segment not in segs or address is None:
+                continue
+            why = [w for src in mine if (w := verdict(
+                site, src.network, src.segment, host, address, rec.segment, ep.proto,
+                ep.ports.first)) is not None]
+            if not why:
+                return address, []
+            denied += [f"{address}: {w}" for w in dict.fromkeys(why)]
+    return None, denied or [f"{host} has no ssh address in the controller's families"]
 
 
 def connection(site: Site, host: str) -> Connection:
-    """How the controller reaches a host: ssh where the rules admit `admin-sources` to
-    its ssh endpoint, else `pct` through its parent."""
+    """How the controller reaches a host: ssh where the rules admit the site's
+    `controller` source to its ssh endpoint, else `pct` through its parent; otherwise
+    refused with what denied it."""
     h = site.hosts.get(host)
     if h is None:
         raise ModelError([f"no host {host} in site {site.info.name}"])
-    address = _ssh_address(site, host)
+    address, denied = _ssh_address(site, host)
     if address is not None:
         return Connection("ssh", address, None)
     if h.kind == "container" and h.placement is not None:
-        parent = connection(site, h.placement.parent)
-        return Connection("pct", parent.address, h.placement.parent)
-    raise ModelError([f"{host}: no flow admits {ADMIN_SOURCES} to an ssh endpoint on it, "
-                      "and it is no container to reach through its node"])
+        node = h.placement.parent
+        try:
+            parent = connection(site, node)
+        except ModelError as exc:  # say why the container is unreachable: its node
+            raise ModelError([f"{host}: reached through node {node}, which the controller "
+                              f"does not reach ({'; '.join(exc.problems)})"]) from None
+        return Connection("pct", parent.address, node)
+    raise ModelError([f"{host}: the controller reaches no ssh endpoint on it, and it is no "
+                      f"container to reach through its node ({'; '.join(denied)})"])

@@ -64,6 +64,15 @@ Two halves, following the hub rule of `.claude/rules/model-first.md`:
   a pack must be shipped by an active entry, and a pack with a required
   parameter must be listed.
 
+A diag identity is `<login> -> {nouns}`: the login in the login grammar
+([people.md#logins](people.md#logins)), every noun from the diag
+vocabulary, which is the `verbs` of every catalogue entry's
+`observability` block, active or not, plus the core nouns
+`entities.DIAG_CORE_NOUNS` that no entry owns. An identity narrowed to a
+noun outside it, or a row that is no such mapping, is refused. Every
+entry's verbs count, so an identity may name a noun before the site binds
+the type that brings it.
+
 `monitored_units(site, host)` is the units of the services the host
 provides, of its jobs and of its types' and classes' blocks. Scrape
 targets carry `instance` (the host name), `placement` (a guest's parent)

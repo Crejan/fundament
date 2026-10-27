@@ -26,18 +26,18 @@ filters:
     source-address: group-admin-sources
     destination-address: segment-admin
     action: accept
-  - name: pxe-admin-tcp
+  - name: pxe-admin-hv1-tcp
     comment: Clients on admin reach their pxe provider.
     source-address: segment-admin
-    destination-address: flow-pxe-admin
-    destination-port: flow-pxe-admin-tcp
+    destination-address: flow-pxe-admin-hv1
+    destination-port: flow-pxe-admin-hv1-tcp
     protocol: tcp
     action: accept
-  - name: pxe-admin-udp
+  - name: pxe-admin-hv1-udp
     comment: Clients on admin reach their pxe provider.
     source-address: segment-admin
-    destination-address: flow-pxe-admin
-    destination-port: flow-pxe-admin-udp
+    destination-address: flow-pxe-admin-hv1
+    destination-port: flow-pxe-admin-hv1-udp
     protocol: udp
     action: accept
   - name: scrape-store-node-metrics-tcp
@@ -45,6 +45,13 @@ filters:
     source-address: host-store
     destination-address: flow-scrape-store-node-metrics
     destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-hv1-tcp
+    comment: Callers of diag-agent reach hv1.
+    source-address: group-admin-sources
+    destination-address: flow-command-diag-agent-hv1
+    destination-port: flow-command-diag-agent-hv1-tcp
     protocol: tcp
     action: accept
 - header:
@@ -67,18 +74,18 @@ filters:
     source-address: group-admin-sources
     destination-address: segment-admin
     action: accept
-  - name: pxe-admin-tcp
+  - name: pxe-admin-hv1-tcp
     comment: Clients on admin reach their pxe provider.
     source-address: segment-admin
-    destination-address: flow-pxe-admin
-    destination-port: flow-pxe-admin-tcp
+    destination-address: flow-pxe-admin-hv1
+    destination-port: flow-pxe-admin-hv1-tcp
     protocol: tcp
     action: accept
-  - name: pxe-admin-udp
+  - name: pxe-admin-hv1-udp
     comment: Clients on admin reach their pxe provider.
     source-address: segment-admin
-    destination-address: flow-pxe-admin
-    destination-port: flow-pxe-admin-udp
+    destination-address: flow-pxe-admin-hv1
+    destination-port: flow-pxe-admin-hv1-udp
     protocol: udp
     action: accept
   - name: scrape-store-node-metrics-tcp
@@ -86,5 +93,12 @@ filters:
     source-address: host-store
     destination-address: flow-scrape-store-node-metrics
     destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-hv1-tcp
+    comment: Callers of diag-agent reach hv1.
+    source-address: group-admin-sources
+    destination-address: flow-command-diag-agent-hv1
+    destination-port: flow-command-diag-agent-hv1-tcp
     protocol: tcp
     action: accept

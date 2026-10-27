@@ -1,5 +1,6 @@
 realm:
   ticket: {max_life: 18h, max_renew: 7d}
+  id_range: {first: 1000, last: 199999}
   cert_profiles:
     remote: {id: remoteCert, description: Remote access certificate, eku: 1.3.6.1.5.5.7.3.2,
              requires_group: ent-remote}

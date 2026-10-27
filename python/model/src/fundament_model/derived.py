@@ -1,23 +1,27 @@
 """Flows the model derives: what a mechanism needs to reach that no site writes down.
 
 DHCP and PXE clients reach their segment's provider; the metrics server reaches
-every scrape target. Each derived flow is an `allow` in the `normal` order class,
-after every declared flow, with `origin` naming what it came from and its target
-narrowed to the providers, endpoints and segments it needs. A declared flow that
-says the same thing is refused, so a site never writes a rule twice.
+every scrape target; a segment with `egress: allow` reaches the internet. Each
+derived flow is an `allow` in the `normal` order class, after every declared
+flow, with `origin` naming what it came from and its target narrowed to the
+providers, endpoints and segments it needs. A declared flow that says the same
+thing is refused, so a site never writes a rule twice.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 
-from .entities import Flow, Ref, Site
-from .people import account_hosts, command_blocks
-from .query import providers, scrape_via, serving
-from .resolve import Address, site_addresses
+from .entities import INTERNET, Flow, PortRange, Ref, Site
+from .errors import ModelError
+from .people import account_hosts, command_blocks, no_callers
+from .query import endpoint_segments, providers, scrape_via, serving, ssh_service
+from .resolve import Address, host_addresses, site_addresses
+from .sources import Network, ref_sources
 
 # The product types whose providers a host is pointed at (resolver, time server).
 SERVER_TYPES = ("dns", "ntp")
+EGRESS_ALLOW = "allow"  # the segment egress that derives its internet flow
 # The product type whose providers scrape the targets the model derives.
 SCRAPER_TYPE = "prometheus"
 
@@ -26,7 +30,8 @@ Contributor = Callable[[Site, list[Address]], Iterator[tuple[str, dict]]]
 
 def _clients(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """Every pool's clients to its DHCP server and its boot provider; every segment's
-    hosts to the resolver and time server serving on it."""
+    hosts to the resolver and time server serving on it. Named
+    `<origin>-<segment>-<provider host>`."""
     for seg in site.segments.values():
         kinds = [(t, lambda st, t=t: st.name == t) for t in SERVER_TYPES]
         if seg.dhcp:
@@ -34,11 +39,16 @@ def _clients(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
                      *kinds]
         for origin, kind in kinds:
             seen: set[tuple[str, str]] = set()
+            names: set[str] = set()
             for svc, rec in serving(site, addresses, seg.name, kind):
                 if (svc, rec.owner) in seen:
                     continue
                 seen.add((svc, rec.owner))
-                yield f"{origin}-{seg.name}", dict(
+                # One flow per provider, so two providers never merge into one set.
+                name = f"{origin}-{seg.name}-{rec.owner}"
+                name = f"{name}-{svc}" if name in names else name
+                names.add(name)
+                yield name, dict(
                     source=Ref("segment", seg.name), target=Ref("service", svc), origin=origin,
                     hosts=(rec.owner,), segments=(seg.name,),
                     description=f"Clients on {seg.name} reach their {origin} provider.")
@@ -60,17 +70,12 @@ def _scrapes(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
                 description=f"The metrics server scrapes {svc.name}.")
 
 
-def ssh_service(site: Site, host: str) -> str | None:
-    """The service with an `ssh` endpoint the host provides: where its sshd is reached."""
-    return next((svc.name for svc in site.services.values()
-                 if host in providers(site, svc.name)
-                 and any(e.name == "ssh" for e in svc.endpoints)), None)
-
-
 def _callers(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """A command account's callers to the account's host, on its ssh endpoint."""
     for entry, accounts in command_blocks(site):
         for acct in accounts.values():
+            if no_callers(site, acct):
+                continue
             if acct.source.kind == "group":
                 sources = [acct.source]
             else:
@@ -103,7 +108,18 @@ def _proxies(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
                     description=f"The proxy {pub.via} reaches {svc.name}.")
 
 
-CONTRIBUTORS: list[Contributor] = [_clients, _scrapes, _callers, _proxies]
+def _egress(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """A routed segment with `egress: allow` to the internet; `deny` derives nothing.
+    Last, so it follows every declared and derived flow."""
+    for seg in site.segments.values():
+        if seg.egress == EGRESS_ALLOW:
+            yield f"egress-{seg.name}", dict(
+                source=Ref("segment", seg.name), target=Ref("internet", INTERNET),
+                origin="egress", category="egress",
+                description=f"{seg.name} reaches the internet; its egress is allow.")
+
+
+CONTRIBUTORS: list[Contributor] = [_clients, _scrapes, _callers, _proxies, _egress]
 
 
 def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
@@ -115,24 +131,105 @@ def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
     return tuple(out)
 
 
+# Derived flows whose rules hold more than their atoms (the DHCP broadcast): never dropped
+# as covered.
+KEPT_ORIGINS = frozenset({"dhcp"})
+# One piece of what a flow admits: a source prefix, a destination (an address, a
+# segment prefix, the internet or an interface), a protocol and its ports.
+Atom = tuple[Network, str, str, PortRange | None]
+
+
+def _atoms(site: Site, flow: Flow) -> list[Atom]:
+    """The flow's effective rules as atoms, its narrowing (hosts, endpoints, segments)
+    applied; a group alias and its members give the same atoms."""
+    try:
+        sources = [s.network for s in ref_sources(site, flow.source)]
+    except ModelError:
+        return []  # an unknown source, refused by the reference checks
+    addrs = site_addresses(site)
+    dests: list[tuple[str, str, PortRange | None]] = []
+    target = flow.target
+    if target.kind == "service" and target.name in site.services:
+        svc = site.services[target.name]
+        for host in providers(site, svc.name):
+            if flow.hosts is not None and host not in flow.hosts:
+                continue
+            for ep in svc.endpoints:
+                if flow.endpoints is not None and ep.name not in flow.endpoints:
+                    continue
+                segs = [g for g in endpoint_segments(addrs, ep, host)
+                        if flow.segments is None or g in flow.segments]
+                for rec in host_addresses(addrs, host):
+                    if rec.segment in segs:
+                        dests += [(a, ep.proto, ep.ports) for a in (rec.address, rec.address6)
+                                  if a]
+    else:
+        dests.append((f"{target.kind}:{target.name}", "any", None))
+    return [(net, dest, proto, ports) for net in sources for dest, proto, ports in dests]
+
+
+def _within(atom: Atom, others: list[Atom]) -> bool:
+    net, dest, proto, ports = atom
+    return any(dest == d and net.version == n.version and net.subnet_of(n)
+               and (p == "any" or p == proto)
+               and (r is None or (ports is not None and r.first <= ports.first
+                                  and ports.last <= r.last))
+               for n, d, p, r in others)
+
+
+def _subset(mine: list[Atom], theirs: list[Atom]) -> bool:
+    return bool(mine) and all(_within(a, theirs) for a in mine)
+
+
+def covered(site: Site, derived: tuple[Flow, ...]) -> frozenset[str]:
+    """Derived flows a broader declared allow already admits (all their atoms, and more):
+    dropped, so the declared flow renders alone and no term is written twice."""
+    declared = [(f, _atoms(site, f)) for f in site.flows
+                if f.action == "allow" and f.order != "late"]
+    out = set()
+    for flow in derived:
+        if flow.origin in KEPT_ORIGINS:
+            continue
+        mine = _atoms(site, flow)
+        if any(_subset(mine, atoms) and not _subset(atoms, mine) for _, atoms in declared):
+            out.add(flow.name)
+    return frozenset(out)
+
+
 def check_derived(site: Site, derived: tuple[Flow, ...]) -> list[str]:
-    """A declared flow named like a derived one, or saying what one says, is refused."""
+    """A declared flow named like a derived one is refused, and so is a declared allow
+    whose effective rules a derived flow already holds (ruling 13: a subset, not the
+    same source and target); a broader one loads and covers the derived flow."""
     problems = []
     by_name = {f.name: f for f in derived}
-    by_meaning = {(f.source, f.target): f for f in derived}
+    atoms = [(f, _atoms(site, f)) for f in derived]
     for flow in site.flows:
         if flow.name in by_name:
             problems.append(f"flow {flow.name}: the name of a flow the model derives "
                             f"({by_name[flow.name].origin}); name it otherwise")
-        twin = by_meaning.get((flow.source, flow.target))
-        if twin is not None and flow.action == "allow":
+        if flow.action != "allow":
+            continue
+        mine = _atoms(site, flow)
+        twin = next((f for f, theirs in atoms if _subset(mine, theirs)), None)
+        if twin is not None:
             problems.append(f"flow {flow.name}: says what the derived flow {twin.name} "
                             f"({twin.origin}) says; drop it")
     return problems
 
 
 def all_flows(site: Site) -> tuple[Flow, ...]:
-    """The declared flows, then the derived ones, kept on the site."""
+    """The declared flows, then every derived one, kept on the site: what the model says
+    is reached, for every consumer (reboot dependents, checks, queries)."""
     if "flows" not in site.cache:
         site.cache["flows"] = site.flows + derive_flows(site, site_addresses(site))
     return site.cache["flows"]
+
+
+def rendered_flows(site: Site) -> tuple[Flow, ...]:
+    """The flows the rule layer renders: all_flows without the derived flows a broader
+    declared allow covers, so no rule is written twice; nothing else is dropped."""
+    if "rendered-flows" not in site.cache:
+        flows = all_flows(site)
+        dropped = covered(site, tuple(f for f in flows if f.origin is not None))
+        site.cache["rendered-flows"] = tuple(f for f in flows if f.name not in dropped)
+    return site.cache["rendered-flows"]

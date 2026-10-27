@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import ipaddress
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from .derived import all_flows
+from .derived import rendered_flows
 from .entities import ADMIN_SOURCES, ICMP_FAMILY, INTERNET, ORDERS, Flow, PortRange, Ref, Site
 from .errors import ModelError
 from .hostnet import default_of
@@ -25,6 +25,10 @@ from .sources import Network, Source, ref_sources
 
 _ANY4 = ipaddress.ip_network("0.0.0.0/0")
 _ANY6 = ipaddress.ip_network("::/0")
+# DHCPDISCOVER and DHCPREQUEST before a lease: RFC 2131 4.1, the client has no address yet.
+UNSPECIFIED = "0.0.0.0/32"
+BROADCAST = "255.255.255.255/32"
+DHCP_ORIGIN = "dhcp"  # the derived flow whose protocol is DHCPv4 (kea-dhcp4), IPv4 only
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,11 @@ class Rule:
     exclude: tuple[str, ...] = ()  # destinations taken out: the site's own prefixes
     category: str | None = None
     origin: str | None = None  # the derived flow's origin; None: declared
+    # A DHCPv4 broadcast to the limited broadcast address, matched on the server's
+    # interface on the segment (RFC 2131 4.1, 4.4.5): `init`, a client without a lease
+    # (from the unspecified address); `rebind`, a client whose lease's server is silent
+    # (from its leased address in the segment). None: no broadcast rule.
+    broadcast: str | None = None
 
 
 @dataclass(frozen=True)
@@ -152,7 +161,7 @@ def _rules(site: Site, flow: Flow, sources: list[Source], dests: list[_Dest],
 
 
 def _ordered(site: Site, rules: list[Rule]) -> list[Rule]:
-    position = {f.name: f.position for f in all_flows(site)}
+    position = {f.name: f.position for f in rendered_flows(site)}
     return sorted(rules, key=lambda r: (
         ORDERS.index(r.order), r.action == "allow", position[r.flow], r.interface or "",
         r.family, r.proto, r.ports or PortRange(0, 0), r.icmp_types))
@@ -167,7 +176,7 @@ def flows_to(site: Site, host: str) -> list[Rule]:
     if host not in site.hosts:
         raise ModelError([f"no host {host} in site {site.info.name}"])
     rules: list[Rule] = []
-    for flow in all_flows(site):
+    for flow in rendered_flows(site):
         interface = None
         if flow.target.kind == "service":
             dests = [d for d in _destinations(site, flow) if d.host == host]
@@ -178,9 +187,26 @@ def flows_to(site: Site, host: str) -> list[Rule]:
             interface = flow.target.name.split("/", 1)[1]
         else:
             continue
-        if dests:
-            rules += _rules(site, flow, ref_sources(site, flow.source), dests, interface)
+        if not dests:
+            continue
+        found = _rules(site, flow, ref_sources(site, flow.source), dests, interface)
+        if flow.origin == DHCP_ORIGIN:
+            found = [r for r in found if r.family == 4] + _broadcast(site, host, flow, found)
+        rules += found
     return _ordered(site, rules)
+
+
+def _broadcast(site: Site, host: str, flow: Flow, unicast: list[Rule]) -> list[Rule]:
+    """The DHCP server's broadcast rules beside the unicast renewal: per interface the
+    server has on the flow's segments, on the same ports, an `init` rule from the
+    unspecified address and a `rebind` rule from the segment's prefix."""
+    recs = [r for r in host_addresses(site_addresses(site), host)
+            if r.segment in (flow.segments or ())]
+    return [replace(rule, sources=sources, destinations=(BROADCAST,), interface=rec.interface,
+                    broadcast=phase)
+            for rule in unicast if rule.family == 4
+            for rec in recs if f"{rec.address}/32" in rule.destinations
+            for phase, sources in (("init", (UNSPECIFIED,)), ("rebind", rule.sources))]
 
 
 def routed_segments(site: Site) -> list[str]:
@@ -204,7 +230,7 @@ def flows_between_segments(site: Site) -> list[Rule]:
     addressed interface crosses it like one to the host's address there."""
     routed = set(routed_segments(site))
     rules: list[Rule] = []
-    for flow in all_flows(site):
+    for flow in rendered_flows(site):
         found = _destinations(site, flow)
         if any(d.anywhere for d in found):
             continue  # a port without an address: only its host's firewall can match it

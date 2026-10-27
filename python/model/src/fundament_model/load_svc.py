@@ -17,7 +17,8 @@ from .entities import (
 )
 from .load_edge import publish_of, tls_of
 from .params import bind
-from .query import hosts_with_class, scrape_via, serving
+from .query import endpoint_segments, hosts_with_class, scrape_via, serving
+from .query import providers as query_providers
 from .resolve import host_addresses
 
 
@@ -207,6 +208,32 @@ def validate_services(c: Check, site: Site, addresses: list) -> None:
                 if not (own & set(via) if via else len(own) == 1):
                     c.add(f"{here}: provider {host} holds no address on "
                           f"{', '.join(via) if via else 'exactly one segment'}; say via")
+
+
+def check_forwards(c: Check, site: Site, addresses: list) -> None:
+    """A forward's port on its via host's address is free: no endpoint the via host
+    provides on that segment, no other forward, takes the same protocol and port."""
+    taken: dict[tuple[str, str, str, int], str] = {}
+    for svc in site.services.values():
+        for fwd in svc.forwards:
+            if fwd.via not in site.hosts:
+                continue  # refused by validate_services
+            ep = next(e for e in svc.endpoints if e.name == fwd.endpoint)
+            here = f"service {svc.name} forward {fwd.endpoint}"
+            for other in site.services.values():
+                if fwd.via not in query_providers(site, other.name):
+                    continue
+                for oep in other.endpoints:
+                    if (oep.proto == ep.proto and oep.ports is not None
+                            and oep.ports.first <= fwd.port <= oep.ports.last
+                            and fwd.segment in endpoint_segments(addresses, oep, fwd.via)):
+                        c.add(f"{here}: port {fwd.port}/{ep.proto} on {fwd.via} {fwd.segment} "
+                              f"is {other.name}'s endpoint {oep.name} there")
+            key = (fwd.via, fwd.segment, ep.proto, fwd.port)
+            first = taken.setdefault(key, f"{svc.name} forward {fwd.endpoint}")
+            if first != f"{svc.name} forward {fwd.endpoint}":
+                c.add(f"{here}: port {fwd.port}/{ep.proto} on {fwd.via} {fwd.segment} is taken "
+                      f"by {first}")
 
 
 def validate_dhcp(c: Check, site: Site, addresses: list) -> None:

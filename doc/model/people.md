@@ -34,15 +34,20 @@ decides what a row must and may say:
 | | directory site | local site |
 |---|---|---|
 | `groups` | refused: memberships are the directory's | required |
-| `uid` | optional, pins | required, from `entities.FIRST_ID` up |
-| group `gid` in `identity.yml` | optional, pins; unique | required for every group a person names; unique; from `entities.FIRST_ID` up |
-| `realm` in `identity.yml` | required | optional |
+| `uid` | optional, pins, inside `realm.id_range` | required, from `entities.FIRST_ID` up |
+| group `gid` in `identity.yml` | optional, pins, inside `realm.id_range`; unique | required for every group a person names; unique; from `entities.FIRST_ID` up |
+| `realm` in `identity.yml` | required, with `id_range` | optional, without `id_range` |
 
 A membership therefore has exactly one home per site. Two groups with one
 gid are refused on both backends: on a directory site a gid is a pin, and
 two groups pinned to one number are as wrong as two local ones. The floor
-`entities.FIRST_ID` holds on a local site only, for uids and gids alike; a
-directory site's gid only pins a number in the directory's own range.
+`entities.FIRST_ID` holds on a local site only, for uids and gids alike. A
+directory site's pin must lie in the range its directory allocates from,
+`realm.id_range: {first, last}`, a site value with no product default (the
+directory's own range); a pin below it collides with a distribution's
+system group on every host. A local site states no range: its floor is
+`entities.FIRST_ID` already. Accounts carry no uid in the model, so only
+groups and persons are checked.
 `local_users(site, host)` gives the persons a converged host's access
 rules admit.
 `persons`, `root_keys` (the keys of persons with `root`) and
@@ -52,7 +57,7 @@ queries. A person's secret slots depend on the backend
 
 ## Realm and access
 
-`realm(site)` returns the ticket policy and its defaults; `hbac(site)` one
+`realm(site)` returns the ticket policy, its defaults and `id_range`; `hbac(site)` one
 rule per `access` entry with the class's hosts, `all` standing for every
 joined host. `access` names role groups only.
 
@@ -73,20 +78,52 @@ gives a converged host's grants.
 There is no `local` kind: a local login is a person. A command account is
 no `accounts` kind either; it is a catalogue block.
 
+An account's `auth` is backed by a slot or is model data. Only a
+secret-backed auth (`password`, `keytab`) needs the row of the account's
+kind in `slots.yml`; one without is refused by name, since the store
+would otherwise refuse every write of a credential the model never
+derived. `pubkey` is model data (`entities.PUBLIC_AUTH`), and a service
+or shared account with `pubkey` or no auth loads on both backends and
+derives no slot. A bind account exists to authenticate by password, so it
+must name `auth: password`. A `keytab` account on a site without a
+directory is refused: nothing could mint it. Which kind has which rows is
+[secrets.md#person-and-account-slots](secrets.md#person-and-account-slots).
+
 ## Logins
 
-One login is one account. Refused at load:
+A login is the slug a secret ref segment is (`load_identity.login_of`),
+for persons, identity accounts, command accounts and diag identities
+alike, because it names the entity's refs (`person/<login>/password`). A
+login the ref grammar would refuse is refused at load as a model problem
+naming the entity, never reached as a store error. The account tools
+narrow it further: a login is not all digits (a tool would read it as a
+uid) and has at most `load_identity.MAX_LOGIN` characters, the
+shadow-utils limit. A leading digit stays allowed: shadow-utils accepts
+it, and a distribution's stricter default name pattern is that
+distribution's setting, not a model rule.
+
+One login is one account. Refused at load, on both backends:
 
 - a person, an identity account or a command account with a reserved
-  login (`entities.RESERVED_LOGINS`): the system accounts the product
-  itself renders or relies on, `root` (enrollment, automation and
-  break-glass, its key file written from the model) and `nobody` (the
-  anonymous owner NFS exports and SMB guests map to);
+  login (`entities.RESERVED_LOGINS`): the system accounts the product's
+  own roles render or rely on, `root` (enrollment, automation and
+  break-glass, its key file written from the model), `nobody` (the
+  anonymous owner NFS exports and SMB guests map to), `sshd` (the SSH
+  server's privilege separation user) and `rlm` (the licence server's
+  service user);
 - an identity account or a person named like a command account;
+- a person named like a group: its user-private group would be that group,
+  which the directory refuses to create and `useradd -U` fails on;
+- a group named like a command account;
 - two catalogue entries declaring one command account;
 - a group with a reserved name (`entities.RESERVED_GROUPS`): `root`
   (root's own group), `nobody` and `nogroup` (the anonymous owner of the
-  NFS export default).
+  NFS export default), `rlm` (created with the licence server's user).
+
+The reserved names are the product roles' own accounts, not a
+distribution's list: the forced-command accounts the area specifications
+name are command accounts, checked against persons, accounts and groups
+like any other.
 
 ## Command accounts
 
@@ -100,13 +137,52 @@ account lives (`at`: the type's providers or the class's hosts, or
 `push-consumers`, the hosts a certificate is pushed to,
 [edge.md#tls-and-certificate-delivery](edge.md#tls-and-certificate-delivery)).
 
-The account's host must provide a service with an `ssh` endpoint (the
-product type `ssh`, a host's SSH daemon); the first such service is the
-account's target. The model derives the callers' flow to it
+The account's target is the first service of its host with an `ssh`
+endpoint (the product type `ssh`, a host's SSH daemon;
+`query.ssh_service`). Where it lands follows its origin
+(`people.account_hosts`):
+
+- a type's account lives on the type's providers, and a provider without
+  an `ssh` endpoint is refused: binding the type is the site's choice of
+  that host;
+- a class's account lands only on the class's hosts that provide an `ssh`
+  endpoint, and is absent elsewhere: a class spans hosts the site never
+  meant to run sshd on.
+
+The model derives the callers' flow to each account host
 ([policy.md#derived-flows](policy.md#derived-flows)) and the caller's key
 slot ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)).
+A broader declared flow, such as a site's admin ssh flow to every sshd,
+covers the caller flow in rendering only; the caller flow stays in
+`all_flows` and keeps its dependency
+([policy.md#duplicates-and-coverage](policy.md#duplicates-and-coverage)).
+An account no host carries derives neither a key slot nor an account
+entity. An account `from: admin-sources` on a site whose `admin-sources`
+group is absent or empty (no segments, hosts or member groups) has no
+callers (`people.no_callers`): no `from=` prefix and no caller flow,
+rather than a refusal, since the group is site data. Any other source
+group must exist.
 `command_accounts(site, host)` gives each account on a host with its
 `from=` prefixes.
+
+`command` starts with a kit program's name, which the converge resolves
+against the kit prefix (a role input, so no absolute path of the product
+belongs in the catalogue), or with a distribution binary's absolute path.
+Anything else is refused.
+
+The product declares two command accounts, each with a key expiry of a
+year (the product default; no specification names one):
+
+| Account | Entry | Command | Callers |
+|---|---|---|---|
+| `diag-agent` | class `managed`, on its hosts that run sshd | the kit program `fundament-diag-dispatch agent` | `admin-sources` |
+| `log-pull` | type `log-source`, on its providers | the distribution's `/usr/bin/rrsync -ro` | the `syslog` providers |
+
+`diag-agent` is the diag dispatcher's agent entrance. A managed host
+without sshd carries no diag agent; a site with no or an empty
+`admin-sources` loads with diag agents nobody may call. `log-pull` is the sink pulling a source's log directory read-only.
+Their exact rows are `catalogue/classes.yml` and
+`catalogue/service-types.yml`.
 
 A grant's default scope and a command account's hosts both resolve a
 catalogue entry to hosts through one function, `people.entry_hosts(site,

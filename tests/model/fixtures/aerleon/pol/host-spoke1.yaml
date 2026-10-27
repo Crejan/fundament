@@ -24,6 +24,13 @@ filters:
     destination-port: flow-command-cert-push-spoke1-acme1-tcp
     protocol: tcp
     action: accept
+  - name: command-diag-agent-spoke1-tcp
+    comment: Callers of diag-agent reach spoke1.
+    source-address: group-admin-sources
+    destination-address: flow-command-diag-agent-spoke1
+    destination-port: flow-command-diag-agent-spoke1-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -46,5 +53,12 @@ filters:
     source-address: host-acme1
     destination-address: flow-command-cert-push-spoke1-acme1
     destination-port: flow-command-cert-push-spoke1-acme1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-spoke1-tcp
+    comment: Callers of diag-agent reach spoke1.
+    source-address: group-admin-sources
+    destination-address: flow-command-diag-agent-spoke1
+    destination-port: flow-command-diag-agent-spoke1-tcp
     protocol: tcp
     action: accept

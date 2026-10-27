@@ -14,15 +14,17 @@ data read by the store's `parse_slot` plus a namespace `ns`:
 
 - a type's or class's `secrets` block, for slots a mechanism owns;
 - the product's `catalogue/slots.yml`, keyed by entity, for the entities no
-  catalogue entry owns: pool, volume, WireGuard interface, backup
-  repository, provider (per provider type), person, account (per kind),
-  command account.
+  catalogue entry owns: pool, volume, WireGuard and wireless interface,
+  BMC, backup repository, provider (per provider type), alert receiver
+  (per receiver kind), person, account (per kind), command account.
 
 In a `slots.yml` key `{name}` stands for the entity's name. `when` is the
 one condition mechanism: it narrows a row to a backend, an active
 catalogue entry or an entity attribute (a pool keyed by `file`, a bind
-account authenticating by password). Which rows exist, with kind, gate and
-generator, is `slots.yml` itself.
+account authenticating by password). One entity's rows may derive in more
+than one namespace (a BMC's login per host, the administrator password
+once for the site). Which rows exist, with kind, gate and generator, is
+`slots.yml` itself.
 
 ## Derived refs
 
@@ -43,6 +45,19 @@ binding a service or assigning a class is what makes its secrets required.
 A ref two entries derive differently (another kind, gate or generator) is
 refused at load: one ref, one contract.
 
+No derived ref, pointer owners included, lies above another on whole
+segments (`site/backup/offsite` beside `site/backup/offsite/key`): the
+store would refuse the second at its first write
+([../secret-store/index.md#refs](../secret-store/index.md#refs)), so the
+view could never be initialised. The model refuses the pair at load,
+naming both refs and where each comes from.
+
+A name that cannot be a ref segment never reaches the store as a
+`RefError`: logins share the ref grammar
+([people.md#logins](people.md#logins)), and a `RefError` from `slot_ref`
+is turned into a problem line of the load, so the view and every query
+fail with a `ModelError` naming the entity.
+
 ## Entity slots
 
 The per-entity rows of `slots.yml` cover what a renderer delivers for a
@@ -50,8 +65,32 @@ model entity: a file-keyed pool's raw key on its host, a LUKS volume's
 passphrase, a WireGuard interface's private key (its public half goes to the
 site's `public/`,
 [../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)),
-a backup repository's password and key, and a credential per provider of
-each provider type.
+a backup repository's password and key, a credential per provider of
+each provider type (an offsite backup provider's admin key and the quota
+probe's key), an alert receiver's credential by kind (a mail receiver has
+none: it sends through the site's relay), a wireless interface's network
+record, and a BMC's login on each host whose hardware profile has one,
+with the site's BMC administrator password and an optional factory login.
+
+A rotation's replica pool receives its source pool's encrypted datasets,
+so it opens with the source's key: its key slot is a pointer at the
+source pool's file key, derived row by row from `slots.yml` (no key name
+in Python), and the rotation adds no slot. The pointer passes the owner
+check below; the storage side is
+[storage.md#backups](storage.md#backups).
+
+## Product credentials
+
+The product's types and classes declare, as `secrets` blocks, exactly the
+credentials the area specifications name, so no site invents a slot for a
+product mechanism: the directory's admin and directory manager passwords,
+the dashboards' admin password, the installer's disk passphrase and root
+hash (site), the controller's automation key (class `managed`, site) and
+the appliance's API pair, root hash, config push key and optional
+firmware subscription (class `firewall`). The rows, each commented with
+the specification it comes from, are `catalogue/service-types.yml` and
+`catalogue/classes.yml`; the list with its sources is
+[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md).
 
 ## Person and account slots
 
@@ -64,14 +103,18 @@ each provider type.
   directory's per-person secrets are the people unit's.
 - An account's slots depend on its kind and `auth` (a password for a bind
   account that authenticates by password, a minted keytab for a service
-  account using one).
+  account using one). A secret-backed auth with no row for the kind is
+  refused; `pubkey` or no auth derives no slot
+  ([people.md#accounts](people.md#accounts)).
 - Every mint slot keeps `replace` false: no row of `slots.yml` sets it. A
   minted value is rotated by deleting the ref and re-running the play
   that mints it, never by a play overwriting it
   ([../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates)).
 - A command account has the caller's SSH key, generated; the account host
   installs its public half with `from=` and the expiry
-  ([people.md#command-accounts](people.md#command-accounts)).
+  ([people.md#command-accounts](people.md#command-accounts)). An account
+  no host carries derives no key slot. The diag agent key is this slot of
+  the `diag-agent` account.
 
 ## The disk passphrase
 
@@ -86,19 +129,31 @@ every disk. The operator's break-glass read is `fundament secret get
 A pointer makes an entity's slot resolve to another ref instead of its
 own:
 
-- `site.yml` `shared_slots` maps a slot key to one `site/...` ref; every
-  entity's slot of that key points at it. A fleet-wide disk passphrase is
-  `shared_slots: {disk-passphrase: site/disk-passphrase}`.
+- `site.yml` `shared_slots` maps a slot key to one ref; every entity's
+  slot of that key points at it. Where no slot derives that ref, the
+  model creates the owner, and only under `site/`: an owner in an entity
+  namespace must be a slot the site derives already, else the pointer
+  check refuses it, so no fleet value lands in a namespace whose
+  lifecycle (a person's, a host's) would remove it. A fleet-wide disk passphrase is
+  `shared_slots: {disk-passphrase: site/disk-passphrase}`. It shares only
+  slots a catalogue type or class declares, never an entity row of
+  `slots.yml`: one line must not give every local person one password or
+  every command account one key. A key matching a `slots.yml` row's key
+  (`{name}` standing for any slug) is refused naming the row.
 - An entity's own `secrets: {<key>: <ref>}` (on a host, service, person or
   account) points that entity's slot; it wins over `shared_slots`.
 
 The pointing ref leaves the slot list: the owner is the slot, and a shared
-owner joins the list once, with the kind of the slots pointing at it.
-Refused at load: a shared ref of another kind than the slots it serves, a
-pointer key no slot of the entity has, and a `shared_slots` key no
-catalogue entry declares at all. A shared key a declared but not yet active
-entry owns is admitted, so a site may set it before its first encrypted
-host.
+owner joins the list once. One check covers both paths: the owner is not
+the pointer itself, is no pointer itself, sits on an entity the view knows
+(or `site`), is a derived slot or the one `shared_slots` creates, and is
+equal to the pointer's slot but for the key (kind, gate, required,
+generator, params, replace). The last is the rule that a ref two entries
+derive differently is refused, applied to owners; the refusal names each
+field that differs. Also refused: a pointer key no slot of the entity has,
+and a `shared_slots` key no catalogue entry declares at all. A shared key
+a declared but not yet active entry owns is admitted, so a site may set it
+before its first encrypted host.
 
 ## The view
 
@@ -107,8 +162,9 @@ entry-point group `fundament.secrets.site`, loads the site with the
 package's catalogue and returns `SiteView` with:
 
 - `entities`: the names of every namespace, `host`, `service`, `person`
-  and `account` (identity accounts and command accounts); none is left
-  unmodelled, so the store checks every namespaced ref against the model;
+  and `account` (identity accounts and the command accounts some host
+  carries); none is left unmodelled, so the store checks every namespaced
+  ref against the model;
 - `slots`: every derived slot, pointing refs excluded;
 - `shared`: pointing ref -> owner ref.
 
@@ -119,8 +175,11 @@ a consistent view. What the store does with it (`check`, `gate`, `init`):
 ## What a site provides
 
 - The values of its `stop` slots before the gate passes: provider tokens
-  and keys the operator imports. A local site's person passwords are
-  generated, never imported.
-- `shared_slots` where it wants one value for many entities.
+  and keys, alert receiver credentials, wireless network and BMC login
+  records, the installer's and the appliance's root hashes, wherever the
+  entity or the active entry exists. The gate generates the rest. A local
+  site's person passwords are generated, never imported.
+- `shared_slots` where it wants one value for many entities, on catalogue
+  slot keys only.
 - A `secrets:` pointer on an entity that shares a value the catalogue
-  derives per entity.
+  derives per entity, at a derived slot of the same shape.

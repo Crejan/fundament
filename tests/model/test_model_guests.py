@@ -101,8 +101,12 @@ def test_cloud_templates(site):
 def test_connection(site):
     assert connection(site, "hv1") == Connection("ssh", "192.0.2.10", None)
     assert connection(site, "jump") == Connection("ssh", "192.0.2.67", None)
-    assert connection(site, "store") == Connection("pct", "192.0.2.10", "hv1")
-    with pytest.raises(ModelError, match="vm1: no flow admits admin-sources"):
+    # The diag agent's caller flow admits the admin sources to every managed host's sshd.
+    assert connection(site, "store") == Connection("ssh", "192.0.2.66", None)
+    assert connection(site, "dir1") == Connection("pct", "192.0.2.10", "hv1")  # unmanaged
+    with pytest.raises(ModelError, match=re.escape(
+            "vm1: the controller reaches no ssh endpoint on it, and it is no container to "
+            "reach through its node (vm1 provides no service with an ssh endpoint)")):
         connection(site, "vm1")
 
 
@@ -186,15 +190,83 @@ def test_a_zfspool_storage_lives_on_its_pool_host(copy):
 
 
 def test_connection_follows_the_effective_rules(copy):
-    # An earlier deny for the admin sources beats the later allow to the segment.
-    copy.append("policy.yml", "  no-admin-ssh: {from: admin-sources, to: {segment: admin}, "
+    # An earlier deny for the admin sources beats the later allows (the segment, the diag
+    # agent's caller flow) on every address of the host.
+    copy.append("policy.yml", "  no-admin-ssh: {from: admin-sources, to: {service: sshd}, "
                               "action: deny, order: early}\n")
     site = copy.load()
-    with pytest.raises(ModelError, match="hv1: no flow admits admin-sources to an ssh endpoint"):
+    with pytest.raises(ModelError, match=re.escape(
+            "192.0.2.10: flow no-admin-ssh (deny) on hv1")):
+        connection(site, "hv1")
+
+
+def test_connection_checks_the_controller_not_any_admin_source(copy):
+    """The VPN pool `remote` is still admitted; the controller on admin is not, so no
+    ssh is guessed from another member (review t14)."""
+    copy.append("policy.yml", "  no-admin-ssh: {from: {segment: admin}, to: {service: sshd}, "
+                              "action: deny, order: early}\n")
+    site = copy.load()
+    with pytest.raises(ModelError, match=re.escape(
+            "hv1: the controller reaches no ssh endpoint on it, and it is no container to "
+            "reach through its node (192.0.2.10: flow no-admin-ssh (deny) on hv1; "
+            "192.0.2.69: flow no-admin-ssh (deny) on hv1; 198.51.100.1: flow no-admin-ssh "
+            "(deny) on hv1; 2001:db8:0:10::10: flow no-admin-ssh (deny) on hv1; "
+            "2001:db8:0:20::69: flow no-admin-ssh (deny) on hv1)")):
         connection(site, "hv1")
 
 
 def test_connection_needs_an_ssh_endpoint(site):
-    # ups1 sits on the admin segment the admin sources reach, but runs no sshd.
-    with pytest.raises(ModelError, match="ups1: no flow admits admin-sources to an ssh endpoint"):
+    # ups1 sits on the admin segment the controller reaches, but runs no sshd.
+    with pytest.raises(ModelError, match=re.escape("(ups1 provides no service with an ssh "
+                                                   "endpoint)")):
         connection(site, "ups1")
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("controller: {segment: admin}\n", "",
+     "site example controller: admin-sources has members, so site.yml names the "
+     "controller's source"),
+    ("controller: {segment: admin}", "controller: {segment: office}",
+     "site example controller: 192.0.2.64/26, 2001:db8:0:20::/64 lies outside admin-sources"),
+    ("controller: {segment: admin}", "controller: {segment: lab}",
+     "site example controller: no such segment lab"),
+    ("controller: {segment: admin}", "controller: {host: jump}",
+     "site example controller: expected <group> or {segment: <name>}"),
+])
+def test_the_controller_is_declared_inside_the_admin_sources(copy, old, new, problem):
+    copy.replace("site.yml", old, new)
+    fails(copy, problem)
+
+
+def test_the_onboot_guests_fit_the_node(copy):
+    """A loader check where the profile declares memory (65536 MiB on hv1)."""
+    copy.replace("hosts/store.yml", "memory: 2048,", "memory: 10000000,")
+    fails(copy, "host hv1: the guests that start with it take 10004864 MiB, its profile has "
+                "65536 MiB")
+
+
+def test_a_guest_that_does_not_start_with_the_node_is_not_counted(copy):
+    copy.replace("hosts/vm1.yml", "memory: 8192,", "memory: 10000000,")  # onboot: false
+    assert memory_budget(copy.load(), "hv1").guests == 6912
+
+
+def test_a_silent_profile_keeps_the_budget_a_query(copy):
+    copy.replace("hosts/store.yml", "memory: 2048,", "memory: 10000000,")
+    hw = copy.root / "catalogue" / "hardware"
+    for path in hw.glob("*.yml"):
+        text = path.read_text()
+        if "memory:" in text:
+            path.write_text("\n".join(line for line in text.splitlines()
+                                      if not line.startswith("memory:")) + "\n")
+    site = copy.load()
+    assert memory_budget(site, "hv1").total is None
+
+
+def test_a_container_refused_through_its_node_names_the_node(second):
+    """The second site has no controller: its container store is refused because its node
+    hv1 is, and the message says so."""
+    with pytest.raises(ModelError, match=re.escape(
+            "store: reached through node hv1, which the controller does not reach (hv1: the "
+            "controller reaches no ssh endpoint on it, and it is no container to reach "
+            "through its node (hv1 provides no service with an ssh endpoint))")):
+        connection(second, "store")

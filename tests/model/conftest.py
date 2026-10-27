@@ -63,3 +63,10 @@ class SiteCopy:
 def copy(tmp_path: Path) -> SiteCopy:
     shutil.copytree(SITES / "example", tmp_path / "example")
     return SiteCopy(tmp_path / "example")
+
+
+@pytest.fixture
+def copy_two(tmp_path: Path) -> SiteCopy:
+    """A copy of the second fixture site: the one without a directory."""
+    shutil.copytree(SITES / "example-two", tmp_path / "example-two")
+    return SiteCopy(tmp_path / "example-two")

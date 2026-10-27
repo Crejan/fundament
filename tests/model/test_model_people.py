@@ -18,6 +18,7 @@ from fundament_model import (
     local_users,
     persons,
     realm,
+    rendered_flows,
     root_keys,
     watched_groups,
 )
@@ -40,7 +41,9 @@ def test_realm(site, second):
     assert (r.max_life, r.max_renew, r.reauth_after) == ("18h", "7d", "18h")
     assert (r.auth_types, r.default_shell) == (("password", "passkey"), "/bin/bash")
     assert r.cert_profiles["remote"]["requires_group"] == "ent-remote"
+    assert r.id_range == (1000, 199999)
     assert realm(second).servers == () and realm(second).max_life is None
+    assert realm(second).id_range is None
 
 
 def test_groups_access_and_hbac(site):
@@ -86,15 +89,22 @@ def test_local_users_follow_access_on_a_site_without_a_directory(site, second):
 
 
 def test_command_accounts_and_their_flow(site):
-    assert command_accounts(site, "jump") == [CommandAccountOn(
-        "wiki-mirror", "/usr/local/bin/wiki-export",
-        ("192.0.2.0/26", "198.51.100.128/26", "2001:db8:0:10::/64", "2001:db8:0:40::/64"), 90,
-        "service type wiki")]
-    assert command_accounts(site, "hv1") == []
-    (flow,) = [f for f in all_flows(site) if f.name == "command-wiki-mirror-jump"]
+    admin = ("192.0.2.0/26", "198.51.100.128/26", "2001:db8:0:10::/64", "2001:db8:0:40::/64")
+    assert command_accounts(site, "jump") == [
+        CommandAccountOn("diag-agent", "fundament-diag-dispatch agent", admin,
+                         365, "class managed"),
+        CommandAccountOn("wiki-mirror", "/usr/local/bin/wiki-export", admin, 90,
+                         "service type wiki")]
+    # Every managed host carries the diag agent; nothing else lands on hv1.
+    assert [a.name for a in command_accounts(site, "hv1")] == ["diag-agent"]
+    # The declared admin-bastion (same sources, every bastion endpoint) covers the derived
+    # caller flows to jump, which are dropped; hv1's stays.
+    assert not any(f.name in ("command-wiki-mirror-jump", "command-diag-agent-jump")
+                   for f in rendered_flows(site))
+    (flow,) = [f for f in all_flows(site) if f.name == "command-diag-agent-hv1"]
     assert (flow.name, flow.target.name, flow.hosts, flow.endpoints) == (
-        "command-wiki-mirror-jump", "bastion", ("jump",), ("ssh",))
-    rules = [r for r in flows_to(site, "jump") if r.flow == flow.name]
+        "command-diag-agent-hv1", "sshd", ("hv1",), ("ssh",))
+    rules = [r for r in flows_to(site, "hv1") if r.flow == flow.name]
     assert {(r.proto, str(r.ports)) for r in rules} == {("tcp", "22")}
 
 
@@ -167,7 +177,7 @@ def test_a_site_without_a_directory_states_memberships(sites_dir, tmp_path):
 
 def test_a_directory_site_states_its_realm(copy):
     copy.replace("identity.yml", copy.data("identity.yml") and "realm:\n  ticket: {max_life: "
-                 "18h, max_renew: 7d}\n", "")
+                 "18h, max_renew: 7d}\n  id_range: {first: 1000, last: 199999}\n", "")
     copy.replace("identity.yml", "  cert_profiles:\n    remote: {id: remoteCert, description: "
                  "Remote access certificate, eku: 1.3.6.1.5.5.7.3.2,\n             "
                  "requires_group: ent-remote}\n", "")
@@ -261,3 +271,113 @@ def test_a_local_group_gid_starts_at_1000(sites_dir, tmp_path):
     (root / "identity.yml").write_text(text.replace("gid: 2002", "gid: 27"))
     with pytest.raises(ModelError, match="identity group ent-media: gid 27 is below 1000"):
         load_site(root)
+
+
+@pytest.mark.parametrize("login", ["dave_s", "dave-", "-dave", "Dave"])
+def test_a_login_is_a_ref_segment(copy_two, login):
+    """A login the store's ref grammar refuses is a model problem, never a RefError."""
+    copy_two.replace("persons.yml", "dave:\n", f"{login}:\n")
+    fails(copy_two, f"person {login}: {login!r} is not a valid login")
+
+
+def test_an_account_login_is_a_ref_segment(copy):
+    copy.replace("identity.yml", "  svc-bind: {kind: bind,", "  svc_bind: {kind: bind,")
+    fails(copy, "account svc_bind: 'svc_bind' is not a valid login")
+
+
+def test_a_command_account_login_is_a_ref_segment(copy):
+    copy.replace("catalogue/service-types.yml", "    wiki-mirror:\n", "    wiki_mirror:\n")
+    fails(copy, "service type wiki command account wiki_mirror: 'wiki_mirror' is not a valid "
+                "login")
+
+
+def test_derive_turns_a_bad_ref_into_a_problem(second):
+    from dataclasses import replace
+
+    from fundament_model.secret_slots import derive
+
+    dave = second.persons["dave"]
+    bad = replace(second, persons={**second.persons, "dave_s": replace(dave, login="dave_s")},
+                  cache={})
+    problems = derive(bad)[2]
+    assert any(p.startswith("person dave_s: ref 'person/dave_s/password'") for p in problems)
+
+
+def test_a_person_named_like_a_group_is_refused_on_a_directory_site(copy):
+    copy.replace("persons.yml", "bob:\n", "staff:\n")
+    fails(copy, "person staff: named like a group")
+
+
+def test_a_person_named_like_a_group_is_refused_on_a_local_site(copy_two):
+    copy_two.append("persons.yml", "staff: {name: S, uid: 1500, groups: [staff]}\n")
+    fails(copy_two, "person staff: named like a group")
+
+
+def test_a_group_named_like_a_command_account_is_refused(copy):
+    copy.replace("identity.yml", "  files-users: {tier: entitlement,",
+                 "  wiki-mirror: {tier: entitlement,")
+    fails(copy, "identity group wiki-mirror: named like the command account of service type "
+                "wiki")
+
+
+@pytest.mark.parametrize("login", ["sshd", "rlm"])
+def test_a_product_system_login_is_refused_on_a_local_site(copy_two, login):
+    copy_two.append("persons.yml", f"{login}: {{name: S, uid: 1501, groups: [staff]}}\n")
+    fails(copy_two, f"person {login}: {login} is a system account the product relies on")
+
+
+def test_a_directory_site_states_its_id_range(copy):
+    copy.replace("identity.yml", "  id_range: {first: 1000, last: 199999}\n", "")
+    fails(copy, "identity.yml realm: a site with a directory states id_range: {first, last}")
+
+
+@pytest.mark.parametrize("rel, old, new, problem", [
+    # gid 5 is the distribution's tty group on every host.
+    ("identity.yml", "directory-admins: {tier: builtin, gid: 1500}",
+     "directory-admins: {tier: builtin, gid: 5}",
+     "identity group directory-admins: gid 5 is outside the directory's id range 1000-199999"),
+    ("persons.yml", "uid: 10001", "uid: 200000",
+     "person alice: uid 200000 is outside the directory's id range 1000-199999"),
+    ("identity.yml", "id_range: {first: 1000, last: 199999}", "id_range: {first: 9, last: 1}",
+     "identity.yml realm id_range: first 9 is above last 1"),
+])
+def test_a_pinned_id_lies_in_the_directory_range(copy, rel, old, new, problem):
+    copy.replace(rel, old, new)
+    fails(copy, problem)
+
+
+def test_a_local_site_states_no_id_range(copy_two):
+    copy_two.append("identity.yml", "realm:\n  ticket: {max_life: 18h, max_renew: 7d}\n"
+                                    "  id_range: {first: 1000, last: 1999}\n")
+    fails(copy_two, "identity.yml realm: id_range is a directory's; a site without one drops "
+                    "it")
+
+
+@pytest.mark.parametrize("login", ["1234", "a" * 33])
+def test_a_login_follows_the_account_tools(copy_two, login):
+    copy_two.replace("persons.yml", "dave:\n", f'"{login}":\n')  # quoted: a string
+    fails(copy_two, f"person {login}: {login!r} is not a valid login (not all digits, at most "
+                    "32 characters)")
+
+
+def test_a_login_of_32_characters_with_a_digit_start_loads(copy_two):
+    copy_two.replace("persons.yml", "dave:\n", f"{'1' + 'a' * 31}:\n")
+    copy_two.load()
+
+
+@pytest.mark.parametrize("command, problem", [
+    ("wiki-export --all", None),  # a kit program, resolved against the kit prefix
+    ("/usr/local/bin/wiki-export", None),  # a distribution binary
+    ("./wiki-export", "command ./wiki-export is neither a kit program name nor an absolute "
+                      "path"),
+    ("Wiki_Export", "command Wiki_Export is neither a kit program name nor an absolute path"),
+    ("bin/wiki-export", "command bin/wiki-export is neither a kit program name nor an "
+                        "absolute path"),
+])
+def test_a_command_is_a_kit_program_or_an_absolute_path(copy, command, problem):
+    copy.replace("catalogue/service-types.yml", "command: /usr/local/bin/wiki-export",
+                 f"command: {command}")
+    if problem is None:
+        copy.load()
+    else:
+        fails(copy, f"service type wiki command account wiki-mirror: {problem}")

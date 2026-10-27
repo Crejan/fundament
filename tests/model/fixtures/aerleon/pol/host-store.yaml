@@ -30,6 +30,13 @@ filters:
     destination-port: flow-scrape-store-metrics-tcp
     protocol: tcp
     action: accept
+  - name: command-diag-agent-store-tcp
+    comment: Callers of diag-agent reach store.
+    source-address: group-admin-sources
+    destination-address: flow-command-diag-agent-store
+    destination-port: flow-command-diag-agent-store-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -58,5 +65,12 @@ filters:
     source-address: host-store
     destination-address: flow-scrape-store-metrics
     destination-port: flow-scrape-store-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-store-tcp
+    comment: Callers of diag-agent reach store.
+    source-address: group-admin-sources
+    destination-address: flow-command-diag-agent-store
+    destination-port: flow-command-diag-agent-store-tcp
     protocol: tcp
     action: accept

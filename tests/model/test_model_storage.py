@@ -190,3 +190,34 @@ def test_an_smb_share_takes_no_nfs_options(copy):
             "service": "smbfiles", "export": "/srv/media", "clients": {"segment": "office"},
             "options": {"rw": False}}}})
     fails(copy, "share media: an smb share takes no nfs options")
+
+
+REPLICAS = ("  backup1: {host: hv1, key: file}\n  backup2: {host: hv1, key: file}\n")
+
+
+def test_a_replica_pool_points_at_its_source_pools_key(copy):
+    """The rotation's pools receive tank's encrypted datasets: one key, tank's."""
+    from fundament_model.secret_slots import derive
+
+    copy.replace("storage.yml", "pools:\n", f"pools:\n{REPLICAS}")
+    slots, shared, problems = derive(copy.load())
+    assert problems == []
+    assert shared == {"host/desk1/disk-passphrase": "site/disk-passphrase",
+                      "host/hv1/zfs-key-backup1": "host/hv1/zfs-key-tank",
+                      "host/hv1/zfs-key-backup2": "host/hv1/zfs-key-tank"}
+    assert not any("backup1" in d.ref or "backup2" in d.ref for d in slots)
+
+
+def test_a_replica_pool_shares_a_file_key(copy):
+    replicas = REPLICAS.replace("backup2: {host: hv1, key: file}", "backup2: {host: hv1, "
+                                "key: none}")
+    copy.replace("storage.yml", "pools:\n", f"pools:\n{replicas}")
+    fails(copy, "pool backup2: a replica of tank (entry replica) opens with its file key; "
+                "both say key: file (here none, tank file)")
+
+
+def test_a_replica_needs_one_source_pool(copy):
+    copy.replace("storage.yml", "pools:\n", f"pools:\n{REPLICAS}")
+    copy.replace("backups.yml", "source: {zfs: [tank]}", "source: {zfs: [tank, vault/vms]}")
+    fails(copy, "pool backup1: a replica of entry replica, whose zfs roots name no one source "
+                "pool to share the key of")

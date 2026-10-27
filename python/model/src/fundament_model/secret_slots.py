@@ -9,27 +9,36 @@ pointer at another (the entity's pointer wins). No slot key is written here.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
 
+from fundament_secrets.errors import RefError
 from fundament_secrets.refs import SITE, parse_ref
 from fundament_secrets.slots import DerivedSlot, Slot, parse_slot, slot_ref
 
 from ._check import Check
 from .catalogue import PRODUCT
-from .entities import Site
+from .datasets import replicas
+from .entities import PUBLIC_AUTH, Site
 from .errors import ModelError
-from .people import backend, command_blocks
+from .people import account_hosts, backend, command_blocks
 from .query import active_classes, active_types, hosts_with_class, providers
 from .yamlio import read_yaml
 
-# The entities slots.yml keys rows by, and the namespace each derives in.
-ENTITY_NS = {"pool": "host", "volume": "host", "wireguard": "host", "repository": "site",
-             "provider": "site", "person": "person", "account": "account",
-             "command-account": "account"}
-NESTED = ("provider", "account")  # keyed by provider type, by account kind
+# The entities slots.yml keys rows by, and the namespaces each derives in: `host` per host,
+# `site` once while one such entity exists.
+ENTITY_NS = {"pool": ("host",), "volume": ("host",), "wireguard": ("host",),
+             "wireless": ("host",), "bmc": ("host", "site"), "repository": ("site",),
+             "provider": ("site",), "receiver": ("site",), "person": ("person",),
+             "account": ("account",), "command-account": ("account",)}
+# Keyed by provider type, account kind, receiver kind.
+NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth")
+IFACE_ROWS = ("wireguard", "wireless")  # interface types slots.yml keys rows by
+# What a pointer and its owner share: everything but the key.
+SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace")
 
 
 @dataclass(frozen=True)
@@ -39,15 +48,15 @@ class EntitySlot:
     when: dict[str, Any]
 
 
-def _rows(c: Check, raw: Any, where: str, ns: str) -> tuple[EntitySlot, ...]:
+def _rows(c: Check, raw: Any, where: str, ns: tuple[str, ...]) -> tuple[EntitySlot, ...]:
     if not isinstance(raw, list):
         c.add(f"{where}: a list of slots")
         return ()
     out = []
     for n, entry in enumerate(raw):
         here = f"{where} {n}"
-        if not isinstance(entry, dict) or entry.get("ns") != ns:
-            c.add(f"{here}: ns is {ns}")
+        if not isinstance(entry, dict) or entry.get("ns") not in ns:
+            c.add(f"{here}: ns is {' or '.join(ns)}")
             continue
         when = entry.get("when") or {}
         if not isinstance(when, dict) or not set(when) <= set(WHEN_KEYS):
@@ -58,7 +67,8 @@ def _rows(c: Check, raw: Any, where: str, ns: str) -> tuple[EntitySlot, ...]:
         probe = parse_slot({**body, "key": str(body.get("key", "")).replace("{name}", "x")},
                            here, c.problems)
         if probe is not None:
-            out.append(EntitySlot(ns, replace(probe, key=str(body["key"])), dict(when)))
+            out.append(EntitySlot(entry["ns"], replace(probe, key=str(body["key"])),
+                                  dict(when)))
     return tuple(out)
 
 
@@ -100,22 +110,43 @@ def _keyed(row: EntitySlot, name: str) -> Slot:
     return replace(row.slot, key=row.slot.key.replace("{name}", name))
 
 
+def _row_keys() -> list[tuple[str, re.Pattern[str]]]:
+    """Every slots.yml row's key as a pattern (`{name}` any slug), with its entity."""
+    out = []
+    for entity, rows in entity_slots().items():
+        for row in (r for rs in rows.values() for r in rs) if entity in NESTED else rows:
+            pattern = re.escape(row.slot.key).replace(re.escape("{name}"), "[a-z0-9-]+")
+            out.append((entity, re.compile(f"^{pattern}$")))
+    return out
+
+
 def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
     """Every slot the site derives, the pointers, and the problems: a ref two entries
-    derive differently, a shared key no slot has, a pointer that is no ref."""
+    derive differently, a shared key no catalogue slot has, a pointer whose owner is no
+    slot of its shape, two refs one of which lies under the other."""
     problems: list[str] = []
     found: dict[str, tuple[DerivedSlot, str]] = {}
     owner_of: dict[str, str] = {}  # ref -> the entity whose `secrets:` may point it
+    declared: set[str] = set()  # refs a catalogue type or class derives
 
-    def add(ns: str, entity: str | None, slot: Slot, source: str) -> None:
-        ref = slot_ref(ns, entity, slot)
+    def add(ns: str, entity: str | None, slot: Slot, source: str,
+            catalogue: bool = False) -> str | None:
+        """The ref derived, or None where it is a problem."""
+        try:
+            ref = slot_ref(ns, entity, slot)
+        except RefError as exc:  # the loader's grammars should prevent it; never a traceback
+            problems.append(f"{source}: {exc}")
+            return None
         other = found.get(ref)
         if other is not None and other[0].slot != slot:
             problems.append(f"slot {ref}: {other[1]} and {source} derive it differently")
-            return
+            return None
         found.setdefault(ref, (DerivedSlot(ref, slot), source))
+        if catalogue:
+            declared.add(ref)
         if entity is not None:
             owner_of[ref] = f"{ns}/{entity}"
+        return ref
 
     cat = site.catalogue
     for t in sorted(active_types(site)):
@@ -125,37 +156,49 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
                         and providers(site, s.name)]
             source = f"service type {t}"
             if cs.ns == "site":
-                add(SITE, None, cs.slot, source)
+                add(SITE, None, cs.slot, source, True)
             elif cs.ns == "service":
                 for svc in services:
-                    add("service", svc.name, cs.slot, source)
+                    add("service", svc.name, cs.slot, source, True)
             else:
                 for host in sorted({h for s in services for h in providers(site, s.name)}):
-                    add("host", host, cs.slot, source)
+                    add("host", host, cs.slot, source, True)
     for name in sorted(active_classes(site)):
         cls = cat.classes.get(name)
         for cs in cls.secrets if cls else ():
             source = f"class {name}"
             if cs.ns == "site":
-                add(SITE, None, cs.slot, source)
+                add(SITE, None, cs.slot, source, True)
             else:
                 for host in hosts_with_class(site, name):
-                    add("host", host, cs.slot, source)
+                    add("host", host, cs.slot, source, True)
     rows = entity_slots()
+    pool_refs: dict[tuple[str, int], str] = {}  # (pool, row) -> ref, for the replicas
     for pool in site.storage.pools.values():
-        for row in rows.get("pool", ()):
+        for n, row in enumerate(rows.get("pool", ())):
             if _applies(site, row, pool):
-                add("host", pool.host, _keyed(row, pool.name), f"pool {pool.name}")
+                ref = add("host", pool.host, _keyed(row, pool.name), f"pool {pool.name}")
+                if ref is not None:
+                    pool_refs[(pool.name, n)] = ref
     for vol in site.storage.volumes.values():
         for row in rows.get("volume", ()):
             if _applies(site, row, vol):
                 add("host", vol.host, _keyed(row, vol.name), f"volume {vol.name}")
     for host in site.hosts.values():
         for iface in host.interfaces or ():
-            if iface.type == "wireguard":
-                for row in rows.get("wireguard", ()):
-                    add("host", host.name, _keyed(row, iface.name),
-                        f"wireguard {host.name}/{iface.name}")
+            for row in rows.get(iface.type, ()) if iface.type in IFACE_ROWS else ():
+                add("host", host.name, _keyed(row, iface.name),
+                    f"{iface.type} {host.name}/{iface.name}")
+        profile = cat.hardware.get(host.hardware or "")
+        if profile is not None and profile.bmc is not None:
+            for row in rows.get("bmc", ()):
+                if row.ns == SITE:
+                    add(SITE, None, row.slot, "bmc")
+                else:
+                    add("host", host.name, row.slot, f"bmc {host.name}")
+    for rec in site.observability.receivers.values():
+        for row in rows.get("receiver", {}).get(rec.kind, ()):
+            add(SITE, None, _keyed(row, rec.name), f"receiver {rec.name}")
     for repo in site.backups.repositories.values():
         for row in rows.get("repository", ()):
             add(SITE, None, _keyed(row, repo.name), f"repository {repo.name}")
@@ -168,44 +211,112 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
                 add("person", person.login, _keyed(row, person.login),
                     f"person {person.login}")
     for acct in site.identity.accounts.values():
-        for row in rows.get("account", {}).get(acct.kind, ()):
+        kind_rows = rows.get("account", {}).get(acct.kind, ())
+        by_auth = {r.when.get("auth") for r in kind_rows}
+        secret_auth = [a for a in acct.auth if a != PUBLIC_AUTH]
+        missing = [a for a in secret_auth if a not in by_auth]
+        offered = ", ".join(sorted(str(a) for a in by_auth if a)) or "none"
+        if missing:  # only an auth that needs a slot needs its row; pubkey or none loads
+            problems.append(f"account {acct.name}: a {acct.kind} account has no slot for auth "
+                            f"{', '.join(missing)} (slots.yml account {acct.kind}: {offered})")
+        for row in kind_rows:
             if _applies(site, row, acct):
                 add("account", acct.name, _keyed(row, acct.name), f"account {acct.name}")
-    for _, accounts in command_blocks(site):
+    for entry, accounts in command_blocks(site):
         for acct in accounts.values():
+            if not account_hosts(site, entry, acct):
+                continue  # an account no host carries has no key to hold
             for row in rows.get("command-account", ()):
                 add("account", acct.name, _keyed(row, acct.name),
                     f"command account {acct.name}")
 
     shared: dict[str, str] = {}
+    pointers: list[tuple[str, str, str]] = []  # (where, pointer ref, owner)
+    for rep in replicas(site):  # a rotation pool opens with its source pool's key slots
+        for (pool, n), mine in pool_refs.items():
+            theirs = pool_refs.get((rep.source or "", n))
+            if pool == rep.pool and theirs is not None:
+                shared[mine] = theirs
+                pointers.append((f"pool {rep.pool}", mine, theirs))
+    rows = _row_keys()
     for key, owner in site.info.shared_slots.items():
-        hits = [d for d, _ in found.values() if d.ref.key == key and d.ref.namespace != SITE]
+        where = f"site.yml shared_slots {key}"
+        row = next((e for e, pattern in rows if pattern.match(key)), None)
+        if row is not None:
+            problems.append(f"{where}: {key} is a slot of the {row} row of slots.yml; "
+                            "shared_slots shares catalogue type and class slots only")
+            continue
+        hits = sorted(r for r in declared if parse_ref(r).key == key
+                      and parse_ref(r).namespace != SITE)
         if not hits:
-            declared = {cs.slot.key for e in (*cat.service_types.values(),
-                                              *cat.classes.values()) for cs in e.secrets}
-            if key not in declared:
-                problems.append(f"site.yml shared_slots {key}: no catalogue entry declares "
-                                "a slot of that key")
+            if key not in {cs.slot.key for e in (*cat.service_types.values(),
+                                                 *cat.classes.values()) for cs in e.secrets}:
+                problems.append(f"{where}: no catalogue entry declares a slot of that key")
             continue
-        for d in hits:
-            shared[d.ref] = owner
-        held = found.get(owner)
-        if held is not None and held[0].slot.kind != hits[0].slot.kind:
-            problems.append(f"site.yml shared_slots {key}: {owner} is a {held[0].slot.kind} "
-                            f"slot already ({held[1]})")
-            continue
-        found.setdefault(owner, (DerivedSlot(parse_ref(owner), replace(
-            hits[0].slot, key=parse_ref(owner).key)), "shared_slots"))
-    for entity, pointers in _entity_pointers(site).items():
-        for key, owner in pointers.items():
+        # The owner shared_slots creates is a site ref; an entity's refs are its own slots,
+        # so an underived one there is refused by the pointer check below.
+        if owner not in found and owner not in hits and parse_ref(owner).namespace == SITE:
+            first = found[hits[0]]
+            found[owner] = (DerivedSlot(parse_ref(owner), replace(
+                first[0].slot, key=parse_ref(owner).key)), "shared_slots")
+        for ref in hits:
+            shared[ref] = owner
+            pointers.append((where, ref, owner))
+    for entity, entries in _entity_pointers(site).items():
+        for key, owner in entries.items():
             ref = next((r for r, e in owner_of.items() if e == entity
                         and parse_ref(r).key == key), None)
             if ref is None:
                 problems.append(f"{entity}: secrets {key}: no slot of the entity has that key")
                 continue
             shared[ref] = owner  # the entity's pointer wins over shared_slots
+            pointers = [p for p in pointers if p[1] != ref]
+            pointers.append((f"{entity}: secrets {key}", ref, owner))
+    known = entities(site)
+    for where, ref, owner in pointers:
+        problems += _pointer_problems(where, ref, owner, found, shared, known)
+    problems += _prefix_problems({**{r: e[1] for r, e in found.items()},
+                                  **{o: "a pointer's owner" for o in shared.values()
+                                     if o not in found}})
     slots = [d for ref, (d, _) in sorted(found.items()) if ref not in shared]
     return slots, shared, problems
+
+
+def _pointer_problems(where: str, ref: str, owner: str, found: dict, shared: dict,
+                      known: dict[str, frozenset[str]]) -> list[str]:
+    """Decision 31 for pointers: the owner is a slot of the pointer's own shape (equal but
+    for the key), on an entity the model knows, never the pointer or a pointer itself."""
+    target = parse_ref(owner)
+    if owner == ref:
+        return [f"{where}: {owner} is the pointer itself; drop the pointer"]
+    if target.namespace != SITE and target.entity not in known.get(target.namespace, ()):
+        return [f"{where}: {owner}: {target.namespace} {target.entity!r} is not in the model"]
+    if owner in shared:
+        return [f"{where}: {owner} is a pointer itself (at {shared[owner]}); point at "
+                "its owner"]
+    held = found.get(owner)
+    if held is None:
+        return [f"{where}: {owner} is no slot the site derives"]
+    mine, theirs = found[ref][0].slot, held[0].slot
+    differ = [f"{name} {getattr(mine, name)!r} and {getattr(theirs, name)!r}"
+              for name in SLOT_FIELDS if getattr(mine, name) != getattr(theirs, name)]
+    if differ:
+        return [f"{where}: {ref} ({found[ref][1]}) and its owner {owner} ({held[1]}) derive "
+                f"differently: {'; '.join(differ)}"]
+    return []
+
+
+def _prefix_problems(refs: dict[str, str]) -> list[str]:
+    """The store holds no ref beside one under it (`a` and `a/b`): refuse the pair here."""
+    out = []
+    for ref, source in sorted(refs.items()):
+        parts = ref.split("/")
+        for n in range(2, len(parts)):
+            under = "/".join(parts[:n])
+            if under in refs:
+                out.append(f"slot {under} ({refs[under]}) lies above {ref} ({source}); "
+                           "the store cannot hold both")
+    return out
 
 
 def _entity_pointers(site: Site) -> dict[str, dict[str, str]]:
@@ -227,7 +338,8 @@ def _entity_pointers(site: Site) -> dict[str, dict[str, str]]:
 
 def entities(site: Site) -> dict[str, frozenset[str]]:
     accounts = set(site.identity.accounts)
-    accounts |= {a for _, block in command_blocks(site) for a in block}
+    accounts |= {name for entry, block in command_blocks(site)
+                 for name, acct in block.items() if account_hosts(site, entry, acct)}
     out = {"host": frozenset(site.hosts), "service": frozenset(site.services),
            "account": frozenset(accounts), "person": frozenset(site.persons)}
     return out

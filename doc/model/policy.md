@@ -12,8 +12,14 @@ default toward the internet; the attribute is refused on any other
 segment. There is no product default: an egress policy is a site value,
 and no single default fits both a build uplink that must not reach out and
 an office that must. The loader names the segment that lacks it.
-`egress(site, segment)` is a query only: it adds no rule, the renderer of
-the routed segment reads it.
+
+`allow` derives the segment's flow to the internet, `egress-<segment>`
+([Derived flows](#derived-flows)), contributed after every declared and
+derived flow; `deny` derives none. Being a derived flow, it reaches every
+renderer of the appliance's forward set, not only the Aerleon export, and
+a declared flow from the segment to `internet` is its duplicate or covers
+it like any other ([Duplicates and coverage](#duplicates-and-coverage)).
+`egress(site, segment)` answers the attribute itself.
 
 ## NAT
 
@@ -48,23 +54,98 @@ cannot forget or contradict them:
 
 | Flow | From | To |
 |---|---|---|
-| `dhcp-<segment>`, `pxe-<segment>` | every pool's clients | their DHCP server and boot provider |
-| `dns-<segment>`, `ntp-<segment>` | every segment | the `dns` and `ntp` providers serving on it (`derived.SERVER_TYPES`; [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers)) |
+| `dhcp-<segment>-<provider>`, `pxe-<segment>-<provider>` | every pool's clients | their DHCP server and boot provider ([The DHCP flow](#the-dhcp-flow)) |
+| `dns-<segment>-<provider>`, `ntp-<segment>-<provider>` | every segment | each `dns` and `ntp` provider serving on it (`derived.SERVER_TYPES`; [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers)) |
 | `scrape-<host>-<service>` | the provider of the product type `prometheus` | every scrape target |
 | `proxy-<proxy>-<service>` | a reverse proxy | each upstream on another host ([edge.md](edge.md)) |
 | `command-<account>-<host>` | a command account's callers | the account host's `ssh` endpoint ([people.md#command-accounts](people.md#command-accounts)) |
+| `egress-<segment>` | a routed segment with `egress: allow` | `internet`, last ([Egress](#egress)) |
 
 Each is `allow`, order class `normal`, sorted after the declared flows,
 carries `Flow.origin`, and narrows its target to the providers, endpoints
-and segments it needs. A declared flow named like a derived one or saying
-what one says is refused: one fact, one home. `all_flows(site)` lists both.
+and segments it needs. A declared flow named like a derived one is
+refused; one that says what a derived flow says is refused or covers it
+([Duplicates and coverage](#duplicates-and-coverage)). `all_flows(site)`
+lists every declared and derived flow; `rendered_flows(site)` is what the
+rules are made from.
+
+A client flow (dhcp, pxe, dns, ntp) is one per provider host, `<provider>`
+being the host; the service is appended only where one host serves two of
+a kind on the segment. One flow per segment would merge two providers into
+one network set, and with different ports per binding the export would
+admit the cross product.
+
+### Duplicates and coverage
+
+The check compares effective rules, not names. A flow's atoms are its
+(source prefix, destination, protocol, ports), with its narrowing (hosts,
+endpoints, segments) applied and a source group expanded to its members,
+so an alias of a derived flow's source counts as that source.
+
+- A declared allow whose atoms all lie within one derived flow's (same or
+  narrower sources, the same destinations, ports within) is a duplicate
+  and refused, naming the derived flow.
+- A declared allow broader than a derived flow, in order class `early` or
+  `normal`, loads and covers every derived flow whose atoms it holds
+  whole. `derived.covered(site, derived)` names the covered flows.
+- A `late` declared flow covers nothing: it renders after the derived
+  flows, so it cannot stand in for one.
+- The DHCP flow is never covered (`derived.KEPT_ORIGINS`): its broadcast
+  rules ([The DHCP flow](#the-dhcp-flow)) are more than its atoms.
+
+Covering is a rendering choice, not a model one. `all_flows(site)` keeps
+every declared and derived flow, covered ones included: it is the model's
+statement of what reaches what, and every consumer but the renderers
+(reboot dependencies, `operations.dependents`, among them) reads it whole,
+so a covered caller flow keeps its dependency.
+`fundament_model.rendered_flows(site)` omits the covered derived flows; it
+is what the rule layer reads (`flows_to`, `flows_between_segments`, the
+rule order) and the Aerleon export with it, so no renderer writes a
+covered rule twice.
+
+Typical cases: a site's admin ssh flow from `admin-sources` to every
+host's sshd covers the derived caller flows of the diag agent
+([people.md#command-accounts](people.md#command-accounts)); a flow from a
+segment to its `dns` or `ntp` service as a whole admits the providers'
+addresses on every segment, more than the derived per-segment flow, so it
+loads and covers that one.
+
+### The DHCP flow
+
+DHCP is DHCPv4 (the product's `dhcp` type). `flows_to` yields, for the
+dhcp origin, three kinds of rule with the same ports, the broadcasts once
+per server interface on the flow's segment and matched on that interface:
+
+- the unicast renewal: the segment's prefix to the server's address;
+- the `init` broadcast: a client without a lease sends from `0.0.0.0` to
+  `255.255.255.255` (RFC 2131 4.1), source `policy.UNSPECIFIED`,
+  destination `policy.BROADCAST`; the interface match stands in for the
+  segment the source cannot name;
+- the `rebind` broadcast: a rebinding client sends from its leased address
+  to `255.255.255.255` (RFC 2131 4.4.5), source the segment's prefix,
+  destination `policy.BROADCAST`.
+
+`Rule.broadcast` names the phase (`init`, `rebind`, or none for the
+unicast rule), so each broadcast is a term of its own. The flow has no
+IPv6 rule. PXE needs no broadcast rule: TFTP after the offer is unicast to
+the boot provider.
 
 ## Admin sources
 
 `admin-sources` is a reserved source-group name the product reads (a jail's
-ignore list, the connection projection,
-[virt.md#connection](virt.md#connection)); its members are site data.
-`admin_sources(site)` resolves it.
+ignore list, the callers of a command account,
+[people.md#command-accounts](people.md#command-accounts)); its members are
+site data, and a site may declare none. `admin_sources(site)` resolves it.
+
+## The controller
+
+`site.yml` `controller` says where the controller runs, in the flow source
+grammar: a source group or `{segment: <name>}`. It is required while
+`admin-sources` has members, and every prefix of it lies inside them; on a
+site whose `admin-sources` has none it is refused. It exists so that
+`connection` checks the rules from the controller's own prefixes, not from
+whichever admin source happens to be admitted
+([virt.md#connection](virt.md#connection)).
 
 ## Rules
 
@@ -82,9 +163,16 @@ derived flow's term names a network and service set of its own
 (`flow-<name>`), so its narrowing survives; a flow to an interface matches
 `source-interface` on the host, and an addressed interface's forward term on
 the appliance names the interface network; `icmp-type` where an endpoint
-narrows. Where no flow changed, the export is the revision 2 output: the
-frozen export under `tests/model/fixtures/aerleon-rev2` and its test hold
-every set and term, listing each addition with its reason.
+narrows. The DHCP `init` broadcast is the term `<flow>-broadcast-udp`
+over the networks `unspecified` and `broadcast`; the `rebind` broadcast
+is `<flow>-rebind-udp`, from the segment's set to `broadcast`; both on the
+server's interface. The flow's own network set holds the unicast
+destinations only. A covered derived flow has no term. An egress flow's forward term is
+`egress-<segment>`, without a second segment suffix. Where no flow changed,
+the export is the revision 2 output: the frozen export under
+`tests/model/fixtures/aerleon-rev2` and its test hold every set and term,
+listing each addition with its reason.
 
-Not verified: the `internet`, interface, addressed-interface forward and
-`icmp-type` terms were not rendered with `aclgen`.
+Not verified: the `internet`, interface, addressed-interface forward,
+`icmp-type`, DHCP broadcast and egress terms were not rendered with
+`aclgen`.
