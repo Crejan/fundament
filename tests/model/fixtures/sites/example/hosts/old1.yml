@@ -1,0 +1,4 @@
+# A retired desktop the model keeps for its re-enrolment: no converge reaches it.
+kind: machine
+classes: [workstation]
+parked: true

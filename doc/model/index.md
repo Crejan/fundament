@@ -9,19 +9,24 @@ mechanism: what the loader checks in which order, what each query derives
 from which entities, which assumption is load-bearing. Decisions:
 [../decisions/2026-10-27-model-revision-3.md](../decisions/2026-10-27-model-revision-3.md),
 revised by
-[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md)
+[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md),
+[../decisions/2026-10-27-model-revision-3-fixes-2.md](../decisions/2026-10-27-model-revision-3-fixes-2.md)
 and
-[../decisions/2026-10-27-model-revision-3-fixes-2.md](../decisions/2026-10-27-model-revision-3-fixes-2.md).
+[../decisions/2026-10-27-model-revision-4.md](../decisions/2026-10-27-model-revision-4.md).
 
 | Theme | Page |
 |---|---|
 | product and site catalogue, typed parameters, the active rule | [catalogue.md](catalogue.md) |
+| role parameters, the profile table, role lists, parameter values, tiers | [roles.md](roles.md) |
 | interfaces, host network attributes, hardware profiles | [hosts.md](hosts.md) |
+| play targets, parked hosts, host keys, hubs, the inventory projection | [inventory.md](inventory.md) |
 | service types and bindings, names, DHCP | [services.md](services.md) |
 | flows, egress, masquerade, derived flows, Aerleon | [policy.md](policy.md) |
 | guests, `virt.yml`, mount rows, clusters, connection | [virt.md](virt.md) |
+| cloud providers, cloud VMs, the template registry, booking estates, the node tunnel | [cloud.md](cloud.md) |
 | pools, datasets, snapshots, volumes, shares, `backups.yml` | [storage.md](storage.md) |
-| persons, the derived backend, grants, accounts, command accounts | [people.md](people.md) |
+| persons, person profiles, deliveries, the derived backend, grants, accounts, local users | [people.md](people.md) |
+| the `idp` type, `sso` blocks, relying parties, derived clients | [idp.md](idp.md) |
 | presence, install layout, maintenance, observability, jobs | [operations.md](operations.md) |
 | publications, TLS delivery, edge providers, public records | [edge.md](edge.md) |
 | the secret store's site view: slots, refs, pointers | [secrets.md](secrets.md) |
@@ -40,7 +45,9 @@ is a site every query can answer. In order:
    `attachments/`, `catalogue/`, `catalogue/hardware/`) with the files
    and subdirectories each names; the top level's files are
    `loader.SITE_FILES`, the catalogue's `catalogue.CATALOGUE_FILES`, and
-   the others hold one file per entity. In each, a YAML suffix other than
+   the others hold one file per entity (revision 4's `cloud.yml` and
+   `people.yml` at the top, `roles.yml`, `profiles.yml` and `cpus.yml` in
+   `catalogue/`, among them). In each, a YAML suffix other than
    `.yml` in any case, a `.yml` a fixed directory does not name, and a
    directory the layout does not name (nested ones included) are
    refused. Dot files (editor swap files, a desktop's metadata) are
@@ -54,13 +61,16 @@ is a site every query can answer. In order:
    checked.
 3. Every file is parsed into entities, each by its own `load_*` module.
    Parsing refuses shapes and vocabulary; it resolves nothing.
-4. Addresses and names resolve, then the network, guest, mount, service,
-   DHCP and policy checks run against them.
+4. Addresses and names resolve, then the network, guest, mount, cloud,
+   service, DHCP and policy checks run against them.
 5. Staged checks, each only when everything before it passed: identity
-   (derived flows read services and groups validated above), edge, rules
-   and operations, then the secret slot derivation
-   ([secrets.md](secrets.md)). A later stage on a broken earlier one would
-   report consequences instead of causes.
+   and people (derived flows read services and groups validated above),
+   edge and the IdP, rules and operations, then the secret slot derivation
+   ([secrets.md](secrets.md)), the profile table with every host's role
+   list and parameter values ([roles.md](roles.md)) and the inventory's
+   group names ([inventory.md#the-projection](inventory.md#the-projection)).
+   A later stage on a broken earlier one would report consequences instead
+   of causes.
 6. Storage checks.
 
 Every problem is collected and raised together as one `ModelError`, each
@@ -89,23 +99,27 @@ when present.
 |---|---|---|
 | `site.yml` | name, base domain, realm, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
-| `segments.yml`, `attachments/` | the address plan, egress and NAT per segment | [hosts.md](hosts.md), [policy.md](policy.md) |
-| `hosts/` | one file per host: interfaces, routes, placement, BIOS policy | [hosts.md](hosts.md), [virt.md](virt.md) |
-| `services.yml` | bindings with params, forwards, publications, TLS | [services.md](services.md), [edge.md](edge.md) |
+| `catalogue/profiles.yml`, `cpus.yml`, `roles.yml` | the site's profiles and class values; CPU rows; its own roles' parameters, generated | [roles.md](roles.md) |
+| `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [hosts.md](hosts.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
+| `hosts/` | one file per host: interfaces, routes, placement, BIOS policy, role values, login and reach, parked | [hosts.md](hosts.md), [virt.md](virt.md), [inventory.md](inventory.md), [cloud.md](cloud.md) |
+| `services.yml` | bindings with params, forwards, publications, TLS | [services.md](services.md), [edge.md](edge.md), [idp.md](idp.md) |
 | `policy.yml` | source groups (with `admin-sources`), declared flows, command callers | [policy.md](policy.md) |
-| `identity.yml`, `persons.yml` | realm, groups, access, grants, accounts; persons | [people.md](people.md) |
+| `identity.yml`, `persons.yml` | realm with `hbac`, groups, access, grants, accounts, relying parties; persons | [people.md](people.md), [idp.md#relying-parties](idp.md#relying-parties) |
+| `people.yml` | person profiles, retention, recovery window, retired ids | [people.md#person-profiles](people.md#person-profiles) |
 | `storage.yml`, `backups.yml` | pools, datasets, snapshots, volumes, shares; backups | [storage.md](storage.md) |
-| `virt.yml` | Proxmox storages, guest images, clusters, cloud templates | [virt.md](virt.md) |
+| `virt.yml` | Proxmox storages, guest images, clusters | [virt.md](virt.md) |
+| `cloud.yml` | the template registry, booking estates | [cloud.md](cloud.md) |
 | `jobs.yml`, `maintenance.yml`, `observability.yml` | jobs, update policy, alert routing and pack parameters | [operations.md](operations.md) |
 | `dns-records.yml` | declared and withdrawn public records | [edge.md#public-records](edge.md#public-records) |
 
-## What revision 3 leaves open
+## What is open
 
-- The profile table: class parameters are declared in the catalogue but
-  bound by the profile table, which is not built
-  ([catalogue.md#typed-parameters](catalogue.md#typed-parameters)).
-- The inventory plugin and the projection of model attributes into groups.
-- Per-class guest images (an image is named per guest only).
+- The inventory plugin around `inventory(site)`
+  ([inventory.md](inventory.md)).
+- `bind_*` functions, the product's delivery, profile and observability rows
+  for units not yet built: each comes with its unit.
+- Who writes the dynamic anchor record (the provider driver is named, not
+  built; [cloud.md#booking-estates](cloud.md#booking-estates)).
 - The NT-hash scheme: a local person's SMB hash derives from the stored
   password at converge
   ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)),
@@ -115,5 +129,7 @@ when present.
 - The Aerleon terms for `internet` (`destination-exclude`), interface
   targets (`source-interface`) and narrowed ICMP types are exported but were
   never rendered with `aclgen` ([policy.md#aerleon](policy.md#aerleon)).
-- No renderer consumes any revision 3 attribute yet; every query is proven
-  by the unit tests under `tests/model/` only.
+- Entitlements nothing reads and mutually exclusive entitlements are not
+  checked: they need report or delivery metadata the model does not carry.
+- No renderer, converge or driver consumes any revision 3 or 4 attribute
+  yet; every query is proven by the unit tests under `tests/model/` only.

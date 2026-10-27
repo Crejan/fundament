@@ -1,0 +1,141 @@
+# The identity provider
+
+The site's single sign-on front: the `idp` service type, what a consuming
+type declares to become a client, the external parties, and the queries the
+IdP converge reads. Schema:
+[model/README.md#the-identity-provider](../../model/README.md#the-identity-provider).
+Queries and checks are `idp.py`; derived flows `derived.py`; publish
+defaults `edge.py`.
+
+## The idp type
+
+`idp` is a product type like any other: bound in `services.yml`, active
+while it has a provider
+([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)),
+carrying its slots, its bind account (an `accounts` block,
+[people.md#accounts](people.md#accounts)), restore and observability
+blocks and `publish_defaults`. Its tier is `identity`
+([roles.md#tiers](roles.md#tiers)).
+
+Refused at load:
+
+- an `idp` on a site without a directory (decision 35 C4): the IdP
+  federates the directory and holds no users of its own (35 C1); a local
+  user source is a separate unit, built when a site asks;
+- two `idp` services: one issuer per site;
+- an `idp` without a public publication: the issuer URL and every redirect
+  derive from it;
+- `browser_flow: passkey-only` without a recovery group, a recovery group
+  that is no entitlement, and a WebAuthn `rp_id` that is neither the
+  IdP's public name nor a parent of it.
+
+The binding's parameters with no product default (`browser_flow`,
+`sessions`, `offline_max`, `webauthn.rp_id`) are safety-relevant and
+declared, never defaulted, the pattern of decision 31.
+
+## The recovery group
+
+The recovery group has one home, the binding's `recovery_group` (K10):
+`idp_recovery_group(site)`. It is an entitlement group no access rule names
+and no person profile seeds, so membership is always a deliberate act; the
+person-profile check reads it
+([people.md#person-profiles](people.md#person-profiles)) and the people
+unit's alert watches its age (decision 38 C3).
+
+## Consumers: the sso block
+
+A service type that signs its users in through the IdP declares an `sso`
+block: callback, logout, whether groups travel, whether it is a public
+client, an optional service account with its roles (off unless declared,
+decision 35 C5), whether a wildcard redirect is allowed, and how the
+offboard ends its sessions. `backchannel_logout` and `session_revoke` are
+one contract (K7): where the client takes no back-channel logout,
+`session_revoke` (by mail or login) is required, and only there, so an
+offboard always has one way to end a person's sessions.
+
+An `sso` type or a portal `sso` on a site without an IdP is inert, not
+refused: a type ships its block to every site, and only a site with an IdP
+turns it on. An `auth: oidc` publication on a site without an IdP is
+refused, since its proxy would gate on an issuer that does not exist.
+
+## Derived clients
+
+`idp_clients(site)` derives every client the IdP carries; a site declares
+none of them:
+
+| Client | One per | Redirects |
+|---|---|---|
+| gate | proxy with an `auth: oidc` publication (id: the proxy service) | every gated name's gate callback (`idp.GATE_CALLBACK`) |
+| service | service of a type with `sso` | its first publication's canonical name and path with the type's callback, or a wildcard where the type allows one |
+| portal | segment whose portal has `sso` (`portal-<segment>`) | the portal's origin |
+| relying party | `identity.yml` `relying_parties` entry | the party's own |
+
+Each carries `MANAGED_MARKER`, so the IdP converge tells its own clients
+from ones made by hand and removes only its own. Refused: two clients with
+one id, an `sso` service without a publication, a wildcard where the type
+declares none. Without an IdP no client derives.
+
+One gate client per proxy, not per name: the gate is the proxy's, and one
+client with every gated name's callback is one secret on one host.
+
+## Relying parties
+
+External parties (a SAML broker, a partner's OIDC application) are
+`identity.yml` `relying_parties`: the party issues its client id, the site
+states which attributes and groups it receives. A SAML party states its ACS
+and entity id. An OIDC party's secret is the party's, imported (slot
+`relying-party`, gate `stop`).
+
+## Publish defaults
+
+A type's `publish_defaults` are what every publication of the type gets
+unless the publication says otherwise: extra locations, rate-limited paths
+with their class, a root redirect, and paths answered only on a
+listen-restricted publication. The `idp` row keeps `/admin` off a public
+publication and puts `/realms` in the `auth` rate class.
+`publications(site, proxy)` lays the defaults under the publication: a
+location the publication names itself wins, and `listen_only` paths turn
+into a 404 only where the publication is not bound to a segment
+([edge.md#publications](edge.md#publications)). The `idp` row sets no root
+redirect: its target depends on the binding's realm, which a type row
+cannot name.
+
+## Queries
+
+- `idp_issuer(site)`: issuer URL, account console URL, application realm.
+- `idp_federation(site)`: the directory's LDAPS URL, base, user and group
+  DNs, bind account and its password ref, the group list. The DNs derive
+  from the base domain and the `identity` type's `directory` block (user and
+  group containers), which replaces revision 3's `directory: true` flag.
+- `idp_clients(site)`: above.
+- `idp_noninteractive(site)`: every active identity account, contributed
+  ones included: a machine's login, never prompted.
+
+## Derived flows and slots
+
+Two flows derive ([policy.md#derived-flows](policy.md#derived-flows)):
+`idp-federation`, the IdP to the directory's `ldaps`, and `oidc-<service>`,
+each confidential client's host to the proxy that publishes the IdP (the
+client talks to the issuer's public front, not to the IdP host). One flow
+per consumer host, named after its first consumer (`sso` services before
+gates, by name): an `sso` service and a gating proxy on one host would
+otherwise derive two identical flows.
+
+Client secrets are generated slots held by the consumer, so the consumer's
+converge reads its own secret and the IdP reads the same ref:
+`service/<service>/oidc-client-secret` per confidential `sso` service and
+per gating proxy; `site/portal/<segment>/oidc-client-secret` per portal,
+which no service owns; an OIDC relying party's imported secret.
+[secrets.md#entity-slots](secrets.md#entity-slots).
+
+## What a site provides
+
+- On a directory site with single sign-on: an `idp` service, published
+  publicly, with the required binding parameters and, for passkey-only, an
+  entitlement group as recovery group.
+- Its relying parties in `identity.yml`, and each OIDC party's secret,
+  imported.
+- `sso` on a guest portal that signs in through the IdP.
+
+Not built: no IdP converge reads the clients. The gate callback path is the
+edge unit's to confirm.

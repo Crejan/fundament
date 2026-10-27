@@ -24,8 +24,13 @@ Two rules are load-bearing and checked at load:
 
 `publications(site, proxy)` is what a proxy renders: every publication
 through it, the upstream resolved on a segment the proxy holds an address
-on, auth and listen address. A type flagged `trusts_proxy` reads the
-forwarded headers. A proxy's `redirects` and a static site's `sites` are
+on, auth and listen address, and the type's `publish_defaults` laid under
+the publication (locations, rate-limited paths, root redirect, paths kept
+off a public publication; the publication wins,
+[idp.md#publish-defaults](idp.md#publish-defaults)). An `auth: oidc`
+publication gates through the IdP's gate client
+([idp.md#derived-clients](idp.md#derived-clients)). A type flagged
+`trusts_proxy` reads the forwarded headers. A proxy's `redirects` and a static site's `sites` are
 typed parameters of their types. The `map` type checks only that
 `redirects` is a mapping; what its keys and targets must be is the
 README's ([model/README.md#servicesyml](../../model/README.md#servicesyml)).
@@ -70,15 +75,19 @@ public zone answers for a publication, on port 443.
 ...}` with fields per type from the product vocabulary: `acme`,
 `web-hosting`, `public-dns`, `mesh`, `cloud`, `offsite-backup`
 ([storage.md#backups](storage.md#backups)). A site with ACME names an
-`acme` provider and binds an `acme-issuer` service. The `cloud` provider
-takes driver and region until the cloud area designs it. Each provider type
+`acme` provider and binds an `acme-issuer` service. The `cloud` provider:
+[cloud.md#the-provider-entry](cloud.md#the-provider-entry). Each provider type
 has its own secret slots ([secrets.md#entity-slots](secrets.md#entity-slots)).
 
 ## Public records
 
 `public_records(site)` derives the public zone from the published and
-redirect names and the hosts' `public` extra names, and adds the
-records `dns-records.yml` declares. The reconciler is additive: it deletes
+redirect names, the hosts' `public` extra names and each booking estate's
+anchor endpoint, and adds the records `dns-records.yml` declares. An
+endpoint record is `dynamic`: it names the anchor host and carries no
+value, since the anchor's provider address changes on a rebuild and only
+the provider driver knows it; the driver fills it
+([cloud.md#booking-estates](cloud.md#booking-estates)). The reconciler is additive: it deletes
 only what `remove` lists, and only where the `public-dns` provider sets
 `deletes: true`. A record that vanishes from the model is therefore left
 in the zone until a person lists it; nothing is deleted by inference.

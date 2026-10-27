@@ -2,7 +2,10 @@
 # how it is scraped. A site's service names a type and inherits all of this;
 # it overrides an endpoint by name and names the segments it is reached on.
 # Ports are the ones the software itself defines; a range is "first-last".
-# ICMP endpoints carry no port.
+# ICMP endpoints carry no port. `tier` places a provider in the converge order
+# (tier_of); without it the directory is identity, a type that exports shares
+# storage, every other shared. A host's own agents are client: running one
+# makes no host a shared-service host.
 
 nfs:
   description: NFSv4 file service; a provider exports shares (storage.yml).
@@ -19,6 +22,7 @@ nfs:
 
 ssh:
   description: A host's SSH daemon; flows to it reach the host, a command account's callers too.
+  tier: client
   endpoints:
     ssh: {port: 22, proto: tcp}
   units: [ssh.service]
@@ -33,6 +37,7 @@ ssh-bastion:
 
 node-exporter:
   description: Host metrics, scraped from every provider.
+  tier: client
   endpoints:
     metrics: {port: 9100, proto: tcp}
   units: [prometheus-node-exporter.service]
@@ -48,6 +53,7 @@ node-exporter:
 
 prometheus:
   description: The metrics server that scrapes the targets the model derives.
+  tier: hub
   endpoints:
     http: {port: 9090, proto: tcp}
   units: [prometheus.service]
@@ -71,8 +77,9 @@ identity:
     ldaps: {port: 636, proto: tcp}
     https: {port: 443, proto: tcp}
   units: [ipa.service]
-  # A provider makes the site a directory site: persons become directory users.
-  directory: true
+  # A provider makes the site a directory site: persons become directory users. Users
+  # and groups live in these containers under the base DN.
+  directory: {users: "cn=users,cn=accounts", groups: "cn=groups,cn=accounts"}
   # The directory's admin and the LDAP directory manager (identity/directory-server.md 2);
   # the client join and the people lifecycle read the admin slot.
   secrets:
@@ -146,6 +153,8 @@ smb:
     smb: {port: 445, proto: tcp}
   units: [smbd.service]
   exports: smb
+  # Every enabled person has an SMB account here, whatever the access rules say.
+  persons: true
   params:
     workgroup: {type: str, default: WORKGROUP}
 
@@ -185,12 +194,14 @@ static-site:
 
 alerting:
   description: Routes alerts to the receivers observability.yml names.
+  tier: hub
   endpoints:
     http: {port: 9093, proto: tcp}
   units: [prometheus-alertmanager.service]
 
 dashboards:
   description: The dashboard server; dashboards arrive as contributions.
+  tier: hub
   endpoints:
     http: {port: 3000, proto: tcp}
   units: [grafana-server.service]
@@ -199,12 +210,14 @@ dashboards:
 
 log-store:
   description: The query layer over the log archive.
+  tier: hub
   endpoints:
     http: {port: 3100, proto: tcp}
   units: [loki.service]
 
 log-source:
   description: A host whose log directory the sink pulls over a forced command.
+  tier: client
   endpoints: {}
   units: []
   params:
@@ -234,3 +247,117 @@ firewall-gui:
   endpoints:
     https: {port: 443, proto: tcp}
   units: []
+
+cloud-booking:
+  description: Books ephemeral cloud nodes for persons from a warm pool; one estate's service.
+  endpoints: {}
+  units: [cloud-booking.service]
+  deliveries:
+    # Refreshes the estate's node projection; `automation_key` gives the person a script
+    # key slot where the estate takes them.
+    cloud: {order: 120, keyed_by: login, on: [onboard, offboard],
+            params: {automation_key: {type: bool, default: false}}}
+  observability:
+    rules: [{id: cloud-booking}]
+    units: [cloud-booking.service]
+
+node-anchor:
+  description: The tunnel anchor booked nodes dial; its reconciler applies the booking peer set.
+  endpoints:
+    wireguard: {port: 51820, proto: udp}
+  units: [fundament-anchor-replay.service]
+  command_accounts:
+    # The booking host sends the wanted peer set on stdin; the forced command is all
+    # the key may run, and the grant lets that one command change the tunnel as root.
+    anchor-sync:
+      command: /usr/local/sbin/fundament-anchor-sync
+      from: {type: cloud-booking}
+      expiry_days: 365
+      at: providers
+      grant: anchor-apply
+  grants:
+    anchor-apply:
+      description: The anchor's reconciler applies the peer set and its routes.
+      account: anchor-sync
+      commands: [/usr/local/sbin/fundament-anchor-apply]
+  observability:
+    rules: [{id: node-anchor}]
+    units: [fundament-anchor-replay.service]
+
+idp:
+  description: The identity provider; federates the directory live, issues OIDC and SAML.
+  endpoints:
+    http: {port: 8080, proto: tcp}
+    management: {port: 9000, proto: tcp}
+  units: [fundament-idp.service]
+  tier: identity
+  own_auth: true
+  trusts_proxy: true
+  params:
+    # The application realm, a lower-case slug; not the Kerberos realm.
+    realm: {type: str}
+    browser_flow: {type: enum, choices: [passkey-only, password]}
+    # The entitlement whose membership is a recovery window; required with passkey-only.
+    recovery_group: {type: str, default: ""}
+    webauthn:
+      type: record
+      fields:
+        rp_id: {type: str}
+        display_name: {type: str, default: ""}
+        algorithms: {type: list, default: [ES256, RS256]}
+        user_verification: {type: enum, choices: [required, preferred, discouraged],
+                            default: required}
+        attestation: {type: enum, choices: [none, indirect, direct], default: none}
+        resident_key: {type: enum, choices: [required, preferred, discouraged],
+                       default: required}
+        attachment: {type: enum, choices: [any, platform, cross-platform], default: any}
+    sessions:
+      type: record
+      fields:
+        max: {type: str}
+        idle: {type: str}
+    offline_max: {type: str}
+    # Counts and seconds of the engine's lockout (auth-policy.md 2).
+    brute_force:
+      type: record
+      default: {}
+      fields:
+        max_failures: {type: int, default: 10}
+        permanent: {type: bool, default: false}
+        wait_increment: {type: int, default: 30}
+        max_wait: {type: int, default: 300}
+    password_policy: {type: str, default: ""}
+    events:
+      type: record
+      default: {}
+      fields:
+        expiry_days: {type: int, default: 14}
+    # Seconds; a directory lookup without timeouts hangs the login (federation.md trap 4).
+    federation:
+      type: record
+      default: {}
+      fields:
+        full_sync: {type: int, default: 60}
+        cache_lifespan: {type: int, default: 3600}
+        connect_timeout: {type: int, default: 5}
+        read_timeout: {type: int, default: 10}
+  secrets:
+    - {ns: service, key: db-password, kind: text, gate: generate, generator: password}
+    - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
+    - {ns: service, key: bootstrap-password, kind: text, gate: generate, generator: password}
+  accounts:
+    # The federation reads the directory through its own read-only bind account.
+    idp-bind: {kind: bind, auth: password, rbac_role: read-only}
+  restore: {dump: fundament-idp-dump, guard: fundament-idp-stop, load: fundament-idp-load}
+  publish_defaults:
+    # The admin console only through a publication bound to an admin segment; the
+    # credential endpoints in the auth rate class.
+    listen_only: [/admin]
+    rate_limit: {paths: [/realms], class: auth}
+  observability:
+    rules: [{id: idp}]
+    probes:
+      - {kind: discovery, target: issuer}
+      - {kind: health, target: management}
+    verbs: [idp]
+    units: [fundament-idp.service]

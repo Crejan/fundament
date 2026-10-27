@@ -3,9 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from typing import Any
 
 from .edge import push_targets
-from .entities import ACCESS_ALL, MANAGED, CommandAccount, Grant, Person, Ref, Site
+from .entities import (
+    ACCESS_ALL,
+    MANAGED,
+    Account,
+    CommandAccount,
+    Delivery,
+    Grant,
+    Person,
+    Ref,
+    Site,
+)
 from .errors import ModelError
 from .query import (
     active_classes,
@@ -16,6 +27,10 @@ from .query import (
     ssh_service,
 )
 from .sources import ref_sources
+
+# Mechanism defaults of a login: the shell a person gets, and one that admits nobody.
+DEFAULT_SHELL = "/bin/bash"
+NOLOGIN = "/sbin/nologin"
 
 
 @dataclass(frozen=True)
@@ -30,6 +45,7 @@ class RealmInfo:
     default_shell: str | None
     cert_profiles: dict
     id_range: tuple[int, int] | None = None  # the directory's (first, last)
+    hbac: str | None = None  # enforced or allow-all: the directory's built-in rule, asserted
 
 
 @dataclass(frozen=True)
@@ -41,11 +57,15 @@ class HbacRule:
 
 @dataclass(frozen=True)
 class LocalUser:
-    login: str
+    """A person or a service or shared account as a host without a directory renders it."""
     name: str
+    kind: str  # person, service, shared
     uid: int
     groups: tuple[tuple[str, int], ...]  # (group, gid)
     keys: tuple[str, ...]
+    shell: str
+    home: str | None  # the account's declared home; None: the renderer's default
+    slots: tuple[str, ...]  # the refs of the user's secret slots
 
 
 @dataclass(frozen=True)
@@ -85,7 +105,8 @@ def realm(site: Site) -> RealmInfo:
         max_life=r.max_life if r else None, max_renew=r.max_renew if r else None,
         reauth_after=(r.reauth_after or r.max_life) if r else None,
         auth_types=r.auth_types if r else (), default_shell=r.default_shell if r else None,
-        cert_profiles=dict(r.cert_profiles) if r else {}, id_range=r.id_range if r else None)
+        cert_profiles=dict(r.cert_profiles) if r else {}, id_range=r.id_range if r else None,
+        hbac=r.hbac if r else None)
 
 
 def hbac(site: Site) -> list[HbacRule]:
@@ -153,19 +174,83 @@ def admitted(site: Site, host: str) -> set[str]:
             if cls == ACCESS_ALL or cls in have for g in groups}
 
 
+def _homes_servers(site: Site) -> set[str]:
+    """The providers of the share whose dataset is the homes parent."""
+    out = set()
+    for share in site.storage.shares.values():
+        ds = site.storage.datasets.get(share.dataset or "")
+        if ds is not None and ds.homes is not None:
+            out |= set(providers(site, share.service))
+    return out
+
+
+def serves_persons(site: Site, host: str) -> bool:
+    """A provider of a type flagged `persons` (an SMB passdb) or of the homes share:
+    every enabled person has an account there."""
+    cat = site.catalogue
+    return host in _homes_servers(site) or any(
+        host in providers(site, s.name) for s in site.services.values()
+        if s.type in cat.service_types and cat.service_types[s.type].persons)
+
+
 def local_users(site: Site, host: str) -> list[LocalUser]:
-    """On a site without a directory, the persons the host's access rules admit, as
-    local users with their uid and groups; on a directory site, none."""
+    """On a site without a directory, the persons and the service and shared accounts the
+    host's access rules admit, and every enabled person on a host that serves persons,
+    with uid, groups, keys, shell, home and slot refs (`local-accounts.md` 3.1); on a
+    directory site, none."""
     _host(site, host)
     if backend(site) == "directory" or not converged(site, host):
         return []
+    from .secret_slots import slot_refs  # the slots derive from this module's queries
+
+    refs = slot_refs(site)
     groups = site.identity.groups
     allowed = admitted(site, host)
+    everyone = serves_persons(site, host)
+    r = site.identity.realm
+    shell = r.default_shell if r else DEFAULT_SHELL
     out = []
     for p in persons(site):
-        if set(p.groups or ()) & allowed:
-            out.append(LocalUser(p.login, p.name, p.uid,
-                                 tuple((g, groups[g].gid) for g in p.groups), p.keys))
+        if everyone or set(p.groups or ()) & allowed:
+            out.append(LocalUser(
+                p.login, "person", p.uid, tuple((g, groups[g].gid) for g in p.groups or ()),
+                p.keys, NOLOGIN if p.login_method == "none" else shell, None,
+                refs.get(f"person/{p.login}", ())))
+    for acct in active_accounts(site).values():
+        if acct.kind in ("service", "shared") and set(acct.groups) & allowed:
+            keys = (acct.pubkey,) if acct.pubkey else tuple(
+                k for p in persons(site) if acct.pubkeys_from_group in (p.groups or ())
+                for k in p.keys)
+            out.append(LocalUser(acct.name, acct.kind, acct.uid,
+                                 tuple((g, groups[g].gid) for g in acct.groups), keys,
+                                 acct.shell, acct.home, refs.get(f"account/{acct.name}", ())))
+    return out
+
+
+def known_by(site: Site, group: str) -> list[str]:
+    """The shared accounts whose password the group's members know: an offboard of a
+    member marks their slots for rotation (decision 38 C1)."""
+    if group not in site.identity.groups:
+        raise ModelError([f"no identity group {group} in site {site.info.name}"])
+    return sorted(a.name for a in active_accounts(site).values() if a.known_by == group)
+
+
+def account_blocks(site: Site) -> list[tuple[str, dict[str, Account]]]:
+    """The accounts blocks of the active catalogue entries, each with its entry."""
+    cat = site.catalogue
+    out = [(f"service type {t}", cat.service_types[t].accounts)
+           for t in sorted(active_types(site)) if t in cat.service_types]
+    out += [(f"class {c}", cat.classes[c].accounts)
+            for c in sorted(active_classes(site)) if c in cat.classes]
+    return out
+
+
+def active_accounts(site: Site) -> dict[str, Account]:
+    """The site's accounts with those of every active catalogue entry."""
+    out = dict(site.identity.accounts)
+    for _, accounts in account_blocks(site):
+        for name, acct in accounts.items():
+            out.setdefault(name, acct)
     return out
 
 
@@ -253,3 +338,98 @@ def active_grants(site: Site) -> dict[str, Grant]:
         for name, grant in grants.items():
             out.setdefault(name, grant)
     return out
+
+
+@dataclass(frozen=True)
+class PersonProfile:
+    """A person's profile as onboarding applies it: the profile's values under the
+    person's own."""
+    login: str
+    profile: str
+    groups: tuple[str, ...]
+    deliveries: dict[str, bool]
+    params: dict[str, dict[str, Any]]  # delivery -> params, person over profile over default
+    quotas: dict[str, str | None]  # home, offsite: person, profile, provider default
+
+
+@dataclass(frozen=True)
+class ProjectedPerson:
+    """A person as an estate's nodes see it (cloud/projection.md 2)."""
+    login: str
+    uid: int
+    gid: int  # the estate group's
+    gecos: str
+    mail: str | None
+    keys: tuple[str, ...]
+
+
+def delivery_blocks(site: Site) -> list[tuple[str, dict[str, Delivery]]]:
+    cat = site.catalogue
+    return [(f"service type {t}", cat.service_types[t].deliveries)
+            for t in sorted(active_types(site)) if t in cat.service_types]
+
+
+def active_deliveries(site: Site) -> dict[str, Delivery]:
+    """The delivery contracts of the active types, in onboard order."""
+    out = {name: d for _, block in delivery_blocks(site) for name, d in block.items()}
+    return dict(sorted(out.items(), key=lambda kv: kv[1].order))
+
+
+def recovery_group(site: Site) -> str | None:
+    """The IdP's recovery group, the entitlement no profile may seed (K10)."""
+    for svc in site.services.values():
+        if svc.type == "idp" and providers(site, svc.name):
+            return svc.params.get("recovery_group")
+    return None
+
+
+def _quota_default(site: Site, key: str) -> str | None:
+    """The provider default of a quota: the homes parent's per-home quota."""
+    if key == "home":
+        return next((ds.homes["quota"] for ds in site.storage.datasets.values()
+                     if ds.homes is not None), None)
+    return None
+
+
+def person_profile(site: Site, login: str) -> PersonProfile:
+    person = site.persons.get(login)
+    if person is None:
+        raise ModelError([f"no person {login} in site {site.info.name}"])
+    name = person.profile or site.people.default_profile
+    profile = site.people.profiles[name]
+    deliveries = active_deliveries(site)
+    params: dict[str, dict[str, Any]] = {}
+    for d, spec in deliveries.items():
+        values = {k: s.default for k, s in spec.params.items() if not s.required}
+        values.update(profile.params.get(d, {}))
+        values.update(person.deliveries.get(d, {}))
+        params[d] = values
+    quotas = {k: person.quotas.get(k) or profile.quotas.get(k) or _quota_default(site, k)
+              for k in ("home", "offsite")}
+    return PersonProfile(login, name, profile.groups, dict(profile.deliveries), params, quotas)
+
+
+def estate_persons(site: Site, estate: str) -> tuple[ProjectedPerson, ...] | None:
+    """The persons an estate's nodes carry: on a site without a directory every enabled
+    member of the estate's group; None on a directory site, where the directory
+    answers."""
+    found = site.cloud.estates.get(estate)
+    if found is None:
+        raise ModelError([f"no estate {estate} in site {site.info.name}"])
+    if backend(site) == "directory":
+        return None
+    gid = site.identity.groups[found.group].gid
+    return tuple(ProjectedPerson(p.login, p.uid, gid, p.gecos, p.mail, p.keys)
+                 for p in persons(site) if found.group in (p.groups or ()))
+
+
+def vpn_identities(site: Site, segment: str) -> tuple[str, tuple[str, ...] | None]:
+    """A vpn segment's identity group and the persons it admits; None for the persons
+    on a directory site, where the converge expands the group (people 9)."""
+    seg = site.segments.get(segment)
+    if seg is None or seg.members is None:
+        raise ModelError([f"segment {segment}: no vpn segment with members in site "
+                          f"{site.info.name}"])
+    if backend(site) == "directory":
+        return seg.members, None
+    return seg.members, tuple(p.login for p in persons(site) if seg.members in (p.groups or ()))

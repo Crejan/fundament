@@ -14,6 +14,21 @@ secret slot, [secrets.md#entity-slots](secrets.md#entity-slots)),
 [virt.md#placement](virt.md#placement)) or `none`. Drives are by-id paths
 only.
 
+A pool's key in `storage.yml` is site-unique and datasets are written under
+it; its `name` is what the pool is called on its host (default the key),
+unique per host. Two nodes may therefore each carry a pool of one name
+under two keys, which is what a Proxmox `zfspool` storage spanning nodes
+needs ([virt.md#virtyml](virt.md#virtyml)). Keying pools by host instead
+was rejected: every dataset key would change with it.
+
+A dataset keeps its site key (`<pool key>/<path>`) in the model;
+`zfs_dataset(site, dataset)` gives it as its host knows it: the host, the
+on-host name `<pool name>/<path>`, and the mountpoint (its own property,
+else `/<on-host name>`). Everything that touches the host reads that form:
+`dataset_properties` sets that mountpoint, `datasets_on` orders parents
+before children by it, and a guest mount's source is it. Where a pool's
+name is its key, both forms agree.
+
 Properties are split by owner. The site sets the root's tunable keys; the
 cipher and the creation-only keys are the product's and refused in a
 site's file. `dataset_properties(site, dataset)` merges
@@ -38,7 +53,10 @@ branch the dataset on every sync.
 A LUKS volume belongs to a host, and a host with one carries the
 encrypted-volume marker (`volumes_on`); nothing declares the marker itself.
 Its passphrase is a slot
-([secrets.md#entity-slots](secrets.md#entity-slots)).
+([secrets.md#entity-slots](secrets.md#entity-slots)). A volume row with
+the provider's volume `type` is a cloud host's data volume, admitted on
+cloud hosts only: one row shape for both, the placement keeping only the OS
+volume ([cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement)).
 
 ## Shares
 

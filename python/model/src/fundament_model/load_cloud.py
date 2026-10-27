@@ -1,0 +1,258 @@
+"""Cloud: a cloud VM's placement, cloud.yml (the template registry and the booking
+estates), and their checks against providers, segments and services."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ._check import DOTTED, NAME, Check
+from ._parse import named, table
+from .entities import CLOUD_PURPOSES, Cloud, CloudPlacement, CloudTemplate, Estate, Site
+from .resolve import Address
+
+PLACEMENT_KEYS = ("provider", "account", "instance_type", "location", "spot", "image",
+                  "os_volume", "description", "instance_name")
+ESTATE_REQUIRED = ("booking", "provider", "account", "service_id", "node_class", "families",
+                   "warm", "notify", "group", "tunnel", "anchor", "endpoint", "zone")
+# Product defaults of an estate (cloud/booking.md 2): a poll interval the provider's rate
+# limit tolerates, a runaway backstop rather than a quota, how long a job is kept, the
+# longest wait a booking may ask for.
+ESTATE_DEFAULTS = {"concurrency": 20, "poll_seconds": 60, "retention_days": 30,
+                   "max_wait_ceiling": 14}
+WARM_KEYS = ("warm", "per_pair", "max")
+
+
+def cloud_placement_of(c: Check, raw: Any, name: str, where: str) -> CloudPlacement | None:
+    here = f"{where} placement"
+    if not c.mapping(raw, here, ("provider", "account", "instance_type", "location", "image",
+                                 "os_volume"), PLACEMENT_KEYS[4:]):
+        return None
+    image = raw["image"]
+    template = None
+    if isinstance(image, dict):
+        if c.mapping(image, f"{here} image", ("template",)):
+            template = c.text(image, "template", f"{here} image", pattern=NAME)
+        image = None
+    elif not isinstance(image, str) or not image:
+        c.add(f"{here}: image is a provider image name or {{template: <family>}}")
+        image = None
+    os_volume = raw["os_volume"]
+    size = (c.integer(os_volume, "size", f"{here} os_volume", low=1)
+            if c.mapping(os_volume, f"{here} os_volume", ("size",)) else None)
+    return CloudPlacement(
+        provider=c.text(raw, "provider", here, pattern=NAME) or "",
+        account=c.text(raw, "account", here, pattern=NAME) or "",
+        instance_type=c.text(raw, "instance_type", here) or "",
+        location=c.text(raw, "location", here, pattern=NAME) or "",
+        spot=c.flag(raw, "spot", here), image=image, template=template, os_volume=size or 0,
+        description=c.text(raw, "description", here, default=None),
+        instance_name=c.text(raw, "instance_name", here, default=name, pattern=NAME) or name)
+
+
+def cloud_of(c: Check, data: Any) -> Cloud:
+    where = "cloud.yml"
+    if data is None or not c.mapping(data, where, (), ("templates", "estates")):
+        return Cloud()
+    templates = []
+    raw_rows = data.get("templates") or []
+    if not isinstance(raw_rows, list):
+        c.add(f"{where}: templates is a list of {{provider, families, name, version?, "
+              "region?, note?}}")
+        raw_rows = []
+    for n, row in enumerate(raw_rows):
+        here = f"{where} template {n}"
+        if not c.mapping(row, here, ("provider", "families", "name"),
+                         ("version", "region", "note")):
+            continue
+        templates.append(CloudTemplate(
+            provider=c.text(row, "provider", here, pattern=NAME) or "",
+            families=c.names(row, "families", here, pattern=NAME),
+            name=c.text(row, "name", here) or "",
+            version=str(row["version"]) if row.get("version") is not None else None,
+            region=c.text(row, "region", here, default=None, pattern=NAME),
+            note=c.text(row, "note", here, default=None)))
+    estates: dict[str, Estate] = {}
+    for name, raw in table(c, data, "estates", where):
+        here = f"estate {name}"
+        if not named(c, name, here) or not c.mapping(
+                raw, here, ESTATE_REQUIRED,
+                ("standby", "automation_keys", *ESTATE_DEFAULTS)):
+            continue
+        warm = raw["warm"]
+        if c.mapping(warm, f"{here} warm", WARM_KEYS):
+            warm = {k: c.integer(warm, k, f"{here} warm", low=0) or 0 for k in WARM_KEYS}
+        else:
+            warm = {}
+        notify = raw["notify"]
+        receiver = (c.text(notify, "receiver", f"{here} notify", pattern=NAME)
+                    if c.mapping(notify, f"{here} notify", ("receiver",)) else None)
+        numbers = {k: c.integer(raw, k, here, default=v, low=1) or v
+                   for k, v in ESTATE_DEFAULTS.items()}
+        estates[name] = Estate(
+            name=name, booking=c.text(raw, "booking", here, pattern=NAME) or "",
+            standby=c.text(raw, "standby", here, default=None, pattern=NAME),
+            provider=c.text(raw, "provider", here, pattern=NAME) or "",
+            account=c.text(raw, "account", here, pattern=NAME) or "",
+            service_id=c.text(raw, "service_id", here) or "",
+            node_class=c.text(raw, "node_class", here, pattern=NAME) or "",
+            families=c.names(raw, "families", here, pattern=NAME), warm=warm, **numbers,
+            notify=receiver or "", group=c.text(raw, "group", here, pattern=NAME) or "",
+            tunnel=c.text(raw, "tunnel", here, pattern=NAME) or "",
+            anchor=c.text(raw, "anchor", here, pattern=NAME) or "",
+            endpoint=c.text(raw, "endpoint", here, pattern=DOTTED) or "",
+            zone=c.text(raw, "zone", here, pattern=DOTTED) or "",
+            automation_keys=c.flag(raw, "automation_keys", here))
+    return Cloud(tuple(templates), estates)
+
+
+def provider_problems(site: Site) -> list[str]:
+    """A cloud provider entry: its accounts, regions and switches."""
+    problems = []
+    for name, spec in site.info.providers.items():
+        if spec.get("type") != "cloud":
+            continue
+        where = f"site {site.info.name} provider {name}"
+        accounts = spec.get("accounts")
+        if not isinstance(accounts, dict) or not accounts:
+            problems.append(f"{where}: accounts is a mapping of account name to {{purpose}}")
+        else:
+            for account, entry in accounts.items():
+                if not isinstance(entry, dict) or set(entry) != {"purpose"} or (
+                        entry["purpose"] not in CLOUD_PURPOSES):
+                    problems.append(f"{where} account {account}: {{purpose}}, one of "
+                                    f"{', '.join(sorted(CLOUD_PURPOSES))}")
+        regions = spec.get("regions")
+        if regions is not None and not (isinstance(regions, list) and all(
+                isinstance(r, str) and NAME.match(r) for r in regions)):
+            problems.append(f"{where}: regions is a list of region names")
+        for flag in ("ipv4_only", "ingress"):
+            if not isinstance(spec.get(flag, False), bool):
+                problems.append(f"{where}: {flag} is true or false")
+    return problems
+
+
+def _cloud(site: Site, name: str) -> dict[str, Any] | None:
+    spec = site.info.providers.get(name)
+    return spec if spec is not None and spec.get("type") == "cloud" else None
+
+
+def _region(site: Site, provider: dict[str, Any], region: str, where: str) -> list[str]:
+    regions = provider.get("regions")
+    if region != "auto" and isinstance(regions, list) and region not in regions:
+        return [f"{where}: region {region} is not one of the provider's {', '.join(regions)}"]
+    return []
+
+
+def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
+    """Placements against their provider and the registry; estates against their
+    services, segments, groups and receivers; the node tunnel's rows."""
+    problems = provider_problems(site)
+    cloud = site.cloud
+    for row in cloud.templates:
+        where = f"cloud.yml template {row.name}"
+        provider = _cloud(site, row.provider)
+        if provider is None:
+            problems.append(f"{where}: provider {row.provider} is no cloud provider")
+        elif row.region is not None:
+            problems += _region(site, provider, row.region, where)
+    for host in site.hosts.values():
+        where = f"{host.kind} {host.name}"
+        if host.kind == "cloud_vm" and host.cloud is None:
+            problems.append(f"{where}: a cloud_vm needs a placement {{provider, account, "
+                            "instance_type, location, image, os_volume}}")
+        place = host.cloud
+        if place is None:
+            continue
+        provider = _cloud(site, place.provider)
+        if provider is None:
+            problems.append(f"{where}: provider {place.provider} is no cloud provider")
+            continue
+        if place.account not in (provider.get("accounts") or {}):
+            problems.append(f"{where}: account {place.account} is no account of "
+                            f"{place.provider}")
+        problems += _region(site, provider, place.location, f"{where} placement")
+        if place.template is not None and not any(
+                r.provider == place.provider and place.template in r.families
+                for r in cloud.templates):
+            problems.append(f"{where}: template {place.template}: no registry row of "
+                            f"{place.provider} carries that family")
+    for vol in site.storage.volumes.values():
+        host = site.hosts.get(vol.host)
+        if vol.type is not None and host is not None and host.kind != "cloud_vm":
+            problems.append(f"volume {vol.name}: a type is a cloud data volume's; {vol.host} "
+                            "is no cloud_vm")
+    tunnels: dict[str, str] = {}
+    for estate in cloud.estates.values():
+        problems += _check_estate(site, estate, addresses, tunnels)
+    return problems
+
+
+def _check_estate(site: Site, estate: Estate, addresses: list[Address],
+                  tunnels: dict[str, str]) -> list[str]:
+    where = f"estate {estate.name}"
+    out = []
+    booking = site.services.get(estate.booking)
+    if booking is None or booking.type != "cloud-booking":
+        out.append(f"{where}: booking {estate.booking} is no cloud-booking service")
+    anchor = site.services.get(estate.anchor)
+    if anchor is None or anchor.type != "node-anchor":
+        out.append(f"{where}: anchor {estate.anchor} is no node-anchor service")
+    provider = _cloud(site, estate.provider)
+    if provider is None:
+        out.append(f"{where}: provider {estate.provider} is no cloud provider")
+    elif estate.account not in (provider.get("accounts") or {}):
+        out.append(f"{where}: account {estate.account} is no account of {estate.provider}")
+    for family in estate.families:
+        if not any(r.provider == estate.provider and family in r.families
+                   for r in site.cloud.templates):
+            out.append(f"{where}: family {family}: no registry row of {estate.provider}")
+    if estate.node_class not in site.catalogue.classes:
+        out.append(f"{where}: node_class {estate.node_class} is not in the catalogue")
+    group = site.identity.groups.get(estate.group)
+    if group is None or group.gid is None:
+        out.append(f"{where}: group {estate.group} is no identity group with a gid (the "
+                   "nodes' group)")
+    if estate.notify not in site.observability.receivers:
+        out.append(f"{where}: notify receiver {estate.notify} is no receiver")
+    zones = [p.get("zone") for p in site.info.providers.values() if p.get("type") == "public-dns"]
+    fqdn = f"{estate.endpoint}.{site.info.base_domain}"
+    if not zones:
+        out.append(f"{where}: the anchor's endpoint {estate.endpoint} is a public record; "
+                   "the site names no public-dns provider")
+    elif not any(fqdn == z or fqdn.endswith(f".{z}") for z in zones if isinstance(z, str)):
+        out.append(f"{where}: endpoint {fqdn} is in no public zone ({', '.join(map(str, zones))})")
+    seg = site.segments.get(estate.tunnel)
+    if seg is None or seg.role != "node-tunnel":
+        out.append(f"{where}: tunnel {estate.tunnel} is no segment of role node-tunnel")
+        return out
+    other = tunnels.setdefault(estate.tunnel, estate.name)
+    if other != estate.name:
+        out.append(f"{where}: tunnel {estate.tunnel} is estate {other}'s already")
+    if seg.dhcp:
+        out.append(f"{where}: tunnel {estate.tunnel}: node addresses are allocated at run "
+                   "time, not leased")
+    rows = sorted((a for a in addresses if a.segment == estate.tunnel), key=lambda a: a.index)
+    anchors = [anchor.provider_host] if anchor is not None and anchor.provider_host else []
+    bookers = [booking.provider_host] if booking is not None and booking.provider_host else []
+    # One row for the anchor at the first host index, one for the active booking host
+    # (the management peer, decision 33); the standby is cold and holds none.
+    if not rows or rows[0].index != 1 or rows[0].owner not in anchors:
+        out.append(f"{where}: tunnel {estate.tunnel}'s first host index holds the anchor's "
+                   "row")
+    peers = rows[1:]
+    if len(peers) != 1 or peers[0].owner not in bookers:
+        out.append(f"{where}: tunnel {estate.tunnel} holds exactly one more row, the "
+                   f"booking host's (the management peer); found "
+                   f"{', '.join(a.owner for a in peers) or 'none'}")
+    if estate.standby is not None:
+        if estate.standby not in site.hosts:
+            out.append(f"{where}: standby {estate.standby} is no host")
+        elif estate.standby in bookers:
+            out.append(f"{where}: standby {estate.standby} is the active booking host")
+    for rec in rows:
+        iface = next((i for i in site.hosts[rec.owner].interfaces or ()
+                      if i.name == rec.interface), None)
+        if iface is None or iface.type != "wireguard":
+            out.append(f"{where}: {rec.owner}'s row on {estate.tunnel} is on a wireguard "
+                       "interface")
+    return out

@@ -32,6 +32,7 @@ backend:
   prefix: 192.0.2.0/26
   gateway: 1
 remote:
+  members: family
   egress: allow
   role: vpn
   prefix: 192.0.2.64/26

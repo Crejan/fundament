@@ -1,3 +1,4 @@
 1: {owner: hv1, interface: vmbr1, static: true}
 2: {owner: store, interface: net1, static: true}
 3: {owner: jump, interface: net1, static: true}
+10: {owner: robot1, static: true, mac: "02:00:00:00:09:01"}

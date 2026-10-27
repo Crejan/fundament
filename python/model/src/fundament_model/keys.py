@@ -49,4 +49,9 @@ def entity_keys(site: Site) -> dict[str, Any]:
     out.update({key(site, "pve-storage", s.name): s for s in site.virt.storages.values()})
     out.update({key(site, "image", i.name): i for i in site.virt.images.values()})
     out.update({key(site, "cluster", c.name): c for c in site.virt.clusters.values()})
+    out.update({key(site, "estate", e.name): e for e in site.cloud.estates.values()})
+    out.update({key(site, "relying-party", r.name): r
+                for r in site.identity.relying_parties.values()})
+    out.update({key(site, "person-profile", p.name): p
+                for p in site.people.profiles.values()})
     return out

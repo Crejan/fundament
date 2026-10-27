@@ -1,0 +1,7 @@
+# CPUs the site's boards carry; values that follow the CPU, not the board.
+example-cpu16:
+  model: Example CPU 16
+  cores: 16
+  base_mhz: 2400
+  params:
+    example.site.realtime.realtime_isolcpus: 2-15

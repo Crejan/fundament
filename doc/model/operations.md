@@ -28,21 +28,18 @@ The OS family is not modelled; facts decide.
 threshold and feature-update policy. There is no reboot field: the
 product reboots nothing automatically.
 
-`reboot_tiers(site)` orders reboots by dependency unless the site declares
-`tiers`, which then replace the derivation. Derived tiers hold converged
-hosts only ([people.md#converged-hosts](people.md#converged-hosts)) and
-never a hypervisor (`operations.hypervisor`: a host that carries guests or
-has a class that may). Tier n holds the hosts whose dependents all reboot
-in earlier tiers: the first tier is the hosts nothing depends on, the last
-the ones everything else needs, and hosts that depend on each other in a
-cycle share the last tier. The list may have any number of tiers.
+`reboot_tiers(site)` is the converge tiers reversed
+([roles.md#tiers](roles.md#tiers)) unless the site declares `tiers`, which
+then replace the derivation. Derived tiers hold converged hosts only
+([people.md#converged-hosts](people.md#converged-hosts)), grouped by
+`tier_of`, hubs and clients first and the appliance last: what everything
+else needs goes down last and comes back first. The hypervisor tier never
+reboots by the product (`operations.hypervisor`: a host that carries guests
+or has a class that may); a parked host has no tier. Revision 3's
+derivation from consumption (`operations.dependents`) is deleted.
 
-Dependencies are the model's known consumption,
-`operations.dependents(site)` (host -> its dependents): share mounts, the
-directory every converged host joins, resolvers and time servers, and
-flows from a host, scrapes excluded.
-
-A declared tier naming a hypervisor is refused: the hypervisor tier is
+`tiers` stays the override for a host the derivation cannot place. A
+declared tier naming a hypervisor is refused: the hypervisor tier is
 never automatic (decision 22). Declared tiers otherwise override rather
 than being refused where the model could derive: "declare only where the
 model cannot derive" is a rule no loader check can run.
@@ -57,8 +54,10 @@ Two halves, following the hub rule of `.claude/rules/model-first.md`:
   active blocks count. `observability_contributions(site)` merges them,
   each rule pack with the entries that ship it and its bound parameters;
   `diag_nouns(site)` lists the active blocks' verbs, what the dispatcher
-  on this site can run. It is not the vocabulary a diag identity is
-  checked against (below).
+  on this site can run, and `diag_nouns(site, host)` the verbs of the
+  blocks that apply to the host (the profile table's `diag` predicate,
+  [roles.md#predicates](roles.md#predicates)). Neither is the vocabulary a
+  diag identity is checked against (below).
 - **Site configuration** is `observability.yml`: alert receivers, digest,
   relay, runbook base, retention, dashboard roles, diag identities, and the
   rule packs' parameters. A pack's parameters are bound against its typed
@@ -84,9 +83,13 @@ the type that brings it; `diag_nouns(site)` is the narrower, active list.
 `monitored_units(site, host)` is the units of the services the host
 provides, of its jobs and of its types' and classes' blocks. Scrape
 targets carry `instance` (the host name), `placement` (a guest's parent)
-and `classes` (all of the host's declared classes; one `class` label cannot
-hold several). The scraper is the provider of the product type
+and `classes` (the host's classes with implication followed, sorted: the
+inventory's `fundament_classes`,
+[inventory.md#the-projection](inventory.md#the-projection); one `class`
+label cannot hold several). The scraper is the provider of the product type
 `prometheus`, and its flows derive ([policy.md#derived-flows](policy.md#derived-flows)).
+Which hosts a host's change must refresh, the scraper among them:
+[inventory.md#hubs](inventory.md#hubs).
 
 ## Jobs
 

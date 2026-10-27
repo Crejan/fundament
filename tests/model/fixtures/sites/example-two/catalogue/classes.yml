@@ -1,0 +1,6 @@
+# The second site's own class: a family desktop with the site's journal values.
+family-desk:
+  description: A shared desktop at home.
+  kinds: [machine]
+  implies: [workstation]
+  profiles: [desk]

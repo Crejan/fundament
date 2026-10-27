@@ -27,13 +27,18 @@ def fails(copy, expected: str) -> None:
 
 
 def test_publications_of_a_proxy(site):
-    (pub,) = publications(site, "proxy")
+    pub, idp = publications(site, "proxy")
     assert (pub.service, pub.names, pub.aliases) == ("wiki", ("wiki.example.org",),
                                                      ("docs.example.org",))
     # The wiki runs on the proxy's own host: the upstream is loopback, plain is fine.
     assert pub.routes == (Route("/", "http://127.0.0.1:8443", "general",
                                 ({"path": "/admin", "return": 404},)),)
     assert (pub.auth, pub.trusts_proxy) == (("oidc", ("staff",)), True)
+    # The IdP's type defaults: its admin console answers 404 off an admin-bound
+    # publication, its credential endpoints sit in the auth rate class.
+    assert (idp.service, idp.locations, idp.rate_paths) == (
+        "login", ({"path": "/admin", "return": 404},), (("/realms", "auth"),))
+    assert idp.routes[0].upstream == "http://198.51.100.2:8080"  # plain on the backend
     with pytest.raises(ModelError, match="no reverse-proxy service wiki"):
         publications(site, "wiki")
 
@@ -46,7 +51,8 @@ def test_published_names_join_the_internal_names(site):
 
 def test_certificates_with_redirects_and_derived_deliveries(site):
     assert certificates(site) == [
-        Certificate("jump", "wiki.example.org", ("docs.example.org", "old-wiki.example.org"),
+        Certificate("jump", "wiki.example.org",
+                    ("docs.example.org", "id.example.org", "old-wiki.example.org"),
                     "share", "acme1", ("nginx.service",)),
         Certificate("spoke1", "pages.example.org", (), "push", "acme1",
                     ("static-site.service",))]
@@ -72,7 +78,9 @@ def test_public_records(site, second):
     assert records.zone == "example.org" and records.deletes is False
     assert records.records == (
         Record("wiki", "A", ("198.51.100.194",)), Record("docs", "A", ("198.51.100.194",)),
+        Record("id", "A", ("198.51.100.194",)),
         Record("old-wiki", "A", ("198.51.100.194",)), Record("vpn", "A", ("198.51.100.194",)),
+        Record("nodes-gw", "A", (), dynamic="anchor1"),  # the estate's anchor endpoint
         Record("@", "MX", ("10 mail.example.net.",), 3600, 10),
         Record("www", "CNAME", ("wiki.example.org.",)))
     assert records.remove == (("legacy", "A"),)
@@ -80,7 +88,7 @@ def test_public_records(site, second):
 
 
 def test_cert_probes(site):
-    assert cert_probes(site) == [Probe("wiki.example.org", 443)]
+    assert cert_probes(site) == [Probe("id.example.org", 443), Probe("wiki.example.org", 443)]
 
 
 def test_a_proxy_reaches_an_upstream_on_another_host(copy):
@@ -89,8 +97,12 @@ def test_a_proxy_reaches_an_upstream_on_another_host(copy):
     copy.replace("services.yml", "      endpoint: https\n", "      endpoint: https\n"
                  "      upstream_tls: internal-ca\n")
     site = copy.load()
-    (pub,) = publications(site, "proxy")
+    pub = publications(site, "proxy")[0]
     assert pub.routes[0].upstream == "https://192.0.2.66:8443"
+    # The wiki, now off the proxy's host, reaches the IdP's public front as a client.
+    oidc = next(f for f in all_flows(site) if f.origin == "oidc")
+    assert (oidc.name, oidc.source.name, oidc.target.name, oidc.hosts, oidc.endpoints) == (
+        "oidc-wiki", "store", "proxy", ("jump",), ("https",))
     flow = next(f for f in all_flows(site) if f.origin == "proxy")
     assert (flow.name, flow.source.name, flow.hosts, flow.endpoints) == (
         "proxy-proxy-wiki", "jump", ("store",), ("https",))

@@ -67,7 +67,7 @@ def _properties(c: Check, raw: Any, where: str, allowed: frozenset[str],
 def _pool(c: Check, name: str, raw: Any) -> ZfsPool | None:
     where = f"pool {name}"
     if not c.mapping(raw, where, ("host", "key"), ("layout", "options", "properties",
-                                                    "snapshots")):
+                                                    "snapshots", "name")):
         return None
     layout = raw.get("layout")
     if layout is not None:
@@ -92,7 +92,8 @@ def _pool(c: Check, name: str, raw: Any) -> ZfsPool | None:
         properties=_properties(c, raw.get("properties"), where, POOL_PROPERTIES,
                                FIXED_POOL_PROPERTIES),
         key=c.text(raw, "key", where, choices=POOL_KEYS) or "file",
-        snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME))
+        snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME),
+        zpool=c.text(raw, "name", where, default=name, pattern=NAME) or name)
 
 
 def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
@@ -188,14 +189,15 @@ def storage_of(c: Check, data: Any) -> Storage:
     for name, raw in table(c, data, "volumes", "storage.yml"):
         where = f"volume {name}"
         if named(c, name, where) and c.mapping(raw, where, ("host", "mount", "size"),
-                                                ("device",)):
+                                                ("device", "type")):
             mount = c.text(raw, "mount", where) or ""
             if mount and not mount.startswith("/"):
                 c.add(f"{where}: mount {mount} is not absolute")
             size = c.integer(raw, "size", where, low=1)
             if size:
                 volumes[name] = Volume(name, c.text(raw, "host", where, pattern=NAME) or "",
-                                       mount, size, c.text(raw, "device", where, default=None))
+                                       mount, size, c.text(raw, "device", where, default=None),
+                                       c.text(raw, "type", where, default=None))
     return out
 
 
@@ -297,9 +299,14 @@ def _under(dataset: str, roots: tuple[str, ...]) -> bool:
 def check_storage(c: Check, site: Site) -> None:
     storage = site.storage
     cat = site.catalogue
+    on_host: dict[tuple[str, str], str] = {}
     for pool in storage.pools.values():
         if pool.host not in site.hosts:
             c.add(f"pool {pool.name}: no such host {pool.host}")
+        other = on_host.setdefault((pool.host, pool.zpool), pool.name)
+        if other != pool.name:
+            c.add(f"pool {pool.name}: {pool.host} has a pool named {pool.zpool} already "
+                  f"({other})")
         if pool.snapshots and pool.snapshots not in storage.snapshots:
             c.add(f"pool {pool.name}: no snapshot policy {pool.snapshots}")
     homes_on: dict[str, str] = {}

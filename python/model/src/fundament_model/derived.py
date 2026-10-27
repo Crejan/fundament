@@ -15,7 +15,8 @@ from collections.abc import Callable, Iterator
 from .destinations import destinations
 from .entities import ICMP_FAMILY, INTERNET, Flow, PortRange, Ref, Site
 from .errors import ModelError
-from .people import account_hosts, command_blocks
+from .idp import gate_proxies, idp_service, sso_services
+from .people import account_hosts, command_blocks, directory_services
 from .query import providers, scrape_via, serving, ssh_service
 from .resolve import Address, site_addresses
 from .sources import Network, ref_sources
@@ -119,7 +120,47 @@ def _egress(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
                 description=f"{seg.name} reaches the internet; its egress is allow.")
 
 
-CONTRIBUTORS: list[Contributor] = [_clients, _scrapes, _callers, _proxies, _egress]
+def _idp(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """The IdP to the directory it federates; every confidential client to the IdP's
+    public front (the proxy that publishes it, or the IdP itself)."""
+    svc = idp_service(site)
+    if svc is None:
+        return
+    idp_hosts = providers(site, svc.name)
+    for directory in directory_services(site):
+        servers = tuple(h for h in providers(site, directory) if h not in idp_hosts)
+        for host in idp_hosts:
+            if servers:
+                suffix = f"-{host}" if len(idp_hosts) > 1 else ""
+                yield f"idp-federation{suffix}", dict(
+                    source=Ref("host", host), target=Ref("service", directory),
+                    origin="idp-federation", hosts=servers, endpoints=("ldaps",),
+                    description="The IdP reads the directory it federates.")
+    pub = next((p for p in svc.publish if p.listen is None), None)
+    if pub is None:
+        return
+    front = svc if pub.via == "self" else site.services.get(pub.via)
+    if front is None:
+        return
+    front_hosts = tuple(providers(site, front.name))
+    endpoint = (pub.endpoint or "http") if pub.via == "self" else "https"
+    consumers = [(s, providers(site, s)) for s in sso_services(site, confidential=True)]
+    consumers += [(p, providers(site, p)) for p in gate_proxies(site)]
+    seen: set[str] = set()  # one flow per consumer host: they all reach the one front
+    for consumer, hosts in consumers:
+        for host in hosts:
+            if host in front_hosts or host in seen:
+                continue
+            seen.add(host)
+            suffix = f"-{host}" if len(hosts) > 1 else ""
+            yield f"oidc-{consumer}{suffix}", dict(
+                source=Ref("host", host), target=Ref("service", front.name), origin="oidc",
+                hosts=front_hosts, endpoints=(endpoint,),
+                description=f"{consumer} reaches the IdP's public front.")
+
+
+# The egress flows last, so they follow every declared and derived flow.
+CONTRIBUTORS: list[Contributor] = [_clients, _scrapes, _callers, _proxies, _idp, _egress]
 
 
 def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:

@@ -1,0 +1,8 @@
+# The second site's table: its own profile and values, independent of the first's.
+profiles:
+  desk:
+    - {role: example.site.journal, phase: os}
+    - {role: example.site.kiosk, phase: service, when: hardware_gpu}
+classes:
+  family-desk: {params: {example.site.journal.journal_cap: 8G,
+                         example.site.journal.journal_forward: true}}

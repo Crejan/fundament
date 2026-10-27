@@ -1,0 +1,134 @@
+# Cloud providers, cloud VMs and booking estates
+
+What the model holds of a cloud provider, of the VMs the site keeps there,
+and of a booking estate whose nodes are booked per person and are no model
+hosts. Schema: [model/README.md#siteyml](../../model/README.md#siteyml)
+(the `cloud` provider), [model/README.md#cloudyml](../../model/README.md#cloudyml).
+Parsing and checks are `load_cloud.py`; queries `cloud.py`.
+
+## The provider entry
+
+A `cloud` provider in `site.yml` names its driver, its accounts with their
+purpose (`service`, `booking`, `image`) and the image prefix the bake
+program writes under. Each account has its own credential slot
+(`site/provider/<provider>/<account>/token`, gate `stop`), replacing
+revision 3's one provider token: a booking service and an image bake run
+with credentials that cannot do each other's work.
+
+Two switches are off in the product and the site's to set (decision 32
+C2): `ipv4_only` forces IPv4 resolution of the provider API, `ingress`
+lets the driver render the flows to its VMs into the provider's firewall.
+`provider_ingress(site, provider)` gives those rules per host, from
+`flows_to`, and is empty while `ingress` is off: the flows stay the one
+home of who may reach a cloud VM.
+
+No check ties a placement or an estate to an account's purpose: no rule
+says which purpose a VM needs.
+
+## Cloud VM placement
+
+A `cloud_vm` host requires `placement`: provider, account, instance type,
+location (a region of the provider or `auto`), image (a provider image name
+or a registry family), OS volume size. `instance_name` defaults to the host
+name; the A/B recovery slot overrides it, which is why it is a field. The
+public address is never stored: the provider assigns it and may change it,
+so it is the driver's to read, not a model fact. A data volume is a
+`storage.yml` volume with the provider's volume `type`, admitted on cloud
+hosts only (one volume row shape, [storage.md#volumes](storage.md#volumes)).
+
+The controller reaches a cloud VM on its address on a `vpn` or
+`node-tunnel` segment, with `bootstrap: provider-address` for the first
+contact before the tunnel exists ([virt.md#connection](virt.md#connection)).
+
+## The template registry
+
+`cloud.yml` `templates` is the one registry of what may be booked, for
+service VMs and nodes alike: rows of provider, families, image name, and
+optionally version, region, note. `cloud_templates(site, family,
+region=None)` gives a family's rows in a region or any. A placement's
+`{template: <family>}` and an estate's families must have a row of their
+provider. Revision 3's `virt.yml` `templates` and `guests.cloud_templates`
+are deleted: one registry, one reader.
+
+The bake ledger (what was baked when, from which inputs) is not model data:
+only the bake program and the operator read it, no query or converge does.
+It stays with the image builder. The registry row is what may be booked;
+the ledger is how it came to exist.
+
+## Booking estates
+
+An estate is one booking deployment: the `cloud-booking` service that books
+nodes, the provider account it books on, the node class booked nodes take
+their values from (nodes are no model hosts, decision 36 C5), the families,
+the warm pool, the receiver it notifies, the node group, the tunnel, the
+`node-anchor` service and its public endpoint. The booking program lives in
+its own repository (decision 32 C1); the estate is what the product's
+deploy role, anchor reconciler and node-push contract read.
+
+Load-bearing rules:
+
+- **One active booking host.** `standby` is a cold host with no tunnel row
+  (decision 33); a standby that is the booking host is refused. Exactly one
+  booking service active per account is the booking repository's lease, not
+  a model check.
+- **The group has a gid**: it is the booked nodes' primary group on both
+  backends ([people.md#estate-persons](people.md#estate-persons)).
+- **The endpoint is a dynamic public record.** The anchor's provider
+  address changes on a rebuild; nodes dial a stable name. The model derives
+  a public record for the endpoint marked `dynamic` with the anchor host,
+  and the provider driver fills its value
+  ([edge.md#public-records](edge.md#public-records)). A public-dns zone
+  must hold the name, else the estate is refused.
+- **Two estates never share a tunnel.**
+
+The product defaults of the timing fields (concurrency, poll interval,
+retention, the wait ceiling in days) come from the booking specification
+and are the README's.
+
+## The node tunnel
+
+A segment of role `node-tunnel` carries the nodes' /32s, allocated at run
+time by the booking service, so the model holds only two rows: the first
+host index is the anchor's, the next the active booking host's, the one
+management peer. A third row is refused (decision 33: one management peer
+per anchor, the assumption the node-push contract and the reconciler state).
+Both rows sit on WireGuard interfaces; the segment has no pool.
+
+`node_tunnel(site, estate)` gives what the anchor and the booking host
+render: the prefix, the anchor and its tunnel address, the endpoint and
+port, the destinations, the management peer and the keepalive.
+`destinations` are the /32s the allow flows from the tunnel segment (or a
+group holding it) reach. Consumption is a flow, not a list: a site lets
+nodes reach a service by writing the flow, and the tunnel's routes follow.
+A broader source (`any`) or a host's own tunnel /32 contributes no
+destination, so a site-wide rule does not route every node everywhere.
+
+## Product types
+
+`cloud-booking` and `node-anchor` (WireGuard over UDP) ship with
+observability blocks. The anchor's reconciler is a command account of
+`node-anchor` with `from: {type: cloud-booking}`: the model fixes its
+callers, the booking hosts, so the site names none in `command_callers`
+and the account is active wherever the anchor is. Its privilege is a grant
+of the same block naming it
+([people.md#command-accounts](people.md#command-accounts)).
+
+Slots: per estate the node login key (`node-key`, generated; its public
+half is baked into images) and the notifier credential (`notifier`, gate
+`stop`); the management and anchor tunnel keys are the WireGuard interface
+slots ([secrets.md#entity-slots](secrets.md#entity-slots)). A person's
+automation key for booked nodes:
+[secrets.md#person-and-account-slots](secrets.md#person-and-account-slots).
+
+## What a site provides
+
+- Per cloud provider: driver, accounts with their purpose, image prefix;
+  one credential per account, imported.
+- A placement on every `cloud_vm`.
+- `cloud.yml`: registry rows for every family it books or places; per
+  estate the fields above, a `node-tunnel` segment with the two rows, a
+  `public-dns` zone holding the endpoint, the notifier credential.
+- The flows from the tunnel segment to whatever nodes must reach.
+
+Not built: no driver reads `provider_ingress` or fills the dynamic record;
+no booking service consumes `node_tunnel`.

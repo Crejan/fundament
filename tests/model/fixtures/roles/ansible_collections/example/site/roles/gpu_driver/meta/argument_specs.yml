@@ -1,0 +1,7 @@
+---
+# An invented fixture role: only its declaration exists.
+argument_specs:
+  main:
+    short_description: The vendor GPU driver.
+    options:
+      gpu_driver_branch: {type: str, choices: [stable, beta], default: stable, description: The driver branch.}

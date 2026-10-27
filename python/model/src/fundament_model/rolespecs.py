@@ -1,0 +1,162 @@
+"""Role parameter declarations: every role's `meta/argument_specs.yml`, read into the
+catalogue's `roles.yml` in the model's declaration form.
+
+`make catalogue/roles` runs `fundament-catalogue-roles --out <file> <root>...` before the
+tests and the wheel, so the loader reads one catalogue file and never a collection tree.
+A root holds `ansible_collections/<namespace>/<collection>/roles/<role>/`; each role's
+`main` entry point is its declaration and its optional `meta/fundament.yml` names the
+options a host may set (`per_host`). A site builds its own roles into
+`<site>/catalogue/roles.yml` the same way.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .errors import ModelError
+from .yamlio import read_yaml
+
+# Ansible's option types and the model's: a dict with sub-options is a record, one
+# without a table of names; a float, a raw value or a list of mappings has no model type.
+SCALARS = {"str": "str", "path": "str", "int": "int", "bool": "bool"}
+# An option becomes a host variable under its own name (profile-table.md 3.4): it carries
+# its role's short name as a prefix, and never a connection, product or magic variable.
+RESERVED_PREFIXES = ("ansible_", "fundament_")
+MAGIC = frozenset({"hostvars", "groups", "group_names", "inventory_hostname",
+                   "inventory_hostname_short", "inventory_dir", "inventory_file", "omit",
+                   "play_hosts", "playbook_dir", "role_name", "role_path", "environment",
+                   "vars"})
+
+
+def option_problem(role: str, option: str) -> str | None:
+    """Why a role's option name cannot be a host variable, or None."""
+    short = role.rpartition(".")[2]
+    if option.startswith(RESERVED_PREFIXES) or option in MAGIC:
+        return (f"role {role}: option {option} would set a connection, product or magic "
+                "variable")
+    if not option.startswith(f"{short}_"):
+        return f"role {role}: option {option} does not start with {short}_"
+    return None
+
+
+HEADER = ("# Built by `make catalogue/roles` from each role's meta/argument_specs.yml and\n"
+          "# meta/fundament.yml; untracked, never edited.\n")
+
+
+def _option(name: str, opt: Any, where: str, problems: list[str]) -> dict[str, Any] | None:
+    here = f"{where} option {name}"
+    if not isinstance(opt, dict):
+        problems.append(f"{here}: an option is a mapping")
+        return None
+    kind = opt.get("type", "str")
+    out: dict[str, Any]
+    if opt.get("choices") is not None:
+        if kind not in ("str", "int"):
+            problems.append(f"{here}: choices on a {kind}; an enum is of strings or numbers")
+            return None
+        out = {"type": "enum", "choices": list(opt["choices"])}
+    elif kind in SCALARS:
+        out = {"type": SCALARS[kind]}
+    elif kind == "list":
+        if opt.get("elements", "str") not in ("str", "path"):
+            problems.append(f"{here}: a list of {opt['elements']}; the model's list holds "
+                            "strings")
+            return None
+        out = {"type": "list"}
+    elif kind == "dict" and opt.get("options") is not None:
+        fields = {}
+        for sub, spec in opt["options"].items():
+            parsed = _option(sub, spec, here, problems)
+            if parsed is not None:
+                fields[sub] = parsed
+        out = {"type": "record", "fields": fields}
+    elif kind == "dict":
+        out = {"type": "map"}
+    else:
+        problems.append(f"{here}: type {kind} has no model type (str, path, int, bool, list, "
+                        "dict, choices)")
+        return None
+    if "default" in opt:
+        out["default"] = opt["default"]
+    elif not opt.get("required", False):
+        problems.append(f"{here}: neither a default nor required: true; the model has no "
+                        "unset optional value")
+        return None
+    return out
+
+
+def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[str, Any]:
+    """One role's `roles.yml` entry from its argument specs and meta/fundament.yml."""
+    where = f"role {name}"
+    main = (specs or {}).get("argument_specs", {}).get("main") if isinstance(specs, dict) \
+        else None
+    if not isinstance(main, dict):
+        problems.append(f"{where}: meta/argument_specs.yml has no argument_specs.main")
+        return {}
+    params = {}
+    for option, opt in (main.get("options") or {}).items():
+        problem = option_problem(name, str(option))
+        if problem is not None:
+            problems.append(problem)
+            continue
+        parsed = _option(option, opt, where, problems)
+        if parsed is not None:
+            params[option] = parsed
+    extra = extra or {}
+    if not isinstance(extra, dict) or not set(extra) <= {"per_host"}:
+        problems.append(f"{where}: meta/fundament.yml is {{per_host: [option]}}")
+        extra = {}
+    per_host = extra.get("per_host") or []
+    for option in per_host:
+        if option not in params:
+            problems.append(f"{where}: per_host names {option}, which the role does not declare")
+    return {"params": params, "per_host": sorted(per_host)}
+
+
+def collect(*roots: Path) -> dict[str, Any]:
+    """Every role under the roots, by fully qualified name; raises ModelError."""
+    problems: list[str] = []
+    out: dict[str, Any] = {}
+    for root in roots:
+        base = Path(root) / "ansible_collections"
+        if not base.is_dir():
+            problems.append(f"{root}: no ansible_collections directory")
+            continue
+        for meta in sorted(base.glob("*/*/roles/*/meta/argument_specs.yml")):
+            role_dir = meta.parent.parent
+            namespace, collection = role_dir.parts[-4], role_dir.parts[-3]
+            name = f"{namespace}.{collection}.{role_dir.name}"
+            extra_path = role_dir / "meta" / "fundament.yml"
+            extra = read_yaml(extra_path) if extra_path.is_file() else None
+            out[name] = role_entry(name, read_yaml(meta), extra, problems)
+    if problems:
+        raise ModelError(problems)
+    return out
+
+
+def render(roles: dict[str, Any]) -> str:
+    return HEADER + yaml.safe_dump(roles, sort_keys=True, default_flow_style=False)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="fundament-catalogue-roles",
+        description="Read every role's argument specs into a catalogue roles.yml.")
+    parser.add_argument("--out", required=True, type=Path, help="the roles.yml to write")
+    parser.add_argument("roots", nargs="+", type=Path,
+                        help="directories holding ansible_collections/")
+    args = parser.parse_args(argv)
+    try:
+        text = render(collect(*args.roots))
+    except ModelError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if not args.out.is_file() or args.out.read_text() != text:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text)
+    return 0

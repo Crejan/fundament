@@ -26,7 +26,9 @@ PROVIDER_FIELDS = {
     "web-hosting": (("host", "account", "docroot", "transport"), ("keep",)),
     "public-dns": (("zone", "driver"), ("deletes",)),
     "mesh": ((), ("driver", "management")),
-    "cloud": (("driver",), ("region",)),
+    # Forced IPv4 resolution of the API and provider-side ingress: off unless the site says.
+    "cloud": (("driver", "accounts", "image_prefix"), ("api_base", "regions", "ipv4_only",
+                                                       "ingress")),
 }
 CHALLENGES = frozenset({"dns-01", "http-01"})
 TRANSPORTS = frozenset({"sftp", "rsync"})

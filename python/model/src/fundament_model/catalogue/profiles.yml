@@ -1,0 +1,11 @@
+# The profile table: which roles a profile runs, in which phase (profile-table.md 3.1).
+# Rows sort by phase, then by their place in the table (product rows, then a site's);
+# `after` names roles a row must follow, with `why`, and the loader refuses a table
+# whose sort breaks one. `when` is a model predicate, `bind` a binding in
+# fundament_model.bindings. `classes` holds the product's class values of role options.
+# Every other profile arrives with the unit that ships its roles.
+phases: [gate, os, access, identity, storage, service, observe, harden]
+profiles:
+  base:
+    - {role: fundament.core.host_kit, phase: os}
+classes: {}

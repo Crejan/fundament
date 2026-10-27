@@ -35,7 +35,8 @@ class ScrapeTarget:
     port: int
     path: str
     # Labels on every target: `instance` is the model host name (never an address),
-    # `placement` the parent of a guest, `classes` the host's declared classes.
+    # `placement` the parent of a guest, `classes` the host's classes, implied included,
+    # sorted: the inventory's `fundament_classes`.
     instance: str = ""
     placement: str | None = None
     classes: tuple[str, ...] = ()
@@ -97,16 +98,11 @@ def classes_of(site: Site, host: str) -> frozenset[str]:
     return expand_classes(site.catalogue, require_host(site, host).classes)
 
 
-def profiles(site: Site, host: str) -> tuple[str, ...]:
-    """The profiles of every class the host has, implied ones included, sorted."""
-    names = {p for cls in classes_of(site, host) if cls in site.catalogue.classes
-             for p in site.catalogue.classes[cls].profiles}
-    return tuple(sorted(names))
-
-
 def hosts_with_class(site: Site, cls: str) -> list[str]:
+    """The hosts with the class, implied classes followed; a parked host takes part in
+    no derived set (provider, access rule, grant)."""
     return sorted(h.name for h in site.hosts.values()
-                  if cls in expand_classes(site.catalogue, h.classes))
+                  if not h.parked and cls in expand_classes(site.catalogue, h.classes))
 
 
 def segments_with_role(site: Site, role: str) -> list[str]:
@@ -242,7 +238,7 @@ def scrape_targets(site: Site) -> list[ScrapeTarget]:
             out.append(ScrapeTarget(svc.name, svc.monitoring.exporter, host, rec.segment,
                                     rec.address, ep.ports.first, svc.monitoring.path, host,
                                     placed.parent if placed else None,
-                                    site.hosts[host].classes))
+                                    tuple(sorted(classes_of(site, host)))))
     return sorted(out, key=lambda t: (t.job, t.service, t.host))
 
 

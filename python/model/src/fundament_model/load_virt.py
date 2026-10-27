@@ -24,7 +24,7 @@ from .entities import (
     Site,
     Virt,
 )
-from .guests import memory_budget, prompt_pools
+from .guests import image_candidates, memory_budget, node_pool, prompt_pools
 from .query import expand_classes
 from .resolve import Address, host_addresses
 
@@ -164,10 +164,8 @@ def virt_of(c: Check, data: Any) -> Virt:
     storages: dict[str, PveStorage] = {}
     images: dict[str, Image] = {}
     clusters: dict[str, Cluster] = {}
-    templates: dict[str, tuple[tuple[str, str], ...]] = {}
-    if data is None or not c.mapping(data, "virt.yml", (),
-                                     ("storages", "images", "clusters", "templates")):
-        return Virt(storages, images, clusters, templates)
+    if data is None or not c.mapping(data, "virt.yml", (), ("storages", "images", "clusters")):
+        return Virt(storages, images, clusters)
     for name, raw in table(c, data, "storages", "virt.yml"):
         where = f"pve storage {name}"
         if named(c, name, where) and c.mapping(raw, where, ("type", "backing", "nodes")):
@@ -179,7 +177,7 @@ def virt_of(c: Check, data: Any) -> Virt:
         where = f"image {name}"
         if not named(c, name, where) or not c.mapping(
                 raw, where, ("kind", "family", "arch", "source", "cloud_init"),
-                ("version", "sha256", "ostype", "secure_boot")):
+                ("version", "sha256", "ostype", "secure_boot", "classes")):
             continue
         sha = c.text(raw, "sha256", where, default=None)
         if sha is not None and not _SHA256.match(sha):
@@ -192,7 +190,8 @@ def virt_of(c: Check, data: Any) -> Virt:
                 arch=c.text(raw, "arch", where) or "", source=c.text(raw, "source", where) or "",
                 version=str(raw["version"]) if raw.get("version") is not None else None,
                 sha256=sha, cloud_init=dialect, ostype=c.text(raw, "ostype", where, default=None),
-                secure_boot=c.flag(raw, "secure_boot", where))
+                secure_boot=c.flag(raw, "secure_boot", where),
+                classes=c.names(raw, "classes", where, pattern=NAME))
     for name, raw in table(c, data, "clusters", "virt.yml"):
         where = f"cluster {name}"
         if named(c, name, where) and c.mapping(raw, where, ("members", "master", "link"),
@@ -203,17 +202,7 @@ def virt_of(c: Check, data: Any) -> Virt:
                 link=c.text(raw, "link", where, pattern=NAME) or "",
                 ha=c.flag(raw, "ha", where),
                 qdevice=c.text(raw, "qdevice", where, default=None, pattern=NAME))
-    for family, raw in table(c, data, "templates", "virt.yml"):
-        where = f"templates {family}"
-        if not isinstance(raw, list):
-            c.add(f"{where}: a list of {{version, image}}")
-            continue
-        rows = []
-        for n, entry in enumerate(raw):
-            if c.mapping(entry, f"{where} {n}", ("version", "image")):
-                rows.append((str(entry["version"]), str(entry["image"])))
-        templates[family] = tuple(rows)
-    return Virt(storages, images, clusters, templates)
+    return Virt(storages, images, clusters)
 
 
 def check_guests(site: Site, addresses: list[Address]) -> list[str]:
@@ -249,29 +238,41 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
         if locked and place.chassis.get("onboot"):
             problems.append(f"{where}: onboot on pool {locked[0]}, which a hand unlocks after "
                             "every boot (key: prompt); leave onboot out")
-        if place.image is not None:
-            image = virt.images.get(place.image)
+        name = place.image
+        if name is None:
+            found = image_candidates(site, host)
+            if len(found) > 1:
+                problems.append(f"{where}: images {', '.join(found)} are both the default of "
+                                "its classes; name one in the placement")
+            name = found[0] if len(found) == 1 else None
+        if name is not None:
+            image = virt.images.get(name)
             if image is None:
-                problems.append(f"{where}: image {place.image} is no image of virt.yml")
+                problems.append(f"{where}: image {name} is no image of virt.yml")
             elif (host.kind == "container") != (image.kind == "template"):
                 problems.append(f"{where}: image {image.name} is a {image.kind}; a container "
                                 "takes a template, a vm any other kind")
             elif place.vm.get("secure_boot") and not image.secure_boot:
                 problems.append(f"{where}: secure_boot on, but image {image.name} does not "
                                 "boot with it")
+    for image in virt.images.values():
+        for cls in image.classes:
+            if cls not in cat.classes:
+                problems.append(f"image {image.name}: class {cls} is not in the catalogue")
     for store in virt.storages.values():
         where = f"pve storage {store.name}"
         if store.type == "zfspool":
-            pool = site.storage.pools.get(store.backing.split("/")[0])
-            if store.backing not in site.storage.pools and (
-                    store.backing not in site.storage.datasets or pool is None):
-                problems.append(f"{where}: backing {store.backing} is no pool or dataset of "
-                                "storage.yml")
-            else:
-                for node in store.nodes:
-                    if node != pool.host:
-                        problems.append(f"{where}: backing {store.backing} is on {pool.host}, "
-                                        f"not on {node}")
+            # One storage spans its nodes: the pool of that name exists on every one, and
+            # a path below it is a declared dataset of each (virt/index.md row 59).
+            zpool, _, path = store.backing.partition("/")
+            for node in store.nodes:
+                pool = node_pool(site, node, zpool)
+                if pool is None:
+                    problems.append(f"{where}: backing {store.backing}: {node} has no pool "
+                                    f"named {zpool} in storage.yml")
+                elif path and f"{pool.name}/{path}" not in site.storage.datasets:
+                    problems.append(f"{where}: backing {store.backing}: no dataset "
+                                    f"{pool.name}/{path} of storage.yml on {node}")
         elif store.type == "dir" and not store.backing.startswith("/"):
             problems.append(f"{where}: a dir storage is backed by an absolute path")
         for node in store.nodes:
@@ -308,14 +309,6 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             problems.append(f"host {node}: the guests that start with it take "
                             f"{budget.guests} MiB, its profile has {budget.total} MiB and "
                             f"keeps {budget.reserve} MiB for the host")
-    for family, rows in virt.templates.items():
-        for version, image in rows:
-            found = virt.images.get(image)
-            if found is None:
-                problems.append(f"templates {family} {version}: no image {image}")
-            elif found.family != family:
-                problems.append(f"templates {family} {version}: image {image} is "
-                                f"{found.family}")
     return problems
 
 

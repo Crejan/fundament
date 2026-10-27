@@ -1,0 +1,15 @@
+---
+# An invented fixture role: only its declaration exists.
+argument_specs:
+  main:
+    short_description: Real-time tuning.
+    options:
+      realtime_governor: {type: str, choices: [performance, powersave], default: powersave, description: The CPU governor.}
+      realtime_isolcpus: {type: str, default: "", description: Cores taken from the scheduler.}
+      realtime_tuning:
+        type: dict
+        default: {}
+        description: IRQ and latency tuning.
+        options:
+          irq_affinity: {type: str, default: "", description: Cores IRQs are pinned to.}
+          latency_us: {type: int, default: 50, description: The latency target.}

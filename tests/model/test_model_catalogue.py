@@ -198,7 +198,8 @@ def test_a_yaml_file_is_refused_not_ignored(copy, rel):
      "host is no directory of the layout (hosts, attachments, catalogue, public)"),
     ("catalogue/hw/box.yml", "catalogue/hw is no directory of the layout (hardware)"),
     ("catalogue/slots.yml",
-     "catalogue/slots.yml is no model file (service-types.yml, classes.yml)"),
+     "catalogue/slots.yml is no model file (service-types.yml, classes.yml, roles.yml, "
+     "profiles.yml, cpus.yml)"),
 ])
 def test_a_path_the_layout_does_not_name_is_refused(copy, rel, problem):
     path = copy.root / rel

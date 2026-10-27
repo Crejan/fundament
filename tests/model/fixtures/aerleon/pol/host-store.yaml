@@ -37,6 +37,13 @@ filters:
     destination-port: flow-command-diag-agent-store-tcp
     protocol: tcp
     action: accept
+  - name: proxy-proxy-login-tcp
+    comment: The proxy proxy reaches login.
+    source-address: host-jump
+    destination-address: flow-proxy-proxy-login
+    destination-port: flow-proxy-proxy-login-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 input

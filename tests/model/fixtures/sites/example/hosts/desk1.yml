@@ -8,3 +8,5 @@ interfaces:
   - {name: tp0, type: ethernet, mac: "02:00:00:00:03:03", role: test-pair}
 names:
   - {name: old-desk, retired: true}
+params:
+  example.site.journal.journal_cap: 4G

@@ -60,6 +60,10 @@ A profile states the board's facts (memory, cores, wake-on-LAN, serial
 consoles with the preferred one first, firmware, TPM, BMC) and the BIOS
 settings the board requires. Profiles are site rows
 ([catalogue.md#hardware-profiles-are-site-rows](catalogue.md#hardware-profiles-are-site-rows)).
+The facts that select roles (CPU row, GPU, out-of-tree modules, BMC
+sensors) and the role values that follow a board:
+[roles.md#predicates](roles.md#predicates),
+[roles.md#parameter-values](roles.md#parameter-values).
 
 A host may state its own BIOS policy, keys from the vocabulary in
 `entities.py`. It needs a hardware profile, and it may never contradict the
@@ -76,4 +80,8 @@ refused), refused without it, and below it (0 is a statement and loads). The two
 `passthrough` lists the PCI devices guests may own (machines only;
 [virt.md](virt.md) checks a guest's `pci` against it). `kernel_hold`,
 `network_managed` and `disposable` are read by the base and enroll areas;
-their meaning is the README's.
+their meaning is the README's. `params` (role values for options a role
+declares per host) is [roles.md#parameter-values](roles.md#parameter-values);
+`login`, `reach` and `parked` are
+[inventory.md](inventory.md); a cloud VM's `placement` is
+[cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement).

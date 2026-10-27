@@ -11,6 +11,7 @@ from ._check import DOTTED, NAME, Check
 from ._parse import named, pointers_of, prefix_of
 from .addressing import host_address
 from .entities import (
+    BECOME,
     BIOS_KEYS,
     BMC_INTERFACE,
     BOND_MODES,
@@ -19,6 +20,7 @@ from .entities import (
     HOST_KINDS,
     INTERFACE_ROLES,
     INTERFACE_TYPES,
+    MANAGED,
     PRESENCE,
     SEGMENT_ROLES,
     ExtraName,
@@ -30,7 +32,9 @@ from .entities import (
     Site,
     WireguardPeer,
 )
+from .load_cloud import cloud_placement_of
 from .load_virt import placement_of
+from .params import role_values
 from .query import expand_classes
 from .yamlio import read_yaml
 
@@ -52,15 +56,30 @@ def _link_local(c: Check, spec: dict, where: str) -> str | None:
     return str(address)
 
 
-def _portal(c: Check, spec: dict, where: str) -> dict[str, str] | None:
+def _portal(c: Check, spec: dict, where: str) -> dict[str, Any] | None:
     raw = spec.get("portal")
     if raw is None:
         return None
-    if not c.mapping(raw, f"{where} portal", ("zone", "template")):
+    if not c.mapping(raw, f"{where} portal", ("zone", "template"), ("sso",)):
         return None
     if spec.get("role") != "guest":
         c.add(f"{where}: a captive portal gates a guest segment")
-    return {k: c.text(raw, k, f"{where} portal") or "" for k in ("zone", "template")}
+    out: dict[str, Any] = {k: c.text(raw, k, f"{where} portal") or "" for k in ("zone",
+                                                                                 "template")}
+    sso = raw.get("sso")
+    # The portal logs a guest in at the IdP: one client per portal (idp 7).
+    if sso is not None and c.mapping(sso, f"{where} portal sso", ("origin", "logout_return")):
+        out["sso"] = {k: c.text(sso, k, f"{where} portal sso") or ""
+                      for k in ("origin", "logout_return")}
+    return out
+
+
+def _members(c: Check, spec: dict, where: str) -> str | None:
+    """A vpn segment's identity group: the persons whose certificates it admits."""
+    members = c.text(spec, "members", where, default=None, pattern=NAME)
+    if members is not None and spec.get("role") != "vpn":
+        c.add(f"{where}: members name a vpn segment's identity group")
+    return members
 
 
 def segments_of(c: Check, data: Any) -> dict[str, Segment]:
@@ -74,7 +93,7 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
             continue
         if not c.mapping(spec, where, ("prefix", "role"),
                          ("prefix6", "vlan", "gateway", "zone", "interface_prefix", "dhcp",
-                          "gateway6", "search", "egress", "masquerade", "portal")):
+                          "gateway6", "search", "egress", "masquerade", "portal", "members")):
             continue
         prefix = prefix_of(c, spec["prefix"], f"{where} prefix", 4)
         prefix6 = (prefix_of(c, spec["prefix6"], f"{where} prefix6", 6)
@@ -103,7 +122,7 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
             search=c.names(spec, "search", where, pattern=DOTTED) if "search" in spec else None,
             egress=c.text(spec, "egress", where, default=None, choices=EGRESS),
             masquerade=c.flag(spec, "masquerade", where),
-            portal=_portal(c, spec, where))
+            portal=_portal(c, spec, where), members=_members(c, spec, where))
     segs = list(out.values())
     zones = {s.zone for s in segs if s.zone}
     for seg in segs:
@@ -331,9 +350,35 @@ def bios_of(c: Check, raw: Any, where: str) -> dict[str, Any]:
     return dict(raw)
 
 
+def _params(c: Check, raw: Any, where: str) -> dict[str, Any]:
+    """A host's per-host role values; checked against the roles once the catalogue is known."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        c.add(f"{where}: params is a mapping of <role>.<option> to value")
+        return {}
+    return dict(raw)
+
+
+def _login(c: Check, raw: Any, where: str) -> dict[str, str] | None:
+    if raw is None:
+        return None
+    here = f"{where} login"
+    if not c.mapping(raw, here, ("user", "become")):
+        return None
+    return {"user": c.text(raw, "user", here) or "",
+            "become": c.text(raw, "become", here, choices=BECOME) or "none"}
+
+
+def _reach(c: Check, raw: Any, where: str) -> str | None:
+    if raw is None or not c.mapping(raw, f"{where} reach", ("via",)):
+        return None
+    return c.text(raw, "via", f"{where} reach", pattern=NAME)
+
+
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
-             "disposable", "bios", "presence", "secrets")
+             "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -357,8 +402,11 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
                 extra.append(ExtraName(label, c.text(entry, "at", here, default=None),
                                        c.flag(entry, "retired", here),
                                        c.flag(entry, "public", here)))
-    placement = (placement_of(c, data["placement"], data.get("kind"), where)
-                 if data.get("placement") is not None else None)
+    placement = cloud = None
+    if data.get("placement") is not None and data.get("kind") == "cloud_vm":
+        cloud = cloud_placement_of(c, data["placement"], name, where)
+    elif data.get("placement") is not None:
+        placement = placement_of(c, data["placement"], data.get("kind"), where)
     hold = data.get("kernel_hold")
     if hold is not None:
         if c.mapping(hold, f"{where} kernel_hold", ("series", "reason")):
@@ -381,7 +429,11 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         disposable=c.flag(data, "disposable", where),
         bios=bios_of(c, data.get("bios"), where),
         presence=c.text(data, "presence", where, default=None, choices=PRESENCE),
-        secrets=pointers_of(c, data.get("secrets"), where))
+        secrets=pointers_of(c, data.get("secrets"), where),
+        params=_params(c, data.get("params"), where),
+        login=_login(c, data.get("login"), where),
+        reach=_reach(c, data.get("reach"), where),
+        parked=c.flag(data, "parked", where), cloud=cloud)
 
 
 def validate_hosts(c: Check, site: Site) -> None:
@@ -411,6 +463,15 @@ def validate_hosts(c: Check, site: Site) -> None:
                               f"{hardware.name}, which requires {hardware.bios[key]!r}")
         elif host.bios:
             c.add(f"{where}: a BIOS policy needs the host's hardware profile")
+        role_values(c, cat.roles, host.params, where, per_host=True)
+        managed = MANAGED in expand_classes(cat, host.classes)
+        if managed and (host.login is not None or host.reach is not None):
+            c.add(f"{where}: login and reach are for a play target outside the converge; a "
+                  "managed host is reached as root by the converge")
+        if host.reach is not None and host.reach not in site.hosts:
+            c.add(f"{where}: reach via {host.reach}, which is no host")
+        if host.reach is not None and host.login is None:
+            c.add(f"{where}: reach without login; a carrier hop needs the login it leads to")
         if host.passthrough and host.kind != "machine":
             c.add(f"{where}: passthrough belongs to a machine")
         if host.disposable and host.kind == "device":

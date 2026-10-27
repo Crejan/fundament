@@ -1,0 +1,7 @@
+---
+# An invented fixture role: only its declaration exists.
+argument_specs:
+  main:
+    short_description: The edge node's agent.
+    options:
+      edge_agent_peers: {type: dict, default: {}, description: Peer name to address.}

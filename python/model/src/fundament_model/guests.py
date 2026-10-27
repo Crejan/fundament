@@ -7,9 +7,9 @@ from typing import Any
 
 from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import certificate_share
-from .entities import Host, Image, MountRow, Site
+from .entities import Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
-from .query import endpoint_segments, gateway, ssh_service
+from .query import endpoint_segments, expand_classes, gateway, ssh_service
 from .resolve import host_addresses, site_addresses
 from .servers import verdict
 from .sources import ref_sources
@@ -82,7 +82,9 @@ class ClusterPeer:
 class Connection:
     method: str  # ssh, or pct through the parent
     address: str  # where ssh connects: the host's, or for pct its parent's
-    via: str | None  # the parent a pct connection runs on
+    via: str | None  # the parent a pct connection runs on, or the carrier an ssh hop jumps
+    user: str = "root"  # the converge's login (decision 12); a play target's own otherwise
+    bootstrap: str | None = None  # `provider-address`: the first contact precedes the tunnel
 
 
 def _guest(site: Site, host: str) -> Host:
@@ -92,6 +94,12 @@ def _guest(site: Site, host: str) -> Host:
     return h
 
 
+def node_pool(site: Site, node: str, zpool: str) -> ZfsPool | None:
+    """The pool a node carries under that name on the host."""
+    return next((p for p in site.storage.pools.values() if p.host == node and p.zpool == zpool),
+                None)
+
+
 def prompt_pools(site: Site, host: Host) -> list[str]:
     """The passphrase-keyed pools the guest's root disk or a dataset mounted into it sits on."""
     pools = site.storage.pools
@@ -99,10 +107,20 @@ def prompt_pools(site: Site, host: Host) -> list[str]:
     for key in (host.placement.storage, host.placement.efi_storage):
         store = site.virt.storages.get(key or "")
         if store is not None and store.type == "zfspool":
-            names.append(store.backing.split("/")[0])
+            pool = node_pool(site, host.placement.parent, store.backing.split("/")[0])
+            if pool is not None:
+                names.append(pool.name)
     names += [ds.name.split("/")[0] for ds in site.storage.datasets.values()
               if any(m.host == host.name for m in ds.mounts)]
     return [n for n in dict.fromkeys(names) if n in pools and pools[n].key == "prompt"]
+
+
+def image_candidates(site: Site, host: Host) -> list[str]:
+    """The images whose classes the guest has (implied included) and whose kind its
+    kind boots: a container a template, a VM any other."""
+    have = expand_classes(site.catalogue, host.classes)
+    return [i.name for i in site.virt.images.values() if have & set(i.classes)
+            and (i.kind == "template") == (host.kind == "container")]
 
 
 def onboot(site: Site, host: Host) -> bool:
@@ -117,13 +135,14 @@ def onboot(site: Site, host: Host) -> bool:
 def guest_mounts(site: Site, host: str) -> list[GuestMount]:
     """Every directory mounted into the guest: rows with a slot keep it, the rest
     take the free slots in the order of their source's name."""
+    from .datasets import zfs_dataset  # the storage queries import this module
+
     _guest(site, host)
     rows = []
     for ds in site.storage.datasets.values():
         for row in ds.mounts:
             if row.host == host:
-                rows.append((f"dataset {ds.name}", ds.properties.get("mountpoint", f"/{ds.name}"),
-                             row))
+                rows.append((f"dataset {ds.name}", zfs_dataset(site, ds.name).mountpoint, row))
     for share in site.storage.shares.values():
         for row in share.binds:
             if row.host == host:
@@ -131,8 +150,7 @@ def guest_mounts(site: Site, host: str) -> list[GuestMount]:
     share = certificate_share(site, host)
     if share is not None:
         dataset, store = share
-        ds = site.storage.datasets[dataset]
-        rows.append((f"certificates {dataset}", ds.properties.get("mountpoint", f"/{dataset}"),
+        rows.append((f"certificates {dataset}", zfs_dataset(site, dataset).mountpoint,
                      MountRow(host, store, None, True, None, False)))
     taken = {r.slot for _, _, r in rows if r.slot is not None}
     free = (n for n in range(256) if n not in taken)
@@ -162,7 +180,7 @@ def guest(site: Site, host: str) -> GuestSpec:
         memory=chassis.get("memory"), vcpus=chassis.get("vcpus"), disk=chassis.get("disk"),
         swap=chassis.get("swap"), onboot=onboot(site, h), startup=chassis.get("startup"),
         storage=place.storage, efi_storage=place.efi_storage,
-        image=site.virt.images.get(place.image) if place.image else None,
+        image=site.virt.images.get(place.image or next(iter(image_candidates(site, h)), "")),
         nics=tuple(nics), mounts=tuple(guest_mounts(site, host)),
         options=dict(place.vm or place.container))
 
@@ -202,12 +220,6 @@ def cluster_peers(site: Site, host: str) -> list[ClusterPeer]:
     return out
 
 
-def cloud_templates(site: Site, family: str) -> list[tuple[str, Image]]:
-    """The cloud node registry: the family's versions and their images, as declared."""
-    return [(version, site.virt.images[image])
-            for version, image in site.virt.templates.get(family, ())]
-
-
 def _ssh_address(site: Site, host: str) -> tuple[str | None, list[str]]:
     """The host's address on its ssh endpoint that the effective rules (its firewall's,
     and the appliance's where the traffic crosses it) admit from the controller's every
@@ -242,13 +254,31 @@ def _ssh_address(site: Site, host: str) -> tuple[str | None, list[str]]:
     return None, denied or [f"{host} has no ssh address in the controller's families"]
 
 
+# The segment roles a cloud VM's tunnel address sits on.
+TUNNEL_ROLES = ("vpn", "node-tunnel")
+
+
 def connection(site: Site, host: str) -> Connection:
-    """How the controller reaches a host: ssh where the rules admit the site's
-    `controller` source to its ssh endpoint, else `pct` through its parent; otherwise
-    refused with what denied it."""
+    """How the controller reaches a host. A play target outside the converge: its own
+    login at its address, through its carrier where it names one. A cloud VM: its
+    tunnel address, the provider's address for the first contact only. Else ssh where
+    the rules admit the site's `controller` source to its ssh endpoint, else `pct`
+    through its parent; otherwise refused with what denied it."""
     h = site.hosts.get(host)
     if h is None:
         raise ModelError([f"no host {host} in site {site.info.name}"])
+    own = host_addresses(site_addresses(site), host)
+    if h.login is not None:
+        held = {a.segment for a in host_addresses(site_addresses(site), h.reach)} \
+            if h.reach else set()
+        rec = next((a for a in own if a.segment in held), own[0] if own else None)
+        if rec is None:
+            raise ModelError([f"{host}: a login, but no address to reach it on"])
+        return Connection("ssh", rec.address, h.reach, h.login["user"])
+    if h.kind == "cloud_vm":
+        rec = next((a for a in own if site.segments[a.segment].role in TUNNEL_ROLES), None)
+        if rec is not None:
+            return Connection("ssh", rec.address, None, bootstrap="provider-address")
     address, denied = _ssh_address(site, host)
     if address is not None:
         return Connection("ssh", address, None)

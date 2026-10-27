@@ -22,7 +22,7 @@ from fundament_model import (
     root_keys,
     watched_groups,
 )
-from fundament_model.people import CommandAccountOn, HbacRule, LocalUser
+from fundament_model.people import CommandAccountOn, HbacRule, LocalUser, known_by
 
 
 def fails(copy, expected: str) -> None:
@@ -48,7 +48,7 @@ def test_realm(site, second):
 
 def test_groups_access_and_hbac(site):
     assert site.identity.groups["directory-admins"].gid == 1500
-    assert watched_groups(site) == ["admins", "ent-remote", "staff"]
+    assert watched_groups(site) == ["admins", "ent-recovery", "ent-remote", "staff"]
     assert hbac(site) == [
         HbacRule("all", ("admins",), None), HbacRule("hypervisor", ("admins",), ("hv1",)),
         HbacRule("workstation", ("staff", "admins"), ("desk1",)),
@@ -82,10 +82,15 @@ def test_persons_and_root_keys(site, second):
 
 def test_local_users_follow_access_on_a_site_without_a_directory(site, second):
     assert local_users(site, "desk1") == []
-    assert [u.login for u in local_users(second, "desk1")] == ["carol", "dave"]
-    assert local_users(second, "hv1") == [LocalUser(
-        "carol", "Carol Sample", 1001, (("staff", 2001), ("family", 2000)),
-        ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyCarol carol@example.net",))]
+    assert [u.name for u in local_users(second, "desk1")] == ["carol", "dave", "runner",
+                                                               "media"]
+    assert local_users(second, "hv1") == [
+        LocalUser("carol", "person", 1001, (("staff", 2001), ("family", 2000)),
+                  ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyCarol carol@example.net",),
+                  "/bin/bash", None, ("person/carol/password",)),
+        LocalUser("runner", "service", 2100, (("staff", 2001),),
+                  ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyRunner runner",),
+                  "/bin/bash", "/srv/runner", ())]
 
 
 def test_command_accounts_and_their_flow(site):
@@ -176,13 +181,14 @@ def test_a_site_without_a_directory_states_memberships(sites_dir, tmp_path):
         load_site(root)
     (root / "identity.yml").write_text(ident)
     (root / "persons.yml").write_text(text.replace("uid: 1002", "uid: 1001"))
-    with pytest.raises(ModelError, match="person dave: uid 1001 is carol's already"):
+    with pytest.raises(ModelError, match="person dave: uid 1001 is person carol's already"):
         load_site(root)
 
 
 def test_a_directory_site_states_its_realm(copy):
     copy.replace("identity.yml", copy.data("identity.yml") and "realm:\n  ticket: {max_life: "
-                 "18h, max_renew: 7d}\n  id_range: {first: 1000, last: 199999}\n", "")
+                 "18h, max_renew: 7d}\n  id_range: {first: 1000, last: 199999}\n"
+                 "  hbac: enforced\n", "")
     copy.replace("identity.yml", "  cert_profiles:\n    remote: {id: remoteCert, description: "
                  "Remote access certificate, eku: 1.3.6.1.5.5.7.3.2,\n             "
                  "requires_group: ent-remote}\n", "")
@@ -233,7 +239,7 @@ def test_grants_and_local_users_only_on_converged_hosts(site, second):
         assert grants_on(site, host) == []
     for host in ("ups1", "core"):
         assert local_users(second, host) == []
-    assert [u.login for u in local_users(second, "hv1")] == ["carol"]
+    assert [u.name for u in local_users(second, "hv1")] == ["carol", "runner"]
 
 
 @pytest.mark.parametrize("rel, old, new, problem", [
@@ -314,7 +320,8 @@ def test_a_person_named_like_a_group_is_refused_on_a_directory_site(copy):
 
 
 def test_a_person_named_like_a_group_is_refused_on_a_local_site(copy_two):
-    copy_two.append("persons.yml", "staff: {name: S, uid: 1500, groups: [staff]}\n")
+    copy_two.append("persons.yml", "staff: {given: S, family: T, uid: 1500, groups: [staff], "
+                               "profile: adult}\n")
     fails(copy_two, "person staff: named like a group")
 
 
@@ -327,7 +334,8 @@ def test_a_group_named_like_a_command_account_is_refused(copy):
 
 @pytest.mark.parametrize("login", ["sshd", "rlm"])
 def test_a_product_system_login_is_refused_on_a_local_site(copy_two, login):
-    copy_two.append("persons.yml", f"{login}: {{name: S, uid: 1501, groups: [staff]}}\n")
+    copy_two.append("persons.yml", f"{login}: {{given: S, family: T, uid: 1501, groups: [staff], "
+                   "profile: adult}\n")
     fails(copy_two, f"person {login}: {login} is a system account the product relies on")
 
 
@@ -390,3 +398,59 @@ def test_a_command_is_a_kit_program_or_an_absolute_path(copy, command, problem):
         copy.load()
     else:
         fails(copy, f"service type wiki command account wiki-mirror: {problem}")
+def test_local_service_and_shared_accounts(second):
+    runner, media = second.identity.accounts["runner"], second.identity.accounts["media"]
+    assert (runner.uid, runner.home, runner.kind) == (2100, "/srv/runner", "service")
+    assert (media.uid, media.known_by) == (2101, "family")
+    assert known_by(second, "family") == ["media"]
+    assert known_by(second, "staff") == []
+    with pytest.raises(ModelError, match="no identity group nobody-knows"):
+        known_by(second, "nobody-knows")
+
+
+def test_a_person_serving_host_gets_every_enabled_person(second):
+    # store is the smb provider: dave, in no group its access admits, has an account
+    # there; the family's shared login is not admitted on a file server.
+    assert second.catalogue.service_types["smb"].persons
+    assert [u.name for u in local_users(second, "store")] == ["carol", "dave", "runner"]
+
+
+def test_a_type_contributes_an_account(site):
+    acct = site.catalogue.service_types["wiki"].accounts["wiki-bind"]
+    assert (acct.kind, acct.rbac_role, acct.origin) == ("bind", "read-only", "service type wiki")
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("home: /srv/runner,", "home: srv/runner,", "account runner: home srv/runner is not an "
+     "absolute path"),
+    ("{kind: service, uid: 2100,", "{kind: service,",
+     "account runner: a local service account needs a uid"),
+    ("auth: password, known_by: family}", "auth: pubkey, known_by: family}",
+     "account media: known_by names who knows a shared account's password"),
+    ("known_by: family}", "known_by: neighbours}", "account media: no identity group neighbours"),
+    ("uid: 2101,", "uid: 1001,", "account media: uid 1001 is person carol's already"),
+    ("groups: [family], auth", "groups: [guests], auth", "account media: no identity group guests"),
+])
+def test_bad_local_accounts_are_refused(second_copy, old, new, problem):
+    copy = second_copy
+    copy.replace("identity.yml", old, new)
+    fails(copy, problem)
+
+
+def test_a_local_account_group_needs_a_gid(second_copy):
+    copy = second_copy
+    copy.replace("identity.yml", "  ent-media: {tier: entitlement, gid: 2002}",
+                 "  ent-media: {tier: entitlement, gid: 2002}\n  ci: {tier: entitlement}")
+    copy.replace("identity.yml", "groups: [staff], home", "groups: [staff, ci], home")
+    fails(copy, "account runner: group ci needs a gid for local users")
+
+
+def test_a_contributed_account_is_the_entrys(copy):
+    copy.replace("identity.yml", "  svc-bind: {kind: bind,", "  wiki-bind: {kind: bind,")
+    fails(copy, "account wiki-bind: service type wiki contributes it; the site names its own")
+
+
+def test_two_entries_never_contribute_one_account(copy):
+    copy.replace("catalogue/classes.yml", "  profiles: [laptop]\n",
+                 "  profiles: [laptop]\n  accounts:\n    wiki-bind: {kind: bind}\n")
+    fails(copy, "account wiki-bind: contributed by class laptop and service type wiki")

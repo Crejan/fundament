@@ -1,0 +1,9 @@
+# The household's chat: its delivery creates and deactivates a person's login.
+chat:
+  description: The household chat server.
+  endpoints:
+    https: {port: 8448, proto: tcp}
+  units: [chat.service]
+  deliveries:
+    chat: {order: 110, keyed_by: login, on: [onboard, offboard, retire], revoke_verifies: true,
+           params: {display_color: {type: enum, choices: [green, blue, red]}}}

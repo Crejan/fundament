@@ -1,12 +1,20 @@
 carol:
-  name: Carol Sample
+  given: Carol
+  family: Sample
   uid: 1001
   groups: [staff, family]
-  keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyCarol carol@example.net"]
+  keys:
+    - {key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyCarol carol@example.net"}
+  login: key+password
   root: true
+  profile: adult
 dave:
-  name: Dave Sample
+  given: Dave
+  family: Sample
   mail: dave@example.net
   uid: 1002
   groups: [family, ent-media]
-  keys: []
+  login: password
+  profile: child
+  deliveries:
+    chat: {display_color: blue}

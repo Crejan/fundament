@@ -14,17 +14,22 @@ data read by the store's `parse_slot` plus a namespace `ns`:
 
 - a type's or class's `secrets` block, for slots a mechanism owns;
 - the product's `catalogue/slots.yml`, keyed by entity, for the entities no
-  catalogue entry owns: pool, volume, WireGuard and wireless interface,
-  BMC, backup repository, provider (per provider type), alert receiver
-  (per receiver kind), person, account (per kind), command account.
+  catalogue entry owns: host, pool, volume, WireGuard and wireless interface,
+  BMC, backup repository, provider (per provider type), cloud account,
+  estate, OIDC client, portal, relying party, alert receiver (per receiver
+  kind), person, account (per kind), command account.
 
 In a `slots.yml` key `{name}` stands for the entity's name. `when` is the
 one condition mechanism: it narrows a row to a backend, an active
 catalogue entry or an entity attribute (a pool keyed by `file`, a bind
-account authenticating by password). One entity's rows may derive in more
+account authenticating by password, a managed host, a person whose login
+uses a password, a person in an estate taking automation keys, a delivery parameter
+`<delivery>.<param>` switched on). One entity's rows may derive in more
 than one namespace (a BMC's login per host, the administrator password
 once for the site). Which rows exist, with kind, gate and generator, is
-`slots.yml` itself.
+`slots.yml` itself; a query that needs one slot finds it by an attribute of
+its row, as `host_keys` finds the host key by its generator
+([inventory.md#host-keys](inventory.md#host-keys)).
 
 ## Derived refs
 
@@ -72,7 +77,18 @@ is optional: the SMTP AUTH record, user and password, for a relay that
 asks for one; absent, the receiver sends without AUTH, and the gate does
 not stop on it), a wireless interface's network
 record, and a BMC's login on each host whose hardware profile has one,
-with the site's BMC administrator password and an optional factory login.
+with the site's BMC administrator password and an optional factory
+login. Further:
+
+- per managed host its SSH host key, and per play target with a
+  `sudo-password` login its become password, imported
+  ([inventory.md](inventory.md));
+- per account of a cloud provider its credential, imported, in place of one
+  token per provider; per estate the node login key and the notifier
+  credential ([cloud.md](cloud.md));
+- per confidential OIDC client its secret, held under the consumer's
+  service, a portal's under the site, an OIDC relying party's imported
+  ([idp.md#derived-flows-and-slots](idp.md#derived-flows-and-slots)).
 
 A rotation's replica pool receives its source pool's encrypted datasets,
 so it opens with the source's key: its key slot is a pointer at the
@@ -99,16 +115,33 @@ its mail receiver row revised by
 ## Person and account slots
 
 - A person on a local site has one slot, `password`, generated (the person
-  must be told it): the password itself. The crypt hash and the SMB NT hash
-  derive from it at converge and are never stored, so no stored value can
-  disagree with another. The NT-hash scheme is open (no converge computes it
-  yet).
-- A person on a directory site derives no slot from the model: the
-  directory's per-person secrets are the people unit's.
+  must be told it): the password itself, where the person's `login` uses a
+  password or a type serving every person (the product's `smb`) is active.
+  The crypt hash and the SMB NT hash derive from it at converge and are
+  never stored, so no stored value can disagree with another. The NT-hash
+  scheme is open (no converge computes it yet).
+- A person on a directory site has the people unit's slots: the initial
+  password, typed by hand and so generated in the grouped alphabet; the
+  bundle salt that keeps a rebuilt certificate bundle byte-stable (not
+  secret); the certificate set, a `record` of key, certificate and CA
+  minted by the certificate delivery, from which PKCS#12 derives. The
+  certificate uses the store's `record` kind, not a store kind of its own;
+  the store's slot carries no field contract, so the field list is a
+  comment on the `slots.yml` row that the delivery and its readers agree
+  on.
+- On either backend, a person whose profile switches on the `cloud`
+  delivery's `automation_key` parameter and who belongs to an estate taking
+  automation keys has `automation-key` and `automation-key-previous`
+  (mint, optional; the rotation writes them). Two slots, not slot
+  generations: a rotation keeps exactly one predecessor while nodes still
+  accept it, and two fixed refs say that without a generation mechanism in
+  the store. Membership is by the estate's group: the person's `groups`
+  on a local site, the groups the person's profile seeds on a directory
+  site; another estate's keys make no slot.
 - An account's slots depend on its kind and `auth` (a password for a bind
   account that authenticates by password, a minted keytab for a service
   account using one). A secret-backed auth with no row for the kind is
-  refused; `pubkey` or no auth derives no slot
+  refused; `pubkey` or no auth derives no slot; a shared password rotates with its `known_by` group
   ([people.md#accounts](people.md#accounts)).
 - Every mint slot keeps `replace` false: no row of `slots.yml` sets it. A
   minted value is rotated by deleting the ref and re-running the play
@@ -170,8 +203,9 @@ entry-point group `fundament.secrets.site`, loads the site with the
 package's catalogue and returns `SiteView` with:
 
 - `entities`: the names of every namespace, `host`, `service`, `person`
-  and `account` (identity accounts and the command accounts some host
-  carries, so an inactive one is none); none is left unmodelled, so the store checks every namespaced
+  and `account` (active identity accounts, contributed ones included, and
+  the command accounts some host carries, so an inactive one is none); none
+  is left unmodelled, so the store checks every namespaced
   ref against the model;
 - `slots`: every derived slot, pointing refs excluded;
 - `shared`: pointing ref -> owner ref.
@@ -184,7 +218,9 @@ a consistent view. What the store does with it (`check`, `gate`, `init`):
 
 - The values of its `stop` slots before the gate passes: provider tokens
   and keys, alert receiver credentials, wireless network and BMC login
-  records, the installer's and the appliance's root hashes, wherever the
+  records, the installer's and the appliance's root hashes, cloud account
+  and estate notifier credentials, OIDC relying-party secrets, play targets'
+  become passwords, wherever the
   entity or the active entry exists. The gate generates the rest. A local
   site's person passwords are generated, never imported.
 - A mail receiver's SMTP AUTH record where the relay asks for one; the

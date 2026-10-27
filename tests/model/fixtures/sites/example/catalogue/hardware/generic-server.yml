@@ -5,7 +5,8 @@ model: ES-1100
 description: Rack server with a Redfish BMC.
 firmware: efi
 tpm: true
-bmc: {protocol: redfish}
+bmc: {protocol: redfish, sensors: true}
+cpu: example-cpu16
 memory: 65536
 # The node keeps this much for its OS and the ZFS ARC.
 memory_reserve: 8192
@@ -13,3 +14,7 @@ cores: 16
 wol: true
 consoles: [ttyS1, tty0]
 bios: {virtualization: true, iommu: true}
+# Values that follow the board: inert on a host whose classes run neither role.
+params:
+  example.site.realtime.realtime_governor: performance
+  example.site.realtime.realtime_tuning: {latency_us: 20}

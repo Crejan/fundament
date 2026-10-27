@@ -8,7 +8,6 @@ import pytest
 
 from fundament_model import (
     ModelError,
-    cloud_templates,
     cluster_peers,
     connection,
     guest,
@@ -93,12 +92,6 @@ def test_cluster_peers(site, second):
     assert cluster_peers(site, "hv1") == []
 
 
-def test_cloud_templates(site):
-    ((version, image),) = cloud_templates(site, "debian")
-    assert (version, image.name) == ("12", "debian-cloud")
-    assert cloud_templates(site, "alpine") == []
-
-
 def test_connection(site):
     assert connection(site, "hv1") == Connection("ssh", "192.0.2.10", None)
     assert connection(site, "jump") == Connection("ssh", "192.0.2.67", None)
@@ -128,8 +121,6 @@ def test_connection(site):
     ("hosts/store.yml", "storage: guests", "storage: tape", "storage tape is no storage"),
     ("virt.yml", "nodes: [hv1]}\n  local", "nodes: [desk1]}\n  local",
      "pve storage guests: node desk1 is no host that carries guests"),
-    ("virt.yml", "    - {version: \"12\", image: debian-cloud}",
-     "    - {version: \"12\", image: debian-ct2}", "templates debian 12: no image debian-ct2"),
     ("virt.yml", "    cloud_init: nocloud", "    cloud_init: ignition", "cloud_init 'ignition'"),
     ("storage.yml", "{host: jump, path: /scratch, ro: true, subdir: shared}",
      "{host: jump, path: /scratch, subdir: ../etc}", "subdir ../etc is relative and stays"),
@@ -173,9 +164,9 @@ def test_cluster_refusals(copy):
 
 @pytest.mark.parametrize("old, new, problem", [
     ("backing: tank/guests", "backing: nopool/guests",
-     "pve storage guests: backing nopool/guests is no pool or dataset of storage.yml"),
+     "pve storage guests: backing nopool/guests: hv1 has no pool named nopool in storage.yml"),
     ("backing: tank/guests", "backing: tank/nothere",
-     "pve storage guests: backing tank/nothere is no pool or dataset of storage.yml"),
+     "pve storage guests: backing tank/nothere: no dataset tank/nothere of storage.yml on hv1"),
     ("backing: /var/lib/vz", "backing: var/lib/vz",
      "pve storage local: a dir storage is backed by an absolute path"),
 ])
@@ -184,11 +175,32 @@ def test_a_storage_backing_exists(copy, old, new, problem):
     fails(copy, problem)
 
 
-def test_a_zfspool_storage_lives_on_its_pool_host(copy):
+def test_a_zfspool_storage_needs_its_pool_on_every_node(copy):
     copy.replace("virt.yml", "{type: zfspool, backing: tank/guests, nodes: [hv1]}",
                  "{type: zfspool, backing: tank/guests, nodes: [hv1, desk1]}")
     copy.replace("hosts/desk1.yml", "classes: [laptop]", "classes: [laptop, hypervisor]")
-    fails(copy, "pve storage guests: backing tank/guests is on hv1, not on desk1")
+    fails(copy, "pve storage guests: backing tank/guests: desk1 has no pool named tank in "
+                "storage.yml")
+
+
+def test_one_zfspool_storage_spans_the_nodes(second):
+    # Two nodes, one pool name each (keys tank and tank-hv2): one storage on both.
+    assert second.storage.pools["tank-hv2"].zpool == "tank"
+    assert second.storage.pools["tank"].zpool == "tank"  # the key unless stated
+    assert second.virt.storages["vmdata"].nodes == ("hv1", "hv2")
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("  tank-hv2: {host: hv2, name: tank,", "  tank-hv2: {host: hv1, name: tank,",
+     "pool tank: hv1 has a pool named tank already (tank-hv2)"),
+    ("  vmdata: {type: zfspool, backing: tank, nodes: [hv1, hv2]}",
+     "  vmdata: {type: zfspool, backing: tank/vms, nodes: [hv1, hv2]}",
+     "pve storage vmdata: backing tank/vms: no dataset tank/vms of storage.yml on hv1"),
+])
+def test_bad_pools_across_nodes_are_refused(second_copy, old, new, problem):
+    rel = "storage.yml" if "tank-hv2" in old else "virt.yml"
+    second_copy.replace(rel, old, new)
+    fails(second_copy, problem)
 
 
 def test_connection_follows_the_effective_rules(copy):
@@ -264,9 +276,11 @@ def test_a_silent_profile_keeps_the_budget_a_query(copy):
     assert memory_budget(site, "hv1").total is None
 
 
-def test_a_container_refused_through_its_node_names_the_node(second):
-    """The second site has no controller: its container store is refused because its node
+def test_a_container_refused_through_its_node_names_the_node(copy_two):
+    """A site whose nodes run no sshd: its container store is refused because its node
     hv1 is, and the message says so."""
+    copy_two.replace("services.yml", "sshd:\n  type: ssh\n  provided_by: {class: managed}\n", "")
+    second = copy_two.load()
     with pytest.raises(ModelError, match=re.escape(
             "store: reached through node hv1, which the controller does not reach (hv1: the "
             "controller reaches no ssh endpoint on it, and it is no container to reach "
@@ -349,3 +363,22 @@ def test_a_declared_ssh_flow_equal_to_a_caller_flow_loads_and_counts(copy):
     site = copy.load()
     assert "command-diag-agent-hv1" in {f.name for f in rendered_flows(site)}
     assert connection(site, "hv1") == Connection("ssh", "192.0.2.10", None)
+
+
+def test_a_class_image_is_a_guests_default(site):
+    assert guest(site, "jump").image.name == "debian-ct"  # bastion, no image of its own
+    assert guest(site, "store").image.name == "debian-ct"  # named in its placement
+    assert guest(site, "acme1").image is None  # no class of its has an image
+
+
+def test_two_default_images_are_refused(copy):
+    copy.append("virt.yml", "  debian-ct2:\n    kind: template\n    family: debian\n"
+                            "    arch: amd64\n    source: http://images.example.org/d.tar.zst\n"
+                            "    cloud_init: none\n    classes: [bastion]\n")
+    fails(copy, "container jump: images debian-ct, debian-ct2 are both the default of its "
+                "classes; name one in the placement")
+
+
+def test_an_image_names_known_classes(copy):
+    copy.replace("virt.yml", "    classes: [bastion]", "    classes: [lectern]")
+    fails(copy, "image debian-ct: class lectern is not in the catalogue")

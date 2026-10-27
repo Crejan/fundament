@@ -16,6 +16,7 @@ from fundament_model import (
     flows_between_segments,
     flows_to,
     nat,
+    reboot_tiers,
     rendered_flows,
 )
 from fundament_model.policy import Nat
@@ -28,10 +29,13 @@ def fails(copy, expected: str) -> None:
 
 def test_segment_rule_attributes(site, second):
     assert [egress(site, s) for s in site.segments] == ["deny", "allow", "allow", None, "deny",
-                                                        None]
+                                                        None, None]
     assert egress(second, "guest") == "deny"
     assert site.segments["backend"].masquerade and second.segments["backend"].masquerade
-    assert site.segments["guest"].portal == {"zone": "visitors", "template": "welcome"}
+    assert site.segments["guest"].portal == {
+        "zone": "visitors", "template": "welcome",
+        "sso": {"origin": "https://portal.example.org",
+                "logout_return": "https://portal.example.org/bye"}}
 
 
 @pytest.mark.parametrize("old, new, problem", [
@@ -41,8 +45,9 @@ def test_segment_rule_attributes(site, second):
      "segment backend: egress is a routed segment's; no appliance gateways this one"),
     ("  egress: deny\n  role: management", "  egress: deny\n  masquerade: true\n"
      "  role: management", "segment admin: masquerade is the NAT of a backend segment"),
-    ("  portal: {zone: visitors, template: welcome}\n", "",
-     None),
+    ("  portal: {zone: visitors, template: welcome,\n           sso: {origin: "
+     "\"https://portal.example.org\", logout_return: \"https://portal.example.org/bye\"}}\n",
+     "", None),
 ])
 def test_segment_refusals(copy, old, new, problem):
     copy.replace("segments.yml", old, new)
@@ -70,11 +75,12 @@ def test_derived_flows_follow_the_declared_ones(site):
     assert [f.name for f in derived] == [
         "dhcp-admin-fw", "pxe-admin-hv1", "dns-admin-fw", "ntp-admin-fw", "dhcp-office-fw",
         "dns-office-fw", "ntp-office-fw", "dhcp-guest-fw", "dns-guest-fw",
-        "scrape-store-node-metrics",
-        "scrape-store-metrics", "command-wiki-mirror-jump", "command-cert-push-spoke1-acme1",
+        "scrape-store-node-metrics", "scrape-store-metrics",
+        "command-anchor-sync-anchor1-spoke1", "command-wiki-mirror-jump",
+        "command-cert-push-spoke1-acme1", "command-diag-agent-anchor1",
         "command-diag-agent-desk1", "command-diag-agent-hv1", "command-diag-agent-jump",
-        "command-diag-agent-spoke1", "command-diag-agent-store", "egress-office",
-        "egress-guest"]
+        "command-diag-agent-spoke1", "command-diag-agent-store", "proxy-proxy-login",
+        "idp-federation", "egress-office", "egress-guest"]
     assert all(f.position >= len(site.flows) and f.order == "normal" for f in derived)
     pxe = next(f for f in derived if f.name == "pxe-admin-hv1")
     assert (pxe.hosts, pxe.segments, pxe.origin) == (("hv1",), ("admin",), "pxe")
@@ -156,7 +162,7 @@ def test_bad_icmp_types(copy, old, new, problem):
 def test_admin_sources_is_a_reserved_group_of_site_members(site, second):
     assert admin_sources(site) == ["192.0.2.0/26", "198.51.100.128/26", "2001:db8:0:10::/64",
                                    "2001:db8:0:40::/64"]
-    assert admin_sources(second) == []
+    assert admin_sources(second) == ["198.51.100.0/26", "2001:db8:1:10::/64"]
 
 
 def test_nat(site, second):
@@ -326,15 +332,13 @@ def test_a_dhcp_flow_is_kept_beside_a_broader_declared_one(copy):
 def test_a_covered_flow_keeps_its_reboot_dependency(copy):
     """Review r5: a broad admin ssh flow covers cert-push's caller flow for rendering,
     but acme1 stays a dependency of spoke1 (the account's caller reaches it)."""
-    from fundament_model.operations import dependents
-
-    before = dependents(copy.load())
+    before = reboot_tiers(copy.load())
     copy.append("policy.yml", "  admin-all-ssh: {from: {segment: admin}, to: {service: sshd}, "
                               "action: allow}\n")
     site = copy.load()
     assert "command-cert-push-spoke1-acme1" not in {f.name for f in rendered_flows(site)}
     assert "command-cert-push-spoke1-acme1" in {f.name for f in all_flows(site)}
-    assert dependents(site) == before
+    assert reboot_tiers(site) == before  # tiers follow services, never rendered rules
 
 
 def test_a_late_declared_flow_covers_nothing(copy):

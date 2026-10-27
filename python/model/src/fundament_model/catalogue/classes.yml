@@ -1,7 +1,8 @@
 # Host classes: what a host is for. A host lists its classes; a class may
 # imply others (every converged host is `managed`), restrict the host kinds
 # it applies to, and allow guests. `profiles` name the profile-table entries
-# that bind the class to roles; the table itself is not built yet.
+# (profiles.yml) that bind the class to roles; a class names only profiles
+# that ship rows.
 
 managed:
   description: A host the product converges.
@@ -20,35 +21,35 @@ managed:
       expiry_days: 365
       at: providers
 
+directory-client:
+  description: Joins the realm of a site with a directory; its hosts are realm members.
+  implies: [managed]
+  realm: true
+
 hypervisor:
   description: Carries containers and VMs for other hosts.
   kinds: [machine]
   implies: [managed]
   guests: true
-  profiles: [hypervisor, zfs]
 
 workstation:
   description: A user's machine, reached over the network.
   kinds: [machine]
-  implies: [managed]
+  implies: [directory-client]
   # Switched off at night and on leave: a missing scrape is no incident.
   presence: on-demand
-  profiles: [desktop, nfs-client]
 
 bastion:
   description: The SSH jump host.
-  implies: [managed]
-  profiles: [bastion]
+  implies: [directory-client]
 
 file-server:
   description: Serves shares from datasets mounted into it.
-  implies: [managed]
-  profiles: [nfs-server]
+  implies: [directory-client]
 
 firewall:
   description: The appliance that gateways the segments and renders the inter-segment flows.
   kinds: [appliance]
-  profiles: [firewall]
   # The appliance's API pair, root hash, config push key and an optional firmware
   # subscription (network/firewall.md 2).
   secrets:

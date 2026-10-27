@@ -48,10 +48,11 @@ def test_maintenance(site, second):
     assert second.maintenance.scope == "all"
 
 
-def test_reboot_tiers_derive_from_consumption_or_are_declared(site, second):
-    # store serves shares others mount, dir1 is the directory; hv1 carries guests.
-    # Converged hosts only (managed); store serves the homes desk1 mounts.
-    assert reboot_tiers(site) == (("desk1", "jump", "spoke1"), ("store",))
+def test_reboot_tiers_follow_the_converge_tiers_backwards_or_are_declared(site, second):
+    # Converged hosts only (managed), the hypervisor tier never: clients first (desk1),
+    # then shared services (jump, spoke1), then storage (store, the nfs provider).
+    assert reboot_tiers(site) == (("desk1",), ("anchor1", "jump", "spoke1"), ("store",))
+    # store provides the IdP: identity is the earliest tier among its services.
     assert reboot_tiers(second) == (("desk1", "lab1"), ("store", "jump"))
 
 
@@ -75,13 +76,14 @@ def test_observability_yml(site):
 
 def test_contributions_are_the_active_blocks(site, copy):
     c = observability_contributions(site)
-    assert c.rules == {"nfs-server": {}, "node": {"disk_free_percent": 5},
+    assert c.rules == {"cloud-booking": {}, "idp": {}, "nfs-server": {},
+                       "node": {"disk_free_percent": 5}, "node-anchor": {},
                        "wiki": {"max_latency_ms": 500}}
     assert c.dashboards == ("nfs-per-client", "node", "wiki")
     assert c.collectors == ({"name": "nfsd", "tier": "slow",
                              "entry": "fundament-nfsd-exporter"},)
     assert c.sources["wiki"] == ("service type wiki",)
-    assert diag_nouns(site) == ("nfs-server", "host", "wiki")
+    assert diag_nouns(site) == ("idp", "nfs-server", "host", "wiki")
     copy.replace("services.yml", "files:\n  type: nfs", "files:\n  type: smb")
     copy.replace("storage.yml", "    sec: krb5p\n", "")
     copy.replace("storage.yml", "    options: {crossmnt: true}\n", "")
@@ -136,13 +138,12 @@ def test_operations_refusals(copy, rel, old, new, problem):
         fails(copy, problem)
 
 
-def test_derived_tiers_keep_the_order_between_servers(copy):
-    # dir1 becomes a converged file server; store, also converged, mounts nothing of it,
-    # but a flow from store to the directory makes store depend on dir1.
+def test_the_identity_tier_reboots_last(copy):
+    # dir1 becomes converged: the directory's provider joins store (the IdP's) in the
+    # identity tier, rebooted after the shared services it precedes in the converge.
     copy.replace("hosts/dir1.yml", "kind: container\n", "kind: container\nclasses: [bastion]\n")
-    copy.append("policy.yml", "  store-dir: {from: {host: store}, to: {service: directory}, "
-                              "action: allow}\n")
-    assert reboot_tiers(copy.load()) == (("desk1", "jump", "spoke1"), ("store",), ("dir1",))
+    assert reboot_tiers(copy.load()) == (("desk1",), ("anchor1", "jump", "spoke1"),
+                                         ("dir1", "store"))
 
 
 def test_a_declared_tier_never_holds_a_hypervisor(copy):
@@ -154,7 +155,7 @@ def test_a_declared_tier_never_holds_a_hypervisor(copy):
 @pytest.mark.parametrize("identity, problem", [
     ("    mallory: {nouns: [everything]}\n",
      "observability.yml diag identity mallory: noun everything is not in the diag vocabulary "
-     "(fs, host, net, nfs-server, sys, wiki)"),
+     "(fs, host, idp, net, nfs-server, sys, wiki)"),
     ("    x: junk\n", "observability.yml diag identity x: expected a mapping, got str"),
     ("    eve_s: {nouns: [sys]}\n", "observability.yml diag identity eve_s: 'eve_s' is not a "
                                     "valid login"),

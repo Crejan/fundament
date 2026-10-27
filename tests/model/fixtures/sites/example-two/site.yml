@@ -14,3 +14,5 @@ providers:
     snapshot_ttl: 30d
     accounts:
       site: {uid: 2001, quota: 500G, init: true}
+# The controller runs on the management segment, the one admin source.
+controller: {segment: admin}

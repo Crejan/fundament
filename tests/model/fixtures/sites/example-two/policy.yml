@@ -1,5 +1,7 @@
 groups:
   clients: {segments: [office, guest]}
+  admin-sources: {segments: [admin]}
 flows:
   clients-resolve: {from: clients, to: {service: resolver}, action: allow}
   clients-time: {from: clients, to: {service: time}, action: allow}
+  admin-ssh: {from: admin-sources, to: {segment: admin}, action: allow}

@@ -87,6 +87,10 @@ def validate_policy(c: Check, site: Site) -> None:
         cycle(name, ())
     for flow in site.flows:
         check_ref(c, site, flow.source, f"flow {flow.name} from")
+        parked = site.hosts.get(flow.source.name) if flow.source.kind == "host" else None
+        if parked is not None and parked.parked:
+            c.add(f"flow {flow.name} from: {parked.name} is parked; a parked host is no "
+                  "flow source")
         check_ref(c, site, flow.target, f"flow {flow.name} to")
     _controller(c, site)
     for name, ref in site.command_callers.items():

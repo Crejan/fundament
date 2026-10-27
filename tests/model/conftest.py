@@ -70,3 +70,9 @@ def copy_two(tmp_path: Path) -> SiteCopy:
     """A copy of the second fixture site: the one without a directory."""
     shutil.copytree(SITES / "example-two", tmp_path / "example-two")
     return SiteCopy(tmp_path / "example-two")
+
+
+@pytest.fixture
+def second_copy(copy_two: SiteCopy) -> SiteCopy:
+    """The second site's copy under the name the revision 4 tests use."""
+    return copy_two

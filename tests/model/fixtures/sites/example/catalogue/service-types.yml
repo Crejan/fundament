@@ -9,6 +9,10 @@ wiki:
     editors: {type: list}
     max_upload_mb: {type: int, default: 20}
   trusts_proxy: true
+  # The wiki logs persons in at the IdP and maps their groups to editors; it cannot be
+  # told to log someone out, so the offboard revokes its sessions by mail.
+  sso: {protocol: oidc, callback: /oidc/callback, groups: true, group_params: [editors],
+        backchannel_logout: false, session_revoke: {by: mail}}
   restore: {dump: wiki-dump, guard: wiki-stop, load: wiki-load}
   secrets:
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
@@ -25,6 +29,13 @@ wiki:
       description: Admins run the wiki's admin tool
       group: admins
       commands: [/usr/local/bin/wiki-admin]
+  deliveries:
+    # A wiki login keyed by mail, created once the person's cloud projection exists.
+    wiki-account: {order: 130, needs: [cloud], keyed_by: mail, on: [onboard, offboard],
+                   revoke_verifies: true, params: {editor: {type: bool, default: false}}}
+  accounts:
+    # The wiki reads the directory's groups through its own bind account.
+    wiki-bind: {kind: bind, auth: password, rbac_role: read-only}
   command_accounts:
     wiki-mirror:
       command: /usr/local/bin/wiki-export

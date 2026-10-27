@@ -1,0 +1,2 @@
+1: {owner: anchor1, interface: wgn, static: true}
+2: {owner: spoke1, interface: wgb, static: true}

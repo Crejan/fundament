@@ -10,6 +10,43 @@ from fundament_model import ModelError, all_flows, load_site_info, rendered_flow
 from fundament_secrets import load_view
 from fundament_secrets.routes import Route, StoreConfig
 
+# Every ref the example site derives, by the entity that derives it.
+EXAMPLE_REFS = {
+    # command accounts, identity accounts
+    "account/anchor-sync/ssh-key", "account/cert-push/ssh-key", "account/svc-bind/password",
+    "account/svc-desktops/keytab", "account/wiki-mirror/ssh-key", "account/wiki-bind/password",
+    # host keys of managed hosts, wireguard interfaces, pools, volumes
+    *(f"host/{h}/ssh-host-key" for h in ("anchor1", "desk1", "hv1", "jump", "old1", "spoke1",
+                                         "store")),
+    "host/anchor1/wireguard-wgn", "host/fw/wireguard-wg0", "host/spoke1/wireguard-wg0",
+    "host/spoke1/wireguard-wgb", "host/hv1/zfs-key-tank", "host/spoke1/luks-data",
+    "service/wiki/admin-password",
+    "site/backup/offsite/key", "site/backup/offsite/password", "site/disk-passphrase",
+    # providers, cloud accounts, the estate
+    "site/provider/certs/account", "site/provider/dns-host/token",
+    "site/provider/vault-box/admin-key", "site/provider/webspace/deploy-key",
+    *(f"site/provider/cloudy/{a}/token" for a in ("bake", "booking", "svc")),
+    "site/estate/lab/node-key", "site/estate/lab/notifier",
+    # revision 3 fixes: diag agent, appliance, radio, BMC, directory, alerting, install,
+    # the controller's automation key, the offsite quota probe
+    "account/diag-agent/ssh-key", "host/desk1/wifi-wl0", "host/fw/api-key",
+    "host/fw/api-secret", "host/fw/config-push-key", "host/fw/firmware-subscription",
+    "host/fw/root-password-hash", "host/hv1/bmc-login", "service/directory/admin-password",
+    "service/directory/directory-manager-password", "site/alerting/mail/smtp",
+    "site/alerting/ops/bot", "site/automation-key", "site/bmc/admin-password",
+    "site/bmc/factory", "site/install/passphrase", "site/install/root-hash",
+    "site/provider/vault-box/probe-key",
+    # the IdP: its own slots, its bind account, every confidential client's secret
+    *(f"service/login/{k}" for k in ("db-password", "admin-password", "bootstrap-password")),
+    "account/idp-bind/password", "service/proxy/oidc-client-secret",
+    "service/wiki/oidc-client-secret", "site/portal/guest/oidc-client-secret",
+    "site/relying-party/partner/client-secret",
+    # a directory site's persons; alice's profile switches the automation key on
+    *(f"person/{p}/{k}" for p in ("alice", "bob")
+      for k in ("initial-password", "bundle-salt", "certificate")),
+    "person/alice/automation-key", "person/alice/automation-key-previous",
+}
+
 
 def test_a_site_without_a_store(site):
     assert site.info.secrets is None
@@ -41,25 +78,11 @@ def test_the_registered_site_view(copy):
     assert set(view.entities) == {"host", "service", "account", "person"}
     assert all(names is not None for names in view.entities.values())
     assert view.entities["account"] == {"svc-bind", "svc-desktops", "demo", "wiki-mirror",
-                                        "cert-push", "diag-agent"}
+                                        "cert-push", "diag-agent", "anchor-sync", "wiki-bind",
+                                        "idp-bind"}
     assert view.entities["person"] == {"alice", "bob"}
     refs = {d.ref: d.slot for d in view.slots}
-    assert set(refs) == {
-        "account/cert-push/ssh-key", "account/diag-agent/ssh-key", "account/svc-bind/password",
-        "account/svc-desktops/keytab", "account/wiki-mirror/ssh-key",
-        "host/desk1/wifi-wl0", "host/fw/api-key", "host/fw/api-secret",
-        "host/fw/config-push-key", "host/fw/firmware-subscription",
-        "host/fw/root-password-hash", "host/fw/wireguard-wg0", "host/hv1/bmc-login",
-        "host/hv1/zfs-key-tank", "host/spoke1/luks-data", "host/spoke1/wireguard-wg0",
-        "service/directory/admin-password", "service/directory/directory-manager-password",
-        "service/wiki/admin-password", "site/alerting/mail/smtp", "site/alerting/ops/bot",
-        "site/automation-key",
-        "site/backup/offsite/key", "site/backup/offsite/password", "site/bmc/admin-password",
-        "site/bmc/factory", "site/disk-passphrase", "site/install/passphrase",
-        "site/install/root-hash", "site/provider/certs/account",
-        "site/provider/dns-host/token", "site/provider/vault-box/admin-key",
-        "site/provider/vault-box/probe-key",
-        "site/provider/webspace/deploy-key"}  # a directory site's persons: the people unit
+    assert set(refs) == EXAMPLE_REFS
     # The laptop's per-host slot points at the fleet-wide one (shared_slots).
     assert view.shared == {"host/desk1/disk-passphrase": "site/disk-passphrase"}
     assert (refs["host/hv1/zfs-key-tank"].generator,
@@ -291,9 +314,6 @@ def test_site_info_alone(copy):
     ("{kind: bind, auth: [password, keytab], rbac_role: read-only}",
      "account x-acct: a bind account has no slot for auth keytab (slots.yml account bind: "
      "password)"),
-    ("{kind: shared, auth: password, shell: /bin/bash}",
-     "account x-acct: a shared account has no slot for auth password (slots.yml account "
-     "shared: none)"),
 ])
 def test_an_account_auth_without_a_slot_row_is_refused(copy, spec, problem):
     """The store refuses every put for a credential no slot derives: refuse it at load."""
@@ -303,8 +323,8 @@ def test_an_account_auth_without_a_slot_row_is_refused(copy, spec, problem):
 
 
 def test_a_keytab_account_needs_a_directory(copy_two):
-    copy_two.append("identity.yml", "accounts:\n  svc-x: {kind: service, auth: [keytab], "
-                                    "shell: /bin/bash}\n")
+    copy_two.replace("identity.yml", "accounts:\n", "accounts:\n  svc-x: {kind: service, "
+                     "uid: 2200, auth: [keytab], shell: /bin/bash}\n")
     with pytest.raises(ModelError, match=re.escape(
             "account svc-x: auth keytab needs a directory to mint it; this site has none")):
         copy_two.load()
@@ -386,7 +406,7 @@ def test_the_diag_agent_lands_on_every_managed_host_with_sshd(site):
     from fundament_model import command_accounts
     from fundament_model.secret_slots import derive
 
-    for host in ("desk1", "hv1", "jump", "spoke1", "store"):
+    for host in ("anchor1", "desk1", "hv1", "jump", "spoke1", "store"):
         (acct,) = [a for a in command_accounts(site, host) if a.name == "diag-agent"]
         assert acct.command == "fundament-diag-dispatch agent" and acct.expiry_days == 365
     slot = next(d.slot for d in derive(site)[0] if d.ref == "account/diag-agent/ssh-key")
@@ -394,15 +414,18 @@ def test_the_diag_agent_lands_on_every_managed_host_with_sshd(site):
     # jump's is covered by the declared admin-bastion and dropped.
     assert {f.name for f in rendered_flows(site)
             if f.name.startswith("command-diag-agent-")} == {
-        "command-diag-agent-desk1", "command-diag-agent-hv1", "command-diag-agent-spoke1",
+        "command-diag-agent-anchor1", "command-diag-agent-desk1", "command-diag-agent-hv1",
+        "command-diag-agent-spoke1",
         "command-diag-agent-store"}
 
 
-def test_no_sshd_and_no_admin_sources_no_diag_agent(second):
-    """The second site runs no sshd and has no admin-sources group: no host carries the
+def test_no_sshd_and_no_admin_sources_no_diag_agent(copy_two):
+    """A site that runs no sshd and has no admin-sources group: no host carries the
     diag agent, no caller flow derives, no key slot; the site loads, nothing refused."""
     from fundament_model import command_accounts
     from fundament_model.secret_slots import derive
+
+    second = _without_admin(copy_two).load()
 
     assert "admin-sources" not in second.groups and second.command_callers == {}
     assert not any(f.name.startswith("command-diag-agent-") for f in all_flows(second))
@@ -431,8 +454,7 @@ def test_admin_sources_without_sshd_still_no_diag_agent(copy_two):
     managed hosts have none."""
     from fundament_model import command_accounts
 
-    copy_two.replace("policy.yml", "groups:\n", "groups:\n  admin-sources: {segments: [admin]}\n")
-    copy_two.replace("site.yml", "providers:\n", "controller: {segment: admin}\nproviders:\n")
+    copy_two.replace("services.yml", "sshd:\n  type: ssh\n  provided_by: {class: managed}\n", "")
     site = copy_two.load()
     assert not any(a.name == "diag-agent" for h in site.hosts
                    for a in command_accounts(site, h))
@@ -472,7 +494,10 @@ def test_an_account_without_a_secret_auth_loads_on_both_backends(copy, copy_two,
     from fundament_model.secret_slots import derive
 
     copy.replace("identity.yml", "accounts:\n", f"accounts:\n  runner: {spec}\n")
-    copy_two.append("identity.yml", f"accounts:\n  runner: {spec}\n")
+    copy_two.replace("identity.yml", "  runner: {kind: service,", "  runner-old: {kind: service,")
+    # A local service or shared account is a local user: it carries a uid.
+    copy_two.replace("identity.yml", "accounts:\n",
+                     f"accounts:\n  runner: {spec[:-1]}, uid: 2300}}\n")
     for c in (copy, copy_two):
         assert not any(d.ref.startswith("account/runner/") for d in derive(c.load())[0])
 
@@ -513,3 +538,27 @@ def test_a_catalogue_slot_keyed_like_an_entity_row_is_shareable(copy):
     slots, shared, problems = derive(copy.load())
     assert problems == []
     assert shared["host/desk1/keytab"] == "site/one-keytab"
+
+
+def test_the_local_site_view(second_copy):
+    """The second, local site through the installed entry point: person passwords, a play
+    target's become password, the shared login's password, host keys."""
+    second_copy.append("site.yml", "secrets: {type: git-crypt}\n")
+    view = load_view(second_copy.root)
+    refs = {d.ref: d.slot for d in view.slots}
+    assert {"person/carol/password", "person/dave/password", "host/lab1/become-password",
+            "account/media/password", "host/hv1/ssh-host-key"} <= set(refs)
+    assert refs["host/lab1/become-password"].gate == "stop"
+    # No command_callers name the diag agent here: it is inactive and no account.
+    assert view.entities["account"] == {"runner", "media"}
+    assert not any(r.endswith("/initial-password") for r in refs)
+
+
+def _without_admin(copy_two):
+    """The second site as revision 3 had it: no sshd, no admin sources, no controller."""
+    copy_two.replace("policy.yml", "  admin-sources: {segments: [admin]}\n", "")
+    copy_two.replace("policy.yml", "  admin-ssh: {from: admin-sources, to: {segment: admin}, "
+                     "action: allow}\n", "")
+    copy_two.replace("services.yml", "sshd:\n  type: ssh\n  provided_by: {class: managed}\n", "")
+    copy_two.replace("site.yml", "controller: {segment: admin}", "")
+    return copy_two

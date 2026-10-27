@@ -64,6 +64,8 @@ cannot forget or contradict them:
 | `scrape-<host>-<service>` | the provider of the product type `prometheus` | every scrape target |
 | `proxy-<proxy>-<service>` | a reverse proxy | each upstream on another host ([edge.md](edge.md)) |
 | `command-<account>-<host>` | a command account's callers ([Command callers](#command-callers)) | the account host's `ssh` endpoint ([people.md#command-accounts](people.md#command-accounts)) |
+| `idp-federation` | the IdP | the directory's `ldaps` endpoint ([idp.md#derived-flows-and-slots](idp.md#derived-flows-and-slots)) |
+| `oidc-<service>` | each host carrying a confidential OIDC client, once | the proxy publishing the IdP |
 | `egress-<segment>` | a routed segment with `egress: allow` | `internet`, last ([Egress](#egress)) |
 
 Each is `allow`, order class `normal`, sorted after the declared flows,

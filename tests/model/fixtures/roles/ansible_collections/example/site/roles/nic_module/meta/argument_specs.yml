@@ -1,0 +1,11 @@
+---
+# An invented fixture role: only its declaration exists.
+argument_specs:
+  main:
+    short_description: Out-of-tree NIC driver modules.
+    options:
+      nic_module_names:
+        type: list
+        elements: str
+        default: []
+        description: Modules to build.

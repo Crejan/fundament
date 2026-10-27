@@ -1,8 +1,8 @@
 """Secret slots derived from the model: catalogue slots, per-entity slots, pointers.
 
 Slots are catalogue data: a type's or class's `secrets` block, and the product's
-`catalogue/slots.yml` for the entities no catalogue entry owns (pool, volume, wireguard
-interface, repository, provider, person, account, command account). Each derives one ref
+`catalogue/slots.yml` for the entities no catalogue entry owns (host, pool, volume,
+wireguard interface, repository, provider, person, account, command account). Each derives one ref
 per entity it applies to; `shared_slots` and an entity's own `secrets:` turn a ref into a
 pointer at another (the entity's pointer wins). No slot key is written here.
 """
@@ -23,19 +23,30 @@ from .catalogue import PRODUCT
 from .datasets import replicas
 from .entities import PUBLIC_AUTH, Site
 from .errors import ModelError
-from .people import account_hosts, backend, command_blocks
+from .idp import gate_proxies, idp_service, sso_services
+from .people import (
+    account_hosts,
+    active_accounts,
+    backend,
+    command_blocks,
+    converged,
+    person_profile,
+)
 from .query import active_classes, active_types, hosts_with_class, providers
 from .yamlio import read_yaml
 
 # The entities slots.yml keys rows by, and the namespaces each derives in: `host` per host,
 # `site` once while one such entity exists.
-ENTITY_NS = {"pool": ("host",), "volume": ("host",), "wireguard": ("host",),
+ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wireguard": ("host",),
              "wireless": ("host",), "bmc": ("host", "site"), "repository": ("site",),
-             "provider": ("site",), "receiver": ("site",), "person": ("person",),
+             "provider": ("site",), "cloud-account": ("site",), "estate": ("site",),
+             "client": ("service",), "portal": ("site",), "relying-party": ("site",),
+             "receiver": ("site",), "person": ("person",),
              "account": ("account",), "command-account": ("account",)}
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
-WHEN_KEYS = ("backend", "active", "key", "auth")
+WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
+             "param", "protocol")
 IFACE_ROWS = ("wireguard", "wireless")  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace")
@@ -64,8 +75,8 @@ def _rows(c: Check, raw: Any, where: str, ns: tuple[str, ...]) -> tuple[EntitySl
             continue
         body = {k: v for k, v in entry.items() if k not in ("ns", "when")}
         # The key holds `{name}`; the store's grammar checks it with a slug in its place.
-        probe = parse_slot({**body, "key": str(body.get("key", "")).replace("{name}", "x")},
-                           here, c.problems)
+        probe = parse_slot({**body, "key": str(body.get("key", "")).replace(
+            "{name}", "x").replace("{provider}", "x")}, here, c.problems)
         if probe is not None:
             out.append(EntitySlot(entry["ns"], replace(probe, key=str(body["key"])),
                                   dict(when)))
@@ -96,6 +107,17 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
     for key, value in row.when.items():
         if key == "backend":
             ok = backend(site) == value
+        elif key == "managed":
+            ok = converged(site, entity.name) == value
+        elif key == "become":
+            ok = (entity.login or {}).get("become") == value
+        elif key == "password":
+            ok = _uses_password(site, entity) == value
+        elif key == "estate":
+            ok = any(getattr(e, value) and e.group in _groups(site, entity)
+                     for e in site.cloud.estates.values())
+        elif key == "param":
+            ok = _param_on(site, entity, value)
         elif key == "active":
             ok = value in active_types(site) | active_classes(site)
         else:
@@ -106,8 +128,38 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
     return True
 
 
-def _keyed(row: EntitySlot, name: str) -> Slot:
-    return replace(row.slot, key=row.slot.key.replace("{name}", name))
+def _uses_password(site: Site, person: Any) -> bool:
+    """A person's login takes a password, or a type that serves every person (an SMB
+    passdb) is active: the person needs a password of their own."""
+    cat = site.catalogue
+    return person.login_method in ("password", "key+password") or any(
+        cat.service_types[t].persons for t in active_types(site) if t in cat.service_types)
+
+
+def _groups(site: Site, person: Any) -> set[str]:
+    """A person's groups: their own on a site without a directory, else the ones their
+    profile seeds; an estate's members are its group's."""
+    if person.groups is not None:
+        return set(person.groups)
+    try:
+        return set(person_profile(site, person.login).groups)
+    except (KeyError, ModelError):
+        return set()
+
+
+def _param_on(site: Site, person: Any, key: str) -> bool:
+    """A delivery parameter (`<delivery>.<param>`) is on in the person's profile."""
+    delivery, _, name = key.partition(".")
+    try:
+        params = person_profile(site, person.login).params
+    except (KeyError, ModelError):
+        return False
+    return bool(params.get(delivery, {}).get(name))
+
+
+def _keyed(row: EntitySlot, name: str, provider: str = "") -> Slot:
+    return replace(row.slot, key=row.slot.key.replace("{name}", name).replace("{provider}",
+                                                                               provider))
 
 
 def _row_keys() -> list[tuple[str, re.Pattern[str]]]:
@@ -116,6 +168,7 @@ def _row_keys() -> list[tuple[str, re.Pattern[str]]]:
     for entity, rows in entity_slots().items():
         for row in (r for rs in rows.values() for r in rs) if entity in NESTED else rows:
             pattern = re.escape(row.slot.key).replace(re.escape("{name}"), "[a-z0-9-]+")
+            pattern = pattern.replace(re.escape("{provider}"), "[a-z0-9-]+")
             out.append((entity, re.compile(f"^{pattern}$")))
     return out
 
@@ -174,6 +227,10 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
                     add("host", host, cs.slot, source, True)
     rows = entity_slots()
     pool_refs: dict[tuple[str, int], str] = {}  # (pool, row) -> ref, for the replicas
+    for host in site.hosts.values():
+        for row in rows.get("host", ()):
+            if _applies(site, row, host):
+                add("host", host.name, _keyed(row, host.name), f"host {host.name}")
     for pool in site.storage.pools.values():
         for n, row in enumerate(rows.get("pool", ())):
             if _applies(site, row, pool):
@@ -205,12 +262,32 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
     for name, spec in site.info.providers.items():
         for row in rows.get("provider", {}).get(spec.get("type"), ()):
             add(SITE, None, _keyed(row, name), f"provider {name}")
+        if spec.get("type") == "cloud":
+            for account in spec.get("accounts") or {}:
+                for row in rows.get("cloud-account", ()):
+                    add(SITE, None, _keyed(row, account, name),
+                        f"cloud account {name}/{account}")
+    for estate in site.cloud.estates.values():
+        for row in rows.get("estate", ()):
+            add(SITE, None, _keyed(row, estate.name), f"estate {estate.name}")
+    if idp_service(site) is not None:
+        for name in (*sso_services(site, confidential=True), *gate_proxies(site)):
+            for row in rows.get("client", ()):
+                add("service", name, _keyed(row, name), f"client {name}")
+        for seg in site.segments.values():
+            if (seg.portal or {}).get("sso"):
+                for row in rows.get("portal", ()):
+                    add(SITE, None, _keyed(row, seg.name), f"portal {seg.name}")
+        for rp in site.identity.relying_parties.values():
+            for row in rows.get("relying-party", ()):
+                if _applies(site, row, rp):
+                    add(SITE, None, _keyed(row, rp.name), f"relying party {rp.name}")
     for person in site.persons.values():
         for row in rows.get("person", ()):
             if _applies(site, row, person):
                 add("person", person.login, _keyed(row, person.login),
                     f"person {person.login}")
-    for acct in site.identity.accounts.values():
+    for acct in active_accounts(site).values():
         kind_rows = rows.get("account", {}).get(acct.kind, ())
         by_auth = {r.when.get("auth") for r in kind_rows}
         secret_auth = [a for a in acct.auth if a != PUBLIC_AUTH]
@@ -337,8 +414,19 @@ def _entity_pointers(site: Site) -> dict[str, dict[str, str]]:
     return out
 
 
+def slot_refs(site: Site) -> dict[str, tuple[str, ...]]:
+    """`<ns>/<entity>` -> the refs of its slots, a pointed one by its own ref."""
+    slots, shared, _ = derive(site)
+    out: dict[str, list[str]] = {}
+    for ref in sorted({d.ref for d in slots} | set(shared)):
+        parsed = parse_ref(ref)
+        if parsed.namespace != SITE:
+            out.setdefault(f"{parsed.namespace}/{parsed.entity}", []).append(ref)
+    return {k: tuple(v) for k, v in out.items()}
+
+
 def entities(site: Site) -> dict[str, frozenset[str]]:
-    accounts = set(site.identity.accounts)
+    accounts = set(active_accounts(site))
     accounts |= {name for entry, block in command_blocks(site)
                  for name, acct in block.items() if account_hosts(site, entry, acct)}
     out = {"host": frozenset(site.hosts), "service": frozenset(site.services),
@@ -346,3 +434,20 @@ def entities(site: Site) -> dict[str, frozenset[str]]:
     return out
 
 
+def host_keys(site: Site) -> dict[str, str]:
+    """Each managed host's SSH host key ref, where the runner reads the public half for
+    the run's known_hosts (a pointer resolved to its target); a host without a stored
+    value gets accept-new."""
+    slots, shared, _ = derive(site)
+    refs = {d.ref for d in slots}
+    # The host row whose generator makes an SSH key: no slot key is written here.
+    key = next(r.slot.key for r in entity_slots().get("host", ())
+               if r.slot.generator == "ssh-key")
+    out = {}
+    for host in sorted(site.hosts):
+        ref = f"host/{host}/{key}"
+        if ref in shared:
+            out[host] = shared[ref]
+        elif ref in refs:
+            out[host] = ref
+    return out

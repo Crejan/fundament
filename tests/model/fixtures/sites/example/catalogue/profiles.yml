@@ -1,0 +1,22 @@
+# The site's profiles: new names only, rows naming the invented fixture roles.
+profiles:
+  kiosk:
+    - {role: example.site.kiosk, phase: service}
+  laptop:
+    - {role: example.site.journal, phase: os}
+    - {role: example.site.gpu_driver, phase: os, when: hardware_gpu, tags: [drivers]}
+    - {role: example.site.nic_module, phase: os, when: hardware_module, tags: [drivers]}
+    - {role: example.site.dir_client, phase: identity, when: realm_member}
+  edge:
+    - {role: example.site.edge_agent, phase: service}
+  rack:
+    - {role: example.site.realtime, phase: os}
+    - {role: example.site.backup_agent, phase: storage, when: backups}
+    - {role: example.site.diag, phase: observe, when: diag,
+       after: [example.site.psu_exporter], why: "the diag verbs read the PSU exporter's file"}
+    - {role: example.site.psu_exporter, phase: storage, when: hardware_psu_sensors}
+classes:
+  workstation: {params: {example.site.journal.journal_cap: 2G}}
+  laptop: {params: {example.site.journal.journal_forward: true}}
+  rack-server: {params: {example.site.realtime.realtime_governor: powersave,
+                         example.site.diag.diag_timeout: 60}}

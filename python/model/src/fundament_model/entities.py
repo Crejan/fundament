@@ -16,7 +16,8 @@ from fundament_secrets.slots import Slot
 
 # Vocabularies code selects on. Product-level, so they live here and not in a
 # site; the catalogue holds what a site may extend (types, classes, hardware).
-SEGMENT_ROLES = frozenset({"management", "internal", "guest", "backend", "vpn", "public"})
+SEGMENT_ROLES = frozenset({"management", "internal", "guest", "backend", "vpn", "public",
+                           "node-tunnel"})
 HOST_KINDS = frozenset({"machine", "container", "vm", "appliance", "device", "cloud_vm"})
 GUEST_KINDS = frozenset({"container", "vm"})
 INTERFACE_TYPES = frozenset({"ethernet", "bond", "bridge", "vlan", "wireguard", "wireless"})
@@ -123,8 +124,8 @@ ANY = "any"  # the reserved source group: every address, both families
 # command_callers); reserved as a source group name so the two never read alike.
 SITE_CALLERS = "site"
 # A parameter's type; `map` is a table of name -> value (a static site's sites,
-# a proxy's redirects), the one shape the scalar types cannot hold.
-PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map"})
+# a proxy's redirects), `record` a mapping of declared fields, each typed itself.
+PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map", "record"})
 # The namespaces a catalogue slot may derive in, per kind of entry: a type's
 # slot lives per provider host, per service or once per site; a class's per
 # member host or once per site.
@@ -133,6 +134,30 @@ CLASS_SLOT_NS = frozenset({"host", "site"})
 PROVIDER_TYPES = frozenset({"public-dns", "acme", "web-hosting", "mesh", "offsite-backup",
                             "cloud"})
 MIRROR_FAMILIES = frozenset({"debian", "rhel"})
+# What a cloud provider account is for: service VMs, booked nodes, image bakes.
+CLOUD_PURPOSES = frozenset({"service", "booking", "image"})
+# The keepalive a node's tunnel peer sends, seconds: under any NAT's idle timeout.
+NODE_KEEPALIVE = 25
+# How a person logs in: by key, by password, by both, or not at all (a mail-only person).
+LOGIN_METHODS = frozenset({"key", "password", "key+password", "none"})
+# The people events a delivery takes part in.
+DELIVERY_EVENTS = frozenset({"onboard", "offboard", "retire"})
+DELIVERY_KEYS = frozenset({"login", "mail"})  # what a delivery addresses a person by
+HBAC = frozenset({"enforced", "allow-all"})  # the directory's built-in allow-all rule
+RP_PROTOCOLS = frozenset({"saml", "oidc"})  # an external relying party's protocol
+REVOKE_BY = frozenset({"mail", "login"})  # what a consumer's session revoke addresses
+# The attribute on every realm client the product created: removal touches only those
+# (decision 1, fixed product names).
+MANAGED_MARKER = "fundament.managed"
+# How a play target outside the converge gains root: not at all, sudo, sudo with a password.
+BECOME = frozenset({"none", "sudo", "sudo-password"})
+# The in-host converge's phases, in order; a profile row runs in one.
+PHASES = ("gate", "os", "access", "identity", "storage", "service", "observe", "harden")
+# The order hosts converge in; reboots run it backwards, the hypervisor tier never.
+TIERS = ("appliance", "hypervisor", "identity", "storage", "shared", "client", "hub")
+# The tiers a service type may place its providers in (appliance and hypervisor come from
+# the host's kind and classes).
+TYPE_TIERS = frozenset({"identity", "storage", "shared", "client", "hub"})
 
 Prefix4 = ipaddress.IPv4Network
 Prefix6 = ipaddress.IPv6Network
@@ -154,6 +179,15 @@ class ParamSpec:
     choices: tuple | None  # an enum's values
     default: Any
     required: bool  # declared without a default
+    fields: dict[str, ParamSpec] | None = None  # a record's fields
+
+
+@dataclass(frozen=True)
+class RoleSpec:
+    """A role's parameters as its meta/argument_specs.yml declares them (catalogue/roles.yml)."""
+    name: str  # the fully qualified role name
+    params: dict[str, ParamSpec]
+    per_host: frozenset[str]  # the options a host may set (meta/fundament.yml)
 
 
 @dataclass(frozen=True)
@@ -172,6 +206,20 @@ class EndpointSpec:
 
 
 @dataclass(frozen=True)
+class Delivery:
+    """What one people event does for a person, declared by the type that owns it."""
+    name: str
+    order: int
+    needs: tuple[str, ...]  # deliveries that run before it
+    params: dict[str, ParamSpec]  # set per profile and per person
+    on: tuple[str, ...]  # onboard, offboard, retire
+    keyed_by: str  # login or mail
+    needs_mail: bool
+    revoke_verifies: bool  # the offboard proves the revocation took
+    origin: str = ""
+
+
+@dataclass(frozen=True)
 class ServiceType:
     name: str
     description: str
@@ -184,12 +232,20 @@ class ServiceType:
     params: dict[str, ParamSpec]
     secrets: tuple[CatalogueSlot, ...]
     restore: dict[str, str] | None  # {dump, guard?, load?}: how a provider's state is restored
-    directory: bool = False  # a provider is the site's directory: the site has no local users
+    # A provider is the site's directory (no local users): {users, groups}, its user and
+    # group containers under the base DN.
+    directory: dict[str, str] | None = None
     grants: dict[str, Grant] = field(default_factory=dict)
     command_accounts: dict[str, CommandAccount] = field(default_factory=dict)
+    accounts: dict[str, Account] = field(default_factory=dict)
+    deliveries: dict[str, Delivery] = field(default_factory=dict)
     observability: Contribution | None = None
+    persons: bool = False  # a provider serves every enabled person (an SMB passdb)
     own_auth: bool = False  # authenticates its own users: `auth: none` is admissible
     trusts_proxy: bool = False  # reads the proxy's forwarded headers
+    tier: str | None = None  # where its providers converge; None: derived (tier_of)
+    sso: dict[str, Any] | None = None  # how a provider is an OIDC client of the IdP
+    publish_defaults: dict[str, Any] | None = None  # what every publication of it gets
 
 
 @dataclass(frozen=True)
@@ -200,13 +256,14 @@ class HostClass:
     implies: tuple[str, ...]
     guests: bool  # a host of this class may carry containers and VMs
     profiles: tuple[str, ...]
-    params: dict[str, ParamSpec]  # declared here, bound by the profile table (not built yet)
     secrets: tuple[CatalogueSlot, ...]
     grants: dict[str, Grant] = field(default_factory=dict)
     command_accounts: dict[str, CommandAccount] = field(default_factory=dict)
+    accounts: dict[str, Account] = field(default_factory=dict)
     observability: Contribution | None = None
     encrypted: bool = False  # its hosts install onto an encrypted layout
     presence: str | None = None  # always, on-demand, ephemeral: whether a host is expected up
+    realm: bool = False  # carries the directory client: its hosts join a directory site's realm
 
 
 @dataclass(frozen=True)
@@ -224,6 +281,34 @@ class HardwareProfile:
     wol: bool  # the board wakes on LAN
     consoles: tuple[str, ...]  # serial consoles the board offers, first the preferred
     bios: dict[str, Any]  # settings the board requires; a host's BIOS policy never contradicts
+    params: dict[str, Any] = field(default_factory=dict)  # <role>.<option> -> value
+    cpu: str | None = None  # the cpus.yml row: values that follow the CPU, not the board
+    gpu: dict[str, str] | None = None  # {vendor, driver}
+    modules: tuple[str, ...] = ()  # out-of-tree NIC driver modules the board needs
+
+
+@dataclass(frozen=True)
+class Cpu:
+    """A CPU boards share: values per CPU, not per board."""
+    name: str
+    model: str
+    cores: int
+    base_mhz: int
+    params: dict[str, Any]  # <role>.<option> -> value
+
+
+@dataclass(frozen=True)
+class ProfileRow:
+    """One row of the profile table: a role a profile runs, in one phase."""
+    profile: str
+    role: str
+    phase: str
+    tags: tuple[str, ...]
+    when: str | None  # a predicate; None: always
+    after: tuple[str, ...]  # roles this row follows on the same host
+    why: str | None  # the reason for `after`
+    bind: str | None  # the binding (bind_<name>) that supplies its model-derived inputs
+    position: int  # product rows in file order, then site rows
 
 
 @dataclass(frozen=True)
@@ -231,6 +316,13 @@ class Catalogue:
     service_types: dict[str, ServiceType]
     classes: dict[str, HostClass]
     hardware: dict[str, HardwareProfile]
+    roles: dict[str, RoleSpec] = field(default_factory=dict)
+    cpus: dict[str, Cpu] = field(default_factory=dict)
+    phases: tuple[str, ...] = ()
+    profiles: dict[str, tuple[ProfileRow, ...]] = field(default_factory=dict)
+    # Class values of role options: the product's (product classes) and the site's (any).
+    class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
+    site_class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -266,7 +358,8 @@ class Segment:
     search: tuple[str, ...] | None  # zones a short name is tried in; None: the segment's own
     egress: str | None  # a routed segment's default toward the internet: allow or deny
     masquerade: bool  # a backend segment leaves through its gateway host by NAT
-    portal: dict[str, str] | None  # a guest segment's captive portal {zone, template}
+    portal: dict[str, Any] | None  # a guest segment's captive portal {zone, template, sso?}
+    members: str | None = None  # a vpn segment's identity group
 
 
 @dataclass(frozen=True)
@@ -345,6 +438,21 @@ class Placement:
 
 
 @dataclass(frozen=True)
+class CloudPlacement:
+    """Where a cloud VM is booked; its public address is the provider's, never stored."""
+    provider: str  # a cloud provider of site.yml
+    account: str
+    instance_type: str
+    location: str  # a region of the provider, or auto
+    spot: bool
+    image: str | None  # a provider image by name
+    template: str | None  # or the newest registry row of this family
+    os_volume: int  # GiB
+    description: str | None
+    instance_name: str  # the provider's name for it: the host name unless an A/B slot
+
+
+@dataclass(frozen=True)
 class Host:
     name: str
     kind: str
@@ -363,6 +471,13 @@ class Host:
     bios: dict[str, Any]  # the host's BIOS policy
     presence: str | None  # always, on-demand, ephemeral; None: its classes' presence
     secrets: dict[str, str] = field(default_factory=dict)  # slot key -> the ref it points at
+    params: dict[str, Any] = field(default_factory=dict)  # <role>.<option> -> per-host value
+    # A play target outside the converge: the login the product does not own, the
+    # carrier it is reached through. Only on a host without the managed class.
+    login: dict[str, str] | None = None  # {user, become}
+    reach: str | None = None  # the carrier host
+    parked: bool = False  # kept in the model, reached by no converge
+    cloud: CloudPlacement | None = None  # a cloud_vm's booking
 
 
 @dataclass(frozen=True)
@@ -490,6 +605,7 @@ class Realm:
     # The directory's id range, first and last: every uid and gid it allocates, and every
     # one a site pins, lies inside. None only on a site without a directory.
     id_range: tuple[int, int] | None = None
+    hbac: str | None = None  # enforced or allow-all; required on a directory site
 
 
 @dataclass(frozen=True)
@@ -518,9 +634,12 @@ class Account:
     shell: str
     pubkey: str | None
     pubkeys_from_group: str | None
-    home: bool
+    home: str | None  # the account's home directory; None: none
     unattended: bool
     secrets: dict[str, str] = field(default_factory=dict)  # slot key -> the ref it points at
+    uid: int | None = None  # required for a local service or shared account
+    known_by: str | None = None  # the group that knows a shared account's password
+    origin: str | None = None  # the catalogue entry that contributes it; None: the site's
 
 
 @dataclass(frozen=True)
@@ -534,19 +653,82 @@ class CommandAccount:
     expiry_days: int
     at: str  # providers (of the entry's type or members of its class) or push-consumers
     origin: str  # the catalogue entry that declares it
+    grant: str | None = None  # a grant of the same block for the privilege its command needs
+
+
+@dataclass(frozen=True)
+class PersonKey:
+    key: str  # an SSH public key line
+    verified_on: str | None  # the date its owner compared it in person; recorded, not proven
 
 
 @dataclass(frozen=True)
 class Person:
     login: str
-    name: str
+    given: str
+    family: str
+    display: str  # "given family" unless stated
     mail: str | None
     uid: int | None
-    keys: tuple[str, ...]  # SSH public keys
+    key_rows: tuple[PersonKey, ...]
     root: bool  # may log in as root (break-glass)
     groups: tuple[str, ...] | None  # memberships, only where there is no directory
     enabled: bool
     secrets: dict[str, str] = field(default_factory=dict)  # slot key -> the ref it points at
+    login_method: str = "key"  # key, password, key+password, none
+    profile: str | None = None  # None: people.default_profile
+    quotas: dict[str, str] = field(default_factory=dict)  # home, offsite
+    deliveries: dict[str, dict[str, Any]] = field(default_factory=dict)  # delivery -> params
+    left: str | None = None  # the departure date; set exactly when not enabled
+
+    @property
+    def keys(self) -> tuple[str, ...]:
+        return tuple(k.key for k in self.key_rows)
+
+    @property
+    def gecos(self) -> str:
+        return self.display
+
+
+@dataclass(frozen=True)
+class PersonProfileSpec:
+    """A person profile (people.yml): what onboarding gives a person of this kind."""
+    name: str
+    description: str
+    groups: tuple[str, ...]  # one role group plus entitlements, seeded once
+    deliveries: dict[str, bool]  # every active delivery, on or off
+    quotas: dict[str, str]
+    params: dict[str, dict[str, Any]]  # delivery -> params
+
+
+@dataclass(frozen=True)
+class RetiredUid:
+    uid: int
+    login: str
+    retired_on: str
+
+
+@dataclass(frozen=True)
+class People:
+    default_profile: str | None = None
+    retention_days: int | None = None  # a leaver's data is kept this long before retire
+    recovery_max_hours: int | None = None  # an open recovery window alerts after this
+    retired_uids: tuple[RetiredUid, ...] = ()
+    profiles: dict[str, PersonProfileSpec] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class RelyingParty:
+    """An external party the IdP issues tokens or assertions to; its id is the party's."""
+    name: str
+    protocol: str  # saml or oidc
+    client_id: str
+    acs: str | None
+    entity_id: str | None
+    name_id: str | None
+    signed_requests: bool
+    attributes: tuple[dict[str, str], ...]  # {name, source}
+    groups: tuple[str, ...] | None  # None: all
 
 
 @dataclass(frozen=True)
@@ -556,6 +738,7 @@ class Identity:
     realm: Realm | None = None
     grants: dict[str, Grant] = field(default_factory=dict)
     accounts: dict[str, Account] = field(default_factory=dict)
+    relying_parties: dict[str, RelyingParty] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -567,6 +750,7 @@ class ZfsPool:
     properties: dict[str, Any]  # the root's site-set properties
     key: str  # file (from the store), prompt (a hand after every boot) or none
     snapshots: str | None  # the snapshot policy of every dataset without its own
+    zpool: str = ""  # its name on the host; the site-unique key unless stated
 
 
 @dataclass(frozen=True)
@@ -612,6 +796,7 @@ class Volume:
     mount: str
     size: int  # GiB
     device: str | None  # the disk, where the host's first data disk is not it
+    type: str | None = None  # a cloud host's data volume type, the provider's name
 
 
 @dataclass(frozen=True)
@@ -653,6 +838,7 @@ class Image:
     cloud_init: str
     ostype: str | None
     secure_boot: bool  # the image boots with Secure Boot on
+    classes: tuple[str, ...] = ()  # the default of a guest of its kind with one of these
 
 
 @dataclass(frozen=True)
@@ -670,7 +856,48 @@ class Virt:
     storages: dict[str, PveStorage]
     images: dict[str, Image]
     clusters: dict[str, Cluster]
-    templates: dict[str, tuple[tuple[str, str], ...]]  # family -> ((version, image), ...)
+
+
+@dataclass(frozen=True)
+class CloudTemplate:
+    """A bookable image in the registry: what a node of these families boots."""
+    provider: str
+    families: tuple[str, ...]
+    name: str  # the provider's image name
+    version: str | None
+    region: str | None  # None: every region
+    note: str | None
+
+
+@dataclass(frozen=True)
+class Estate:
+    """One booking deployment: the service that books nodes, their tunnel and anchor."""
+    name: str
+    booking: str  # a cloud-booking service
+    standby: str | None  # the cold standby host; no tunnel row of its own
+    provider: str
+    account: str
+    service_id: str
+    node_class: str
+    families: tuple[str, ...]
+    warm: dict[str, int]  # {warm, per_pair, max}
+    concurrency: int
+    poll_seconds: int
+    retention_days: int
+    max_wait_ceiling: int  # days
+    notify: str  # the receiver
+    group: str  # who may book and log in; its gid is the nodes' group
+    tunnel: str  # a node-tunnel segment
+    anchor: str  # a node-anchor service
+    endpoint: str  # the anchor's public name, relative to the base domain
+    zone: str  # the label instance names live under
+    automation_keys: bool
+
+
+@dataclass(frozen=True)
+class Cloud:
+    templates: tuple[CloudTemplate, ...] = ()
+    estates: dict[str, Estate] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -807,5 +1034,7 @@ class Site:
     command_callers: dict[str, Ref] = field(default_factory=dict)
     dns_records: tuple[dict[str, Any], ...] = ()  # declared public records
     dns_remove: tuple[dict[str, str], ...] = ()  # withdrawn public records, deleted where allowed
+    cloud: Cloud = field(default_factory=Cloud)
+    people: People = field(default_factory=People)
     # Derived views, memoised per loaded site; never part of equality.
     cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)

@@ -27,15 +27,20 @@ from .entities import (
 )
 from .errors import ModelError
 from .hostnet import check_network
+from .idp import check_idp
+from .inventory import check_inventory
+from .load_cloud import check_cloud, cloud_of
 from .load_edge import check_edge, records_of
-from .load_identity import check_identity, identity_of, persons_of
+from .load_identity import check_identity, identity_of, people_of, persons_of
 from .load_net import host_of, rows_of, segments_of, validate_hosts
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of
+from .load_people import check_people
 from .load_policy import check_rules, policy_of, validate_policy
 from .load_storage import backups_of, check_storage, storage_of
 from .load_svc import check_forwards, services_of, validate_dhcp, validate_services
 from .load_virt import check_guests, check_mounts, virt_of
 from .people import directory_services as directory_services_of
+from .profile_table import check_table
 from .resolve import resolve_addresses, resolve_names
 from .secret_slots import derive
 from .servers import check_servers
@@ -110,7 +115,8 @@ def load_site_info(site_dir: str | Path) -> SiteInfo:
 # a typo (`backup.yml`) that would otherwise be ignored without a word.
 SITE_FILES = ("site.yml", "segments.yml", "services.yml", "policy.yml", "identity.yml",
               "storage.yml", "jobs.yml", "virt.yml", "backups.yml", "persons.yml",
-              "maintenance.yml", "observability.yml", "dns-records.yml")
+              "maintenance.yml", "observability.yml", "dns-records.yml", "cloud.yml",
+              "people.yml")
 # The directories of one file per entity.
 TABLE_DIRS = ("hosts", "attachments")
 CATALOGUE_DIR = "catalogue"
@@ -185,7 +191,9 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
         persons=persons_of(c, data_of(site_dir, "persons.yml")),
         maintenance=maintenance_of(c, data_of(site_dir, "maintenance.yml")),
         observability=observability_of(c, data_of(site_dir, "observability.yml")),
-        dns_records=records[0], dns_remove=records[1])
+        dns_records=records[0], dns_remove=records[1],
+        cloud=cloud_of(c, data_of(site_dir, "cloud.yml")),
+        people=people_of(c, data_of(site_dir, "people.yml")))
     validate_hosts(c, site)
     addresses, problems = resolve_addresses(site)
     c.problems += problems
@@ -193,6 +201,7 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
     c.problems += check_network(site, addresses)
     c.problems += check_guests(site, addresses)
     c.problems += check_mounts(site)
+    c.problems += check_cloud(site, addresses)
     validate_services(c, site, addresses)
     validate_dhcp(c, site, addresses)
     if not c.problems:  # the providers the clash check reads are validated above
@@ -200,14 +209,18 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
     validate_policy(c, site)
     if not c.problems:  # derived flows read the services and groups validated above
         c.problems += check_identity(site, bool(directory_services_of(site)))
+        c.problems += check_people(site, bool(directory_services_of(site)))
     if not c.problems:
         c.problems += check_edge(site, addresses)
+        c.problems += check_idp(site)
     if not c.problems:
         c.problems += check_rules(site, addresses)
         check_ops(c, site)
     if not c.problems:
         c.problems += check_servers(site)
         c.problems += derive(site)[2]
+        c.problems += check_table(site)
+        c.problems += check_inventory(site)
     check_storage(c, site)
     if c.problems:
         raise ModelError(c.problems)

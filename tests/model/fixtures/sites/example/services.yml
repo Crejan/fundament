@@ -82,3 +82,23 @@ pages:
       handbook: {auth: none, target: webspace, keep_releases: 3}
   publish:
     - {names: [pages], via: self, auth: none, listen: remote}
+login:
+  type: idp
+  provided_by: {host: store}
+  segments: [backend]
+  params:
+    realm: example
+    browser_flow: passkey-only
+    recovery_group: ent-recovery
+    webauthn: {rp_id: example.org, display_name: Example}
+    sessions: {max: 10h, idle: 30m}
+    offline_max: 60d
+    federation: {read_timeout: 20}
+  publish:
+    - {names: [id], via: proxy, endpoint: http, auth: none}
+booking:
+  type: cloud-booking
+  provided_by: {host: spoke1}
+anchor:
+  type: node-anchor
+  provided_by: {host: anchor1}

@@ -31,7 +31,7 @@ datasets:
   vault/vms:
     properties: {recordsize: 64K}
 volumes:
-  data: {host: spoke1, mount: /srv/data, size: 100}
+  data: {host: spoke1, mount: /srv/data, size: 100, type: ssd}
 shares:
   homes:
     service: files

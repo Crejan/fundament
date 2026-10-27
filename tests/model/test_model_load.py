@@ -9,13 +9,15 @@ def test_the_example_site_loads_every_entity(site):
     assert site.info.name == "example"
     assert site.info.base_domain == "example.org"
     assert site.info.realm == "EXAMPLE.ORG"
-    assert sorted(site.info.providers) == ["certs", "dns-host", "vault-box", "webspace"]
-    assert list(site.segments) == ["admin", "office", "guest", "backend", "remote", "uplink"]
+    assert sorted(site.info.providers) == ["certs", "cloudy", "dns-host", "vault-box",
+                                           "webspace"]
+    assert list(site.segments) == ["admin", "office", "guest", "backend", "remote", "uplink",
+                                   "nodes"]
     assert [s.role for s in site.segments.values()] == [
-        "management", "internal", "guest", "backend", "vpn", "public"]
+        "management", "internal", "guest", "backend", "vpn", "public", "node-tunnel"]
     assert site.segments["guest"].prefix6 is None
-    assert sorted(site.hosts) == ["acme1", "desk1", "dir1", "fw", "hv1", "jump", "spoke1",
-                                  "store", "sw1", "ups1", "vm1"]
+    assert sorted(site.hosts) == ["acme1", "anchor1", "desk1", "dir1", "fw", "hv1", "jump", "old1",
+                                  "robot1", "spoke1", "store", "sw1", "ups1", "vm1"]
     assert {h.kind for h in site.hosts.values()} == {"appliance", "machine", "container",
                                                      "device", "cloud_vm", "vm"}
     assert site.hosts["ups1"].interfaces is None
@@ -24,16 +26,18 @@ def test_the_example_site_loads_every_entity(site):
     assert site.hosts["store"].placement.chassis == {
         "memory": 2048, "vcpus": 2, "disk": 8, "swap": 512, "onboot": None,
         "startup": {"order": 1, "up": 30, "down": None}}
-    assert sorted(site.services) == ["bastion", "dhcp", "directory", "files", "issuer", "logs",
-                                     "metrics", "netboot", "node-metrics", "pages", "proxy",
-                                     "resolver", "sshd", "time", "wiki"]
+    assert sorted(site.services) == ["anchor", "bastion", "booking", "dhcp", "directory",
+                                     "files", "issuer", "login", "logs", "metrics", "netboot",
+                                     "node-metrics", "pages", "proxy", "resolver", "sshd",
+                                     "time", "wiki"]
     assert site.services["bastion"].exposure.segment == "uplink"
     assert sorted(site.groups) == ["admin-sources", "operators", "staff", "visitors"]
     assert [f.name for f in site.flows][:5] == ["manage", "visitors-to-bastion",
                                                 "staff-to-files", "scrape", "visitors-not-admin"]
     assert site.flows[0].description == "Operators reach everything on the management segment."
-    assert sorted(site.identity.groups) == ["admins", "directory-admins", "ent-remote",
-                                           "files-users", "staff"]
+    assert sorted(site.identity.groups) == ["admins", "directory-admins", "ent-cloud",
+                                           "ent-recovery", "ent-remote", "files-users",
+                                           "staff"]
     assert site.identity.access["workstation"] == ("staff", "admins")
     assert sorted(site.storage.shares) == ["homes", "scratch"]
     assert sorted(site.jobs) == ["homes-snapshot"]
@@ -73,7 +77,7 @@ def test_every_entity_has_one_site_qualified_key(site, second):
         "site", "segment", "attachment", "host", "interface", "service", "endpoint",
         "source-group", "flow", "identity-group", "pool", "dataset", "share", "job",
         "pve-storage", "image", "snapshot-policy", "volume", "repository", "pool-class",
-        "backup", "grant", "account", "person"}
+        "backup", "grant", "account", "person", "estate", "relying-party", "person-profile"}
     assert entity_keys(second)["example-two/cluster/pair"].master == "hv1"
     assert all(k.startswith("example/") for k in keys)
     assert not set(keys) & set(entity_keys(second))

@@ -1,0 +1,250 @@
+"""The profile table: rows, a host's role list, its parameter values, tiers."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+
+import pytest
+
+from fundament_model import (
+    ModelError,
+    Param,
+    RoleEntry,
+    load_site,
+    params_for,
+    params_redundant,
+    product_catalogue,
+    profiles,
+    realm_member,
+    role_list,
+    tier_of,
+)
+from fundament_model import bindings as bindings_module
+from fundament_model._check import Check
+from fundament_model.catalogue import _profiles
+from fundament_model.entities import PHASES
+
+LAPTOP = "  laptop: {params: {example.site.journal.journal_forward: true}}"
+
+
+def fails(copy, problem: str) -> None:
+    with pytest.raises(ModelError, match=re.escape(problem)):
+        copy.load()
+
+
+def test_the_product_table(site):
+    cat = product_catalogue()
+    assert cat.phases == PHASES
+    assert [r.role for r in cat.profiles["base"]] == ["fundament.core.host_kit"]
+    assert cat.classes["managed"].profiles == ("base",)
+    # The site's rows sort after the product's.
+    assert min(r.position for r in site.catalogue.profiles["kiosk"]) >= len(cat.profiles["base"])
+
+
+def test_a_host_role_list_in_phase_then_table_order(site):
+    assert role_list(site, "hv1") == (
+        RoleEntry("fundament.core.host_kit", "os", ()),
+        RoleEntry("example.site.realtime", "os", ()),
+        RoleEntry("example.site.backup_agent", "storage", ()),  # backups_on hv1
+        RoleEntry("example.site.psu_exporter", "storage", ()),  # the board's BMC sensors
+        RoleEntry("example.site.diag", "observe", ()))  # after the PSU exporter, by phase
+    assert [e.role for e in role_list(site, "desk1")] == [
+        "fundament.core.host_kit", "example.site.journal", "example.site.gpu_driver",
+        "example.site.nic_module", "example.site.dir_client"]
+    assert role_list(site, "desk1")[2].tags == ("drivers",)
+    assert profiles(site, "desk1") == ("base", "laptop")
+
+
+def test_predicates_select_rows(site, second, copy):
+    assert realm_member(site, "desk1") and not realm_member(site, "hv1")
+    assert not realm_member(second, "desk1")  # a local site has no realm to join
+    # The second site's board has no GPU: the kiosk row stays out.
+    assert [e.role for e in role_list(second, "desk1")] == [
+        "fundament.core.host_kit", "example.site.journal"]
+    copy.replace("catalogue/hardware/generic-desktop.yml",
+                 "gpu: {vendor: example-gpu, driver: example-proprietary}\n", "")
+    copy.replace("catalogue/hardware/generic-server.yml", "sensors: true", "sensors: false")
+    loaded = copy.load()
+    assert "example.site.gpu_driver" not in [e.role for e in role_list(loaded, "desk1")]
+    assert "example.site.psu_exporter" not in [e.role for e in role_list(loaded, "hv1")]
+
+
+def test_a_role_two_profiles_list_runs_once(copy):
+    copy.replace("catalogue/profiles.yml", "  edge:\n",
+                 "  edge:\n    - {role: example.site.journal, phase: harden}\n")
+    copy.replace("hosts/desk1.yml", "classes: [laptop]", "classes: [laptop, edge-node]")
+    copy.replace("catalogue/classes.yml", "  kinds: [cloud_vm]\n  implies: [managed]\n",
+                 "  implies: [managed]\n")
+    roles = [e for e in role_list(copy.load(), "desk1") if e.role == "example.site.journal"]
+    assert roles == [RoleEntry("example.site.journal", "os", ())]  # the earliest row
+
+
+def test_values_and_their_levels(site, second):
+    hv1 = params_for(site, "hv1")
+    assert hv1["example.site.realtime.realtime_governor"] == Param("performance", "hardware")
+    assert hv1["example.site.realtime.realtime_isolcpus"] == Param("2-15", "cpu")
+    assert hv1["example.site.realtime.realtime_tuning"] == Param(
+        {"irq_affinity": "", "latency_us": 20}, "hardware")  # a record, filled in
+    assert hv1["example.site.diag.diag_timeout"] == Param(60, "site-class")
+    assert hv1["example.site.backup_agent.backup_agent_nice"] == Param(10, "default")
+    desk = params_for(site, "desk1")
+    assert desk["example.site.journal.journal_cap"] == Param("4G", "host")  # over 2G
+    assert desk["example.site.journal.journal_forward"] == Param(True, "site-class")
+    assert "example.site.kiosk.kiosk_idle_minutes" not in desk  # a role it does not run
+    assert params_for(second, "desk1")["example.site.journal.journal_cap"] == Param(
+        "8G", "site-class")
+
+
+def test_a_product_class_value_sits_under_the_site_class(sites_dir):
+    product = replace(product_catalogue(), class_params={
+        "workstation": {"example.site.journal.journal_forward": False},
+        "managed": {"fundament.core.host_kit.host_kit_keep_builds": 3}})
+    # The product layer names a fixture role here only because the test builds it.
+    site = load_site(sites_dir / "example", product=product)
+    desk = params_for(site, "desk1")
+    assert desk["fundament.core.host_kit.host_kit_keep_builds"] == Param(3, "product-class")
+    assert desk["example.site.journal.journal_forward"] == Param(True, "site-class")
+
+
+def test_two_classes_disagreeing_with_nothing_above_are_refused(copy):
+    copy.replace("catalogue/profiles.yml", LAPTOP,
+                 "  laptop: {params: {example.site.journal.journal_forward: true,\n"
+                 "                    example.site.journal.journal_cap: 3G}}")
+    copy.replace("hosts/desk1.yml", "params:\n  example.site.journal.journal_cap: 4G\n", "")
+    fails(copy, "host desk1: example.site.journal.journal_cap: site-class values disagree "
+                "(laptop '3G', workstation '2G')")
+
+
+def test_a_host_value_decides_between_classes(copy):
+    copy.replace("catalogue/profiles.yml", LAPTOP,
+                 "  laptop: {params: {example.site.journal.journal_forward: true,\n"
+                 "                    example.site.journal.journal_cap: 3G}}")
+    assert params_for(copy.load(), "desk1")["example.site.journal.journal_cap"].value == "4G"
+
+
+def test_a_required_option_no_level_sets_is_refused(copy):
+    roles = copy.data("catalogue/roles.yml")
+    roles["example.site.edge_agent"]["params"]["edge_agent_token_file"] = {"type": "str"}
+    copy.write("catalogue/roles.yml", roles)
+    fails(copy, "host spoke1: example.site.edge_agent.edge_agent_token_file is required and no "
+                "level sets it")
+
+
+def test_values_equal_to_a_default_are_reported(site):
+    assert params_redundant(site) == [
+        "profiles.yml site class rack-server: example.site.realtime.realtime_governor is the "
+        "role default 'powersave'"]
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("{role: example.site.kiosk, phase: service}", "{role: example.site.lectern, phase: service}",
+     "profile kiosk role example.site.lectern: no role example.site.lectern in roles.yml"),
+    ("{role: example.site.kiosk, phase: service}", "{role: example.site.kiosk, phase: late}",
+     "profile kiosk role example.site.kiosk: phase late is not one of gate, os"),
+    ("{role: example.site.kiosk, phase: service}",
+     "{role: example.site.kiosk, phase: service, when: has_kiosk}",
+     "when has_kiosk is not one of backups, diag"),
+    ("{role: example.site.kiosk, phase: service}",
+     "{role: example.site.kiosk, phase: service, bind: kiosk}",
+     "bind kiosk: no binding bind_kiosk in fundament_model.bindings"),
+    ("{role: example.site.kiosk, phase: service}",
+     "{role: example.site.kiosk, phase: service, after: [example.site.journal]}",
+     "profile kiosk row 0: after names the roles it follows and why the reason"),
+    ("{role: example.site.kiosk, phase: service}",
+     "{role: example.site.kiosk, phase: service, why: because}",
+     "profile kiosk row 0: after names the roles it follows and why the reason"),
+    ("{role: example.site.kiosk, phase: service}",
+     "{role: example.site.kiosk, phase: os, after: [example.site.diag], why: reads it}",
+     "profile kiosk role example.site.kiosk: after example.site.diag (reads it), but the "
+     "phases and table order run example.site.diag later"),
+    ("{role: example.site.kiosk, phase: service}",
+     "{role: example.site.kiosk, phase: service, after: [example.site.nothing], why: x}",
+     "after example.site.nothing: no such role in roles.yml"),
+    ("  edge:\n", "  base:\n    - {role: example.site.kiosk, phase: os}\n  edge:\n",
+     "profile base is a product row"),
+    ("profiles:\n", "phases: [os]\nprofiles:\n",
+     "profiles.yml: phases are the product's; a site adds profiles only"),
+    ("  workstation: {params:", "  lectern: {params:",
+     "profiles.yml site class lectern: no class lectern"),
+    ("example.site.journal.journal_cap: 2G", "example.site.journal.journal_size: 2G",
+     "role example.site.journal declares no option journal_size"),
+])
+def test_bad_tables_are_refused(copy, old, new, problem):
+    copy.replace("catalogue/profiles.yml", old, new)
+    fails(copy, problem)
+
+
+def test_a_class_names_only_profiles_that_exist(copy):
+    copy.replace("catalogue/classes.yml", "  profiles: [kiosk]", "  profiles: [lectern]")
+    fails(copy, "class kiosk: profile lectern is in no profiles.yml")
+
+
+def test_the_product_phases_are_the_vocabulary():
+    c = Check()
+    _profiles(c, {"phases": ["os", "gate"], "profiles": {}}, product=True)
+    assert c.problems == ["profiles.yml: phases are the product's, in order: "
+                          + ", ".join(PHASES)]
+
+
+def test_a_named_binding_must_exist(copy, monkeypatch):
+    monkeypatch.setattr(bindings_module, "bind_kiosk", lambda site, host: {}, raising=False)
+    copy.replace("catalogue/profiles.yml", "{role: example.site.kiosk, phase: service}",
+                 "{role: example.site.kiosk, phase: service, bind: kiosk}")
+    assert copy.load().catalogue.profiles["kiosk"][0].bind == "kiosk"
+
+
+@pytest.mark.parametrize("rel, old, new, problem", [
+    ("catalogue/hardware/generic-server.yml", "cpu: example-cpu16", "cpu: example-cpu32",
+     "hardware generic-server: cpu example-cpu32 is no row of cpus.yml"),
+    ("catalogue/cpus.yml", "realtime_isolcpus: 2-15", "realtime_isolcpus: [2]",
+     "cpu example-cpu16 param example.site.realtime.realtime_isolcpus: [2] is not a str"),
+    ("catalogue/cpus.yml", "  base_mhz: 2400\n", "",
+     "cpu example-cpu16: missing base_mhz"),
+    ("catalogue/hardware/generic-desktop.yml", "gpu: {vendor: example-gpu, driver: "
+     "example-proprietary}", "gpu: {vendor: example-gpu}", "hardware generic-desktop gpu: "
+     "missing driver"),
+    ("catalogue/hardware/generic-server.yml", "sensors: true", "sensors: yes-please",
+     "hardware generic-server bmc: sensors 'yes-please' is not true or false"),
+])
+def test_bad_hardware_and_cpu_rows_are_refused(copy, rel, old, new, problem):
+    copy.replace(rel, old, new)
+    fails(copy, problem)
+
+
+def test_hardware_rows_carry_selection_facts(site, second):
+    desk = site.catalogue.hardware["generic-desktop"]
+    assert desk.gpu == {"vendor": "example-gpu", "driver": "example-proprietary"}
+    assert desk.modules == ("example-nic-oot",)
+    cpu = site.catalogue.cpus["example-cpu16"]
+    assert (cpu.model, cpu.cores, cpu.base_mhz) == ("Example CPU 16", 16, 2400)
+    assert second.catalogue.hardware["generic-server"].bmc == {"protocol": "ipmi",
+                                                               "sensors": False}
+
+
+def test_tiers(site, second):
+    assert {h: tier_of(site, h) for h in ("fw", "hv1", "dir1", "store", "jump", "desk1")} == {
+        "fw": "appliance", "hv1": "hypervisor", "dir1": "identity", "store": "identity",
+        "jump": "shared", "desk1": "client"}
+    # A host's own agents (ssh, node exporter) place nobody in the shared tier.
+    assert tier_of(second, "desk1") == "client"
+    types = site.catalogue.service_types
+    assert (types["prometheus"].tier, types["ssh"].tier, types["nfs"].tier) == (
+        "hub", "client", None)
+
+
+def test_a_type_tier_is_a_service_tier(copy):
+    copy.replace("catalogue/service-types.yml", "  units: [wiki.service]\n",
+                 "  units: [wiki.service]\n  tier: hypervisor\n")
+    with pytest.raises(ModelError, match=re.escape("service type wiki: tier 'hypervisor' is "
+                                                   "not one of")):
+        copy.load()
+
+
+def test_the_load_check_reads_the_one_predicate_vocabulary(copy, monkeypatch):
+    from fundament_model import profile_table
+
+    monkeypatch.setitem(profile_table.PREDICATES, "kiosk_screen", lambda site, host: True)
+    copy.replace("catalogue/profiles.yml", "{role: example.site.kiosk, phase: service}",
+                 "{role: example.site.kiosk, phase: service, when: kiosk_screen}")
+    assert copy.load().catalogue.profiles["kiosk"][0].when == "kiosk_screen"

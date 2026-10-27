@@ -32,6 +32,9 @@ class Published:
     hidden: bool
     default: bool
     trusts_proxy: bool  # the upstream reads the forwarded headers
+    locations: tuple[dict[str, Any], ...] = ()  # the type's defaults, then the publication's
+    rate_paths: tuple[tuple[str, str], ...] = ()  # (path, rate class) from the type
+    root_redirect: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,7 @@ class Record:
     values: tuple[str, ...]
     ttl: int | None = None
     prio: int | None = None
+    dynamic: str | None = None  # the host whose current public address a driver fills in
 
 
 @dataclass(frozen=True)
@@ -95,6 +99,23 @@ def _upstream(site: Site, svc: Service, pub: Publication, proxy_host: str) -> li
     return out
 
 
+def _defaults(defaults: dict[str, Any] | None, pub: Publication
+              ) -> tuple[tuple[dict[str, Any], ...], tuple[tuple[str, str], ...], str | None]:
+    """A type's publish_defaults under the publication: its locations where the
+    publication names no such path, the `listen_only` paths answered 404 on a
+    publication not bound to a segment, the rate paths, the root redirect."""
+    if defaults is None:
+        return pub.locations, (), None
+    own = {loc["path"] for loc in pub.locations}
+    extra = [loc for loc in defaults["locations"] if loc["path"] not in own]
+    if pub.listen is None:
+        extra += [{"path": p, "return": 404} for p in defaults["listen_only"]
+                  if p not in own and p not in {loc["path"] for loc in extra}]
+    rate = defaults["rate_limit"]
+    paths = tuple((p, rate["class"]) for p in rate["paths"]) if rate else ()
+    return (*extra, *pub.locations), paths, defaults["root_redirect"]
+
+
 def publications(site: Site, proxy: str) -> list[Published]:
     """What a reverse-proxy service renders: every publication through it, with the
     upstream resolved on a segment the proxy holds an address on."""
@@ -116,7 +137,8 @@ def publications(site: Site, proxy: str) -> list[Published]:
             out.append(Published(
                 svc.name, tuple(_fqdn(site, n) for n in pub.names),
                 tuple(_fqdn(site, n) for n in pub.aliases), routes, pub.auth, listen,
-                pub.hidden, pub.default, stype.trusts_proxy))
+                pub.hidden, pub.default, stype.trusts_proxy,
+                *_defaults(stype.publish_defaults, pub)))
     return out
 
 
@@ -227,6 +249,13 @@ def public_records(site: Site) -> PublicRecords | None:
             if extra.public and not extra.retired:
                 rec = next(a for a in host_addresses(addrs, host.name) if a.segment == extra.at)
                 add(_fqdn(site, extra.name), rec.address, rec.address6)
+    for estate in site.cloud.estates.values():
+        # The anchor's address is the provider's and changes on a rebuild: the record is
+        # the stable name nodes dial (cloud/service-vm.md trap 9), its value the driver's.
+        name = relative(_fqdn(site, estate.endpoint))
+        anchor = site.services.get(estate.anchor)
+        if name is not None and anchor is not None and anchor.provider_host is not None:
+            out.append(Record(name, "A", (), dynamic=anchor.provider_host))
     for rec in site.dns_records:
         out.append(Record(str(rec["name"]), str(rec["type"]), tuple(rec["values"]),
                           rec.get("ttl"), rec.get("prio")))

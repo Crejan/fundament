@@ -15,13 +15,18 @@ not inputs: `vars/main.yml`, tested against `fundament_host.names`.
 
 ## What a site provides
 
-Nothing is required. Optional, through the profile layer: the install
-prefix (`host_kit_prefix`, on local disk), mirrors for the two downloads
-(`host_kit_uv_url`, `host_kit_python_mirror`) and index arguments for
-service environments (`host_kit_uv_extra_args`). The textfile directory
-and the TLS flag are not site values: the profile layer binds them from
-the observability role and from the programs a host carries (not built
-yet; until then the role defaults apply).
+Nothing is required. The role runs on every host through the product's
+`base` profile. Optional, as class values in the site's
+`catalogue/profiles.yml` or on hardware and CPU rows
+([../model/roles.md#parameter-values](../model/roles.md#parameter-values)):
+the install prefix (`host_kit_prefix`, on local disk), mirrors for the two
+downloads (`host_kit_uv_url`, `host_kit_python_mirror`) and index arguments
+for service environments (`host_kit_uv_extra_args`). The role declares no
+per-host option, so a host cannot set them on its own. The textfile
+directory and the TLS flag are not site values: a binding function derives
+them from the observability role and from the programs a host carries
+([../model/roles.md#bindings](../model/roles.md#bindings); none ships yet,
+so the role defaults apply). No converge reads `params_for` yet either.
 
 Before a converge the controller runs `make wheels` (or `make check`):
 
@@ -30,7 +35,9 @@ make wheels
 ```
 
 The wheel is untracked; without it the role fails on the controller,
-before it touches a host.
+before it touches a host. The same target builds the model wheel, role
+catalogue included
+([../model/roles.md#a-parameter-is-declared-once-at-its-role](../model/roles.md#a-parameter-is-declared-once-at-its-role)).
 
 A host needs egress to the uv release host and the managed-interpreter
 host, unless the two mirror inputs name reachable copies. It must be Linux
@@ -207,6 +214,21 @@ No consumer exists yet; this is the contract the first one follows.
   tag-limited run reaches the dependency.
 - `host_kit_require_tls_trust` is a host-level value, never a dependency
   parameter (argument spec).
+- Declare the role's own options in its `meta/argument_specs.yml`, every
+  option with a default or `required: true`, and the options a host may set
+  in `meta/fundament.yml` (`per_host`); then rebuild the model's role
+  catalogue, which the tests depend on:
+
+  ```
+  make catalogue/roles
+  ```
+
+  Every option starts with the role's short name and `_`, and none is an
+  `ansible_*`, `fundament_*` or magic variable name: the value becomes a
+  host variable under that name
+  ([../model/roles.md#a-parameter-is-declared-once-at-its-role](../model/roles.md#a-parameter-is-declared-once-at-its-role)).
+  The role joins a host through a profile-table row
+  ([../model/roles.md#the-profile-table](../model/roles.md#the-profile-table)).
 - A unit runs `ExecStart=<prefix>/current/venv/bin/<entry>` with
   `SyslogIdentifier=<entry>`, the settings file path in `Environment=`,
   `FUNDAMENT_UNIT=%n` where the program takes a lock or names its unit,

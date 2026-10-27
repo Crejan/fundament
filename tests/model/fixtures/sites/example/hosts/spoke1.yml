@@ -1,4 +1,4 @@
-# A cloud node that dials the appliance's WireGuard hub.
+# A cloud VM that dials the appliance's WireGuard hub and books the estate's nodes.
 kind: cloud_vm
 classes: [edge-node]
 presence: ephemeral
@@ -8,3 +8,12 @@ interfaces:
     type: wireguard
     peers:
       - {host: fw, allowed: [admin, office], endpoint: {segment: uplink}, keepalive: 25}
+  - {name: wgb, type: wireguard}
+placement:
+  provider: cloudy
+  account: svc
+  instance_type: small-2
+  location: eu-1
+  image: {template: debian}
+  os_volume: {size: 20}
+  description: the booking host

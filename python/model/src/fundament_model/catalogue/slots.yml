@@ -3,6 +3,14 @@
 # in a key is the entity's name. Types and classes declare their own slots in their
 # `secrets` block; these are the entities no catalogue entry owns.
 
+host:
+  # The host's SSH host key: the runner checks every converged host against its public
+  # half (decision 36 C2) and enrolment installs the private half.
+  - {ns: host, key: ssh-host-key, kind: blob, gate: generate, generator: ssh-key,
+     when: {managed: true}}
+  # A play target that gains root by sudo with a password: the operator imports it.
+  - {ns: host, key: become-password, kind: text, gate: stop, when: {become: sudo-password}}
+
 pool:
   # A file-keyed pool's raw key: 32 random bytes, hex, delivered as a root-only file.
   - {ns: host, key: "zfs-key-{name}", kind: text, gate: generate, generator: token,
@@ -36,8 +44,15 @@ provider:
        generator: ssh-key}
   mesh:
     - {ns: site, key: "provider/{name}/setup-key", kind: text, gate: stop}
-  cloud:
-    - {ns: site, key: "provider/{name}/token", kind: text, gate: stop}
+
+cloud-account:
+  # One credential per account of a cloud provider ({provider}: the provider's name).
+  - {ns: site, key: "provider/{provider}/{name}/token", kind: text, gate: stop}
+
+estate:
+  # The node login key the booking service holds; its public half is baked into images.
+  - {ns: site, key: "estate/{name}/node-key", kind: blob, gate: generate, generator: ssh-key}
+  - {ns: site, key: "estate/{name}/notifier", kind: text, gate: stop}
 
 receiver:
   # An alert receiver's credential by kind (observability/alerts.md 2). A mail receiver
@@ -63,11 +78,43 @@ bmc:
   - {ns: site, key: bmc/admin-password, kind: text, gate: generate, generator: password}
   - {ns: site, key: bmc/factory, kind: record, gate: stop, required: false}
 
+client:
+  # A confidential OIDC client's secret, held by the consumer (the sso service or the
+  # gating proxy); the IdP reads it by pointer (secret-store design 1).
+  - {ns: service, key: oidc-client-secret, kind: text, gate: generate, generator: token}
+
+portal:
+  # A guest segment's portal client: no service owns it.
+  - {ns: site, key: "portal/{name}/oidc-client-secret", kind: text, gate: generate,
+     generator: token}
+
+relying-party:
+  # An external OIDC party issues its client and its secret: the operator imports it.
+  - {ns: site, key: "relying-party/{name}/client-secret", kind: text, gate: stop,
+     when: {protocol: oidc}}
+
 person:
-  # Without a directory: the password itself; the crypt hash and the SMB NT hash derive
-  # from it at converge, so no stored value can disagree with another.
+  # Without a directory: the password itself, where the login uses one or an SMB passdb
+  # holds the person; the crypt and NT hashes derive at converge, so no stored value can
+  # disagree with another (local-accounts.md 3.3).
   - {ns: person, key: password, kind: text, gate: generate, generator: password,
-     when: {backend: local}}
+     when: {backend: local, password: true}}
+  # With a directory: the first password a person is told, typed by hand, and the salt
+  # that keeps a rebuilt bundle byte-stable (not secret).
+  - {ns: person, key: initial-password, kind: text, gate: generate, generator: password,
+     params: {alphabet: grouped}, when: {backend: directory}}
+  - {ns: person, key: bundle-salt, kind: text, gate: generate, generator: token,
+     when: {backend: directory}}
+  # The issued certificate set the certificate delivery writes, a record of the fields
+  # key, certificate and ca; PKCS#12 derives from it.
+  - {ns: person, key: certificate, kind: record, gate: mint, when: {backend: directory}}
+  # A script key for the booked nodes, two generations while a rotation runs: only
+  # where an estate the person belongs to (by its group) takes automation keys and the
+  # person's profile switches one on.
+  - {ns: person, key: automation-key, kind: blob, gate: mint, required: false,
+     when: {estate: automation_keys, param: cloud.automation_key}}
+  - {ns: person, key: automation-key-previous, kind: blob, gate: mint, required: false,
+     when: {estate: automation_keys, param: cloud.automation_key}}
 
 account:
   bind:
@@ -75,7 +122,10 @@ account:
        when: {auth: password}}
   service:
     - {ns: account, key: keytab, kind: blob, gate: mint, when: {auth: keytab}}
-  shared: []
+  shared:
+    # A shared login's password; known_by names who must be told when it rotates.
+    - {ns: account, key: password, kind: text, gate: generate, generator: password,
+       when: {auth: password}}
 
 command-account:
   # The caller's half: the account host installs the public key with from= and expiry.

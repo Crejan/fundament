@@ -1,0 +1,22 @@
+# The bookable image registry and the one booking estate.
+templates:
+  - {provider: cloudy, families: [debian], name: "_ex_ debian 12", version: "12", region: eu-1,
+     note: the service VMs' base}
+  - {provider: cloudy, families: [desktop, debian], name: "_ex_ desktop 3", version: "3"}
+estates:
+  lab:
+    booking: booking
+    provider: cloudy
+    account: booking
+    service_id: lab-primary
+    node_class: cloud-node
+    families: [desktop]
+    warm: {warm: 2, per_pair: 1, max: 4}
+    poll_seconds: 30
+    notify: {receiver: ops}
+    group: ent-cloud
+    tunnel: nodes
+    anchor: anchor
+    endpoint: nodes-gw
+    zone: nodes
+    automation_keys: true

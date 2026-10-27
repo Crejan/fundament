@@ -1,5 +1,6 @@
 storages:
   local: {type: lvmthin, backing: pve/data, nodes: [hv1, hv2]}
+  vmdata: {type: zfspool, backing: tank, nodes: [hv1, hv2]}
 clusters:
   pair:
     members: [hv1, hv2]

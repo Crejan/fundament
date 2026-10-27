@@ -32,19 +32,30 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
 - **Storages**: a storage names its backing and the nodes that see it. A
   guest's `storage` and `efi_storage` must be storages its parent is a node
   of; a storage node that carries no guests is refused. The backing is
-  checked against the model: a `zfspool` names a pool or a declared dataset
-  of `storage.yml`, and every node is that pool's host (pools are per host);
-  a `dir` backing is an absolute path. An `lvmthin` backing has no model
-  entity to check against and stays unchecked. An unchecked typo would
-  otherwise drop a passphrase pool from `prompt_guests` silently.
+  checked against the model. A `zfspool` storage spans its nodes, as
+  Proxmox defines it: its backing is a pool name on the host, optionally
+  with a path, and every node carries a pool of that name (the pool's
+  `name`, [storage.md#pools-and-datasets](storage.md#pools-and-datasets));
+  a path must be a declared dataset of each node's pool, the typo guard
+  kept per node. `node_pool(site, node, name)` finds the node's own pool,
+  and `prompt_pools` resolves a guest's storage on its own node. A `dir`
+  backing is an absolute path. An `lvmthin` backing has no model entity to
+  check against and stays unchecked. An unchecked typo would otherwise drop
+  a passphrase pool from `prompt_guests` silently.
 - **Images**: a container takes a `template`, a VM any other kind. An
   image's `secure_boot` defaults to false, so an image must declare that it
-  boots with Secure Boot before a guest wanting it may use it.
+  boots with Secure Boot before a guest wanting it may use it. An image
+  naming `classes` is the default image of a guest of its kind with one of
+  them (implied included) that names no image itself; a named image always
+  wins, and two candidates for one guest are refused rather than picked
+  between (`image_candidates(site, host)`). `guest()` returns the effective
+  image and the kind and Secure Boot checks run on it.
 - **Clusters**: every member holds an address on the `link` segment and is
   in one cluster only; the `master` is a member; a `qdevice` is a `qnetd`
   service.
-- **Templates**: the cloud node registry, family -> versions with their
-  image (`cloud_templates(site, family)`).
+
+Cloud templates are no `virt.yml` rows; their registry is `cloud.yml`
+([cloud.md#the-template-registry](cloud.md#the-template-registry)).
 
 Storages, images and clusters are site rows with stable keys
 ([model/README.md#identifiers-and-export](../../model/README.md#identifiers-and-export)).
@@ -66,7 +77,8 @@ through its own `storage`.
 `guest_mounts(site, host)` assigns slots: declared slots are kept, the
 rest take the free slots in the order of their source. A slot taken twice
 is refused. The source of a dataset mount on the parent is the dataset's
-`mountpoint` property ([storage.md](storage.md)).
+on-host mountpoint
+([storage.md#pools-and-datasets](storage.md#pools-and-datasets)).
 
 ## Queries
 
@@ -94,10 +106,19 @@ cluster.
 
 ## Connection
 
-`connection(site, host)` says how the controller reaches a host, from the
-effective rules:
+`connection(site, host)` says how the controller reaches a host, with
+which user, through which carrier, and whether the first contact goes
+elsewhere (`bootstrap`). In order:
 
-1. `ssh` to the host's first address on its ssh endpoint (a service with
+1. A play target outside the converge
+   ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)):
+   ssh with its own `login.user` to its address on a segment its carrier
+   holds (else its first address), through the carrier. Its reach is the
+   site's declaration, not checked against the flows.
+2. A cloud VM: ssh to its address on a `vpn` or `node-tunnel` segment, with
+   `bootstrap: provider-address`, since before the tunnel exists only the
+   provider's address answers ([cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement)).
+3. `ssh` to the host's first address on its ssh endpoint (a service with
    an `ssh` endpoint it provides, the product type `ssh`) where the first
    matching rule of its firewall and, where the traffic crosses it, of the
    appliance admits every prefix of the site's `controller`
@@ -105,11 +126,14 @@ effective rules:
    endpoint's port, for each address family the controller has, IPv4
    first (`servers.verdict`,
    [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers));
-2. else, for a container, `pct` through its parent's connection; where
+4. else, for a container, `pct` through its parent's connection; where
    the node is unreachable too, the refusal names the node and carries
    the node's reasons;
-3. else the query raises `ModelError` naming, per address, the flow that
-   denied it or that no rule admits it: no address is guessed.
+5. else the query raises `ModelError` naming, per address, the flow that
+   denied it or that no rule admits it: no address is guessed. The
+   inventory lists such a managed host or play target as unreachable
+   instead of failing the whole projection
+   ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)).
 
 Every controller prefix of a family must be admitted, since the model
 cannot know which of them the controller sits in. A family the rules deny
@@ -122,9 +146,11 @@ other than a command account's caller flows (`derived.COMMAND_ORIGIN`;
 `servers.verdict` takes the flow subset). A caller flow opens sshd for one
 forced command, never for the controller's session, so it is no path even
 where its source holds the controller; removing every declared admin flow
-leaves `connection` refused. On a site without a `controller` (one whose `admin-sources` has no
-members) `connection` refuses every host, a container too, since its
-node is reached by ssh. A
-site makes a host reachable by binding its ssh service and declaring the
+leaves `connection` refused. On a site without a `controller` (one
+whose `admin-sources` has no members) `connection` refuses every host the
+rules decide (steps 3 to 5), a container too, since its node is reached by
+ssh; play targets and cloud VMs on a tunnel are still reached, their reach
+being declared, not derived from flows. A site makes a host reachable by
+binding its ssh service and declaring the
 flow from the controller; the same rules open the firewall the connection
 then uses.

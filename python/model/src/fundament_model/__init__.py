@@ -11,6 +11,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from .aerleon import AerleonExport, aerleon_export
 from .catalogue import load_catalogue, product_catalogue
+from .cloud import NodeTunnel, cloud_templates, node_tunnel, provider_ingress
 from .datasets import (
     backups_on,
     dataset_properties,
@@ -23,13 +24,13 @@ from .datasets import (
     shares_on,
     snapshot_policy,
     volumes_on,
+    zfs_dataset,
 )
 from .derived import all_flows, rendered_flows
 from .edge import cert_probes, certificates, public_records, publications
 from .entities import Catalogue, Host, PortRange, Site
 from .errors import ModelError
 from .guests import (
-    cloud_templates,
     cluster_peers,
     connection,
     guest,
@@ -44,6 +45,17 @@ from .hostnet import (
     uplink,
     wireguard_peers,
 )
+from .idp import (
+    Client,
+    Federation,
+    Issuer,
+    idp_clients,
+    idp_federation,
+    idp_issuer,
+    idp_noninteractive,
+    idp_recovery_group,
+)
+from .inventory import Hub, Inventory, hubs_of, inventory
 from .keys import entity_keys, key
 from .loader import load_site, load_site_info
 from .operations import (
@@ -54,16 +66,25 @@ from .operations import (
     observability_contributions,
     presence,
     reboot_tiers,
+    tier_of,
 )
 from .people import (
+    LocalUser,
+    PersonProfile,
+    ProjectedPerson,
+    active_deliveries,
     backend,
     command_accounts,
+    estate_persons,
     grants_on,
     hbac,
+    known_by,
     local_users,
+    person_profile,
     persons,
     realm,
     root_keys,
+    vpn_identities,
     watched_groups,
 )
 from .policy import (
@@ -75,6 +96,15 @@ from .policy import (
     flows_to,
     nat,
     routed_segments,
+)
+from .profile_table import (
+    Param,
+    RoleEntry,
+    params_for,
+    params_redundant,
+    profiles,
+    realm_member,
+    role_list,
 )
 from .query import (
     Export,
@@ -92,7 +122,6 @@ from .query import (
     gateway,
     hosts_with_class,
     names,
-    profiles,
     providers,
     scrape_targets,
     segments_with_role,
@@ -100,6 +129,7 @@ from .query import (
     shares_for_class,
 )
 from .resolve import Address, Name
+from .secret_slots import host_keys
 from .servers import DhcpOptions, dhcp_options, resolvers, search_list, time_servers
 
 try:
@@ -108,21 +138,25 @@ except PackageNotFoundError:  # imported from the source tree before `uv sync` i
     __version__ = "0+source"
 
 __all__ = [
-    "Address", "AerleonExport", "Catalogue", "DhcpOptions", "Export", "Host", "ModelError",
-    "Mount", "Name", "Nat", "PortRange", "Rule", "ScrapeTarget", "Site", "accept_ra",
-    "active_classes", "active_types", "address", "addresses", "admin_sources", "aerleon_export",
-    "all_flows", "backend", "backups_on", "cert_probes", "certificates", "classes_of",
-    "cloud_templates", "cluster_peers", "command_accounts", "connection", "containers",
-    "dataset_properties", "datasets_on", "default_route", "dhcp_options", "dhcp_pool",
-    "diag_nouns", "egress", "endpoints", "entity_keys", "expected_up", "export_options",
-    "exports_on", "flows_between_segments", "flows_to", "gateway", "grants_on", "guest",
-    "guest_mounts", "hbac", "hosts_with_class", "install_layout", "key", "load_catalogue",
-    "load_site", "load_site_info", "local_users", "memory_budget", "monitored_units", "names",
-    "nat", "observability_contributions", "persons", "pools_on", "presence",
-    "product_catalogue", "profiles", "prompt_guests", "providers", "public_records",
-    "publications", "realm", "reboot_tiers", "rendered_flows", "resolvers", "restorable",
-    "root_keys",
-    "routed_segments", "routes", "scrape_targets", "search_list", "segments_with_role",
-    "services_on", "share_protocol", "shares_for_class", "shares_on", "snapshot_policy",
-    "time_servers", "unattached", "uplink", "volumes_on", "watched_groups", "wireguard_peers",
+    "Address", "AerleonExport", "Catalogue", "Client", "DhcpOptions", "Export", "Federation",
+    "Host", "Hub", "Inventory", "Issuer", "LocalUser", "ModelError", "Mount", "Name", "Nat",
+    "NodeTunnel", "Param", "PersonProfile", "PortRange", "ProjectedPerson", "RoleEntry", "Rule",
+    "ScrapeTarget", "Site", "accept_ra", "active_classes", "active_deliveries", "active_types",
+    "address", "addresses", "admin_sources", "aerleon_export", "all_flows", "backend",
+    "backups_on", "cert_probes", "certificates", "classes_of", "cloud_templates", "cluster_peers",
+    "command_accounts", "connection", "containers", "dataset_properties", "datasets_on",
+    "default_route", "dhcp_options", "dhcp_pool", "diag_nouns", "egress", "endpoints",
+    "entity_keys", "estate_persons", "expected_up", "export_options", "exports_on",
+    "flows_between_segments", "flows_to", "gateway", "grants_on", "guest", "guest_mounts", "hbac",
+    "host_keys", "hosts_with_class", "hubs_of", "idp_clients", "idp_federation", "idp_issuer",
+    "idp_noninteractive", "idp_recovery_group", "install_layout", "inventory", "key", "known_by",
+    "load_catalogue", "load_site", "load_site_info", "local_users", "memory_budget",
+    "monitored_units", "names", "nat", "node_tunnel", "observability_contributions", "params_for",
+    "params_redundant", "person_profile", "persons", "pools_on", "presence", "product_catalogue",
+    "profiles", "prompt_guests", "provider_ingress", "providers", "public_records", "publications",
+    "realm", "realm_member", "reboot_tiers", "rendered_flows", "resolvers", "restorable",
+    "role_list", "root_keys", "routed_segments", "routes", "scrape_targets", "search_list",
+    "segments_with_role", "services_on", "share_protocol", "shares_for_class", "shares_on",
+    "snapshot_policy", "tier_of", "time_servers", "unattached", "uplink", "volumes_on",
+    "vpn_identities", "watched_groups", "wireguard_peers", "zfs_dataset",
 ]

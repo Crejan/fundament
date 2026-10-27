@@ -144,6 +144,14 @@ filters:
     destination-port: flow-scrape-store-node-metrics-tcp
     protocol: tcp
     action: accept
+  - name: command-anchor-sync-anchor1-spoke1-remote-tcp
+    comment: Callers of anchor-sync reach anchor1.
+    source-interface: wg0
+    source-address: host-spoke1
+    destination-address: flow-command-anchor-sync-anchor1-spoke1
+    destination-port: flow-command-anchor-sync-anchor1-spoke1-tcp
+    protocol: tcp
+    action: accept
   - name: command-cert-push-spoke1-acme1-admin-tcp
     comment: Callers of cert-push reach spoke1.
     source-interface: vlan10
@@ -295,6 +303,14 @@ filters:
     source-address: host-store
     destination-address: flow-scrape-store-node-metrics
     destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-anchor-sync-anchor1-spoke1-remote-tcp
+    comment: Callers of anchor-sync reach anchor1.
+    source-interface: wg0
+    source-address: host-spoke1
+    destination-address: flow-command-anchor-sync-anchor1-spoke1
+    destination-port: flow-command-anchor-sync-anchor1-spoke1-tcp
     protocol: tcp
     action: accept
   - name: command-cert-push-spoke1-acme1-admin-tcp

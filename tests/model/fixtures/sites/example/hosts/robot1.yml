@@ -1,0 +1,5 @@
+# A play target outside the converge: a vendor image with its own login, reached
+# through the bastion it is cabled behind.
+kind: machine
+login: {user: robot, become: none}
+reach: {via: jump}

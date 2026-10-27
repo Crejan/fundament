@@ -1,15 +1,17 @@
 # Persons, accounts and the account backend
 
-Who has an account where, on a site with a directory and on one without.
-Fields: [model/README.md#identityyml](../../model/README.md#identityyml),
-[model/README.md#personsyml](../../model/README.md#personsyml). Parsing and
-checks are `load_identity.py`; queries `people.py`.
+Who has an account where, on a site with a directory and on one without,
+and what the people unit's events read. Fields:
+[model/README.md#identityyml](../../model/README.md#identityyml),
+[model/README.md#personsyml](../../model/README.md#personsyml),
+[model/README.md#peopleyml](../../model/README.md#peopleyml). Parsing and
+checks are `load_identity.py` and `load_people.py`; queries `people.py`.
 
 ## The backend is derived
 
 A site never declares its account backend. `backend(site)` is `directory`
-while a service of a type with `directory: true` (the product's `identity`)
-is active
+while a service of a type with a `directory` block (the product's
+`identity`) is active
 ([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)),
 else `local`. Binding the directory service is the switch; there is no
 second place that could disagree with it.
@@ -17,14 +19,16 @@ second place that could disagree with it.
 On a directory site the directory is the one user store and no local
 account beyond root exists, except the forced-command accounts below. On a
 local site the same person rows render local users and their SMB
-credentials; there is no separate share-account entity.
+credentials, and service and shared accounts become local users too
+([Local users](#local-users)); there is no separate share-account entity.
 
 ## Converged hosts
 
 A host is converged when it has the product class `managed`
 (`entities.MANAGED`; every converged class implies it):
 `people.converged(site, host)`. Only converged hosts carry grants and
-local users; a switch, a UPS, an appliance or a classless VM gets neither.
+local users; a switch, a UPS, an appliance, a classless VM or a play target
+outside the converge ([inventory.md](inventory.md)) gets neither.
 
 ## Persons
 
@@ -36,7 +40,7 @@ decides what a row must and may say:
 | `groups` | refused: memberships are the directory's | required |
 | `uid` | optional, pins, inside `realm.id_range` | required, from `entities.FIRST_ID` up |
 | group `gid` in `identity.yml` | optional, pins, inside `realm.id_range`; unique | required for every group a person names; unique; from `entities.FIRST_ID` up |
-| `realm` in `identity.yml` | required, with `id_range`, `first` from `entities.FIRST_ID` up | optional, without `id_range` |
+| `realm` in `identity.yml` | required, with `id_range` (`first` from `entities.FIRST_ID` up) and `hbac` | optional, without `id_range` |
 
 A membership therefore has exactly one home per site. Two groups with one
 gid are refused on both backends: on a directory site a gid is a pin, and
@@ -47,20 +51,100 @@ directory site's pin must lie in the range its directory allocates from,
 directory's own range); a pin below it collides with a distribution's
 system group on every host, so the range itself starts at
 `entities.FIRST_ID` or above: one floor for both backends. A local site
-states no range: its floor is `entities.FIRST_ID` already. Accounts carry no uid in the model, so only
-groups and persons are checked.
+states no range: its floor is `entities.FIRST_ID` already. uids are unique
+across persons and accounts; the range check covers groups and persons.
 `local_users(site, host)` gives the persons a converged host's access
 rules admit.
+
+What a row says of the person:
+
+- **Names.** `given` and `family`; `display` defaults to "given family"
+  and is the gecos. There is no `name` field: a single name beside the two
+  would be a second home that could disagree.
+- **Keys.** Rows of `{key, verified_on?}`, never bare strings: the date a
+  key was compared with its owner in person is recorded beside it (recorded,
+  never proven). The keys are exact on both backends (decision 39): the
+  model's list is the whole attribute, set, never appended.
+- **Login method.** `login` is `key`, `password`, `key+password` or `none`;
+  it decides whether a local person has a password slot and whether the
+  person gets a shell ([Local users](#local-users)).
+- **Profile, quotas, deliveries.** The person profile applied at onboard
+  and the person's overrides of it ([Person profiles](#person-profiles)).
+- **Departure.** `left` is set exactly when `enabled` is false: a leaver
+  has a date, an active person none. A returning person is enabled with
+  `left` cleared and keeps login and uid (decision 38 C2).
+- **Mail.** Required where a delivery the person's profile switches on
+  addresses persons by mail.
+
 `persons`, `root_keys` (the keys of persons with `root`) and
 `watched_groups` (groups whose membership is a security decision) are site
 queries. A person's secret slots depend on the backend
 ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)).
+
+## Person profiles
+
+A person profile is what onboarding applies: groups, which deliveries run,
+their parameters, quotas. Profiles live in the site's `people.yml`, beside
+the people numbers (retention, recovery window, retired ids); the word
+`profiles` in the catalogue is the role table's
+([roles.md#the-profile-table](roles.md#the-profile-table)), and the queries
+are named apart (K1).
+
+A profile holds exactly one role group plus entitlements, no builtin group
+and not the IdP's recovery group
+([idp.md#the-recovery-group](idp.md#the-recovery-group)); it names every
+active delivery, on or off, with no default, and switches on only active
+ones. On a local site a profile's groups must be among each member's
+`groups`, since there the person row is the membership's home. A required
+delivery parameter must come from the profile or the person.
+
+`person_profile(site, login)` gives the profile as applied: groups,
+deliveries and parameters (person over profile over default), quotas
+(person over profile over the homes parent's quota).
+`people.yml`'s two numbers are required once a person exists: they gate
+`retire` and the recovery-window alert (decision 38 C3, C5).
+
+### Retired ids
+
+`retired_uids` lists uids and logins that left the site for good; neither
+is handed out again, to a person or an account. Removing a person row
+without the `retire` event is invisible to a loader, which sees only the
+current file: that check is the people converge's.
+
+## Deliveries
+
+A delivery is one step of onboarding, offboarding or retirement that a
+service type owns (a chat account, a wiki account, a cloud key). Its
+contract is a type block `deliveries`, active with its type: its order, the
+events it runs on, whether it is keyed by login or mail, which earlier
+deliveries it needs, its typed parameters, whether its revocation verifies.
+Names and orders are unique across active types and `needs` points at a
+lower order, so the onboard order is total and checked.
+`active_deliveries(site)` lists them in that order. No delivery name is
+written in Python: the product's `cloud-booking` declares `cloud` with its
+`automation_key` parameter, and the person slots read it by name from
+`slots.yml` ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)).
 
 ## Realm and access
 
 `realm(site)` returns the ticket policy, its defaults and `id_range`; `hbac(site)` one
 rule per `access` entry with the class's hosts, `all` standing for every
 joined host. `access` names role groups only.
+
+`realm.hbac` (`enforced` or `allow-all`) is required on a directory site,
+with no default (decision 41). The identity converge sets the directory's
+built-in allow-all rule to match; flipping to `enforced` runs a preflight
+first (every scoped rule exists and is enabled, every bound group has a
+member) and stops with the list instead of locking anyone out. The rule is
+disabled, never deleted, so re-enabling it stays the break-glass. Neither
+value is a safe default: `enforced` would lock out every host no access rule
+names on a realm running allow-all today, and `allow-all` would make the
+unsafe state the unstated one. Decision 10's authoritative membership binds
+only with allow-all off.
+
+Refused at load: `allow-all` beside a person profile whose role group no
+access rule names. Under allow-all its members log in everywhere, and the
+site would depend on enforcement staying off without saying so.
 
 ## Grants
 
@@ -90,6 +174,61 @@ must name `auth: password`. A `keytab` account on a site without a
 directory is refused: nothing could mint it. Which kind has which rows is
 [secrets.md#person-and-account-slots](secrets.md#person-and-account-slots).
 
+Accounts have the two homes grants have: the site's `accounts` and the
+`accounts` blocks of active types and classes, merged
+(`active_accounts(site)`). A product type that needs an account (the IdP's
+bind account) ships it and it exists only where the type is bound; product
+names are the product's (decision 1). A site account named like a
+contributed one, and one name from two entries, are refused.
+
+- `home` is a path, not a switch: revision 3's boolean is replaced, so a
+  renderer never invents the directory.
+- `uid` is required on a local site for `service` and `shared` accounts,
+  which become local users there; it pins on a directory site.
+- `known_by` names the group that knows a `shared` account's password
+  (only with `auth: password`). `known_by(site, group)` gives the accounts
+  an offboard of a member of that group marks for rotation; the next
+  converge rotates and reports to whom to hand the new value (decision 38
+  C1). A site that names no `known_by` keeps no rotation duty.
+
+## Local users
+
+`local_users(site, host)` is what a local site renders on a converged host:
+the persons and the `service` and `shared` accounts whose groups the
+host's access admits, and every enabled person on a host that serves
+persons. A host serves persons when it provides a type flagged `persons`
+(the product's `smb`, whose password database holds everyone) or the homes
+share. On a directory site the answer is empty: the directory answers.
+
+Each user carries name, kind, uid, groups with gids, keys, shell, home and
+its slot refs:
+
+- **Shell.** A person's is the realm's `default_shell`, `/sbin/nologin`
+  where `login: none`; an account's is its own.
+- **Keys.** A person's key rows; an account's `pubkey`, else the keys of
+  the persons in `pubkeys_from_group`.
+- **Home.** An account's declared path; a person's none, the renderer's
+  default: the model holds no home path for persons.
+
+The shell constants live in `people.py`, one home for the loader and the
+query.
+
+## Estate persons
+
+`estate_persons(site, estate)` is who may log in on a booking estate's
+nodes ([cloud.md#booking-estates](cloud.md#booking-estates)): on a local
+site every enabled member of the estate's group as login, uid, gid, gecos,
+mail and keys, the gid the estate group's, not a person field (K8). On a
+directory site it is None: nodes ask the directory.
+
+## VPN identities
+
+A `vpn` segment may name `members`, an identity group.
+`vpn_identities(site, segment)` is that group with its persons on a local
+site, and the group with None on a directory site, where the converge
+expands it from the directory. One membership home per backend, as for
+persons.
+
 ## Logins
 
 A login is the slug a secret ref segment is (`load_identity.login_of`),
@@ -117,6 +256,7 @@ One login is one account. Refused at load, on both backends:
   which the directory refuses to create and `useradd -U` fails on;
 - a group named like a command account;
 - two catalogue entries declaring one command account;
+- a retired login or uid ([Retired ids](#retired-ids));
 - a group with a reserved name (`entities.RESERVED_GROUPS`): `root`
   (root's own group), `nobody` and `nogroup` (the anonymous owner of the
   NFS export default), `sshd` (the privilege separation user's group on
@@ -137,8 +277,8 @@ stays taken on every site whose entry is active.
 ## Command accounts
 
 A local account that exists only to receive one forced command over SSH
-(a log mirror source, a diagnostic dispatcher, a certificate push receiver)
-is declared by the catalogue entry whose mechanism needs it: a
+(a log mirror source, a diagnostic dispatcher, a certificate push receiver,
+the anchor's reconciler) is declared by the catalogue entry whose mechanism needs it: a
 `command_accounts` block on a type or class, active by the active rule, on
 both backends. Each names the command, who may call (`from`: `site`, the
 callers the site names, or `{type}` for that type's providers), the key
@@ -146,6 +286,11 @@ expiry, and where the
 account lives (`at`: the type's providers or the class's hosts, or
 `push-consumers`, the hosts a certificate is pushed to,
 [edge.md#tls-and-certificate-delivery](edge.md#tls-and-certificate-delivery)).
+
+Where the one command needs a privilege, `grant` names a grant of the same
+block whose `account` is the command account; a grant of another block or
+for another account is refused, so the privilege ships with the mechanism
+that needs it and is active exactly where the account is.
 
 The account's target is the first service of its host with an `ssh`
 endpoint (the product type `ssh`, a host's SSH daemon;
@@ -210,3 +355,17 @@ Their exact rows are `catalogue/classes.yml` and
 A grant's default scope and a command account's hosts both resolve a
 catalogue entry to hosts through one function, `people.entry_hosts(site,
 entry)`: a type's providers, a class's hosts.
+
+## What a site provides
+
+- Every person with `given` and `family`, keys as rows, `left` on every
+  disabled person, `mail` where a switched-on delivery needs it.
+- `people.yml` once it has a person: the two numbers, profiles (or a
+  default profile), retired ids.
+- On a directory site, `realm.hbac`.
+- On a local site, a `uid` for every service and shared account and a gid
+  for their groups; `known_by` where a shared password must rotate with its
+  knowers.
+
+Not built: no people converge, delivery or local-accounts renderer reads
+these contracts yet.

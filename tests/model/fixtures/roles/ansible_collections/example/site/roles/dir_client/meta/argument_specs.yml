@@ -1,0 +1,7 @@
+---
+# An invented fixture role: only its declaration exists.
+argument_specs:
+  main:
+    short_description: The directory client.
+    options:
+      dir_client_mkhomedir: {type: bool, default: true, description: Create a home at first login.}

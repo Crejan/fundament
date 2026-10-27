@@ -1,5 +1,7 @@
 # A bench machine leasing on two segments: its uplink is declared.
 kind: machine
+# Hand-managed: a personal login whose sudo asks for a password.
+login: {user: bench, become: sudo-password}
 interfaces:
   - {name: lan0, type: ethernet, mac: "02:00:00:00:06:01", uplink: true}
   - {name: lan1, type: ethernet, mac: "02:00:00:00:06:02", coalesce: {rx_usecs: 0, tx_usecs: 0}}

@@ -1,6 +1,7 @@
 realm:
   ticket: {max_life: 18h, max_renew: 7d}
   id_range: {first: 1000, last: 199999}
+  hbac: enforced
   cert_profiles:
     remote: {id: remoteCert, description: Remote access certificate, eku: 1.3.6.1.5.5.7.3.2,
              requires_group: ent-remote}
@@ -10,6 +11,8 @@ groups:
   files-users: {tier: entitlement, description: May mount the shared homes}
   ent-remote: {tier: entitlement, description: A remote access certificate may be issued, watch: true}
   directory-admins: {tier: builtin, gid: 1500}
+  ent-cloud: {tier: entitlement, description: May book cloud nodes and log in on them, gid: 1600}
+  ent-recovery: {tier: entitlement, description: An open passkey recovery window, watch: true}
 access:
   all: [admins]
   hypervisor: [admins]
@@ -27,7 +30,22 @@ grants:
     commands: [/usr/bin/systemctl restart wiki.service]
     runas: root
     hosts: [bastion]
+relying_parties:
+  broker:
+    protocol: saml
+    client_id: "urn:example:broker"
+    acs: https://broker.example.net/acs
+    entity_id: "urn:example:broker"
+    name_id: email
+    attributes: [{name: mail, source: mail}]
+    groups: all
+  partner:
+    protocol: oidc
+    client_id: partner-app
+    attributes: []
+    groups: [staff]
 accounts:
   svc-bind: {kind: bind, auth: password, rbac_role: read-only}
   svc-desktops: {kind: service, auth: [keytab], shell: /bin/bash, groups: [staff], unattended: true}
-  demo: {kind: shared, shell: /bin/bash, pubkeys_from_group: staff, home: true, groups: [staff, files-users]}
+  demo: {kind: shared, shell: /bin/bash, pubkeys_from_group: staff, home: /home/demo,
+         groups: [staff, files-users]}

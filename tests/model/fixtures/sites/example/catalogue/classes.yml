@@ -5,8 +5,6 @@ kiosk:
   implies: [workstation]
   profiles: [kiosk]
   presence: on-demand
-  params:
-    idle_minutes: {type: int, default: 10}
   secrets:
     - {ns: host, key: autologin-password, kind: text, gate: generate, generator: password}
 laptop:
@@ -28,3 +26,12 @@ edge-node:
       from: {type: acme-issuer}
       expiry_days: 365
       at: push-consumers
+rack-server:
+  description: A rack machine with the site's tuning and its hardware's exporters.
+  kinds: [machine]
+  implies: [managed]
+  profiles: [rack]
+cloud-node:
+  description: An ephemeral booked node; no model host carries it, its values come from here.
+  kinds: [cloud_vm]
+  implies: [managed]

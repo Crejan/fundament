@@ -1,0 +1,7 @@
+---
+# An invented fixture role: only its declaration exists.
+argument_specs:
+  main:
+    short_description: The backup runner's host side.
+    options:
+      backup_agent_nice: {type: int, default: 10, description: Nice level of a run.}

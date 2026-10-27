@@ -1,9 +1,12 @@
-"""The catalogue: service types, host classes, hardware profiles.
+"""The catalogue: service types, host classes, hardware profiles, role parameters.
 
 Two layers. The product catalogue ships in this package (`catalogue/`, read
 through importlib.resources) and holds the product's types and classes, no
 hardware. A site's catalogue is `<site>/catalogue/`, same layout, every file
-optional: its own types, classes and the site's hardware profiles. The layers
+optional: its own types, classes and the site's hardware profiles. `roles.yml`, every
+role's parameter declarations, is built from the roles' argument specs (`rolespecs`),
+never written by hand: the product's by `make catalogue/roles`, a site's own roles by the
+same program. The layers
 merge product first; a site row named like a product row is refused, so a site
 extends the product and never redefines it. A site class may imply a product
 class.
@@ -20,35 +23,44 @@ from typing import Any
 
 from fundament_secrets.slots import parse_slot
 
+from . import bindings, rolespecs
 from ._check import NAME, Check
 from .entities import (
     BIOS_KEYS,
     CLASS_SLOT_NS,
     FIRMWARE,
     HOST_KINDS,
+    PHASES,
     PRESENCE,
+    RATE_CLASSES,
+    REVOKE_BY,
     SHARE_PROTOCOLS,
     TYPE_SLOT_NS,
+    TYPE_TIERS,
     Catalogue,
     CatalogueSlot,
+    Cpu,
     EndpointSpec,
     HardwareProfile,
     HostClass,
+    ProfileRow,
+    RoleSpec,
     ServiceType,
 )
 from .errors import ModelError
-from .load_identity import command_accounts_of, grants_of
+from .load_identity import accounts_of, command_accounts_of, deliveries_of, grants_of
 from .load_ops import contribution_of
-from .params import parse_specs
+from .params import parse_specs, role_values
 from .yamlio import read_yaml
 
 PRODUCT = resources.files(__package__) / "catalogue"
 DISK_PASSPHRASE = "disk-passphrase"
 TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params", "secrets",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
-             "trusts_proxy")
-CLASS_KEYS = ("kinds", "implies", "guests", "params", "secrets", "grants", "command_accounts",
-              "observability", "encrypted", "presence")
+             "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
+             "publish_defaults")
+CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
+              "observability", "encrypted", "presence", "realm", "accounts")
 
 
 def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str]) -> tuple[CatalogueSlot, ...]:
@@ -130,13 +142,90 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             params=parse_specs(c, spec.get("params"), here),
             secrets=_slots(c, spec.get("secrets"), here, TYPE_SLOT_NS),
             restore=_restore(c, spec.get("restore"), here),
-            directory=c.flag(spec, "directory", here),
+            directory=_directory(c, spec.get("directory"), here),
             grants=grants_of(c, spec.get("grants"), here, origin=here),
             command_accounts=command_accounts_of(c, spec.get("command_accounts"), here, here),
+            accounts=accounts_of(c, spec.get("accounts"), here, origin=here),
+            deliveries=deliveries_of(c, spec.get("deliveries"), here),
             observability=contribution_of(c, spec.get("observability"), here),
+            persons=c.flag(spec, "persons", here),
             own_auth=c.flag(spec, "own_auth", here),
-            trusts_proxy=c.flag(spec, "trusts_proxy", here))
+            trusts_proxy=c.flag(spec, "trusts_proxy", here),
+            tier=c.text(spec, "tier", here, default=None, choices=TYPE_TIERS),
+            sso=_sso(c, spec.get("sso"), here),
+            publish_defaults=_publish_defaults(c, spec.get("publish_defaults"), here))
     return out
+
+
+def _directory(c: Check, raw: Any, where: str) -> dict[str, str] | None:
+    """`directory: {users, groups}`: the user and group containers under the base DN."""
+    if raw is None or not c.mapping(raw, f"{where} directory", ("users", "groups")):
+        return None
+    return {k: c.text(raw, k, f"{where} directory") or "" for k in ("users", "groups")}
+
+
+SSO_KEYS = ("logout_return", "groups", "group_params", "public", "service_account",
+            "wildcard_redirect", "session_revoke")
+
+
+def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
+    """`sso`: how a provider of the type is an OIDC client of the IdP (K7)."""
+    if raw is None:
+        return None
+    here = f"{where} sso"
+    if not c.mapping(raw, here, ("protocol", "callback", "backchannel_logout"), SSO_KEYS):
+        return None
+    c.text(raw, "protocol", here, choices={"oidc"})
+    callback = c.text(raw, "callback", here) or ""
+    if callback and not callback.startswith("/"):
+        c.add(f"{here}: callback {callback} is a path")
+    backchannel = c.flag(raw, "backchannel_logout", here)
+    revoke = raw.get("session_revoke")
+    if revoke is not None:
+        if c.mapping(revoke, f"{here} session_revoke", ("by",)):
+            revoke = {"by": c.text(revoke, "by", f"{here} session_revoke", choices=REVOKE_BY)}
+        else:
+            revoke = None
+    if (revoke is None) != backchannel:
+        # The offboard ends a person's sessions by one of the two (K7).
+        c.add(f"{here}: session_revoke {{by: mail|login}} is stated exactly where "
+              "backchannel_logout is false")
+    account = raw.get("service_account")
+    if account is not None:
+        account = ({"roles": c.names(account, "roles", f"{here} service_account")}
+                   if c.mapping(account, f"{here} service_account", ("roles",)) else None)
+    return {"protocol": "oidc", "callback": callback,
+            "logout_return": c.text(raw, "logout_return", here, default=None),
+            "groups": c.flag(raw, "groups", here),
+            "group_params": c.names(raw, "group_params", here),
+            "public": c.flag(raw, "public", here), "service_account": account,
+            "wildcard_redirect": c.flag(raw, "wildcard_redirect", here),
+            "backchannel_logout": backchannel, "session_revoke": revoke}
+
+
+def _publish_defaults(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
+    """What every publication of the type gets unless the publication says otherwise."""
+    if raw is None:
+        return None
+    here = f"{where} publish_defaults"
+    if not c.mapping(raw, here, (), ("locations", "rate_limit", "root_redirect",
+                                      "listen_only")):
+        return None
+    locations = []
+    for n, loc in enumerate(raw.get("locations") or []):
+        if c.mapping(loc, f"{here} location {n}", ("path", "return")):
+            locations.append(dict(loc))
+    rate = raw.get("rate_limit")
+    if rate is not None:
+        if c.mapping(rate, f"{here} rate_limit", ("paths", "class")):
+            rate = {"paths": c.names(rate, "paths", f"{here} rate_limit"),
+                    "class": c.text(rate, "class", f"{here} rate_limit",
+                                    choices=RATE_CLASSES)}
+        else:
+            rate = None
+    return {"locations": tuple(locations), "rate_limit": rate,
+            "root_redirect": c.text(raw, "root_redirect", here, default=None),
+            "listen_only": c.names(raw, "listen_only", here)}
 
 
 def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
@@ -149,7 +238,7 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
         if not NAME.match(str(name)):
             c.add(f"{here}: not a valid class name")
             continue
-        if not c.mapping(spec, here, ("description", "profiles"), CLASS_KEYS):
+        if not c.mapping(spec, here, ("description",), ("profiles", *CLASS_KEYS)):
             continue
         kinds = c.names(spec, "kinds", here) if "kinds" in spec else None
         for kind in kinds or ():
@@ -159,17 +248,19 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
             name=str(name), description=str(spec["description"]), kinds=kinds,
             implies=c.names(spec, "implies", here), guests=c.flag(spec, "guests", here),
             profiles=c.names(spec, "profiles", here, pattern=NAME),
-            params=parse_specs(c, spec.get("params"), here),
             secrets=_slots(c, spec.get("secrets"), here, CLASS_SLOT_NS),
             grants=grants_of(c, spec.get("grants"), here, origin=here),
             command_accounts=command_accounts_of(c, spec.get("command_accounts"), here, here),
+            accounts=accounts_of(c, spec.get("accounts"), here, origin=here),
             observability=contribution_of(c, spec.get("observability"), here),
             encrypted=c.flag(spec, "encrypted", here),
-            presence=c.text(spec, "presence", here, default=None, choices=PRESENCE))
+            presence=c.text(spec, "presence", here, default=None, choices=PRESENCE),
+            realm=c.flag(spec, "realm", here))
     return out
 
 
-HARDWARE_KEYS = ("bmc", "memory", "memory_reserve", "cores", "wol", "consoles", "bios")
+HARDWARE_KEYS = ("bmc", "memory", "memory_reserve", "cores", "wol", "consoles", "bios",
+                 "params", "cpu", "gpu", "modules")
 
 
 def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
@@ -181,8 +272,17 @@ def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
                      HARDWARE_KEYS):
         return None
     bmc = data.get("bmc")
-    if bmc is not None and not c.mapping(bmc, f"{where} bmc", ("protocol",)):
-        bmc = None
+    if bmc is not None:
+        if c.mapping(bmc, f"{where} bmc", ("protocol",), ("sensors",)):
+            # PSU telemetry worth loading the BMC's sensor modules for; off by default.
+            bmc = {"protocol": str(bmc["protocol"]),
+                   "sensors": c.flag(bmc, "sensors", f"{where} bmc")}
+        else:
+            bmc = None
+    gpu = data.get("gpu")
+    if gpu is not None:
+        gpu = ({k: c.text(gpu, k, f"{where} gpu") or "" for k in ("vendor", "driver")}
+               if c.mapping(gpu, f"{where} gpu", ("vendor", "driver")) else None)
     bios = data.get("bios")
     if bios is not None and not c.mapping(bios, f"{where} bios", (), tuple(sorted(BIOS_KEYS))):
         bios = None
@@ -202,11 +302,136 @@ def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
         memory=memory, memory_reserve=reserve,
         cores=c.integer(data, "cores", where, default=None, low=1),
         wol=c.flag(data, "wol", where), consoles=c.names(data, "consoles", where),
-        bios=dict(bios or {}))
+        bios=dict(bios or {}), params=data.get("params") or {},
+        cpu=c.text(data, "cpu", where, default=None, pattern=NAME), gpu=gpu,
+        modules=c.names(data, "modules", where))
+
+
+def _cpus(c: Check, data: Any) -> dict[str, Cpu]:
+    out: dict[str, Cpu] = {}
+    if not isinstance(data, dict):
+        c.add("cpus.yml: a mapping of cpu name to {model, cores, base_mhz, params?}")
+        return out
+    for name, spec in data.items():
+        where = f"cpu {name}"
+        if not NAME.match(str(name)) or not c.mapping(spec, where, ("model", "cores", "base_mhz"),
+                                                      ("params",)):
+            if not NAME.match(str(name)):
+                c.add(f"{where}: not a valid cpu name")
+            continue
+        out[str(name)] = Cpu(str(name), c.text(spec, "model", where) or "",
+                             c.integer(spec, "cores", where, low=1) or 0,
+                             c.integer(spec, "base_mhz", where, low=1) or 0,
+                             spec.get("params") or {})
+    return out
+
+
+ROW_KEYS = ("tags", "when", "after", "why", "bind")
+
+
+def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict, dict]:
+    """profiles.yml: (phases, profile -> rows, class -> values) of one layer."""
+    where = "profiles.yml"
+    if not c.mapping(data, where, (), ("phases", "profiles", "classes")):
+        return (), {}, {}
+    phases: tuple[str, ...] = ()
+    if product:
+        phases = c.names(data, "phases", where)
+        if phases != PHASES:
+            c.add(f"{where}: phases are the product's, in order: {', '.join(PHASES)}")
+    elif "phases" in data:
+        c.add(f"{where}: phases are the product's; a site adds profiles only")
+    profiles: dict[str, tuple[ProfileRow, ...]] = {}
+    position = 0
+    for name, rows in (data.get("profiles") or {}).items():
+        here = f"profile {name}"
+        if not NAME.match(str(name)):
+            c.add(f"{here}: not a valid profile name")
+            continue
+        if not isinstance(rows, list):
+            c.add(f"{here}: a list of rows {{role, phase, tags?, when?, after?, why?, bind?}}")
+            continue
+        out = []
+        for n, row in enumerate(rows):
+            at = f"{here} row {n}"
+            if not c.mapping(row, at, ("role", "phase"), ROW_KEYS):
+                continue
+            after = c.names(row, "after", at)
+            why = c.text(row, "why", at, default=None)
+            if bool(after) != (why is not None):
+                c.add(f"{at}: after names the roles it follows and why the reason, both or "
+                      "neither")
+            out.append(ProfileRow(
+                profile=str(name), role=c.text(row, "role", at) or "",
+                phase=c.text(row, "phase", at) or "", tags=c.names(row, "tags", at),
+                when=c.text(row, "when", at, default=None),
+                after=after, why=why, bind=c.text(row, "bind", at, default=None, pattern=NAME),
+                position=position))
+            position += 1
+        profiles[str(name)] = tuple(out)
+    classes: dict[str, dict[str, Any]] = {}
+    for cls, spec in (data.get("classes") or {}).items():
+        if c.mapping(spec, f"{where} class {cls}", ("params",)):
+            classes[str(cls)] = spec["params"] if isinstance(spec["params"], dict) else {}
+            if not isinstance(spec["params"], dict):
+                c.add(f"{where} class {cls}: params is a mapping of <role>.<option> to value")
+    return phases, profiles, classes
+
+
+def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
+    """roles.yml: role -> {params, per_host}, in the declaration form."""
+    out: dict[str, RoleSpec] = {}
+    if not isinstance(data, dict):
+        c.add(f"{where}: a mapping of role name to {{params, per_host}}")
+        return out
+    for name, spec in data.items():
+        here = f"{where} role {name}"
+        if not c.mapping(spec, here, ("params",), ("per_host",)):
+            continue
+        params = parse_specs(c, spec["params"], here)
+        for option in params:
+            problem = rolespecs.option_problem(str(name), option)
+            if problem is not None:
+                c.add(problem)
+        per_host = c.names(spec, "per_host", here)
+        for option in per_host:
+            if option not in params:
+                c.add(f"{here}: per_host names {option}, which the role does not declare")
+        out[str(name)] = RoleSpec(str(name), params, frozenset(per_host))
+    return out
+
+
+def source_checkout() -> Path | None:
+    """The repository the package runs from, when it runs from a source checkout: the
+    package sits at python/model/src/fundament_model beside collections/."""
+    package = Path(__file__).resolve().parent
+    root = package.parents[3] if len(package.parents) > 3 else None
+    if root is not None and (root / "collections" / "ansible_collections").is_dir() and (
+            root / "python" / "model" / "src" / "fundament_model") == package:
+        return root
+    return None
+
+
+def _checkout_roles(c: Check, root: Path | Traversable) -> Any:
+    """The product's roles.yml content where the file was not built: generated in memory
+    from the checkout's roles as `make catalogue/roles` would; refused anywhere else."""
+    checkout = source_checkout()
+    if checkout is None:
+        c.add(f"catalogue {root}: no roles.yml in the installed package; install the "
+              "fundament-model wheel `make wheels` builds, or run `make catalogue/roles` in "
+              "a checkout")
+        return None
+    try:
+        return rolespecs.collect(checkout / "collections")
+    except ModelError as exc:
+        c.problems += exc.problems
+        return None
 
 
 TYPES_FILE, CLASSES_FILE, HARDWARE_DIR = "service-types.yml", "classes.yml", "hardware"
-CATALOGUE_FILES = (TYPES_FILE, CLASSES_FILE)  # the files a catalogue layer reads
+ROLES_FILE, PROFILES_FILE, CPUS_FILE = "roles.yml", "profiles.yml", "cpus.yml"
+# The files a catalogue layer reads.
+CATALOGUE_FILES = (TYPES_FILE, CLASSES_FILE, ROLES_FILE, PROFILES_FILE, CPUS_FILE)
 
 
 def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
@@ -221,6 +446,14 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
 
     types = data(TYPES_FILE)
     classes = data(CLASSES_FILE)
+    roles_path = root / ROLES_FILE
+    roles = read_yaml(roles_path) if roles_path.is_file() else None
+    if required and roles is None:
+        roles = _checkout_roles(c, root)
+    cpus = data(CPUS_FILE) if (root / CPUS_FILE).is_file() else None
+    table = data(PROFILES_FILE)
+    phases, profiles, class_values = (_profiles(c, table, required) if table is not None
+                                      else ((), {}, {}))
     hardware = {}
     folder = root / HARDWARE_DIR
     if folder.is_dir():
@@ -232,7 +465,10 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
     return Catalogue(
         service_types=_service_types(c, types, "service type") if types is not None else {},
         classes=_classes(c, classes, "class") if classes is not None else {},
-        hardware=hardware)
+        hardware=hardware, roles=_roles(c, roles, "roles.yml") if roles is not None else {},
+        cpus=_cpus(c, cpus) if cpus is not None else {}, phases=phases, profiles=profiles,
+        class_params=class_values if required else {},
+        site_class_params={} if required else class_values)
 
 
 def _validate(c: Check, cat: Catalogue) -> None:
@@ -253,18 +489,95 @@ def _validate(c: Check, cat: Catalogue) -> None:
         if other != profile.name:
             c.add(f"hardware {profile.name}: {profile.manufacturer} {profile.model} is "
                   f"hardware {other}'s already")
+        role_values(c, cat.roles, profile.params, f"hardware {profile.name}")
+    owners: dict[str, str] = {}
+    for role in cat.roles.values():
+        for option in role.params:
+            # A host variable carries the option's name: two roles may not share one.
+            other = owners.setdefault(option, role.name)
+            if other != role.name:
+                c.add(f"role {role.name}: option {option} is role {other}'s already")
+    for cpu in cat.cpus.values():
+        role_values(c, cat.roles, cpu.params, f"cpu {cpu.name}")
+    for profile in cat.hardware.values():
+        if profile.cpu is not None and profile.cpu not in cat.cpus:
+            c.add(f"hardware {profile.name}: cpu {profile.cpu} is no row of cpus.yml")
+    _validate_table(c, cat)
+
+
+def row_key(cat: Catalogue, row: ProfileRow) -> tuple[int, int]:
+    """Where a row sorts: its phase, then its place in the merged table."""
+    return (cat.phases.index(row.phase) if row.phase in cat.phases else len(cat.phases),
+            row.position)
+
+
+def _validate_table(c: Check, cat: Catalogue) -> None:
+    """Rows name known roles, phases, predicates and bindings; every `after` holds in the
+    sort on any host; classes name profiles that exist; class values fit their roles."""
+    # The predicates' one home is profile_table, which reads this module's row order.
+    from .profile_table import PREDICATES as predicates
+
+    rows = [r for table in cat.profiles.values() for r in table]
+    by_role: dict[str, list[ProfileRow]] = {}
+    for row in rows:
+        by_role.setdefault(row.role, []).append(row)
+    for row in rows:
+        at = f"profile {row.profile} role {row.role}"
+        if row.role not in cat.roles:
+            c.add(f"{at}: no role {row.role} in roles.yml")
+        if row.phase not in cat.phases:
+            c.add(f"{at}: phase {row.phase} is not one of {', '.join(cat.phases)}")
+        if row.when is not None and row.when not in predicates:
+            c.add(f"{at}: when {row.when} is not one of {', '.join(sorted(predicates))}")
+        if row.bind is not None and not callable(getattr(bindings, f"bind_{row.bind}", None)):
+            c.add(f"{at}: bind {row.bind}: no binding bind_{row.bind} in "
+                  "fundament_model.bindings")
+        for before in row.after:
+            if before not in cat.roles:
+                c.add(f"{at}: after {before}: no such role in roles.yml")
+                continue
+            # A host may get either role from any row that names it, and a role runs at its
+            # earliest row: every row of `before` must sort ahead of every row of this role.
+            if before == row.role or (before in by_role and max(
+                    row_key(cat, r) for r in by_role[before]) >= min(
+                    row_key(cat, r) for r in by_role[row.role])):
+                c.add(f"{at}: after {before} ({row.why}), but the phases and table order run "
+                      f"{before} later; move one of the rows")
+    for cls in cat.classes.values():
+        for profile in cls.profiles:
+            if profile not in cat.profiles:
+                c.add(f"class {cls.name}: profile {profile} is in no profiles.yml")
+    for level, table in (("product", cat.class_params), ("site", cat.site_class_params)):
+        for cls, values in table.items():
+            where = f"profiles.yml {level} class {cls}"
+            if cls not in cat.classes:
+                c.add(f"{where}: no class {cls}")
+            role_values(c, cat.roles, values, where)
 
 
 def _merge(c: Check, base: Catalogue, layer: Catalogue, where: str) -> Catalogue:
     for kind, mine, theirs in (("service type", layer.service_types, base.service_types),
                                ("class", layer.classes, base.classes),
-                               ("hardware", layer.hardware, base.hardware)):
+                               ("hardware", layer.hardware, base.hardware),
+                               ("role", layer.roles, base.roles),
+                               ("cpu", layer.cpus, base.cpus),
+                               ("profile", layer.profiles, base.profiles)):
         for name in sorted(set(mine) & set(theirs)):
             c.add(f"{where}: {kind} {name} is a product row; a site adds rows under its own "
                   "names and never redefines one")
+    offset = sum(len(rows) for rows in base.profiles.values())
+    profiles = {name: tuple(replace(r, position=r.position + offset) for r in rows)
+                for name, rows in layer.profiles.items()}
+    site_values = {cls: dict(values) for cls, values in base.site_class_params.items()}
+    for cls, values in layer.site_class_params.items():
+        for key in sorted(set(site_values.get(cls, {})) & set(values)):
+            c.add(f"{where}: class {cls} value {key} is set by another site layer already")
+        site_values.setdefault(cls, {}).update(values)
     return replace(base, service_types={**base.service_types, **layer.service_types},
                    classes={**base.classes, **layer.classes},
-                   hardware={**base.hardware, **layer.hardware})
+                   hardware={**base.hardware, **layer.hardware},
+                   roles={**base.roles, **layer.roles}, cpus={**base.cpus, **layer.cpus},
+                   profiles={**base.profiles, **profiles}, site_class_params=site_values)
 
 
 @cache

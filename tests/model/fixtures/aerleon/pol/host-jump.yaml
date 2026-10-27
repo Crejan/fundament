@@ -48,6 +48,20 @@ filters:
     destination-port: bastion-tcp
     protocol: tcp
     action: accept
+  - name: nodes-to-wiki-icmp
+    comment: Booked nodes reach the one service they consume through the tunnel.
+    source-address: segment-nodes
+    destination-address: service-wiki
+    protocol: icmp
+    icmp-type: echo-request
+    action: accept
+  - name: nodes-to-wiki-tcp
+    comment: Booked nodes reach the one service they consume through the tunnel.
+    source-address: segment-nodes
+    destination-address: service-wiki
+    destination-port: wiki-tcp
+    protocol: tcp
+    action: accept
   - name: scrape-store-node-metrics-tcp
     comment: The metrics server scrapes node-metrics.
     source-address: host-store

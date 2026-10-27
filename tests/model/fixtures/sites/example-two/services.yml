@@ -32,3 +32,10 @@ smbfiles:
   provided_by: {host: store}
   segments: [office]
   params: {workgroup: SAMPLE}
+sshd:
+  type: ssh
+  provided_by: {class: managed}
+chat:
+  type: chat
+  provided_by: {host: store}
+  segments: [office]

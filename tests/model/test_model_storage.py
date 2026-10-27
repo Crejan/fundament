@@ -116,8 +116,9 @@ def test_backups(site, second):
      "  tank/received:\n    homes: {quota: 5G}", "hv1 has a homes parent already"),
     ("storage.yml", "    sec: sys\n", "", "share scratch: an nfs share states sec"),
     ("storage.yml", 'mode: "0755"', "mode: 755", "mode 755 is an octal string"),
-    ("storage.yml", "{host: spoke1, mount: /srv/data, size: 100}",
-     "{host: spoke1, mount: /srv/data, size: 100G}", "volume data: size '100G' is not an"),
+    ("storage.yml", "{host: spoke1, mount: /srv/data, size: 100, type: ssd}",
+     "{host: spoke1, mount: /srv/data, size: 100G, type: ssd}",
+     "volume data: size '100G' is not an"),
     ("backups.yml", "source: {zfs: [tank/homes]}", "source: {dump: x}", "source is {zfs:"),
     ("backups.yml", "target: {zpool_class: rotation}", "target: {zpool_class: weekly}",
      "backup replica: no pool class weekly"),
@@ -221,3 +222,14 @@ def test_a_replica_needs_one_source_pool(copy):
     copy.replace("backups.yml", "source: {zfs: [tank]}", "source: {zfs: [tank, vault/vms]}")
     fails(copy, "pool backup1: a replica of entry replica, whose zfs roots name no one source "
                 "pool to share the key of")
+
+
+def test_a_dataset_carries_its_pool_name_on_the_host(second):
+    from fundament_model import zfs_dataset
+
+    # tank-hv2 is the site key of hv2's pool, which the host names tank.
+    zfs = zfs_dataset(second, "tank-hv2/vms")
+    assert (zfs.host, zfs.name, zfs.mountpoint) == ("hv2", "tank/vms", "/tank/vms")
+    assert dataset_properties(second, "tank-hv2/vms")["mountpoint"] == "/tank/vms"
+    assert [d.name for d in datasets_on(second, "hv2")] == ["tank-hv2/vms"]
+    assert zfs_dataset(second, "tank/family").name == "tank/family"  # name and key agree

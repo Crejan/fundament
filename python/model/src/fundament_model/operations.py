@@ -1,5 +1,5 @@
-"""Base and observability per host and site: presence, install layout, reboot tiers,
-the hubs' contributions, monitored units, diag nouns."""
+"""Base and observability per host and site: presence, install layout, tiers and reboot
+tiers, the hubs' contributions, monitored units, diag nouns."""
 
 from __future__ import annotations
 
@@ -7,21 +7,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ._check import Check
-from .derived import all_flows
-from .entities import Contribution, Site
+from .entities import TIERS, Contribution, ServiceType, Site
 from .errors import ModelError
 from .params import bind
-from .people import backend, converged, realm
-from .query import (
-    active_classes,
-    active_types,
-    expand_classes,
-    hosts_with_class,
-    providers,
-    services_on,
-)
-from .resolve import site_addresses
-from .servers import resolvers, time_servers
+from .people import converged
+from .query import active_classes, active_types, expand_classes, services_on
 
 # Host kinds that are installed onto a disk layout of their own.
 INSTALLED_KINDS = frozenset({"machine", "vm", "cloud_vm"})
@@ -116,40 +106,6 @@ def _carries_guests(site: Site, host: str) -> bool:
     return any(h.placement and h.placement.parent == host for h in site.hosts.values())
 
 
-def dependents(site: Site) -> dict[str, set[str]]:
-    """Host -> the hosts that depend on it, as far as the model knows consumption: the
-    server of a share a host mounts, the directory every converged host joins, the
-    resolver and time server a host uses, the target of a flow from a host (a scrape
-    is no dependency)."""
-    out: dict[str, set[str]] = {h: set() for h in site.hosts}
-
-    def depends(consumer: str, server: str | None) -> None:
-        if server is not None and server != consumer:
-            out[server].add(consumer)
-
-    for share in site.storage.shares.values():
-        server = site.services[share.service].provider_host
-        for cls in share.classes:
-            for host in hosts_with_class(site, cls):
-                depends(host, server)
-    if backend(site) == "directory":
-        for host in site.hosts:
-            if converged(site, host):
-                for server in realm(site).servers:
-                    depends(host, server)
-    owner = {a.address: a.owner for a in site_addresses(site)}
-    for host in site.hosts:
-        for address in (*resolvers(site, host), *time_servers(site, host)):
-            depends(host, owner.get(address))
-    for flow in all_flows(site):
-        if flow.origin == "scrape" or flow.source.kind != "host":
-            continue
-        if flow.target.kind == "service":
-            for server in providers(site, flow.target.name):
-                depends(flow.source.name, server)
-    return out
-
-
 def hypervisor(site: Site, host: str) -> bool:
     """A host that carries guests or has a class that may: never in a reboot tier."""
     cat = site.catalogue
@@ -158,26 +114,47 @@ def hypervisor(site: Site, host: str) -> bool:
         if c in cat.classes)
 
 
+def type_tier(stype: ServiceType) -> str:
+    """Where a type's providers converge: its declared tier, else identity for the
+    directory, storage for a type that exports shares, else shared."""
+    if stype.tier is not None:
+        return stype.tier
+    if stype.directory:
+        return "identity"
+    return "storage" if stype.exports else "shared"
+
+
+def tier_of(site: Site, host: str) -> str | None:
+    """The host's converge tier: appliance by kind, hypervisor by a class that carries
+    guests (or guests placed on it), else the earliest tier of the services it provides,
+    else client; None for a parked host."""
+    _host(site, host)
+    h = site.hosts[host]
+    if h.parked:
+        return None
+    if h.kind == "appliance":
+        return "appliance"
+    if hypervisor(site, host):
+        return "hypervisor"
+    cat = site.catalogue
+    tiers = [type_tier(cat.service_types[site.services[s].type]) for s in services_on(site, host)
+             if site.services[s].type in cat.service_types]
+    return min(tiers, key=TIERS.index) if tiers else "client"
+
+
 def reboot_tiers(site: Site) -> tuple[tuple[str, ...], ...]:
-    """The order hosts reboot in after updates: the site's declared tiers, else
-    derived from consumption among the converged hosts that are no hypervisor. Each
-    tier holds the hosts whose dependents all reboot in earlier tiers: first those
-    nothing depends on, last the ones everything else needs; hosts that depend on
-    each other in a cycle share the last tier."""
+    """The order hosts reboot in after updates: the site's declared tiers, else the
+    converged hosts grouped by `tier_of` in reverse converge order; the hypervisor tier
+    never reboots by the product."""
     m = site.maintenance
     if m is not None and m.tiers is not None:
         return m.tiers
-    hosts = [h for h in sorted(site.hosts) if converged(site, h) and not hypervisor(site, h)]
-    deps = dependents(site)
-    left = set(hosts)
-    tiers: list[tuple[str, ...]] = []
-    while left:
-        tier = tuple(h for h in hosts if h in left and not (deps[h] & left))
-        if not tier:
-            tier = tuple(h for h in hosts if h in left)
-        tiers.append(tier)
-        left -= set(tier)
-    return tuple(tiers)
+    tiers: dict[str, list[str]] = {}
+    for host in sorted(site.hosts):
+        tier = tier_of(site, host)
+        if converged(site, host) and tier not in (None, "hypervisor"):
+            tiers.setdefault(tier, []).append(host)
+    return tuple(tuple(tiers[t]) for t in reversed(TIERS) if t in tiers)
 
 
 def monitored_units(site: Site, host: str) -> tuple[str, ...]:
@@ -193,22 +170,30 @@ def monitored_units(site: Site, host: str) -> tuple[str, ...]:
         if job.host == host:
             out += [f"{job.name}-{s.mode}.service" if s.mode else f"{job.name}.service"
                     for s in job.schedules]
+    for block in _host_blocks(site, host):
+        out += block.units
+    return tuple(dict.fromkeys(out))
+
+
+def _host_blocks(site: Site, host: str) -> list[Contribution]:
+    """The observability blocks of the types the host provides and the classes it has."""
     cat = site.catalogue
-    types = {site.services[s].type for s in provided}
+    types = {site.services[s].type for s in services_on(site, host)}
     entries = [cat.service_types[t].observability for t in sorted(types)
                if t in cat.service_types]
     entries += [cat.classes[c].observability
                 for c in sorted(expand_classes(cat, site.hosts[host].classes))
                 if c in cat.classes]
-    for block in entries:
-        if block is not None:
-            out += block.units
-    return tuple(dict.fromkeys(out))
+    return [block for block in entries if block is not None]
 
 
-def diag_nouns(site: Site) -> tuple[str, ...]:
-    """The nouns of the diag dispatcher: every active contribution's verbs."""
-    return observability_contributions(site).verbs
+def diag_nouns(site: Site, host: str | None = None) -> tuple[str, ...]:
+    """The nouns of the diag dispatcher: every active contribution's verbs, or the
+    verbs of the blocks that apply to one host."""
+    if host is None:
+        return observability_contributions(site).verbs
+    _host(site, host)
+    return tuple(dict.fromkeys(v for block in _host_blocks(site, host) for v in block.verbs))
 
 
 def expected_up(site: Site) -> list[str]:

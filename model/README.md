@@ -25,13 +25,13 @@ derived by the package and never written down:
 | DHCP reservations, pools, options | segments with a pool, rows with a MAC, `dhcp` and `pxe` services |
 | guests of a hypervisor, guest specs, mounts, memory budget, cluster peers, connection | host placement, `virt.yml`, mount rows (`fundament_model.guests`) |
 | uplink, default route, RA-accepting interface, unattached ports, WireGuard peers | interfaces, attachments, `routes`, `default_route` (`fundament_model.hostnet`) |
-| host classes with implied ones, profiles | host classes + catalogue |
+| host classes with implied ones, profiles, role list, parameter values, tier | host classes, hardware row + catalogue (`fundament_model.profile_table`) |
 | service providers and endpoints | service + catalogue type |
 | host firewall rules, appliance rules | flows + source groups + services, and the flows the model derives |
 | NAT of a host | `masquerade` segments it gateways, `forwards` that name it |
 | Aerleon definitions and policies | the rules above (`fundament_model.aerleon`) |
 | scrape targets, with instance, placement and classes | services with a monitoring block |
-| observability contributions, monitored units, diag nouns, reboot tiers, install layout | catalogue blocks, jobs, services, classes, consumption |
+| observability contributions, monitored units, diag nouns, reboot tiers, install layout | catalogue blocks, jobs, services, classes, tiers |
 | NFS exports and client mounts | shares |
 
 The loader validates every reference and runs the derivations once; a site
@@ -60,31 +60,60 @@ tests.
   serves shares), `leases` (a provider is the DHCP server of the segments its
   endpoints are on), `boot_files` (firmware -> file a boot provider hands out
   through DHCP), and the blocks below.
-- `classes.yml` - per class: `description`, `profiles` (profile-table
-  entries), optional `kinds` (host kinds it applies to), `implies` (classes it
-  includes), `guests` (a host of the class carries containers and VMs) and
-  the blocks below.
+- `classes.yml` - per class: `description`, optional `profiles`
+  (profile-table entries), `kinds` (host kinds it applies to), `implies`
+  (classes it includes), `guests` (a host of the class carries containers and
+  VMs) and the blocks below. A class declares no parameters: a parameter is
+  declared once, at its role.
+- `roles.yml` - every role's parameters, in the declaration form below:
+  role (fully qualified) -> `{params, per_host}`. Built, never written: `make
+  catalogue/roles` reads each role's `meta/argument_specs.yml` (its `main`
+  entry point) and `meta/fundament.yml` (`{per_host: [option]}`, the options
+  a host may set) through `fundament-catalogue-roles --out <file> <root>...`,
+  before the tests and the wheel; the file is untracked, the wheel and the
+  sdist carry it (`make wheels` builds the model wheel into `dist/model`), and
+  the package's build hook refuses a wheel or sdist without it. A package run
+  from a source checkout that has not built it generates it in memory from
+  `collections/` the same way; an installed package without it is refused. Ansible types map to the model's: `str` and `path` to `str`, `int`,
+  `bool`, a `list` of strings to `list`, `choices` to `enum`, a `dict` with
+  `options` to `record`, one without to `map`; an option needs a `default` or
+  `required: true`, and any other type is refused. A site that ships roles of
+  its own builds its `catalogue/roles.yml` with the same program. An option
+  becomes a host variable under its own name, so it starts with its role's
+  short name and `_` (`host_kit_prefix`), is never an `ansible_*`, `fundament_*`
+  or Ansible magic variable, and two roles sharing one are refused, at the
+  build and at load.
 - `hardware/<profile>.yml` - per profile: `manufacturer`, `model` (unique
   together), `description`, `firmware` (`efi` or `bios`), `tpm`, optional
   `bmc` (`{protocol}`), `memory` (MiB) with `memory_reserve` (MiB the host
   keeps for its OS and the ZFS ARC: required with `memory`, `null` counts
   as absent, refused without, below it), `cores`, `wol` (the board wakes on
   LAN), `consoles` (serial consoles, the preferred first) and `bios` (the
-  settings the board requires, keys from the BIOS vocabulary below). A
-  host's BIOS policy never contradicts its profile's `bios`. Profiles are
-  site rows; the product ships none.
+  settings the board requires, keys from the BIOS vocabulary below) and
+  `params` (role values that follow the board, `<role>.<option>` keys), and
+  the facts that select roles: `cpu` (a `cpus.yml` row), `gpu` (`{vendor,
+  driver}`), `modules` (out-of-tree NIC driver modules the board needs),
+  `bmc.sensors` (false; PSU telemetry worth loading the BMC's sensor modules
+  for). A host's BIOS policy never contradicts its profile's `bios`. Profiles
+  are site rows; the product ships none.
+- `cpus.yml` - per CPU: `model`, `cores`, `base_mhz`, `params?`: one row the
+  boards that carry it share, for values that follow the CPU, not the board.
+  Site rows; the product ships none.
+- `profiles.yml` - the profile table (below).
 
 Blocks on a type or a class. A block is **active** while its type has a
 provider or its class a host (implied classes count); what consumes a block
 reads only the active ones (`active_types`, `active_classes`).
 
-- `params`: name (snake case) -> `{type, choices?, default?}`; `type` is
-  `str`, `int`, `bool`, `list` (of strings), `enum` (with `choices`) or `map`
-  (a table of name -> value). Without a default the parameter is required.
-  A binding sets `params:` (a service in `services.yml`); every declared
-  parameter comes back, defaults filled in, and nothing undeclared passes.
-  Class parameters are declared here and bound by the profile table, which
-  is not built yet.
+- `params` (types): name (snake case) -> `{type, choices?, default?,
+  fields?}`; `type` is `str`, `int`, `bool`, `list` (of strings), `enum` (with
+  `choices`), `map` (a table of name -> value) or `record` (with `fields`, each
+  declared in the same form; a record value names declared fields only, the
+  rest take their defaults). Without a default the parameter is required. A
+  binding sets `params:` (a service in `services.yml`, by bare name); every
+  declared parameter comes back, defaults filled in, and nothing undeclared
+  passes. Role parameters use the same form (`roles.yml`); their values are
+  keyed `<role>.<option>` on hardware rows and hosts.
 - `restore` (types): `{dump, guard?, load?}`, how a provider's state is
   dumped and loaded back; a `{service}` backup source needs it.
 - `secrets`: a list of secret slots, each the secret store's slot
@@ -92,6 +121,49 @@ reads only the active ones (`active_types`, `active_classes`).
   `doc/secret-store/index.md`) plus `ns`, the namespace its ref derives in:
   `host` (per provider or member host), `service` (per service, types only)
   or `site` (once while the block is active).
+
+### The profile table
+
+`profiles.yml`, both layers: `phases` (the product's only, exactly `gate`,
+`os`, `access`, `identity`, `storage`, `service`, `observe`, `harden`),
+`profiles: name -> [{role, phase, tags?, when?, after?, why?, bind?}]` (a
+site adds new names only) and `classes: <class> -> {params}`: in the
+product layer the product's class values (product classes), in a site
+layer the site's class values (any class), `<role>.<option>` keys. A row's
+`role` is in `roles.yml`; `when` is a predicate (`hardware_gpu`,
+`hardware_module`, `hardware_psu_sensors`, `backups`: the host runs backup
+entries, `diag`: its blocks carry diag verbs, `realm_member`); `after`
+lists roles the row follows on one host and needs `why` (and `why` needs
+`after`); `bind` names `bind_<name>(site, host)` in
+`fundament_model.bindings`, which comes with its role. Rows sort by phase,
+then table position (product rows in file order, then the site's); the
+loader refuses an `after` that some host's sort could break (every row of
+the earlier role must sort ahead of every row of the later one) and a class
+naming a profile no layer has.
+
+`role_list(site, host)`: the profiles of the host's classes (implied
+included; `profiles(site, host)` in table order), their rows whose
+predicate holds, sorted, each role once at its earliest row, as `(role,
+phase, tags)`. `params_for(site, host)`: every option of every role in the
+list as `Param(value, level)`, first match from the top: `host` (per-host
+options only), `hardware` row, its `cpu` row, `site-class`,
+`product-class`, the role `default`. Two classes giving different values at
+one level with nothing above are refused, so is a required option no level
+sets; a value for a role the host does not run is inert. The loader
+resolves every host once. `params_redundant(site)` reports values equal to
+the role default.
+
+Tiers: `appliance`, `hypervisor`, `identity`, `storage`, `shared`,
+`client`, `hub`, the order hosts converge in. A type may state `tier`
+(`identity`, `storage`, `shared`, `client`, `hub`); without it the
+directory type is `identity`, a type with `exports` `storage`, every other
+`shared` (the product marks the hubs `hub` and a host's own agents `client`).
+`tier_of(site, host)`: `appliance` by kind, `hypervisor` by a class with
+`guests` or guests placed on it, else the earliest tier of the services it
+provides, else `client`. Class flag `realm` (false): the class carries the
+directory client; `realm_member(site, host)` is a directory site's host
+with such a class (the product's `directory-client`, implied by
+`workstation`, `bastion`, `file-server`), derived, never probed.
 
 Vocabularies the code selects on are fixed in the package
 (`fundament_model.entities`): segment roles, host kinds, interface types,
@@ -102,7 +174,7 @@ group tiers.
 
 ```
 site.yml                   identity of the site
-catalogue/                 the site's own types, classes, hardware profiles
+catalogue/                 the site's own types, classes, hardware profiles, roles
 segments.yml               address plan
 attachments/<segment>.yml  who holds which index on a segment
 hosts/<host>.yml           one file per host
@@ -110,8 +182,10 @@ services.yml               what runs where
 policy.yml                 source groups and flows
 identity.yml               realm, groups, access rules, grants, accounts
 persons.yml                persons, for either account backend
+people.yml                 person profiles, people parameters, retired uids
 storage.yml                pools, datasets, shares
-virt.yml                   Proxmox storages, guest images, clusters, cloud templates
+virt.yml                   Proxmox storages, guest images, clusters
+cloud.yml                  the bookable image registry, booking estates
 backups.yml                backup entries, repositories, pool classes, defaults
 jobs.yml                   scheduled jobs
 maintenance.yml            update windows, scope, reboot tiers
@@ -145,7 +219,12 @@ wildcard?}` (`dns` a public-dns provider, `challenge` `dns-01` or
 `http-01`), `web-hosting` `{host, account, docroot, transport, keep?}`
 (`sftp` or `rsync`; `keep` the subdirectories other publishers own),
 `mesh` `{driver?, management?}`, `offsite-backup` (below, `backups.yml`),
-`cloud` `{driver, region?}`), `secrets` (`{type, routes?}`: the provider type
+`cloud` `{driver, accounts, image_prefix, api_base?, regions?, ipv4_only?,
+ingress?}`: `accounts` name -> `{purpose}` (`service`, `booking`, `image`),
+each with its credential slot; `regions` the allow-list; `ipv4_only`
+(false) forces IPv4 resolution of the API; `ingress` (false) lets the driver
+render the flows to its cloud VMs into the provider's firewall,
+`provider_ingress(site, provider)`), `secrets` (`{type, routes?}`: the provider type
 of the site's secret store, and `routes`, ref prefix -> the provider type
 that holds the refs under it; `doc/secret-store/providers.md`) and
 `shared_slots` (slot key -> one `site/...` ref every entity's slot of that
@@ -158,7 +237,8 @@ and class tags live in the site's export namespace.
 ### segments.yml
 
 Segment name -> `{prefix, role, prefix6?, vlan?, gateway?, zone?,
-interface_prefix?, dhcp?, gateway6?, search?}`. A segment is an address
+interface_prefix?, dhcp?, gateway6?, search?, members?}` (`members`: a `vpn`
+segment's identity group, `people.yml`). A segment is an address
 plan and nothing else. `search` lists the zones (of segments) a short name
 is tried in. `gateway6` is a link-local IPv6 gateway the hex-octet rule
 cannot derive. A static address without a segment of its own (a host-only
@@ -166,9 +246,9 @@ bridge, a transfer link) is a one-row segment of role `backend`.
 An address is (segment, index): the index counts from the prefix's network
 address, so index 0 (the network address) and the last index (the
 broadcast) are refused. `role` is exactly one of `management`, `internal`,
-`guest`, `backend`, `vpn`, `public`; code selects segments by role, never by
-name. A VPN pool is a segment with role `vpn`; public addresses are a
-segment with role `public`. `gateway` is the gateway's index. `zone` is a
+`guest`, `backend`, `vpn`, `public`, `node-tunnel` (`cloud.yml`); code
+selects segments by role, never by name. A VPN pool is a segment with role
+`vpn`; public addresses are a segment with role `public`. `gateway` is the gateway's index. `zone` is a
 label under the base domain; a segment without one carries no names.
 `interface_prefix` names a host's default interface on the segment (`lan`
 gives `lan0`). `dhcp` says the segment has a pool; who serves it is a
@@ -216,6 +296,17 @@ container or VM `placement`, and:
   `virtualization`, `iommu`, `sriov`, `hyperthreading`, `c_states`,
   `power_on_ac`, `wake_on_lan`, `pxe_boot`, `tpm`; needs `hardware`, and
   never contradicts the profile's required settings.
+- `params`: `<role>.<option>` -> value, only for options the role declares
+  per host (`meta/fundament.yml`); one host's deviation from its classes.
+- `login`: `{user, become}` (`none`, `sudo`, `sudo-password`) and `reach`:
+  `{via: <host>}`: a play target outside the converge (no `managed` class)
+  with a login the product does not own, reached through a carrier host
+  (`reach` needs `login`). `sudo-password` derives the host slot
+  `become-password` (gate `stop`).
+- `parked` (false): kept in the model, reached by no converge. A parked host
+  is in the inventory group `parked` only, has no tier, role list or hubs,
+  is no provider of a class-provided service and in no derived host set, and
+  a declared flow from it is refused.
 
 - `interfaces`: list of `{name, type, ...}`. `type` is `ethernet`, `bond`,
   `bridge`, `vlan`, `wireguard` or `wireless`. A bond lists its `members`,
@@ -292,14 +383,19 @@ Product types and what a binding sets: `dhcp` (`reservations`,
 `owns_subnets`, both true), `pxe`, `dns` (`suffixes`: extra domains every
 internal name answers under), `ntp` (`upstream`: the external sources),
 `syslog` (endpoints `plain` and `tls`; `transport` is `plain-tcp`, `tls`
-or `pull`, required, no default), `identity` (`restored_copy`, false),
+or `pull`, required, no default), `identity` (`restored_copy`, false; its
+`directory: {users, groups}` block, the user and group containers under the
+base DN, makes a provider the site's directory), `idp` (below),
 `nfs`, `smb` (`exports: smb`, `workgroup`), `qnetd`, `reverse-proxy`
 (`redirects`), `acme-issuer` (no endpoint), `static-site` (`sites`),
 `alerting`, `dashboards`, `log-store`, `log-source` (`directory`,
 `include`), `mesh-peer` (`provider`, a `mesh` provider of `site.yml`;
 `routing`, false), `firewall-gui` (the appliance's GUI port, set by
 endpoint override), `ssh-bastion`, `node-exporter`, `prometheus`,
-`media-relay`, `http-app`.
+`media-relay`, `http-app`, `cloud-booking` (an estate's booking service),
+`node-anchor` (endpoint `wireguard`; its command account `anchor-sync`, called
+by the `cloud-booking` providers, runs the reconciler with the grant
+`anchor-apply`).
 
 Names. A segment's `search` (default its own zone) gives the search list,
 each zone under the base domain and the base domain last:
@@ -326,7 +422,12 @@ required: `none` (only on a type with `own_auth` or with `listen`),
 binds to the proxy's address on a segment; `default` marks a single-purpose
 proxy. A plain upstream runs only on a backend segment or on the proxy
 itself. Type flags: `own_auth` (authenticates its own users),
-`trusts_proxy` (reads the forwarded headers). A proxy's `redirects`
+`trusts_proxy` (reads the forwarded headers). A type's `publish_defaults:
+{locations?, rate_limit?: {paths, class}, root_redirect?, listen_only?:
+[path]}` applies to every publication of it unless the publication says
+otherwise: its locations where the publication names no such path, each
+`listen_only` path answered 404 on a publication bound to no segment, the
+rate class per path, the root redirect. A proxy's `redirects`
 parameter (name -> target) and a static site's `sites` (name -> `{auth,
 target?, keep_releases?}`, `target` a `web-hosting` provider) are typed
 parameters.
@@ -337,11 +438,64 @@ the same proxy) answers at the proxy's address (`names()`), and, where the proxy
 service) has an `exposure`, is a public record at that address; the proxy
 reaches each upstream by a derived flow (`proxy-<proxy>-<service>`).
 `publications(site, proxy)` (names, routes with the resolved upstream URL,
-auth, listen address), `certificates(site)` (per consumer host: primary,
+auth, listen address, the type's default locations, rate paths and root
+redirect), `certificates(site)` (per consumer host: primary,
 SANs with every alias and redirect, delivery, issuer, units),
-`public_records(site)`, `cert_probes(site)` (every public publication name,
+`public_records(site)` (an estate's anchor endpoint as a record with no value
+and `dynamic: <host>`, which the public-dns driver fills), `cert_probes(site)`
+(every public publication name,
 port 443). A command account `at: push-consumers` lives on the hosts a
 certificate is pushed to.
+
+### The identity provider
+
+The product's `idp` type (endpoints `http`, `management`; `own_auth`,
+`trusts_proxy`, tier `identity`; service slots `db-password`,
+`admin-password`, `bootstrap-password`; the bind account `idp-bind`; a
+restore block, an observability block, `publish_defaults` keeping `/admin`
+off a public publication and `/realms` in the `auth` rate class). Binding
+params: `realm` (the application realm, not the Kerberos one), `browser_flow`
+(`passkey-only` or `password`, required), `recovery_group` (required with
+`passkey-only`: an entitlement group in no access rule that no person
+profile seeds; `idp_recovery_group(site)`), records `webauthn` (`rp_id`
+required: the IdP's public name or a parent of it; `display_name`,
+`algorithms`, `user_verification`, `attestation`, `resident_key`,
+`attachment` with the engine's defaults), `sessions` (`max`, `idle`,
+required), `offline_max` (required), `brute_force`, `password_policy`,
+`events`, `federation` (seconds; timeouts always set). An `idp` needs a
+public publication and a directory to federate (a site with local users is
+refused, decision 35 C4); one per site.
+
+A type's `sso` block: `{protocol: oidc, callback, backchannel_logout,
+logout_return?, groups = false, group_params = [], public = false,
+service_account?: {roles}, wildcard_redirect = false, session_revoke?: {by:
+mail|login}}`; `session_revoke` is stated exactly where
+`backchannel_logout` is false (the offboard ends sessions by one of them).
+`identity.yml relying_parties: name -> {protocol: saml|oidc, client_id,
+attributes: [{name, source}], groups: [group] | all, acs?, entity_id?,
+name_id?, signed_requests = false}` (a SAML party states `acs` and
+`entity_id`); the external party issues its id.
+
+`idp_clients(site)` derives every client the IdP carries, each with the
+product marker `fundament.managed` (`entities.MANAGED_MARKER`): a gate per
+proxy with an `auth: oidc` publication (redirects to each published name's
+`/oauth2/callback`), a client per service of a type with `sso` (its first
+publication's canonical name and path with the type's callback, or `/*`
+where the type allows a wildcard), one per portal with `sso`
+(`portal-<segment>`), one per relying party. Refused: two clients of one id,
+an `auth: oidc` publication on a site without an IdP, an `sso` service
+without a publication, a wildcard where no type declares one. Without an IdP
+no client derives. `idp_issuer(site)` (`https://<public name>/realms/<realm>`
+and the account console), `idp_federation(site)` (the directory's LDAPS URL,
+base, user and group DNs, the bind account and its password ref, the group
+list), `idp_noninteractive(site)` (every account). Derived flows:
+`idp-federation` (the IdP to the directory's `ldaps`) and `oidc-<service>`
+(each confidential client's host to the IdP's public front, the proxy that
+publishes it). Slot entities `client` (`service/<s>/oidc-client-secret`,
+token, per confidential `sso` service and per gating proxy), `portal`
+(`site/portal/<segment>/oidc-client-secret`) and `relying-party`
+(`site/relying-party/<name>/client-secret`, an OIDC party's, imported), while
+the site has an IdP.
 
 ### dns-records.yml
 
@@ -378,8 +532,9 @@ segment)`); `allow` derives the segment's flow to the internet
 (`egress-<segment>`, after every other flow, so the forward filter carries
 its internet term), `deny` derives none; `masquerade` on a `backend` segment: its gateway host NATs it
 out of its default route, the one NAT mechanism (`nat(site, host)`, which
-also lists the forwards naming the host); `portal: {zone, template}` on a
-`guest` segment, the captive portal that gates it. An ICMP endpoint takes
+also lists the forwards naming the host); `portal: {zone, template, sso?:
+{origin, logout_return}}` on a `guest` segment, the captive portal that gates
+it (with `sso` it logs guests in at the IdP, one client per portal). An ICMP endpoint takes
 `icmp_types` (Aerleon's names: `echo-request`, `destination-unreachable`,
 ...).
 
@@ -452,11 +607,15 @@ changed, the export is the one revision 2 wrote.
 ### identity.yml
 
 - `realm`: `{ticket: {max_life, max_renew}, reauth_after?, auth_types?,
-  default_shell?, cert_profiles?, id_range?}`; durations like `18h`, `7d`;
+  default_shell?, cert_profiles?, id_range?, hbac?}`; durations like `18h`, `7d`;
   `reauth_after` defaults to `max_life`, `auth_types` to `[password,
   passkey]`, `default_shell` to `/bin/bash`; `cert_profiles`: name -> `{id,
-  description, display_name?, eku?, acl?, requires_group?}`. Required on a
-  site with a directory. The realm's name is `site.yml`'s `realm`.
+  description, display_name?, eku?, acl?, requires_group?}`; `hbac` is
+  `enforced` or `allow-all`, required on a directory site with no default:
+  the identity converge sets the directory's built-in allow-all rule to match
+  and asserts it (decision 10's authoritative membership binds only with it
+  off); `allow-all` beside a person profile whose role group no access rule
+  names is refused. Required on a site with a directory. The realm's name is `site.yml`'s `realm`.
   `id_range: {first, last}` is the range the directory allocates uids and
   gids from (a site value): required on a site with a directory, refused
   on one without; `first` is 1000 or above (below lie the distribution's
@@ -474,23 +633,31 @@ changed, the export is the one revision 2 wrote.
   every host). The active catalogue entries' `grants` blocks join them; a
   site grant named like one is refused.
 - `accounts`: name -> `{kind, description?, display?, auth?, groups?,
-  rbac_role?, shell?, pubkey? | pubkeys_from_group?, home?, unattended?}`;
-  `kind` is `bind`, `service` or `shared`; `auth` is `password`, `keytab`,
-  `pubkey` or a list; `groups` are structural memberships only; `shell`
-  defaults to `/sbin/nologin`. Every `password` or `keytab` auth has the
-  account kind's row in `slots.yml` (`bind`: `password`, `service`:
-  `keytab`), and a pair without a row is refused; `pubkey` and an account
-  without `auth` need no slot and load on both backends, except a `bind`
-  account, which exists to bind with a password and says `auth: password`. `keytab` needs a directory to mint
-  it.
+  rbac_role?, shell?, pubkey? | pubkeys_from_group?, home?, unattended?, uid?,
+  known_by?}`; `kind` is `bind`, `service` or `shared`; `auth` is `password`,
+  `keytab`, `pubkey` or a list; `groups` are structural memberships only;
+  `shell` defaults to `/sbin/nologin`; `home` is the account's home directory
+  (an absolute path). On a site without a directory a `service` or `shared`
+  account is a local user: `uid` required (unique with the persons'), its
+  groups with a gid. `known_by` (a `shared` account with `auth: password`)
+  names the group that knows the password: `known_by(site, group)` gives the
+  accounts an offboard of a member marks for rotation (decision 38 C1). A
+  type or class may contribute an `accounts` block, merged like grants and
+  active with its entry; a site account named like a contributed one, or one
+  name from two entries, is refused. Every `password` or `keytab` auth has
+  the account kind's row in `slots.yml` (`bind`: `password`, `service`:
+  `keytab`, `shared`: `password`), and a pair without a row is refused;
+  `pubkey` and an account without `auth` need no slot and load on both
+  backends, except a `bind` account, which exists to bind with a password
+  and says `auth: password`. `keytab` needs a directory to mint it.
 
 The backend is derived, never declared: an active service of a type with
-`directory: true` (the product's `identity`) makes a directory site, else
+a `directory` block (the product's `identity`) makes a directory site, else
 the site has local users. `backend`, `realm`, `hbac` (one rule per access
 entry with the class's hosts), `watched_groups`, `grants_on(site, host)`.
 
 Catalogue blocks: `grants` (as above) and `command_accounts`: name ->
-`{command, from, expiry_days, at}` on a type or class, the forced-command
+`{command, from, expiry_days, at, grant?}` on a type or class, the forced-command
 accounts of decision 29 on either backend. `command` starts with a kit
 program's name (resolved against the kit prefix at converge) or a
 distribution binary's absolute path. A class's account lands only on its
@@ -500,19 +667,75 @@ derives no slot. `from` is `site` (the site names the callers in
 `{type: <service type>}` (its providers); `at` is `providers` (of the type,
 or the class's hosts) or `push-consumers`. The account's host must provide
 a service with an `ssh` endpoint (the product's `ssh` type); the model
-derives the callers' flow to it (`command-<account>-<host>`).
+derives the callers' flow to it (`command-<account>-<host>`). `grant` names
+a grant of the same block whose `account` is the command account: the
+privilege its one command needs (the anchor's reconciler).
 `command_accounts(site, host)` gives each account with its `from=`
 prefixes.
 
 ### persons.yml
 
-login -> `{name, mail?, uid?, keys?, root?, groups?, enabled?}`: one row per
-person, for both backends. `keys` are SSH public key lines; `root` (false)
-puts them into root's key file (`root_keys`); `enabled` (true). On a site
+login -> `{given, family, display?, mail?, uid?, keys?, login?, profile?,
+quotas?, deliveries?, left?, root?, groups?, enabled?}`: one row per person,
+for both backends. `display` defaults to "given family" and is the gecos;
+`keys` are `[{key, verified_on?}]` (an SSH public key line, the date its
+owner compared it in person: recorded, never proven), exact on both
+backends (decision 39); `login` is `key` (default), `password`,
+`key+password` or `none`; `profile` a person profile (required unless
+`people.yml` has a `default_profile`); `quotas` `{home?, offsite?}` over the
+profile's and the provider's (the homes parent's `homes.quota`);
+`deliveries` delivery -> params over the profile's; `left` the departure
+date, set exactly when `enabled` is false (a returning person is enabled with
+`left` cleared, decision 38 C2); `mail` required where a delivery the
+profile switches on addresses persons by mail; `root` (false) puts the keys
+into root's key file (`root_keys`). There is no `name`. On a site
 without a directory `groups` and `uid` are required and every named group
 has a `gid` (`local_users(site, host)`: the persons the host's access rules
 admit); on a directory site `groups` are refused (memberships are the
-directory's) and `uid` only pins. uids are unique.
+directory's) and `uid` only pins. uids are unique across persons and
+accounts.
+
+### people.yml
+
+`{default_profile?, retention_days, recovery_max_hours, retired_uids:
+[{uid, login, retired_on}], profiles: name -> {description, groups,
+deliveries: {<delivery>: bool}, quotas?, params?}}`; the two numbers are
+required once a person exists (a leaver is retired only past
+`retention_days`, an open recovery window alerts after
+`recovery_max_hours`, decision 38 C3, C5). A profile's `groups` hold exactly
+one role group and entitlements, no builtin group and not the IdP's recovery
+group; `deliveries` names every active delivery, on or off (no default),
+switches on only active ones; `params` are delivery params. On a site
+without a directory a profile's groups are among each member's `groups`. A
+retired uid or login is never handed out again (person or account); removing
+a person without `retire` is the people converge's check, invisible to a
+loader. `person_profile(site, login)` gives the profile applied: groups,
+deliveries, params (person over profile over default), quotas.
+
+Delivery contracts are a type block, `deliveries: name -> {order, on, keyed_by,
+needs?, params?, needs_mail?, revoke_verifies?}`: active with the type; `on`
+lists `onboard`, `offboard`, `retire` (a bare `on:` key, which YAML reads as
+true, is taken as `on`); `keyed_by` `login` or `mail`; `needs_mail` defaults
+to `keyed_by` being `mail`; `needs` names deliveries of a lower `order`;
+names and orders are unique among the active types. `active_deliveries(site)`
+lists them in onboard order. The product's `cloud-booking` declares `cloud`
+(order 120, param `automation_key`, false).
+
+`estate_persons(site, estate)`: on a site without a directory every enabled
+member of the estate's group as `(login, uid, gid, gecos, mail, keys)`, the
+gid the estate group's; None on a directory site, where the directory
+answers. A `vpn` segment may name `members` (an identity group):
+`vpn_identities(site, segment)` is `(group, persons)`, persons None on a
+directory site, where the converge expands the group.
+
+`local_users(site, host)` (`local-accounts.md` 3.1): on a site without a
+directory, on a converged host, the persons and the `service` and `shared`
+accounts whose groups the host's access admits, and every enabled person on
+a host that serves persons (a provider of a type flagged `persons`, the
+product's `smb`, or of the homes share), each as `(name, kind, uid, groups
+with gids, keys, shell, home, slots)`: a person's shell is the realm's
+`default_shell`, an account's its own; `slots` are the user's slot refs. On
+a directory site, none.
 
 A login is a slug (lower case, digits, inner hyphens), the same grammar
 as a secret ref segment, because it names the entity's refs
@@ -529,8 +752,13 @@ refused. The product owns them; there is no override, a site renames.
 
 ### storage.yml
 
-- `pools`: name -> `{host, key, layout?, options?, properties?,
-  snapshots?}`. `key` is `file` (the key comes from the secret store),
+- `pools`: key -> `{host, key, name?, layout?, options?, properties?,
+  snapshots?}`: the key is site-unique (datasets are written under it), `name`
+  the pool's name on its host (default the key), unique per host, so two
+  nodes may carry a pool of one name. A dataset is written under the key; on its host
+  it is `<pool name>/<path>`, which `zfs_dataset(site, dataset)` gives with
+  its host and mountpoint (default `/<name on the host>`), and which
+  `dataset_properties` and the guests' mounts use. `key` is `file` (the key comes from the secret store),
   `prompt` (a hand types it after every boot; the guests on the pool do not
   start with the node, `prompt_guests(site, node)` lists them in startup
   order, and an explicit `onboot: true` there is refused) or `none`.
@@ -553,9 +781,10 @@ refused. The product owns them; there is no override, a site renames.
 - `snapshots`: name -> `{hourly, daily, monthly, yearly, offset?}`; a
   dataset takes its own policy, else the nearest ancestor's, else its
   pool's (`snapshot_policy`).
-- `volumes`: name -> `{host, mount, size, device?}`: a LUKS volume (size in
-  GiB) the host unlocks; a host with one carries the encrypted-volume
-  marker (`volumes_on`).
+- `volumes`: name -> `{host, mount, size, device?, type?}`: a LUKS volume
+  (size in GiB) the host unlocks; a host with one carries the
+  encrypted-volume marker (`volumes_on`). `type` is a cloud data volume's
+  type, the provider's name, on a `cloud_vm` only.
 - `shares`: name -> `{service, export, clients, dataset?, mount?, binds?,
   ...}`. The protocol is the service type's `exports` (`nfs` or `smb`); the
   service has one host provider, the dataset is mounted at `export` on it,
@@ -604,17 +833,22 @@ the source; `shift` maps ids for an unprivileged guest.
 ### virt.yml
 
 - `storages`: name -> `{type, backing, nodes}`: `type` is `dir`, `lvmthin`
-  or `zfspool`; `backing` the directory, thin pool or dataset; `nodes` the
-  hosts that carry guests and see it.
+  or `zfspool`; `backing` the directory, thin pool or, for `zfspool`, `<pool
+  name>[/<path>]`; `nodes` the hosts that carry guests and see it. A
+  `zfspool` storage spans its nodes: every node carries a pool of that name
+  (its `name` on the host), and a path is a declared dataset of each node's
+  pool.
 - `images`: name -> `{kind, family, arch, source, cloud_init, version?,
-  sha256?, ostype?, secure_boot?}`: `kind` is `template`, `cloud`,
+  sha256?, ostype?, secure_boot?, classes?}`: `kind` is `template`, `cloud`,
   `appliance` or `iso`; `cloud_init` is `pve`, `nocloud` or `none`;
-  `secure_boot` says the image boots with Secure Boot on (default false).
+  `secure_boot` says the image boots with Secure Boot on (default false);
+  `classes` makes it the default image of a guest of its kind (a container a
+  template, a VM any other) with one of them, implied included, that names no
+  image; two candidates are refused.
 - `clusters`: name -> `{members, master, link, ha?, qdevice?}`: every member
   holds an address on the `link` segment and is in one cluster only;
   `master` is the member the others join; `qdevice` a `qnetd` service. No
   cluster: single nodes.
-- `templates`: family -> `[{version, image}]`, the cloud node registry.
 
 Queries: `guest(site, host)` (vmid, node, size, `onboot`, startup, storages,
 image, NICs with the parent's bridge, mounts, the kind's keys),
@@ -623,11 +857,16 @@ order of their source), `memory_budget(site, node)` (the profile's memory
 less its reserve against the guests that start with the node, a guest
 without `memory` counted at its kind's default,
 `guests.GUEST_MEMORY_DEFAULT`: 512 MiB for a container and a VM, the
-hypervisor's config defaults (Proxmox `pct.conf` and `qm.conf`), while `guest()` keeps `memory` unset;
+hypervisor's config defaults (Proxmox `pct.conf` and `qm.conf`), while
+`guest()` keeps `memory` unset;
 where the profile declares `memory`, the loader refuses a node whose
 `onboot` guests take more than total less reserve, and where it is silent
 the budget stays a query), `cluster_peers`,
-`cloud_templates(site, family)` and `connection(site, host)`: `ssh` to the
+and `connection(site, host) -> (method, address, via, user, bootstrap)`: a
+play target outside the converge by its `login` at its address, through its
+carrier; a cloud VM on its address on a `vpn` or `node-tunnel` segment with
+`bootstrap: provider-address` (the first contact goes to the provider's
+address); else `ssh` to the
 first address on the host's `ssh` endpoint, IPv4 first, where the first
 matching rule (the host's, and the appliance's where the traffic crosses
 it) admits every prefix of the site's `controller` on the endpoint's port,
@@ -635,6 +874,44 @@ counting declared flows and derived flows other than a command account's
 caller flow (a forced command is no session), else `pct` through the parent's connection; otherwise refused, naming the
 flow that denied each address or that no rule admits it (a container
 refused because its node is names the node and gives the node's reason).
+
+### cloud.yml
+
+- `templates`: `[{provider, families, name, version?, region?, note?}]`, the
+  registry of what may be booked (one for service VMs and nodes);
+  `cloud_templates(site, family, region=None)` gives the rows of a family, in
+  a region or any. The bake ledger is not model data: only the bake program
+  and the operator read it.
+- `estates`: name -> `{booking, standby?, provider, account, service_id,
+  node_class, families, warm: {warm, per_pair, max}, concurrency?,
+  poll_seconds?, retention_days?, max_wait_ceiling?, notify: {receiver},
+  group, tunnel, anchor, endpoint, zone, automation_keys?}`: one booking
+  deployment. `booking` is a `cloud-booking` service, `anchor` a
+  `node-anchor` service; `standby` a cold host with no tunnel row (decision
+  33); `node_class` the class booked nodes get their values from (nodes are
+  no model hosts); every family has a registry row of the provider; `group`
+  has a `gid`, the nodes' group; `tunnel` a `node-tunnel` segment;
+  `endpoint` the anchor's public name, published as a public record the
+  provider driver fills (`dynamic`), so a public-dns zone must hold it;
+  `zone` the label instance names live under. Defaults: `concurrency` 20,
+  `poll_seconds` 60, `retention_days` 30, `max_wait_ceiling` 14 (days),
+  `automation_keys` false.
+
+A `node-tunnel` segment holds node /32s allocated at run time: its first
+host index is the anchor's row, one more row the active booking host's (the
+management peer), a third is refused; both on wireguard interfaces; no
+pool. `node_tunnel(site, estate) -> (prefix, anchor, anchor_address,
+endpoint, port, destinations, management_peer, keepalive)`: `destinations`
+are the /32s the flows from the tunnel segment reach (consumption is a flow,
+not a list), `keepalive` 25 s.
+
+A `cloud_vm` host states `placement: {provider, account, instance_type,
+location, image, os_volume: {size}, spot?, description?, instance_name?}`:
+`location` a region of the provider or `auto`; `image` a provider image name
+or `{template: <family>}`; `instance_name` defaults to the host name (the
+A/B recovery slot overrides it). The public address is never stored. A data
+volume is a `storage.yml` volume with `type` (the provider's), on cloud
+hosts only.
 
 ### jobs.yml
 
@@ -650,10 +927,10 @@ exclude?, feature_updates?, tiers?}`: `scope` is `security` or `all`;
 `exclude` the classes left out of the all-hosts update; `feature_updates`
 `{classes, reference_host}`; no reboot field (no automatic reboot).
 `reboot_tiers(site)` is `tiers` where declared (host lists, rebooted in
-order), else derived from consumption: first the hosts nothing depends on,
-then those others depend on (the server of a mounted share, the directory,
-a resolver or time server others use, the target of a flow from another
-host). A host that carries guests is in no tier.
+order), else the converged hosts grouped by `tier_of` in reverse converge
+order (hubs and clients first, the appliance last); the hypervisor tier
+never reboots by the product. `tiers` is the override where the derivation
+cannot place a host.
 
 ### observability.yml
 
@@ -678,10 +955,19 @@ Catalogue block `observability` on a type or class: `{collectors: [{name,
 tier, entry}], rules: [{id, params?}], dashboards, verbs, units, probes?}`.
 `observability_contributions(site)` merges the active blocks (rule packs
 with their bound parameters; each id with the entries that ship it);
+`hubs_of(site, host)`: the hosts whose derived data includes the host, each
+with its reasons: `scrape` (the metrics servers, where it is a scrape
+target), `dns` and `dhcp` (the providers serving its segments), `router`
+(the appliance of each routed segment it is on), `identity` (the directory,
+where it is a realm member), `backup` (the hosts running backup entries
+whose source is on it). A one-host converge refreshes them (decision 37).
+
 `monitored_units(site, host)` is the units of the services it provides, of
 its jobs and of the blocks of its types and classes; `diag_nouns(site)` the
-active verbs. Scrape targets carry `instance` (the host name), `placement`
-(a guest's parent) and the host's `classes`.
+active verbs, `diag_nouns(site, host)` the verbs of the blocks that apply to
+the host. Scrape targets carry `instance` (the host name), `placement`
+(a guest's parent) and the host's `classes` (implied included, sorted: the
+inventory's `fundament_classes`).
 
 Base: class flags `presence` (`always`, `on-demand`, `ephemeral`; whether a
 missing host is an incident) and `encrypted` (its hosts install onto an
@@ -702,7 +988,11 @@ Python:
   per provider or member (`host/<host>/<key>`), `service` slots per service
   (`service/<service>/<key>`), `site` slots once while the entry is active
   (`site/<key>`);
-- the product's `catalogue/slots.yml`, keyed by entity: `pool` (a file-keyed
+- the product's `catalogue/slots.yml`, keyed by entity: `host`
+  (`ssh-host-key` per managed host, `become-password` where `login.become` is
+  `sudo-password`), `cloud-account` (`site/provider/<provider>/<account>/token`
+  per account of a cloud provider), `estate` (`node-key`, `notifier`), `pool`
+  (a file-keyed
   pool's `host/<host>/zfs-key-<pool>`), `volume`, `wireguard` and
   `wireless` (per interface of that type), `bmc` (per host whose hardware
   profile has a BMC, and the site's BMC slots once), `repository`
@@ -710,10 +1000,18 @@ Python:
   `offsite-backup` provider has its `admin-key` and the quota `probe-key`),
   `receiver` (per alert receiver kind: `chat` a bot, `issues` a token, `mail`
   the optional `alerting/<name>/smtp` record, user and password, for a relay
-  that asks for SMTP AUTH; absent, no AUTH), `person` (`password` on a site without a directory, the
-  password itself, from which the crypt and SMB NT hashes derive at
-  converge; a directory site's person slots are the people unit's),
-  `account` (per kind) and `command-account`; `{name}` in a key is the
+  that asks for SMTP AUTH; absent, no AUTH),
+  `person` (without a directory `password` where the login
+  uses one or a type serving every person is active, the password itself,
+  from which the crypt and SMB NT hashes derive at converge; with a directory
+  `initial-password` (grouped), `bundle-salt`, `certificate` (a `record` of
+  `key`, `certificate`, `ca`, minted by the certificate delivery; PKCS#12
+  derives); `automation-key` and `automation-key-previous` (mint, optional)
+  where an estate the person belongs to (its group among the person's groups,
+  or the profile's on a directory site) has `automation_keys` and the
+  person's `cloud` param `automation_key` is on),
+  `account` (per kind: a `bind` or `shared` account's `password` where its
+  auth has one, a `service` account's `keytab`) and `command-account`; `{name}` in a key is the
   entity's name and `when` narrows a row to a backend, an active entry or an
   entity attribute.
 
@@ -751,13 +1049,49 @@ or not, lies above another on whole segments (`site/backup/offsite` beside
 namespace (host, service, account with the command accounts, person), the
 derived slots and the pointers.
 
+## The inventory projection
+
+`inventory(site)` (`fundament_model.inventory`; the inventory plugin is a thin
+wrapper that adds `fundament_site_dir` and the run's SSH identity) is a pure
+function of the site: sorted hosts, groups and keys.
+
+- Hosts: every model host but devices, named like the model host. Variables:
+  `ansible_host` and `ansible_user` from `connection(site, host)` (root for a
+  converged host, a play target's own `login.user`); a guest reached through
+  its node gets `ansible_connection` (the Proxmox `pct` remote connection) and
+  `proxmox_vmid`; an ssh hop through a carrier `fundament_jump: {host,
+  address, user}`; a cloud VM `fundament_bootstrap: provider-address` (its
+  tunnel address after the first contact); a play target `ansible_become`,
+  `ansible_become_method` and, for `sudo-password`, `ansible_become_password`
+  as the secret lookup expression, the one non-plain value. Then
+  `fundament_host`, `fundament_kind`, `fundament_classes` (implied, sorted),
+  `fundament_profiles`, `fundament_tier`, `fundament_roles` (`[{role, phase,
+  tags}]`), `fundament_hardware`, `fundament_parent`, `fundament_params`
+  (`<role>.<option>` -> `{value, level}`) and every resolved value again under
+  the role's own option name, the role input itself. A parked host carries
+  `fundament_host` and `fundament_kind` only.
+- Groups, every one created even when empty: `kind_<kind>`, `class_<class>`
+  (implication followed), `profile_<profile>`, `hw_<row>`, `parent_<host>`
+  (a host that carries or may carry guests), `managed`, `parked`; characters
+  outside `[A-Za-z0-9_]` become `_`, and two names mapping to one group are
+  refused at load.
+- `all_vars`: interpreter discovery, pipelining, `IdentitiesOnly`.
+- `unreachable`: each managed host or play target no connection derives for
+  (a play target's carrier included), with the reason; it is projected
+  without `ansible_host`.
+
+`host_keys(site)`: each managed host's ref of its `ssh-host-key` slot (a
+pointer resolved), from which the runner writes the run's `known_hosts`;
+a host whose slot holds no value yet gets accept-new.
+
 ## Identifiers and export
 
 Every declared entity has a stable key, `<site>/<kind>/<name>[/<name>]`
 (`fundament_model.entity_keys`): `example/interface/fw/vlan10`,
-`example/attachment/office/2`, `example/dataset/tank/homes`. An export to
-NetBox or Infrahub keys its objects on these, so a re-export updates
-instead of duplicating. Each site is one namespace (a NetBox VRF and site,
+`example/attachment/office/2`, `example/dataset/tank/homes`,
+`example/estate/lab`, `example/person-profile/staff`. An export to NetBox
+or Infrahub keys its objects on these, so a re-export updates instead of
+duplicating. Each site is one namespace (a NetBox VRF and site,
 an Infrahub namespace): two sites may reuse address space. Classes export
 as tags named after the class, inside the site's namespace. Derived objects (addresses, pools,
 services per provider) are exported, never read back.
@@ -802,3 +1136,21 @@ routed somehow, with hosts and services declared like anywhere else.
   inactive without them, and `connection` ignores caller flows; a mail
   receiver's optional SMTP AUTH record; the memory budget counts guest
   defaults and keeps the profile's `memory_reserve` free.
+- 4 (`fundament-model` 0.5.0) - role parameters read from argument specs
+  into `roles.yml`, the `record` type, values on hardware rows and hosts; the
+  profile table (`profiles.yml`), CPU rows and hardware selection facts,
+  `role_list`, `params_for`, tiers derived from the services a host provides;
+  play targets outside the converge (`login`, `reach`), parked hosts, host
+  keys, `hubs_of` and the inventory projection; cloud provider accounts,
+  cloud VM placement, the template registry and booking estates in
+  `cloud.yml`, the node tunnel, the anchor endpoint as a dynamic record;
+  accounts with `uid`, `home`, `known_by` and contributed `accounts` blocks,
+  local service and shared accounts; persons with given and family names,
+  key rows, a login method, profile, quotas and a departure date;
+  `people.yml` with person profiles and retired uids; delivery contracts;
+  person slots per backend; vpn `members` and their identities; `realm.hbac`;
+  the `idp` type and binding, `sso` blocks, relying parties, portal sso,
+  `publish_defaults`, the derived clients, issuer and federation, their
+  flows and client-secret slots; the directory type's `directory` block;
+  pool `name` on the host and one `zfspool` storage across its nodes; image
+  `classes`, a guest's default image.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import re
 from typing import Any
 
@@ -14,24 +15,40 @@ from .entities import (
     BIND_AUTH,
     BIND_KIND,
     COMMAND_AT,
+    DELIVERY_EVENTS,
+    DELIVERY_KEYS,
     FIRST_ID,
     GROUP_TIERS,
+    HBAC,
     KEYTAB_AUTH,
+    LOGIN_METHODS,
     RESERVED_GROUPS,
     RESERVED_LOGINS,
+    RP_PROTOCOLS,
     SITE_CALLERS,
     Account,
     CommandAccount,
+    Delivery,
     Grant,
     Group,
     Identity,
+    People,
     Person,
+    PersonKey,
+    PersonProfileSpec,
     Realm,
     Ref,
+    RelyingParty,
+    RetiredUid,
     Site,
 )
+from .params import parse_specs
 from .people import (
+    DEFAULT_SHELL,
+    NOLOGIN,
+    account_blocks,
     account_hosts,
+    active_accounts,
     active_grants,
     catalogue_command_blocks,
     command_blocks,
@@ -41,11 +58,11 @@ from .query import ssh_service
 
 _DURATION = re.compile(r"^\d+[smhdw]$")
 _KEY = re.compile(r"^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+) \S+")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Mechanism defaults of the directory's global configuration.
 AUTH_TYPES = ("password", "passkey")
 MAX_LOGIN = 32  # the login length limit of shadow-utils (utmp's user field)
-DEFAULT_SHELL = "/bin/bash"
-ACCOUNT_SHELL = "/sbin/nologin"
+ACCOUNT_SHELL = NOLOGIN
 CERT_PROFILE_KEYS = ("id", "description", "display_name", "eku", "acl", "requires_group")
 
 
@@ -109,7 +126,7 @@ def command_accounts_of(c: Check, raw: Any, where: str, origin: str
         here = f"{where} command account {name}"
         if not login_of(c, name, here):
             continue
-        if not c.mapping(spec, here, ("command", "from", "expiry_days", "at")):
+        if not c.mapping(spec, here, ("command", "from", "expiry_days", "at"), ("grant",)):
             continue
         source = spec["from"]
         ref: Ref | None
@@ -131,14 +148,16 @@ def command_accounts_of(c: Check, raw: Any, where: str, origin: str
         days = c.integer(spec, "expiry_days", here, low=1)
         at = c.text(spec, "at", here, choices=COMMAND_AT)
         if days and at:
-            out[name] = CommandAccount(name, command, ref, days, at, origin)
+            out[name] = CommandAccount(name, command, ref, days, at, origin,
+                                       c.text(spec, "grant", here, default=None, pattern=NAME))
     return out
 
 
 def _realm(c: Check, raw: Any) -> Realm | None:
     where = "identity.yml realm"
     if raw is None or not c.mapping(raw, where, ("ticket",), (
-            "reauth_after", "auth_types", "default_shell", "cert_profiles", "id_range")):
+            "reauth_after", "auth_types", "default_shell", "cert_profiles", "id_range",
+            "hbac")):
         return None
     id_range = None
     if raw.get("id_range") is not None and c.mapping(raw["id_range"], f"{where} id_range",
@@ -172,38 +191,60 @@ def _realm(c: Check, raw: Any) -> Realm | None:
         reauth_after=durations["reauth_after"],
         auth_types=c.names(raw, "auth_types", where) if "auth_types" in raw else AUTH_TYPES,
         default_shell=c.text(raw, "default_shell", where, default=DEFAULT_SHELL),
-        cert_profiles=profiles, id_range=id_range)
+        cert_profiles=profiles, id_range=id_range,
+        hbac=c.text(raw, "hbac", where, default=None, choices=HBAC))
 
 
-def _accounts(c: Check, data: dict) -> dict[str, Account]:
+ACCOUNT_KEYS = ("description", "display", "auth", "groups", "rbac_role", "shell", "pubkey",
+                "pubkeys_from_group", "home", "unattended", "uid", "known_by")
+
+
+def accounts_of(c: Check, raw: Any, where: str, origin: str | None = None
+                ) -> dict[str, Account]:
+    """identity.yml `accounts`, or a type's or class's `accounts` block (`origin`)."""
     out: dict[str, Account] = {}
-    for name, spec in table(c, data, "accounts", "identity.yml"):
-        where = f"account {name}"
-        if not login_of(c, name, where) or not c.mapping(spec, where, ("kind",), (
-                "description", "display", "auth", "groups", "rbac_role", "shell", "pubkey",
-                "pubkeys_from_group", "home", "unattended", "secrets")):
-            continue
-        kind = c.text(spec, "kind", where, choices=ACCOUNT_KINDS)
-        auth = spec.get("auth", [])
-        auth = c.names({"auth": [auth] if isinstance(auth, str) else auth}, "auth", where)
-        bad = [a for a in auth if a not in ACCOUNT_AUTH]
-        if bad:
-            c.add(f"{where}: auth {', '.join(bad)} not one of {', '.join(sorted(ACCOUNT_AUTH))}")
-        if spec.get("pubkey") and spec.get("pubkeys_from_group"):
-            c.add(f"{where}: pubkey or pubkeys_from_group, not both")
-        if kind:
-            out[name] = Account(
-                name=name, kind=kind, description=c.text(spec, "description", where,
-                                                          default=""),
-                display=c.text(spec, "display", where, default=None), auth=auth,
-                groups=c.names(spec, "groups", where),
-                rbac_role=c.text(spec, "rbac_role", where, default=None),
-                shell=c.text(spec, "shell", where, default=ACCOUNT_SHELL),
-                pubkey=c.text(spec, "pubkey", where, default=None),
-                pubkeys_from_group=c.text(spec, "pubkeys_from_group", where, default=None),
-                home=c.flag(spec, "home", where), unattended=c.flag(spec, "unattended", where),
-                secrets=pointers_of(c, spec.get("secrets"), where))
+    for name, spec in table(c, {"accounts": raw}, "accounts", where):
+        where_ = f"{where} account {name}" if origin else f"account {name}"
+        acct = _account(c, name, spec, where_, origin)
+        if acct is not None:
+            out[name] = acct
     return out
+
+
+def _account(c: Check, name: Any, spec: Any, where: str, origin: str | None
+             ) -> Account | None:
+    if not login_of(c, name, where) or not c.mapping(
+            spec, where, ("kind",), ACCOUNT_KEYS if origin else (*ACCOUNT_KEYS, "secrets")):
+        return None
+    kind = c.text(spec, "kind", where, choices=ACCOUNT_KINDS)
+    auth = spec.get("auth", [])
+    auth = c.names({"auth": [auth] if isinstance(auth, str) else auth}, "auth", where)
+    bad = [a for a in auth if a not in ACCOUNT_AUTH]
+    if bad:
+        c.add(f"{where}: auth {', '.join(bad)} not one of {', '.join(sorted(ACCOUNT_AUTH))}")
+    if spec.get("pubkey") and spec.get("pubkeys_from_group"):
+        c.add(f"{where}: pubkey or pubkeys_from_group, not both")
+    home = c.text(spec, "home", where, default=None)
+    if home is not None and not home.startswith("/"):
+        c.add(f"{where}: home {home} is not an absolute path")
+    known_by = c.text(spec, "known_by", where, default=None, pattern=NAME)
+    if known_by is not None and (kind != "shared" or "password" not in auth):
+        c.add(f"{where}: known_by names who knows a shared account's password; this is "
+              "no shared account with auth password")
+    if not kind:
+        return None
+    return Account(
+        name=name, kind=kind, description=c.text(spec, "description", where, default=""),
+        display=c.text(spec, "display", where, default=None), auth=auth,
+        groups=c.names(spec, "groups", where),
+        rbac_role=c.text(spec, "rbac_role", where, default=None),
+        shell=c.text(spec, "shell", where, default=ACCOUNT_SHELL),
+        pubkey=c.text(spec, "pubkey", where, default=None),
+        pubkeys_from_group=c.text(spec, "pubkeys_from_group", where, default=None),
+        home=home, unattended=c.flag(spec, "unattended", where),
+        secrets=pointers_of(c, spec.get("secrets"), where),
+        uid=c.integer(spec, "uid", where, default=None, low=FIRST_ID),
+        known_by=known_by, origin=origin)
 
 
 def identity_of(c: Check, data: Any) -> Identity:
@@ -212,7 +253,7 @@ def identity_of(c: Check, data: Any) -> Identity:
     if data is None:
         return Identity(groups, access)
     if not c.mapping(data, "identity.yml", (), ("realm", "groups", "access", "grants",
-                                                 "accounts")):
+                                                 "accounts", "relying_parties")):
         return Identity(groups, access)
     for name, raw in table(c, data, "groups", "identity.yml"):
         where = f"identity group {name}"
@@ -226,7 +267,84 @@ def identity_of(c: Check, data: Any) -> Identity:
     for cls, names in table(c, data, "access", "identity.yml"):
         access[cls] = c.names({"groups": names}, "groups", f"identity access {cls}")
     return Identity(groups, access, _realm(c, data.get("realm")),
-                    grants_of(c, data.get("grants"), "identity.yml"), _accounts(c, data))
+                    grants_of(c, data.get("grants"), "identity.yml"),
+                    accounts_of(c, data.get("accounts"), "identity.yml"),
+                    _relying_parties(c, data))
+
+
+RP_KEYS = ("acs", "entity_id", "name_id", "signed_requests")
+
+
+def _relying_parties(c: Check, data: dict) -> dict[str, RelyingParty]:
+    """External parties the IdP serves: their client id is theirs, issued by them."""
+    out: dict[str, RelyingParty] = {}
+    for name, raw in table(c, data, "relying_parties", "identity.yml"):
+        where = f"relying party {name}"
+        if not named(c, name, where) or not c.mapping(
+                raw, where, ("protocol", "client_id", "attributes", "groups"), RP_KEYS):
+            continue
+        protocol = c.text(raw, "protocol", where, choices=RP_PROTOCOLS)
+        if protocol == "saml" and not (raw.get("acs") and raw.get("entity_id")):
+            c.add(f"{where}: a saml party states acs and entity_id")
+        attributes = []
+        for n, attr in enumerate(raw["attributes"] or []):
+            if c.mapping(attr, f"{where} attribute {n}", ("name", "source")):
+                attributes.append({k: str(attr[k]) for k in ("name", "source")})
+        groups = None if raw["groups"] == ACCESS_ALL else c.names(raw, "groups", where)
+        if protocol:
+            out[name] = RelyingParty(
+                name=name, protocol=protocol, client_id=c.text(raw, "client_id", where) or "",
+                acs=c.text(raw, "acs", where, default=None),
+                entity_id=c.text(raw, "entity_id", where, default=None),
+                name_id=c.text(raw, "name_id", where, default=None),
+                signed_requests=c.flag(raw, "signed_requests", where),
+                attributes=tuple(attributes), groups=groups)
+    return out
+
+
+def date_of(c: Check, data: dict, key: str, where: str) -> str | None:
+    """A date (YAML reads 2026-01-15 as one) or its ISO string, as the string."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    if isinstance(value, str) and _DATE.match(value):
+        return value
+    c.add(f"{where}: {key} {value!r} is a date like 2026-01-15")
+    return None
+
+
+PERSON_KEYS = ("display", "mail", "uid", "keys", "login", "profile", "quotas", "deliveries",
+               "left", "root", "groups", "enabled", "secrets")
+QUOTA_KEYS = ("home", "offsite")
+
+
+def _quotas(c: Check, raw: Any, where: str) -> dict[str, str]:
+    if raw is None or not c.mapping(raw, f"{where} quotas", (), QUOTA_KEYS):
+        return {}
+    return {k: c.text(raw, k, f"{where} quotas") or "" for k in raw}
+
+
+def _person_keys(c: Check, raw: Any, where: str) -> tuple[PersonKey, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        c.add(f"{where}: keys is a list of {{key, verified_on?}}")
+        return ()
+    out = []
+    for n, row in enumerate(raw):
+        here = f"{where} key {n}"
+        if not c.mapping(row, here, ("key",), ("verified_on",)):
+            continue
+        key = c.text(row, "key", here) or ""
+        if key and not _KEY.match(key):
+            c.add(f"{where}: {key[:24]!r}... is not an SSH public key line")
+        out.append(PersonKey(key, date_of(c, row, "verified_on", here)))
+    keys = [k.key for k in out]
+    for key in sorted({k for k in keys if keys.count(k) > 1}):
+        c.add(f"{where}: key {key[:24]!r}... is listed twice")
+    return tuple(out)
 
 
 def persons_of(c: Check, data: Any) -> dict[str, Person]:
@@ -235,21 +353,104 @@ def persons_of(c: Check, data: Any) -> dict[str, Person]:
         where = f"person {login}"
         if not login_of(c, login, where):
             continue
-        if not c.mapping(raw, where, ("name",), ("mail", "uid", "keys", "root", "groups",
-                                                 "enabled", "secrets")):
+        if not c.mapping(raw, where, ("given", "family"), PERSON_KEYS):
             continue
-        keys = c.names(raw, "keys", where)
-        for key in keys:
-            if not _KEY.match(key):
-                c.add(f"{where}: {key[:24]!r}... is not an SSH public key line")
+        given = c.text(raw, "given", where) or ""
+        family = c.text(raw, "family", where) or ""
+        enabled = c.flag(raw, "enabled", where, default=True)
+        left = date_of(c, raw, "left", where)
+        if enabled == (left is not None):
+            # A returning person is enabled with `left` cleared (decision 38 C2).
+            c.add(f"{where}: left is the departure date of a person who is not enabled; "
+                  "state it exactly then")
+        deliveries = raw.get("deliveries") or {}
+        if not isinstance(deliveries, dict):
+            c.add(f"{where}: deliveries is a mapping of delivery to its params")
+            deliveries = {}
         out[login] = Person(
-            login=login, name=str(raw["name"]), mail=c.text(raw, "mail", where, default=None),
+            login=login, given=given, family=family,
+            display=c.text(raw, "display", where, default=f"{given} {family}"),
+            mail=c.text(raw, "mail", where, default=None),
             uid=c.integer(raw, "uid", where, default=None, low=FIRST_ID),
-            keys=keys, root=c.flag(raw, "root", where),
+            key_rows=_person_keys(c, raw.get("keys"), where), root=c.flag(raw, "root", where),
             groups=c.names(raw, "groups", where) if "groups" in raw else None,
-            enabled=c.flag(raw, "enabled", where, default=True),
-            secrets=pointers_of(c, raw.get("secrets"), where))
+            enabled=enabled, secrets=pointers_of(c, raw.get("secrets"), where),
+            login_method=c.text(raw, "login", where, default="key", choices=LOGIN_METHODS),
+            profile=c.text(raw, "profile", where, default=None, pattern=NAME),
+            quotas=_quotas(c, raw.get("quotas"), where), deliveries=dict(deliveries), left=left)
     return out
+
+
+def deliveries_of(c: Check, raw: Any, where: str) -> dict[str, Delivery]:
+    """A type's `deliveries` block: what each people event does for a person."""
+    out: dict[str, Delivery] = {}
+    for name, spec in table(c, {"deliveries": raw}, "deliveries", where):
+        here = f"{where} delivery {name}"
+        if isinstance(spec, dict) and True in spec:
+            # YAML 1.1 reads a bare `on:` key as true; it means the events.
+            spec = {("on" if k is True else k): v for k, v in spec.items()}
+        if not named(c, name, here) or not c.mapping(
+                spec, here, ("order", "on", "keyed_by"),
+                ("needs", "params", "needs_mail", "revoke_verifies")):
+            continue
+        on = c.names(spec, "on", here)
+        bad = [e for e in on if e not in DELIVERY_EVENTS]
+        if bad:
+            c.add(f"{here}: on {', '.join(bad)} not one of {', '.join(sorted(DELIVERY_EVENTS))}")
+        keyed_by = c.text(spec, "keyed_by", here, choices=DELIVERY_KEYS) or "login"
+        out[name] = Delivery(
+            name=name, order=c.integer(spec, "order", here, low=1) or 0,
+            needs=c.names(spec, "needs", here, pattern=NAME),
+            params=parse_specs(c, spec.get("params"), here), on=on, keyed_by=keyed_by,
+            needs_mail=c.flag(spec, "needs_mail", here, default=keyed_by == "mail"),
+            revoke_verifies=c.flag(spec, "revoke_verifies", here), origin=where)
+    return out
+
+
+PEOPLE_KEYS = ("default_profile", "retention_days", "recovery_max_hours", "retired_uids",
+               "profiles")
+PROFILE_KEYS = ("quotas", "params")
+
+
+def people_of(c: Check, data: Any) -> People:
+    where = "people.yml"
+    if data is None or not c.mapping(data, where, (), PEOPLE_KEYS):
+        return People()
+    retired = []
+    raw_retired = data.get("retired_uids") or []
+    if not isinstance(raw_retired, list):
+        c.add(f"{where}: retired_uids is a list of {{uid, login, retired_on}}")
+        raw_retired = []
+    for n, row in enumerate(raw_retired):
+        here = f"{where} retired uid {n}"
+        if c.mapping(row, here, ("uid", "login", "retired_on")):
+            retired.append(RetiredUid(c.integer(row, "uid", here, low=FIRST_ID) or 0,
+                                      c.text(row, "login", here, pattern=NAME) or "",
+                                      date_of(c, row, "retired_on", here) or ""))
+    profiles: dict[str, PersonProfileSpec] = {}
+    for name, raw in table(c, data, "profiles", where):
+        here = f"person profile {name}"
+        if not named(c, name, here) or not c.mapping(
+                raw, here, ("description", "groups", "deliveries"), PROFILE_KEYS):
+            continue
+        switches = raw["deliveries"] if isinstance(raw["deliveries"], dict) else {}
+        for key, value in switches.items():
+            if not isinstance(value, bool):
+                c.add(f"{here}: delivery {key} is true or false")
+        params = raw.get("params") or {}
+        if not isinstance(params, dict):
+            c.add(f"{here}: params is a mapping of delivery to its params")
+            params = {}
+        profiles[name] = PersonProfileSpec(
+            name=name, description=str(raw["description"]),
+            groups=c.names(raw, "groups", here, pattern=NAME),
+            deliveries={str(k): v for k, v in switches.items() if isinstance(v, bool)},
+            quotas=_quotas(c, raw.get("quotas"), here), params=dict(params))
+    return People(
+        default_profile=c.text(data, "default_profile", where, default=None, pattern=NAME),
+        retention_days=c.integer(data, "retention_days", where, default=None, low=1),
+        recovery_max_hours=c.integer(data, "recovery_max_hours", where, default=None, low=1),
+        retired_uids=tuple(retired), profiles=profiles)
 
 
 def check_identity(site: Site, directory: bool) -> list[str]:
@@ -290,17 +491,22 @@ def check_identity(site: Site, directory: bool) -> list[str]:
         if need is not None and need not in groups:
             problems.append(f"identity.yml realm cert profile {profile.get('id')}: no group "
                             f"{need}")
+    # A catalogue grant may name a command account of its own entry: the privilege the
+    # account's one command needs (cloud 8).
+    own_commands = {(entry, name) for entry, block in command_blocks(site) for name in block}
+    all_accounts = active_accounts(site)
     for grant in active_grants(site).values():
         where = f"grant {grant.name}"
         if grant.group is not None and grant.group not in groups:
             problems.append(f"{where}: no identity group {grant.group}")
-        if grant.account is not None and grant.account not in ident.accounts:
+        if grant.account is not None and grant.account not in all_accounts and (
+                grant.origin, grant.account) not in own_commands:
             problems.append(f"{where}: no account {grant.account}")
         for cls in grant.hosts or ():
             if cls not in cat.classes:
                 problems.append(f"{where}: class {cls} is not in the catalogue")
-    for acct in ident.accounts.values():
-        where = f"account {acct.name}"
+    for acct in all_accounts.values():
+        where = f"{acct.origin} account {acct.name}" if acct.origin else f"account {acct.name}"
         if acct.name in groups:
             problems.append(f"{where}: named like a group")
         if acct.name in site.persons:
@@ -312,9 +518,25 @@ def check_identity(site: Site, directory: bool) -> list[str]:
             problems.append(f"{where}: auth {KEYTAB_AUTH} needs a directory to mint it; "
                             "this site has none")
         for group in (*acct.groups, *((acct.pubkeys_from_group,) if acct.pubkeys_from_group
-                                      else ())):
+                                      else ()), *((acct.known_by,) if acct.known_by else ())):
             if group not in groups:
                 problems.append(f"{where}: no identity group {group}")
+        if not directory and acct.kind in ("service", "shared"):
+            # Rendered as a local user on a site without a directory (decision 20).
+            if acct.uid is None:
+                problems.append(f"{where}: a local {acct.kind} account needs a uid")
+            for group in acct.groups:
+                if group in groups and groups[group].gid is None:
+                    problems.append(f"{where}: group {group} needs a gid for local users")
+    contributed: dict[str, str] = {}
+    for entry, block in account_blocks(site):
+        for name in sorted(block):
+            other = contributed.setdefault(name, entry)
+            if other != entry:
+                problems.append(f"account {name}: contributed by {entry} and {other}")
+        for name in sorted(set(block) & set(ident.accounts)):
+            problems.append(f"account {name}: {entry} contributes it; the site names its own "
+                            "otherwise")
     for person in site.persons.values():
         where = f"person {person.login}"
         if person.login in groups:  # its user-private group would be that group
@@ -334,12 +556,14 @@ def check_identity(site: Site, directory: bool) -> list[str]:
                 problems.append(f"{where}: no identity group {group}")
             elif groups[group].gid is None:
                 problems.append(f"{where}: group {group} needs a gid for local users")
+    # Files on a shared pool belong to a number: one uid, one login, persons and accounts.
     uids: dict[int, str] = {}
-    for person in site.persons.values():
-        if person.uid is not None:
-            other = uids.setdefault(person.uid, person.login)
-            if other != person.login:
-                problems.append(f"person {person.login}: uid {person.uid} is {other}'s already")
+    for kind, name, uid in [("person", p.login, p.uid) for p in site.persons.values()] + [
+            ("account", a.name, a.uid) for a in all_accounts.values()]:
+        if uid is not None:
+            other = uids.setdefault(uid, f"{kind} {name}")
+            if other != f"{kind} {name}":
+                problems.append(f"{kind} {name}: uid {uid} is {other}'s already")
     contributed: dict[str, str] = {}
     for entry, grants in grant_blocks(site):
         for name in sorted(grants):
@@ -355,7 +579,7 @@ def check_identity(site: Site, directory: bool) -> list[str]:
             other = commanded.setdefault(name, entry)
             if other != entry:
                 problems.append(f"command account {name}: declared by {entry} and {other}")
-    for kind, names in (("person", site.persons), ("account", ident.accounts)):
+    for kind, names in (("person", site.persons), ("account", all_accounts)):
         for name in sorted(set(names) & RESERVED_LOGINS):
             problems.append(f"{kind} {name}: {name} is a system account the product relies on")
     for entry, accounts in catalogue_command_blocks(site):
@@ -367,7 +591,7 @@ def check_identity(site: Site, directory: bool) -> list[str]:
     for name in sorted(set(site.command_callers) - site_named):
         problems.append(f"policy.yml command_callers {name}: no active catalogue entry "
                         f"declares a command account {name} with from: {SITE_CALLERS}")
-    for name in sorted(set(ident.accounts) & set(commanded)):
+    for name in sorted(set(all_accounts) & set(commanded)):
         problems.append(f"account {name}: named like the command account of {commanded[name]}")
     for name in sorted(set(site.persons) & set(commanded)):
         problems.append(f"person {name}: named like the command account of {commanded[name]}")
@@ -389,9 +613,15 @@ def check_identity(site: Site, directory: bool) -> list[str]:
             if other != group.name:
                 problems.append(f"identity group {group.name}: gid {group.gid} is {other}'s "
                                 "already")
+    blocks = dict(grant_blocks(site))
     for entry, accounts in command_blocks(site):
         for acct in accounts.values():
             where = f"{entry} command account {acct.name}"
+            if acct.grant is not None:
+                grant = blocks.get(entry, {}).get(acct.grant)
+                if grant is None or grant.account != acct.name:
+                    problems.append(f"{where}: grant {acct.grant} is no grant of {entry} "
+                                    f"whose account is {acct.name}")
             for host in account_hosts(site, entry, acct):
                 if ssh_service(site, host) is None:
                     problems.append(f"{where}: {host} provides no service with an ssh "

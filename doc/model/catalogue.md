@@ -23,6 +23,10 @@ top:
   its own names and never redefines a product type or class, so a product
   upgrade cannot be silently shadowed.
 - A site class may imply product classes; the reverse cannot occur.
+- The same holds for roles (`roles.yml`, generated in both layers) and the
+  profile table (`profiles.yml`): a site adds roles and profiles under its
+  own names, and gives values for any class
+  ([roles.md](roles.md)).
 
 `product_catalogue()` is the product alone; `load_catalogue(*site_dirs)`
 always starts from it and merges the given site directories in order;
@@ -49,14 +53,23 @@ entry that owns a mechanism and the consumer that renders it:
 
 | Block | On | Consumed by |
 |---|---|---|
-| `params` | type, class | [Typed parameters](#typed-parameters) |
+| `params` | type | [Typed parameters](#typed-parameters) |
 | `secrets` | type, class | [secrets.md](secrets.md) |
-| `grants`, `command_accounts` | type, class | [people.md](people.md) |
+| `grants`, `command_accounts`, `accounts` | type, class | [people.md](people.md) |
+| `deliveries` | type | [people.md#deliveries](people.md#deliveries) |
+| `directory` | type | [people.md#the-backend-is-derived](people.md#the-backend-is-derived), [idp.md#queries](idp.md#queries) |
+| `sso`, `publish_defaults` | type | [idp.md](idp.md) |
 | `observability` | type, class | [operations.md#observability](operations.md#observability) |
 | `restore` | type | [storage.md#backups](storage.md#backups) |
 
-Flags: `directory`, `own_auth`, `trusts_proxy` on a type; `presence`,
-`encrypted` on a class.
+Flags and fields: `own_auth`, `trusts_proxy`, `persons`
+([people.md#local-users](people.md#local-users)) and `tier`
+([roles.md#tiers](roles.md#tiers)) on a type; `presence`, `encrypted`,
+`realm` ([inventory.md#realm-members](inventory.md#realm-members)) and
+`profiles` ([roles.md#the-profile-table](roles.md#the-profile-table)) on a
+class. The `directory` block (the directory's user and group containers)
+replaces revision 3's `directory: true` flag: the IdP's federation needs
+the containers, and a flag beside them would be a second switch.
 
 A block is **active** while its type has a provider or its class a host,
 implied classes counting (`active_types`, `active_classes`). Every
@@ -66,19 +79,26 @@ entry nobody uses contributes no slot, grant, account, rule pack or unit.
 
 ## Typed parameters
 
-One mechanism for every parameter of the model (`params.py`): a type, a
-class or a rule pack declares name -> `{type, choices?, default?}`; a
-binding sets values under `params:`. Binding returns every declared
-parameter with defaults filled in; an unknown name, a wrong type or a value
-outside `choices` is refused, and a parameter without a default is
-required. `map` joins the scalar types because some parameters are tables
-(a proxy's redirects, a static site's sites). The type vocabulary:
-[model/README.md#catalogue](../../model/README.md#catalogue).
+One declaration form and one validator for every parameter of the model
+(`params.py`, K2): name -> `{type, choices?, default?, fields?}`. Binding
+returns every declared parameter with defaults filled in; an unknown name,
+a wrong type or a value outside `choices` is refused, and a parameter
+without a default is required. `map` joins the scalar types because some
+parameters are tables (a proxy's redirects, a static site's sites);
+`record` because some are structures with named fields (the IdP's WebAuthn
+and session settings), each field declared in the same form and defaulted
+on binding. `str` admits the empty string, as Ansible does. The type
+vocabulary: [model/README.md#catalogue](../../model/README.md#catalogue).
 
-Where bound:
+Who declares, and where the values are:
 
-- a service type's parameters by the service in `services.yml`;
-- a rule pack's parameters in `observability.yml`
-  ([operations.md#observability](operations.md#observability));
-- a class's parameters by the profile table, which is not built: they are
-  declared and checked but bound nowhere yet.
+| Declared by | Values |
+|---|---|
+| a service type | the service's `params` in `services.yml`, by bare name |
+| a rule pack | `observability.yml` ([operations.md#observability](operations.md#observability)) |
+| a delivery | person profiles and persons, under the delivery's name ([people.md#deliveries](people.md#deliveries)) |
+| a role, in its argument specs | profile-table class values, hardware and CPU rows, hosts, keyed `<role>.<option>` ([roles.md](roles.md)) |
+
+A class declares no parameter: a parameter is declared once, at the unit
+that reads it, and a class only gives values
+([roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role)).

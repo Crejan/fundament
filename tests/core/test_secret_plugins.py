@@ -478,8 +478,11 @@ def test_the_real_view_accepts_its_derived_refs(real_view_store, lookup):
     assert {"host/desk1/disk-passphrase", "site/backup/offsite/password"} & set(
         result["generated"]) == {"site/backup/offsite/password"}  # desk1's is a pointer
     assert "site/disk-passphrase" in result["generated"]
+    # The person certificates are minted by the people unit; the automation keys are
+    # optional slots and never listed.
     assert set(result["to_mint"]) == {"account/svc-desktops/keytab",
-                                      "site/provider/certs/account"}
+                                      "site/provider/certs/account",
+                                      "person/alice/certificate", "person/bob/certificate"}
     assert lookup.run(["site/provider/dns-host/token"], VARS) == ["t0k"]
 
 

@@ -8,3 +8,5 @@ memory: 16384
 memory_reserve: 2048
 cores: 8
 bios: {secure_boot: true}
+gpu: {vendor: example-gpu, driver: example-proprietary}
+modules: [example-nic-oot]

@@ -42,21 +42,40 @@ def pools_on(site: Site, host: str) -> list[ZfsPool]:
     return [p for p in site.storage.pools.values() if p.host == host]
 
 
+@dataclass(frozen=True)
+class ZfsDataset:
+    """A dataset as its host knows it: datasets are keyed by the pool's site-unique key,
+    the host names the pool by its own name."""
+    key: str  # <pool key>/<path>, as storage.yml writes it
+    host: str
+    name: str  # <pool name on the host>/<path>
+    mountpoint: str
+
+
+def zfs_dataset(site: Site, dataset: str) -> ZfsDataset:
+    ds = site.storage.datasets.get(dataset)
+    if ds is None:
+        raise ModelError([f"no dataset {dataset} in site {site.info.name}"])
+    key, _, path = dataset.partition("/")
+    pool = site.storage.pools[key]
+    name = f"{pool.zpool}/{path}" if path else pool.zpool
+    return ZfsDataset(dataset, pool.host, name, ds.properties.get("mountpoint", f"/{name}"))
+
+
 def datasets_on(site: Site, host: str) -> list[Dataset]:
-    """The datasets of the host's pools, parents before children."""
+    """The datasets of the host's pools, parents before children by their name there."""
     pools = {p.name for p in pools_on(site, host)}
     return sorted((d for d in site.storage.datasets.values() if d.name.split("/")[0] in pools),
-                  key=lambda d: d.name)
+                  key=lambda d: zfs_dataset(site, d.name).name)
 
 
 def dataset_properties(site: Site, dataset: str) -> dict[str, Any]:
     """What the converge sets on a dataset: the product's defaults, `mountpoint`
-    `/<dataset>`, its own properties, and its quota as `quota` on a parent whose
-    children are capped one by one, `refquota` elsewhere."""
-    ds = site.storage.datasets.get(dataset)
-    if ds is None:
-        raise ModelError([f"no dataset {dataset} in site {site.info.name}"])
-    out: dict[str, Any] = {**DATASET_DEFAULTS, "mountpoint": f"/{ds.name}", **ds.properties}
+    `/<its name on the host>`, its own properties, and its quota as `quota` on a parent
+    whose children are capped one by one, `refquota` elsewhere."""
+    zfs = zfs_dataset(site, dataset)
+    ds = site.storage.datasets[dataset]
+    out: dict[str, Any] = {**DATASET_DEFAULTS, **ds.properties, "mountpoint": zfs.mountpoint}
     if ds.quota is not None:
         out["quota" if ds.parent else "refquota"] = ds.quota
     return out

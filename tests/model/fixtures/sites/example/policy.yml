@@ -48,3 +48,8 @@ flows:
     description: The controller and the admin pool reach the management segment.
   admin-bastion: {from: admin-sources, to: {service: bastion}, action: allow}
   visitors-time: {from: visitors, to: {service: time}, action: allow}
+  nodes-to-wiki:
+    from: {segment: nodes}
+    to: {service: wiki}
+    action: allow
+    description: Booked nodes reach the one service they consume through the tunnel.

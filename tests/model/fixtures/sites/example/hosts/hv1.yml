@@ -1,5 +1,5 @@
 kind: machine
-classes: [hypervisor]
+classes: [hypervisor, rack-server]
 hardware: generic-server
 default_route: admin
 interfaces:
