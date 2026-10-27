@@ -15,7 +15,9 @@ import argparse
 import fcntl
 import os
 import secrets
+import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -48,12 +50,41 @@ class Failed(Exception):
         self.state = state
 
 
+# --clone runs against the operator's real store, so its git is as hermetic as the
+# product's (decision 40): no system or global config, no inherited GIT_* but the ssh ones,
+# no configured program. A copy of fundament_secrets.gitcrypt's git_env and git_config,
+# since tools/ import nothing from the product; keep the two in step.
+BATCH_SSH = "ssh -o BatchMode=yes"
+
+
+def hermetic_env(environ: dict[str, str]) -> dict[str, str]:
+    env = {k: v for k, v in environ.items() if not k.startswith("GIT_")}
+    if environ.get("GIT_SSH_VARIANT"):
+        env["GIT_SSH_VARIANT"] = environ["GIT_SSH_VARIANT"]
+    if environ.get("GIT_SSH_COMMAND"):
+        env["GIT_SSH_COMMAND"] = environ["GIT_SSH_COMMAND"]
+    elif environ.get("GIT_SSH"):
+        env["GIT_SSH_COMMAND"] = shlex.quote(environ["GIT_SSH"])
+    else:
+        env["GIT_SSH_COMMAND"] = BATCH_SSH
+    return {**env, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0"}
+
+
+def hermetic_config() -> tuple[str, ...]:
+    pairs = ("core.hooksPath=/dev/null", "commit.gpgsign=false", "core.fsmonitor=false",
+             "gc.auto=0", "core.excludesFile=/dev/null", "core.attributesFile=/dev/null",
+             "user.name=fundament-secrets", f"user.email=secrets@{socket.gethostname()}")
+    return tuple(arg for pair in pairs for arg in ("-c", pair))
+
+
 @dataclass
 class Env:
     work: Path
     remote: Path
     key: Path
     env: dict[str, str]
+    config: tuple[str, ...] = ()
 
     def run(self, cwd: Path, *argv: str, check: bool = True) -> subprocess.CompletedProcess:
         r = subprocess.run(list(argv), cwd=str(cwd), env=self.env, capture_output=True,
@@ -63,7 +94,7 @@ class Env:
         return r
 
     def git(self, cwd: Path, *argv: str, check: bool = True) -> subprocess.CompletedProcess:
-        return self.run(cwd, "git", *argv, check=check)
+        return self.run(cwd, "git", *self.config, *argv, check=check)
 
     def out(self, cwd: Path, *argv: str) -> str:
         return self.git(cwd, *argv).stdout.strip()
@@ -146,7 +177,8 @@ def push(e: Env, clone: Path) -> None:
 
 
 def transaction(e: Env, clone: Path, ref: str, value: str, replace: bool = False,
-                before_push: Callable[[], None] | None = None, cover: bool = True) -> str:
+                before_push: Callable[[], None] | None = None, cover: bool = True,
+                pending_ok: bool = True) -> str:
     if ref.startswith("/") or ".." in ref.split("/") or ref.split("/")[0] in (".git", SENTINEL):
         raise Failed("refused", f"invalid ref {ref}")
     # A keyless clone still reports the git-crypt attribute but has no filter: it would
@@ -163,6 +195,12 @@ def transaction(e: Env, clone: Path, ref: str, value: str, replace: bool = False
         held.close()
         raise Failed("locked", f"{lock} is held") from None
     try:
+        if not pending_ok and ahead(e, clone):
+            # The probe checks no pending blob for plaintext, as the product does before a
+            # push: a real store's unverified commit (a killed run's) is left to the product.
+            raise Failed("refused", f"the clone is {ahead(e, clone)} commit(s) ahead of its "
+                         "upstream; let a product write push them (it checks each blob "
+                         "first), then run the probe")
         if e.git(clone, "pull", "-q", "--rebase", check=False).returncode != 0:
             raise Failed("unreachable", "pull failed, nothing changed")
         if ahead(e, clone):
@@ -178,8 +216,9 @@ def transaction(e: Env, clone: Path, ref: str, value: str, replace: bool = False
         e.git(clone, "commit", "-q", "-m", f"secret: {'put' if replace else 'init'} {ref}")
         # The attribute can claim coverage the filter does not give (decision 10): the
         # committed blob's header is the last word before anything leaves the clone.
-        blob = subprocess.run(["git", "cat-file", "blob", f"HEAD:{ref}"], cwd=str(clone),
-                              env=e.env, capture_output=True, check=False).stdout
+        blob = subprocess.run(["git", *e.config, "cat-file", "blob", f"HEAD:{ref}"],
+                              cwd=str(clone), env=e.env, capture_output=True,
+                              check=False).stdout
         if blob[:len(HEADER)] != HEADER:
             e.git(clone, "reset", "-q", "--hard", start)
             raise Failed("refused", f"{ref}: committed blob is not encrypted; reset")
@@ -356,12 +395,13 @@ CASES = [
 def real_txn(args: argparse.Namespace) -> int:
     """One gated transaction in an existing unlocked clone, for the real-remote cases."""
     clone = args.clone.resolve()
-    e = Env(clone, clone, clone, dict(os.environ))
+    e = Env(clone, clone, clone, hermetic_env(dict(os.environ)), hermetic_config())
     hold = (lambda: time.sleep(args.hold)) if args.hold else None
     try:
         gate(e, clone)
         # A fresh random value, never printed: the probe tests the transaction, not a secret.
-        state = transaction(e, clone, args.ref, secrets.token_hex(16), before_push=hold)
+        state = transaction(e, clone, args.ref, secrets.token_hex(16), before_push=hold,
+                            pending_ok=False)
     except Failed as f:
         state = str(f)
     except RuntimeError as exc:

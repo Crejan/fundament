@@ -16,10 +16,11 @@ Exports, resolved lazily (importing the package loads no provider):
 | Route, StoreConfig, parse_config | routes |
 | SiteView, load_view | site |
 | load_settings | settings |
+| secret_mode | modes |
 | Store, Finding, GateResult, open_store | store |
 | SecretError, RefError, KindError, GeneratorError, SecretMissing, SecretExists | errors |
 | StoreLocked, StoreDenied, StoreUnreachable, LimitExceeded | errors |
-| TransactionConflict, NotPushed, LockBusy, SettingsError | errors |
+| TransactionConflict, NotPushed, LockBusy, SettingsError, ModeError | errors |
 """
 
 from importlib import import_module
@@ -53,6 +54,7 @@ _EXPORTS: dict[str, str] = {
     "SiteView": "site",
     "load_view": "site",
     "load_settings": "settings",
+    "secret_mode": "modes",
     "Store": "store",
     "Finding": "store",
     "GateResult": "store",
@@ -60,7 +62,7 @@ _EXPORTS: dict[str, str] = {
     **{name: "errors" for name in (
         "SecretError", "RefError", "KindError", "GeneratorError", "SecretMissing",
         "SecretExists", "StoreLocked", "StoreDenied", "StoreUnreachable", "LimitExceeded",
-        "TransactionConflict", "NotPushed", "LockBusy", "SettingsError")},
+        "TransactionConflict", "NotPushed", "LockBusy", "SettingsError", "ModeError")},
 }
 __all__ = list(_EXPORTS)
 

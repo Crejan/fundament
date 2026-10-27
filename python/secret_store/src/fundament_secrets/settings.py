@@ -1,13 +1,17 @@
 """Controller-local settings: where this controller finds the site's store.
 
-`~/.config/fundament/<site>.toml`, one table per provider type; a run overrides a key
-with `FUNDAMENT_SECRETS_<TYPE>_<KEY>` (type upper case, hyphens as underscores). The site
+`~/.config/fundament/secrets/<site>.toml`, one table per provider type; a run overrides a
+key with `FUNDAMENT_SECRETS_<TYPE>_<KEY>` (type upper case, hyphens as underscores). The site
 repository says which provider; only the controller knows where its checkout sits.
+
+The file says where the store is, so it is held to the store's path rule (decision 40): an
+agent that could rewrite it could point the operator's next write at a store it reads.
 """
 
 from __future__ import annotations
 
 import os
+import stat
 import tomllib
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -18,8 +22,37 @@ from .errors import SettingsError
 ENV_PREFIX = "FUNDAMENT_SECRETS_"
 
 
+def _home() -> Path:
+    """The real home: the path rule refuses a path through a symlink, and a symlinked home
+    (a Linux /home link, a macOS /tmp) is the controller's, not an agent's pointer."""
+    return Path(os.path.realpath(Path.home()))
+
+
 def settings_path(site: str) -> Path:
-    return Path.home() / ".config" / "fundament" / f"{site}.toml"
+    return _home() / ".config" / "fundament" / "secrets" / f"{site}.toml"
+
+
+def moved_settings(site: str) -> str | None:
+    """A hint when only the 0.2.0 settings file exists: it is not read, nothing migrates."""
+    old = _home() / ".config" / "fundament" / f"{site}.toml"
+    if os.path.lexists(old) and not os.path.lexists(settings_path(site)):
+        return (f"{old} is the settings file's place before fundament-secrets 0.3.0 and is "
+                f"not read; move it to {settings_path(site)}")
+    return None
+
+
+def _trusted(file: Path) -> None:
+    """The settings file passes the path rule, is the caller's and nobody else writes it."""
+    from .provider import outside_sandbox
+
+    problem = outside_sandbox(file)
+    if problem:
+        raise SettingsError(f"settings file {problem}")
+    info = os.stat(file)
+    if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o022:
+        raise SettingsError(f"{file}: owner uid {info.st_uid}, mode "
+                            f"{stat.S_IMODE(info.st_mode):04o}; the settings file must be owned "
+                            f"by uid {os.getuid()} and not group or other writable")
 
 
 def load_settings(site: str, *, path: str | os.PathLike | None = None,
@@ -34,9 +67,11 @@ def load_settings(site: str, *, path: str | os.PathLike | None = None,
     file = Path(path) if path is not None else settings_path(site)
     out: dict[str, dict[str, Any]] = {}
     try:
-        data = tomllib.loads(file.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        data = {}
+        if os.path.lexists(file):
+            _trusted(file)
+            data = tomllib.loads(file.read_text(encoding="utf-8"))
+        else:
+            data = {}
     except (OSError, UnicodeDecodeError) as exc:
         raise SettingsError(f"{file}: unreadable: {exc}") from None
     except tomllib.TOMLDecodeError as exc:

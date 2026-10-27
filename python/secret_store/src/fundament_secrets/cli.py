@@ -1,11 +1,12 @@
 """`fundament secret`: the operator's door to the store.
 
-Precondition (decision 34): on a controller that also runs agents, the agent boundary is
-the sandbox's path rule, not this program. Every local store path (the git-crypt checkout,
-the exported key) lies under a `secrets` path segment, which the agent sandbox denies;
-`check` refuses a store path without one. Whoever can run this program against the store
-can read every value (`get` is ungated) and write any; nothing here tells an agent from a
-person.
+Precondition (decisions 34, 40): on a controller that also runs agents, the agent boundary
+is the sandbox's path rule, not this program. Every local store path (the git-crypt checkout,
+its git dir, the settings file, the exported key) is its own real path under the caller's
+home, below a directory spelled `secrets` on disk, which the agent sandbox denies
+(`~/**/secrets/**`, read and write); `check` refuses a store path that is not. Whoever can
+run this program against the store can read every value (`get` is ungated) and write any;
+nothing here tells an agent from a person.
 
 No value on argv, in a prompt or on stdout: `put` and `import` read files, `get --to-file`
 is the only plaintext exit. `init` fills a `generate` slot through the slot's generator and
@@ -24,6 +25,7 @@ import sys
 from pathlib import Path
 
 from .errors import (
+    ModeError,
     RefError,
     SecretError,
     SecretExists,
@@ -34,6 +36,7 @@ from .errors import (
     StoreUnreachable,
 )
 from .kinds import KINDS, encode, normalise
+from .modes import secret_mode
 from .provider import SANDBOX_SEGMENT
 from .refs import parse_ref
 from .store import Store, open_store
@@ -75,18 +78,13 @@ def _confirm(what: str, typed: str) -> None:
 
 
 def _mode(text: str) -> int:
-    """The file mode of `get --to-file`: nobody but owner and group reads, nobody else writes."""
+    """The file mode of `get --to-file`, under the store's rule for a secret's file."""
     try:
-        mode = int(text, 8)
-    except ValueError:
-        raise Refused(f"--mode {text!r}: not an octal mode") from None
-    if mode & ~0o777:
-        raise Refused(f"--mode {text}: setuid, setgid and sticky bits are refused")
-    if mode & 0o022:
-        raise Refused(f"--mode {text}: group or other write is refused for a secret")
-    if mode & 0o004:
-        print(f"secret get: warning: --mode {text} lets every local user read the file",
-              file=sys.stderr, flush=True)
+        mode, warning = secret_mode(text)
+    except ModeError as exc:
+        raise Refused(f"--{exc}") from None
+    if warning:
+        print(f"secret get: warning: --{warning}", file=sys.stderr, flush=True)
     return mode
 
 
@@ -194,7 +192,7 @@ def cmd_check(store: Store, args) -> str:
     if outside:
         for f in outside:
             print(f"{f.ref} {f.problem}")
-        raise Refused(f"{len(outside)} store path(s) outside a {SANDBOX_SEGMENT}/ segment; "
+        raise Refused(f"{len(outside)} store path(s) break the {SANDBOX_SEGMENT}/ path rule; "
                       "the store's precondition does not hold")
     findings = store.check()
     for f in findings:

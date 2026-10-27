@@ -7,33 +7,123 @@ it. Providers: [providers.md](providers.md). The command:
 [cli.md](cli.md). The Ansible face: [ansible.md](ansible.md). Decisions:
 [../decisions/2026-10-27-secret-store.md](../decisions/2026-10-27-secret-store.md),
 revised by
-[../decisions/2026-10-27-secret-store-fixes.md](../decisions/2026-10-27-secret-store-fixes.md).
+[../decisions/2026-10-27-secret-store-fixes.md](../decisions/2026-10-27-secret-store-fixes.md)
+and
+[../decisions/2026-10-27-secret-store-fixes-2.md](../decisions/2026-10-27-secret-store-fixes-2.md).
 
 ## The agent boundary
 
 Nothing in the store tells an agent from a person: whoever can run
 `fundament secret` or a play against the store can read every value (`get`
-is ungated) and write any. On a controller that also runs agents the one
-boundary is the agent sandbox's path rule: every local store path, the
-git-crypt checkout and the exported git-crypt key, lies under a path
-segment named `provider.SANDBOX_SEGMENT` (`secrets`), which the sandbox
-denies. The product repository has no directory of that name, so sessions
-that build the product are not denied their own tree.
+is ungated) and write any. On a controller that also runs agents, two
+boundaries keep agents out, each with an obligation the site repository
+carries. No code checks the obligations.
 
-- The real path counts (`provider.outside_sandbox`): it is the one the
-  sandbox matches, so a symlink into a `secrets` directory passes and a
-  symlink out of one fails.
-- A provider reports its local paths (`Provider.paths()`: the git-crypt
-  checkout; the keychain has none). `Store.boundary()` holds each to the
-  rule; `fundament secret check` refuses before any other finding
-  ([cli.md#subcommands](cli.md#subcommands)), and the git-crypt provider
-  refuses every operation on a checkout outside the segment
-  ([providers.md#the-checkout](providers.md#the-checkout)).
-- The exported key is a file the operator places; no code sees it, so the
-  rule holds for it only by the operator's placement.
-- Agents never touch the store. They declare slots in the model; the
-  operator's converge creates what is missing in phase 0 through
-  `secret_gate` ([ansible.md#secret_gate](ansible.md#secret_gate)).
+### Boundary 1: the path rule
+
+Every path the store trusts lies where the agent sandbox denies.
+`provider.outside_sandbox(path)` passes a path only when it is:
+
+- absolute and equal to its own real path: no symlink, `..` or `~`, so
+  whoever can change a link cannot move the store;
+- under the real path of the caller's home (`Path.home()`), where the deny
+  below reaches; home itself does not pass;
+- below home, through a segment spelled `provider.SANDBOX_SEGMENT`
+  (`secrets`) on disk. The spelling is read from the parent's listing,
+  because the macOS `realpath` keeps the requested case while the deny
+  glob matches the name on disk; a segment spelled differently in the
+  setting and on disk is refused naming both.
+
+The paths held to it:
+
+- the git-crypt checkout, its git dir and its common dir (the unlocked
+  key and the repo config live there); a worktree checkout is refused
+  ([providers.md#the-checkout](providers.md#the-checkout));
+- the controller settings file, which says where the store is: an agent
+  that could rewrite it could point the next write at a store it reads
+  ([Controller settings](#controller-settings)).
+
+A provider reports its local paths (`Provider.paths()`: checkout, git dir
+and common dir for git-crypt; none for the keychain). `Store.boundary()`
+holds each to the rule; `fundament secret check` refuses before any other
+finding ([cli.md#subcommands](cli.md#subcommands)), and the git-crypt
+provider refuses every operation on a checkout that breaks it.
+
+Outside the code's reach:
+
+- The exported git-crypt key is not a path the store reads. Its placement,
+  under a `secrets` segment below home or off the controller, is the
+  operator's and unchecked.
+- The keychain is a daemon, not a path; what holds it waits for the probe
+  ([providers.md#the-probe-decides-the-transport](providers.md#the-probe-decides-the-transport)).
+- Whether the sandbox matches `~/**/secrets/**` against the real path when
+  `HOME` is a symlink is unverified; the rule itself works on the real
+  home.
+
+The product repository has no directory named `secrets`, so sessions that
+build the product are not denied their own tree.
+
+### Obligation 1: the deny fragment
+
+The rule is never wider than the deny it relies on. The deny has two
+halves, because the sandbox's filesystem deny governs shell commands only
+and not the Read tool. The product's `.claude/settings.json` carries both,
+and a site repository carries the same fragment in its own
+`.claude/settings.json`:
+
+```
+{
+  "permissions": {
+    "deny": ["Read(~/**/secrets/**)"]
+  },
+  "sandbox": {
+    "filesystem": {
+      "denyRead": ["~/**/secrets/**"],
+      "denyWrite": ["~/**/secrets/**"]
+    }
+  }
+}
+```
+
+- `~/` anchors at home. A bare `**/secrets/**` in a project's settings
+  resolves against the project root and covers nothing outside the
+  repository.
+- `/**` covers the subtree; `secrets/*` would match a literal child named
+  `*`.
+
+The fragment binds only where the operator's user settings enable the
+sandbox (`sandbox.enabled`); a project file cannot turn it on. Nothing in
+the product can test that the harness honours it; the operator verifies
+after the merge ([What the operator still
+verifies](#what-the-operator-still-verifies)).
+
+### Boundary 2: the converge
+
+A converge loads site code (roles, plugins, configuration, inventory) into
+the process that holds the store, past any read deny. So no agent-written
+code runs there, and that rests on the repository workflow, not on a
+sandbox fact:
+
+- agents write only in their worktrees and commit on agent branches; the
+  operator merges;
+- converge runs only merged code, from the operator's root checkout of the
+  site repository on `main`;
+- a session started in the root checkout is the operator's own.
+
+Agents never touch the store. They declare slots in the model; the
+operator's converge creates what is missing in phase 0 through
+`secret_gate` ([ansible.md#secret_gate](ansible.md#secret_gate)).
+
+### Obligation 2: Ansible's search paths
+
+The controller's Ansible search paths (`ANSIBLE_*` in the operator's
+environment, `~/.ansible`, every `ansible.cfg` Ansible reads) and the site
+repository's root checkout lie outside any agent's write allow: an agent
+that writes there places code in the next converge.
+
+Store git is hermetic, so git configuration runs nothing inside the
+store's transaction ([providers.md#hermetic-git](providers.md#hermetic-git));
+a converge entry point that does the same for Ansible is a later theme.
 
 ## The package
 
@@ -121,12 +211,14 @@ play overwrite a present value: for a target that re-mints and has already
 voided the old one.
 
 The kind of a ref is its slot's; a call naming a different kind is refused.
-A ref no slot derives is refused by `init`, `secret_init`, `secret_put` and
-the lookup's value read (`Store.derived`, "no slot derives this ref"), so
-nothing fills a slot before the model declares it, and a value made too
-early never satisfies that slot's gate later. Only the operator's `put
---from-file` and `import`, the migration path, take such a ref, with its
-kind named.
+A ref no slot derives is refused by `init`, `secret_init`, `secret_put`,
+`secret_file`, `secret_gate` and the lookup's value read (`Store.derived`,
+"no slot derives this ref"), with no escape hatch: nothing fills a slot
+before the model declares it, a value made too early never satisfies that
+slot's gate later, and a value put before its slot leaves by no play. The
+lookup's `exists=true` answers for any ref, since existence is no value.
+Only the operator's `put --from-file` and `import`, the migration path,
+take such a ref, with its kind named.
 
 ## Generators
 
@@ -220,7 +312,9 @@ secrets:
 
 The site says which provider; only the controller knows where its checkout
 or keychain group is. Per controller and site:
-`~/.config/fundament/<site>.toml`, one table per provider type, keys from
+`~/.config/fundament/secrets/<site>.toml` under the real path of home
+(`settings.settings_path`), so a symlinked `HOME` still finds its file
+under the path rule; one table per provider type, keys from
 the provider's settings schema ([providers.md](providers.md)). A run
 overrides one key with `FUNDAMENT_SECRETS_<TYPE>_<KEY>` (type upper case,
 hyphens as underscores; the longest type token matches first).
@@ -234,7 +328,14 @@ checkout = "/home/admin/secrets/example-store"
 FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
 ```
 
-- No file is no settings, not an error.
+- No file is no settings, not an error. A file left only at the place
+  before `fundament-secrets` 0.3.0 (`~/.config/fundament/<site>.toml`) is
+  not read and nothing migrates it; the `unconfigured` status of each
+  provider names it and the new path (`Provider.hint`).
+- The file read, the default or one passed to `open_store`, must pass the
+  path rule ([Boundary 1](#boundary-1-the-path-rule)), be owned by the
+  calling user and not be group or other writable; otherwise
+  `SettingsError` before it is parsed.
 - A table that is no provider type, an unknown key, a wrong type, or an
   environment name that names no provider type fails at once.
 - A missing required key leaves the provider `unconfigured`: the store
@@ -279,6 +380,12 @@ leaves a private key that nothing can pair again:
   rolled-back commit): the file is removed. When `exists` itself fails the
   file stays: an orphan public file is a `check` finding, a lost public
   half cannot be recovered without the private one;
+- the put fails with `SecretExists` or `TransactionConflict`: another
+  writer's value won (another controller's clone), so the public file
+  written here belongs to a key that was never stored and is removed. On
+  that controller `check` then reports "private without public" for the
+  ref, which is true: the public half is the winner's, committed in the
+  winner's site checkout;
 - a public file that appears between the check and the write stops `init`
   before the put ("appeared meanwhile; nothing stored").
 
@@ -298,11 +405,20 @@ removes the ref and runs `init` again.
 - In a git-crypt store repository, no `.gitignore` pattern matching a ref
   path ([providers.md#what-the-store-repository-holds](providers.md#what-the-store-repository-holds)).
 - On every controller: the settings file above, and the store unlocked
-  (git-crypt) or the keychain reachable. On a controller that also runs
-  agents, the checkout and the exported key under a `secrets` directory
-  ([The agent boundary](#the-agent-boundary)); the git-crypt checkout root
-  0700 and owned by the user who runs the store
+  (git-crypt) or the keychain reachable; the settings file and the
+  git-crypt clone (not a worktree, its git dir inside it) at real paths
+  under home below a `secrets` directory
+  ([Boundary 1](#boundary-1-the-path-rule)); the checkout root 0700 and
+  owned by the user who runs the store
   ([providers.md#the-checkout](providers.md#the-checkout)).
+- On a controller that also runs agents: the exported key under a
+  `secrets` directory or off the controller; the deny fragment in the site
+  repository's `.claude/settings.json`
+  ([Obligation 1](#obligation-1-the-deny-fragment)); agents in worktrees,
+  converge from the root checkout on `main`
+  ([Boundary 2](#boundary-2-the-converge)); Ansible's search paths outside
+  any agent's write allow
+  ([Obligation 2](#obligation-2-ansibles-search-paths)).
 - The git-crypt key in human custody; no tool here writes or moves it.
 - `public/` committed after each `init`.
 
@@ -318,8 +434,14 @@ Nothing of this has run outside the agent sandbox and a local bare remote:
   shared group, read byte-identical on the other.
 - The git-crypt transaction cases a, b and d on the real remote with two
   controllers.
-- An agent sandbox actually denying the store path: the rule reads paths
-  only, it cannot see the sandbox.
+- The deny fragment, after the merge into a checkout an agent session
+  starts in, with the sandbox enabled in the operator's user settings: a sandboxed listing of the store directory and a Read-tool
+  read of a file there are both refused. The rule reads paths only; it
+  cannot see the sandbox.
+
+```
+ls ~/<path>/secrets/<store>
+```
 
 The procedure and the results tables for the first four:
 `tools/probe/README.md`.

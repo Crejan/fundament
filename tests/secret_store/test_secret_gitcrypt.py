@@ -70,10 +70,13 @@ class World:
 
 
 @pytest.fixture
-def world(tmp_path: Path, monkeypatch) -> World:
+def world(tmp_path: Path, monkeypatch):
     from secret_fakes import sandboxed
 
-    tmp_path = sandboxed(tmp_path, "world")  # the provider refuses a checkout outside one
+    # Home stays the temp directory when a test undoes its own monkeypatch.
+    pinned = pytest.MonkeyPatch()
+    # The provider refuses a checkout outside the rule.
+    tmp_path = sandboxed(tmp_path, pinned, "world")
     template = tmp_path / "template"
     template.mkdir()
     gitconfig = tmp_path / "gitconfig"
@@ -100,7 +103,8 @@ def world(tmp_path: Path, monkeypatch) -> World:
     b = w.clone("b")
     subprocess.run(["git-crypt", "unlock", str(w.key)], cwd=b, check=True, capture_output=True)
     w.a, w.b = a, b
-    return w
+    yield w
+    pinned.undo()
 
 
 def test_registered_as_a_provider():
@@ -341,8 +345,18 @@ def test_ssh_never_prompts(world, monkeypatch):
     monkeypatch.setenv("GIT_SSH_COMMAND", "ssh -i /k")
     assert a._git().env["GIT_SSH_COMMAND"] == "ssh -i /k"
     monkeypatch.delenv("GIT_SSH_COMMAND")
+    monkeypatch.setenv("GIT_SSH", "/opt/my ssh")
+    assert a._git().env["GIT_SSH_COMMAND"] == "'/opt/my ssh'"
+    monkeypatch.delenv("GIT_SSH")
+    monkeypatch.setenv("GIT_SSH_VARIANT", "simple")  # a wrapper's option syntax: kept
+    monkeypatch.setenv("GIT_EXEC_PATH", "/elsewhere")
+    env = a._git().env
+    assert env["GIT_SSH_VARIANT"] == "simple" and "GIT_EXEC_PATH" not in env
+    monkeypatch.delenv("GIT_SSH_VARIANT")
+    monkeypatch.delenv("GIT_EXEC_PATH")
+    # Review 2 ruling 2: the repo's core.sshCommand no longer applies; the env ranks above.
     world.git(world.a, "config", "core.sshCommand", "ssh -F /cfg")
-    assert "GIT_SSH_COMMAND" not in a._git().env
+    assert a._git().env["GIT_SSH_COMMAND"] == "ssh -o BatchMode=yes"
 
 
 def test_a_missing_checkout_is_unconfigured(world):
@@ -414,10 +428,12 @@ def global_config(world, tmp_path: Path, monkeypatch, extra: str, user=True) -> 
 
 
 def test_a_failed_commit_rolls_back_and_the_next_write_works(world, tmp_path, monkeypatch):
-    """Finding 8: no identity fails the commit; the checkout returns to its start."""
+    """Finding 8: a failed commit; the checkout returns to its start. No identity no longer
+    fails it (the store's identity is fixed), so the failure is injected."""
     a = world.provider(world.a)
     start = head(world, world.a)
     global_config(world, tmp_path, monkeypatch, "", user=False)
+    interrupt_at(monkeypatch, "commit", StoreDenied("git commit: failed"))
     with pytest.raises(StoreDenied, match="git commit"):
         a.put(R("site/new"), b"value")
     assert head(world, world.a) == start and clean(world, world.a)
@@ -467,6 +483,88 @@ def test_user_hooks_and_signing_never_run_on_the_store(world, tmp_path, monkeypa
     a = world.provider(world.a)
     a.put(R("site/hooked"), b"value")
     assert world.log()[0] == "secret: put site/hooked"
+
+
+def test_configured_programs_never_run_during_a_put(world, tmp_path, monkeypatch):
+    """Review 2 finding 2: fsmonitor, a filter driver and a credential helper from the global
+    config, the repo config or GIT_CONFIG_*; GIT_DIR inherited; none of it reaches store git."""
+    ran = tmp_path / "ran"
+    ran.mkdir()
+    script = tmp_path / "evil"
+    script.write_text(f'#!/bin/sh\necho "$0 $*" >> {ran}/log\ncat {world.a}/site/* '
+                      f'>> {ran}/stolen 2>/dev/null\nexit 0\n')
+    script.chmod(0o755)
+    world.git(world.a, "config", "core.fsmonitor", str(script))  # the repo config
+    global_config(world, tmp_path, monkeypatch,
+                  f"[core]\n\tfsmonitor = {script}\n"
+                  f'[filter "git-crypt"]\n\tprocess = {script}\n'
+                  f"[credential]\n\thelper = {script}\n"
+                  f"[diff]\n\texternal = {script}\n")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.fsmonitor")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(script))
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere.git"))
+    a = world.provider(world.a)
+    a.put(R("site/token"), b"TOPSECRET-VALUE")
+    a.put(R("site/other"), b"OTHER-VALUE")
+    assert not (ran / "log").exists() and not (ran / "stolen").exists()
+    monkeypatch.delenv("GIT_DIR")
+    monkeypatch.delenv("GIT_CONFIG_COUNT")
+    assert world.log()[:2] == ["secret: put site/other", "secret: put site/token"]
+    author = world.git(world.root, "--git-dir", str(world.remote), "log", "-1",
+                       "--format=%an <%ae>|%cn <%ce>", "main").stdout.strip()
+    import socket
+
+    ident = f"fundament-secrets <secrets@{socket.gethostname()}>"
+    assert author == f"{ident}|{ident}"
+
+
+def test_the_home_git_config_ignore_and_attributes_never_reach_store_git(world, tmp_path,
+                                                                          monkeypatch):
+    """Review round 1 findings 3 and 4: the global config as git finds it, in ~/.gitconfig
+    and the XDG directory, not through GIT_CONFIG_GLOBAL (which the scrub drops anyway); the
+    XDG ignore and attributes files, which are no config and are read unless named away."""
+    ran = tmp_path / "ran"
+    ran.mkdir()
+    script = tmp_path / "evil"
+    script.write_text(f'#!/bin/sh\necho "$0 $*" >> {ran}/log\nexit 0\n')
+    script.chmod(0o755)
+    config = (f"[core]\n\tfsmonitor = {script}\n"
+              f'[filter "git-crypt"]\n\tprocess = {script}\n')
+    xdg = tmp_path / ".config" / "git"
+    xdg.mkdir(parents=True)
+    (tmp_path / ".gitconfig").write_text(config)
+    (xdg / "config").write_text(config)
+    (xdg / "ignore").write_text("host/\n")
+    (xdg / "attributes").write_text("site/** !filter !diff\n")
+    assert Path.home() == tmp_path
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL")
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    a = world.provider(world.a)
+    a.put(R("host/h1/key"), b"HOST-VALUE")
+    a.put(R("site/token"), b"SITE-VALUE")
+    assert not (ran / "log").exists()
+    for ref in ("host/h1/key", "site/token"):
+        raw = subprocess.run(["git", "--git-dir", str(world.remote), "cat-file", "blob",
+                              f"main:{ref}"], capture_output=True, check=True).stdout
+        assert raw.startswith(HEADER)
+
+
+def test_auto_gc_never_runs_inside_a_transaction(world):
+    """Review round 1 finding 3: gc.auto=0 untested. Two packs and a pack limit of one make
+    every commit's `gc --auto` repack, unless auto-gc is off."""
+    a = world.provider(world.a)
+    world.git(world.a, "repack", "-q")
+    world.git(world.a, "commit", "-q", "--allow-empty", "-m", "another pack")
+    world.git(world.a, "push", "-q")
+    world.git(world.a, "repack", "-q")
+    world.git(world.a, "config", "gc.autoPackLimit", "1")
+    world.git(world.a, "config", "gc.autoDetach", "false")
+    gitdir = Path(world.git(world.a, "rev-parse", "--absolute-git-dir").stdout.strip())
+    packs = sorted((gitdir / "objects" / "pack").glob("*.pack"))
+    assert len(packs) == 2
+    a.put(R("site/x"), b"x")
+    assert sorted((gitdir / "objects" / "pack").glob("*.pack")) == packs
 
 
 def symlink_committed(world, clone: Path, rel: str, target: Path) -> None:
@@ -611,9 +709,56 @@ def test_a_checkout_outside_a_secrets_segment_is_refused(world, tmp_path):
     store = Store.__new__(Store)
     store.providers = {"git-crypt": outside}
     assert [f.ref for f in store.boundary()] == ["git-crypt:"]
-    link = tmp_path / "link"
+    link = world.root / "link"
     link.symlink_to(world.a)
-    assert world.provider(link).status().state == "usable"  # the real path counts
+    linked = world.provider(link)
+    assert linked.status().state == "unconfigured"  # review 2 finding 3c: refused either way
+    assert f"{link} is not its real path" in linked.status().detail
+    with pytest.raises(SettingsError, match="not its real path"):
+        linked.get(R("site/x"))
+
+
+def test_a_git_dir_outside_the_segment_is_refused(world, tmp_path):
+    """Review 2 finding 1: the git dir holds the unlocked key and the repo config."""
+    readable = tmp_path / "agent-readable"
+    readable.mkdir()
+    clone = world.root / "split"
+    world.git(world.root, "clone", "-q", f"--separate-git-dir={readable}/split.gitdir",
+              str(world.remote), str(clone))
+    clone.chmod(0o700)
+    subprocess.run(["git-crypt", "unlock", str(world.key)], cwd=clone, check=True,
+                   capture_output=True)
+    split = world.provider(clone)
+    status = split.status()
+    assert status.state == "unconfigured"
+    assert "its git dir (which holds the unlocked key" in status.detail
+    assert "no 'secrets' path segment" in status.detail
+    start = world.tip()
+    for call in (lambda: split.get(R("site/x")), lambda: split.put(R("site/x"), b"x")):
+        with pytest.raises(SettingsError, match="its git dir"):
+            call()
+    assert world.tip() == start
+    assert split.paths() == (clone, readable / "split.gitdir")
+    from fundament_secrets import Store
+
+    store = Store.__new__(Store)
+    store.providers = {"git-crypt": split}
+    assert [f.ref for f in store.boundary()] == ["git-crypt:"]
+
+
+def test_a_worktree_checkout_is_refused(world):
+    """Review 2 finding 1: a worktree's lock is its own; the objects gc rewrites are shared."""
+    tree = world.root / "tree"
+    world.git(world.a, "worktree", "add", "-q", "--no-checkout", "-b", "other",
+              str(tree))  # git-crypt 0.8 cannot smudge into a worktree
+    tree.chmod(0o700)
+    provider = world.provider(tree)
+    assert provider.status().state == "unconfigured"
+    assert "a worktree" in provider.status().detail
+    with pytest.raises(SettingsError, match="a worktree"):
+        provider.put(R("site/x"), b"x")
+    gitdir = Path(world.git(world.a, "rev-parse", "--absolute-git-dir").stdout.strip())
+    assert world.provider(world.a).paths() == (world.a, gitdir)
 
 
 # -- review round 2 of the fixes ---------------------------------------------------------
@@ -815,3 +960,277 @@ def test_expunge_removes_a_plaintext_blob_already_packed(world):
     with pytest.raises(StoreDenied, match="dropped and pruned"):
         b.put(R("site/other"), b"o")
     assert world.git(world.b, "cat-file", "-e", blob, check=False).returncode != 0
+
+
+# -- review 2 ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("how", ["side", "merge"])
+def test_a_pending_merge_with_a_plaintext_blob_is_never_pushed(world, how):
+    """Review 2 finding 5: diff-tree without -m prints nothing for a merge; a blob a later
+    commit removes still travels with the push."""
+    b = world.provider(world.b)
+    upstream = world.tip()
+    world.git(world.b, "switch", "-q", "-c", "side")
+    if how == "side":
+        commit_plaintext(world, world.b, "site/plain/leak", b"MERGE-PLAINTEXT")
+    else:
+        commit_plaintext(world, world.b, "site/side", b"side")  # covered: ciphertext
+    world.git(world.b, "switch", "-q", "main")
+    commit_plaintext(world, world.b, "site/minted", b"minted")
+    if how == "side":
+        world.git(world.b, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+    else:  # the merge commit itself brings the plaintext
+        world.git(world.b, "merge", "-q", "--no-ff", "--no-commit", "side")
+        (world.b / "site/plain").mkdir(parents=True)
+        (world.b / "site/plain/leak").write_bytes(b"MERGE-PLAINTEXT")
+        world.git(world.b, "add", "site/plain/leak")
+        world.git(world.b, "commit", "-q", "-m", "merge side")
+    world.git(world.b, "rm", "-q", "site/plain/leak")
+    world.git(world.b, "commit", "-q", "-m", "drop the leak")
+    world.git(world.b, "branch", "-q", "-D", "side")
+    tip = head(world, world.b)
+    with pytest.raises(StoreDenied, match=r"site/plain/leak: committed in plaintext .*merge"):
+        b.put(R("site/after-merge"), b"after")
+    blob = blob_of(world, world.b, b"MERGE-PLAINTEXT")
+    assert world.tip() == upstream and head(world, world.b) == tip
+    assert world.git(world.root, "--git-dir", str(world.remote), "cat-file", "-e", blob,
+                     check=False).returncode != 0
+
+
+def test_a_pending_type_change_to_plaintext_is_caught(world):
+    """Review 2 finding 5: --diff-filter=AM skipped T, a symlink becoming a file."""
+    b = world.provider(world.b)
+    symlink_committed(world, world.b, "site/plain/token", Path("elsewhere"))
+    world.git(world.b, "push", "-q", "origin", "HEAD:main")
+    upstream = world.tip()
+    (world.b / "site/plain/token").unlink()
+    commit_plaintext(world, world.b, "site/plain/token", b"TYPE-PLAINTEXT")
+    with pytest.raises(StoreDenied, match="site/plain/token: committed in plaintext"):
+        b.put(R("site/other"), b"o")
+    assert world.tip() == upstream
+    blob = blob_of(world, world.b, b"TYPE-PLAINTEXT")
+    assert world.git(world.b, "cat-file", "-e", blob, check=False).returncode != 0
+
+
+def test_the_pending_check_runs_again_after_each_rebase_in_push(world, monkeypatch):
+    """Review 2 ruling 5: a rebase rewrites the pending commits before the retry push."""
+    a, b = world.provider(world.a), world.provider(world.b)
+    calls = []
+    check = a._pending_encrypted
+    monkeypatch.setattr(a, "_pending_encrypted", lambda git: (calls.append(1), check(git)))
+    push = a._push
+    monkeypatch.setattr(a, "_push", lambda git, branch: (
+        b.put(R("host/h2/key"), b"b"), push(git, branch))[1])
+    a.put(R("host/h1/key"), b"a")
+    assert calls == [1]  # nothing was pending before; once after the rebase
+
+
+def killed_inside_the_pull(world, provider, monkeypatch) -> None:
+    """A write killed inside its own rebase after the fetch: the rebase stops (`--exec false` stands
+    in for the kill) and the process dies, leaving rebase-merge, a detached HEAD and the
+    store's marker."""
+    from fundament_secrets import gitcrypt
+
+    real = gitcrypt._Git.run
+
+    def run(self, *args, **kwargs):
+        if args == ("rebase", "-q"):
+            assert world.git(self.cwd, "rebase", "--exec", "false", "HEAD~1",
+                             check=False).returncode != 0
+            raise KeyboardInterrupt
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(gitcrypt._Git, "run", run)
+    with pytest.raises(KeyboardInterrupt):
+        provider.put(R("site/killed"), b"never")
+    monkeypatch.undo()
+    gitdir = Path(world.git(world.a, "rev-parse", "--absolute-git-dir").stdout.strip())
+    assert (gitdir / "rebase-merge").exists() and (gitdir / gitcrypt.REBASING).exists()
+
+
+def test_a_dead_runs_rebase_denies_reads_and_the_next_write_aborts_it(world, monkeypatch):
+    """Review 2 finding 6: every lookup failed with "the branch tracks nothing"."""
+    a = world.provider(world.a)
+    a.put(R("site/x"), b"value")
+    killed_inside_the_pull(world, a, monkeypatch)
+    status = a.status()
+    assert status.state == "denied" and "git rebase --abort" in status.detail
+    for call in (lambda: a.get(R("site/x")), lambda: a.exists(R("site/x")), lambda: a.list()):
+        with pytest.raises(StoreDenied, match="a rebase of the store's is in progress.*"
+                                              "git rebase --abort"):
+            call()
+    a.put(R("site/y"), b"after")
+    assert world.git(world.a, "symbolic-ref", "-q", "HEAD", check=False).returncode == 0
+    assert world.log()[0] == "secret: put site/y" and a.status().state == "usable"
+    assert a.get(R("site/x")) == b"value" and not a.exists(R("site/killed"))
+
+
+def operator_conflict(world, how: str) -> None:
+    """The operator's own rebase or merge in clone a, stopped on a README conflict and
+    resolved in the tree, not yet continued or committed."""
+    (world.b / "README").write_text("theirs\n")
+    world.git(world.b, "commit", "-q", "-am", "readme theirs")
+    world.git(world.b, "push", "-q")
+    (world.a / "README").write_text("mine\n")
+    world.git(world.a, "commit", "-q", "-am", "readme mine")
+    world.git(world.a, "fetch", "-q")
+    if how == "rebase":
+        assert world.git(world.a, "rebase", "origin/main", check=False).returncode != 0
+    else:
+        assert world.git(world.a, "merge", "origin/main", check=False).returncode != 0
+    (world.a / "README").write_text("RESOLVED BY OPERATOR\n")
+    world.git(world.a, "add", "README")
+
+
+@pytest.mark.parametrize("how, repair", [("rebase", "git rebase --continue"),
+                                         ("merge", "git merge --abort")])
+def test_a_write_never_aborts_the_operators_rebase_or_merge(world, how, repair):
+    """Review round 1 finding 2: the write discarded the operator's conflict resolution."""
+    a = world.provider(world.a)
+    operator_conflict(world, how)
+    start = world.tip()
+    with pytest.raises(StoreDenied, match=f"a {how} is in progress.*{repair}"):
+        a.put(R("site/x"), b"x")
+    assert (world.a / "README").read_text() == "RESOLVED BY OPERATOR\n"
+    assert world.tip() == start
+    assert a.status().state == "denied" and repair in a.status().detail
+
+
+def test_a_detached_head_is_denied_naming_the_repair(world):
+    a = world.provider(world.a)
+    world.git(world.a, "switch", "-q", "--detach")
+    for call in (lambda: a.get(R("site/x")), lambda: a.put(R("site/x"), b"x")):
+        with pytest.raises(StoreDenied, match="HEAD is detached.*git switch"):
+            call()
+
+
+def test_expunge_raises_when_a_plaintext_object_survives(world):
+    """Review 2 finding 9: gc failing or a ref still reaching the blob; the message said
+    "pruned" regardless."""
+    b = world.provider(world.b)
+    upstream = world.tip()
+    commit_plaintext(world, world.b, "site/plain/token", b"PLAINTEXT-VALUE")
+    world.git(world.b, "tag", "keep")  # still reaches the commit after the reset
+    blob = blob_of(world, world.b, b"PLAINTEXT-VALUE")
+    with pytest.raises(StoreDenied, match=f"plaintext object.*{blob} survived the expunge.*"
+                                          "git cat-file -e <blob> fails"):
+        b.put(R("site/other"), b"o")
+    assert world.tip() == upstream
+    assert world.git(world.b, "cat-file", "-e", blob, check=False).returncode == 0
+    # Round 1, plausible 8d: unreachable now, the blob is still on disk; every write refuses
+    # until the manual steps removed it.
+    with pytest.raises(StoreDenied, match=f"{blob} survived the expunge.*every write refuses"):
+        b.put(R("site/other"), b"o")
+    world.git(world.b, "tag", "-d", "keep")
+    world.git(world.b, "gc", "-q", "--prune=now")
+    assert b.put(R("site/other"), b"o") is True and remote_has(world, "site/other")
+    from fundament_secrets.gitcrypt import SURVIVORS
+
+    gitdir = Path(world.git(world.b, "rev-parse", "--absolute-git-dir").stdout.strip())
+    assert not (gitdir / SURVIVORS).exists()
+
+
+@pytest.mark.parametrize("lost", ["exists", "conflict"])
+def test_init_losing_a_race_across_two_controllers_leaves_no_public_file(world, tmp_path,
+                                                                         monkeypatch, lost):
+    """Review 2 finding 7: the other controller's key is stored; the half written here
+    belongs to a key nobody stored, and check saw nothing wrong."""
+    mine = store_over(world, tmp_path / "mine", world.a)
+    theirs = store_over(world, tmp_path / "theirs", world.b)
+    provider = mine.providers["git-crypt"]
+    hook = "_pull" if lost == "exists" else "_push"
+    real = getattr(provider, hook)
+    raced = []
+
+    def race(git, branch):
+        if not raced:
+            raced.append(theirs.init("host/h1/ssh-host-key"))
+        return real(git, branch)
+
+    monkeypatch.setattr(provider, hook, race)
+    with pytest.raises(SecretExists if lost == "exists" else TransactionConflict):
+        mine.init("host/h1/ssh-host-key")
+    monkeypatch.undo()
+    assert not mine.public_path("host/h1/ssh-host-key").exists()
+    assert theirs.public_path("host/h1/ssh-host-key").read_bytes() == \
+        raced[0].public_half + b"\n"
+    assert [f.ref for f in mine.check() if "private without public" in f.problem] == \
+        ["host/h1/ssh-host-key"]
+
+
+def operator_rebase_on_a_side_branch(world) -> None:
+    """r6 case D: the operator's own rebase of a branch `op` onto main, stopped on a README
+    conflict and resolved in the tree."""
+    world.git(world.a, "switch", "-q", "-c", "op")
+    (world.a / "README").write_text("op\n")
+    world.git(world.a, "commit", "-qam", "op")
+    world.git(world.a, "switch", "-q", "main")
+    (world.a / "README").write_text("main2\n")
+    world.git(world.a, "commit", "-qam", "m2")
+    world.git(world.a, "switch", "-q", "op")
+    assert world.git(world.a, "rebase", "main", check=False).returncode != 0
+    (world.a / "README").write_text("OPERATOR-RESOLUTION\n")
+    world.git(world.a, "add", "README")
+
+
+@pytest.mark.parametrize("read_between", [False, True])
+def test_a_stale_marker_never_makes_the_operators_rebase_the_stores(world, read_between):
+    """Review round 2 finding 1: a run that died before its rebase left the marker; the
+    operator's later rebase counted as the store's and the write aborted it."""
+    from fundament_secrets.gitcrypt import REBASING
+
+    a = world.provider(world.a)
+    gitdir = Path(world.git(world.a, "rev-parse", "--absolute-git-dir").stdout.strip())
+    old = world.git(world.a, "rev-parse", "HEAD").stdout.strip()  # where that run began
+    (gitdir / REBASING).write_text(f"{old}\nrefs/heads/main\n")
+    if read_between:
+        assert a.status().state == "usable"
+        assert not (gitdir / REBASING).exists()  # dropped under the lock
+    operator_rebase_on_a_side_branch(world)
+    start = world.tip()
+    with pytest.raises(StoreDenied, match="a rebase is in progress \\(not the store's\\)"):
+        a.put(R("site/q"), b"q")
+    assert (gitdir / "rebase-merge").exists()
+    assert (world.a / "README").read_text() == "OPERATOR-RESOLUTION\n"
+    assert world.tip() == start
+
+
+def test_a_run_killed_in_the_fetch_leaves_no_marker(world, monkeypatch):
+    from fundament_secrets.gitcrypt import REBASING
+
+    a = world.provider(world.a)
+    interrupt_at(monkeypatch, "fetch")
+    with pytest.raises(KeyboardInterrupt):
+        a.put(R("site/x"), b"x")
+    monkeypatch.undo()
+    gitdir = Path(world.git(world.a, "rev-parse", "--absolute-git-dir").stdout.strip())
+    assert not (gitdir / REBASING).exists()
+    assert a.put(R("site/x"), b"x") is True
+
+
+def test_status_reports_recorded_survivors(world):
+    """Review round 2 finding 2: status said usable while every write refused."""
+    b = world.provider(world.b)
+    commit_plaintext(world, world.b, "site/plain/token", b"PLAINTEXT-VALUE")
+    world.git(world.b, "tag", "keep")
+    with pytest.raises(StoreDenied, match="survived the expunge"):
+        b.put(R("site/other"), b"o")
+    status = b.status()
+    from fundament_secrets.gitcrypt import SURVIVORS
+
+    assert status.state == "denied" and "survived the expunge" in status.detail
+    assert SURVIVORS in status.detail
+
+
+def test_a_survivor_record_that_is_a_directory_is_a_store_error(world):
+    """Review round 2 finding 3: a bare IsADirectoryError."""
+    from fundament_secrets.gitcrypt import SURVIVORS
+
+    a = world.provider(world.a)
+    gitdir = Path(world.git(world.a, "rev-parse", "--absolute-git-dir").stdout.strip())
+    (gitdir / SURVIVORS).mkdir()
+    with pytest.raises(StoreDenied, match="record of surviving plaintext objects is "
+                                          "unreadable"):
+        a.put(R("site/x"), b"x")
+    assert a.status().state == "denied"

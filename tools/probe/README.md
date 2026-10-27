@@ -53,15 +53,17 @@ store: `gitcrypt.py --clone <clone> --ref probe/<x> --commit-random-value
 [--hold 20]` runs one gated init (random value, never printed) and prints
 the outcome, the pending count and HEAD. The flag is required: the probe
 commits and pushes that value into the real store. Delete the `probe/` refs
-afterwards.
+afterwards. A clone ahead of its upstream is refused: the probe checks no
+pending blob for plaintext, the product does before every push.
 
 - a: start both within the hold, refs `probe/one` and `probe/two`; both
   print `pushed`, the remote's log is linear, nobody forced.
 - b: the same with one ref on both; one `pushed`, the other `conflict`
   with tree clean, pending 0 and HEAD at the remote's tip.
 - d: cut the network during the hold; expect `committed, not pushed`,
-  pending 1; restore, run another ref: `pushed`, pending 0, both on the
-  remote.
+  pending 1; restore; the probe now refuses the clone; one product write
+  (`fundament secret`) pushes the pending commit after checking its blobs:
+  pending 0, both on the remote.
 
 What differs there: the push crosses the network (latency widens the race
 window, so a and b may need a few tries to collide); a rejection may come

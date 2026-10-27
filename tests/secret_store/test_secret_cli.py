@@ -113,7 +113,7 @@ def test_replace_and_rm_ask_for_the_ref_typed_back(run, store, tmp_path):
 
 def test_the_typo_guard_is_documented_as_no_security_control():
     assert "not a security control" in cli._confirm.__doc__.lower()
-    assert "not a security control" in cli.__doc__ and "secrets` path segment" in cli.__doc__
+    assert "not a security control" in cli.__doc__ and "spelled `secrets` on disk" in cli.__doc__
 
 
 def test_get_to_file_needs_no_terminal(run, store, tmp_path):
@@ -234,7 +234,8 @@ class PathProvider:
         return getattr(self.inner, name)
 
 
-def test_check_refuses_a_store_path_without_a_secrets_segment(run, store, tmp_path):
+def test_check_refuses_a_store_path_without_a_secrets_segment(run, store, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
     outside = tmp_path / "store"
     outside.mkdir()
     store.providers["memory"] = PathProvider(mem(store), outside)
@@ -243,17 +244,21 @@ def test_check_refuses_a_store_path_without_a_secrets_segment(run, store, tmp_pa
     assert "precondition does not hold" in err
 
 
-def test_check_passes_the_path_rule_under_a_secrets_segment(run, store, tmp_path):
-    store.providers["memory"] = PathProvider(mem(store), sandboxed(tmp_path))
+def test_check_passes_the_path_rule_under_a_secrets_segment(run, store, tmp_path, monkeypatch):
+    store.providers["memory"] = PathProvider(mem(store), sandboxed(tmp_path, monkeypatch))
     code, out, _ = run("check")
     assert code == 1 and "path segment" not in out and "required (stop) and missing" in out
 
 
-def test_the_path_rule_counts_the_real_path(run, store, tmp_path):
-    link = sandboxed(tmp_path).parent.parent / "link"
-    link.symlink_to(tmp_path / "secrets" / "store")
+def test_a_symlink_in_a_store_path_is_refused_either_way(run, store, tmp_path, monkeypatch):
+    """Review 2 finding 3c: whoever can change a symlink moves the store, so the configured
+    path must be its real path; the sandbox matches the real path."""
+    real = sandboxed(tmp_path, monkeypatch)
+    link = tmp_path / "link"
+    link.symlink_to(real)
     store.providers["memory"] = PathProvider(mem(store), link)
-    assert "path segment" not in run("check")[1]
+    code, out, _ = run("check")
+    assert code == 2 and f"{link} is not its real path" in out
     elsewhere = tmp_path / "plain"
     elsewhere.mkdir()
     disguised = tmp_path / "secrets" / "alias"

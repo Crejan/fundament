@@ -24,12 +24,13 @@ from .errors import (
     StoreDenied,
     StoreLocked,
     StoreUnreachable,
+    TransactionConflict,
 )
 from .generators import Public, generator
 from .kinds import decode, normalise
 from .provider import Provider, Status, outside_sandbox, provider_class
 from .refs import Ref, entity_check, parse_prefix, parse_ref, under
-from .settings import load_settings
+from .settings import load_settings, moved_settings
 from .site import SiteView, load_view
 from .slots import DerivedSlot, Slot
 
@@ -169,6 +170,11 @@ class Store:
             self._write_public(public_file, public.public_half)
         try:
             provider.put(ref, secret, replace=False)
+        except (SecretExists, TransactionConflict):
+            # Another writer's value won (another controller's clone): the half written here
+            # belongs to a key that was never stored.
+            public_file.unlink(missing_ok=True)
+            raise
         except BaseException:
             # A failed put may still have stored the value (an interrupt after the push):
             # the public half goes only when the private one is verifiably absent.
@@ -354,4 +360,7 @@ def open_store(site_dir: str | os.PathLike, *, settings_path: str | os.PathLike 
     classes = {t: provider_class(t) for t in view.config.types}
     settings = load_settings(view.name, path=settings_path, env=env)
     providers = {t: cls(view.name, settings.get(t, {})) for t, cls in classes.items()}
+    hint = moved_settings(view.name) if settings_path is None else None
+    for provider in providers.values():
+        provider.hint = hint or ""
     return Store(view, providers)

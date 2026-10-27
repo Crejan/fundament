@@ -11,10 +11,16 @@ that pins a fundament release and holds the model data, the secrets binding
 and the site documentation.
 
 Precondition of the secret store on a controller that also runs agents:
-the store checkout and the exported key live under a `secrets/` directory,
-which the agent sandbox denies; it is the one thing that keeps agents out
-of the store. The product repository itself has no directory of that name.
-Mechanism: `doc/secret-store/index.md#the-agent-boundary`.
+two boundaries keep agents out of it. Every path the store trusts (its
+checkout and git dirs, the controller settings file) is a real path under
+home below a `secrets/` directory, which the agent sandbox denies; the
+product's `.claude/settings.json` carries that deny, and a site repository
+carries the same fragment. And no agent-written code runs in the process
+that holds the store: agents work in worktrees, the operator merges, and
+converge runs only merged code from the site repository's root
+checkout on `main`. The
+product repository itself has no directory named `secrets`. Mechanism and
+obligations: `doc/secret-store/index.md#the-agent-boundary`.
 
 Status: the architecture is being built unit by unit. `CLAUDE.md` describes
 the intended layout and the working rules; `make help` lists what exists.

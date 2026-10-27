@@ -14,6 +14,7 @@ description:
     temporary file; core's copy and template write a controller temporary file in any case.
     The action refuses rather than leave the secret on a disk.
   - Always no_log; diff is never shown.
+  - Only a ref a slot derives is delivered; any other is refused, like the lookup.
 options:
   ref:
     description: The ref; its slot's kind decides the bytes (a blob as is).
@@ -30,7 +31,10 @@ options:
     description: The file's group.
     type: str
   mode:
-    description: The file's mode.
+    description:
+      - The file's octal mode, checked on the controller before any module call, as
+        C(fundament secret get --mode); group or other write, setuid, setgid, sticky and
+        symbolic modes are refused, a world-readable mode warns.
     type: raw
     default: "0400"
   on_differ:

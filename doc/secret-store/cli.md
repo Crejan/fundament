@@ -34,9 +34,13 @@ The command is the operator's; an agent never runs it against a store
 | `check` | the path rule (`Store.boundary`), then the findings of `Store.check`; fails when there is one |
 | `import --map M --from DIR [--apply]` | migrate an old store ([Migration](#migration)) |
 
-`check` refuses (exit 2) when a local store path lies outside a `secrets`
-segment, printing one line per path, before it looks at any ref: a store
-there is readable by every agent on the controller.
+`check` refuses (exit 2) when a local store path breaks the path rule
+([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule)),
+printing one line per path with the reason, before it looks at any ref: a
+store there is readable by every agent on the controller. For git-crypt it
+reports the checkout, its git dir and its common dir. A settings file that
+breaks the rule fails every subcommand, `check` included, when the store
+is opened ([index.md#controller-settings](index.md#controller-settings)).
 
 ## Rules
 
@@ -58,14 +62,24 @@ there is readable by every agent on the controller.
 - **`--mode` is octal within 0777, without group or other write**:
   setuid, setgid and sticky bits are refused, and so is any write bit for
   group or other, since a writable secret file lets another user swap the
-  value. Other-read is written with a warning on stderr: a consumer file
-  readable by everyone is the operator's call.
+  value; a symbolic mode is refused. Other-read is written with a warning
+  on stderr: a consumer file readable by everyone is the operator's call.
+  The rule is one library function, `fundament_secrets.secret_mode`
+  (`ModeError` on refusal), which `secret_file` applies too
+  ([ansible.md#secret_file](ansible.md#secret_file)).
 - **One stderr line per call**: `secret <op> <ref> <outcome>`.
 
 Exit codes are the table in the `fundament_secrets.cli` docstring: success,
 failure, usage or refusal, missing, and store unavailable (locked, denied,
 unreachable) are distinct. `status` of an unconfigured provider is a
-failure, not "unavailable": the fix is a setting, not an unlock.
+failure, not "unavailable": the fix is a setting, not an unlock; its
+detail names a settings file left at the old place
+([index.md#controller-settings](index.md#controller-settings)). `status`
+is `denied` for a checkout mid-rebase, mid-merge or detached and while a
+failed expunge's plaintext objects are still present, naming the repair
+([providers.md#interrupted-runs](providers.md#interrupted-runs),
+[providers.md#three-checks-keep-plaintext-off-the-remote](providers.md#three-checks-keep-plaintext-off-the-remote));
+it changes nothing.
 
 ## Migration
 

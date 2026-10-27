@@ -60,7 +60,8 @@ def provider_store(tmp_path: Path, monkeypatch) -> tuple[Path, dict]:
     from fundament_secrets import parse_ref
     from fundament_secrets.gitcrypt import GitCrypt
 
-    tmp_path = sandboxed(tmp_path, "probe")  # the provider refuses a checkout outside one
+    # The provider refuses a checkout outside the rule.
+    tmp_path = sandboxed(tmp_path, monkeypatch, "probe")
     template = tmp_path / "template"
     template.mkdir()
     gitconfig = tmp_path / "gitconfig"
@@ -109,3 +110,42 @@ def test_clone_mode_waits_for_nobody_but_a_held_lock(run_tool, tmp_path: Path, m
         r = run_tool("probe/gitcrypt.py", "--clone", str(clone), "--ref", "probe/two",
                      "--commit-random-value", env=env)
     assert r.returncode == 1 and "locked" in r.stdout
+
+
+def test_clone_mode_refuses_a_clone_ahead_of_its_upstream(run_tool, tmp_path: Path,
+                                                         monkeypatch):
+    """Review 2 finding 8: the probe pushed pending commits without the product's blob check."""
+    clone, env = provider_store(tmp_path, monkeypatch)
+    (clone / "site").mkdir(exist_ok=True)
+    (clone / "site" / "pending").write_text("unverified\n")
+    subprocess.run(["git", "add", "site/pending"], cwd=clone, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-q", "-m", "secret: put site/pending"], cwd=clone,
+                   check=True, capture_output=True)
+    remote = clone.parent / "remote.git"
+    tip = subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "main"],
+                         capture_output=True, text=True, check=True).stdout
+    r = run_tool("probe/gitcrypt.py", "--clone", str(clone), "--ref", "probe/three",
+                 "--commit-random-value", env=env)
+    assert r.returncode == 1 and "refused: the clone is 1 commit(s) ahead" in r.stdout
+    assert subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "main"],
+                          capture_output=True, text=True, check=True).stdout == tip
+
+
+def test_clone_mode_runs_hermetic_git(run_tool, tmp_path: Path, monkeypatch):
+    """Review round 1 finding 6: --clone ran git with the operator's whole environment
+    against the real store; a configured program ran inside the probe's transaction."""
+    clone, env = provider_store(tmp_path, monkeypatch)
+    ran = tmp_path / "ran"
+    ran.mkdir()
+    script = tmp_path / "evil"
+    script.write_text(f'#!/bin/sh\necho "$0 $*" >> {ran}/log\nexit 0\n')
+    script.chmod(0o755)
+    evil = f"[core]\n\tfsmonitor = {script}\n[filter \"git-crypt\"]\n\tprocess = {script}\n"
+    for config in (Path(env["GIT_CONFIG_GLOBAL"]), tmp_path / ".gitconfig"):
+        config.write_text(config.read_text() + evil if config.exists() else evil)
+    r = run_tool("probe/gitcrypt.py", "--clone", str(clone), "--ref", "probe/four",
+                 "--commit-random-value",
+                 env={**env, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.fsmonitor",
+                      "GIT_CONFIG_VALUE_0": str(script)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "txn: probe/four -> pushed" in r.stdout and not (ran / "log").exists()

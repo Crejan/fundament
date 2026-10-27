@@ -75,8 +75,16 @@ never written to the controller's disk:
 - **`on_differ: fail`** (the default) keeps a present file with other
   content and fails: a key a target already uses (a pool key) is never
   overwritten by accident.
+- **`mode` follows the rule of `get --mode`**
+  ([cli.md#rules](cli.md#rules)), applied first, before the store is read
+  and before any module call: group or other write, setuid, setgid, sticky
+  and symbolic modes fail the task; a world-readable mode is delivered with
+  a warning in the result. An integer (YAML's unquoted `0400`) is taken as
+  is, a string must be octal digits; the module receives the mode as octal
+  text.
 - Check mode sends no bytes.
-- A ref no slot derives is delivered as a blob, byte for byte.
+- A ref no slot derives is refused, as by the lookup
+  ([index.md#slots-and-gates](index.md#slots-and-gates)).
 - The result carries no value and is always `no_log` ([no_log](#no_log)).
 
 ## secret_put
@@ -119,7 +127,8 @@ more than one ref, [secret_gate](#secret_gate) is the path.
 Phase 0 of the profile table, once on the controller before any host
 changes (`slots`: refs to gate, default every slot the site derives; a ref
 no slot derives is refused). This is where missing values are created, in
-bulk, in one task with `run_once`: per-host tasks against the store run as
+bulk, in one task with `run_once`, by the operator's converge
+([index.md#boundary-2-the-converge](index.md#boundary-2-the-converge)): per-host tasks against the store run as
 parallel forks that queue on the store's lock
 ([providers.md#the-transaction](providers.md#the-transaction)).
 
@@ -152,9 +161,9 @@ the invocation (the content, the slurp). Their results are `no_log` too.
 `secret_gate` and `secret_init` results are not: missing refs and public
 fields are what the operator needs to see.
 
-The slots a site derives: [../model/secrets.md](../model/secrets.md). The
-lookup's value read, `secret_put` and `secret_init` refuse a ref no slot
-derives.
+The slots a site derives: [../model/secrets.md](../model/secrets.md). Every
+plugin refuses a ref no slot derives; the lookup's `exists=true` answers
+([index.md#slots-and-gates](index.md#slots-and-gates)).
 
 ## Debug mode
 

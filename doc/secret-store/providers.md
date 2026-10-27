@@ -20,8 +20,8 @@ types and defaults below are cited from there, not copied.
 | `usable` | operations will run |
 | `locked` | the store holds ciphertext only (git-crypt checkout without its key) |
 | `unreachable` | the remote or the keychain daemon did not answer |
-| `denied` | the platform refused, the store is another site's or not a store, or the git-crypt checkout is not private |
-| `unconfigured` | a required setting is missing, or a setting names nothing usable (a git-crypt checkout that does not exist or lies outside a `secrets` segment) |
+| `denied` | the platform refused, the store is another site's or not a store, the git-crypt checkout is not private, it is mid-rebase, mid-merge or detached ([Interrupted runs](#interrupted-runs)), or a failed expunge left plaintext objects ([Three checks](#three-checks-keep-plaintext-off-the-remote)) |
+| `unconfigured` | a required setting is missing, or a setting names nothing usable (a git-crypt checkout that does not exist, is a worktree, or breaks the path rule with it or its git dirs) |
 
 ## git-crypt
 
@@ -40,13 +40,22 @@ to `git-crypt init -k`). Ref `a/b/c` is the file `<checkout>/a/b/c`, mode
 
 Before every operation, reads and `status` included, in this order:
 
-1. The real path of `checkout` has a `secrets` segment
-   ([index.md#the-agent-boundary](index.md#the-agent-boundary)); otherwise
-   `SettingsError`, status `unconfigured`, before any git call.
-2. It is the top of a git checkout on a branch.
-3. [The sentinel](#the-sentinel): a keyless clone is `locked` whatever its
+1. `checkout` passes the path rule
+   ([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule))
+   before any git call, and is a directory.
+2. Its git dir and common dir, as git reports them
+   (`rev-parse --path-format=absolute`, symlinks resolved by git), pass
+   the rule too: they hold the unlocked key and the repo config. A git dir
+   that differs from the common dir is a worktree and is refused, since
+   worktrees take separate locks while sharing the objects an expunge
+   rewrites; the store is a clone. A clone made with
+   `--separate-git-dir` outside the segment is refused by the rule.
+   Steps 1 and 2 fail with `SettingsError`, status `unconfigured`.
+3. No interrupted run is left in it ([Interrupted runs](#interrupted-runs)).
+4. It is exactly the top of a git checkout on a branch.
+5. [The sentinel](#the-sentinel): a keyless clone is `locked` whatever its
    mode.
-4. The root is mode 0700 and owned by the calling user; otherwise
+6. The root is mode 0700 and owned by the calling user; otherwise
    `StoreDenied`, status `denied`. Git checks files out at the umask's mode
    (0644 on pull and unlock), so only the root keeps them from other local
    users; one check on the root has no window and nothing to forget on a
@@ -99,17 +108,47 @@ HEAD and the local branch, the only ones that held the commit, are expired,
 and `git gc --prune=now` runs, so the plaintext blob leaves this clone's
 object store. `gc` rather than `prune`: an object an automatic gc already
 packed survives a prune. Every other ref and reflog (an operator's
-stashes) keeps its objects reachable and survives the gc.
+stashes) keeps its objects reachable and survives the gc. Auto-gc is off
+in store git ([Hermetic git](#hermetic-git)), so no detached gc races the
+expunge.
+
+The expunge is verified: afterwards `git cat-file -e` runs for each
+dropped blob. A survivor that is ciphertext is another ref's identical
+value (git-crypt encrypts deterministically) and stays. A plaintext
+survivor (a running gc holding `gc.pid`, a tag or other ref reaching it)
+fails the write with `StoreDenied`, nothing pushed, naming the blobs and
+the steps to finish by hand; it never reports "pruned". The survivors are
+recorded in `<git-dir>/fundament-store.survivors`, and every later write,
+first thing under the lock, checks the recorded blobs again: while any is
+still present as plaintext the write refuses with the same steps; once all
+are gone the record is removed. `status` checks the record too, without
+clearing it, and is `denied` naming the blobs, the record's path and the
+steps, so a gate or `check` names them before any write. Other reads are
+not gated: the blob holds a value the operator may read anyway; the
+refusal keeps the store from moving on while plaintext lies in the clone.
+A record that cannot be read is a `StoreDenied` naming the file, for
+writes and `status`; one that cannot be written is named in the expunge's
+error.
 
 Before pending commits are pushed ([The transaction](#the-transaction),
-step 3), check 3 runs over every regular-file ref each of them adds or
-changes; symlinks are skipped, since git-crypt never filters one and reads
-refuse them. A process killed between its commit and its check leaves
-exactly such an unverified commit:
+step 3), and again after every rebase of a retried push (step 8), every
+blob the push would send is checked: the objects of `git rev-list
+--objects @{upstream}..HEAD`. Each blob a pending commit introduces (its
+tree entry is in no parent's tree) at a ref path as a regular file gets
+check 3. Merge commits and type changes (a symlink turned file) are
+covered, and a blob a later commit removes still counts, since the push
+still sends it. Symlinks are skipped, since git-crypt never filters one
+and reads refuse them. A process killed between its commit and its check
+leaves exactly such an unverified commit:
 
-- plaintext commits at the tip (no sound commit after them): dropped and
-  expunged, nothing pushed, and the write fails naming the refs ("committed
-  in plaintext and never pushed"); the values named are created again;
+- plaintext commits at the tip of a linear pending history (no sound
+  commit after them, no merge in the range): dropped and expunged, nothing
+  pushed, and the write fails naming the refs ("committed in plaintext and
+  never pushed"); the values named are created again;
+- a merge in the pending range: never dropped automatically; nothing is
+  pushed and nothing changed, and the error asks for the unpushed history
+  to be rewritten by hand so no commit holds the named blobs, every later
+  value kept, followed by the reflog, gc and `cat-file` steps below;
 - plaintext under a sound later commit: nothing is pushed and nothing
   changed, and every write fails ("under later unpushed commits"), because
   dropping it would drop the later value too. The error names each
@@ -151,7 +190,9 @@ could remove an operator's own.
    first. When the remote is unreachable, `NotPushed`, nothing changed. When a
    pending commit conflicts with the remote, see
    [A conflicting pending commit](#a-conflicting-pending-commit).
-4. `pull --rebase`; unreachable or failing, nothing changed.
+4. Pull: `fetch`, then `rebase` onto the upstream under the store's
+   marker ([Interrupted runs](#interrupted-runs)); unreachable or failing,
+   nothing changed.
 5. The sentinel again, for a write the coverage and ignore checks again
    (the pull may have brought `.gitattributes` or `.gitignore`), then the
    create-only test (`put` on a present ref is `SecretExists`; `delete` of
@@ -160,15 +201,18 @@ could remove an operator's own.
 6. Write. A replace with identical bytes stages nothing (git-crypt encrypts
    deterministically): no commit, and `put` returns `False`.
 7. Commit `secret: <put|replace|delete> <ref>`, verify (check 3). Any
-   failure or interrupt from the write up to the verified commit (no git
-   identity, a failing `git add`, a failing `cat-file`, a plaintext blob,
+   failure or interrupt from the write up to the verified commit (a
+   failing `git commit` or `git add`, a failing `cat-file`, a plaintext blob,
    an interrupt) resets to the start commit, cleans the ref's path and
    removes this process's temporary file, and expunges once a commit was
    made: only a verified commit is ever left behind, and the next write
    finds a clean checkout.
-8. Push, never forced. A rejected push is rebased and retried, bounded by
-   `gitcrypt.PUSH_ATTEMPTS`; a rebase that fails is always aborted, so the
-   checkout never stays mid-rebase.
+8. Push, never forced. A rejected push is rebased (fetch, then rebase
+   under the marker, as in step 4) and retried, bounded by
+   `gitcrypt.PUSH_ATTEMPTS`; after each rebase the pending blob check runs
+   again, since the rebase rewrote every pending commit. A rebase that
+   fails is always aborted, so a live call never leaves the checkout
+   mid-rebase.
 
 Outcomes:
 
@@ -206,16 +250,88 @@ git pull --rebase
 git push
 ```
 
+### Interrupted runs
+
+A run killed inside the store's rebase leaves the checkout mid-rebase,
+and every branch lookup fails on it. The store pulls as `fetch`, then
+`rebase` (the transaction's pull and every retry of a push), and writes
+the marker `<git-dir>/fundament-store.rebasing` between the two, so a run
+killed in the network leaves none. The marker holds two lines, the start
+commit and the branch ref; it is removed after a success or the store's
+own abort. A rebase is the store's only when git's record of it
+(`orig-head`, `head-name`) equals the marker; any other rebase is the
+operator's, and so is a `MERGE_HEAD`, since the store never merges.
+
+A marker with no rebase in progress is a run's that died before its
+rebase began: the next read or write removes it under the store's lock,
+where no rebase of the store's runs, so a later rebase of the operator's
+is never taken for the store's.
+
+In step 3 of [The checkout](#the-checkout), before the branch check, the
+provider looks for `rebase-merge`, `rebase-apply` and `MERGE_HEAD` in the
+git dir and for a detached HEAD, and when one is there it takes the lock.
+A live transaction rebases only under the exclusive lock, so a state still
+seen under the lock is no live run's:
+
+- the store's own dead rebase: a write takes the lock exclusive, aborts
+  it, removes the marker and goes on; a read is denied naming `git rebase
+  --abort` or the next write;
+- the operator's rebase or merge: never aborted, since that would discard
+  a person's conflict resolution. Reads and writes are denied
+  (`StoreDenied`) naming the repair: finish it (`git rebase --continue`,
+  `git commit`) or abort it (`git rebase --abort`, `git merge --abort`);
+- a detached HEAD without either: the branch is unknown; reads and writes
+  are denied naming `git switch`.
+
+`status` is `denied` in each case, and a lock busy at that point is
+`denied` too.
+
+```
+git rebase --continue
+git rebase --abort
+git commit
+git merge --abort
+git switch <branch>
+```
+
+### Hermetic git
+
+Configuration can run programs (`core.fsmonitor`, a filter or credential
+helper, `diff.external`, hooks, a signing program), and any of them would
+run inside the operator's transaction with the value being written. So
+every git call of the store (`gitcrypt.git_env`, `gitcrypt.git_config`):
+
+- reads no system or global configuration (`GIT_CONFIG_NOSYSTEM`,
+  `GIT_CONFIG_GLOBAL` set to the null device); the repo config is under
+  the path rule ([The checkout](#the-checkout));
+- inherits no `GIT_*` variable from the caller (`GIT_DIR`,
+  `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS` and the rest), except the
+  ssh command and `GIT_SSH_VARIANT` ([Unattended git](#unattended-git));
+- runs with hooks, commit signing, fsmonitor and auto-gc off, and with
+  `core.excludesFile` and `core.attributesFile` set to the null device:
+  the user's global ignore and attributes files are no config, so
+  dropping the global config does not turn them off (a global ignore
+  pattern would refuse refs as ignored);
+- commits as `fundament-secrets <secrets@<hostname>>`, so a store commit
+  needs no identity from the operator's configuration.
+
+Identity, signing, helpers and ssh settings in the operator's global git
+configuration do not apply to the store. The git-crypt probe's `--clone`
+runs with a copy of the same environment and `-c` set
+(`tools/probe/gitcrypt.py`, `hermetic_env`, `hermetic_config`).
+
 ### Unattended git
 
-`GIT_TERMINAL_PROMPT=0`, and `GIT_SSH_COMMAND` is `ssh -o BatchMode=yes`
-unless the environment sets `GIT_SSH_COMMAND` or `GIT_SSH` or the checkout
-sets `core.sshCommand`: a gate runs unattended, so git and ssh fail rather
-than ask for a password, a passphrase or a host key. Every git call of the
-store runs with `core.hooksPath=/dev/null` and `commit.gpgsign=false`: a
-user's hook could print a diff (plaintext, under the git-crypt diff driver)
-into an error message, and a signing prompt hangs an unattended gate; hooks
-and commit signing configured globally do not apply to store commits.
+`GIT_TERMINAL_PROMPT=0`, and `GIT_SSH_COMMAND` is always set: the caller's
+`GIT_SSH_COMMAND`, else the caller's `GIT_SSH` quoted as a command, else
+`ssh -o BatchMode=yes`. `GIT_SSH_VARIANT` passes through: it tells git the
+option syntax of a caller's ssh wrapper and runs nothing. A gate runs
+unattended, so git and ssh fail rather than ask for a password, a
+passphrase or a host key. Git ranks
+`GIT_SSH_COMMAND` above `core.sshCommand`, so a `core.sshCommand` in the
+store's repo config has no effect. An ssh setting for the store goes into
+`GIT_SSH_COMMAND` or `~/.ssh/config`.
+
 `status(remote=True)`
 adds `git ls-remote` and reports `unreachable` when it fails; the gate uses
 that before it creates anything.

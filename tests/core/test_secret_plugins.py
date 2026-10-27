@@ -142,8 +142,8 @@ def run_modules(plugin, monkeypatch):
 
 
 def test_secret_file_needs_pipelining(store, monkeypatch, tmp_path):
-    store.put("site/pool-key", b"KEY", "blob")
-    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(tmp_path / "k")},
+    store.put("site/licence", b"KEY", "blob")
+    plugin = action("secret_file", {"ref": "site/licence", "dest": str(tmp_path / "k")},
                     pipelining=False)
     run_modules(plugin, monkeypatch)
     result = plugin.run(task_vars=VARS)
@@ -152,9 +152,9 @@ def test_secret_file_needs_pipelining(store, monkeypatch, tmp_path):
 
 
 def test_secret_file_sends_bytes_only_when_absent(store, monkeypatch, tmp_path):
-    store.put("site/pool-key", b"KEY-BYTES", "blob")
+    store.put("site/licence", b"KEY-BYTES", "blob")
     dest = tmp_path / "pool.key"
-    args = {"ref": "site/pool-key", "dest": str(dest), "mode": "0400"}
+    args = {"ref": "site/licence", "dest": str(dest), "mode": "0400"}
     plugin = action("secret_file", args)
     run_modules(plugin, monkeypatch)
     result = plugin.run(task_vars=VARS)
@@ -176,15 +176,15 @@ def test_secret_file_sends_bytes_only_when_absent(store, monkeypatch, tmp_path):
 
 
 def test_secret_file_on_differ(store, monkeypatch, tmp_path):
-    store.put("site/pool-key", b"NEW", "blob")
+    store.put("site/licence", b"NEW", "blob")
     dest = tmp_path / "pool.key"
     dest.write_bytes(b"OLD")
-    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(dest)})
+    plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest)})
     run_modules(plugin, monkeypatch)
     result = plugin.run(task_vars=VARS)
     assert result["failed"] and "on_differ=fail" in result["msg"]
     assert dest.read_bytes() == b"OLD" and len(plugin.calls) == 1
-    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(dest),
+    plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest),
                                     "on_differ": "replace"})
     run_modules(plugin, monkeypatch)
     assert plugin.run(task_vars=VARS)["changed"]
@@ -192,9 +192,9 @@ def test_secret_file_on_differ(store, monkeypatch, tmp_path):
 
 
 def test_secret_file_check_mode_writes_nothing(store, monkeypatch, tmp_path):
-    store.put("site/pool-key", b"KEY", "blob")
+    store.put("site/licence", b"KEY", "blob")
     dest = tmp_path / "pool.key"
-    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(dest)}, check_mode=True)
+    plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest)}, check_mode=True)
     run_modules(plugin, monkeypatch)
     assert plugin.run(task_vars=VARS)["changed"] and not dest.exists()
     assert len(plugin.calls) == 1
@@ -315,8 +315,8 @@ def test_ansible_doc_renders(kind, name, tmp_path):
 
 def test_module_invocations_are_no_log_whatever_the_task_says(store, monkeypatch, tmp_path):
     """Review finding 10: core sets _ansible_no_log from the task, not from the action."""
-    store.put("site/pool-key", b"KEY", "blob")
-    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(tmp_path / "k")})
+    store.put("site/licence", b"KEY", "blob")
+    plugin = action("secret_file", {"ref": "site/licence", "dest": str(tmp_path / "k")})
     run_modules(plugin, monkeypatch)
     plugin.run(task_vars=VARS)
     assert plugin.no_log == [True, True]
@@ -513,8 +513,8 @@ def ansible_debug(monkeypatch):
 def test_ansible_debug_refuses_secret_file_and_secret_put(store, ansible_debug, monkeypatch,
                                                           tmp_path):
     """Review finding 5: debug prints module arguments and results whatever no_log says."""
-    store.put("site/pool-key", b"KEY", "blob")
-    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(tmp_path / "k")})
+    store.put("site/licence", b"KEY", "blob")
+    plugin = action("secret_file", {"ref": "site/licence", "dest": str(tmp_path / "k")})
     run_modules(plugin, monkeypatch)
     result = plugin.run(task_vars=VARS)
     assert result["failed"] and "ANSIBLE_DEBUG" in result["msg"] and plugin.calls == []
@@ -522,7 +522,7 @@ def test_ansible_debug_refuses_secret_file_and_secret_put(store, ansible_debug, 
     slurp_fake(put, monkeypatch, b"KT")
     result = put.run(task_vars=VARS)
     assert result["failed"] and "ANSIBLE_DEBUG" in result["msg"] and put.calls == []
-    assert mem(store).data.keys() == {"site/pool-key"}
+    assert mem(store).data.keys() == {"site/licence"}
     gate = action("secret_gate", {}).run(task_vars=VARS)
     assert gate["failed"] and "ANSIBLE_DEBUG" in gate["msg"]
 
@@ -542,12 +542,12 @@ def test_the_target_gets_only_a_nonce_and_returns_its_own_digest(store, monkeypa
     import hashlib
     import hmac
 
-    store.put("site/pool-key", b"guessable", "blob")
+    store.put("site/licence", b"guessable", "blob")
     dest = tmp_path / "pool.key"
     dest.write_bytes(b"other")
     sent = []
     for _ in range(2):
-        plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(dest)})
+        plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest)})
         run_modules(plugin, monkeypatch)
         assert plugin.run(task_vars=VARS)["failed"]  # on_differ=fail keeps the file
         assert len(plugin.calls) == 1
@@ -572,3 +572,43 @@ def test_the_module_returns_the_digest_of_its_own_file(tmp_path):
     present = secret_file.run(FakeModule({"dest": str(dest), "nonce": nonce}))
     assert present["digest"] == secret_file.keyed_digest(nonce, b"KEY")
     assert present["changed"] is False and dest.read_bytes() == b"KEY"
+
+
+# -- review 2: secret_file's mode and slotless refs ------------------------------------
+
+
+@pytest.mark.parametrize("mode, problem", [
+    ("0666", "group or other write"), ("0620", "group or other write"),
+    ("4755", "setuid"), ("u=rw", "not an octal mode"), (0o666, "group or other write"),
+])
+def test_secret_file_refuses_a_permissive_mode_before_any_module_call(store, monkeypatch,
+                                                                       tmp_path, mode,
+                                                                       problem):
+    """Review 2 finding 10: the get --mode rule (decision 15), on the controller."""
+    store.put("site/licence", b"KEY", "blob")
+    plugin = action("secret_file", {"ref": "site/licence", "dest": str(tmp_path / "k"),
+                                    "mode": mode})
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars=VARS)
+    assert result["failed"] and problem in result["msg"] and plugin.calls == []
+
+
+def test_secret_file_warns_on_a_world_readable_mode(store, monkeypatch, tmp_path):
+    store.put("site/licence", b"KEY", "blob")
+    dest = tmp_path / "k"
+    plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest), "mode": 0o644})
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars=VARS)
+    assert result["changed"] and not result.get("failed")
+    assert result["warnings"] == ["secret_file: mode 0644 lets every local user read the file"]
+    assert stat.S_IMODE(os.stat(dest).st_mode) == 0o644
+
+
+def test_secret_file_refuses_a_ref_no_slot_derives(store, monkeypatch, tmp_path):
+    """Review 2 finding 11: the lookup refused it, secret_file delivered it as a blob."""
+    store.put("site/pool-key", b"PUT-BEFORE-ITS-SLOT", "blob")
+    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(tmp_path / "k")})
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars=VARS)
+    assert result["failed"] and "no slot derives this ref" in result["msg"]
+    assert plugin.calls == [] and not (tmp_path / "k").exists()

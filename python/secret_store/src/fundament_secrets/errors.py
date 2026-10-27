@@ -60,5 +60,9 @@ class LockBusy(SecretError):
     """Another transaction holds the store's lock past the wait."""
 
 
+class ModeError(SecretError):
+    """A file mode for a secret that others could write, or that is not a plain mode."""
+
+
 class SettingsError(SecretError):
     """A controller setting that is missing, unknown or of the wrong type."""

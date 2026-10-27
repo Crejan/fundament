@@ -252,14 +252,47 @@ def test_a_play_writes_only_a_mint_slot(make_store):
     assert "site/free" not in mem(store).data and "host/h1/bmc-login" not in mem(store).data
 
 
-def test_check_holds_store_paths_to_the_path_rule(store, tmp_path):
+def test_check_holds_store_paths_to_the_path_rule(store, tmp_path, monkeypatch):
     """Decision 34: a store path outside a secrets segment is a boundary finding."""
+    from secret_fakes import sandboxed
+
+    inside = sandboxed(tmp_path, monkeypatch)
     assert store.boundary() == []
     mem(store).paths = lambda: (tmp_path / "store",)
     found = store.boundary()
     assert [f.ref for f in found] == ["memory:"] and "no 'secrets' path segment" in found[0].problem
-    mem(store).paths = lambda: (tmp_path / "secrets" / "store",)
+    mem(store).paths = lambda: (inside,)
     assert store.boundary() == []
+
+
+@pytest.mark.parametrize("where, problem", [
+    ("outside-home", "the caller's home"),
+    ("relative", "not an absolute path"),
+    ("dotdot", "not its real path"),
+    ("case", "on disk"),
+])
+def test_the_path_rule_is_exact(tmp_path, monkeypatch, where, problem):
+    """Review 2 finding 3: the rule is never wider than the deny it relies on."""
+    from fundament_secrets.provider import outside_sandbox
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    (home / "secrets" / "store").mkdir(parents=True)
+    assert outside_sandbox(home / "secrets" / "store") is None
+    if where == "outside-home":
+        (tmp_path / "secrets" / "store").mkdir(parents=True)
+        path = tmp_path / "secrets" / "store"
+    elif where == "relative":
+        path = "secrets/store"
+    elif where == "dotdot":
+        path = f"{home}/secrets/../secrets/store"
+    else:
+        (home / "x" / "Secrets").mkdir(parents=True)
+        if not (home / "x" / "secrets").exists():
+            pytest.skip("a case-sensitive file system: no case variant resolves")
+        path = home / "x" / "secrets"
+    assert problem in outside_sandbox(path)
 
 
 # -- review 1, findings 4 and 21: the public half --------------------------------------

@@ -68,14 +68,20 @@ class MemoryProvider(Provider):
         del self.data[ref]
 
 
-def sandboxed(tmp_path: Path, name: str = "store") -> Path:
-    """A directory under a `secrets` segment (the store's path rule, decision 34), built in
-    the temp directory only: the product tree may hold no directory of that name."""
+def sandboxed(tmp_path: Path, monkeypatch, name: str = "store") -> Path:
+    """A directory under a `secrets` segment below the caller's home (the store's path rule,
+    decision 40): home is the test's temp directory, since the product tree may hold no
+    directory of that name (decision 13) and a real home is not the test's to write."""
+    monkeypatch.setenv("HOME", str(tmp_path))
     path = tmp_path / "secrets" / name
     try:
         path.mkdir(parents=True)
+        (path / ".probe").write_bytes(b"x")
+        (path / ".probe").read_bytes()
+        (path / ".probe").unlink()
     except PermissionError:
-        pytest.skip("the sandbox denies a secrets segment in the temp directory too")
+        pytest.skip("the sandbox denies a secrets segment in the temp directory too "
+                    "(a deny wider than the product's ~/**/secrets/**)")
     return path
 
 
