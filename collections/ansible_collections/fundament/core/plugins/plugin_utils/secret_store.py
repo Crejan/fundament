@@ -31,6 +31,21 @@ def store_for(variables: dict[str, Any]):
     return open_store(site_dir(variables))
 
 
+def debug_refusal() -> str | None:
+    """Why a secret plugin refuses to run, or None.
+
+    Ansible's debug mode prints every module's arguments and output on the controller
+    and into log_path, whatever no_log says: a secret_file content, a secret_put slurp,
+    a looked-up value in a task's arguments.
+    """
+    from ansible import constants as C
+
+    if C.DEFAULT_DEBUG:
+        return ("refused under ANSIBLE_DEBUG: debug output prints module arguments and "
+                "results regardless of no_log; run without it")
+    return None
+
+
 def argument_spec(documentation: str) -> dict[str, dict[str, Any]]:
     """The validator's spec from a plugin's DOCUMENTATION: one options dict, two readers."""
     options = yaml.safe_load(documentation)["options"]

@@ -75,20 +75,44 @@ class SecItem:
             ctypes.c_char.in_dll(cf, "kCFTypeDictionaryValueCallBacks"))
 
     def _const(self, name: str) -> int:
-        return ctypes.c_void_p.in_dll(self.sec, name).value
+        try:
+            value = ctypes.c_void_p.in_dll(self.sec, name).value
+        except ValueError:
+            value = None
+        if not value:
+            raise SecretError(f"keychain: Security.framework has no {name}")
+        return value
 
     def _dict(self, items: dict[str, object]) -> tuple[int, list[int]]:
-        """A CFDictionary of Security keys; str and bytes values become CF objects."""
+        """A CFDictionary of Security keys; str and bytes values become CF objects.
+
+        CF returns NULL when it cannot allocate or encode, and CFDictionarySetValue crashes
+        on a NULL: every result is checked, and what was created is released on a failure.
+        """
         d = self.cf.CFDictionaryCreateMutable(None, 0, self.key_cb, self.val_cb)
-        owned = []
-        for key, value in items.items():
-            if isinstance(value, str):
-                value = self.cf.CFStringCreateWithCString(None, value.encode(), UTF8)
-                owned.append(value)
-            elif isinstance(value, bytes):
-                value = self.cf.CFDataCreate(None, value, len(value))
-                owned.append(value)
-            self.cf.CFDictionarySetValue(d, self._const(key), value)
+        if not d:
+            raise SecretError("keychain: CFDictionaryCreateMutable returned NULL")
+        owned: list[int] = []
+        try:
+            for key, value in items.items():
+                if isinstance(value, str):
+                    value = self.cf.CFStringCreateWithCString(None, value.encode(), UTF8)
+                    made = "CFStringCreateWithCString"
+                elif isinstance(value, bytes):
+                    value = self.cf.CFDataCreate(None, value, len(value))
+                    made = "CFDataCreate"
+                else:
+                    made = None
+                if made is not None:
+                    if not value:
+                        raise SecretError(f"keychain: {made} returned NULL for {key}")
+                    owned.append(value)
+                if not value:
+                    raise SecretError(f"keychain: no value for {key}")
+                self.cf.CFDictionarySetValue(d, self._const(key), value)
+        except BaseException:
+            self._release(d, owned)
+            raise
         return d, owned
 
     def _release(self, d: int, owned: list[int]) -> None:
@@ -128,12 +152,14 @@ class SecItem:
 
     def update(self, service, account, data, group):
         q, q_owned = self._dict(self._query(service, account, group))
-        u, u_owned = self._dict({"kSecValueData": data})
         try:
-            return self.sec.SecItemUpdate(q, u)
+            u, u_owned = self._dict({"kSecValueData": data})
+            try:
+                return self.sec.SecItemUpdate(q, u)
+            finally:
+                self._release(u, u_owned)
         finally:
             self._release(q, q_owned)
-            self._release(u, u_owned)
 
     def copy(self, service, account, group):
         d, owned = self._dict(self._query(service, account, group, kSecReturnData=self.true))
@@ -146,7 +172,12 @@ class SecItem:
             return code, None
         try:
             n = self.cf.CFDataGetLength(out.value)
-            return code, ctypes.string_at(self.cf.CFDataGetBytePtr(out.value), n)
+            if n == 0:
+                return code, b""
+            ptr = self.cf.CFDataGetBytePtr(out.value)
+            if not ptr:
+                raise SecretError("keychain: CFDataGetBytePtr returned NULL")
+            return code, ctypes.string_at(ptr, n)
         finally:
             self.cf.CFRelease(out.value)
 

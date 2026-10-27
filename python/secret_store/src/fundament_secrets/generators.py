@@ -1,4 +1,4 @@
-"""Generators: the only way an agent creates a secret (decision 14).
+"""Generators: the only way a value is created inside the store (decisions 14, 34).
 
 A generator returns the secret bytes, which the store writes and drops, and a `Public`
 that is all the caller ever sees. Registered in the entry-point group
@@ -37,6 +37,8 @@ class Generator:
 
     name: ClassVar[str]
     kind: ClassVar[str]
+    # True for a key pair: its public half is a site file `check` expects beside the ref.
+    pair: ClassVar[bool] = False
     params: ClassVar[dict[str, tuple[type, Any, tuple | None]]] = {}
 
     def check(self, given: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -185,6 +187,7 @@ def ed25519_public(seed: bytes) -> bytes:
 class WireGuard(Generator):
     name = "wireguard"
     kind = "text"
+    pair = True
 
     def generate(self, params=None):
         self.check(params)
@@ -312,6 +315,7 @@ def openssh_rsa(key: tuple[int, int, int, int, int, int], comment: str,
 class SshKey(Generator):
     name = "ssh-key"
     kind = "blob"
+    pair = True
     # rsa for an appliance that accepts nothing else; ed25519 everywhere it can.
     params = {"type": (str, "ed25519", ("ed25519", "rsa")), "bits": (int, 3072, None),
               "comment": (str, "", None)}

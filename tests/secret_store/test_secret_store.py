@@ -53,11 +53,9 @@ def test_init_refusals(store):
         store.init("account/svc-a/keytab")
     with pytest.raises(GeneratorError, match="gate is stop"):
         store.init("host/h1/bmc-login")
-    with pytest.raises(GeneratorError, match="names ssh-key, not password"):
-        store.init("host/h1/ssh-host-key", "password")
-    with pytest.raises(GeneratorError, match="no slot derives"):
+    with pytest.raises(RefError, match="no slot derives this ref"):
         store.init("site/other-token")
-    assert store.init("site/other-token", "token").fields["bytes"] == "32"
+    assert mem(store).data == {}
 
 
 def test_an_agent_cannot_satisfy_an_import_gate_with_a_generator(make_store):
@@ -65,9 +63,9 @@ def test_an_agent_cannot_satisfy_an_import_gate_with_a_generator(make_store):
     store = make_store(slots=[derived("site/licence", "blob", "stop"),
                               derived("site/provider-token", "text", "stop")])
     with pytest.raises(GeneratorError, match="gate is stop"):
-        store.init("site/licence", "ssh-key")
+        store.init("site/licence")
     with pytest.raises(GeneratorError, match="gate is stop"):
-        store.init("site/provider-token", "token")
+        store.init("site/provider-token")
     assert mem(store).data == {}
     assert store.gate().missing == ["site/licence", "site/provider-token"]
 
@@ -207,12 +205,13 @@ def test_gate_without_absent_generate_needs_no_remote(make_store):
 
 
 @pytest.mark.parametrize("first, second", [("site/a", "site/a/b"), ("site/a/b", "site/a")])
-def test_a_ref_cannot_be_a_prefix_of_another(store, first, second):
+def test_a_ref_cannot_be_a_prefix_of_another(make_store, first, second):
+    store = make_store(slots=[derived(second, "text", "generate", generator="token")])
     store.put(first, b"x", "text")
     with pytest.raises(RefError, match=f"collides with {first}"):
         store.put(second, b"y", "text")
     with pytest.raises(RefError, match="collides"):
-        store.init(second, "token")
+        store.init(second)
     assert set(mem(store).data) == {first}
     store.put("site/ab", b"z", "text")  # a shared prefix on a segment is no collision
 
@@ -222,12 +221,109 @@ def test_put_reports_whether_it_changed(store):
     assert store.put("site/x", b"v", "text", replace=True) is False  # normalised: identical
 
 
-def test_a_slot_fixes_its_generator_parameters(store):
-    """Round 2 finding 3: a caller may not weaken a slot's value through params."""
-    with pytest.raises(GeneratorError, match="slot fixes"):
-        store.init("service/idp/admin-password", params={"length": 12})
-    with pytest.raises(GeneratorError, match="slot fixes"):
-        store.init("host/h1/ssh-host-key", params={"type": "rsa"})
-    assert mem(store).data == {}
+def test_a_slot_fixes_its_generator_and_parameters(store):
+    """Round 2 finding 3, review 1 finding 12: the slot's generator and parameters only."""
     assert store.init("service/idp/admin-password").fields["length"] == "32"
-    assert store.init("site/free", "password", {"length": "16"}).fields["length"] == "16"
+    with pytest.raises(TypeError):
+        store.init("host/h1/ssh-host-key", "password")
+    with pytest.raises(RefError, match="no slot derives this ref"):
+        store.init("site/free")
+
+
+def test_a_play_writes_only_a_mint_slot(make_store):
+    """Review finding 3, decision 34: secret_put's rule lives in the store."""
+    store = make_store(slots=[*SLOTS, derived("account/svc-b/keytab", "blob", "mint",
+                                              replace=True)])
+    with pytest.raises(GeneratorError, match="gate is stop; a play writes only a mint slot"):
+        store.put_minted("host/h1/bmc-login", b'{"a": "b"}')
+    with pytest.raises(GeneratorError, match="gate is generate"):
+        store.put_minted("service/idp/admin-password", b"pw")
+    with pytest.raises(RefError, match="no slot derives this ref"):
+        store.put_minted("site/free", b"x")
+    assert store.put_minted("account/svc-a/keytab", b"KT") is True
+    with pytest.raises(SecretExists, match="does not declare replace"):
+        store.put_minted("account/svc-a/keytab", b"KT2", replace=True)
+    with pytest.raises(SecretExists):
+        store.put_minted("account/svc-a/keytab", b"KT2")
+    store.put_minted("account/svc-b/keytab", b"one")
+    assert store.put_minted("account/svc-b/keytab", b"two", replace=True) is True
+    assert mem(store).data["account/svc-a/keytab"] == b"KT"
+    assert mem(store).data["account/svc-b/keytab"] == b"two"
+    assert "site/free" not in mem(store).data and "host/h1/bmc-login" not in mem(store).data
+
+
+def test_check_holds_store_paths_to_the_path_rule(store, tmp_path):
+    """Decision 34: a store path outside a secrets segment is a boundary finding."""
+    assert store.boundary() == []
+    mem(store).paths = lambda: (tmp_path / "store",)
+    found = store.boundary()
+    assert [f.ref for f in found] == ["memory:"] and "no 'secrets' path segment" in found[0].problem
+    mem(store).paths = lambda: (tmp_path / "secrets" / "store",)
+    assert store.boundary() == []
+
+
+# -- review 1, findings 4 and 21: the public half --------------------------------------
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_init_keeps_the_public_half_exactly_when_the_private_is_committed(store, monkeypatch,
+                                                                          committed):
+    from fundament_secrets import NotPushed
+
+    def put(ref, data, *, replace=False):
+        if committed:
+            mem(store).data[ref] = data
+        raise NotPushed("push failed", committed=committed)
+
+    monkeypatch.setattr(mem(store), "put", put)
+    with pytest.raises(NotPushed):
+        store.init("host/h1/ssh-host-key")
+    path = store.public_path("host/h1/ssh-host-key")
+    assert path.is_file() is committed
+    if committed:
+        assert path.read_text().startswith("ssh-ed25519 ")
+        assert not [f for f in store.check() if "private without public" in f.problem]
+
+
+def test_init_removes_the_public_half_when_the_put_fails(store, monkeypatch):
+    def put(ref, data, *, replace=False):
+        raise SecretExists(f"{ref}: appeared meanwhile")
+
+    monkeypatch.setattr(mem(store), "put", put)
+    with pytest.raises(SecretExists):
+        store.init("host/h1/ssh-host-key")
+    assert not store.public_path("host/h1/ssh-host-key").exists()
+
+
+def test_a_public_file_that_appears_meanwhile_stops_init_before_the_put(store, monkeypatch):
+    path = store.public_path("host/h1/ssh-host-key")
+    real = type(path).exists
+
+    def exists_then_appear(self):
+        found = real(self)
+        if self == path and not found:
+            self.parent.mkdir(parents=True, exist_ok=True)
+            self.write_text("ssh-ed25519 AAAA other\n")
+        return found
+
+    monkeypatch.setattr(type(path), "exists", exists_then_appear)
+    with pytest.raises(SecretExists, match="appeared meanwhile; nothing stored"):
+        store.init("host/h1/ssh-host-key")
+    assert mem(store).data == {} and path.read_text() == "ssh-ed25519 AAAA other\n"
+
+
+def test_check_reports_a_private_key_without_its_public_half(store):
+    store.init("host/h1/ssh-host-key")
+    store.init("service/idp/admin-password")
+    assert not [f for f in store.check() if "private without public" in f.problem]
+    store.public_path("host/h1/ssh-host-key").unlink()
+    found = [f for f in store.check() if "private without public" in f.problem]
+    assert [f.ref for f in found] == ["host/h1/ssh-host-key"]
+
+
+def test_pair_generators_and_only_they_return_a_public_half():
+    from fundament_secrets import generator
+
+    for name in ("password", "token", "wireguard", "ssh-key"):
+        gen = generator(name)
+        assert (gen.generate({})[1].public_half is not None) is gen.pair, name

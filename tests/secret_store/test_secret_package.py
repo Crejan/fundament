@@ -54,3 +54,11 @@ def test_stdlib_only_and_no_model_import():
             # PyYAML only behind the optional `import` extra, imported inside the function.
             assert roots <= allowed | {"yaml"}, (path, roots)
             assert "fundament_model" not in roots, path
+
+
+def test_the_provider_contract_is_abstract():
+    """A module-level function once split the class and dropped every abstract method."""
+    from fundament_secrets import Provider
+
+    assert Provider.__abstractmethods__ == frozenset(
+        {"status", "get", "exists", "put", "list", "delete"})

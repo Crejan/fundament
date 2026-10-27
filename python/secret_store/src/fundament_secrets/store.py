@@ -27,7 +27,7 @@ from .errors import (
 )
 from .generators import Public, generator
 from .kinds import decode, normalise
-from .provider import Provider, Status, provider_class
+from .provider import Provider, Status, outside_sandbox, provider_class
 from .refs import Ref, entity_check, parse_prefix, parse_ref, under
 from .settings import load_settings
 from .site import SiteView, load_view
@@ -79,6 +79,13 @@ class Store:
     def slot(self, ref: str) -> Slot | None:
         return self._slots.get(ref)
 
+    def derived(self, ref: str) -> Slot:
+        """The ref's slot; a ref no slot derives is refused, with no kind to name instead."""
+        slot = self._slots.get(ref)
+        if slot is None:
+            raise RefError(f"{ref}: no slot derives this ref")
+        return slot
+
     def provider(self, ref: str) -> Provider:
         return self.providers[self.view.config.provider_for(ref)]
 
@@ -127,38 +134,25 @@ class Store:
         ref = self._ref(ref)
         return self.provider(ref).exists(ref)
 
-    def init(self, ref: str, generator_name: str | None = None,
-             params: Mapping[str, Any] | None = None) -> Public:
-        """Create-only: run a generator, write its secret, return only its public part.
+    def init(self, ref: str) -> Public:
+        """Create-only: run the slot's generator, write its secret, return only its public part.
 
-        Only a `generate` slot is filled this way, by the generator it names (decision 14): a
-        `stop` slot is the operator's import and a `mint` slot the target's, so a random value
-        there would satisfy its gate with a wrong secret. The slot's parameters apply as
-        declared; a caller cannot weaken them. A ref no slot derives needs the generator
-        named, takes the caller's parameters, and the generator decides its kind.
+        Only a `generate` slot is filled this way, by the generator and parameters it
+        declares (decisions 14, 34): a `stop` slot is the operator's import and a `mint` slot
+        the target's, so a random value there would satisfy its gate with a wrong secret. A
+        ref no slot derives is refused: a value created before its slot exists would later
+        satisfy that slot's gate whatever the slot asks for.
         """
         ref = self._ref(ref)
-        slot = self.slot(ref)
-        if slot is not None:
-            if slot.gate != "generate":
-                how = "imported by the operator" if slot.gate == "stop" else "written by its target"
-                raise GeneratorError(f"{ref}: the slot's gate is {slot.gate}; it is {how}, "
-                                     "never generated")
-            if generator_name is not None and generator_name != slot.generator:
-                raise GeneratorError(f"{ref}: the slot names {slot.generator}, "
-                                     f"not {generator_name}")
-            if params is not None:
-                raise GeneratorError(f"{ref}: the slot fixes its generator's parameters; "
-                                     "pass none")
-            name, params = slot.generator, slot.params
-        elif generator_name is None:
-            raise GeneratorError(f"{ref}: no slot derives this ref; name a generator")
-        else:
-            name = generator_name
-        gen = generator(name)
-        kind = self.kind_of(ref, gen.kind) if slot else gen.kind
-        if gen.kind != kind:
-            raise KindError(f"{ref}: generator {name} stores {gen.kind}, the slot is {kind}")
+        slot = self.derived(ref)
+        if slot.gate != "generate":
+            how = "imported by the operator" if slot.gate == "stop" else "written by its target"
+            raise GeneratorError(f"{ref}: the slot's gate is {slot.gate}; it is {how}, "
+                                 "never generated")
+        gen = generator(slot.generator)
+        if gen.kind != slot.kind:
+            raise KindError(f"{ref}: generator {gen.name} stores {gen.kind}, the slot is "
+                            f"{slot.kind}")
         provider = self.provider(ref)
         if provider.exists(ref):
             raise SecretExists(f"{ref}: exists; init is create-only")
@@ -167,11 +161,25 @@ class Store:
         if public_file.exists():
             raise SecretExists(f"{ref}: {public_file} exists without its private ref; "
                                "remove it or import the private half")
-        secret, public = gen.generate(params)
-        self._limits(ref, kind, len(secret))
-        provider.put(ref, secret, replace=False)
+        secret, public = gen.generate(slot.params)
+        self._limits(ref, slot.kind, len(secret))
+        # The public half first: a put that fails after its commit (NotPushed) or a public
+        # file that appears meanwhile would otherwise leave a private key nobody can pair.
         if public.public_half is not None:
             self._write_public(public_file, public.public_half)
+        try:
+            provider.put(ref, secret, replace=False)
+        except BaseException:
+            # A failed put may still have stored the value (an interrupt after the push):
+            # the public half goes only when the private one is verifiably absent.
+            try:
+                stored = provider.exists(ref)
+            except Exception:
+                # Unknown: an orphan public file is a check finding; a lost one is not.
+                stored = True
+            if not stored:
+                public_file.unlink(missing_ok=True)
+            raise
         return public
 
     def put(self, ref: str, data: bytes, kind: str | None = None, *,
@@ -186,6 +194,27 @@ class Store:
         self._limits(ref, kind, len(data))
         self._collision(ref)
         return self.provider(ref).put(ref, data, replace=replace)
+
+    def mintable(self, ref: str, *, replace: bool = False) -> Slot:
+        """The slot a play may write `ref` into (`secret_put`, decision 34), or the rule.
+
+        Only a `mint` slot: a `stop` slot is the operator's import through the CLI and a
+        `generate` slot its generator's. `replace` only where the slot declares it.
+        """
+        slot = self.derived(self._ref(ref))
+        if slot.gate != "mint":
+            raise GeneratorError(f"{ref}: the slot's gate is {slot.gate}; a play writes only "
+                                 "a mint slot (stop is the operator's import, generate its "
+                                 "generator's)")
+        if replace and not slot.replace:
+            raise SecretExists(f"{ref}: the slot does not declare replace; a play writes it "
+                               "create-only")
+        return slot
+
+    def put_minted(self, ref: str, data: bytes, *, replace: bool = False) -> bool:
+        """A value a target minted, written back from a play under `mintable`'s rule."""
+        slot = self.mintable(ref, replace=replace)
+        return self.put(ref, data, slot.kind, replace=replace)
 
     def list(self, prefix: str = "") -> list[Ref]:
         if prefix:
@@ -210,6 +239,18 @@ class Store:
 
     # -- check and gate -----------------------------------------------------------------
 
+    def boundary(self) -> list[Finding]:
+        """Every local store path outside a `secrets` segment: the agent boundary is the
+        sandbox's path rule, so a store elsewhere is readable by every agent on this
+        controller."""
+        findings = []
+        for type_, provider in sorted(self.providers.items()):
+            for path in provider.paths():
+                problem = outside_sandbox(path)
+                if problem:
+                    findings.append(Finding(f"{type_}:", problem))
+        return findings
+
     def check(self) -> list[Finding]:
         findings: list[Finding] = []
         stored: dict[str, str] = {}
@@ -229,6 +270,11 @@ class Store:
                 if slot.required:
                     findings.append(Finding(ref, f"required ({slot.gate}) and missing"))
                 continue
+            if slot.gate == "generate" and generator(slot.generator).pair \
+                    and not self.public_path(ref).is_file():
+                findings.append(Finding(ref, f"private without public: "
+                                        f"{self.public_path(ref)} is missing; derive it from "
+                                        "the private half, or rm the ref and init it again"))
             try:
                 decode(slot.kind, self.provider(ref).get(ref), ref=ref)
             except KindError as exc:
@@ -290,7 +336,10 @@ class Store:
 
     def _write_public(self, path: Path, data: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            raise SecretExists(f"{path}: appeared meanwhile; nothing stored") from None
         with os.fdopen(fd, "wb") as handle:
             handle.write(data.rstrip(b"\n") + b"\n")
         os.chmod(path, 0o644)

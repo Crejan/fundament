@@ -2,14 +2,17 @@
 """git-crypt transaction probe: decision 15 against a local bare remote.
 
 Stdlib only; subprocess to git and git-crypt. Builds a bare remote and two
-unlocked clones under --work (wiped first), runs the transaction cases and
-prints "case <id>: <name> -> PASS/FAIL <evidence>" for each. The transaction
-here is the probe's model of the design, not the product's code.
+unlocked clones under --work (wiped first, so it must lie under this
+checkout's `.cache`), runs the transaction cases and prints
+"case <id>: <name> -> PASS/FAIL <evidence>" for each. The transaction here is
+the probe's model of the design, not the product's code; it takes the same
+flock on the same lock file as the product, so the two exclude each other.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import os
 import secrets
 import shutil
@@ -22,6 +25,7 @@ from pathlib import Path
 
 SENTINEL = ".fundament-store"
 HEADER = b"\0GITCRYPT\0"
+# The product's lock file, flocked as the product does; the file itself stays behind.
 LOCK = "fundament-store.lock"
 # A non-fast-forward rejection is retried after a rebase; a bound keeps a hot ref from spinning.
 PUSH_ATTEMPTS = 3
@@ -31,7 +35,9 @@ ATTRIBUTES = """\
 README !filter !diff
 public/** !filter !diff
 """
-DEFAULT_WORK = Path(__file__).resolve().parents[2] / ".cache" / "probe-gitcrypt"
+# --work is removed recursively: only a directory inside this checkout's scratch directory.
+SCRATCH = Path(__file__).resolve().parents[2] / ".cache"
+DEFAULT_WORK = SCRATCH / "probe-gitcrypt"
 
 
 class Failed(Exception):
@@ -68,6 +74,13 @@ class Env:
         self.git(self.work, "clone", "-q", f"--separate-git-dir={self.work / name}.gitdir",
                  str(self.remote), str(path))
         return path
+
+
+def scratch(work: Path) -> Path:
+    work, root = work.resolve(), SCRATCH.resolve()
+    if work == root or not work.is_relative_to(root):
+        raise ValueError(f"--work {work}: wiped recursively, so it must lie inside {root}")
+    return work
 
 
 def setup(work: Path) -> tuple[Env, Path, Path]:
@@ -133,21 +146,22 @@ def push(e: Env, clone: Path) -> None:
 
 
 def transaction(e: Env, clone: Path, ref: str, value: str, replace: bool = False,
-                before_push: Callable[[], None] | None = None) -> str:
+                before_push: Callable[[], None] | None = None, cover: bool = True) -> str:
     if ref.startswith("/") or ".." in ref.split("/") or ref.split("/")[0] in (".git", SENTINEL):
         raise Failed("refused", f"invalid ref {ref}")
     # A keyless clone still reports the git-crypt attribute but has no filter: it would
     # commit plaintext. The sentinel's header is the only test that sees it.
     if locked(clone):
         raise Failed("locked", "sentinel is ciphertext; unlock the clone")
-    if not covered(e, clone, ref):
+    if cover and not covered(e, clone, ref):
         raise Failed("refused", f"{ref} outside git-crypt coverage")
     lock = Path(e.out(clone, "rev-parse", "--absolute-git-dir")) / LOCK
+    held = open(lock, "a+")
     try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:
-        raise Failed("locked", str(lock)) from None
-    os.close(fd)
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        held.close()
+        raise Failed("locked", f"{lock} is held") from None
     try:
         if e.git(clone, "pull", "-q", "--rebase", check=False).returncode != 0:
             raise Failed("unreachable", "pull failed, nothing changed")
@@ -162,6 +176,13 @@ def transaction(e: Env, clone: Path, ref: str, value: str, replace: bool = False
         path.chmod(0o600)
         e.git(clone, "add", "--", ref)
         e.git(clone, "commit", "-q", "-m", f"secret: {'put' if replace else 'init'} {ref}")
+        # The attribute can claim coverage the filter does not give (decision 10): the
+        # committed blob's header is the last word before anything leaves the clone.
+        blob = subprocess.run(["git", "cat-file", "blob", f"HEAD:{ref}"], cwd=str(clone),
+                              env=e.env, capture_output=True, check=False).stdout
+        if blob[:len(HEADER)] != HEADER:
+            e.git(clone, "reset", "-q", "--hard", start)
+            raise Failed("refused", f"{ref}: committed blob is not encrypted; reset")
         if before_push:
             before_push()
         try:
@@ -178,7 +199,7 @@ def transaction(e: Env, clone: Path, ref: str, value: str, replace: bool = False
             raise Failed("conflict", f"{ref} written concurrently; tree reset") from None
         return "pushed"
     finally:
-        lock.unlink(missing_ok=True)
+        held.close()
 
 
 def gate(e: Env, clone: Path) -> None:
@@ -308,6 +329,19 @@ def case_f(e: Env, a: Path, b: Path) -> tuple[bool, str]:
     return ok, f"refused {refused}, no commit {head == before}, tree clean {clean(e, a)}"
 
 
+def case_g(e: Env, a: Path, b: Path) -> tuple[bool, str]:
+    before, remote = e.out(a, "rev-parse", "HEAD"), tip(e)
+    try:
+        transaction(e, a, "public/host/two.pub", "probe-a", cover=False)
+        state = "pushed"
+    except Failed as f:
+        state = f.state
+    head = e.out(a, "rev-parse", "HEAD")
+    ok = state == "refused" and head == before and tip(e) == remote and clean(e, a)
+    return ok, (f"with the attribute check skipped: {state!r}, no commit {head == before}, "
+                f"remote unchanged {tip(e) == remote}, tree clean {clean(e, a)}")
+
+
 CASES = [
     ("a", "concurrent inits on different refs", case_a),
     ("b", "same ref from two clones", case_b),
@@ -315,6 +349,7 @@ CASES = [
     ("d", "push failure after commit", case_d),
     ("e", "clone without the key", case_e),
     ("f", "path outside git-crypt coverage", case_f),
+    ("g", "plaintext blob caught after commit", case_g),
 ]
 
 
@@ -340,9 +375,13 @@ def real_txn(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--work", type=Path, default=DEFAULT_WORK,
-                   help="wiped and recreated (default: .cache/probe-gitcrypt of the checkout)")
+                   help="wiped and recreated, inside this checkout's .cache (default: "
+                        ".cache/probe-gitcrypt)")
     p.add_argument("--clone", type=Path,
                    help="instead of the cases: one init in this existing unlocked clone")
+    p.add_argument("--commit-random-value", action="store_true",
+                   help="with --clone: confirm that a random value is committed and pushed "
+                        "under --ref in that store (remove the ref afterwards)")
     p.add_argument("--ref", help="with --clone: the ref to init")
     p.add_argument("--hold", type=float, default=0,
                    help="with --clone: seconds between commit and push, to widen the race")
@@ -353,9 +392,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.clone:
         if not args.ref:
             p.error("--clone needs --ref")
+        if not args.commit_random_value:
+            p.error("--clone commits and pushes a random value under --ref into that store; "
+                    "say so with --commit-random-value")
         return real_txn(args)
     try:
-        e, a, b = setup(args.work.resolve())
+        work = scratch(args.work)
+    except ValueError as exc:
+        p.error(str(exc))
+    try:
+        e, a, b = setup(work)
     except RuntimeError as exc:
         print(f"gitcrypt probe: setup failed: {exc}", file=sys.stderr)
         return 2

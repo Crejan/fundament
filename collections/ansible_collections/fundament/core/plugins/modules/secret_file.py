@@ -5,8 +5,11 @@ module: secret_file
 author: fundament
 short_description: Deliver a secret from the site's store as a file
 description:
-  - The action reads the ref on the controller, in memory, and compares checksums with the
-    target first; the bytes travel only when the file is absent or C(on_differ=replace).
+  - The action reads the ref on the controller, in memory, and sends the target only a
+    nonce drawn per call; the target returns the HMAC-SHA256 of its own file under it, and
+    the controller compares. The target learns nothing about a value it does not already
+    hold; the bytes travel only when the file is absent or C(on_differ=replace).
+  - An unchanged file costs two content-free calls, the digest and the attributes.
   - Needs pipelining. Without it ansible writes the module, and with it the bytes, to a
     temporary file; core's copy and template write a controller temporary file in any case.
     The action refuses rather than leave the secret on a disk.
@@ -54,15 +57,18 @@ dest:
 
 import base64  # noqa: E402
 import hashlib  # noqa: E402
+import hmac  # noqa: E402
 import os  # noqa: E402
 import tempfile  # noqa: E402
 
 from ansible.module_utils.basic import AnsibleModule  # noqa: E402
 
-# What the action sends the module; only it carries the bytes, and only on the second call.
+# What the action sends the module. `digest` sends a nonce and gets the HMAC of the target's
+# file back; `keep` sets the attributes of a file that matched; only `write` carries bytes.
 MODULE_ARGS = dict(
     dest=dict(type="path", required=True),
-    checksum=dict(type="str", required=True),
+    step=dict(type="str", choices=["digest", "keep", "write"], default="digest"),
+    nonce=dict(type="str"),
     content=dict(type="str", no_log=True),
     owner=dict(type="str"),
     group=dict(type="str"),
@@ -71,10 +77,15 @@ MODULE_ARGS = dict(
 )
 
 
-def current_checksum(dest: str) -> str | None:
+def keyed_digest(nonce: str, data: bytes) -> str:
+    """HMAC-SHA256 of data under the call's nonce; target and controller compute the same."""
+    return hmac.new(bytes.fromhex(nonce), data, hashlib.sha256).hexdigest()
+
+
+def current(dest: str) -> bytes | None:
     try:
         with open(dest, "rb") as handle:
-            return hashlib.sha256(handle.read()).hexdigest()
+            return handle.read()
     except FileNotFoundError:
         return None
 
@@ -101,24 +112,31 @@ def write_atomic(dest: str, data: bytes) -> None:
 
 def run(module) -> dict:
     p = module.params
-    have = current_checksum(p["dest"])
+    have = current(p["dest"])
     file_args = module.load_file_common_arguments(
         {"path": p["dest"], "owner": p["owner"], "group": p["group"], "mode": p["mode"]})
+    if p["step"] == "digest":
+        if not p["nonce"]:
+            module.fail_json(msg="secret_file: the digest step needs a nonce")
+        return {"changed": False, "dest": p["dest"], "present": have is not None,
+                "digest": None if have is None else keyed_digest(p["nonce"], have)}
+    if p["step"] == "keep":
+        if have is None:
+            module.fail_json(msg=f"{p['dest']}: vanished since its digest")
+        changed = module.set_fs_attributes_if_different(file_args, False)
+        return {"changed": changed, "dest": p["dest"]}
     if p["content"] is None:
-        if have == p["checksum"]:
-            changed = module.set_fs_attributes_if_different(file_args, False)
-            return {"changed": changed, "dest": p["dest"], "needs_content": False}
-        return {"changed": False, "dest": p["dest"], "needs_content": True,
-                "differs": have is not None}
-    if have is not None and have != p["checksum"] and p["on_differ"] == "fail":
-        module.fail_json(msg=f"{p['dest']}: present with other content; on_differ=fail")
+        module.fail_json(msg="secret_file: the write step needs content")
     data = base64.b64decode(p["content"])
-    if hashlib.sha256(data).hexdigest() != p["checksum"]:
-        module.fail_json(msg=f"{p['dest']}: content does not match its checksum")
+    if have == data:
+        changed = module.set_fs_attributes_if_different(file_args, False)
+        return {"changed": changed, "dest": p["dest"]}
+    if have is not None and p["on_differ"] == "fail":
+        module.fail_json(msg=f"{p['dest']}: present with other content; on_differ=fail")
     if not module.check_mode:
         write_atomic(p["dest"], data)
         module.set_fs_attributes_if_different(file_args, False)
-    return {"changed": True, "dest": p["dest"], "needs_content": False}
+    return {"changed": True, "dest": p["dest"]}
 
 
 def main() -> None:

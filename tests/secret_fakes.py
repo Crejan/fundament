@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from fundament_secrets import (
     DerivedSlot,
     Limits,
@@ -66,9 +68,22 @@ class MemoryProvider(Provider):
         del self.data[ref]
 
 
-def derived(ref: str, kind: str, gate: str, required=True, generator=None, params=None):
+def sandboxed(tmp_path: Path, name: str = "store") -> Path:
+    """A directory under a `secrets` segment (the store's path rule, decision 34), built in
+    the temp directory only: the product tree may hold no directory of that name."""
+    path = tmp_path / "secrets" / name
+    try:
+        path.mkdir(parents=True)
+    except PermissionError:
+        pytest.skip("the sandbox denies a secrets segment in the temp directory too")
+    return path
+
+
+def derived(ref: str, kind: str, gate: str, required=True, generator=None, params=None,
+            replace=False):
     key = ref.split("/", 1)[1] if ref.startswith("site/") else ref.split("/", 2)[2]
-    return DerivedSlot(parse_ref(ref), Slot(key, kind, gate, required, generator, params or {}))
+    return DerivedSlot(parse_ref(ref), Slot(key, kind, gate, required, generator, params or {},
+                                            replace))
 
 
 SLOTS = (

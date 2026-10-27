@@ -15,7 +15,7 @@ from .kinds import KINDS
 from .refs import SITE, Ref, parse_ref
 
 GATES = ("stop", "generate", "mint")
-_KEYS = ("key", "kind", "gate", "required", "generator", "params")
+_KEYS = ("key", "kind", "gate", "required", "generator", "params", "replace")
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,9 @@ class Slot:
     required: bool
     generator: str | None = None
     params: Mapping[str, Any] = field(default_factory=dict, hash=False)
+    # A play's `secret_put` may overwrite a present value only where the slot says so:
+    # a target that re-mints (a rotated keytab) has already voided the old value.
+    replace: bool = False
 
 
 @dataclass(frozen=True)
@@ -37,7 +40,7 @@ class DerivedSlot:
 def parse_slot(data: Any, where: str, problems: list[str]) -> Slot | None:
     if not isinstance(data, dict):
         problems.append(f"{where}: a slot is a mapping {{key, kind, gate, required?, "
-                        "generator?, params?}}")
+                        "generator?, params?, replace?}}")
         return None
     before = len(problems)
     unknown = sorted(str(k) for k in data if k not in _KEYS)
@@ -60,6 +63,12 @@ def parse_slot(data: Any, where: str, problems: list[str]) -> Slot | None:
     required = data.get("required", True)
     if not isinstance(required, bool):
         problems.append(f"{where}: required {required!r} is not a boolean")
+    replace = data.get("replace", False)
+    if not isinstance(replace, bool):
+        problems.append(f"{where}: replace {replace!r} is not a boolean")
+    elif replace and gate != "mint":
+        problems.append(f"{where}: replace applies to a mint slot only (a play writes "
+                        "nothing else)")
     generator, params = data.get("generator"), data.get("params", {})
     if not isinstance(params, dict):
         problems.append(f"{where}: params is a mapping")
@@ -76,7 +85,7 @@ def parse_slot(data: Any, where: str, problems: list[str]) -> Slot | None:
     if len(problems) > before:
         return None
     return Slot(key=key, kind=kind, gate=gate, required=required, generator=generator,
-                params=dict(params))
+                params=dict(params), replace=replace)
 
 
 def _check_generator(name: Any, kind: Any, params: dict, where: str,

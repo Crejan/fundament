@@ -7,6 +7,7 @@ from typing import Any
 from ansible.plugins.action import ActionBase
 from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import (
     argument_spec,
+    debug_refusal,
     describe,
     store_for,
 )
@@ -31,6 +32,9 @@ class SecretAction(ActionBase):
             # task lacking no_log lets the target log the invocation (the checksum at least).
             self._task.no_log = True
         _validation, args = self.validate_argument_spec(argument_spec(self.DOCUMENTATION))
+        refusal = debug_refusal()
+        if refusal:
+            return {**result, "failed": True, "msg": f"{self._task.action}: {refusal}"}
         try:
             store = store_for(task_vars)
         except Exception as exc:

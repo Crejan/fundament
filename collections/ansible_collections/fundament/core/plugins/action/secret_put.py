@@ -15,6 +15,7 @@ class ActionModule(SecretAction):
 
     def act(self, store, args, task_vars):
         ref, src = args["ref"], args["src"]
+        store.mintable(ref, replace=args["replace"])  # the rule, before the target is read
         if self._task.check_mode:
             return {"changed": True, "ref": ref}
         slurped = self._execute_module("ansible.builtin.slurp", module_args={"src": src},
@@ -25,7 +26,7 @@ class ActionModule(SecretAction):
         data = base64.b64decode(slurped["content"])
         result = {"ref": ref, "push_pending": False}
         try:
-            result["changed"] = store.put(ref, data, replace=args["replace"])
+            result["changed"] = store.put_minted(ref, data, replace=args["replace"])
         except SecretExists:
             return {"failed": True, "ref": ref,
                     "msg": f"secret_put: {ref} appeared meanwhile; the target's old "

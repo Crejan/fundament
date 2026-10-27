@@ -7,12 +7,15 @@ short_description: Write a value the target minted back into the store
 description:
   - Reads C(src) on the target into controller memory (slurp inside the action, no
     controller file) and writes it create-only to the ref, kind-checked.
+  - Only a C(mint) slot is written; a C(stop) slot is the operator's import
+    (C(fundament secret put)) and a C(generate) slot its generator's. A ref no slot derives
+    is refused.
   - A ref that appeared meanwhile fails loudly; the target's old credential is already void.
   - C(src) is removed after a successful write and kept when the write fails.
   - An action plugin; this module only documents it.
 options:
   ref:
-    description: The ref, a C(mint) slot normally.
+    description: The ref; its slot's gate is C(mint).
     required: true
     type: str
   src:
@@ -24,7 +27,8 @@ options:
     type: bool
     default: true
   replace:
-    description: Replace a present ref; only for a writer whose target already changed.
+    description: Replace a present ref; refused unless the slot declares C(replace), for a
+      target that re-mints and has already voided the old value.
     type: bool
     default: false
 """

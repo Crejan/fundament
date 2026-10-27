@@ -19,35 +19,47 @@ fundament secret --help
 `fundament secret [--site DIR] <op> ...`; the site directory is `--site`,
 else `FUNDAMENT_SITE_DIR`, else the working directory. Every call goes
 through the store ([index.md#store-operations](index.md#store-operations)).
+The command is the operator's; an agent never runs it against a store
+([index.md#the-agent-boundary](index.md#the-agent-boundary)).
 
-| Op | Does | Who |
-|---|---|---|
-| `init <ref> [--generator G] [--param K=V]...` | create through a generator; prints only the public fields and the public file's path; `--generator` and `--param` only for a ref no slot derives ([index.md#store-operations](index.md#store-operations)) | operator or agent |
-| `put <ref> --from-file F [--kind K] [--replace]` | import a value from a file, create-only unless `--replace`; an identical replace reports `unchanged` | operator |
-| `get <ref> --to-file F [--mode M] [--owner U] [--group G] [--kind K]` | write the value to a new file | operator |
-| `exists <ref>` | exit 0 when present, 3 when absent | anyone |
-| `list [prefix]` | the refs under a prefix | anyone |
-| `rm <ref>` | remove the ref and its public file | operator |
-| `status [--remote]` | each provider's state | anyone |
-| `check` | the findings of `Store.check`; fails when there is one | anyone |
-| `import --map M --from DIR [--apply]` | migrate an old store ([Migration](#migration)) | operator |
+| Op | Does |
+|---|---|
+| `init <ref>` | fill a `generate` slot through the slot's generator; prints only the public fields and the public file's path |
+| `put <ref> --from-file F [--kind K] [--replace]` | import a value from a file, create-only unless `--replace`; an identical replace reports `unchanged`; `--kind` names the kind of a ref no slot derives |
+| `get <ref> --to-file F [--mode M] [--owner U] [--group G] [--kind K]` | write the value to a new file |
+| `exists <ref>` | exit 0 when present, 3 when absent |
+| `list [prefix]` | the refs under a prefix |
+| `rm <ref>` | remove the ref and its public file |
+| `status [--remote]` | each provider's state |
+| `check` | the path rule (`Store.boundary`), then the findings of `Store.check`; fails when there is one |
+| `import --map M --from DIR [--apply]` | migrate an old store ([Migration](#migration)) |
+
+`check` refuses (exit 2) when a local store path lies outside a `secrets`
+segment, printing one line per path, before it looks at any ref: a store
+there is readable by every agent on the controller.
 
 ## Rules
 
 - **No value on argv, in a prompt or on stdout.** `put` and `import` read
   files; `get --to-file` is the one plaintext exit.
-- **The operator's operations need a terminal.** `put`, `rm`, `import`
-  (the dry run included: it reads every value of the old store) and every
-  `--replace` refuse unless stdin is a terminal and the ref (for `import`,
-  the site name) is typed back. The prompt shows no
-  value. An agent has no terminal, so the only write an agent can make is
-  `init` through a generator: the rule that an agent never handles a secret
-  value is mechanical, not a convention.
+- **`rm` and every `--replace` ask for the ref typed back** on a terminal;
+  without a terminal on stdin they refuse. This is a typo guard against
+  overwriting or removing the wrong value, never a security control: any
+  pseudo-terminal passes it. The prompt shows no value. `put` (create),
+  `init` and `import` do not ask, since they overwrite and remove nothing.
+  What keeps agents out is the path rule
+  ([index.md#the-agent-boundary](index.md#the-agent-boundary)); `get` is
+  ungated.
 - **`get --to-file` writes only a new file**, opened exclusive and without
   following a symlink, at the given mode (and owner and group, which need
   root). An existing path, a symlink or a device is refused, and so is any
   path below a directory that holds `.git`: plaintext never lands in a
   checkout, the site repository or any other.
+- **`--mode` is octal within 0777, without group or other write**:
+  setuid, setgid and sticky bits are refused, and so is any write bit for
+  group or other, since a writable secret file lets another user swap the
+  value. Other-read is written with a warning on stderr: a consumer file
+  readable by everyone is the operator's call.
 - **One stderr line per call**: `secret <op> <ref> <outcome>`.
 
 Exit codes are the table in the `fundament_secrets.cli` docstring: success,
@@ -65,6 +77,10 @@ because old stores are YAML.
 fundament secret import --map migration.yml --from /srv/old-store
 fundament secret import --map migration.yml --from /srv/old-store --apply
 ```
+
+No prompt, the dry run included, though even the dry run reads every value
+of the old store. A ref no slot derives is imported with the row's `kind`;
+this is the path for values the model's slots do not cover yet.
 
 The map is a YAML list of rows:
 

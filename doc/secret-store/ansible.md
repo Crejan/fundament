@@ -18,6 +18,7 @@ ansible-doc fundament.core.secret_file
   ([secret_file](#secret_file)).
 - The controller's settings file and an unlocked or reachable store
   ([index.md#what-a-site-provides](index.md#what-a-site-provides)).
+- No Ansible debug mode ([Debug mode](#debug-mode)).
 
 An error names the ref, what failed and the state of the provider holding
 it (`locked`, `denied`, ...), so a run that stops says whether the fix is an
@@ -28,7 +29,9 @@ unlock, a setting or a missing value.
 Returns the value of each ref decoded by its kind: `text` and `hash` as a
 string, `record` as a dict of strings, all wrapped unsafe, so a value is
 never templated. `exists=true` returns booleans instead. A `blob` is never
-returned; `secret_file` delivers it.
+returned; `secret_file` delivers it. A value is read only for a ref a slot
+derives; any other is refused whatever `kind` says, and `kind` only asserts
+the slot's kind.
 
 **Lazy binding.** A secret role input is bound to a string that is
 templated only where a task uses it:
@@ -52,11 +55,19 @@ never written to the controller's disk:
   call without it. Without pipelining Ansible writes the module, and with
   it the bytes, to a temporary file; core's `copy` and `template` write a
   controller temporary file in any case.
-- **The bytes travel only when needed.** The action's module runs at most
-  twice: first with the sha256 only. Equal: attributes are fixed and the
-  task ends. Absent, or differing with `on_differ: replace`: the second run
-  carries the content (`no_log`) in the pipelined payload, and the module
-  writes a 0600 temporary file beside `dest` and renames it over `dest`.
+- **The bytes travel only when needed; the target never sees a digest
+  of the value.** The module has three steps (`step`). `digest` carries
+  only a nonce the action draws per call and returns whether `dest` is
+  present and the HMAC-SHA256 of its own bytes under that nonce. The
+  action computes the HMAC of the store's value itself and compares in
+  constant time. Equal: `keep` sets the attributes and the task ends, so
+  an unchanged file costs two content-free calls. Absent, or differing
+  with `on_differ: replace`: `write` carries the content (`no_log`) in the
+  pipelined payload, and the module writes a 0600 temporary file beside
+  `dest` and renames it over `dest`. Any digest of the value sent to the
+  target, plain or keyed, would let the target test guesses of a
+  low-entropy value offline; the nonce makes every answer of the target
+  unique. The module's digest is never passed on in the result.
   The temporary file is `.fundament-<name>.<random>`: unique, so a run
   killed before the rename cannot block the next, and carrying the
   product's temp prefix ([../host/index.md#product-names](../host/index.md#product-names)),
@@ -71,8 +82,13 @@ never written to the controller's disk:
 ## secret_put
 
 Writes back a credential a target minted (`ref`, `src`, `remove_src`,
-`replace`). The action slurps `src` from the target into memory and puts it
-create-only and kind-checked; a minted value is never lost:
+`replace`) into a `mint` slot only: a `stop` slot is the operator's import
+and a `generate` slot its generator's, and a ref no slot derives is
+refused. `replace` is refused unless the slot declares it
+([index.md#slots-and-gates](index.md#slots-and-gates)). The rule is checked
+(`Store.mintable`) before `src` is read. The action slurps `src` from the
+target into memory and puts it create-only and kind-checked; a minted value
+is never lost:
 
 - Stored: `src` is removed. A removal that fails fails the task, saying the
   value is stored and `src` must be removed by hand.
@@ -92,15 +108,26 @@ The result is always `no_log` ([no_log](#no_log)).
 ## secret_init
 
 Creates a ref through its slot's generator (`ref`) and returns only the
-public fields; a slot whose gate is not `generate` is refused
+public fields; a slot whose gate is not `generate` and a ref no slot
+derives are refused
 ([index.md#store-operations](index.md#store-operations)). A present ref is
-unchanged.
+unchanged. Each call is one store transaction under the store's lock; for
+more than one ref, [secret_gate](#secret_gate) is the path.
 
 ## secret_gate
 
 Phase 0 of the profile table, once on the controller before any host
 changes (`slots`: refs to gate, default every slot the site derives; a ref
-no slot derives is refused).
+no slot derives is refused). This is where missing values are created, in
+bulk, in one task with `run_once`: per-host tasks against the store run as
+parallel forks that queue on the store's lock
+([providers.md#the-transaction](providers.md#the-transaction)).
+
+```
+- name: Secret gates
+  fundament.core.secret_gate:
+  run_once: true
+```
 
 1. Every absent required `stop` slot is collected first; if there is any,
    the gate fails once naming all of them, with no remote check and no
@@ -121,9 +148,19 @@ Check mode lists the absent refs and changes nothing.
 `secret_file` and `secret_put` hold a value: before any module call they
 set the task's `no_log`, because core derives a module invocation's
 `no_log` from the task, and a task without it would let the target log
-the invocation (the checksum, the slurp). Their results are `no_log` too.
+the invocation (the content, the slurp). Their results are `no_log` too.
 `secret_gate` and `secret_init` results are not: missing refs and public
 fields are what the operator needs to see.
 
 With the model's revision 3 not built, a site derives no slots yet
-([index.md#site-view](index.md#site-view)).
+([index.md#site-view](index.md#site-view)), so the lookup's value read,
+`secret_put` and `secret_init` refuse every ref until it is.
+
+## Debug mode
+
+Ansible's debug mode (`ANSIBLE_DEBUG`) prints module arguments and module
+output on the controller and into `log_path`, whatever `no_log` says. Every
+secret action refuses under it before any module call, and the lookup
+refuses too, since a looked-up value lands in a task's arguments the same
+way (`plugin_utils.secret_store.debug_refusal`). A play is debugged without
+its secret tasks.

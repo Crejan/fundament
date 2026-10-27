@@ -1,9 +1,17 @@
-"""`fundament secret`: the operator's and the agent's door to the store.
+"""`fundament secret`: the operator's door to the store.
+
+Precondition (decision 34): on a controller that also runs agents, the agent boundary is
+the sandbox's path rule, not this program. Every local store path (the git-crypt checkout,
+the exported key) lies under a `secrets` path segment, which the agent sandbox denies;
+`check` refuses a store path without one. Whoever can run this program against the store
+can read every value (`get` is ungated) and write any; nothing here tells an agent from a
+person.
 
 No value on argv, in a prompt or on stdout: `put` and `import` read files, `get --to-file`
-is the only plaintext exit. `put`, `rm`, `import` and every `--replace` need a terminal on
-stdin and the ref typed back, so an agent (no terminal) can only `init` through a
-generator (decision 14). One stderr line per call: `secret <op> <ref> <outcome>`.
+is the only plaintext exit. `init` fills a `generate` slot through the slot's generator and
+prints only the public part. `rm` and every `--replace` ask for the ref typed back on a
+terminal: a typo guard against overwriting the wrong value, not a security control (any
+pseudo-terminal passes it). One stderr line per call: `secret <op> <ref> <outcome>`.
 
 Exit: 0 ok, 1 failure, 2 usage or refused, 3 missing, 4 locked, denied or unreachable.
 """
@@ -26,6 +34,7 @@ from .errors import (
     StoreUnreachable,
 )
 from .kinds import KINDS, encode, normalise
+from .provider import SANDBOX_SEGMENT
 from .refs import parse_ref
 from .store import Store, open_store
 
@@ -52,23 +61,33 @@ def _log(op: str, ref: str, outcome: str) -> None:
 
 
 def _confirm(what: str, typed: str) -> None:
-    """A terminal on stdin and `typed` typed back; the prompt shows no value."""
+    """A typo guard for the destructive operations: `typed` typed back on a terminal.
+
+    Not a security control: any pseudo-terminal passes it. It keeps an operator from
+    replacing or removing the wrong ref; the prompt shows no value.
+    """
     if not sys.stdin.isatty():
-        raise Refused(f"{what} needs a terminal on stdin (an operator, not an agent)")
+        raise Refused(f"{what} asks for the ref typed back on a terminal (a typo guard)")
     sys.stderr.write(f"{what}: type {typed!r} to confirm: ")
     sys.stderr.flush()
     if sys.stdin.readline().strip() != typed:
         raise Refused(f"{what}: confirmation did not match")
 
 
-def _params(items: list[str]) -> dict[str, str]:
-    out = {}
-    for item in items:
-        key, sep, value = item.partition("=")
-        if not sep or not key:
-            raise Refused(f"--param {item!r}: expected K=V")
-        out[key] = value
-    return out
+def _mode(text: str) -> int:
+    """The file mode of `get --to-file`: nobody but owner and group reads, nobody else writes."""
+    try:
+        mode = int(text, 8)
+    except ValueError:
+        raise Refused(f"--mode {text!r}: not an octal mode") from None
+    if mode & ~0o777:
+        raise Refused(f"--mode {text}: setuid, setgid and sticky bits are refused")
+    if mode & 0o022:
+        raise Refused(f"--mode {text}: group or other write is refused for a secret")
+    if mode & 0o004:
+        print(f"secret get: warning: --mode {text} lets every local user read the file",
+              file=sys.stderr, flush=True)
+    return mode
 
 
 def _in_repository(path: Path) -> Path | None:
@@ -111,7 +130,7 @@ def _write_exclusive(path: Path, data: bytes, mode: int, owner: str | None,
 
 
 def cmd_init(store: Store, args) -> str:
-    public = store.init(args.ref, args.generator, _params(args.param) if args.param else None)
+    public = store.init(args.ref)
     for key, value in sorted(public.fields.items()):
         print(f"{key}: {value}")
     if public.public_half is not None:
@@ -120,7 +139,8 @@ def cmd_init(store: Store, args) -> str:
 
 
 def cmd_put(store: Store, args) -> str:
-    _confirm("put --replace" if args.replace else "put", args.ref)
+    if args.replace:
+        _confirm("put --replace", args.ref)
     data = Path(args.from_file).read_bytes()
     changed = store.put(args.ref, data, args.kind, replace=args.replace)
     if not changed:
@@ -130,9 +150,10 @@ def cmd_put(store: Store, args) -> str:
 
 def cmd_get(store: Store, args) -> str:
     ref = parse_ref(args.ref)
+    mode = _mode(args.mode)
     kind = store.kind_of(ref, args.kind)
     data = encode(kind, store.get(ref, kind), ref=ref)
-    _write_exclusive(Path(args.to_file), data, int(args.mode, 8), args.owner, args.group)
+    _write_exclusive(Path(args.to_file), data, mode, args.owner, args.group)
     return f"written to {args.to_file}"
 
 
@@ -169,6 +190,12 @@ def cmd_status(store: Store, args) -> str:
 
 
 def cmd_check(store: Store, args) -> str:
+    outside = store.boundary()
+    if outside:
+        for f in outside:
+            print(f"{f.ref} {f.problem}")
+        raise Refused(f"{len(outside)} store path(s) outside a {SANDBOX_SEGMENT}/ segment; "
+                      "the store's precondition does not hold")
     findings = store.check()
     for f in findings:
         print(f"{f.ref}: {f.problem}")
@@ -206,7 +233,6 @@ def _import_value(yaml, path: Path, row: dict, kind: str) -> bytes:
 
 def cmd_import(store: Store, args) -> str:
     """Even the dry run reads every value of the old store: an operator's command."""
-    _confirm("import --apply" if args.apply else "import", store.view.name)
     yaml = _yaml()
     try:
         rows = yaml.safe_load(Path(args.map).read_text(encoding="utf-8"))
@@ -288,10 +314,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--site", default=os.environ.get(SITE_ENV, "."),
                    help=f"the site directory (default: ${SITE_ENV} or .)")
     sub = p.add_subparsers(dest="op", required=True)
-    s = sub.add_parser("init", help="create a secret with a generator; prints the public part")
+    s = sub.add_parser("init", help="fill a generate slot with its generator; prints the "
+                       "public part")
     s.add_argument("ref")
-    s.add_argument("--generator")
-    s.add_argument("--param", action="append", default=[], metavar="K=V")
     s = sub.add_parser("put", help="import a value from a file (operator, create-only)")
     s.add_argument("ref")
     s.add_argument("--from-file", required=True)
@@ -312,7 +337,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("ref")
     s = sub.add_parser("status", help="each provider's state")
     s.add_argument("--remote", action="store_true", help="also reach the remote")
-    sub.add_parser("check", help="missing, malformed, orphaned and misrouted refs")
+    sub.add_parser("check", help="the path rule, then missing, malformed, orphaned and "
+                   "misrouted refs")
     s = sub.add_parser("import", help="migrate an old store directory (operator)")
     s.add_argument("--map", required=True)
     s.add_argument("--from", dest="from_dir", required=True)

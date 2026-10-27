@@ -5,7 +5,35 @@ caller (the CLI, the Ansible lookup and actions) goes through `Store`; a
 provider moves bytes only, and refs, kinds, slots and generators live above
 it. Providers: [providers.md](providers.md). The command:
 [cli.md](cli.md). The Ansible face: [ansible.md](ansible.md). Decisions:
-[../decisions/2026-10-27-secret-store.md](../decisions/2026-10-27-secret-store.md).
+[../decisions/2026-10-27-secret-store.md](../decisions/2026-10-27-secret-store.md),
+revised by
+[../decisions/2026-10-27-secret-store-fixes.md](../decisions/2026-10-27-secret-store-fixes.md).
+
+## The agent boundary
+
+Nothing in the store tells an agent from a person: whoever can run
+`fundament secret` or a play against the store can read every value (`get`
+is ungated) and write any. On a controller that also runs agents the one
+boundary is the agent sandbox's path rule: every local store path, the
+git-crypt checkout and the exported git-crypt key, lies under a path
+segment named `provider.SANDBOX_SEGMENT` (`secrets`), which the sandbox
+denies. The product repository has no directory of that name, so sessions
+that build the product are not denied their own tree.
+
+- The real path counts (`provider.outside_sandbox`): it is the one the
+  sandbox matches, so a symlink into a `secrets` directory passes and a
+  symlink out of one fails.
+- A provider reports its local paths (`Provider.paths()`: the git-crypt
+  checkout; the keychain has none). `Store.boundary()` holds each to the
+  rule; `fundament secret check` refuses before any other finding
+  ([cli.md#subcommands](cli.md#subcommands)), and the git-crypt provider
+  refuses every operation on a checkout outside the segment
+  ([providers.md#the-checkout](providers.md#the-checkout)).
+- The exported key is a file the operator places; no code sees it, so the
+  rule holds for it only by the operator's placement.
+- Agents never touch the store. They declare slots in the model; the
+  operator's converge creates what is missing in phase 0 through
+  `secret_gate` ([ansible.md#secret_gate](ansible.md#secret_gate)).
 
 ## The package
 
@@ -76,7 +104,7 @@ same bytes the store would have written.
 ## Slots and gates
 
 A slot is what a catalogue entry declares and the model derives refs from:
-`Slot(key, kind, gate, required, generator, params)`
+`Slot(key, kind, gate, required, generator, params, replace)`
 (`fundament_secrets.slots`). `parse_slot` collects every problem in the
 model's collect-all style. The gate says what an absent slot does in phase 0
 of a run ([ansible.md#secret_gate](ansible.md#secret_gate)):
@@ -88,21 +116,30 @@ of a run ([ansible.md#secret_gate](ansible.md#secret_gate)):
   `secret_put`; a mint slot names no generator.
 
 `required: false` makes an absent slot disable its feature visibly instead
-of stopping the run.
+of stopping the run. `replace: true`, valid on a `mint` slot only, lets a
+play overwrite a present value: for a target that re-mints and has already
+voided the old one.
 
-The kind of a ref is its slot's; a call naming a different kind is refused,
-and a ref no slot derives needs its kind named.
+The kind of a ref is its slot's; a call naming a different kind is refused.
+A ref no slot derives is refused by `init`, `secret_init`, `secret_put` and
+the lookup's value read (`Store.derived`, "no slot derives this ref"), so
+nothing fills a slot before the model declares it, and a value made too
+early never satisfies that slot's gate later. Only the operator's `put
+--from-file` and `import`, the migration path, take such a ref, with its
+kind named.
 
 ## Generators
 
-An agent creates a secret only through a generator: the store writes the
-bytes and the caller sees the public half. A slotted ref is filled only when
-its gate is `generate`, and only by the slot's own generator
-([Store operations](#store-operations)). `Generator(name, kind, params)`
+A generator is the only way a value is created inside the store: the store
+writes the bytes and the caller sees the public half. A ref is filled this
+way only when its slot's gate is `generate`, and only by the slot's own
+generator and parameters ([Store operations](#store-operations)).
+`Generator(name, kind, params, pair)`
 with `generate(params) -> (bytes, Public(fields, public_half))`; parameters
 are checked (an unknown one refused, bounds enforced), the parameter table
 and defaults of each are its `params` in
-`fundament_secrets.generators`.
+`fundament_secrets.generators`. `pair` marks a key pair, whose public half
+is a site file `check` expects beside the ref ([Public halves](#public-halves)).
 
 | Generator | Kind | Public part |
 |---|---|---|
@@ -131,27 +168,32 @@ controller's settings ([Settings](#controller-settings)). Operations:
   `secret_file`, `get --to-file`) are the only plaintext exits.
 - `exists`, `list(prefix)` (the union over every provider), `status(remote=)`
   (per provider type).
-- `init(ref, generator=None, params=None)` - create-only. A slot whose
-  gate is not `generate` is refused: a `stop` slot is the operator's import
-  and a `mint` slot the target's, and a random value there would satisfy
-  its gate with a wrong secret. A slotted ref takes its slot's generator
-  and its slot's `params` only; naming another generator or passing
-  `params` is refused and nothing is written, so a caller cannot weaken a
-  slot's value. A ref no slot derives needs the generator named, takes the
-  caller's `params`, and the generator decides its kind. The secret is
-  written, the public half goes to the site
-  ([Public halves](#public-halves)), and only `Public` is returned.
-- `put(ref, data, kind, replace=False) -> bool` - a value from outside (an
-  import, a minted credential), kind-checked and normalised; create-only
-  unless `replace`. `False` when `replace` met the identical value and
-  nothing changed.
+- `derived(ref) -> Slot` - the ref's slot, or `RefError` "no slot derives
+  this ref".
+- `init(ref)` - create-only, for a `generate` slot only, with the slot's
+  generator and `params`; the caller passes nothing else, so it cannot
+  weaken a slot's value. A `stop` slot is the operator's import and a
+  `mint` slot the target's: a random value there would satisfy its gate
+  with a wrong secret. A ref no slot derives is refused. The public half
+  goes to the site first, then the secret is written
+  ([Public halves](#public-halves)); only `Public` is returned.
+- `put(ref, data, kind, replace=False) -> bool` - the operator's import,
+  kind-checked and normalised; create-only unless `replace`. `False` when
+  `replace` met the identical value and nothing changed.
+- `mintable(ref, replace=False) -> Slot` and `put_minted(ref, data,
+  replace=False) -> bool` - a play's write-back (`secret_put`): only into a
+  `mint` slot, and a replace only where the slot declares `replace`;
+  anything else is refused naming the rule.
 - `delete(ref)` - removes the ref and its public file: a stale public half
   is worse than none.
 - `check()` - findings, never changes: required slots missing, values that
   break their kind, orphans (stored, no slot), entities not in the model,
   namespaces not modelled yet, public files without their private ref,
-  refs stored in another provider than their route names, pointers to refs
-  no slot derives.
+  private keys of a `pair` generator without their public file, refs
+  stored in another provider than their route names, pointers to refs no
+  slot derives.
+- `boundary()` - findings of [the agent boundary](#the-agent-boundary),
+  one per local store path outside it.
 - `gate(slots)` - phase 0 ([ansible.md#secret_gate](ansible.md#secret_gate)).
 
 ## Routes and limits
@@ -185,7 +227,7 @@ hyphens as underscores; the longest type token matches first).
 
 ```
 [git-crypt]
-checkout = "/home/admin/stores/example"
+checkout = "/home/admin/secrets/example-store"
 ```
 
 ```
@@ -214,8 +256,10 @@ slots yet and leaves every namespace unmodelled.
 Revision 3 of the model fills the rest: slots on catalogue entries through
 `parse_slot`, derived refs through `slot_ref`, entity names per namespace,
 and `secret: <ref>` pointers onto owning slots (`shared`). Until then
-`gate` has nothing to gate and `check` reports every stored ref as an
-orphan.
+`gate` has nothing to gate, `check` reports every stored ref as an
+orphan, and every ref is refused where a slot is required
+([Slots and gates](#slots-and-gates)): values come in through the
+operator's `put --kind` and `import`.
 
 ## Public halves
 
@@ -227,6 +271,25 @@ site repository. A public file present without its private ref makes
 `init` refuse (remove it, or import the private half), and `check` reports
 it.
 
+The public file is written before the private half is put, so no failure
+leaves a private key that nothing can pair again:
+
+- the put fails: `init` asks the provider whether the private ref exists
+  ([providers.md](providers.md): a failed `put` does not say). Present (a
+  commit not pushed, an interrupt during or after the push): the file
+  stays, and the operator commits it with the site as usual. Absent (a
+  rolled-back commit): the file is removed. When `exists` itself fails the
+  file stays: an orphan public file is a `check` finding, a lost public
+  half cannot be recovered without the private one;
+- a public file that appears between the check and the write stops `init`
+  before the put ("appeared meanwhile; nothing stored").
+
+`check` reports a stored `generate` ref of a `pair` generator without its
+public file ("private without public"). It does not repair it: deriving the
+public half needs the private one, which the tool never reads back for
+that. The operator derives the public half from the private one, or
+removes the ref and runs `init` again.
+
 ## What a site provides
 
 - `site.yml`: `secrets: {type, routes?}` (the key list of `site.yml`:
@@ -234,8 +297,14 @@ it.
 - The store behind each provider type it names: for git-crypt the store
   repository ([providers.md#what-the-store-repository-holds](providers.md#what-the-store-repository-holds)),
   for the keychain the shared group.
+- In a git-crypt store repository, no `.gitignore` pattern matching a ref
+  path ([providers.md#what-the-store-repository-holds](providers.md#what-the-store-repository-holds)).
 - On every controller: the settings file above, and the store unlocked
-  (git-crypt) or the keychain reachable.
+  (git-crypt) or the keychain reachable. On a controller that also runs
+  agents, the checkout and the exported key under a `secrets` directory
+  ([The agent boundary](#the-agent-boundary)); the git-crypt checkout root
+  0700 and owned by the user who runs the store
+  ([providers.md#the-checkout](providers.md#the-checkout)).
 - The git-crypt key in human custody; no tool here writes or moves it.
 - `public/` committed after each `init`.
 
@@ -251,5 +320,8 @@ Nothing of this has run outside the agent sandbox and a local bare remote:
   shared group, read byte-identical on the other.
 - The git-crypt transaction cases a, b and d on the real remote with two
   controllers.
+- An agent sandbox actually denying the store path: the rule reads paths
+  only, it cannot see the sandbox.
 
-The procedure and the results tables for all four: `tools/probe/README.md`.
+The procedure and the results tables for the first four:
+`tools/probe/README.md`.

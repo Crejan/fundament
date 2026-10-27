@@ -6,10 +6,12 @@ register the same way, so a site's own provider is a package, never a patch.
 
 from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import Any, ClassVar
 
 from .errors import SettingsError
@@ -18,6 +20,9 @@ from .refs import Ref
 GROUP = "fundament.secrets.providers"
 STATES = ("usable", "locked", "unreachable", "denied", "unconfigured")
 REQUIRED = object()
+# The store's one precondition on a controller that also runs agents (decision 34): every
+# local store path lies under a segment of this name, which the agent sandbox denies.
+SANDBOX_SEGMENT = "secrets"
 _TRUE, _FALSE = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
 
 
@@ -91,6 +96,11 @@ class Provider(ABC):
     def limits(self) -> Limits:
         return Limits()
 
+    def paths(self) -> tuple[Path, ...]:
+        """The paths on this controller that hold plaintext or a key; `check` holds each to
+        the store's path rule. A provider without a local path has none."""
+        return ()
+
     @abstractmethod
     def status(self, *, remote: bool = False) -> Status: ...
 
@@ -102,13 +112,29 @@ class Provider(ABC):
 
     @abstractmethod
     def put(self, ref: Ref, data: bytes, *, replace: bool = False) -> bool:
-        """False when `replace` met identical bytes and nothing changed."""
+        """False when `replace` met identical bytes and nothing changed.
+
+        An exception says the call did not complete, not that nothing was stored: an
+        interrupt after the push leaves the value on the remote, `NotPushed(committed=True)`
+        leaves it committed locally. A caller that must know asks `exists`, as `Store.init`
+        does before it removes a public half.
+        """
 
     @abstractmethod
     def list(self, prefix: str = "") -> list[Ref]: ...
 
     @abstractmethod
     def delete(self, ref: Ref) -> None: ...
+
+
+def outside_sandbox(path: Path) -> str | None:
+    """Why `path` breaks the path rule, or None. The real path counts: it is the one the
+    sandbox matches, so a symlink into a `secrets` directory passes and one out of it fails."""
+    if SANDBOX_SEGMENT in Path(os.path.realpath(path)).parts:
+        return None
+    return (f"{path} has no {SANDBOX_SEGMENT!r} path segment; the agent sandbox denies that "
+            f"segment, which keeps agents out of the store; move the store under a "
+            f"{SANDBOX_SEGMENT}/ directory")
 
 
 def provider_types() -> list[str]:

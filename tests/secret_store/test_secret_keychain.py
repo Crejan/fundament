@@ -176,3 +176,109 @@ def test_account_strings_of_any_length_convert_or_raise(monkeypatch):
             transport._string(cf)
     finally:
         transport.cf.CFRelease(cf)
+
+
+# -- the SecItem layer on a fake CoreFoundation and Security (review 1, finding 18) -------
+
+
+class FakeCF:
+    """Hands out integer handles, records every release; `null` names a call returning NULL."""
+
+    def __init__(self, null: str | None = None):
+        self.null = null
+        self.live: set[int] = set()
+        self.made = 0
+        self.dicts: dict[int, dict] = {}
+
+    def _new(self, name):
+        if name == self.null:
+            return None
+        self.made += 1
+        handle = 1000 + self.made
+        self.live.add(handle)
+        return handle
+
+    def CFDictionaryCreateMutable(self, *args):
+        d = self._new("CFDictionaryCreateMutable")
+        if d:
+            self.dicts[d] = {}
+        return d
+
+    def CFStringCreateWithCString(self, _alloc, value, _enc):
+        return self._new("CFStringCreateWithCString")
+
+    def CFDataCreate(self, _alloc, value, _n):
+        return self._new("CFDataCreate")
+
+    def CFDictionarySetValue(self, d, key, value):
+        assert d and key and value, "CFDictionarySetValue with NULL crashes"
+        self.dicts[d][key] = value
+
+    def CFRelease(self, handle):
+        assert handle in self.live, f"release of {handle} not owned"
+        self.live.remove(handle)
+
+
+class FakeSec:
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def SecItemAdd(self, d, _out):
+        self.calls.append("add")
+        return 0
+
+    def SecItemUpdate(self, q, u):
+        self.calls.append("update")
+        return 0
+
+    def SecItemDelete(self, d):
+        self.calls.append("delete")
+        return 0
+
+    def SecItemCopyMatching(self, d, _out):
+        self.calls.append("copy")
+        return -25300
+
+
+def fake_secitem(null=None):
+    from fundament_secrets.keychain_transport import SecItem
+
+    item = SecItem.__new__(SecItem)
+    item.cf, item.sec, item.true, item.key_cb, item.val_cb = FakeCF(null), FakeSec(), 1, 2, 3
+    item._const = lambda name: hash(name) & 0xFFFF or 1
+    return item
+
+
+@pytest.mark.parametrize("op", ["add", "update", "delete", "copy", "accounts"])
+def test_every_secitem_operation_releases_what_it_creates(op):
+    item = fake_secitem()
+    args = {"add": ("svc", "site/x", b"v", "grp"), "update": ("svc", "site/x", b"v", None),
+            "delete": ("svc", "site/x", None), "copy": ("svc", "site/x", "grp"),
+            "accounts": ("svc", None)}[op]
+    getattr(item, op)(*args)
+    assert item.sec.calls == [op if op != "accounts" else "copy"]
+    assert item.cf.made and item.cf.live == set()
+
+
+@pytest.mark.parametrize("null", ["CFDictionaryCreateMutable", "CFStringCreateWithCString",
+                                  "CFDataCreate"])
+@pytest.mark.parametrize("op", ["add", "update"])
+def test_a_null_from_cf_raises_and_releases(null, op):
+    item = fake_secitem(null)
+    with pytest.raises(SecretError, match=f"{null} returned NULL"):
+        getattr(item, op)("svc", "site/x", b"v", "grp")
+    assert item.sec.calls == [] and item.cf.live == set()
+
+
+def test_a_missing_security_constant_raises_and_releases():
+    item = fake_secitem()
+
+    def const(name):
+        if name == "kSecAttrAccount":
+            raise SecretError("keychain: Security.framework has no kSecAttrAccount")
+        return 7
+
+    item._const = const
+    with pytest.raises(SecretError, match="no kSecAttrAccount"):
+        item.add("svc", "site/x", b"v", None)
+    assert item.sec.calls == [] and item.cf.live == set()

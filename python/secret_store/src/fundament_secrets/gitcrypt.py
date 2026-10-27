@@ -7,15 +7,21 @@ the same ref; the loser's call fails with a clean tree.
 
 Plaintext is kept off the remote by three checks together: the sentinel's git-crypt header
 before every operation (a keyless clone still reports the git-crypt attribute), the
-attribute of the new path before the write, the committed blob's header before the push.
+attribute of the new path before the write and again after the pull, the committed blob's
+header before the push. Plaintext is kept from other local users by the checkout's root
+(0700, the caller's); a ref is read and written as a regular file whose real parent lies
+inside the checkout, never through a symlink. Reads take the store's lock shared, so they
+never see a file a transaction's pull or reset is rewriting in place.
 """
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import json
 import os
 import socket
+import stat
 import subprocess
 import time
 from pathlib import Path
@@ -32,7 +38,7 @@ from .errors import (
     StoreUnreachable,
     TransactionConflict,
 )
-from .provider import REQUIRED, Provider, Status
+from .provider import REQUIRED, Provider, Status, outside_sandbox
 from .refs import Ref, parse_ref
 
 SENTINEL = ".fundament-store"
@@ -46,6 +52,9 @@ _LOCK_POLL_SEC = 0.2
 
 # A gate runs unattended: ssh must fail rather than ask for a passphrase or a host key.
 BATCH_SSH = "ssh -o BatchMode=yes"
+# The user's hooks and signing never run on the store: a hook could print a diff (plaintext
+# with diff=git-crypt) into an error message, and a signing prompt hangs an unattended gate.
+GIT_CONFIG = ("-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false")
 
 
 class _Git:
@@ -59,7 +68,7 @@ class _Git:
         if self._env is None:
             env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
             if not {"GIT_SSH_COMMAND", "GIT_SSH"} & set(env):
-                probe = subprocess.run(["git", "config", "--get", "core.sshCommand"],
+                probe = subprocess.run(["git", *GIT_CONFIG, "config", "--get", "core.sshCommand"],
                                        cwd=self.cwd, env=env, capture_output=True, check=False)
                 if probe.returncode != 0:
                     env["GIT_SSH_COMMAND"] = BATCH_SSH
@@ -67,8 +76,8 @@ class _Git:
         return self._env
 
     def run(self, *args: str, check: bool = True, data: bool = False):
-        r = subprocess.run(["git", *args], cwd=self.cwd, env=self.env, capture_output=True,
-                           text=not data, check=False)
+        r = subprocess.run(["git", *GIT_CONFIG, *args], cwd=self.cwd, env=self.env,
+                           capture_output=True, text=not data, check=False)
         if check and r.returncode != 0:
             err = r.stderr if not data else r.stderr.decode(errors="replace")
             raise StoreDenied(f"git {args[0]}: {err.strip()}")
@@ -100,6 +109,9 @@ class GitCrypt(Provider):
         if not root.is_absolute():
             raise SettingsError(f"{self.type}.checkout {root}: not an absolute path")
         return root
+
+    def paths(self) -> tuple[Path, ...]:
+        return (self.root,) if self.unconfigured() is None else ()
 
     def _git(self) -> _Git:
         return _Git(self.root)
@@ -140,10 +152,23 @@ class GitCrypt(Provider):
             raise StoreDenied(f"{path}: the store belongs to site {data.get('site')!r}, "
                               f"not {self.site}")
 
+    def _private(self) -> None:
+        """Git checks files out at the umask's mode (0644): only the root keeps them private."""
+        info = os.stat(self.root)
+        if stat.S_IMODE(info.st_mode) & 0o077 or info.st_uid != os.getuid():
+            raise StoreDenied(
+                f"{self.root}: mode {stat.S_IMODE(info.st_mode):04o}, owner uid {info.st_uid}; "
+                f"the checkout root must be 0700 and owned by uid {os.getuid()} (files git "
+                "checks out are readable by other users otherwise): chmod 700 it")
+
     def _ready(self) -> tuple[_Git, str]:
+        problem = outside_sandbox(self.root)
+        if problem:
+            raise SettingsError(f"{self.type}.checkout {problem}")
         git = self._git()
         branch = self._branch(git)
-        self._sentinel()
+        self._sentinel()  # a locked checkout holds ciphertext only: locked, whatever its mode
+        self._private()
         return git, branch
 
     def status(self, *, remote: bool = False) -> Status:
@@ -164,18 +189,19 @@ class GitCrypt(Provider):
     # -- reads --------------------------------------------------------------------------
 
     def get(self, ref: Ref) -> bytes:
-        self._ready()
-        try:
-            data = (self.root / ref).read_bytes()
-        except (FileNotFoundError, NotADirectoryError):
-            raise SecretMissing(f"{ref}: not in the store") from None
+        git, _branch = self._ready()
+        with self._shared(git):
+            data = _read(self.root, ref)
+        if data is None:
+            raise SecretMissing(f"{ref}: not in the store")
         if data[:len(HEADER)] == HEADER:
             raise StoreLocked(f"{ref}: ciphertext in the checkout; git-crypt unlock it")
         return data
 
     def exists(self, ref: Ref) -> bool:
-        self._ready()
-        return (self.root / ref).is_file()
+        git, _branch = self._ready()
+        with self._shared(git):
+            return _regular(self.root, ref)
 
     def list(self, prefix: str = "") -> list[Ref]:
         git, _branch = self._ready()
@@ -202,14 +228,15 @@ class GitCrypt(Provider):
             raise StoreDenied(f"{ref}: outside git-crypt coverage ({line}); "
                               "fix .gitattributes")
 
-    def _lock(self, git: _Git, op: str, ref: Ref):
+    def _flock(self, git: _Git, mode: int):
+        """The store's lock file, flocked in `mode` within the wait, else LockBusy."""
         path = Path(git.out("rev-parse", "--absolute-git-dir")) / LOCK
-        handle = open(path, "a+")  # held, and so locked, for the whole transaction
+        handle = open(path, "a+")
         deadline = time.monotonic() + self.settings["lock_wait_sec"]
         while True:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
+                fcntl.flock(handle, mode | fcntl.LOCK_NB)
+                return handle
             except BlockingIOError:
                 if time.monotonic() >= deadline:
                     handle.seek(0)
@@ -217,6 +244,24 @@ class GitCrypt(Provider):
                     handle.close()
                     raise LockBusy(f"{path}: held by {holder}") from None
                 time.sleep(_LOCK_POLL_SEC)
+
+    @contextlib.contextmanager
+    def _shared(self, git: _Git):
+        handle = self._flock(git, fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            handle.close()
+
+    def _not_ignored(self, git: _Git, ref: Ref) -> None:
+        """git add refuses an ignored path, and no rollback removes an ignored file: the
+        plaintext would stay in the checkout, served by get and blocking every put."""
+        if git.ok("check-ignore", "-q", "--", ref):
+            raise StoreDenied(f"{ref}: ignored by the store's .gitignore; refused before "
+                              "the write")
+
+    def _lock(self, git: _Git, op: str, ref: Ref):
+        handle = self._flock(git, fcntl.LOCK_EX)  # held for the whole transaction
         handle.seek(0)
         handle.truncate()
         handle.write(f"pid {os.getpid()} on {socket.gethostname()}: {op} {ref}\n")
@@ -245,16 +290,61 @@ class GitCrypt(Provider):
                 return "conflict"
         return "unpushed"
 
+    def _pending_encrypted(self, git: _Git) -> None:
+        """Every ref a pending commit adds or changes is ciphertext, or nothing is pushed.
+
+        A process killed between its commit and its header check leaves an unverified
+        commit; it is checked here, before the push it would otherwise get. Plaintext
+        commits at the tip are dropped and pruned; one under a sound later commit is left
+        for a person, since dropping it would drop the later value too.
+        """
+        commits = git.out("rev-list", "--reverse", "@{upstream}..HEAD").split()
+        bad: dict[str, list[str]] = {}
+        for commit in commits:
+            raw = git.run("diff-tree", "-r", "-z", "--no-commit-id", "--raw",
+                          "--diff-filter=AM", commit).stdout.split("\0")
+            # The output ends in NUL: an odd tail of one empty string.
+            for meta, path in zip(raw[0::2], raw[1::2], strict=False):
+                if meta.split(" ")[1] not in ("100644", "100755"):
+                    continue  # a symlink is never filtered; reads refuse it
+                try:
+                    ref = parse_ref(path)
+                except RefError:
+                    continue  # .gitattributes, a README: not secrets
+                if not _encrypted(git, commit, ref):
+                    bad.setdefault(commit, []).append(ref)
+        if not bad:
+            return
+        refs = ", ".join(r for c in commits for r in bad.get(c, []))
+        first = next(i for i, c in enumerate(commits) if c in bad)
+        if all(c in bad for c in commits[first:]):
+            git.run("reset", "-q", "--hard", f"{commits[first]}^")
+            _expunge(git)
+            raise StoreDenied(f"{refs}: committed in plaintext and never pushed (is the "
+                              "git-crypt filter configured?); those commits are dropped and "
+                              "pruned, nothing pushed; create the value(s) again")
+        local = git.out("symbolic-ref", "-q", "HEAD")
+        dropped = [c for c in reversed(commits) if c in bad]
+        steps = "; ".join(f"git rebase --onto {c}^ {c}" for c in dropped)
+        blobs = " ".join(git.out("rev-parse", f"{c}:{r}") for c in dropped for r in bad[c])
+        raise StoreDenied(f"{refs}: committed in plaintext in {', '.join(dropped)} under later "
+                          "unpushed commits; nothing pushed, nothing changed. Drop each, "
+                          f"newest first, in {self.root}: {steps}; then git reflog expire "
+                          f"--expire=now HEAD {local}; git gc --prune=now; then git cat-file "
+                          f"-e <blob> fails for each of {blobs}")
+
     def _transaction(self, op: str, ref: Ref, data: bytes | None) -> bool:
         git, branch = self._ready()
         if data is not None:
             self._covered(git, ref)
+            self._not_ignored(git, ref)
         handle = self._lock(git, op, ref)
         try:
             if git.out("status", "--porcelain"):
                 raise TransactionConflict(f"{self.root}: the checkout is not clean; "
                                           "nothing changed")
             if int(git.out("rev-list", "--count", "@{upstream}..HEAD")):
+                self._pending_encrypted(git)
                 outcome = self._push(git, branch)
                 if outcome == "conflict":
                     # A pending commit may hold a minted value whose old one is already void
@@ -275,28 +365,38 @@ class GitCrypt(Provider):
                                            "nothing changed")
                 raise TransactionConflict(f"{self.root}: pull --rebase failed; nothing changed")
             self._sentinel()
-            path = self.root / ref
             if data is not None:
+                self._covered(git, ref)  # the pull may have changed .gitattributes
+                self._not_ignored(git, ref)  # or .gitignore
                 _no_collision(self.root, ref)
-            if data is None and not path.is_file():
+            present = _regular(self.root, ref)
+            if data is None and not present:
                 raise SecretMissing(f"{ref}: not in the store")
-            if op == "put" and path.exists():
+            if op == "put" and present:
                 raise SecretExists(f"{ref}: exists; create-only")
             start = git.out("rev-parse", "HEAD")
-            if data is None:
-                git.run("rm", "-q", "--", ref)
-            else:
-                _atomic_write(path, data)
-                git.run("add", "--", ref)
-                if git.ok("diff", "--cached", "--quiet", "--", ref):
-                    return False  # identical bytes: git-crypt encrypts deterministically
-            git.run("commit", "-q", "-m", f"secret: {op} {ref}")
-            if data is not None:
-                blob = git.run("cat-file", "blob", f"HEAD:{ref}", data=True).stdout
-                if blob[:len(HEADER)] != HEADER:
-                    git.run("reset", "-q", "--hard", start)
+            committed = False
+            try:
+                if data is None:
+                    git.run("rm", "-q", "--", ref)
+                else:
+                    _atomic_write(self.root, ref, data)
+                    git.run("add", "--", ref)
+                    if git.ok("diff", "--cached", "--quiet", "--", ref):
+                        return False  # identical bytes: git-crypt encrypts deterministically
+                git.run("commit", "-q", "-m", f"secret: {op} {ref}")
+                committed = True
+                # A commit leaves this call only verified: a failure or an interrupt before
+                # the header check rolls it back, so no unchecked commit is ever pending.
+                if data is not None and not _encrypted(git, "HEAD", ref):
                     raise StoreDenied(f"{ref}: the committed blob is not encrypted (is the "
-                                      "git-crypt filter configured?); reset, nothing pushed")
+                                      "git-crypt filter configured?); reset and pruned, "
+                                      "nothing pushed")
+            except BaseException:
+                _rollback(git, start, ref)
+                if committed:
+                    _expunge(git)
+                raise
             outcome = self._push(git, branch)
             if outcome == "conflict":
                 git.run("reset", "-q", "--hard", start)
@@ -310,6 +410,78 @@ class GitCrypt(Provider):
             return True
         finally:
             handle.close()
+
+
+def _encrypted(git: _Git, commit: str, ref: Ref) -> bool:
+    blob = git.run("cat-file", "blob", f"{commit}:{ref}", data=True).stdout
+    return blob[:len(HEADER)] == HEADER
+
+
+def _rollback(git: _Git, start: str, ref: Ref) -> None:
+    """Back to the transaction's start: index, tree and the new file, so the next write finds
+    a clean checkout. Runs on any failure or interrupt from the write to the verified
+    commit."""
+    git.run("reset", "-q", "--hard", start, check=False)
+    git.run("clean", "-fq", "--", ref, check=False)
+    _tmp_path(Path(git.cwd) / ref).unlink(missing_ok=True)
+
+
+def _expunge(git: _Git) -> None:
+    """A plaintext blob was committed and reset: drop every reference to it and the object
+    itself, so it survives in no reflog and no loose object of this clone.
+
+    Only the reflogs that held the commit are expired, HEAD's and the branch's: every other
+    ref and reflog (an operator's stashes) keeps its objects reachable, so gc spares them.
+    gc, not prune: an object an automatic gc already packed survives prune.
+    """
+    git.run("update-ref", "-d", "ORIG_HEAD", check=False)
+    local = git.run("symbolic-ref", "-q", "HEAD", check=False).stdout.strip()
+    git.run("reflog", "expire", "--expire=now", "--expire-unreachable=now", "HEAD",
+            *([local] if local else []), check=False)
+    git.run("gc", "-q", "--prune=now", check=False)
+
+
+def _inside(root: Path, ref: Ref) -> Path:
+    """The ref's path, refused when a directory on the way is a symlink or its parent is not
+    the real directory it names: either would read or write outside the checkout."""
+    path = root / ref
+    for parent in reversed(path.relative_to(root).parents[:-1]):
+        if (root / parent).is_symlink():
+            raise StoreDenied(f"{ref}: {parent.as_posix()} is a symlink in the checkout; "
+                              "refused")
+    expected = Path(os.path.realpath(root)).joinpath(*ref.split("/")[:-1])
+    if Path(os.path.realpath(path.parent)) != expected:
+        raise StoreDenied(f"{ref}: its directory resolves outside {root}; refused")
+    return path
+
+
+def _regular(root: Path, ref: Ref) -> bool:
+    """True for a regular file at the ref; a symlink there is refused, not followed."""
+    path = root / ref
+    try:
+        info = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    _inside(root, ref)
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise StoreDenied(f"{ref}: not a regular file in the checkout; refused")
+    return True
+
+
+def _read(root: Path, ref: Ref) -> bytes | None:
+    """The ref's bytes, None when absent; opened without following a symlink."""
+    path = _inside(root, ref)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as exc:
+        raise StoreDenied(f"{ref}: not a regular file in the checkout ({exc.strerror}); "
+                          "refused") from None
+    with os.fdopen(fd, "rb") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise StoreDenied(f"{ref}: not a regular file in the checkout; refused")
+        return handle.read()
 
 
 def _no_collision(root: Path, ref: Ref) -> None:
@@ -327,12 +499,16 @@ def _no_collision(root: Path, ref: Ref) -> None:
                            "ref cannot be a prefix of another")
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
+def _atomic_write(root: Path, ref: Ref, data: bytes) -> None:
+    """A private temporary file beside the ref, renamed over it; never through a symlink."""
+    path = _inside(root, ref)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    _inside(root, ref)
+    tmp = _tmp_path(path)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         with os.fdopen(fd, "wb") as handle:
+            os.fchmod(handle.fileno(), 0o600)
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
@@ -340,4 +516,7 @@ def _atomic_write(path: Path, data: bytes) -> None:
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    os.chmod(path, 0o600)
+
+
+def _tmp_path(path: Path) -> Path:
+    return path.with_name(f".{path.name}.tmp-{os.getpid()}")

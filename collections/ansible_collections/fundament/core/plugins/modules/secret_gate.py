@@ -11,6 +11,8 @@ description:
     An absent optional slot is listed in C(disabled), so its feature goes off visibly.
   - Before creating or minting, the store's remote is checked; when it is down the gate
     stops before any change.
+  - This is the bulk path. Missing values are created here, in one controller task with
+    C(run_once), so parallel forks never queue on the store's lock (decision 34).
   - An action plugin; this module only documents it.
 options:
   slots:

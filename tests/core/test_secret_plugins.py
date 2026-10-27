@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from secret_fakes import build_store, derived
+from secret_fakes import SLOTS, build_store, derived
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,9 +53,9 @@ def test_lookup_values_are_unsafe(lookup, store):
     from ansible.template import is_trusted_as_template
 
     store.put("host/h1/bmc-login", b'{"user": "u", "password": "p"}')
-    store.put("site/token", b"t0k", "text")
+    store.put("service/idp/admin-password", b"t0k")
     record, = lookup.run(["host/h1/bmc-login"], VARS)
-    token, = lookup.run(["site/token"], VARS, kind="text")
+    token, = lookup.run(["service/idp/admin-password"], VARS, kind="text")
     assert record == {"user": "u", "password": "p"} and token == "t0k"
     assert not is_trusted_as_template(token)
     assert not any(is_trusted_as_template(v) for v in record.values())
@@ -103,7 +103,7 @@ class FakeModule:
 
     def __init__(self, params, check_mode=False):
         self.params = {"owner": None, "group": None, "mode": None, "content": None,
-                       "on_differ": "fail", **params}
+                       "nonce": None, "step": "digest", "on_differ": "fail", **params}
         self.check_mode = check_mode
 
     def load_file_common_arguments(self, args):
@@ -161,6 +161,7 @@ def test_secret_file_sends_bytes_only_when_absent(store, monkeypatch, tmp_path):
     assert result["changed"] and not result.get("failed")
     assert dest.read_bytes() == b"KEY-BYTES"
     assert stat.S_IMODE(os.stat(dest).st_mode) == 0o400
+    assert [a["step"] for _m, a in plugin.calls] == ["digest", "write"]
     assert [("content" in a and a["content"] is not None) for _m, a in plugin.calls] == \
         [False, True]
     assert result["_ansible_no_log"] is True
@@ -169,8 +170,9 @@ def test_secret_file_sends_bytes_only_when_absent(store, monkeypatch, tmp_path):
     again = action("secret_file", args)
     run_modules(again, monkeypatch)
     result = again.run(task_vars=VARS)
-    assert result["changed"] is False and len(again.calls) == 1
-    assert again.calls[0][1].get("content") is None
+    assert result["changed"] is False
+    assert [a["step"] for _m, a in again.calls] == ["digest", "keep"]
+    assert all(a.get("content") is None for _m, a in again.calls)
 
 
 def test_secret_file_on_differ(store, monkeypatch, tmp_path):
@@ -354,11 +356,104 @@ def test_secret_put_after_not_pushed(store, monkeypatch, committed):
         assert modules == ["ansible.builtin.slurp"]
 
 
-def test_secret_put_reports_an_identical_replace_unchanged(store, monkeypatch):
-    store.put("account/svc-a/keytab", b"KT")
-    plugin = action("secret_put", {"ref": "account/svc-a/keytab", "src": "/r", "replace": True})
+def replace_store(tmp_path, monkeypatch):
+    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
+
+    s = build_store(tmp_path / "replace", slots=[
+        *SLOTS, derived("account/svc-b/keytab", "blob", "mint", replace=True)])
+    monkeypatch.setattr(secret_store, "open_store", lambda directory: s)
+    return s
+
+
+def test_secret_put_reports_an_identical_replace_unchanged(tmp_path, monkeypatch):
+    s = replace_store(tmp_path, monkeypatch)
+    s.put("account/svc-b/keytab", b"KT")
+    plugin = action("secret_put", {"ref": "account/svc-b/keytab", "src": "/r", "replace": True})
     slurp_fake(plugin, monkeypatch, b"KT")
     assert plugin.run(task_vars=VARS)["changed"] is False
+
+
+def test_secret_put_replace_only_where_the_slot_declares_it(store, tmp_path, monkeypatch):
+    """Review finding 3: replace from a play needs the slot's `replace`; nothing is read."""
+    store.put("account/svc-a/keytab", b"OLD")
+    plugin = action("secret_put", {"ref": "account/svc-a/keytab", "src": "/r", "replace": True})
+    slurp_fake(plugin, monkeypatch, b"NEW")
+    result = plugin.run(task_vars=VARS)
+    assert result["failed"] and "does not declare replace" in result["msg"]
+    assert plugin.calls == [] and mem(store).data["account/svc-a/keytab"] == b"OLD"
+    s = replace_store(tmp_path, monkeypatch)
+    s.put("account/svc-b/keytab", b"OLD")
+    plugin = action("secret_put", {"ref": "account/svc-b/keytab", "src": "/r", "replace": True})
+    slurp_fake(plugin, monkeypatch, b"NEW")
+    assert plugin.run(task_vars=VARS)["changed"] is True
+    assert mem(s).data["account/svc-b/keytab"] == b"NEW"
+
+
+@pytest.mark.parametrize("ref, rule", [
+    ("host/h1/bmc-login", "gate is stop; a play writes only a mint slot"),
+    ("service/idp/admin-password", "gate is generate"),
+    ("site/anything", "no slot derives this ref"),
+])
+def test_secret_put_writes_only_a_mint_slot(store, monkeypatch, ref, rule):
+    """Review finding 3: a stop slot is the operator's import, never a play's."""
+    plugin = action("secret_put", {"ref": ref, "src": "/root/v"})
+    slurp_fake(plugin, monkeypatch, b'{"a": "b"}')
+    result = plugin.run(task_vars=VARS)
+    assert result["failed"] and rule in result["msg"]
+    assert plugin.calls == [] and mem(store).data == {}
+
+
+def test_lookup_refuses_a_kind_on_a_ref_no_slot_derives(lookup, store):
+    """Review finding 16: a slotless blob is not read as text, or as anything."""
+    from ansible.errors import AnsibleLookupError
+
+    store.put("site/blob", b"line\n", "blob")
+    for kind in ("text", None):
+        with pytest.raises(AnsibleLookupError, match="no slot derives this ref"):
+            lookup.run(["site/blob"], VARS, **({"kind": kind} if kind else {}))
+
+
+def test_secret_init_refuses_a_ref_no_slot_derives(store):
+    store.put("site/token", b"t", "text")
+    result = action("secret_init", {"ref": "site/token"}).run(task_vars=VARS)
+    assert result["failed"] and "no slot derives this ref" in result["msg"]
+
+
+@pytest.fixture
+def real_view_store(tmp_path, monkeypatch):
+    """The model's own registration (`fundament_model.secret_site`), slots still empty."""
+    import shutil
+
+    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
+    from secret_fakes import MemoryProvider
+
+    from fundament_secrets import Store, load_view
+
+    site = tmp_path / "example"
+    shutil.copytree(ROOT / "tests" / "model" / "fixtures" / "sites" / "example", site)
+    with (site / "site.yml").open("a") as handle:
+        handle.write("secrets: {type: git-crypt}\n")
+    view = load_view(site)
+    assert view.slots == ()
+    s = Store(view, {"git-crypt": MemoryProvider(type_="git-crypt")})
+    monkeypatch.setattr(secret_store, "open_store", lambda directory: s)
+    return s
+
+
+def test_the_real_view_refuses_every_write_and_kind(real_view_store, lookup, monkeypatch):
+    """Review finding 6: until the model derives slots, secret_put, secret_init and the
+    lookup refuse with the rule, never a kind or generator to name instead."""
+    from ansible.errors import AnsibleLookupError
+
+    put = action("secret_put", {"ref": "site/api-token", "src": "/root/t"})
+    slurp_fake(put, monkeypatch, b"t0k")
+    result = put.run(task_vars=VARS)
+    assert result["failed"] and "no slot derives this ref" in result["msg"]
+    result = action("secret_init", {"ref": "site/api-token"}).run(task_vars=VARS)
+    assert result["failed"] and "no slot derives this ref" in result["msg"]
+    with pytest.raises(AnsibleLookupError, match="no slot derives this ref"):
+        lookup.run(["site/api-token"], VARS, kind="text")
+    assert real_view_store.providers["git-crypt"].data == {}
 
 
 def test_module_temp_file_is_unique_prefixed_and_cleaned(tmp_path, monkeypatch):
@@ -383,3 +478,77 @@ def test_module_temp_file_is_unique_prefixed_and_cleaned(tmp_path, monkeypatch):
     assert seen[0].startswith(".fundament-pool.key.") and len(seen[0]) > len(".fundament-pool.key.")
     assert sorted(p.name for p in tmp_path.iterdir()) == [stale.name, "pool.key"]
     assert dest.read_bytes() == b"one"
+
+
+# -- review 1: debug mode and the keyed digest ------------------------------------------
+
+
+@pytest.fixture
+def ansible_debug(monkeypatch):
+    from ansible import constants as C
+
+    monkeypatch.setattr(C, "DEFAULT_DEBUG", True)
+
+
+def test_ansible_debug_refuses_secret_file_and_secret_put(store, ansible_debug, monkeypatch,
+                                                          tmp_path):
+    """Review finding 5: debug prints module arguments and results whatever no_log says."""
+    store.put("site/pool-key", b"KEY", "blob")
+    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(tmp_path / "k")})
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars=VARS)
+    assert result["failed"] and "ANSIBLE_DEBUG" in result["msg"] and plugin.calls == []
+    put = action("secret_put", {"ref": "account/svc-a/keytab", "src": "/root/a.keytab"})
+    slurp_fake(put, monkeypatch, b"KT")
+    result = put.run(task_vars=VARS)
+    assert result["failed"] and "ANSIBLE_DEBUG" in result["msg"] and put.calls == []
+    assert mem(store).data.keys() == {"site/pool-key"}
+    gate = action("secret_gate", {}).run(task_vars=VARS)
+    assert gate["failed"] and "ANSIBLE_DEBUG" in gate["msg"]
+
+
+def test_ansible_debug_refuses_the_lookup(lookup, store, ansible_debug):
+    from ansible.errors import AnsibleLookupError
+
+    store.put("host/h1/bmc-login", b'{"a": "b"}')
+    with pytest.raises(AnsibleLookupError, match="ANSIBLE_DEBUG"):
+        lookup.run(["host/h1/bmc-login"], VARS)
+
+
+def test_the_target_gets_only_a_nonce_and_returns_its_own_digest(store, monkeypatch,
+                                                                   tmp_path):
+    """Review findings 17 and round 2 finding 5: nothing derived from the store's value goes
+    to a target that does not hold it; the controller compares."""
+    import hashlib
+    import hmac
+
+    store.put("site/pool-key", b"guessable", "blob")
+    dest = tmp_path / "pool.key"
+    dest.write_bytes(b"other")
+    sent = []
+    for _ in range(2):
+        plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(dest)})
+        run_modules(plugin, monkeypatch)
+        assert plugin.run(task_vars=VARS)["failed"]  # on_differ=fail keeps the file
+        assert len(plugin.calls) == 1
+        sent.append(plugin.calls[0][1])
+    assert [set(args) for args in sent] == [{"dest", "step", "nonce"}] * 2
+    assert sent[0]["nonce"] != sent[1]["nonce"]
+    for args in sent:
+        keyed = hmac.new(bytes.fromhex(args["nonce"]), b"guessable", hashlib.sha256)
+        assert keyed.hexdigest() not in repr(args)
+        assert hashlib.sha256(b"guessable").hexdigest() not in repr(args)
+    assert dest.read_bytes() == b"other"
+
+
+def test_the_module_returns_the_digest_of_its_own_file(tmp_path):
+    from ansible_collections.fundament.core.plugins.modules import secret_file
+
+    dest = tmp_path / "k"
+    nonce = "00" * 32
+    absent = secret_file.run(FakeModule({"dest": str(dest), "nonce": nonce}))
+    assert absent["present"] is False and absent["digest"] is None
+    dest.write_bytes(b"KEY")
+    present = secret_file.run(FakeModule({"dest": str(dest), "nonce": nonce}))
+    assert present["digest"] == secret_file.keyed_digest(nonce, b"KEY")
+    assert present["changed"] is False and dest.read_bytes() == b"KEY"

@@ -9,6 +9,10 @@ description:
     written and never returned. Returns only what the generator declares public.
   - A present ref is left alone (changed false). The public half of a key pair lands in the
     site file C(public/<ref>.pub).
+  - Only a C(generate) slot; a ref no slot derives is refused.
+  - Every write is one store transaction under the store's lock, with a pull and a push.
+    For many refs use M(fundament.core.secret_gate) once with C(run_once), not this
+    action per host; parallel forks queue on the lock past its wait.
   - An action plugin; this module only documents it.
 options:
   ref:
@@ -18,10 +22,15 @@ options:
 """
 
 EXAMPLES = r"""
-- name: Create the host key
+- name: Create the one missing site token
   fundament.core.secret_init:
-    ref: host/{{ inventory_hostname }}/ssh-host-key
-  delegate_to: localhost
+    ref: site/api-token
+  run_once: true
+
+# Many hosts: gate every slot once, before any host changes.
+- name: Secret gates
+  fundament.core.secret_gate:
+  run_once: true
 """
 
 RETURN = r"""

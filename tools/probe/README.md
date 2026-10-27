@@ -41,15 +41,19 @@ delete, `-25300` on read; `legacy` add `-60008 errAuthorizationInternal`.
 
 ## git-crypt transaction
 
-`gitcrypt.py [--work DIR]` (default `.cache/probe-gitcrypt`, wiped): a
-bare remote refusing non-fast-forward pushes, clones `a` and `b` unlocked
-with one exported key, `**` encrypted except `.gitattributes`, `README`
-and `public/**`. Cases a-f must all print PASS; here they do.
+`gitcrypt.py [--work DIR]` (default `.cache/probe-gitcrypt`, wiped, so it
+must lie inside this checkout's `.cache`): a bare remote refusing non-fast-forward
+pushes, clones `a` and `b` unlocked with one exported key, `**` encrypted
+except `.gitattributes`, `README` and `public/**`. Cases a-g must all print
+PASS; here they do. The probe flocks the product's lock file, so it waits
+for nothing and blocks nothing it should not.
 
 On the real remote, two controllers, each with an unlocked clone of the
-store: `gitcrypt.py --clone <clone> --ref probe/<x> [--hold 20]` runs one
-gated init (random value, never printed) and prints the outcome, the
-pending count and HEAD. Delete the `probe/` refs afterwards.
+store: `gitcrypt.py --clone <clone> --ref probe/<x> --commit-random-value
+[--hold 20]` runs one gated init (random value, never printed) and prints
+the outcome, the pending count and HEAD. The flag is required: the probe
+commits and pushes that value into the real store. Delete the `probe/` refs
+afterwards.
 
 - a: start both within the hold, refs `probe/one` and `probe/two`; both
   print `pushed`, the remote's log is linear, nobody forced.

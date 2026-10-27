@@ -8,9 +8,11 @@ description:
   - Returns the value of each ref, decoded by its slot's kind (C(text) and C(hash) as a
     string, C(record) as a dict of strings), as unsafe data that is never templated.
   - A C(blob) is never returned; deliver it with M(fundament.core.secret_file).
+  - Only a ref a slot derives is read; any other is refused, whatever C(kind) says.
   - Bind a secret role input lazily, so it resolves only where a task uses it,
     C("{{ lookup('fundament.core.secret', '<ref>') }}"), never into every host's vars.
   - The site comes from the play variable C(fundament_site_dir).
+  - Refused under C(ANSIBLE_DEBUG), which prints task arguments whatever C(no_log) says.
 options:
   _terms:
     description: The refs.
@@ -18,7 +20,7 @@ options:
     type: list
     elements: str
   kind:
-    description: The kind of a ref no slot derives; must equal the slot's otherwise.
+    description: The kind the task expects; must equal the slot's.
     type: str
     choices: [text, record, hash]
   exists:
@@ -45,6 +47,7 @@ from ansible.errors import AnsibleLookupError  # noqa: E402
 from ansible.plugins.lookup import LookupBase  # noqa: E402
 from ansible.utils.unsafe_proxy import wrap_var  # noqa: E402
 from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import (  # noqa: E402
+    debug_refusal,
     describe,
     store_for,
 )
@@ -55,6 +58,9 @@ from fundament_secrets import parse_ref  # noqa: E402
 class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         self.set_options(var_options=variables, direct=kwargs)
+        refusal = debug_refusal()
+        if refusal:
+            raise AnsibleLookupError(f"secret: {refusal}")
         try:
             store = store_for(variables or {})
         except Exception as exc:
@@ -66,7 +72,9 @@ class LookupModule(LookupBase):
                 if exists:
                     out.append(store.exists(ref))
                     continue
-                resolved = store.kind_of(parse_ref(ref), kind)
+                parsed = parse_ref(ref)
+                store.derived(parsed)
+                resolved = store.kind_of(parsed, kind)
                 if resolved == "blob":
                     raise ValueError("a blob is delivered with fundament.core.secret_file, "
                                      "never returned")

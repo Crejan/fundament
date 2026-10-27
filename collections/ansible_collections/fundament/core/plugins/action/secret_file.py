@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import base64
-import hashlib
+import hmac
+import secrets
 
-from ansible_collections.fundament.core.plugins.modules.secret_file import DOCUMENTATION
+from ansible_collections.fundament.core.plugins.modules.secret_file import (
+    DOCUMENTATION,
+    keyed_digest,
+)
 from ansible_collections.fundament.core.plugins.plugin_utils.secret_action import SecretAction
 
 from fundament_secrets import encode, parse_ref
@@ -25,20 +29,32 @@ class ActionModule(SecretAction):
         ref = parse_ref(args["ref"])
         kind = store.kind_of(ref, None if store.slot(ref) else "blob")
         data = encode(kind, store.get(ref, kind), ref=ref)
-        common = {"dest": args["dest"], "checksum": hashlib.sha256(data).hexdigest(),
-                  "owner": args["owner"], "group": args["group"], "mode": args["mode"],
-                  "on_differ": args["on_differ"]}
-        first = self._execute_module(MODULE, module_args=common, task_vars=task_vars)
-        if first.get("failed") or not first.get("needs_content"):
+        dest = args["dest"]
+        attributes = {"dest": dest, "owner": args["owner"], "group": args["group"],
+                      "mode": args["mode"]}
+        # Only a nonce goes out; the comparison happens here, so the target never sees a
+        # digest of a value it does not hold.
+        nonce = secrets.token_hex(32)
+        first = self._execute_module(MODULE, module_args={"dest": dest, "step": "digest",
+                                                          "nonce": nonce},
+                                     task_vars=task_vars)
+        if first.get("failed"):
             return _plain(first, ref)
-        if first.get("differs") and args["on_differ"] == "fail":
-            return {"failed": True, "ref": ref, "dest": args["dest"],
-                    "msg": f"secret_file: {args['dest']} is present with other content; "
-                           "on_differ=fail keeps it (set replace once the target may change)"}
+        if first.get("present"):
+            if hmac.compare_digest(str(first.get("digest") or ""), keyed_digest(nonce, data)):
+                keep = self._execute_module(MODULE, module_args={**attributes, "step": "keep"},
+                                            task_vars=task_vars)
+                return _plain(keep, ref)
+            if args["on_differ"] == "fail":
+                return {"failed": True, "ref": ref, "dest": dest,
+                        "msg": f"secret_file: {dest} is present with other content; "
+                               "on_differ=fail keeps it (set replace once the target may "
+                               "change)"}
         if self._task.check_mode:
-            return {"changed": True, "ref": ref, "dest": args["dest"]}
+            return {"changed": True, "ref": ref, "dest": dest}
         second = self._execute_module(
-            MODULE, module_args={**common, "content": base64.b64encode(data).decode()},
+            MODULE, module_args={**attributes, "step": "write", "on_differ": args["on_differ"],
+                                 "content": base64.b64encode(data).decode()},
             task_vars=task_vars)
         return _plain(second, ref)
 

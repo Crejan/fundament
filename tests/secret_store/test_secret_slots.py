@@ -35,6 +35,17 @@ def test_generate_needs_a_generator_and_mint_forbids_one():
     assert any("no generator" in p for p in problems)
 
 
+def test_replace_is_a_boolean_of_a_mint_slot():
+    slot, problems = parse({"key": "k", "kind": "blob", "gate": "mint", "replace": True})
+    assert problems == [] and slot.replace is True
+    assert parse({"key": "k", "kind": "blob", "gate": "mint"})[0].replace is False
+    _, problems = parse({"key": "k", "kind": "blob", "gate": "stop", "replace": True})
+    assert problems == ["where: replace applies to a mint slot only (a play writes nothing "
+                        "else)"]
+    _, problems = parse({"key": "k", "kind": "blob", "gate": "mint", "replace": "yes"})
+    assert problems == ["where: replace 'yes' is not a boolean"]
+
+
 def test_derived_refs():
     slot = Slot("tls/key", "blob", "stop", True)
     assert slot_ref("host", "h1", slot) == "host/h1/tls/key"
