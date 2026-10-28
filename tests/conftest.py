@@ -1,4 +1,5 @@
-"""Fixtures of the tool tests: the tools are run as programs, never imported."""
+"""Fixtures of the tool tests (the tools are run as programs, never imported), and the
+generated files every test session needs first."""
 
 from __future__ import annotations
 
@@ -12,6 +13,20 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
+FIXTURES = ROOT / "tests" / "model" / "fixtures"
+
+
+def pytest_sessionstart(session) -> None:
+    """The fixture sites' `catalogue/roles.yml` is untracked and generated: build it from
+    the fixture roles as `make catalogue/roles` does, so a bare `pytest` on a fresh
+    checkout loads them. Unchanged content is not rewritten."""
+    from fundament_model.rolespecs import collect, render
+
+    text = render(collect(FIXTURES / "roles"))
+    for catalogue in sorted((FIXTURES / "sites").glob("*/catalogue")):
+        out = catalogue / "roles.yml"
+        if not out.is_file() or out.read_text() != text:
+            out.write_text(text)
 
 
 def _run_tool(name: str, *args: str, stdin: str = "", env: dict | None = None,

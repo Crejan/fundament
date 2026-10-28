@@ -58,7 +58,7 @@ DISK_PASSPHRASE = "disk-passphrase"
 TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params", "secrets",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
-             "publish_defaults")
+             "publish_defaults", "clients")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts")
 
@@ -153,15 +153,29 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             trusts_proxy=c.flag(spec, "trusts_proxy", here),
             tier=c.text(spec, "tier", here, default=None, choices=TYPE_TIERS),
             sso=_sso(c, spec.get("sso"), here),
+            clients=_clients(c, spec.get("clients"), here),
             publish_defaults=_publish_defaults(c, spec.get("publish_defaults"), here))
     return out
 
 
-def _directory(c: Check, raw: Any, where: str) -> dict[str, str] | None:
-    """`directory: {users, groups}`: the user and group containers under the base DN."""
-    if raw is None or not c.mapping(raw, f"{where} directory", ("users", "groups")):
+def _directory(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
+    """`directory: {users, groups, roles?}`: the user and group containers under the base
+    DN, and the role scaffolds a bind account's `rbac_role` names."""
+    here = f"{where} directory"
+    if raw is None or not c.mapping(raw, here, ("users", "groups"), ("roles",)):
         return None
-    return {k: c.text(raw, k, f"{where} directory") or "" for k in ("users", "groups")}
+    out: dict[str, Any] = {k: c.text(raw, k, here) or "" for k in ("users", "groups")}
+    out["roles"] = c.names(raw, "roles", here, pattern=NAME)
+    return out
+
+
+def _clients(c: Check, raw: Any, where: str) -> dict[str, tuple[str, ...]] | None:
+    """`clients: {reserved, service_account_roles}`: the IdP engine's built-in client ids
+    and the roles an sso service account may hold."""
+    here = f"{where} clients"
+    if raw is None or not c.mapping(raw, here, ("reserved", "service_account_roles")):
+        return None
+    return {k: c.names(raw, k, here) for k in ("reserved", "service_account_roles")}
 
 
 SSO_KEYS = ("logout_return", "groups", "group_params", "public", "service_account",
@@ -194,6 +208,8 @@ def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
     if account is not None:
         account = ({"roles": c.names(account, "roles", f"{here} service_account")}
                    if c.mapping(account, f"{here} service_account", ("roles",)) else None)
+        if c.flag(raw, "public", here):  # a service account authenticates with a secret
+            c.add(f"{here}: a service_account needs a confidential client; drop public")
     return {"protocol": "oidc", "callback": callback,
             "logout_return": c.text(raw, "logout_return", here, default=None),
             "groups": c.flag(raw, "groups", here),
@@ -412,20 +428,23 @@ def source_checkout() -> Path | None:
     return None
 
 
-def _checkout_roles(c: Check, root: Path | Traversable) -> Any:
-    """The product's roles.yml content where the file was not built: generated in memory
-    from the checkout's roles as `make catalogue/roles` would; refused anywhere else."""
+def _product_roles(c: Check, root: Path | Traversable) -> Any:
+    """The product's role declarations. In a source checkout `collections/` is the source
+    and the file is never read, so an argument spec edited without a rebuild is never
+    loaded stale; an installed package reads the roles.yml its build checked."""
     checkout = source_checkout()
-    if checkout is None:
+    if checkout is not None:
+        try:
+            return rolespecs.collect(checkout / "collections")
+        except ModelError as exc:
+            c.problems += exc.problems
+            return None
+    path = root / ROLES_FILE
+    if not path.is_file():
         c.add(f"catalogue {root}: no roles.yml in the installed package; install the "
-              "fundament-model wheel `make wheels` builds, or run `make catalogue/roles` in "
-              "a checkout")
+              "fundament-model wheel `make wheels` builds")
         return None
-    try:
-        return rolespecs.collect(checkout / "collections")
-    except ModelError as exc:
-        c.problems += exc.problems
-        return None
+    return read_yaml(path)
 
 
 TYPES_FILE, CLASSES_FILE, HARDWARE_DIR = "service-types.yml", "classes.yml", "hardware"
@@ -446,10 +465,11 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
 
     types = data(TYPES_FILE)
     classes = data(CLASSES_FILE)
-    roles_path = root / ROLES_FILE
-    roles = read_yaml(roles_path) if roles_path.is_file() else None
-    if required and roles is None:
-        roles = _checkout_roles(c, root)
+    if required:
+        roles = _product_roles(c, root)
+    else:
+        roles_path = root / ROLES_FILE
+        roles = read_yaml(roles_path) if roles_path.is_file() else None
     cpus = data(CPUS_FILE) if (root / CPUS_FILE).is_file() else None
     table = data(PROFILES_FILE)
     phases, profiles, class_values = (_profiles(c, table, required) if table is not None
@@ -598,11 +618,30 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
     for directory in dirs:
         root = Path(directory)
         if root.is_dir():
-            out = _merge(c, out, _layer(c, root, required=False), f"site catalogue {root}")
+            layer = _layer(c, root, required=False)
+            _site_roles_built(c, out, layer, root)
+            out = _merge(c, out, layer, f"site catalogue {root}")
+    if c.problems:
+        raise ModelError(c.problems)
     _validate(c, out)
     if c.problems:
         raise ModelError(c.problems)
     return out
+
+
+def _site_roles_built(c: Check, base: Catalogue, layer: Catalogue, root: Path) -> None:
+    """A site layer whose rows and values name roles the product does not ship, and that
+    carries no roles.yml: one refusal naming the way out, not one per row."""
+    if (root / ROLES_FILE).is_file():
+        return
+    named = {r.role for rows in layer.profiles.values() for r in rows}
+    named |= {key.rpartition(".")[0] for values in layer.site_class_params.values()
+              for key in values}
+    missing = sorted(named - set(base.roles))
+    if missing:
+        c.add(f"site catalogue {root}: no roles.yml, and it names roles the product does not "
+              f"ship ({', '.join(missing)}); build it from the site's roles with "
+              f"`fundament-catalogue-roles --out {root / ROLES_FILE} <roles root>`")
 
 
 def load_catalogue(*dirs: Path | str) -> Catalogue:

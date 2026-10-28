@@ -70,7 +70,7 @@ def test_observability_yml(site):
     assert (obs.digest, obs.relay) == ({"receiver": "mail", "schedule": "daily"},
                                        "mail.example.org:25")
     assert obs.retention == {"metrics_days": 30, "logs_days": 90}
-    assert obs.dashboard_roles == {"admin": "admins", "editor": "staff"}
+    assert obs.dashboard_roles == {"admin": "admins", "editor": "team"}
     assert obs.diag == {"identities": {"alice": {"nouns": ["host"]}}}
 
 
@@ -111,7 +111,7 @@ def test_monitored_units(site):
     ("observability.yml", "persons: [alice]", "persons: [bob]",
      "receiver mail: person bob has no mail"),
     ("observability.yml", "kind: chat", "kind: pager", "kind 'pager' is not one of"),
-    ("observability.yml", "editor: staff", "editor: crew",
+    ("observability.yml", "editor: team", "editor: crew",
      "dashboard_roles editor: no identity group crew"),
     ("observability.yml", "{receiver: mail,", "{receiver: pager,",
      "digest: no receiver pager"),
@@ -167,7 +167,7 @@ def test_diag_identities_are_validated(copy, identity, problem):
     fails(copy, problem)
 
 
-@pytest.mark.parametrize("login", ["root", "sshd", "staff", "mallory"])
+@pytest.mark.parametrize("login", ["root", "sshd", "team", "mallory"])
 def test_a_diag_identity_names_a_person_or_the_agent(copy, login):
     """Ruling 7 (second round): a system login, a group or nobody at all is refused."""
     copy.replace("observability.yml", "    alice: {nouns: [host]}\n",

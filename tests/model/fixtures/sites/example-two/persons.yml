@@ -2,7 +2,7 @@ carol:
   given: Carol
   family: Sample
   uid: 1001
-  groups: [staff, family]
+  groups: [team, family]
   keys:
     - {key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyCarol carol@example.net"}
   login: key+password

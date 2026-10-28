@@ -10,3 +10,9 @@ license:
   - MIT
 tags:
   - infrastructure
+# The inventory projection reaches a container through its node with this collection's
+# pct remote connection and its `proxmox_vmid` variable (model inventory
+# PCT_CONNECTION): 1.0.0 is the first release carrying it, 2.x changed nothing in it
+# (2.1.0 checked), the next major is unread.
+dependencies:
+  community.proxmox: ">=1.0.0,<3.0.0"

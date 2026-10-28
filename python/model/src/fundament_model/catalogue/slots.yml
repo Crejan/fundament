@@ -8,6 +8,10 @@ host:
   # half (decision 36 C2) and enrolment installs the private half.
   - {ns: host, key: ssh-host-key, kind: blob, gate: generate, generator: ssh-key,
      when: {managed: true}}
+  # A play target's host key, which the product never makes: the value is the host's
+  # public key lines; on first contact the runner reports the fingerprint and the
+  # operator imports them (decision 36 C2 as revised for play targets).
+  - {ns: host, key: ssh-host-key, kind: text, gate: stop, when: {target: true}}
   # A play target that gains root by sudo with a password: the operator imports it.
   - {ns: host, key: become-password, kind: text, gate: stop, when: {become: sudo-password}}
 

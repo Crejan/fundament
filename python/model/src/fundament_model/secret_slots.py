@@ -46,7 +46,7 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
-             "param", "protocol")
+             "param", "protocol", "target")
 IFACE_ROWS = ("wireguard", "wireless")  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace")
@@ -111,6 +111,8 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
             ok = converged(site, entity.name) == value
         elif key == "become":
             ok = (entity.login or {}).get("become") == value
+        elif key == "target":  # a play target: a host with its own login
+            ok = (entity.login is not None) == value
         elif key == "password":
             ok = _uses_password(site, entity) == value
         elif key == "estate":
@@ -148,13 +150,15 @@ def _groups(site: Site, person: Any) -> set[str]:
 
 
 def _param_on(site: Site, person: Any, key: str) -> bool:
-    """A delivery parameter (`<delivery>.<param>`) is on in the person's profile."""
+    """A delivery parameter (`<delivery>.<param>`) is on for an enabled person whose
+    profile switches the delivery on: an off delivery's params are inert."""
     delivery, _, name = key.partition(".")
     try:
-        params = person_profile(site, person.login).params
+        profile = person_profile(site, person.login)
     except (KeyError, ModelError):
         return False
-    return bool(params.get(delivery, {}).get(name))
+    return person.enabled and bool(profile.deliveries.get(delivery)) and bool(
+        profile.params.get(delivery, {}).get(name))
 
 
 def _keyed(row: EntitySlot, name: str, provider: str = "") -> Slot:
@@ -284,6 +288,11 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
                     add(SITE, None, _keyed(row, rp.name), f"relying party {rp.name}")
     for person in site.persons.values():
         for row in rows.get("person", ()):
+            # A departed person is told no first password and gets no new one; their
+            # delivery slots end with them (_param_on), the certificate stays a slot until
+            # the retirement removes the person.
+            if row.slot.gate == "generate" and not person.enabled:
+                continue
             if _applies(site, row, person):
                 add("person", person.login, _keyed(row, person.login),
                     f"person {person.login}")
@@ -434,20 +443,27 @@ def entities(site: Site) -> dict[str, frozenset[str]]:
     return out
 
 
-def host_keys(site: Site) -> dict[str, str]:
-    """Each managed host's SSH host key ref, where the runner reads the public half for
-    the run's known_hosts (a pointer resolved to its target); a host without a stored
-    value gets accept-new."""
+@dataclass(frozen=True)
+class HostKey:
+    """Where the run's known_hosts line of a host comes from."""
+    ref: str  # the host's ssh-host-key slot, a pointer resolved to its target
+    # True: a generated key, whose public half the store writes beside the site
+    # (`public/<ref>.pub`); False: the slot value is the host's public key lines, a play
+    # target's, imported by the operator.
+    public: bool
+
+
+HOST_KEY = "ssh-host-key"
+
+
+def host_keys(site: Site) -> dict[str, HostKey]:
+    """Each managed host's and play target's SSH host key slot (decisions 36 C2, as
+    revised for play targets): the runner reads it for the run's known_hosts."""
     slots, shared, _ = derive(site)
-    refs = {d.ref for d in slots}
-    # The host row whose generator makes an SSH key: no slot key is written here.
-    key = next(r.slot.key for r in entity_slots().get("host", ())
-               if r.slot.generator == "ssh-key")
+    by_ref = {d.ref: d.slot for d in slots}
     out = {}
     for host in sorted(site.hosts):
-        ref = f"host/{host}/{key}"
-        if ref in shared:
-            out[host] = shared[ref]
-        elif ref in refs:
-            out[host] = ref
+        ref = shared.get(f"host/{host}/{HOST_KEY}", f"host/{host}/{HOST_KEY}")
+        if ref in by_ref:
+            out[host] = HostKey(ref, by_ref[ref].generator == "ssh-key")
     return out

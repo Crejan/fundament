@@ -30,7 +30,9 @@ says which purpose a VM needs.
 A `cloud_vm` host requires `placement`: provider, account, instance type,
 location (a region of the provider or `auto`), image (a provider image name
 or a registry family), OS volume size. `instance_name` defaults to the host
-name; the A/B recovery slot overrides it, which is why it is a field. The
+name; the A/B recovery slot overrides it, which is why it is a field. It is
+unique per provider and account: a driver that keys instances by name would
+converge two hosts onto one instance. The
 public address is never stored: the provider assigns it and may change it,
 so it is the driver's to read, not a model fact. A data volume is a
 `storage.yml` volume with the provider's volume `type`, admitted on cloud
@@ -47,7 +49,10 @@ service VMs and nodes alike: rows of provider, families, image name, and
 optionally version, region, note. `cloud_templates(site, family,
 region=None)` gives a family's rows in a region or any. A placement's
 `{template: <family>}` and an estate's families must have a row of their
-provider. Revision 3's `virt.yml` `templates` and `guests.cloud_templates`
+provider. A row's image name starts with its provider's `image_prefix`,
+the namespace the bake program writes under; one row per provider, family
+and region, a row without a region being its own key (the any-region row
+and a region's row are no duplicates). Revision 3's `virt.yml` `templates` and `guests.cloud_templates`
 are deleted: one registry, one reader.
 
 The bake ledger (what was baked when, from which inputs) is not model data:
@@ -68,7 +73,9 @@ deploy role, anchor reconciler and node-push contract read.
 Load-bearing rules:
 
 - **One active booking host.** `standby` is a cold host with no tunnel row
-  (decision 33); a standby that is the booking host is refused. Exactly one
+  (decision 33); a standby that is the booking host is refused, and so is
+  one that is no host of a machine kind (`load_cloud.STANDBY_KINDS`: no
+  device, no appliance), since the booking service moves onto it. Exactly one
   booking service active per account is the booking repository's lease, not
   a model check.
 - **The group has a gid**: it is the booked nodes' primary group on both
@@ -80,6 +87,9 @@ Load-bearing rules:
   ([edge.md#public-records](edge.md#public-records)). A public-dns zone
   must hold the name, else the estate is refused.
 - **Two estates never share a tunnel.**
+- **The shapes hold.** The warm pool's `warm` and `per_pair` are at most
+  its `max`; the node class's `kinds` admit `cloud_vm`, since booked nodes
+  take their values from it.
 
 The product defaults of the timing fields (concurrency, poll interval,
 retention, the wait ceiling in days) come from the booking specification
@@ -92,7 +102,11 @@ time by the booking service, so the model holds only two rows: the first
 host index is the anchor's, the next the active booking host's, the one
 management peer. A third row is refused (decision 33: one management peer
 per anchor, the assumption the node-push contract and the reconciler state).
-Both rows sit on WireGuard interfaces; the segment has no pool.
+Both rows sit on WireGuard interfaces; the segment has no pool, and its
+prefix leaves at least one host address beyond the two rows. These shape
+checks run on every `node-tunnel` segment, whether an estate names it or
+not; the estate check adds only who holds the rows (the anchor, the
+booking host).
 
 `node_tunnel(site, estate)` gives what the anchor and the booking host
 render: the prefix, the anchor and its tunnel address, the endpoint and
@@ -124,9 +138,10 @@ automation key for booked nodes:
 
 - Per cloud provider: driver, accounts with their purpose, image prefix;
   one credential per account, imported.
-- A placement on every `cloud_vm`.
-- `cloud.yml`: registry rows for every family it books or places; per
-  estate the fields above, a `node-tunnel` segment with the two rows, a
+- A placement on every `cloud_vm`, instance names apart per account.
+- `cloud.yml`: registry rows for every family it books or places, image
+  names under the provider's prefix; per estate the fields above, a
+  `node-tunnel` segment with the two rows on WireGuard interfaces, a
   `public-dns` zone holding the endpoint, the notifier credential.
 - The flows from the tunnel segment to whatever nodes must reach.
 

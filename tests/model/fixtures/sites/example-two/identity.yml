@@ -1,13 +1,13 @@
 groups:
-  staff: {tier: role, gid: 2001}
+  team: {tier: role, gid: 2001}
   family: {tier: role, gid: 2000, watch: true}
   ent-media: {tier: entitlement, gid: 2002}
 access:
-  all: [staff]
+  all: [team]
   workstation: [family]
 accounts:
-  # The CI runner: not a person, a local user with its own key on the hosts staff log in on.
-  runner: {kind: service, uid: 2100, groups: [staff], home: /srv/runner, shell: /bin/bash,
+  # The CI runner: not a person, a local user with its own key on the hosts the team logs in on.
+  runner: {kind: service, uid: 2100, groups: [team], home: /srv/runner, shell: /bin/bash,
            auth: pubkey, pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyRunner runner"}
   # The family's media login: one password the family knows.
   media: {kind: shared, uid: 2101, groups: [family], auth: password, known_by: family}

@@ -23,7 +23,7 @@ wiki:
   type: wiki
   provided_by: {host: jump}
   segments: [office]
-  params: {editors: [staff], theme: dark}
+  params: {editors: [team], theme: dark}
   backup: wiki-state
   endpoints:
     echo: {proto: icmp, icmp_types: [echo-request]}
@@ -32,7 +32,7 @@ wiki:
       aliases: [docs]
       via: proxy
       endpoint: https
-      auth: {oidc: {groups: [staff]}}
+      auth: {oidc: {groups: [team]}}
       rate_limit: general
       locations: [{path: /admin, return: 404}]
 metrics:

@@ -20,6 +20,8 @@ ESTATE_REQUIRED = ("booking", "provider", "account", "service_id", "node_class",
 ESTATE_DEFAULTS = {"concurrency": 20, "poll_seconds": 60, "retention_days": 30,
                    "max_wait_ceiling": 14}
 WARM_KEYS = ("warm", "per_pair", "max")
+# The kinds a booking service can move to: a computer the product converges.
+STANDBY_KINDS = frozenset({"machine", "vm", "container", "cloud_vm"})
 
 
 def cloud_placement_of(c: Check, raw: Any, name: str, where: str) -> CloudPlacement | None:
@@ -81,6 +83,11 @@ def cloud_of(c: Check, data: Any) -> Cloud:
         warm = raw["warm"]
         if c.mapping(warm, f"{here} warm", WARM_KEYS):
             warm = {k: c.integer(warm, k, f"{here} warm", low=0) or 0 for k in WARM_KEYS}
+            # `max` bounds the whole warm plan (booking.md 30): no part asks for more.
+            over = [k for k in ("warm", "per_pair") if warm[k] > warm["max"]]
+            if over:
+                c.add(f"{here} warm: {', '.join(over)} above max {warm['max']}, the bound of "
+                      "the whole pool")
         else:
             warm = {}
         notify = raw["notify"]
@@ -148,13 +155,25 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
     services, segments, groups and receivers; the node tunnel's rows."""
     problems = provider_problems(site)
     cloud = site.cloud
+    rows: dict[tuple[str, str, str | None], str] = {}
     for row in cloud.templates:
         where = f"cloud.yml template {row.name}"
         provider = _cloud(site, row.provider)
         if provider is None:
             problems.append(f"{where}: provider {row.provider} is no cloud provider")
-        elif row.region is not None:
+            continue
+        if row.region is not None:
             problems += _region(site, provider, row.region, where)
+        prefix = str(provider.get("image_prefix") or "")
+        if not row.name.startswith(prefix):  # the driver finds the product's volumes by it
+            problems.append(f"{where}: the name does not start with {row.provider}'s "
+                            f"image_prefix {prefix!r}")
+        for family in row.families:  # a booking picks one row, never by file order
+            other = rows.setdefault((row.provider, family, row.region), row.name)
+            if other != row.name:
+                problems.append(f"{where}: family {family} of {row.provider} in "
+                                f"{row.region or 'every region'} is row {other}'s already")
+    names: dict[tuple[str, str, str], str] = {}
     for host in site.hosts.values():
         where = f"{host.kind} {host.name}"
         if host.kind == "cloud_vm" and host.cloud is None:
@@ -171,6 +190,12 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
             problems.append(f"{where}: account {place.account} is no account of "
                             f"{place.provider}")
         problems += _region(site, provider, place.location, f"{where} placement")
+        # A name-keyed driver would converge two model hosts onto one instance.
+        other = names.setdefault((place.provider, place.account, place.instance_name),
+                                 host.name)
+        if other != host.name:
+            problems.append(f"{where}: instance_name {place.instance_name} is {other}'s "
+                            f"already in {place.provider} account {place.account}")
         if place.template is not None and not any(
                 r.provider == place.provider and place.template in r.families
                 for r in cloud.templates):
@@ -184,7 +209,32 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
     tunnels: dict[str, str] = {}
     for estate in cloud.estates.values():
         problems += _check_estate(site, estate, addresses, tunnels)
+    for seg in site.segments.values():
+        if seg.role == "node-tunnel":
+            problems += _check_tunnel(site, seg.name, addresses)
     return problems
+
+
+def _check_tunnel(site: Site, name: str, addresses: list[Address]) -> list[str]:
+    """Every node-tunnel segment, an estate's or not: two rows, the anchor's at the first
+    host index and the management peer's, both on wireguard interfaces, and room for at
+    least one node /32 beyond them."""
+    where = f"segment {name}"
+    out = []
+    rows = sorted((a for a in addresses if a.segment == name), key=lambda a: a.index)
+    if len(rows) != 2 or rows[0].index != 1:
+        out.append(f"{where}: a node tunnel holds two rows, the anchor's at host index 1 "
+                   f"and the management peer's; found {len(rows)}")
+    for rec in rows:
+        iface = next((i for i in site.hosts[rec.owner].interfaces or ()
+                      if i.name == rec.interface), None)
+        if iface is None or iface.type != "wireguard":
+            out.append(f"{where}: {rec.owner}'s row is not on a wireguard interface")
+    hosts = site.segments[name].prefix.num_addresses - 2
+    if hosts < 3:
+        out.append(f"{where}: prefix {site.segments[name].prefix} leaves no node address "
+                   "beyond the anchor's and the management peer's")
+    return out
 
 
 def _check_estate(site: Site, estate: Estate, addresses: list[Address],
@@ -206,8 +256,12 @@ def _check_estate(site: Site, estate: Estate, addresses: list[Address],
         if not any(r.provider == estate.provider and family in r.families
                    for r in site.cloud.templates):
             out.append(f"{where}: family {family}: no registry row of {estate.provider}")
-    if estate.node_class not in site.catalogue.classes:
+    node_class = site.catalogue.classes.get(estate.node_class)
+    if node_class is None:
         out.append(f"{where}: node_class {estate.node_class} is not in the catalogue")
+    elif node_class.kinds is not None and "cloud_vm" not in node_class.kinds:
+        out.append(f"{where}: node_class {estate.node_class} admits no cloud_vm "
+                   f"({', '.join(node_class.kinds)}); the nodes are cloud VMs")
     group = site.identity.groups.get(estate.group)
     if group is None or group.gid is None:
         out.append(f"{where}: group {estate.group} is no identity group with a gid (the "
@@ -236,23 +290,20 @@ def _check_estate(site: Site, estate: Estate, addresses: list[Address],
     bookers = [booking.provider_host] if booking is not None and booking.provider_host else []
     # One row for the anchor at the first host index, one for the active booking host
     # (the management peer, decision 33); the standby is cold and holds none.
-    if not rows or rows[0].index != 1 or rows[0].owner not in anchors:
+    # The row count and interfaces are the segment's check (_check_tunnel); here who.
+    if rows and rows[0].index == 1 and rows[0].owner not in anchors:
         out.append(f"{where}: tunnel {estate.tunnel}'s first host index holds the anchor's "
                    "row")
-    peers = rows[1:]
-    if len(peers) != 1 or peers[0].owner not in bookers:
-        out.append(f"{where}: tunnel {estate.tunnel} holds exactly one more row, the "
-                   f"booking host's (the management peer); found "
-                   f"{', '.join(a.owner for a in peers) or 'none'}")
+    if len(rows) == 2 and rows[1].owner not in bookers:
+        out.append(f"{where}: tunnel {estate.tunnel}'s second row is the booking host's "
+                   f"(the management peer), not {rows[1].owner}'s")
     if estate.standby is not None:
-        if estate.standby not in site.hosts:
+        standby = site.hosts.get(estate.standby)
+        if standby is None:
             out.append(f"{where}: standby {estate.standby} is no host")
+        elif standby.kind not in STANDBY_KINDS:
+            out.append(f"{where}: standby {estate.standby} is a {standby.kind}; the booking "
+                       f"service moves to a {', '.join(sorted(STANDBY_KINDS))}")
         elif estate.standby in bookers:
             out.append(f"{where}: standby {estate.standby} is the active booking host")
-    for rec in rows:
-        iface = next((i for i in site.hosts[rec.owner].interfaces or ()
-                      if i.name == rec.interface), None)
-        if iface is None or iface.type != "wireguard":
-            out.append(f"{where}: {rec.owner}'s row on {estate.tunnel} is on a wireguard "
-                       "interface")
     return out

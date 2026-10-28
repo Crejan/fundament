@@ -22,19 +22,29 @@ writes the package file `catalogue/roles.yml`:
 make catalogue/roles
 ```
 
-The file is generated and untracked; it ships or the build fails:
+The file is generated and untracked, and it is for installs only:
 
-- `make wheels` depends on `catalogue/roles` and builds the model wheel
-  into `dist/model`; the hatch build hook (`python/model/hatch_build.py`)
-  refuses a wheel or sdist without the file, so no git or sdist build can
-  ship a model that cannot load. Editable installs are exempt, so `uv sync`
-  still bootstraps a fresh checkout.
 - A package running from a source checkout (`catalogue.source_checkout()`:
-  the package beside `collections/ansible_collections`) that finds no file
-  generates the product's role catalogue in memory from `collections/`.
-- Anywhere else the loader refuses, naming the two ways out: install the
-  wheel `make wheels` builds (or a release), or run `make catalogue/roles`
-  in the checkout.
+  the package beside `collections/ansible_collections`) never reads the
+  file. It generates the product's role catalogue in memory from
+  `collections/` on every load, so an argument spec edited without
+  `make catalogue/roles` is never loaded stale.
+- An installed package reads only its file; without one the loader refuses,
+  naming the wheel `make wheels` builds.
+- `make wheels` depends on `catalogue/roles` and builds the model wheel
+  into `dist/model`. The hatch build hook (`python/model/hatch_build.py`)
+  refuses a wheel or sdist whose file is missing, does not parse or is not
+  a mapping, and, where the repository's `collections/` is beside the
+  package, one whose file differs from a regeneration from it. The
+  comparison imports `fundament_model.rolespecs` from the build
+  environment, so a comparing build runs without isolation, as
+  `make wheels` does; an isolated build with `collections/` present is
+  refused with that reason. A build from an sdist has no `collections/`
+  and checks the parse only. Editable installs are exempt, so `uv sync`
+  still bootstraps a fresh checkout.
+
+The test session generates the fixture sites' `roles.yml` at start
+(`tests/conftest.py`), so a bare `pytest` on a fresh checkout loads them.
 
 Generating it
 keeps `load_site(site_dir)` the one entry with one argument
@@ -48,7 +58,11 @@ A site that ships roles of its own builds `<site>/catalogue/roles.yml` with
 the same program, `fundament-catalogue-roles`; without it a site profile
 could name none of the site's roles. A site role named like a product role
 is refused, the layer rule of
-[catalogue.md#two-layers](catalogue.md#two-layers).
+[catalogue.md#two-layers](catalogue.md#two-layers). A site layer without
+the file whose profile rows or class values name roles the product does
+not ship is refused once, naming the command that builds it, before any
+per-row check; a layer that sets values for product roles only needs no
+file.
 
 The resolved value of every option becomes a host variable under the
 option's own name ([inventory.md#the-projection](inventory.md#the-projection)),
@@ -58,9 +72,17 @@ from overwriting anything, checked by the build and again at load for every
 
 - every option starts with `<role>_`, the role's short name (the last
   segment of its qualified name), so two roles never share an option;
-- no option is an `ansible_*` or `fundament_*` name or an Ansible magic
-  variable, which would silently replace the connection or the product's
-  variables.
+- no option is an `ansible_*` or `fundament_*` name, an Ansible magic
+  variable, or a name in `inventory.PROJECTED`, which would silently
+  replace the connection or the product's variables.
+
+`PROJECTED` is the one list of every variable the projection and its
+plugin write, including the names outside the two prefixes (the guest id
+the `pct` connection reads). It is a literal, not derived from the
+projection code; a test holds every key the fixtures project, role options
+aside, inside it, so a new projected variable without an entry fails.
+`rolespecs.option_problem` is the one test the build program, the build
+hook (which regenerates through it) and the load check share.
 
 Classes declare no parameters: revision 3's class `params` are withdrawn. A
 class gives values, in the profile table; the declaration is the role's.
@@ -153,7 +175,8 @@ One vocabulary orders hosts for converge and, reversed, for reboots
 
 1. `appliance` by kind;
 2. `hypervisor` by a class with `guests` or guests placed on it;
-3. else the earliest tier among the services the host provides;
+3. else the earliest tier other than `client` among the services the host
+   provides;
 4. else `client`.
 
 A service type carries its tier (`tier`); without it the type defaults by
@@ -161,7 +184,9 @@ what it is (the README lists the rule). The product marks a host's own
 agents (ssh, the node exporter, the log source) `client` and the hubs
 (metrics, logs, alerting, dashboards) `hub`. Without that marking every
 managed host would land in `shared`, since every one provides the agents its
-`managed` class implies. A parked host has no tier.
+`managed` class implies; and because `client` ranks ahead of `hub` in
+`TIERS`, the agents count only on a host that provides nothing else, or no
+host could land in `hub`. A parked host has no tier.
 
 Tiers replace revision 3's consumption derivation (`operations.dependents`,
 deleted): the services a host provides say what it is to the others, which
@@ -176,7 +201,8 @@ tiers: [operations.md#maintenance](operations.md#maintenance).
 - Host `params` only for options a role declares per host.
 - Where it ships its own roles, `catalogue/roles.yml` built by
   `fundament-catalogue-roles`, regenerated with every change to a role's
-  argument specs.
+  argument specs; options named with the role's prefix, never like a
+  projected variable.
 
 Not built: no converge playbook reads `role_list` or `params_for` yet; no
 `bind_*` function ships.

@@ -53,6 +53,8 @@ system group on every host, so the range itself starts at
 `entities.FIRST_ID` or above: one floor for both backends. A local site
 states no range: its floor is `entities.FIRST_ID` already. uids are unique
 across persons and accounts; the range check covers groups and persons.
+On a local site no person's or account's uid equals a group's gid: a local
+user's private group takes its uid as gid.
 `local_users(site, host)` gives the persons a converged host's access
 rules admit.
 
@@ -71,7 +73,9 @@ What a row says of the person:
 - **Profile, quotas, deliveries.** The person profile applied at onboard
   and the person's overrides of it ([Person profiles](#person-profiles)).
 - **Departure.** `left` is set exactly when `enabled` is false: a leaver
-  has a date, an active person none. A returning person is enabled with
+  has a date, an active person none. Every date in the person files is a
+  real calendar date; an impossible one is one problem, not followed by an
+  `enabled`/`left` one. A returning person is enabled with
   `left` cleared and keeps login and uid (decision 38 C2).
 - **Mail.** Required where a delivery the person's profile switches on
   addresses persons by mail.
@@ -107,7 +111,8 @@ deliveries and parameters (person over profile over default), quotas
 ### Retired ids
 
 `retired_uids` lists uids and logins that left the site for good; neither
-is handed out again, to a person or an account. Removing a person row
+is handed out again, to a person or an account. A uid listed twice is
+refused. Removing a person row
 without the `retire` event is invisible to a loader, which sees only the
 current file: that check is the people converge's.
 
@@ -142,9 +147,19 @@ names on a realm running allow-all today, and `allow-all` would make the
 unsafe state the unstated one. Decision 10's authoritative membership binds
 only with allow-all off.
 
-Refused at load: `allow-all` beside a person profile whose role group no
-access rule names. Under allow-all its members log in everywhere, and the
-site would depend on enforcement staying off without saying so.
+Refused at load:
+
+- `realm.hbac` on a site without a directory: it is the directory's access
+  control.
+- `allow-all` beside a person profile whose role group no access rule
+  names. Under allow-all its members log in everywhere, and the site would
+  depend on enforcement staying off without saying so.
+- `enforced` while a realm member (an unparked host,
+  [inventory.md#realm-members](inventory.md#realm-members)) is named by no
+  non-empty access entry for one of its classes or `all`; the refusal lists
+  the hosts. With the built-in rule off nobody could log in on them, and
+  the preflight above would pass vacuously on rules that name nothing. The
+  preflight stays the live check; this is the model's.
 
 ## Grants
 
@@ -182,7 +197,12 @@ names are the product's (decision 1). A site account named like a
 contributed one, and one name from two entries, are refused.
 
 - `home` is a path, not a switch: revision 3's boolean is replaced, so a
-  renderer never invents the directory.
+  renderer never invents the directory. It is absolute, normalized and not
+  `/`, and never on a `bind` account, which is a directory entry that never
+  logs in.
+- `rbac_role` is a `bind` account's directory role only; on a directory
+  site it is one of the active directory type's `directory.roles`, the
+  role vocabulary the product ships with the type. It is not required.
 - `uid` is required on a local site for `service` and `shared` accounts,
   which become local users there; it pins on a directory site.
 - `known_by` names the group that knows a `shared` account's password
@@ -244,35 +264,48 @@ distribution's setting, not a model rule.
 
 One login is one account. Refused at load, on both backends:
 
-- a person, an identity account or a command account with a reserved
-  login (`entities.RESERVED_LOGINS`): the system accounts the product's
-  own roles render or rely on, `root` (enrollment, automation and
-  break-glass, its key file written from the model), `nobody` (the
-  anonymous owner NFS exports and SMB guests map to), `sshd` (the SSH
-  server's privilege separation user) and `rlm` (the licence server's
-  service user);
+- a person, an identity account or a command account whose login is a
+  system login or a system group (its user-private group would be that
+  group), or starts with a system prefix
+  ([System logins and groups](#system-logins-and-groups));
 - an identity account or a person named like a command account;
 - a person named like a group: its user-private group would be that group,
   which the directory refuses to create and `useradd -U` fails on;
 - a group named like a command account;
 - two catalogue entries declaring one command account;
 - a retired login or uid ([Retired ids](#retired-ids));
-- a group with a reserved name (`entities.RESERVED_GROUPS`): `root`
-  (root's own group), `nobody` and `nogroup` (the anonymous owner of the
-  NFS export default), `sshd` (the privilege separation user's group on
-  RHEL-family hosts), `rlm` (created with the licence server's user).
-
-The reserved names are the product roles' own accounts, not a
-distribution's list: the forced-command accounts the area specifications
-name are command accounts, checked against persons, accounts and groups
-like any other. The product owns its reserved logins and groups: there is
-no override, and a site whose person, account or group needs one of these
-names renames it.
+- an identity group named like a system group or starting with a system
+  prefix.
 
 The name checks read the command accounts as the active entries declare
 them (`people.catalogue_command_blocks`), whether or not the site activates
 them ([Command accounts](#command-accounts)): a product account's name
 stays taken on every site whose entry is active.
+
+### System logins and groups
+
+The roles render users and groups onto hosts that already carry the
+distribution's own: a site `daemon` would be rendered with a site uid and a
+password login over the system `daemon`, a site `staff` group would shadow
+the system one. The product therefore carries the static system logins and
+groups of the distributions it targets as product data,
+`catalogue/system-accounts.yml` (`logins`, `groups`, `prefixes` for the
+packages' system users and groups), read by
+`system_accounts.system_accounts()`:
+
+- It is the union over both mirror families, because a host's distribution
+  family is no model data; the file's header names its sources (the
+  distributions' base passwd and group lists and the base image's sysusers
+  users).
+- It is product layer only: a site catalogue file of that name is refused
+  by the closed layout ([catalogue.md#two-layers](catalogue.md#two-layers)).
+  There is no override; a site whose person, account or group needs one of
+  these names renames it.
+- The checks run on both backends: a directory user or group shadowed by a
+  local one on a host is as broken as a local clash.
+
+Forced-command accounts are no system accounts: they are command accounts,
+checked against persons, accounts and groups like any other.
 
 ## Command accounts
 
@@ -362,9 +395,12 @@ entry)`: a type's providers, a class's hosts.
   disabled person, `mail` where a switched-on delivery needs it.
 - `people.yml` once it has a person: the two numbers, profiles (or a
   default profile), retired ids.
-- On a directory site, `realm.hbac`.
+- On a directory site, `realm.hbac`, and with `enforced` an access entry
+  naming every realm member's class (or `all`); on a local site none.
+- Persons, accounts and identity groups named apart from the system logins
+  and groups ([System logins and groups](#system-logins-and-groups)).
 - On a local site, a `uid` for every service and shared account and a gid
-  for their groups; `known_by` where a shared password must rotate with its
+  for their groups, uids kept off gids; `known_by` where a shared password must rotate with its
   knowers.
 
 Not built: no people converge, delivery or local-accounts renderer reads

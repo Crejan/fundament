@@ -112,9 +112,13 @@ elsewhere (`bootstrap`). In order:
 
 1. A play target outside the converge
    ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)):
-   ssh with its own `login.user` to its address on a segment its carrier
-   holds (else its first address), through the carrier. Its reach is the
-   site's declaration, not checked against the flows.
+   ssh with its own `login.user`, through its carrier to its address on a
+   segment the carrier holds, without a carrier to its first address. No
+   address is guessed for a carrier sharing no segment: the load refuses
+   that carrier; a carrier reached only by `pct` or not at all makes the
+   target a check finding
+   ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)).
+   Its reach is the site's declaration, not checked against the flows.
 2. A cloud VM: ssh to its address on a `vpn` or `node-tunnel` segment, with
    `bootstrap: provider-address`, since before the tunnel exists only the
    provider's address answers ([cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement)).
@@ -130,10 +134,9 @@ elsewhere (`bootstrap`). In order:
    the node is unreachable too, the refusal names the node and carries
    the node's reasons;
 5. else the query raises `ModelError` naming, per address, the flow that
-   denied it or that no rule admits it: no address is guessed. The
-   inventory lists such a managed host or play target as unreachable
-   instead of failing the whole projection
-   ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)).
+   denied it or that no rule admits it: no address is guessed. Such a
+   managed host or play target is a check finding of the load, not a
+   refusal ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)).
 
 Every controller prefix of a family must be admitted, since the model
 cannot know which of them the controller sits in. A family the rules deny

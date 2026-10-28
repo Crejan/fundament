@@ -78,8 +78,10 @@ identity:
     https: {port: 443, proto: tcp}
   units: [ipa.service]
   # A provider makes the site a directory site: persons become directory users. Users
-  # and groups live in these containers under the base DN.
-  directory: {users: "cn=users,cn=accounts", groups: "cn=groups,cn=accounts"}
+  # and groups live in these containers under the base DN; `roles` the privilege
+  # scaffolds the converge creates, the only values a bind account's rbac_role takes.
+  directory: {users: "cn=users,cn=accounts", groups: "cn=groups,cn=accounts",
+              roles: [read-only]}
   # The directory's admin and the LDAP directory manager (identity/directory-server.md 2);
   # the client join and the people lifecycle read the admin slot.
   secrets:
@@ -345,6 +347,15 @@ idp:
     - {ns: service, key: db-password, kind: text, gate: generate, generator: password}
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
     - {ns: service, key: bootstrap-password, kind: text, gate: generate, generator: password}
+  clients:
+    # The engine's built-in clients of every realm: a model client with one of these ids
+    # would be stamped as the product's and deleted once its row goes.
+    reserved: [account, account-console, admin-cli, broker, realm-management,
+               security-admin-console]
+    # The realm-management roles an sso type's service account may hold: reads only;
+    # the admin roles (realm-admin, manage-*) are no service's.
+    service_account_roles: [query-clients, query-groups, query-users, view-clients,
+                            view-events, view-realm, view-users]
   accounts:
     # The federation reads the directory through its own read-only bind account.
     idp-bind: {kind: bind, auth: password, rbac_role: read-only}

@@ -7,7 +7,7 @@ realm:
              requires_group: ent-remote}
 groups:
   admins: {tier: role, description: Operators of the site, watch: true}
-  staff: {tier: role, description: Everyone who works at the site, watch: true}
+  team: {tier: role, description: Everyone who works at the site, watch: true}
   files-users: {tier: entitlement, description: May mount the shared homes}
   ent-remote: {tier: entitlement, description: A remote access certificate may be issued, watch: true}
   directory-admins: {tier: builtin, gid: 1500}
@@ -16,8 +16,8 @@ groups:
 access:
   all: [admins]
   hypervisor: [admins]
-  workstation: [staff, admins]
-  bastion: [staff, admins]
+  workstation: [team, admins]
+  bastion: [team, admins]
 grants:
   journal:
     description: Admins read every journal
@@ -26,7 +26,7 @@ grants:
     options: ["!authenticate"]
   restart-wiki:
     description: Staff restart the wiki
-    group: staff
+    group: team
     commands: [/usr/bin/systemctl restart wiki.service]
     runas: root
     hosts: [bastion]
@@ -42,10 +42,11 @@ relying_parties:
   partner:
     protocol: oidc
     client_id: partner-app
+    redirect_uris: [https://partner.example.net/callback]
     attributes: []
-    groups: [staff]
+    groups: [team]
 accounts:
   svc-bind: {kind: bind, auth: password, rbac_role: read-only}
-  svc-desktops: {kind: service, auth: [keytab], shell: /bin/bash, groups: [staff], unattended: true}
-  demo: {kind: shared, shell: /bin/bash, pubkeys_from_group: staff, home: /home/demo,
-         groups: [staff, files-users]}
+  svc-desktops: {kind: service, auth: [keytab], shell: /bin/bash, groups: [team], unattended: true}
+  demo: {kind: shared, shell: /bin/bash, pubkeys_from_group: team, home: /home/demo,
+         groups: [team, files-users]}

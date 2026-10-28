@@ -17,6 +17,7 @@ from fundament_model import (
     product_catalogue,
     profiles,
     realm_member,
+    reboot_tiers,
     role_list,
     tier_of,
 )
@@ -231,6 +232,17 @@ def test_tiers(site, second):
     types = site.catalogue.service_types
     assert (types["prometheus"].tier, types["ssh"].tier, types["nfs"].tier) == (
         "hub", "client", None)
+
+
+def test_a_scraper_host_lands_in_hub(copy):
+    # Review 5 finding 9: the client agents every managed host runs ranked a hub as a
+    # client; they count only when the host provides nothing else.
+    data = copy.data("services.yml")
+    data["metrics"]["provided_by"] = {"host": "desk1"}
+    copy.write("services.yml", data)
+    site = copy.load()
+    assert tier_of(site, "desk1") == "hub"
+    assert "desk1" in reboot_tiers(site)[0]  # the hubs reboot first, reverse converge order
 
 
 def test_a_type_tier_is_a_service_tier(copy):

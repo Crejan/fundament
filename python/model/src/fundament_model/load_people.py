@@ -5,9 +5,11 @@ them, retired ids, VPN identities and the realm's HBAC fact (`people/deliveries.
 from __future__ import annotations
 
 from ._check import Check
-from .entities import Site
+from .entities import ACCESS_ALL, Site
 from .params import bind, check_value
 from .people import active_accounts, active_deliveries, delivery_blocks, recovery_group
+from .profile_table import realm_member
+from .query import classes_of
 
 
 def _deliveries(site: Site) -> list[str]:
@@ -151,6 +153,16 @@ def check_people(site: Site, directory: bool) -> list[str]:
         problems.append("identity.yml realm: hbac is enforced or allow-all on a directory "
                         "site; the identity converge sets the built-in rule to match (no "
                         "default)")
+    if directory and realm is not None and realm.hbac == "enforced":
+        # With the built-in rule off, a member no rule names admits nobody (decision 41);
+        # the converge preflight checks the live rules, this the model's.
+        access = {cls for cls, gs in site.identity.access.items() if gs}
+        bare = [h for h in sorted(site.hosts) if not site.hosts[h].parked
+                and realm_member(site, h) and ACCESS_ALL not in access
+                and not access & set(classes_of(site, h))]
+        if bare:
+            problems.append(f"identity.yml access: with hbac enforced no rule names "
+                            f"{', '.join(bare)}, realm members nobody could log in on")
     if directory and realm is not None and realm.hbac == "allow-all":
         named = {g for gs in site.identity.access.values() for g in gs}
         for profile in site.people.profiles.values():

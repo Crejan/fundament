@@ -14,7 +14,8 @@ while it has a provider
 ([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)),
 carrying its slots, its bind account (an `accounts` block,
 [people.md#accounts](people.md#accounts)), restore and observability
-blocks and `publish_defaults`. Its tier is `identity`
+blocks, `publish_defaults` and the engine's client rules (`clients`,
+[Derived clients](#derived-clients)). Its tier is `identity`
 ([roles.md#tiers](roles.md#tiers)).
 
 Refused at load:
@@ -37,8 +38,9 @@ declared, never defaulted, the pattern of decision 31.
 
 The recovery group has one home, the binding's `recovery_group` (K10):
 `idp_recovery_group(site)`. It is an entitlement group no access rule names
-and no person profile seeds, so membership is always a deliberate act; the
-person-profile check reads it
+and no person profile seeds, so membership is always a deliberate act. It
+holds no sudo grant either: a recovery window opens a login path, never a
+command. The person-profile and grant checks read it
 ([people.md#person-profiles](people.md#person-profiles)) and the people
 unit's alert watches its age (decision 38 C3).
 
@@ -52,6 +54,12 @@ offboard ends its sessions. `backchannel_logout` and `session_revoke` are
 one contract (K7): where the client takes no back-channel logout,
 `session_revoke` (by mail or login) is required, and only there, so an
 offboard always has one way to end a person's sessions.
+
+A service account authenticates with a secret, so `public` beside
+`service_account` is refused. Its roles must be among the `idp` type's
+`clients.service_account_roles`, product data that admits read roles only:
+the admin roles are no service's, and a manage role is added to the list
+when a type needs one.
 
 An `sso` type or a portal `sso` on a site without an IdP is inert, not
 refused: a type ships its block to every site, and only a site with an IdP
@@ -73,7 +81,10 @@ none of them:
 Each carries `MANAGED_MARKER`, so the IdP converge tells its own clients
 from ones made by hand and removes only its own. Refused: two clients with
 one id, an `sso` service without a publication, a wildcard where the type
-declares none. Without an IdP no client derives.
+declares none, and any client, derived or declared, whose id is one of the
+engine's built-in clients (the `idp` type's `clients.reserved`, product
+data): the converge would stamp the built-in as its own and delete it once
+the row goes. Without an IdP no client derives.
 
 One gate client per proxy, not per name: the gate is the proxy's, and one
 client with every gated name's callback is one secret on one host.
@@ -82,8 +93,13 @@ client with every gated name's callback is one secret on one host.
 
 External parties (a SAML broker, a partner's OIDC application) are
 `identity.yml` `relying_parties`: the party issues its client id, the site
-states which attributes and groups it receives. A SAML party states its ACS
-and entity id. An OIDC party's secret is the party's, imported (slot
+states which attributes and groups it receives. A SAML party states its
+`acs` and entity id; its client's redirect is the ACS. An OIDC party states
+`redirect_uris`, required, the URLs it receives the code at, and is its
+client's redirects; the SAML keys on an OIDC party and `redirect_uris` on a
+SAML one are refused. Every ACS and redirect URI is an https URL with a
+host, the place the IdP sends a token or an assertion: no plain-http and
+no loopback redirect. An OIDC party's secret is the party's, imported (slot
 `relying-party`, gate `stop`).
 
 ## Publish defaults
@@ -133,8 +149,9 @@ which no service owns; an OIDC relying party's imported secret.
 - On a directory site with single sign-on: an `idp` service, published
   publicly, with the required binding parameters and, for passkey-only, an
   entitlement group as recovery group.
-- Its relying parties in `identity.yml`, and each OIDC party's secret,
-  imported.
+- Its relying parties in `identity.yml`, each OIDC party with its
+  `redirect_uris`, and each OIDC party's secret, imported; ids apart from
+  the engine's built-in clients.
 - `sso` on a guest portal that signs in through the IdP.
 
 Not built: no IdP converge reads the clients. The gate callback path is the

@@ -19,13 +19,15 @@ from typing import Any
 import yaml
 
 from .errors import ModelError
+from .projected import PROJECTED
 from .yamlio import read_yaml
 
 # Ansible's option types and the model's: a dict with sub-options is a record, one
 # without a table of names; a float, a raw value or a list of mappings has no model type.
 SCALARS = {"str": "str", "path": "str", "int": "int", "bool": "bool"}
 # An option becomes a host variable under its own name (profile-table.md 3.4): it carries
-# its role's short name as a prefix, and never a connection, product or magic variable.
+# its role's short name as a prefix, and never a connection, product or magic variable
+# nor one the projection writes (PROJECTED).
 RESERVED_PREFIXES = ("ansible_", "fundament_")
 MAGIC = frozenset({"hostvars", "groups", "group_names", "inventory_hostname",
                    "inventory_hostname_short", "inventory_dir", "inventory_file", "omit",
@@ -36,7 +38,7 @@ MAGIC = frozenset({"hostvars", "groups", "group_names", "inventory_hostname",
 def option_problem(role: str, option: str) -> str | None:
     """Why a role's option name cannot be a host variable, or None."""
     short = role.rpartition(".")[2]
-    if option.startswith(RESERVED_PREFIXES) or option in MAGIC:
+    if option.startswith(RESERVED_PREFIXES) or option in MAGIC or option in PROJECTED:
         return (f"role {role}: option {option} would set a connection, product or magic "
                 "variable")
     if not option.startswith(f"{short}_"):

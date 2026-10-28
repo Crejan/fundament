@@ -81,13 +81,13 @@ def test_profiles_and_their_resolution(site, second):
 
 
 @pytest.mark.parametrize("old, new, problem", [
-    ("    groups: [staff, files-users, ent-cloud]", "    groups: [files-users, ent-cloud]",
+    ("    groups: [team, files-users, ent-cloud]", "    groups: [files-users, ent-cloud]",
      "person profile staff: groups hold exactly one role group (0 given)"),
-    ("    groups: [staff, files-users, ent-cloud]", "    groups: [staff, admins]",
+    ("    groups: [team, files-users, ent-cloud]", "    groups: [team, admins]",
      "person profile staff: groups hold exactly one role group (2 given)"),
-    ("    groups: [staff, files-users, ent-cloud]", "    groups: [staff, directory-admins]",
+    ("    groups: [team, files-users, ent-cloud]", "    groups: [team, directory-admins]",
      "person profile staff: directory-admins is a builtin group"),
-    ("    groups: [staff, files-users, ent-cloud]", "    groups: [staff, nobody-knows]",
+    ("    groups: [team, files-users, ent-cloud]", "    groups: [team, nobody-knows]",
      "person profile staff: no identity group nobody-knows"),
     ("    deliveries: {cloud: false, wiki-account: false}", "    deliveries: {cloud: false}",
      "person profile visitor: delivery wiki-account is active; switch it on or off"),
@@ -130,8 +130,8 @@ def test_a_switched_on_delivery_runs_on_the_site(copy):
 
 def test_on_a_local_site_a_profile_seeds_only_the_persons_groups(second_copy):
     second_copy.replace("people.yml", "    groups: [family, ent-media]",
-                        "    groups: [family, ent-media, staff]")
-    second_copy.replace("people.yml", "    groups: [family, ent-media, staff]",
+                        "    groups: [family, ent-media, team]")
+    second_copy.replace("people.yml", "    groups: [family, ent-media, team]",
                         "    groups: [family, ent-media]\n")
     second_copy.replace("persons.yml", "  groups: [family, ent-media]\n",
                         "  groups: [family]\n")
@@ -188,7 +188,9 @@ def test_bad_delivery_contracts_are_refused(copy, old, new, problem):
 def test_person_slots_by_backend(site, second):
     refs = {d.ref: d.slot for d in derive(site)[0]}
     assert refs["person/alice/initial-password"].params == {"alphabet": "grouped"}
-    assert refs["person/bob/bundle-salt"].generator == "token"
+    assert refs["person/alice/bundle-salt"].generator == "token"
+    # bob has left: nothing is generated for him (ruling 13), his certificate stays.
+    assert {r for r in refs if r.startswith("person/bob/")} == {"person/bob/certificate"}
     assert (refs["person/alice/certificate"].kind, refs["person/alice/certificate"].gate) == (
         "record", "mint")
     # The automation key: an estate takes them and alice's profile switches it on.
@@ -226,7 +228,7 @@ def test_vpn_identities(site, second):
     ("remote:           # the VPN pool, gatewayed by the firewall\n  members: admins",
      "remote:           # the VPN pool, gatewayed by the firewall\n  members: operators",
      "segment remote: members operators is no identity group"),
-    ("office:\n  egress: allow", "office:\n  members: staff\n  egress: allow",
+    ("office:\n  egress: allow", "office:\n  members: team\n  egress: allow",
      "segment office: members name a vpn segment's identity group"),
 ])
 def test_bad_vpn_members_are_refused(copy, old, new, problem):
@@ -242,10 +244,10 @@ def test_hbac_is_declared_on_a_directory_site(site, copy):
 
 def test_allow_all_beside_an_unnamed_role_group_is_refused(copy):
     copy.replace("identity.yml", "  hbac: enforced\n", "  hbac: allow-all\n")
-    copy.load()  # every profile's role group (staff) is in an access rule
-    copy.replace("identity.yml", "  bastion: [staff, admins]\n", "  bastion: [admins]\n")
-    copy.replace("identity.yml", "  workstation: [staff, admins]\n", "  workstation: [admins]\n")
-    fails(copy, "person profile staff: role group staff is in no access rule; with hbac "
+    copy.load()  # every profile's role group (team) is in an access rule
+    copy.replace("identity.yml", "  bastion: [team, admins]\n", "  bastion: [admins]\n")
+    copy.replace("identity.yml", "  workstation: [team, admins]\n", "  workstation: [admins]\n")
+    fails(copy, "person profile staff: role group team is in no access rule; with hbac "
                 "allow-all its members log in everywhere")
 
 
@@ -263,23 +265,24 @@ def test_estate_persons_on_a_local_site(copy, sites_dir):
     start = text.index("login:\n  type: idp")
     (copy.root / "services.yml").write_text(text[:start] + text[text.index("\nbooking:\n",
                                                                            start) + 1:])
-    copy.replace("services.yml", "      auth: {oidc: {groups: [staff]}}", "      auth: none\n"
+    copy.replace("services.yml", "      auth: {oidc: {groups: [team]}}", "      auth: none\n"
                  "      listen: office")
     copy.replace("identity.yml", "  ent-cloud: {tier: entitlement,", "  ent-cloud: {tier: "
                  "entitlement,")
-    for group, gid in (("admins", 1100), ("staff", 1101), ("files-users", 1102),
+    for group, gid in (("admins", 1100), ("team", 1101), ("files-users", 1102),
                        ("ent-remote", 1103)):
         copy.replace("identity.yml", f"  {group}: {{tier:", f"  {group}: {{gid: {gid}, tier:")
     copy.replace("identity.yml", "  directory-admins: {tier: builtin, gid: 1500}\n", "")
     copy.replace("persons.yml", "  profile: staff\n",
-                 "  profile: staff\n  groups: [staff, files-users, ent-cloud]\n")
-    copy.replace("persons.yml", "  enabled: false\n", "  groups: [staff]\n  uid: 10002\n"
+                 "  profile: staff\n  groups: [team, files-users, ent-cloud]\n")
+    copy.replace("persons.yml", "  enabled: false\n", "  groups: [team]\n  uid: 10002\n"
                  "  enabled: false\n")
     copy.replace("identity.yml", "{kind: service, auth: [keytab],", "{kind: service, uid: 10100, "
                  "auth: [pubkey], pubkey: keys/desktops.pub,")
     copy.replace("identity.yml", "{kind: shared, shell: /bin/bash,", "{kind: shared, uid: 10101, "
                  "shell: /bin/bash,")
     copy.replace("identity.yml", "  id_range: {first: 1000, last: 199999}\n", "")
+    copy.replace("identity.yml", "  hbac: enforced\n", "")
     site = copy.load()
     assert estate_persons(site, "lab") == (ProjectedPerson(
         "alice", 10001, 1600, "Alice Example", "alice@example.org",
@@ -332,7 +335,53 @@ def test_the_automation_key_follows_the_persons_estate(copy):
     _second_estate(copy)
     refs = {d.ref for d in derive(copy.load())[0]}
     assert "person/alice/automation-key" not in refs  # lab2 takes keys; alice is not in it
-    copy.replace("people.yml", "    groups: [staff, files-users, ent-cloud]",
-                 "    groups: [staff, files-users, ent-cloud, ent-remote]")
+    copy.replace("people.yml", "    groups: [team, files-users, ent-cloud]",
+                 "    groups: [team, files-users, ent-cloud, ent-remote]")
     refs = {d.ref for d in derive(copy.load())[0]}
     assert "person/alice/automation-key" in refs
+
+
+def test_enforced_hbac_names_every_realm_member(copy):
+    copy.replace("identity.yml", "  all: [admins]\n", "")
+    # desk1 and jump keep their class rules; the file server had only `all`.
+    fails(copy, "identity.yml access: with hbac enforced no rule names store, realm members "
+                "nobody could log in on")
+
+
+def test_a_departure_date_is_a_calendar_date(copy):
+    copy.replace("persons.yml", "  left: 2026-09-30\n", '  left: "2026-13-45"\n')
+    fails(copy, "person bob: left '2026-13-45' is no calendar date")
+
+
+@pytest.mark.parametrize("rel, old, new, problem", [
+    ("people.yml", "  - {uid: 1003, ", "  - {uid: 1003, login: zed, retired_on: 2026-02-01}\n"
+     "  - {uid: 1003, ", "people.yml retired_uids: uid 1003 is listed twice"),
+    ("identity.yml", "uid: 2100,", "uid: 2000,", "account runner: uid 2000 is group "
+     "family's gid; a local user's private group would take it"),
+    ("persons.yml", "  uid: 1002\n", "  uid: 2002\n",
+     "person dave: uid 2002 is group ent-media's gid"),
+])
+def test_local_ids_stay_apart(second_copy, rel, old, new, problem):
+    second_copy.replace(rel, old, new)
+    fails(second_copy, problem)
+
+
+def test_hbac_is_refused_without_a_directory(second_copy):
+    data = second_copy.data("identity.yml")
+    data["realm"] = {"ticket": {"max_life": "1h", "max_renew": "1d"}, "hbac": "enforced"}
+    second_copy.write("identity.yml", data)
+    fails(second_copy, "identity.yml realm: hbac is a directory's access control; a site "
+                       "without one drops it")
+
+
+def test_an_off_delivery_derives_no_slot(copy):
+    # A profile with the cloud delivery off but its param on: the param is inert.
+    people = copy.data("people.yml")
+    visitor = people["profiles"]["visitor"]
+    visitor["groups"] = [*visitor["groups"], "ent-cloud"]
+    assert visitor["deliveries"].get("cloud") is False
+    visitor["params"] = {**(visitor.get("params") or {}), "cloud": {"automation_key": True}}
+    copy.write("people.yml", people)
+    copy.append("persons.yml", "carl: {given: Carl, family: Example, profile: visitor}\n")
+    refs = {d.ref for d in derive(copy.load())[0]}
+    assert not any(r.startswith("person/carl/automation-key") for r in refs)

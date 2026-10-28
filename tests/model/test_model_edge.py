@@ -33,7 +33,7 @@ def test_publications_of_a_proxy(site):
     # The wiki runs on the proxy's own host: the upstream is loopback, plain is fine.
     assert pub.routes == (Route("/", "http://127.0.0.1:8443", "general",
                                 ({"path": "/admin", "return": 404},)),)
-    assert (pub.auth, pub.trusts_proxy) == (("oidc", ("staff",)), True)
+    assert (pub.auth, pub.trusts_proxy) == (("oidc", ("team",)), True)
     # The IdP's type defaults: its admin console answers 404 off an admin-bound
     # publication, its credential endpoints sit in the auth rate class.
     assert (idp.service, idp.locations, idp.rate_paths) == (
@@ -117,13 +117,13 @@ def test_a_plain_upstream_runs_on_a_backend_segment_or_loopback(copy):
 
 
 @pytest.mark.parametrize("rel, old, new, problem", [
-    ("services.yml", "      auth: {oidc: {groups: [staff]}}\n", "",
+    ("services.yml", "      auth: {oidc: {groups: [team]}}\n", "",
      "service wiki publication 0: missing auth"),
-    ("services.yml", "auth: {oidc: {groups: [staff]}}", "auth: none",
+    ("services.yml", "auth: {oidc: {groups: [team]}}", "auth: none",
      "auth none needs a type that authenticates its own users or a listen restriction"),
-    ("services.yml", "auth: {oidc: {groups: [staff]}}", "auth: open",
+    ("services.yml", "auth: {oidc: {groups: [team]}}", "auth: open",
      "auth is none, {oidc: {groups}}, {basic: {slot}} or {network: {segments}}"),
-    ("services.yml", "groups: [staff]}}", "groups: [crew]}}", "oidc group crew is no identity"),
+    ("services.yml", "groups: [team]}}", "groups: [crew]}}", "oidc group crew is no identity"),
     ("services.yml", "      via: proxy\n", "      via: files\n",
      "via files is no reverse-proxy service"),
     ("services.yml", "      endpoint: https\n", "      endpoint: smtp\n",

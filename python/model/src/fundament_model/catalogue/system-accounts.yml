@@ -1,0 +1,22 @@
+# The static system logins and groups of the distributions the product targets (the two
+# mirror families), which a person, an account or an identity group of the site may not
+# take: the roles render users and groups onto hosts that already carry these, and a
+# second `daemon` or `staff` would rewrite or shadow the system one. Product data, never a
+# site's; read from the product catalogue only.
+#
+# Sources, as a union:
+# - Debian base-passwd: /usr/share/base-passwd/passwd.master and group.master;
+# - RHEL setup: /usr/share/doc/setup/uidgid;
+# - the base image's sysusers.d users (dbus, polkit, sshd, tpm2), and the two prefixes
+#   the distributions give their packages' system users and groups (`systemd-*`, `_*`).
+# root is enrolment, automation and break-glass (decision 12), nobody and nogroup the
+# anonymous owner NFS and SMB map to, sshd the SSH server's privilege separation user.
+logins: [adm, backup, bin, daemon, dbus, ftp, games, gnats, halt, irc, list, lp, mail, man,
+         messagebus, news, nobody, operator, polkitd, proxy, root, shutdown, sshd, sync, sys,
+         tss, uucp, www-data]
+groups: [adm, audio, backup, bin, cdrom, daemon, dbus, dialout, dip, disk, fax, floppy, ftp,
+         games, gnats, input, irc, kmem, kvm, list, lock, lp, mail, man, mem, messagebus, news,
+         nobody, nogroup, operator, plugdev, polkitd, proxy, render, root, sasl, sgx, shadow,
+         src, sshd, staff, sudo, sys, tape, tss, tty, users, utempter, utmp, uucp, video,
+         voice, wheel, www-data]
+prefixes: [systemd-, _]

@@ -15,9 +15,9 @@ EXAMPLE_REFS = {
     # command accounts, identity accounts
     "account/anchor-sync/ssh-key", "account/cert-push/ssh-key", "account/svc-bind/password",
     "account/svc-desktops/keytab", "account/wiki-mirror/ssh-key", "account/wiki-bind/password",
-    # host keys of managed hosts, wireguard interfaces, pools, volumes
-    *(f"host/{h}/ssh-host-key" for h in ("anchor1", "desk1", "hv1", "jump", "old1", "spoke1",
-                                         "store")),
+    # host keys of managed hosts and the play target, wireguard interfaces, pools, volumes
+    *(f"host/{h}/ssh-host-key" for h in ("anchor1", "desk1", "hv1", "jump", "old1", "robot1",
+                                         "spoke1", "store")),
     "host/anchor1/wireguard-wgn", "host/fw/wireguard-wg0", "host/spoke1/wireguard-wg0",
     "host/spoke1/wireguard-wgb", "host/hv1/zfs-key-tank", "host/spoke1/luks-data",
     "service/wiki/admin-password",
@@ -41,9 +41,10 @@ EXAMPLE_REFS = {
     "account/idp-bind/password", "service/proxy/oidc-client-secret",
     "service/wiki/oidc-client-secret", "site/portal/guest/oidc-client-secret",
     "site/relying-party/partner/client-secret",
-    # a directory site's persons; alice's profile switches the automation key on
-    *(f"person/{p}/{k}" for p in ("alice", "bob")
-      for k in ("initial-password", "bundle-salt", "certificate")),
+    # a directory site's persons; alice's profile switches the automation key on; bob
+    # has left: no generate slot, his certificate stays
+    *(f"person/alice/{k}" for k in ("initial-password", "bundle-salt", "certificate")),
+    "person/bob/certificate",
     "person/alice/automation-key", "person/alice/automation-key-previous",
 }
 

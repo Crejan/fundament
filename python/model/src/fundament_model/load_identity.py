@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import posixpath
 import re
 from typing import Any
 
@@ -22,8 +23,6 @@ from .entities import (
     HBAC,
     KEYTAB_AUTH,
     LOGIN_METHODS,
-    RESERVED_GROUPS,
-    RESERVED_LOGINS,
     RP_PROTOCOLS,
     SITE_CALLERS,
     Account,
@@ -52,9 +51,11 @@ from .people import (
     active_grants,
     catalogue_command_blocks,
     command_blocks,
+    directory_services,
     grant_blocks,
 )
 from .query import ssh_service
+from .system_accounts import system_accounts
 
 _DURATION = re.compile(r"^\d+[smhdw]$")
 _KEY = re.compile(r"^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+) \S+")
@@ -225,8 +226,14 @@ def _account(c: Check, name: Any, spec: Any, where: str, origin: str | None
     if spec.get("pubkey") and spec.get("pubkeys_from_group"):
         c.add(f"{where}: pubkey or pubkeys_from_group, not both")
     home = c.text(spec, "home", where, default=None)
-    if home is not None and not home.startswith("/"):
-        c.add(f"{where}: home {home} is not an absolute path")
+    if home is not None and (not home.startswith("/") or home == "/"
+                             or posixpath.normpath(home) != home):
+        c.add(f"{where}: home {home} is not a normalized absolute path below /")
+    if home is not None and kind == BIND_KIND:  # a bind is a directory entry, no user
+        c.add(f"{where}: home on a {BIND_KIND} account, which never logs in")
+    rbac_role = c.text(spec, "rbac_role", where, default=None)
+    if rbac_role is not None and kind != BIND_KIND:
+        c.add(f"{where}: rbac_role is a {BIND_KIND} account's directory role")
     known_by = c.text(spec, "known_by", where, default=None, pattern=NAME)
     if known_by is not None and (kind != "shared" or "password" not in auth):
         c.add(f"{where}: known_by names who knows a shared account's password; this is "
@@ -237,7 +244,7 @@ def _account(c: Check, name: Any, spec: Any, where: str, origin: str | None
         name=name, kind=kind, description=c.text(spec, "description", where, default=""),
         display=c.text(spec, "display", where, default=None), auth=auth,
         groups=c.names(spec, "groups", where),
-        rbac_role=c.text(spec, "rbac_role", where, default=None),
+        rbac_role=rbac_role,
         shell=c.text(spec, "shell", where, default=ACCOUNT_SHELL),
         pubkey=c.text(spec, "pubkey", where, default=None),
         pubkeys_from_group=c.text(spec, "pubkeys_from_group", where, default=None),
@@ -272,7 +279,14 @@ def identity_of(c: Check, data: Any) -> Identity:
                     _relying_parties(c, data))
 
 
-RP_KEYS = ("acs", "entity_id", "name_id", "signed_requests")
+RP_KEYS = ("acs", "entity_id", "name_id", "signed_requests", "redirect_uris")
+RP_SAML_ONLY = ("acs", "entity_id", "name_id", "signed_requests")
+
+
+def https_url(value: str) -> bool:
+    """An absolute https URL with a host: where the IdP sends a token or an assertion."""
+    scheme, sep, rest = value.partition("://")
+    return scheme == "https" and bool(sep) and bool(rest.split("/")[0]) and " " not in value
 
 
 def _relying_parties(c: Check, data: dict) -> dict[str, RelyingParty]:
@@ -286,6 +300,19 @@ def _relying_parties(c: Check, data: dict) -> dict[str, RelyingParty]:
         protocol = c.text(raw, "protocol", where, choices=RP_PROTOCOLS)
         if protocol == "saml" and not (raw.get("acs") and raw.get("entity_id")):
             c.add(f"{where}: a saml party states acs and entity_id")
+        if protocol == "saml" and "redirect_uris" in raw:
+            c.add(f"{where}: redirect_uris are an oidc party's; saml answers at acs")
+        if protocol == "oidc":
+            extra = [k for k in RP_SAML_ONLY if k in raw]
+            if extra:
+                c.add(f"{where}: {', '.join(extra)} are a saml party's")
+            if not raw.get("redirect_uris"):
+                c.add(f"{where}: an oidc party states redirect_uris, the URLs it receives "
+                      "the code at")
+        uris = c.names(raw, "redirect_uris", where)
+        for uri in (*uris, *((raw["acs"],) if isinstance(raw.get("acs"), str) else ())):
+            if not https_url(uri):
+                c.add(f"{where}: {uri} is not an https URL")
         attributes = []
         for n, attr in enumerate(raw["attributes"] or []):
             if c.mapping(attr, f"{where} attribute {n}", ("name", "source")):
@@ -298,7 +325,7 @@ def _relying_parties(c: Check, data: dict) -> dict[str, RelyingParty]:
                 entity_id=c.text(raw, "entity_id", where, default=None),
                 name_id=c.text(raw, "name_id", where, default=None),
                 signed_requests=c.flag(raw, "signed_requests", where),
-                attributes=tuple(attributes), groups=groups)
+                attributes=tuple(attributes), groups=groups, redirect_uris=uris)
     return out
 
 
@@ -310,7 +337,11 @@ def date_of(c: Check, data: dict, key: str, where: str) -> str | None:
     if isinstance(value, datetime.date):
         return value.isoformat()
     if isinstance(value, str) and _DATE.match(value):
-        return value
+        try:
+            return datetime.date.fromisoformat(value).isoformat()
+        except ValueError:
+            c.add(f"{where}: {key} {value!r} is no calendar date")
+            return value  # refused already; stated, so no second problem follows
     c.add(f"{where}: {key} {value!r} is a date like 2026-01-15")
     return None
 
@@ -427,6 +458,9 @@ def people_of(c: Check, data: Any) -> People:
             retired.append(RetiredUid(c.integer(row, "uid", here, low=FIRST_ID) or 0,
                                       c.text(row, "login", here, pattern=NAME) or "",
                                       date_of(c, row, "retired_on", here) or ""))
+    numbers = [r.uid for r in retired if r.uid]
+    for uid in sorted({u for u in numbers if numbers.count(u) > 1}):
+        c.add(f"{where} retired_uids: uid {uid} is listed twice")
     profiles: dict[str, PersonProfileSpec] = {}
     for name, raw in table(c, data, "profiles", where):
         here = f"person profile {name}"
@@ -475,6 +509,9 @@ def check_identity(site: Site, directory: bool) -> list[str]:
     if directory and ident.realm is not None and id_range is None:
         problems.append("identity.yml realm: a site with a directory states id_range: "
                         "{first, last}, the range the directory allocates ids from")
+    if not directory and ident.realm is not None and ident.realm.hbac is not None:
+        problems.append("identity.yml realm: hbac is a directory's access control; a site "
+                        "without one drops it")
     if not directory and id_range is not None:
         problems.append("identity.yml realm: id_range is a directory's; a site without one "
                         "drops it")
@@ -505,8 +542,14 @@ def check_identity(site: Site, directory: bool) -> list[str]:
         for cls in grant.hosts or ():
             if cls not in cat.classes:
                 problems.append(f"{where}: class {cls} is not in the catalogue")
+    roles = {r for s in directory_services(site)
+             for r in (cat.service_types[site.services[s].type].directory or {}).get(
+                 "roles", ())}
     for acct in all_accounts.values():
         where = f"{acct.origin} account {acct.name}" if acct.origin else f"account {acct.name}"
+        if directory and acct.rbac_role is not None and acct.rbac_role not in roles:
+            problems.append(f"{where}: rbac_role {acct.rbac_role} is no role of the "
+                            f"directory ({', '.join(sorted(roles)) or 'none'})")
         if acct.name in groups:
             problems.append(f"{where}: named like a group")
         if acct.name in site.persons:
@@ -579,13 +622,15 @@ def check_identity(site: Site, directory: bool) -> list[str]:
             other = commanded.setdefault(name, entry)
             if other != entry:
                 problems.append(f"command account {name}: declared by {entry} and {other}")
+    system = system_accounts()
     for kind, names in (("person", site.persons), ("account", all_accounts)):
-        for name in sorted(set(names) & RESERVED_LOGINS):
-            problems.append(f"{kind} {name}: {name} is a system account the product relies on")
+        for name in sorted(n for n in names if system.login(n)):
+            problems.append(f"{kind} {name}: {name} is a system login or group of the "
+                            "distributions the product targets (catalogue/system-accounts.yml)")
     for entry, accounts in catalogue_command_blocks(site):
-        for name in sorted(set(accounts) & RESERVED_LOGINS):
-            problems.append(f"{entry} command account {name}: {name} is a system account the "
-                            "product relies on")
+        for name in sorted(n for n in accounts if system.login(n)):
+            problems.append(f"{entry} command account {name}: {name} is a system login or "
+                            "group of the distributions the product targets")
     site_named = {name for _, accounts in catalogue_command_blocks(site)
                   for name, acct in accounts.items() if acct.source is None}
     for name in sorted(set(site.command_callers) - site_named):
@@ -598,9 +643,9 @@ def check_identity(site: Site, directory: bool) -> list[str]:
     for name in sorted(set(groups) & set(commanded)):
         problems.append(f"identity group {name}: named like the command account of "
                         f"{commanded[name]}")
-    for name in sorted(set(groups) & RESERVED_GROUPS):
-        problems.append(f"identity group {name}: {name} is a system group the product relies "
-                        "on")
+    for name in sorted(n for n in groups if system.group(n)):
+        problems.append(f"identity group {name}: {name} is a system group of the distributions "
+                        "the product targets (catalogue/system-accounts.yml)")
     if not directory:
         for group in groups.values():
             if group.gid is not None and group.gid < FIRST_ID:
@@ -613,6 +658,11 @@ def check_identity(site: Site, directory: bool) -> list[str]:
             if other != group.name:
                 problems.append(f"identity group {group.name}: gid {group.gid} is {other}'s "
                                 "already")
+    if not directory:  # a local user's private group takes its uid as gid
+        for number, owner in sorted(uids.items()):
+            if number in gids:
+                problems.append(f"{owner}: uid {number} is group {gids[number]}'s gid; a "
+                                "local user's private group would take it")
     blocks = dict(grant_blocks(site))
     for entry, accounts in command_blocks(site):
         for acct in accounts.values():

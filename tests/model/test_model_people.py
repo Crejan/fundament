@@ -48,11 +48,11 @@ def test_realm(site, second):
 
 def test_groups_access_and_hbac(site):
     assert site.identity.groups["directory-admins"].gid == 1500
-    assert watched_groups(site) == ["admins", "ent-recovery", "ent-remote", "staff"]
+    assert watched_groups(site) == ["admins", "ent-recovery", "ent-remote", "team"]
     assert hbac(site) == [
         HbacRule("all", ("admins",), None), HbacRule("hypervisor", ("admins",), ("hv1",)),
-        HbacRule("workstation", ("staff", "admins"), ("desk1",)),
-        HbacRule("bastion", ("staff", "admins"), ("jump",))]
+        HbacRule("workstation", ("team", "admins"), ("desk1",)),
+        HbacRule("bastion", ("team", "admins"), ("jump",))]
 
 
 def test_grants_merge_site_and_active_catalogue_rows(site):
@@ -68,7 +68,7 @@ def test_accounts(site):
     accounts = site.identity.accounts
     assert (accounts["svc-bind"].kind, accounts["svc-bind"].auth) == ("bind", ("password",))
     assert accounts["svc-bind"].shell == "/sbin/nologin"
-    assert accounts["demo"].pubkeys_from_group == "staff" and accounts["demo"].home
+    assert accounts["demo"].pubkeys_from_group == "team" and accounts["demo"].home
 
 
 def test_persons_and_root_keys(site, second):
@@ -85,10 +85,10 @@ def test_local_users_follow_access_on_a_site_without_a_directory(site, second):
     assert [u.name for u in local_users(second, "desk1")] == ["carol", "dave", "runner",
                                                                "media"]
     assert local_users(second, "hv1") == [
-        LocalUser("carol", "person", 1001, (("staff", 2001), ("family", 2000)),
+        LocalUser("carol", "person", 1001, (("team", 2001), ("family", 2000)),
                   ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyCarol carol@example.net",),
                   "/bin/bash", None, ("person/carol/password",)),
-        LocalUser("runner", "service", 2100, (("staff", 2001),),
+        LocalUser("runner", "service", 2100, (("team", 2001),),
                   ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyRunner runner",),
                   "/bin/bash", "/srv/runner", ())]
 
@@ -134,11 +134,11 @@ def test_command_accounts_and_their_flow(site):
      "command journalctl is not an absolute path"),
     ("identity.yml", "  svc-bind: {kind: bind,", "  svc-bind: {kind: local,",
      "kind 'local' is not one of bind, service, shared"),
-    ("identity.yml", "pubkeys_from_group: staff", "pubkeys_from_group: crew",
+    ("identity.yml", "pubkeys_from_group: team", "pubkeys_from_group: crew",
      "account demo: no identity group crew"),
     ("identity.yml", "  journal:\n", "  wiki-admin:\n",
      "grant wiki-admin: service type wiki contributes it"),
-    ("persons.yml", "  root: true\n", "  root: true\n  groups: [staff]\n",
+    ("persons.yml", "  root: true\n", "  root: true\n  groups: [team]\n",
      "person alice: groups are the directory's on a site with one; drop them"),
     ("persons.yml", '"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyBob', '"AAAAexample',
      "person bob: 'AAAAexample bob@example.'... is not an SSH public key line"),
@@ -230,7 +230,7 @@ def test_gids_are_unique_on_a_local_site(sites_dir, tmp_path):
     shutil.copytree(sites_dir / "example-two", root)
     text = (root / "identity.yml").read_text()
     (root / "identity.yml").write_text(text.replace("gid: 2001", "gid: 2000"))
-    with pytest.raises(ModelError, match="identity group family: gid 2000 is staff's already"):
+    with pytest.raises(ModelError, match="identity group family: gid 2000 is team's already"):
         load_site(root)
 
 
@@ -242,15 +242,21 @@ def test_grants_and_local_users_only_on_converged_hosts(site, second):
     assert [u.name for u in local_users(second, "hv1")] == ["carol", "runner"]
 
 
+SYSTEM = "is a system login or group of the distributions the product targets"
+
+
 @pytest.mark.parametrize("rel, old, new, problem", [
-    ("persons.yml", "bob:\n", "root:\n",
-     "person root: root is a system account the product relies on"),
-    ("persons.yml", "bob:\n", "nobody:\n",
-     "person nobody: nobody is a system account the product relies on"),
+    ("persons.yml", "bob:\n", "root:\n", f"person root: root {SYSTEM}"),
+    ("persons.yml", "bob:\n", "nobody:\n", f"person nobody: nobody {SYSTEM}"),
+    ("persons.yml", "bob:\n", "daemon:\n", f"person daemon: daemon {SYSTEM}"),
+    ("persons.yml", "bob:\n", "audio:\n", f"person audio: audio {SYSTEM}"),  # private group
+    ("persons.yml", "bob:\n", "systemd-x:\n", f"person systemd-x: systemd-x {SYSTEM}"),
     ("identity.yml", "  svc-bind: {kind: bind,", "  root: {kind: bind,",
-     "account root: root is a system account the product relies on"),
+     f"account root: root {SYSTEM}"),
+    ("identity.yml", "  svc-bind: {kind: bind,", "  www-data: {kind: bind,",
+     f"account www-data: www-data {SYSTEM}"),
     ("catalogue/service-types.yml", "    wiki-mirror:\n", "    nobody:\n",
-     "service type wiki command account nobody: nobody is a system account"),
+     "service type wiki command account nobody: nobody is a system login or group"),
 ])
 def test_a_reserved_login_is_refused(copy, rel, old, new, problem):
     copy.replace(rel, old, new)
@@ -264,11 +270,20 @@ def test_the_edge_node_is_converged(site):
     assert "journal" in [g.name for g in grants_on(site, "spoke1")]
 
 
-@pytest.mark.parametrize("name", ["root", "nobody", "nogroup", "sshd", "rlm"])
+@pytest.mark.parametrize("name", ["root", "nobody", "nogroup", "sshd", "staff", "users",
+                                  "wheel", "systemd-journal"])
 def test_a_reserved_group_name_is_refused(copy, name):
     copy.replace("identity.yml", "  files-users: {tier: entitlement,",
                  f"  {name}: {{tier: entitlement,")
-    fails(copy, f"identity group {name}: {name} is a system group the product relies on")
+    fails(copy, f"identity group {name}: {name} is a system group of the distributions the "
+                "product targets (catalogue/system-accounts.yml)")
+
+
+def test_rlm_is_no_reserved_name_any_more(copy):
+    """A reference leftover (review 5 finding 21): no product unit ships a licence server."""
+    copy.replace("identity.yml", "  files-users: {tier: entitlement,",
+                 "  rlm: {tier: entitlement, description: x}\n  files-users: {tier: entitlement,")
+    assert "rlm" in copy.load().identity.groups
 
 
 def test_a_local_group_gid_starts_at_1000(sites_dir, tmp_path):
@@ -315,14 +330,14 @@ def test_derive_turns_a_bad_ref_into_a_problem(second):
 
 
 def test_a_person_named_like_a_group_is_refused_on_a_directory_site(copy):
-    copy.replace("persons.yml", "bob:\n", "staff:\n")
-    fails(copy, "person staff: named like a group")
+    copy.replace("persons.yml", "bob:\n", "team:\n")
+    fails(copy, "person team: named like a group")
 
 
 def test_a_person_named_like_a_group_is_refused_on_a_local_site(copy_two):
-    copy_two.append("persons.yml", "staff: {given: S, family: T, uid: 1500, groups: [staff], "
+    copy_two.append("persons.yml", "team: {given: S, family: T, uid: 1500, groups: [team], "
                                "profile: adult}\n")
-    fails(copy_two, "person staff: named like a group")
+    fails(copy_two, "person team: named like a group")
 
 
 def test_a_group_named_like_a_command_account_is_refused(copy):
@@ -332,11 +347,11 @@ def test_a_group_named_like_a_command_account_is_refused(copy):
                 "wiki")
 
 
-@pytest.mark.parametrize("login", ["sshd", "rlm"])
-def test_a_product_system_login_is_refused_on_a_local_site(copy_two, login):
-    copy_two.append("persons.yml", f"{login}: {{given: S, family: T, uid: 1501, groups: [staff], "
+@pytest.mark.parametrize("login", ["sshd", "daemon", "systemd-network"])
+def test_a_system_login_is_refused_on_a_local_site(copy_two, login):
+    copy_two.append("persons.yml", f"{login}: {{given: S, family: T, uid: 1501, groups: [team], "
                    "profile: adult}\n")
-    fails(copy_two, f"person {login}: {login} is a system account the product relies on")
+    fails(copy_two, f"person {login}: {login} is a system login or group of the distributions")
 
 
 def test_a_directory_site_states_its_id_range(copy):
@@ -403,7 +418,7 @@ def test_local_service_and_shared_accounts(second):
     assert (runner.uid, runner.home, runner.kind) == (2100, "/srv/runner", "service")
     assert (media.uid, media.known_by) == (2101, "family")
     assert known_by(second, "family") == ["media"]
-    assert known_by(second, "staff") == []
+    assert known_by(second, "team") == []
     with pytest.raises(ModelError, match="no identity group nobody-knows"):
         known_by(second, "nobody-knows")
 
@@ -421,8 +436,8 @@ def test_a_type_contributes_an_account(site):
 
 
 @pytest.mark.parametrize("old, new, problem", [
-    ("home: /srv/runner,", "home: srv/runner,", "account runner: home srv/runner is not an "
-     "absolute path"),
+    ("home: /srv/runner,", "home: srv/runner,", "account runner: home srv/runner is not a "
+     "normalized absolute path below /"),
     ("{kind: service, uid: 2100,", "{kind: service,",
      "account runner: a local service account needs a uid"),
     ("auth: password, known_by: family}", "auth: pubkey, known_by: family}",
@@ -441,7 +456,7 @@ def test_a_local_account_group_needs_a_gid(second_copy):
     copy = second_copy
     copy.replace("identity.yml", "  ent-media: {tier: entitlement, gid: 2002}",
                  "  ent-media: {tier: entitlement, gid: 2002}\n  ci: {tier: entitlement}")
-    copy.replace("identity.yml", "groups: [staff], home", "groups: [staff, ci], home")
+    copy.replace("identity.yml", "groups: [team], home", "groups: [team, ci], home")
     fails(copy, "account runner: group ci needs a gid for local users")
 
 
@@ -454,3 +469,20 @@ def test_two_entries_never_contribute_one_account(copy):
     copy.replace("catalogue/classes.yml", "  profiles: [laptop]\n",
                  "  profiles: [laptop]\n  accounts:\n    wiki-bind: {kind: bind}\n")
     fails(copy, "account wiki-bind: contributed by class laptop and service type wiki")
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("  svc-desktops: {kind: service,", "  svc-desktops: {kind: service, rbac_role: read-only,",
+     "account svc-desktops: rbac_role is a bind account's directory role"),
+    ("rbac_role: read-only}\n  svc-desktops", "rbac_role: Domain Admins}\n  svc-desktops",
+     "account svc-bind: rbac_role Domain Admins is no role of the directory (read-only)"),
+    ("  svc-bind: {kind: bind,", "  svc-bind: {kind: bind, home: /home/x,",
+     "account svc-bind: home on a bind account, which never logs in"),
+    ("home: /home/demo,", "home: /,", "account demo: home / is not a normalized absolute path"),
+    ("home: /home/demo,", "home: /home/../etc,",
+     "account demo: home /home/../etc is not a normalized absolute path"),
+])
+def test_account_fields_follow_the_kind(copy, old, new, problem):
+    copy.replace("identity.yml", old, new)
+    with pytest.raises(ModelError, match=re.escape(problem)):
+        copy.load()

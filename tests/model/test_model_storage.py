@@ -233,3 +233,9 @@ def test_a_dataset_carries_its_pool_name_on_the_host(second):
     assert dataset_properties(second, "tank-hv2/vms")["mountpoint"] == "/tank/vms"
     assert [d.name for d in datasets_on(second, "hv2")] == ["tank-hv2/vms"]
     assert zfs_dataset(second, "tank/family").name == "tank/family"  # name and key agree
+    # A pool root, as a replica or backup source names it: the host's pool name.
+    root = zfs_dataset(second, "tank-hv2")
+    assert (root.key, root.host, root.name, root.mountpoint) == (
+        "tank-hv2", "hv2", "tank", "/tank")
+    with pytest.raises(ModelError, match="no dataset or pool tank-hv9"):
+        zfs_dataset(second, "tank-hv9")

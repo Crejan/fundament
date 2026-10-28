@@ -8,6 +8,7 @@ query can answer. All problems are collected and raised as one ModelError.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from fundament_secrets.errors import RefError
@@ -26,9 +27,10 @@ from .entities import (
     SiteInfo,
 )
 from .errors import ModelError
+from .guests import check_reach
 from .hostnet import check_network
 from .idp import check_idp
-from .inventory import check_inventory
+from .inventory import check_findings, check_inventory
 from .load_cloud import check_cloud, cloud_of
 from .load_edge import check_edge, records_of
 from .load_identity import check_identity, identity_of, people_of, persons_of
@@ -221,7 +223,8 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
         c.problems += derive(site)[2]
         c.problems += check_table(site)
         c.problems += check_inventory(site)
+        c.problems += check_reach(site)
     check_storage(c, site)
     if c.problems:
         raise ModelError(c.problems)
-    return site
+    return replace(site, findings=check_findings(site))

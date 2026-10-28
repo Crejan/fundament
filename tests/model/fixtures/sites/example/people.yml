@@ -5,12 +5,12 @@ recovery_max_hours: 4
 profiles:
   staff:
     description: Someone who works at the site.
-    groups: [staff, files-users, ent-cloud]
+    groups: [team, files-users, ent-cloud]
     deliveries: {cloud: true, wiki-account: true}
     quotas: {offsite: 100G}
     params:
       cloud: {automation_key: true}
   visitor:
     description: A guest with a wiki login and nothing else.
-    groups: [staff]
+    groups: [team]
     deliveries: {cloud: false, wiki-account: false}

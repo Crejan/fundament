@@ -163,21 +163,60 @@ def test_the_node_tunnel(site):
     ("cloud.yml", "    warm: {warm: 2, per_pair: 1, max: 4}\n", "    warm: {warm: 2}\n",
      "estate lab warm: missing per_pair, max"),
     ("attachments/nodes.yml", "1: {owner: anchor1", "3: {owner: anchor1",
-     "tunnel nodes's first host index holds the anchor's row"),
+     "segment nodes: a node tunnel holds two rows, the anchor's at host index 1"),
     ("attachments/nodes.yml", "2: {owner: spoke1, interface: wgb, static: true}\n",
      "2: {owner: spoke1, interface: wgb, static: true}\n"
      "3: {owner: hv1, interface: vmbr0, static: true}\n",
-     "tunnel nodes holds exactly one more row, the booking host's (the management peer); "
-     "found spoke1, hv1"),
+     "segment nodes: a node tunnel holds two rows, the anchor's at host index 1 and the "
+     "management peer's; found 3"),
+    ("attachments/nodes.yml", "1: {owner: anchor1, interface: wgn",
+     "1: {owner: spoke1, interface: wgb",
+     "estate lab: tunnel nodes's first host index holds the anchor's row"),
     ("attachments/nodes.yml", "2: {owner: spoke1, interface: wgb, static: true}\n",
      "2: {owner: spoke1, interface: eth0, static: true}\n",
-     "estate lab: spoke1's row on nodes is on a wireguard interface"),
+     "segment nodes: spoke1's row is not on a wireguard interface"),
     ("segments.yml", "  role: node-tunnel\n", "  role: node-tunnel\n  dhcp: true\n",
      "tunnel nodes: node addresses are allocated at run time, not leased"),
+    ("cloud.yml", "    warm: {warm: 2, per_pair: 1, max: 4}\n",
+     "    warm: {warm: 9, per_pair: 5, max: 2}\n",
+     "estate lab warm: warm, per_pair above max 2, the bound of the whole pool"),
+    ("cloud.yml", "    automation_keys: true\n", "    automation_keys: true\n    standby: sw1\n",
+     "estate lab: standby sw1 is a device; the booking service moves to a"),
+    ("cloud.yml", "    node_class: cloud-node\n", "    node_class: workstation\n",
+     "estate lab: node_class workstation admits no cloud_vm (machine)"),
+    ("segments.yml", "  prefix: 198.51.100.64/27\n", "  prefix: 198.51.100.64/30\n",
+     "segment nodes: prefix 198.51.100.64/30 leaves no node address beyond the anchor's and "
+     "the management peer's"),
+    ("cloud.yml", 'name: "_ex_ debian 12"', 'name: "debian 12"',
+     "cloud.yml template debian 12: the name does not start with cloudy's image_prefix '_ex_'"),
+    ("cloud.yml", "     note: the service VMs' base}\n", "     note: the service VMs' base}\n"
+     "  - {provider: cloudy, families: [debian], name: \"_ex_ debian 12b\", region: eu-1}\n",
+     "cloud.yml template _ex_ debian 12b: family debian of cloudy in eu-1 is row _ex_ debian "
+     "12's already"),
 ])
 def test_bad_estates_are_refused(copy, rel, old, new, problem):
     copy.replace(rel, old, new)
     fails(copy, problem)
+
+
+def test_an_instance_name_is_unique_per_provider_account(copy):
+    spoke = copy.data("hosts/spoke1.yml")
+    copy.write("hosts/spoke2.yml", {
+        "kind": "cloud_vm",
+        "interfaces": [{"name": "eth0", "type": "ethernet", "mac": "02:00:00:00:05:09"}],
+        "placement": {**spoke["placement"], "instance_name": "spoke1"}})
+    fails(copy, "cloud_vm spoke2: instance_name spoke1 is spoke1's already in cloudy account "
+                "svc")
+
+
+def test_a_node_tunnel_without_an_estate_is_checked_too(copy):
+    data = copy.data("cloud.yml")
+    del data["estates"]
+    copy.write("cloud.yml", data)
+    copy.append("attachments/nodes.yml", "3: {owner: hv1, interface: vmbr0, static: true}\n")
+    fails(copy, "segment nodes: a node tunnel holds two rows, the anchor's at host index 1 "
+                "and the management peer's; found 3")
+    fails(copy, "segment nodes: hv1's row is not on a wireguard interface")
 
 
 def test_the_anchor_endpoint_needs_a_public_zone(copy):

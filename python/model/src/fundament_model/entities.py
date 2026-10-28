@@ -102,16 +102,6 @@ KEYTAB_AUTH = "keytab"  # minted by the directory's KDC: a site without one has 
 # A bind account exists to bind with a password (identity/model-shape.md 2.5).
 BIND_KIND, BIND_AUTH = "bind", "password"
 COMMAND_AT = frozenset({"providers", "push-consumers"})
-# System accounts the product's own roles rely on: root is enrollment, automation and
-# break-glass (decision 12), nobody the anonymous owner NFS and SMB map to, sshd the SSH
-# server's privilege separation user, rlm the licence server's service user
-# (workstation/dcv-license-server.md 3). A person, an account or a command account of that
-# login would merge with them on every host. Not a distribution's list: only these.
-RESERVED_LOGINS = frozenset({"root", "nobody", "sshd", "rlm"})
-# Groups the product relies on: root's, the anonymous owner NFS exports and SMB guests
-# map to (nobody:nogroup, the export directory default), and the licence server's.
-# sshd: the privilege separation user's group on RHEL-family hosts.
-RESERVED_GROUPS = frozenset({"root", "nobody", "nogroup", "sshd", "rlm"})
 # Below this, ids belong to the distribution's system accounts and groups (adm, sudo).
 FIRST_ID = 1000
 # The product class every converged class implies: a host the product configures.
@@ -245,6 +235,8 @@ class ServiceType:
     trusts_proxy: bool = False  # reads the proxy's forwarded headers
     tier: str | None = None  # where its providers converge; None: derived (tier_of)
     sso: dict[str, Any] | None = None  # how a provider is an OIDC client of the IdP
+    # The IdP engine's client rules: {reserved: ids, service_account_roles: roles}.
+    clients: dict[str, tuple[str, ...]] | None = None
     publish_defaults: dict[str, Any] | None = None  # what every publication of it gets
 
 
@@ -729,6 +721,7 @@ class RelyingParty:
     signed_requests: bool
     attributes: tuple[dict[str, str], ...]  # {name, source}
     groups: tuple[str, ...] | None  # None: all
+    redirect_uris: tuple[str, ...] = ()  # an oidc party's allowed redirects
 
 
 @dataclass(frozen=True)
@@ -1036,5 +1029,8 @@ class Site:
     dns_remove: tuple[dict[str, str], ...] = ()  # withdrawn public records, deleted where allowed
     cloud: Cloud = field(default_factory=Cloud)
     people: People = field(default_factory=People)
+    # Check findings of the load (decision 43): what loads but a converge refuses, each
+    # naming its host and what denied it; `load_site` fills them.
+    findings: tuple[str, ...] = ()
     # Derived views, memoised per loaded site; never part of equality.
     cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)

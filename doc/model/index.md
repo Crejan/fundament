@@ -67,11 +67,18 @@ is a site every query can answer. In order:
    and people (derived flows read services and groups validated above),
    edge and the IdP, rules and operations, then the secret slot derivation
    ([secrets.md](secrets.md)), the profile table with every host's role
-   list and parameter values ([roles.md](roles.md)) and the inventory's
-   group names ([inventory.md#the-projection](inventory.md#the-projection)).
+   list and parameter values ([roles.md](roles.md)), the inventory's
+   group and host names
+   ([inventory.md#the-projection](inventory.md#the-projection)) and the
+   play targets' carriers
+   ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)).
    A later stage on a broken earlier one would report consequences instead
    of causes.
 6. Storage checks.
+7. The loaded site's `findings`: what loads but a converge refuses, today
+   the hosts no connection derives for
+   ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)).
+   A finding is no problem: the load succeeds and carries it.
 
 Every problem is collected and raised together as one `ModelError`, each
 line naming its file and entity. `load_site_info(site_dir)` reads and

@@ -17,6 +17,26 @@ second inventory source: the model is the one owner of names (decision 36
 C5). `login` and `reach` on a managed host are refused, since a managed
 host's login is the product's; `reach` needs `login`.
 
+A carrier is a direct ssh hop that lands on a segment the target holds:
+the plugin builds the jump's ProxyCommand from the carrier's connection,
+which carries no method, so anything but a plain ssh hop would bypass the
+carrier or land somewhere else. What the files alone get wrong is refused
+at load by name (`guests.check_reach`, run after the flows resolve):
+
+- a host as its own carrier;
+- a carrier with a `reach` of its own: a chain, reported as a cycle where
+  it returns, since a jump has one hop;
+- a carrier holding no segment of the target: the hop has no address to
+  land on, and no first address is guessed instead.
+
+What the flows decide is no refusal but a check finding on the target
+([Unreachable hosts](#unreachable-hosts)): a carrier no connection derives
+for, and a carrier the controller reaches only by `pct` through its node,
+where a ProxyCommand would land as root on the node. Such a target is
+projected without `ansible_host` and `fundament_jump`. A container carrier
+falls back to `pct` when a flow denies its ssh, so one deny flow must not
+refuse the load.
+
 A `sudo-password` login derives the host slot `become-password`, gate
 `stop`: the operator imports it, the projection names it as a lookup
 expression, never as a value
@@ -35,14 +55,27 @@ remember.
 
 ## Host keys
 
-Every managed host has the slot `ssh-host-key` (gate `generate`): the gate
-makes it before enrolment, enrolment installs the private half, and the
-runner writes the run's `known_hosts` from the public halves, keyed by
-model name (decision 36 C2). `host_keys(site)` gives each managed host's
-ref, a pointer resolved. A host whose slot holds no value yet is accepted on
-first contact and its key recorded. The slot is found by its generator in
-`slots.yml`, not by a key written in Python
-([secrets.md#slots-are-catalogue-data](secrets.md#slots-are-catalogue-data)).
+Every host a run reaches has an `ssh-host-key` slot, and the runner writes
+the run's `known_hosts` from them, keyed by model name (decision 36 C2 as
+revised): there is no accept-new and nothing records a key by itself.
+
+- A managed host's slot is generated (gate `generate`): the gate makes it
+  before enrolment, enrolment installs the private half, and the store
+  writes the public half beside the site.
+- A play target's slot (gate `stop`, kind `text`, the `slots.yml` WHEN key
+  `target`: the host has a `login`) holds the host's public key lines,
+  which the operator imports, since the product never makes that key. On
+  first contact with an empty slot the runner scans the key through the
+  carrier, reports the fingerprint and refuses the host. It is the one
+  host-key value that is operator-imported data, not a generated pair's
+  public half.
+
+`host_keys(site)` gives each managed host and play target a
+`HostKey(ref, public)`: `ref` the slot, a pointer resolved; `public` true
+where the key is generated and its public half is the store's public file,
+false where the slot value is itself the public lines. `public` is static,
+derived from the slot's generator; the model never reads the store, so it
+does not say whether a value exists.
 
 ## Realm members
 
@@ -75,10 +108,15 @@ ProxyCommand built from it. Variables, groups and `all_vars` are the
 README's; the load-bearing rules:
 
 - Devices are never projected: nothing runs a play on a switch or a UPS.
+- Every name the projection and its plugin write is in
+  `inventory.PROJECTED`, which no role option may take
+  ([roles.md](roles.md#a-parameter-is-declared-once-at-its-role)).
 - Transport comes from `connection(site, host)`
   ([virt.md#connection](virt.md#connection)): root on a converged host, the
   play target's own login, `pct` through a guest's node, the carrier as a
-  jump, a cloud VM's bootstrap marker.
+  jump, a cloud VM's bootstrap marker. The `pct` connection and its guest
+  id variable are `community.proxmox`'s, which the core collection
+  declares as a dependency (`galaxy.yml`, with the version range and why).
 - Each resolved role value appears twice: under `fundament_params` with its
   level, and under the option's own name, the role input itself. That
   second form is why every option carries its role's prefix and never a
@@ -91,7 +129,14 @@ README's; the load-bearing rules:
   `managed`, `parked`) is created even when empty, so a play targeting it
   matches nothing rather than failing on a missing group. Two names mapping
   to one group after character replacement are refused at load
-  (`check_inventory`).
+  (`check_inventory`), and so is a host named like a fixed group
+  (`inventory.FIXED_GROUPS`: Ansible's `all` and `ungrouped`, the
+  projection's `managed` and `parked`), whose pattern would match the group
+  and the host at once. A computed `<axis>_<name>` group cannot collide
+  with a host: a host name is a slug without `_`.
+- The projection is byte-stable across processes: a test dumps it under
+  several hash seeds and compares the bytes, so no set or dict order can
+  leak into it.
 
 `fundament_classes` and the scrape targets' `classes` are one set, the
 host's classes with implication followed, sorted
@@ -101,22 +146,48 @@ class label and a play's class group cannot disagree.
 ### Unreachable hosts
 
 A managed host no connection derives for, and a play target whose carrier
-has none (a host no flow admits, a device), is not refused at load:
-refusing would add a requirement every site must meet before the model
-loads, and reachability is a projection fact. It is listed in
-`unreachable` with the reason (for a play target, the carrier's) and
-projected without
-`ansible_host`, so a run fails on that host visibly instead of guessing an
-address.
+has none (a host no flow admits, a device), loads: decision 43. Loading
+serves more than the converge (the secret CLI, the state report, every
+query read the site while a flow is still being declared), so one
+undeclared flow must not block every other reader; the converge needs the
+connection, and the runner's pre-flight refuses a run whose targets hold
+such a host, naming it. A host the site does not converge is a model host
+without `managed`.
+
+`unreachable_targets(site)` is the one home of these findings: per managed
+host or play target (not parked, not a device) a `Finding(host, via, rule,
+line)`. `via` is the host whose connection failed on the way, a play
+target's carrier (unreachable or reached only by `pct`) or a container's
+node where the node itself is unreachable, `None` where the host's own ssh
+is denied; `rule` names the
+denying flow or "no rule on <host>"; `line` is the text. Two readers derive
+from it and carry the same text:
+
+- `Site.findings`, the load's check findings, filled by `load_site`, so
+  every reader of the loaded site has them without calling the inventory;
+- the projection's `unreachable`, where such a host is projected without
+  `ansible_host`, so a run fails on it visibly instead of guessing an
+  address.
+
+A container that is no target (not managed) behind an unreachable node is
+no finding.
 
 ## What a site provides
 
 - Play targets as model hosts without `managed`, with `login` and, where
-  they hang off another host, `reach`.
+  they hang off another host, `reach`: a carrier the controller reaches by
+  ssh and that shares a segment with the target.
+- Every play target's host key, imported once as its public key lines
+  (`host/<target>/ssh-host-key`) before its first play.
+- No host named like a fixed inventory group.
+- Flows that let the controller reach every managed host and carrier;
+  until then each is a check finding and the runner refuses it as a
+  target.
 - The become password of every `sudo-password` play target, imported
   before the gate passes.
 - `parked` on a host it keeps but no longer converges.
 
-Not built: the inventory plugin; the `pct` connection and its vmid
-variable are named after the community plugin's documentation and were
-never exercised by a run.
+Not built: the inventory plugin; no `pct` connection or ProxyCommand
+through a carrier ran; no reader outside the model prints or refuses on the
+findings yet (the runner's pre-flight, the secret CLI and the state report
+are other units).

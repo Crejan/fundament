@@ -20,11 +20,6 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_ROLES = Path(__file__).resolve().parent / "fixtures" / "roles"
 
 
-def test_the_shipped_roles_file_is_the_build_of_the_roles():
-    """`make catalogue/roles` ran on this tree: the file equals a fresh build."""
-    assert (PRODUCT / "roles.yml").read_text() == render(collect(ROOT / "collections"))
-
-
 def test_the_fixture_sites_carry_the_build_of_the_fixture_roles(sites_dir):
     text = render(collect(FIXTURE_ROLES))
     for site in ("example", "example-two"):
@@ -134,14 +129,33 @@ def test_a_checkout_without_the_built_file_generates_it(tmp_path):
     assert cat.roles == product_catalogue().roles
 
 
+def test_a_checkout_never_reads_the_file(tmp_path):
+    """A stale roles.yml beside the checkout's catalogue is ignored: collections/ is the
+    source (review 5 finding 2, an argument spec edited without a rebuild)."""
+    root = _product_without_roles(tmp_path)
+    (root / "roles.yml").write_text("stale: {params: {}, per_host: []}\n")
+    c = Check()
+    cat = _layer(c, root, required=True)
+    assert c.problems == [] and "stale" not in cat.roles
+    assert cat.roles == product_catalogue().roles
+
+
+def test_an_installed_package_reads_its_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(catalogue_module, "source_checkout", lambda: None)
+    root = _product_without_roles(tmp_path)
+    (root / "roles.yml").write_text(render(collect(ROOT / "collections")))
+    c = Check()
+    assert _layer(c, root, required=True).roles == product_catalogue().roles
+    assert c.problems == []
+
+
 def test_an_installed_package_without_the_file_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(catalogue_module, "source_checkout", lambda: None)
     c = Check()
     _layer(c, _product_without_roles(tmp_path), required=True)
     assert c.problems == [
         f"catalogue {tmp_path}: no roles.yml in the installed package; install the "
-        "fundament-model wheel `make wheels` builds, or run `make catalogue/roles` in a "
-        "checkout"]
+        "fundament-model wheel `make wheels` builds"]
 
 
 def _site_roles(copy, roles: dict) -> None:
@@ -239,3 +253,15 @@ def test_fields_and_records_go_together(spec, problem):
 def test_a_site_catalogue_without_roles_has_the_products(tmp_path):
     cat = load_catalogue(tmp_path)
     assert set(cat.roles) == {"fundament.core.host_kit"}
+
+
+def test_a_site_without_its_built_roles_gets_one_refusal_naming_the_way_out(copy):
+    (copy.root / "catalogue" / "roles.yml").unlink()
+    with pytest.raises(ModelError) as caught:
+        copy.load()
+    (problem,) = caught.value.problems
+    root = copy.root.resolve() / "catalogue"
+    assert problem.startswith(f"site catalogue {root}: no roles.yml, and it names roles the "
+                              "product does not ship (example.site.backup_agent, ")
+    assert problem.endswith(f"`fundament-catalogue-roles --out {root / 'roles.yml'} "
+                            "<roles root>`")

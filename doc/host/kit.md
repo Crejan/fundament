@@ -216,15 +216,17 @@ No consumer exists yet; this is the contract the first one follows.
   parameter (argument spec).
 - Declare the role's own options in its `meta/argument_specs.yml`, every
   option with a default or `required: true`, and the options a host may set
-  in `meta/fundament.yml` (`per_host`); then rebuild the model's role
-  catalogue, which the tests depend on:
+  in `meta/fundament.yml` (`per_host`). A checkout loads the specs
+  directly; the installed catalogue file is rebuilt with the wheel, and a
+  wheel whose file differs from the specs is refused:
 
   ```
-  make catalogue/roles
+  make wheels
   ```
 
   Every option starts with the role's short name and `_`, and none is an
-  `ansible_*`, `fundament_*` or magic variable name: the value becomes a
+  `ansible_*`, `fundament_*` or magic variable name or a projected
+  variable (`inventory.PROJECTED`): the value becomes a
   host variable under that name
   ([../model/roles.md#a-parameter-is-declared-once-at-its-role](../model/roles.md#a-parameter-is-declared-once-at-its-role)).
   The role joins a host through a profile-table row

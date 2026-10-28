@@ -27,7 +27,11 @@ on-host name `<pool name>/<path>`, and the mountpoint (its own property,
 else `/<on-host name>`). Everything that touches the host reads that form:
 `dataset_properties` sets that mountpoint, `datasets_on` orders parents
 before children by it, and a guest mount's source is it. Where a pool's
-name is its key, both forms agree.
+name is its key, both forms agree. A pool key with no path answers too: its
+host, its on-host name and the ZFS default mountpoint `/<pool name>`,
+because backups and replicas name a pool root by its site key, and a
+replication renderer translates every root through this one query. A key
+that is neither a dataset nor a pool is refused.
 
 Properties are split by owner. The site sets the root's tunable keys; the
 cipher and the creation-only keys are the product's and refused in a
@@ -102,4 +106,6 @@ An `offsite-backup` provider states its `kind` (`zfs-host` or `sftp-box`)
 and that kind's fields.
 
 `backups_on(site, host)` and `restorable(site, service)` are the queries.
+Their outputs keep site keys; the host-facing form is `zfs_dataset`'s
+([Pools and datasets](#pools-and-datasets)).
 No query crosses sites.

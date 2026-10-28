@@ -126,8 +126,10 @@ def type_tier(stype: ServiceType) -> str:
 
 def tier_of(site: Site, host: str) -> str | None:
     """The host's converge tier: appliance by kind, hypervisor by a class that carries
-    guests (or guests placed on it), else the earliest tier of the services it provides,
-    else client; None for a parked host."""
+    guests (or guests placed on it), else the earliest tier of the services it provides
+    other than `client` (every managed host runs the client agents, ssh and the node
+    exporter, which would otherwise rank every hub as a client), else client; None for a
+    parked host."""
     _host(site, host)
     h = site.hosts[host]
     if h.parked:
@@ -139,7 +141,8 @@ def tier_of(site: Site, host: str) -> str | None:
     cat = site.catalogue
     tiers = [type_tier(cat.service_types[site.services[s].type]) for s in services_on(site, host)
              if site.services[s].type in cat.service_types]
-    return min(tiers, key=TIERS.index) if tiers else "client"
+    own = [t for t in tiers if t != "client"]
+    return min(own, key=TIERS.index) if own else "client"
 
 
 def reboot_tiers(site: Site) -> tuple[tuple[str, ...], ...]:

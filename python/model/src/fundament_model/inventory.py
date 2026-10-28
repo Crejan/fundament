@@ -22,6 +22,9 @@ from .operations import tier_of
 from .people import directory_services
 from .policy import routed_segments
 from .profile_table import params_for, profiles, realm_member, role_list
+
+# Every name this module writes for a host is in PROJECTED, which no role option may take.
+from .projected import PROJECTED as PROJECTED
 from .query import expand_classes, providers, require_host, scrape_targets, serving
 from .resolve import host_addresses, router, site_addresses
 
@@ -30,6 +33,10 @@ from .resolve import host_addresses, router, site_addresses
 PCT_CONNECTION = "community.proxmox.proxmox_pct_remote"
 PCT_VMID = "proxmox_vmid"
 SECRET_LOOKUP = "fundament.core.secret"
+PARKED = "parked"
+# Ansible's own groups and the projection's fixed ones: a host of one of these names
+# would match a pattern meant for the group.
+FIXED_GROUPS = ("all", "ungrouped", MANAGED, PARKED)
 _GROUP = re.compile(r"[^A-Za-z0-9_]")
 
 
@@ -37,6 +44,17 @@ _GROUP = re.compile(r"[^A-Za-z0-9_]")
 class Hub:
     host: str
     reasons: tuple[str, ...]  # scrape, dns, dhcp, router, identity, backup
+
+
+@dataclass(frozen=True)
+class Finding:
+    """Decision 43: a managed host or play target no connection derives for."""
+    host: str
+    # The host whose connection failed on the way: a play target's carrier, a container's
+    # node; None where the host's own ssh is denied.
+    via: str | None
+    rule: str  # what denied it: the failing connection's reason, naming the rule or none
+    line: str  # the check finding as the load reports it (Site.findings)
 
 
 @dataclass(frozen=True)
@@ -124,13 +142,13 @@ def _groups(site: Site) -> tuple[dict[str, list[str]], list[str]]:
                 h.placement and h.placement.parent == host for h in site.hosts.values()):
             declare("parent", host)
     declare("", MANAGED)
-    declare("", "parked")
+    declare("", PARKED)
     for host in sorted(site.hosts):
         h = site.hosts[host]
         if h.kind == "device":
             continue
         if h.parked:
-            out["parked"].append(host)
+            out[PARKED].append(host)
             continue
         classes = expand_classes(cat, h.classes)
         member = [group_name("kind", h.kind)]
@@ -147,12 +165,24 @@ def _groups(site: Site) -> tuple[dict[str, list[str]], list[str]]:
     return out, problems
 
 
-def _transport(site: Site, host: str) -> tuple[dict[str, Any], str | None]:
+def _own_finding(site: Site, host: str, line: str) -> Finding:
+    """A host whose own connection failed: through its node if it is a container whose
+    node is unreachable, else its own ssh."""
+    h = site.hosts[host]
+    if h.kind == "container" and h.placement is not None:
+        try:
+            connection(site, h.placement.parent)
+        except ModelError as exc:
+            return Finding(host, h.placement.parent, exc.problems[0], line)
+    return Finding(host, None, line.removeprefix(f"{host}: "), line)
+
+
+def _transport(site: Site, host: str) -> tuple[dict[str, Any], Finding | None]:
     """The host's connection variables, or why none derives."""
     try:
         conn = connection(site, host)
     except ModelError as exc:
-        return {}, exc.problems[0]
+        return {}, _own_finding(site, host, exc.problems[0])
     out: dict[str, Any] = {"ansible_host": conn.address, "ansible_user": conn.user}
     if conn.method == "pct":
         out["ansible_connection"] = PCT_CONNECTION
@@ -161,7 +191,14 @@ def _transport(site: Site, host: str) -> tuple[dict[str, Any], str | None]:
         try:
             jump = connection(site, conn.via)
         except ModelError as exc:
-            return {}, f"{host}: carrier {conn.via}: {exc.problems[0]}"
+            return {}, Finding(host, conn.via, exc.problems[0],
+                               f"{host}: carrier {conn.via} has no connection: "
+                               f"{exc.problems[0]}")
+        if jump.method == "pct":  # no ssh hop: a ProxyCommand would land on the node as root
+            rule = f"{conn.via} is reached by pct through its node {jump.via}, no ssh hop"
+            return {}, Finding(host, conn.via, rule,
+                               f"{host}: carrier {conn.via} reached by pct through its node "
+                               f"{jump.via}; name a carrier the controller reaches by ssh")
         # The plugin writes the ProxyCommand naming the run's automation identity.
         out["fundament_jump"] = {"host": conn.via, "address": jump.address, "user": jump.user}
     if conn.bootstrap is not None:
@@ -177,7 +214,7 @@ def _transport(site: Site, host: str) -> tuple[dict[str, Any], str | None]:
     return out, None
 
 
-def _host_vars(site: Site, host: str) -> tuple[dict[str, Any], str | None]:
+def _host_vars(site: Site, host: str) -> tuple[dict[str, Any], Finding | None]:
     h = site.hosts[host]
     out, unreachable = _transport(site, host)
     out.update({
@@ -216,15 +253,37 @@ def inventory(site: Site) -> Inventory:
             hosts[host] = {"fundament_host": host, "fundament_kind": h.kind}
             continue
         hosts[host], why = _host_vars(site, host)
-        if why is not None and (h.login is not None
-                                or MANAGED in expand_classes(site.catalogue, h.classes)):
-            unreachable[host] = why
+        if why is not None and _target(site, host):
+            unreachable[host] = why.line
     all_vars = {"ansible_python_interpreter": "auto_silent", "ansible_ssh_pipelining": True,
                 "ansible_ssh_common_args": "-o IdentitiesOnly=yes"}
     return Inventory(hosts, {g: tuple(sorted(m)) for g, m in sorted(groups.items())},
                      all_vars, unreachable)
 
 
+def _target(site: Site, host: str) -> bool:
+    """A host a converge or a play runs against: managed, or a play target."""
+    h = site.hosts[host]
+    return h.kind != "device" and not h.parked and (
+        h.login is not None or MANAGED in expand_classes(site.catalogue, h.classes))
+
+
 def check_inventory(site: Site) -> list[str]:
-    """Group names two model names share; run once by the loader."""
-    return _groups(site)[1]
+    """Group names two model names share, hosts named like a fixed group; run once by
+    the loader."""
+    return _groups(site)[1] + [
+        f"host {host}: named like the inventory group {host}; rename the host"
+        for host in sorted(set(site.hosts) & set(FIXED_GROUPS))]
+
+
+def unreachable_targets(site: Site) -> dict[str, Finding]:
+    """Decision 43, the one home: every managed host and play target no connection
+    derives for, its carrier's or node's included, with what denied it. The site loads;
+    the runner's pre-flight refuses a run whose targets hold one."""
+    return {host: why for host in sorted(site.hosts) if _target(site, host)
+            and (why := _transport(site, host)[1]) is not None}
+
+
+def check_findings(site: Site) -> tuple[str, ...]:
+    """The load's check findings: the text lines of `unreachable_targets`."""
+    return tuple(f.line for f in unreachable_targets(site).values())

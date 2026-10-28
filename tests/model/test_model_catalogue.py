@@ -78,7 +78,7 @@ def test_hardware_is_unique_by_manufacturer_and_model(copy):
 
 
 def test_typed_params_bind_with_defaults(site):
-    assert site.services["wiki"].params == {"theme": "dark", "editors": ["staff"],
+    assert site.services["wiki"].params == {"theme": "dark", "editors": ["team"],
                                             "max_upload_mb": 20}
     spec = site.catalogue.service_types["wiki"].params["editors"]
     assert (spec.type, spec.required) == ("list", True)
@@ -86,12 +86,12 @@ def test_typed_params_bind_with_defaults(site):
 
 @pytest.mark.parametrize("params, problem", [
     ("{}", "service wiki: param editors is required (list, no default)"),
-    ("{editors: [staff], theme: neon}", "param theme 'neon' is not a enum of light, dark"),
-    ("{editors: [staff], max_upload_mb: big}", "param max_upload_mb 'big' is not a int"),
-    ("{editors: [staff], colour: red}", "service wiki: unknown param(s) colour"),
+    ("{editors: [team], theme: neon}", "param theme 'neon' is not a enum of light, dark"),
+    ("{editors: [team], max_upload_mb: big}", "param max_upload_mb 'big' is not a int"),
+    ("{editors: [team], colour: red}", "service wiki: unknown param(s) colour"),
 ])
 def test_bad_bindings_are_refused(copy, params, problem):
-    copy.replace("services.yml", "params: {editors: [staff], theme: dark}", f"params: {params}")
+    copy.replace("services.yml", "params: {editors: [team], theme: dark}", f"params: {params}")
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy.load()
 

@@ -80,9 +80,10 @@ record, and a BMC's login on each host whose hardware profile has one,
 with the site's BMC administrator password and an optional factory
 login. Further:
 
-- per managed host its SSH host key, and per play target with a
-  `sudo-password` login its become password, imported
-  ([inventory.md](inventory.md));
+- per managed host its SSH host key, generated; per play target its SSH
+  host key (the `slots.yml` WHEN key `target`: the host has a `login`) and,
+  with a `sudo-password` login, its become password, both imported
+  ([inventory.md#host-keys](inventory.md#host-keys));
 - per account of a cloud provider its credential, imported, in place of one
   token per provider; per estate the node login key and the notifier
   credential ([cloud.md](cloud.md));
@@ -129,6 +130,15 @@ its mail receiver row revised by
   the store's slot carries no field contract, so the field list is a
   comment on the `slots.yml` row that the delivery and its readers agree
   on.
+- A delivery parameter counts for a person only while the person is
+  enabled and the profile switches the delivery on; a parameter switched on
+  under a delivery that is off derives nothing. A departed person
+  (`enabled: false`) derives no `generate` slot, so the store's generate
+  step never fills a first password for someone who left; minted slots
+  (the certificate) stay until the retirement removes the person, since a
+  revocation reads them. A store still holding a departed person's
+  generated values reports them as orphans
+  ([../secret-store/index.md#site-view](../secret-store/index.md#site-view)).
 - On either backend, a person whose profile switches on the `cloud`
   delivery's `automation_key` parameter and who belongs to an estate taking
   automation keys has `automation-key` and `automation-key-previous`

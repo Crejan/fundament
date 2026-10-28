@@ -254,6 +254,39 @@ def _ssh_address(site: Site, host: str) -> tuple[str | None, list[str]]:
     return None, denied or [f"{host} has no ssh address in the controller's families"]
 
 
+def check_reach(site: Site) -> list[str]:
+    """A play target's carrier is structurally a direct hop (ruling 3 of review 5): not
+    the host itself, no carrier with a `reach` of its own (a chain, or a cycle when it
+    returns), and one sharing a segment with the target. A carrier reached by `pct` or
+    without a derivable connection depends on the flows, so it is no refusal: the target
+    is a check finding (decision 43, `inventory.unreachable_targets`)."""
+    problems = []
+    addrs = site_addresses(site)
+    for host in sorted(site.hosts):
+        h = site.hosts[host]
+        via = h.reach
+        if via is None or via not in site.hosts:
+            continue
+        where = f"host {host}: reach via {via}"
+        if via == host:
+            problems.append(f"{where}: a host is not its own carrier")
+            continue
+        chain = [host, via]
+        while site.hosts[chain[-1]].reach is not None and chain[-1] not in chain[:-1]:
+            chain.append(site.hosts[chain[-1]].reach)
+        if site.hosts[via].reach is not None:
+            problems.append(
+                f"{where}: {' -> '.join(chain)} is a cycle" if chain[-1] in chain[:-1]
+                else f"{where}: the carrier has reach via {site.hosts[via].reach} itself; a "
+                     "carrier is reached directly")
+            continue
+        mine = {a.segment for a in host_addresses(addrs, host)}
+        if not mine & {a.segment for a in host_addresses(addrs, via)}:
+            problems.append(f"{where}: the carrier holds no segment of {host}, so the hop "
+                            "has no address to land on")
+    return problems
+
+
 # The segment roles a cloud VM's tunnel address sits on.
 TUNNEL_ROLES = ("vpn", "node-tunnel")
 
@@ -269,11 +302,14 @@ def connection(site: Site, host: str) -> Connection:
         raise ModelError([f"no host {host} in site {site.info.name}"])
     own = host_addresses(site_addresses(site), host)
     if h.login is not None:
-        held = {a.segment for a in host_addresses(site_addresses(site), h.reach)} \
-            if h.reach else set()
-        rec = next((a for a in own if a.segment in held), own[0] if own else None)
+        if h.reach:  # the carrier's hop lands on a segment both hold; check_reach refuses none
+            held = {a.segment for a in host_addresses(site_addresses(site), h.reach)}
+            rec = next((a for a in own if a.segment in held), None)
+        else:
+            rec = own[0] if own else None
         if rec is None:
-            raise ModelError([f"{host}: a login, but no address to reach it on"])
+            raise ModelError([f"{host}: a login, but no address to reach it on"
+                              + (f" from carrier {h.reach}" if h.reach else "")])
         return Connection("ssh", rec.address, h.reach, h.login["user"])
     if h.kind == "cloud_vm":
         rec = next((a for a in own if site.segments[a.segment].role in TUNNEL_ROLES), None)

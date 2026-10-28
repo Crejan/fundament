@@ -14,7 +14,7 @@ from typing import Any
 
 from .entities import ACCESS_ALL, MANAGED_MARKER, Service, Site
 from .errors import ModelError
-from .people import active_accounts, directory_services, recovery_group
+from .people import active_accounts, active_grants, directory_services, recovery_group
 from .query import endpoint_segments, providers
 from .resolve import host_addresses, site_addresses
 
@@ -201,7 +201,8 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
             confidential=rp.protocol == "oidc",
             secret_ref=f"site/relying-party/{rp.name}/client-secret"
             if rp.protocol == "oidc" else None,
-            redirect_uris=(rp.acs,) if rp.acs else (), web_origins=(), post_logout_uris=(),
+            redirect_uris=(rp.acs,) if rp.protocol == "saml" else rp.redirect_uris,
+            web_origins=(), post_logout_uris=(),
             root_url=None, groups_claim=rp.groups is None or bool(rp.groups),
             service_account_roles=(),
             saml={"acs": rp.acs, "entity_id": rp.entity_id, "name_id": rp.name_id,
@@ -211,6 +212,13 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
     ids = [c.id for c in out]
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
         problems.append(f"idp client {dup}: two clients derive this id")
+    engine = (cat.service_types[IDP_TYPE].clients if IDP_TYPE in cat.service_types
+              else None) or {}
+    for client in out:
+        if client.id in engine.get("reserved", ()):
+            problems.append(f"idp client {client.id} ({client.kind}): the id of one of the "
+                            "engine's built-in clients; rename the "
+                            f"{'relying party' if client.kind == 'relying-party' else 'service'}")
     for client in out:
         for uri in client.redirect_uris:
             if uri.endswith("/*") and client.kind != "sso":
@@ -228,6 +236,16 @@ def check_idp(site: Site) -> list[str]:
     recovery group, the passkey relying-party id; relying parties; the clients."""
     problems = clients(site)[1]
     groups = site.identity.groups
+    cat = site.catalogue
+    allowed = ((cat.service_types[IDP_TYPE].clients or {}).get("service_account_roles", ())
+               if IDP_TYPE in cat.service_types else ())
+    for stype in cat.service_types.values():
+        account = (stype.sso or {}).get("service_account")
+        bad = [r for r in (account or {}).get("roles", ()) if r not in allowed]
+        if bad:
+            problems.append(f"service type {stype.name} sso service_account: {', '.join(bad)} "
+                            f"not among the idp's service account roles "
+                            f"({', '.join(allowed) or 'none'})")
     for rp in site.identity.relying_parties.values():
         for group in rp.groups or ():
             if group not in groups:
@@ -254,6 +272,11 @@ def check_idp(site: Site) -> list[str]:
     # (the people check): its membership is a recovery window, never a login right.
     if group is not None and (group not in groups or groups[group].tier != "entitlement"):
         problems.append(f"{where}: recovery_group {group} is no entitlement group")
+    if group is not None:  # a recovery window opens a login path, never a command
+        for grant in sorted(active_grants(site).values(), key=lambda g: g.name):
+            if grant.group == group:
+                problems.append(f"grant {grant.name}: group {group} is the idp's recovery "
+                                "group; it holds no grant")
     rp_id = (params.get("webauthn") or {}).get("rp_id")
     if public is not None and rp_id:
         fqdn = _fqdn(site, public.names[0])

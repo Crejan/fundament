@@ -6,7 +6,7 @@ alerting:
   relay: mail.example.org:25
   runbook_base: https://docs.example.org/runbooks
 retention: {metrics_days: 30, logs_days: 90}
-dashboard_roles: {admin: admins, editor: staff}
+dashboard_roles: {admin: admins, editor: team}
 packs:
   wiki: {params: {max_latency_ms: 500}}
   node: {params: {disk_free_percent: 5}}
