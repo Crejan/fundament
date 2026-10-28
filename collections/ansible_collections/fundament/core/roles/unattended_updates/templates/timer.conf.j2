@@ -1,0 +1,5 @@
+# fundament unattended_updates: the role's window; the empty line drops the vendor's.
+[Timer]
+OnCalendar=
+OnCalendar={{ unattended_updates_refresh if item.window == 'refresh' else unattended_updates_install }}
+RandomizedDelaySec={{ unattended_updates_jitter }}

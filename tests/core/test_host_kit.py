@@ -121,7 +121,10 @@ def test_nothing_resolves_at_run_time_and_no_shell(collection):
     for path in _role_files(collection):
         text = path.read_text()
         assert "uv run" not in text, path
-        assert "ExecStart" not in text, path
+        # A unit runs a built entry point, never a resolver.
+        for line in text.splitlines():
+            if line.startswith("ExecStart="):
+                assert not re.search(r"\buvx?\b", line), (path, line)
         assert "ansible.builtin.shell" not in text and "shell:" not in text, path
         for line in text.splitlines():
             if "'pip'" in line:

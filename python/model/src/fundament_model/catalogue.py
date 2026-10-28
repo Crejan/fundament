@@ -14,6 +14,7 @@ class.
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from functools import cache
 from importlib import resources
@@ -343,6 +344,8 @@ def _cpus(c: Check, data: Any) -> dict[str, Cpu]:
 
 
 ROW_KEYS = ("tags", "when", "after", "why", "bind")
+# A binding's name is the rest of a Python function name bind_<name>, like a role's.
+BINDING = re.compile(r"[a-z][a-z0-9_]*")
 
 
 def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict, dict]:
@@ -387,7 +390,7 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
                 phase=c.text(row, "phase", at) or "",
                 tags=tuple(t for t in tags if t not in ANSIBLE_TAGS),
                 when=c.text(row, "when", at, default=None),
-                after=after, why=why, bind=c.text(row, "bind", at, default=None, pattern=NAME),
+                after=after, why=why, bind=c.text(row, "bind", at, default=None, pattern=BINDING),
                 position=position))
             position += 1
         profiles[str(name)] = tuple(out)
@@ -401,7 +404,7 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
 
 
 def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
-    """roles.yml: role -> {params, per_host}, in the declaration form."""
+    """roles.yml: role -> {params, per_host, bound?}, in the declaration form."""
     out: dict[str, RoleSpec] = {}
     if not isinstance(data, dict):
         c.add(f"{where}: a mapping of role name to {{params, per_host}}")
@@ -411,7 +414,7 @@ def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
         if not isinstance(name, str) or not ROLE.fullmatch(name):
             c.add(f"{here}: not a collection role name <namespace>.<collection>.<role>")
             continue
-        if not c.mapping(spec, here, ("params",), ("per_host",)):
+        if not c.mapping(spec, here, ("params",), ("per_host", "bound")):
             continue
         params = parse_specs(c, spec["params"], here)
         for option in params:
@@ -422,7 +425,12 @@ def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
         for option in per_host:
             if option not in params:
                 c.add(f"{here}: per_host names {option}, which the role does not declare")
-        out[str(name)] = RoleSpec(str(name), params, frozenset(per_host))
+        bound = c.names(spec, "bound", here)
+        for option in bound:
+            if option not in params or option in per_host:
+                c.add(f"{here}: bound names {option}, which the role does not declare or "
+                      "declares per host")
+        out[str(name)] = RoleSpec(str(name), params, frozenset(per_host), frozenset(bound))
     return out
 
 
@@ -550,6 +558,17 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
     by_role: dict[str, list[ProfileRow]] = {}
     for row in rows:
         by_role.setdefault(row.role, []).append(row)
+    for role, mine in by_role.items():
+        # One writer per bound option: every row of a role names the same binding, and a
+        # role with bound options names one (design note base-roles 1.1).
+        binds = {r.bind for r in mine}
+        spec = cat.roles.get(role)
+        if len(binds) > 1:
+            c.add(f"role {role}: its rows name different bindings "
+                  f"({', '.join(sorted(str(b) for b in binds))}); one role, one binding")
+        elif spec is not None and spec.bound and binds == {None}:
+            c.add(f"role {role}: declares bound options ({', '.join(sorted(spec.bound))}) "
+                  "and no row names a binding")
     for row in rows:
         at = f"profile {row.profile} role {row.role}"
         if row.role not in cat.roles:

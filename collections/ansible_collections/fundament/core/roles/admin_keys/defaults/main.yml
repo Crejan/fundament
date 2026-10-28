@@ -1,0 +1,4 @@
+---
+# Mechanism defaults only; the automation key is required: the binding is its one home.
+admin_keys_root_persons: []
+admin_keys_home_fallback: true

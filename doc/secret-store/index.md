@@ -282,11 +282,20 @@ writes the bytes and the caller sees the public half. A ref is filled this
 way only when its slot's gate is `generate`, and only by the slot's own
 generator and parameters ([Store operations](#store-operations)).
 `Generator(name, kind, params, pair)`
-with `generate(params) -> (bytes, Public(fields, public_half))`; parameters
+with `generate(params) -> (bytes, Public(fields, public_half))` and
+`public_of(value, params) -> Public`; parameters
 are checked (an unknown one refused, bounds enforced), the parameter table
 and defaults of each are its `params` in
 `fundament_secrets.generators`. `pair` marks a key pair, whose public half
 is a site file `check` expects beside the ref ([Public halves](#public-halves)).
+A pair generator's `generate` returns `public_of` of what it made, so a
+generated and an imported value derive their half the same way:
+`ssh-key` reads the public blob of an unencrypted `openssh-key-v1` file,
+checked against its private section, and gives the line with the slot's
+comment (`generators.openssh_public_blob`); `wireguard` computes X25519
+of the private key. A value that is not of the generator's kind (garbage,
+a passphrase-protected key, a private part that does not match its
+header) raises `GeneratorError`.
 
 | Generator | Kind | Public part |
 |---|---|---|
@@ -334,7 +343,10 @@ Operations:
   ([Public halves](#public-halves)); only `Public` is returned.
 - `put(ref, data, kind, replace=False) -> bool` - the operator's import,
   kind-checked and normalised; create-only unless `replace`. `False` when
-  `replace` met the identical value and nothing changed.
+  `replace` met the identical value and nothing changed. For a slot with a
+  pair generator it writes the public half as `init` does
+  ([Public halves](#public-halves)); `public_half(ref, data)` is that
+  derivation, `None` for a slot without a pair.
 - `mintable(ref, replace=False) -> Slot` and `put_minted(ref, data,
   replace=False) -> bool` - a play's write-back (`secret_put`): only into a
   `mint` slot, and a replace only where the slot declares `replace`;
@@ -437,7 +449,8 @@ slot derives is refused where a slot is required
 
 ## Public halves
 
-`init` writes the public half of a generated secret to
+`init` writes the public half of a generated secret, and `put` the half
+of a value imported into a slot with a pair generator, to
 `<public root>/<ref>.pub` (`<site_dir>/public` unless the caller names
 another, [Store operations](#store-operations)): the bytes a consumer installs verbatim (the
 OpenSSH line, the WireGuard public key) and a newline, mode 0644,
@@ -450,11 +463,24 @@ to that descriptor and its mode set on the open file. A link at any
 component refuses the write ("component <c> is not a directory of its
 own"), with no window between a check and the write; the object checked
 is the object written. The tool does not commit it; the operator commits it to the
-site repository. A public file present without its private ref makes
-`init` refuse (remove it, or import the private half), and `check` reports
-it.
+site repository (`secret put` prints the file to commit). A public file
+present without its private ref makes `init` refuse (remove it, or import
+the private half), and `check` reports it.
 
-The public file is written before the private half is put, so no failure
+For `put`, the value must be what the slot's generator makes, else the put
+is refused naming the ref and nothing is stored. A half already in place
+and equal stays; a different one stops the put unless `--replace`, which
+swaps both. The old half is read, removed and the new one written through
+descriptors walked from `/` (`open_dir`, `O_NOFOLLOW`; the leaf is opened
+`O_NONBLOCK` and refused unless a regular file, so a FIFO planted as the
+half neither hangs the put nor is read or removed), inside the put's error handling. When anything
+fails after the old half was touched, the old half is put back, unless
+this put's private value is verifiably the stored one: an interrupt after
+a stored replace keeps the new pair, and another writer's value winning a
+race does not keep this put's half.
+
+The public file is written before the private half is put
+(`Store._put_with_public`, shared by `init` and `put`), so no failure
 leaves a private key that nothing can pair again:
 
 - the put fails: `init` asks the provider whether the private ref exists
@@ -476,8 +502,8 @@ leaves a private key that nothing can pair again:
 `check` reports a stored `generate` ref of a `pair` generator without its
 public file ("private without public"). It does not repair it: deriving the
 public half needs the private one, which the tool never reads back for
-that. The operator derives the public half from the private one, or
-removes the ref and runs `init` again.
+that. The operator imports the same value again with `put --replace`,
+which writes the half, or removes the ref and runs `init` again.
 
 ## What a site provides
 
@@ -509,7 +535,7 @@ removes the ref and runs `init` again.
   any agent's write allow
   ([Obligation 2](#obligation-2-the-converges-inputs)).
 - The git-crypt key in human custody; no tool here writes or moves it.
-- `public/` committed after each `init`.
+- `public/` committed after each `init` and each `put` into a pair slot.
 
 ## What the operator still verifies
 

@@ -1,0 +1,70 @@
+---
+# Product constants, not inputs: role vars outrank host vars, so no site value replaces
+# them (decision 48, ruling 1).
+# The operator CLI set per OS family; the RedHat list is what BaseOS and AppStream ship
+# without EPEL, and leaves curl to the curl-minimal the base image carries (a conflict).
+base_packages:
+  Debian: [curl, wget, git, vim, tmux, screen, htop, net-tools, jq, rsync, lsof, tcpdump]
+  RedHat: [wget, git, vim-enhanced, tmux, net-tools, jq, rsync, lsof, tcpdump]
+# Ubuntu installer baggage, both halves of every pair (baseline trap 3). Never postfix:
+# the hypervisor's manager depends on an MTA.
+base_remove_ubuntu:
+  - modemmanager
+  - multipath-tools
+  - apport
+  - whoopsie
+  - whoopsie-preferences
+  - fwupd
+# needrestart lists and never restarts: a restart of sshd drops the run (baseline trap 1).
+base_needrestart_dir: /etc/needrestart/conf.d
+# With a site mirror base converts the distribution's own sources into one deb822 file:
+# the main archive from the mirror, the security archive from the distribution, both
+# checked against the distribution's archive keyring (decision 51: an http mirror is
+# admitted because apt verifies what it fetches). The apt_sources module removes only
+# entries whose URI is the distribution's; a deb822 vendor file goes only when every URI
+# of every stanza is (decision 52, review L2, N2).
+# `archives` is the one home of "the distribution's own archive": every host the stock
+# installers and cloud images write (review N1) - Debian's CDN and its cdn-* fronts, the
+# security host in both forms, the installer's ftp.<cc> country mirrors, the cloud
+# images' mirror+file lists; Canonical's archive and every subdomain of it (country,
+# ec2, gce, azure, clouds regional hosts), its security and ports hosts.
+base_apt_sources:
+  Debian:
+    archives:
+      - 'https?://([a-z0-9-]+\.)?deb\.debian\.org/debian(-security)?'
+      - 'https?://security\.debian\.org(/debian-security)?'
+      - 'https?://ftp[0-9]*(\.[a-z]{2})?\.debian\.org/debian(-security)?'
+      - 'mirror\+file:/+etc/apt/mirrors/debian(-security)?\.list'
+    security: {x86_64: http://security.debian.org/debian-security, aarch64: http://security.debian.org/debian-security}
+    keyring: /usr/share/keyrings/debian-archive-keyring.gpg
+    vendor_list: /etc/apt/sources.list
+    vendor_sources: /etc/apt/sources.list.d/debian.sources
+  Ubuntu:
+    archives:
+      - 'https?://([a-z0-9-]+\.)*archive\.ubuntu\.com/ubuntu'
+      - 'https?://security\.ubuntu\.com/ubuntu'
+      - 'https?://([a-z0-9-]+\.)*ports\.ubuntu\.com/ubuntu-ports'
+    # The security archive lives beside the ports archive off x86_64.
+    security: {x86_64: http://security.ubuntu.com/ubuntu, aarch64: http://ports.ubuntu.com/ubuntu-ports}
+    keyring: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+    vendor_list: /etc/apt/sources.list
+    vendor_sources: /etc/apt/sources.list.d/ubuntu.sources
+base_apt_sources_file: /etc/apt/sources.list.d/fundament.sources
+# A pocket's suite suffix: the role's inputs name pockets, never a suite template.
+base_apt_pocket_suffix: {release: "", updates: -updates, backports: -backports}
+# The keyring directory a keyring link may resolve into.
+base_keyring_dir: /usr/share/keyrings
+# chrony per OS family: the main file, the drop-in directory it includes, the unit.
+base_chrony:
+  Debian: {main: /etc/chrony/chrony.conf, confdir: /etc/chrony/conf.d, unit: chrony}
+  RedHat: {main: /etc/chrony.conf, confdir: /etc/chrony.d, unit: chronyd}
+# Step the clock at any offset, at any time: a defective oscillator or a second clock
+# discipline must not leave it minutes off (baseline trap 7).
+base_chrony_makestep: "3 -1"
+# The locale file per OS family.
+base_locale_file:
+  Debian: /etc/default/locale
+  RedHat: /etc/locale.conf
+# The speed of a serial console the hardware row names without one.
+base_console_speed: "115200"
+base_sleep_targets: [sleep.target, suspend.target, hibernate.target, hybrid-sleep.target]

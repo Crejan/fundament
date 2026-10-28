@@ -1,0 +1,38 @@
+---
+# fail2ban on both OS families (on the RedHat family the package comes from EPEL, which
+# the site enables).
+
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - fail2ban_ignore | reject('match', '^[0-9a-f.:]+/[0-9]+\\Z') | list | length == 0
+      - fail2ban_bantime | int > 0
+      - fail2ban_findtime | int > 0
+      - fail2ban_maxretry | int > 0
+      - fail2ban_banaction in fail2ban_actions
+    fail_msg: >-
+      fail2ban_ignore must be prefixes, the times and retries positive and the ban action
+      one of {{ fail2ban_actions.keys() | join(', ') }}; got {{ fail2ban_ignore }},
+      {{ fail2ban_banaction }}
+
+- name: Install fail2ban and the firewall its bans go into
+  ansible.builtin.package:
+    name:
+      - fail2ban
+      - "{{ fail2ban_actions[fail2ban_banaction].package }}"
+    state: present
+
+- name: Write jail.local
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "fail2ban: restart fail2ban"
+
+- name: Enable and start fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    enabled: true
+    state: started

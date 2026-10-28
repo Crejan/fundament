@@ -18,8 +18,9 @@ item of every role theme stays the control.
 Scanned: every file under `tasks/`, `handlers/`, `defaults/`, `vars/` and `meta/` that
 Ansible loads (`.yml`, `.yaml`, `.json`, no suffix), every file an include names inside
 the role (as a task file), and every `templates/` file whole; `files/` ships verbatim
-unless a task file includes it. Keys are scanned, `!unsafe` values skipped. A string under
-a conditional key is lexed as an expression, every other one as a template.
+unless a task file includes it, and is scanned for the apt-insecure rule only. Keys are
+scanned, `!unsafe` values skipped (but for apt-insecure). A string under a conditional key
+is lexed as an expression, every other one as a template.
 """
 
 from __future__ import annotations
@@ -121,7 +122,29 @@ RULES = {
                "by a templated or non-literal name",
     "regex-anchor": "a match or search pattern ending in $, which admits a trailing newline; "
                     "end it with \\Z",
+    "apt-insecure": "an apt source or option that skips the signature check (trusted=yes, "
+                    "allow-insecure, allow-weak, allow-downgrade-to-insecure, force-yes, the "
+                    "apt module's force, their apt.conf and module spellings) or the "
+                    "metadata's expiry (check-valid-until off): an http mirror is admitted "
+                    "only because apt verifies what it fetches (decision 51)",
 }
+# Every spelling of an apt switch that turns the signature check off: the source option
+# (one-line and deb822), the apt.conf key and the apt module's parameter.
+# force-yes is apt-get's old switch past an unauthenticated package; Check-Valid-Until off
+# lets a man in the middle replay old signed metadata from an http mirror (review M2).
+APT_INSECURE = re.compile(
+    r"trusted\s*[=:]\s*(yes|true|1)|allow[-_]?insecure|allow[-_]?weak|"
+    r"allow[-_]?downgrade[-_]?to[-_]?insecure|allow[-_]?unauthenticated|force[-_]?yes|"
+    r"check[-_]?valid[-_]?until[\"']?\s*[=:]?\s*[\"']?(no|false|0|off)\b",
+    re.IGNORECASE)
+# The apt module's `force` "implies allow_unauthenticated" (ansible-core modules/apt.py).
+APT_MODULES = frozenset({"apt", "ansible.builtin.apt", "ansible.legacy.apt"})
+_FALSE = (False, None, "no", "false", "False", "0", 0)
+
+
+def apt_hits(text: str) -> list[tuple[str, str]]:
+    """(rule, match) for every apt switch in one string that skips the signature check."""
+    return [("apt-insecure", m.group(0)) for m in APT_INSECURE.finditer(text)]
 YAML_DIRS = ("tasks", "handlers", "defaults", "vars", "meta")
 VAR_DIRS = frozenset({"defaults", "vars"})
 YAML_SUFFIXES = frozenset({".yml", ".yaml", ".json", ""})
@@ -492,6 +515,8 @@ class _Scan:
             self.hits += [("target", f"{key}: {n}", self.at) for n in names if n in TARGETS]
             self.hits += [("connection", f"{key}: {n}", self.at) for n in names
                           if isinstance(n, str) and n.startswith("ansible_")]
+        if key in APT_MODULES and isinstance(arg, dict) and arg.get("force") not in _FALSE:
+            self.hit("apt-insecure", f"{key} force: {arg.get('force')!r}")
         if key == "loop_control" and isinstance(arg, dict):
             self.hits += [("target", f"{k}: {arg[k]}", self.at)
                           for k in ("loop_var", "index_var") if arg.get(k) in TARGETS]
@@ -554,9 +579,15 @@ def file_hits(path: Path, kind: str, role_dir: Path | None = None
     """Every (rule, detail, task name) in one file and the files it includes; `kind` is
     `tasks` (a task list), `vars` (defaults, vars: their top-level names are assignments),
     `yaml` (meta) or `template`. The task rules apply to every YAML kind."""
+    if kind == "file":  # shipped verbatim: only what it writes onto the host matters
+        try:
+            text = path.read_text(encoding="utf-8", errors="strict")
+        except UnicodeDecodeError:
+            return [], []  # a wheel or another binary carries no apt source
+        return [(r, d, "", "") for r, d in apt_hits(text)], []
     text = path.read_text(encoding="utf-8", errors="strict")
     if kind == "template":
-        return [(r, d, "", "") for r, d in jinja_hits(text)], []
+        return [(r, d, "", "") for r, d in jinja_hits(text) + apt_hits(text)], []
     try:
         data = yaml.load(text, Loader=_Loader)  # noqa: S506 - a SafeLoader subclass
     except yaml.YAMLError as exc:
@@ -570,6 +601,8 @@ def file_hits(path: Path, kind: str, role_dir: Path | None = None
         scan.hits += [("connection", str(n), ()) for n in data if n in CONNECTION_KEYS
                       or (isinstance(n, str) and n.startswith("ansible_"))]
     for where, value in _walk(data):
+        if isinstance(value, str):  # an unsafe value is never rendered, but still written
+            scan.hits += [(r, d, where) for r, d in apt_hits(value)]
         if isinstance(value, str) and not isinstance(value, _Unsafe):
             scan.hits += [(r, d, where) for r, d in jinja_hits(value, _expression(where))]
     return [(r, d, *_task(data, at)) for r, d, at in scan.hits], scan.includes
@@ -585,6 +618,9 @@ def _files(role_dir: Path) -> Iterator[tuple[Path, str]]:
     for path in sorted((role_dir / "templates").rglob("*")):
         if path.is_file():
             yield path, "template"
+    for path in sorted((role_dir / "files").rglob("*")):
+        if path.is_file():
+            yield path, "file"
 
 
 def surface_problems(root: Path, target: Path, name: str | None) -> list[str]:

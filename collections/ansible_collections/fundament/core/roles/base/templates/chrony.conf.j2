@@ -1,0 +1,11 @@
+# fundament base: the model's time sources.
+{% for server in base_time_servers %}
+server {{ server }} iburst prefer
+{% endfor %}
+{% for server in base_time_upstream %}
+server {{ server }} iburst
+{% endfor %}
+{% for prefix in base_time_allow %}
+allow {{ prefix }}
+{% endfor %}
+makestep {{ base_chrony_makestep }}

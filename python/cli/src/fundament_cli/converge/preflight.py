@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from fundament_model.entities import MANAGED
-from fundament_model.inventory import PCT_CONNECTION, unreachable_targets
+from fundament_model.inventory import PCT_CONNECTION, refused_inputs, unreachable_targets
 from fundament_model.secret_slots import host_keys, run_slots
 
 from . import release
@@ -97,7 +97,10 @@ def check(site, inv, play_hosts: list[str], run: dict[str, Any], *,
             out.refusals.append(f"{host}: tier {host_tiers.get(host)} in the inventory, "
                                 f"{planned.get(host)} in the run's plan")
     findings = unreachable_targets(site)
+    refused = refused_inputs(site)
     for host in targets:
+        for why in refused.get(host, {}).values():
+            out.refusals.append(f"{why} (decision 51: a binding refuses this host)")
         if host in findings:
             out.refusals.append(f"{host}: no connection derives ({findings[host].line}); a "
                                 "target needs one (decision 43)")

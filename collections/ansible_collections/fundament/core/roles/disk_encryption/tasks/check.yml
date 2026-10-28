@@ -1,0 +1,37 @@
+---
+# One unseal check: the unit runs the kit's program, which compares each slot's key with
+# its keyslot inside one process and writes the report and the gauge; a oneshot blocks
+# until done. A reading, never a change.
+- name: Drop the previous unseal report
+  ansible.builtin.file:
+    path: "{{ disk_encryption_report }}"
+    state: absent
+  changed_when: false
+
+- name: Run the unseal check
+  ansible.builtin.systemd_service:
+    name: "{{ disk_encryption_unit }}"
+    state: started
+  register: disk_encryption_run
+  changed_when: false
+  failed_when: false
+
+- name: Read the unseal report
+  ansible.builtin.slurp:
+    src: "{{ disk_encryption_report }}"
+  register: disk_encryption_raw
+
+- name: Parse the unseal report
+  ansible.builtin.set_fact:
+    disk_encryption_found: "{{ disk_encryption_raw.content | b64decode | from_json }}"
+
+# A failed check names its device and stops the role before any bind (a failure read as
+# "no slot" would add a keyslot on every converge).
+- name: Refuse a failed unseal check
+  ansible.builtin.assert:
+    that:
+      - "'error' not in disk_encryption_found"
+      - not (disk_encryption_run.failed | default(false))
+    fail_msg: >-
+      the unseal check failed: {{ disk_encryption_found.error
+      | default(disk_encryption_run.msg | default('see journalctl -u ' ~ disk_encryption_unit)) }}

@@ -1,0 +1,36 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+# The security origins per distribution; vendor repositories (a hypervisor's own) are
+# never on the list (updates 3.7). ${distro_codename} is unattended-upgrades' own
+# substitution of the running release.
+unattended_updates_origins:
+  Ubuntu:
+    - origin=Ubuntu,archive=${distro_codename}-security
+    - origin=UbuntuESMApps,archive=${distro_codename}-apps-security
+    - origin=UbuntuESM,archive=${distro_codename}-infra-security
+  Debian:
+    - origin=Debian,codename=${distro_codename}-security,label=Debian-Security
+# The kernel meta packages a hold pins, per distribution, as patterns over the installed
+# package names: the HWE metas carry their release in the name, so no literal ages here
+# (review P3); only installed ones are held.
+unattended_updates_kernel_meta:
+  Ubuntu: ['linux-(image-)?generic(-hwe-[0-9][0-9.]*)?\Z']
+  Debian: ['linux-image-(amd64|arm64)\Z', 'proxmox-default-kernel\Z']
+# Per OS family: the packages, the timers and their windows, the updater the restart pass
+# follows, and where the pass learns what needs a restart.
+unattended_updates_family:
+  Debian:
+    packages: [unattended-upgrades, needrestart]
+    timers:
+      - {name: apt-daily.timer, window: refresh}
+      - {name: apt-daily-upgrade.timer, window: install}
+    updater: apt-daily-upgrade.service
+    source: needrestart
+  RedHat:
+    packages: [dnf-automatic, yum-utils]
+    timers:
+      - {name: dnf-automatic.timer, window: install}
+    updater: dnf-automatic.service
+    source: needs-restarting
+unattended_updates_settings_file: /etc/fundament/restart-pass.json
+unattended_updates_pass_unit: fundament-restart-pass.service

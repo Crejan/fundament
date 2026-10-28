@@ -1,0 +1,134 @@
+---
+# disk_encryption: check every tpm2 slot on the host (the kit's unseal program), bind
+# where none unseals, unbind what is stale only once a slot unseals, rebuild the
+# initramfs once. The passphrase reaches cryptsetup and clevis on stdin and nothing else.
+
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - disk_encryption_kit_prefix is match('^(/(?![.]{1,2}(/|\\Z))[A-Za-z0-9._+-]+)+\\Z')
+      - disk_encryption_textfile_dir is match('^(/(?![.]{1,2}(/|\\Z))[A-Za-z0-9._+-]+)+\\Z')
+      - ansible_facts['os_family'] in disk_encryption_packages
+    fail_msg: >-
+      disk_encryption_kit_prefix and disk_encryption_textfile_dir must be canonical
+      absolute paths and the OS family one of {{ disk_encryption_packages.keys() | join(', ') }};
+      got {{ disk_encryption_kit_prefix }}, {{ disk_encryption_textfile_dir }},
+      {{ ansible_facts['os_family'] }}
+
+- name: Install clevis
+  ansible.builtin.package:
+    name: "{{ disk_encryption_packages[ansible_facts['os_family']] }}"
+    state: present
+
+- name: Look for the TPM
+  ansible.builtin.stat:
+    path: /dev/tpmrm0
+  register: disk_encryption_tpm_node
+
+- name: Refuse a TPM the hardware row and the host disagree on
+  ansible.builtin.assert:
+    that: disk_encryption_tpm == disk_encryption_tpm_node.stat.exists
+    fail_msg: >-
+      the hardware row says tpm {{ disk_encryption_tpm }}, /dev/tpmrm0
+      {{ 'exists' if disk_encryption_tpm_node.stat.exists else 'is missing' }}: fix the
+      row, or enable the TPM in the firmware
+
+- name: Write the unseal check unit
+  ansible.builtin.template:
+    src: fundament-disk-unseal.service.j2
+    dest: "/etc/systemd/system/{{ disk_encryption_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: disk_encryption_unit_file
+
+- name: Reload systemd after the unit changed
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: disk_encryption_unit_file is changed
+
+- name: Report that check mode probes no slot
+  ansible.builtin.debug:
+    msg: check mode starts no unseal check and binds nothing
+  when: ansible_check_mode
+
+- name: End the role in check mode
+  ansible.builtin.meta: end_role
+  when: ansible_check_mode
+
+- name: Check every tpm2 slot
+  ansible.builtin.include_tasks: check.yml
+
+- name: Keep the state before any change
+  ansible.builtin.set_fact:
+    disk_encryption_before: "{{ disk_encryption_found }}"
+    disk_encryption_root: >-
+      {{ (disk_encryption_found.devices | selectattr('root') | list + [{}])[0] }}
+
+- name: Report a host without a LUKS device
+  ansible.builtin.debug:
+    msg: no crypto_LUKS device on the host; nothing to bind
+  when: disk_encryption_root == {}
+
+- name: End the role without a LUKS device under the root
+  ansible.builtin.meta: end_role
+  when: disk_encryption_root == {}
+
+# Only the root volume is managed; a second one stays passphrase-only and is named
+# (disk-encryption trap 10).
+- name: Report LUKS devices beyond the root as unmanaged
+  ansible.builtin.debug:
+    msg: >-
+      unmanaged LUKS devices (not under /):
+      {{ disk_encryption_before.devices | rejectattr('root') | map(attribute='device') | join(', ') }}
+  when: disk_encryption_before.devices | rejectattr('root') | list | length > 0
+
+- name: Report a host without a TPM
+  ansible.builtin.debug:
+    msg: no TPM; the root volume opens by passphrase at the console
+  when: not disk_encryption_tpm
+
+- name: End the role without a TPM
+  ansible.builtin.meta: end_role
+  when: not disk_encryption_tpm
+
+- name: Refuse a device or slot the report cannot name
+  ansible.builtin.assert:
+    that:
+      - disk_encryption_root.device is match(disk_encryption_device)
+      - disk_encryption_root.slots | map(attribute='slot') | map('string') | reject('match', '^[0-9]{1,2}\\Z') | list | length == 0
+    fail_msg: "the unseal report names {{ disk_encryption_root.device }} {{ disk_encryption_root.slots }}"
+
+- name: Bind a tpm2 slot
+  ansible.builtin.include_tasks: bind.yml
+  when: >-
+    disk_encryption_force
+    or disk_encryption_root.slots | selectattr('state', 'eq', 'unsealing') | list | length == 0
+
+- name: Unbind what no longer unseals, or every old slot on a rebind
+  ansible.builtin.include_tasks: unbind.yml
+  when: >-
+    disk_encryption_force
+    or disk_encryption_root.slots | selectattr('state', 'eq', 'stale') | list | length > 0
+
+# systemd-cryptenroll's option competes with clevis for the unlock (trap 8).
+- name: Drop tpm2-device=auto after another option
+  ansible.builtin.replace:
+    path: /etc/crypttab
+    regexp: ',tpm2-device=auto(?=[,\s]|$)'
+    replace: ""
+  notify: "disk_encryption: rebuild the initramfs"
+
+- name: Drop tpm2-device=auto before another option
+  ansible.builtin.replace:
+    path: /etc/crypttab
+    regexp: '(\s)tpm2-device=auto,'
+    replace: '\1'
+  notify: "disk_encryption: rebuild the initramfs"
+
+- name: Drop tpm2-device=auto as the only option
+  ansible.builtin.replace:
+    path: /etc/crypttab
+    regexp: '(\s)tpm2-device=auto(?=\s|$)'
+    replace: '\1luks'
+  notify: "disk_encryption: rebuild the initramfs"

@@ -1,0 +1,54 @@
+---
+# auditd: package, log size, rules of the paths that exist.
+
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - auditd_max_log_file | int > 0
+      - auditd_num_logs | int > 0
+    fail_msg: auditd_max_log_file and auditd_num_logs must be positive
+
+- name: Install the audit daemon
+  ansible.builtin.package:
+    name: "{{ auditd_package[ansible_facts['os_family']] }}"
+    state: present
+
+- name: Set the audit log size and rotation
+  ansible.builtin.lineinfile:
+    path: /etc/audit/auditd.conf
+    regexp: "^{{ item.key }}\\s*="
+    line: "{{ item.key }} = {{ item.value }}"
+  loop:
+    - {key: max_log_file, value: "{{ auditd_max_log_file }}"}
+    - {key: num_logs, value: "{{ auditd_num_logs }}"}
+    - {key: max_log_file_action, value: ROTATE}
+  loop_control:
+    label: "{{ item.key }}"
+  notify: "auditd: restart auditd"
+
+# A watch on a missing path can fail the whole load (baseline trap 19).
+- name: Find the watched paths
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  loop: "{{ auditd_watches }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: auditd_paths
+
+- name: Write the rule set
+  ansible.builtin.template:
+    src: fundament.rules.j2
+    dest: "{{ auditd_rules_file }}"
+    owner: root
+    group: root
+    mode: "0640"
+  vars:
+    auditd_present: >-
+      {{ auditd_paths.results | selectattr('stat.exists') | map(attribute='item') | list }}
+  notify: "auditd: restart auditd"
+
+- name: Enable and start the audit daemon
+  ansible.builtin.systemd_service:
+    name: auditd
+    enabled: true
+    state: started

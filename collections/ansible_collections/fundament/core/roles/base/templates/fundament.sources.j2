@@ -1,0 +1,13 @@
+# fundament base: the distribution's sources, the main archive on the site's mirror.
+Types: {{ base_apt_types | join(' ') }}
+URIs: {{ base_mirror_debian }}
+Suites: {% for pocket in base_apt_pockets %}{{ ansible_facts['distribution_release'] }}{{ base_apt_pocket_suffix[pocket] }}{% if not loop.last %} {% endif %}{% endfor %}
+
+Components: {{ base_apt_components | join(' ') }}
+Signed-By: {{ base_apt_sources[ansible_facts['distribution']].keyring }}
+
+Types: {{ base_apt_types | join(' ') }}
+URIs: {{ base_apt_sources[ansible_facts['distribution']].security[ansible_facts['architecture']] }}
+Suites: {{ ansible_facts['distribution_release'] }}-security
+Components: {{ base_apt_components | join(' ') }}
+Signed-By: {{ base_apt_sources[ansible_facts['distribution']].keyring }}

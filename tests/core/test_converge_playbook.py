@@ -64,7 +64,14 @@ def test_the_playbook_names_no_host():
 
 @pytest.fixture(scope="module")
 def site():
-    return load_site(EXAMPLE)
+    return _with_half(load_site(EXAMPLE))
+
+
+def _with_half(site):
+    """The fixture as a site after `fundament secret init`: the public half is read."""
+    from dataclasses import replace
+
+    return replace(site, automation_public="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey x")
 
 
 @pytest.fixture(scope="module")

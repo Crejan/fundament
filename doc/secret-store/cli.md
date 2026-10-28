@@ -25,7 +25,7 @@ The command is the operator's; an agent never runs it against a store
 | Op | Does |
 |---|---|
 | `init <ref>` | fill a `generate` slot through the slot's generator; prints only the public fields and the public file's path |
-| `put <ref> --from-file F [--kind K] [--replace]` | import a value from a file, create-only unless `--replace`; an identical replace reports `unchanged`; `--kind` names the kind of a ref no slot derives |
+| `put <ref> --from-file F [--kind K] [--replace]` | import a value from a file, create-only unless `--replace`; an identical replace reports `unchanged`; `--kind` names the kind of a ref no slot derives; into a slot with a pair generator it writes the public half and prints the file to commit ([index.md#public-halves](index.md#public-halves)) |
 | `get <ref> --to-file F [--mode M] [--owner U] [--group G] [--kind K]` | write the value to a new file |
 | `exists <ref>` | exit 0 when present, 3 when absent |
 | `list [prefix]` | the refs under a prefix |
@@ -116,8 +116,10 @@ The map is a YAML list of rows:
 - Every value is kind-checked before anything is written. An unquoted
   number or boolean in an old record fails its row, naming the key: YAML
   typed it, and the record kind takes strings only.
-- Create-only: a present ref is skipped. A `public` row writes the site's
-  public file; an identical file is skipped, a differing one refused.
+- Create-only: a present ref is skipped. A value imported into a slot
+  with a pair generator writes its public half as `put` does. A `public`
+  row writes the site's public file; an identical file is skipped, a
+  differing one refused.
 - Every file under `--from` that no row maps is listed as `unmapped`.
 - Without `--apply` it is a dry run that reports what it would write. A
   failed row fails the call after all rows ran.

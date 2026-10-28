@@ -1,0 +1,76 @@
+---
+# Every input of unattended_updates; values live in defaults/main.yml (a test holds them
+# equal). The windows' defaults are the binding's fallback where the site has none.
+argument_specs:
+  main:
+    short_description: Unattended security updates, the restart pass and the kernel hold
+    description:
+      - apt (unattended-upgrades with the distribution's security origins only) or dnf
+        (dnf-automatic, security), on timers whose windows the role owns; after every
+        transaction the kit's restart pass restarts what runs on replaced libraries,
+        never dbus, systemd or auditd; the model's kernel hold. Never reboots.
+    options:
+      unattended_updates_enabled:
+        type: bool
+        default: true
+        description: Apply updates unattended; false keeps the timers' refresh only. A
+          class value.
+      unattended_updates_refresh:
+        type: str
+        default: "*-*-* 05:10"
+        description: The list refresh window, a systemd calendar time. Bound.
+      unattended_updates_install:
+        type: str
+        default: "*-*-* 05:50"
+        description: The install window; the refresh plus the jitter closes before it
+          opens (checked at load). Bound.
+      unattended_updates_jitter:
+        type: str
+        default: 30m
+        description: RandomizedDelaySec of both timers. Bound.
+      unattended_updates_kernel_hold:
+        type: dict
+        default: {series: "", reason: ""}
+        description: The model's kernel hold of the host; an empty series holds nothing.
+          Bound.
+        options:
+          series:
+            type: str
+            default: ""
+            description: The kernel series held, C(<n>[.<n>...]).
+          reason:
+            type: str
+            default: ""
+            description: Why, one line.
+      unattended_updates_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose current venv carries the restart pass;
+          bound from the host kit's input.
+      unattended_updates_exclude:
+        type: list
+        elements: str
+        default: [dbus*, systemd-*, auditd*, unattended-upgrades*, apt-daily*, dnf-automatic*,
+                  fundament-restart-pass*]
+        description: Unit patterns the restart pass never restarts.
+      unattended_updates_stack_patterns:
+        type: list
+        elements: str
+        default: []
+        description: Unit patterns restarted as one stack through
+          unattended_updates_stack_command; a site and identity value.
+      unattended_updates_stack_command:
+        type: list
+        elements: str
+        default: []
+        description: The argv restarting the stack, its first word a canonical absolute
+          path.
+      unattended_updates_stack_timeout:
+        type: int
+        default: 300
+        description: Seconds the stack restart may take; the pass unit's
+          TimeoutStartSec is this plus 60.
+      unattended_updates_unit_timeout:
+        type: int
+        default: 90
+        description: Seconds one unit's restart may take.

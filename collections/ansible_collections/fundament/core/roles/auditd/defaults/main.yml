@@ -1,0 +1,5 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+auditd_immutable: false
+auditd_max_log_file: 50
+auditd_num_logs: 5

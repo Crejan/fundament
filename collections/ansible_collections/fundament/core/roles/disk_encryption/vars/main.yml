@@ -1,0 +1,12 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+# The one home of the PCR pin (disk-encryption traps 2 and 3): sha256, since the sha1
+# bank was empty on a real TPM; firmware, option ROMs and the Secure Boot state.
+disk_encryption_pin: {pcr_bank: sha256, pcr_ids: "0,2,7"}
+disk_encryption_packages:
+  Debian: [clevis, clevis-luks, clevis-tpm2, clevis-initramfs]
+  RedHat: [clevis, clevis-luks, clevis-dracut]
+disk_encryption_unit: fundament-disk-unseal.service
+disk_encryption_report: /run/fundament/disk-unseal.json
+disk_encryption_metric_file: fundament_disk_unseal.prom
+disk_encryption_device: '^/dev/[A-Za-z0-9/_.-]+\Z'

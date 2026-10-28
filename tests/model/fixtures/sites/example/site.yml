@@ -5,7 +5,7 @@ realm: EXAMPLE.ORG
 timezone: Etc/UTC
 locale: en_US.UTF-8
 contact: hostmaster@example.org
-mirrors: {debian: "http://mirror.example.org/debian"}
+mirrors: {debian: "https://mirror.example.org/debian"}
 providers:
   dns-host: {type: public-dns, zone: example.org, driver: rfc2136}
   certs: {type: acme, directory: "https://acme.example.net/directory", dns: dns-host,

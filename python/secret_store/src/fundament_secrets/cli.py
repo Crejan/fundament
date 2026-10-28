@@ -141,6 +141,9 @@ def cmd_put(store: Store, args) -> str:
         _confirm("put --replace", args.ref)
     data = Path(args.from_file).read_bytes()
     changed = store.put(args.ref, data, args.kind, replace=args.replace)
+    if store.public_half(parse_ref(args.ref), data) is not None:
+        # The site reads the half from its checkout: it is a file to commit (decision 51).
+        print(f"public file: {store.public_path(args.ref)} (commit it to the site)")
     if not changed:
         return "unchanged"
     return "replaced" if args.replace else "created"

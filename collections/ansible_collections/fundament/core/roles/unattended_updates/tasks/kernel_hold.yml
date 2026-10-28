@@ -1,0 +1,33 @@
+---
+# The model's kernel hold (updates trap 17): the installed kernel meta packages held, or
+# released once the model drops the hold.
+
+- name: Refuse a kernel hold on the dnf family
+  ansible.builtin.assert:
+    that: unattended_updates_kernel_hold.series == ''
+    fail_msg: >-
+      the host holds kernel series {{ unattended_updates_kernel_hold.series }}; this release
+      holds kernels on apt only
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Read the installed packages
+  ansible.builtin.package_facts:
+    manager: apt
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Hold or release the installed kernel meta packages
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: "{{ 'hold' if unattended_updates_kernel_hold.series else 'install' }}"
+  loop: >-
+    {{ ansible_facts['packages'] | default({}) | list
+       | select('match', unattended_updates_kernel_meta.get(ansible_facts['distribution'], ['(?!)']) | join('|'))
+       | sort | list }}
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Report the kernel hold
+  ansible.builtin.debug:
+    msg: >-
+      kernel series {{ unattended_updates_kernel_hold.series }} held
+      ({{ unattended_updates_kernel_hold.reason }}); running {{ ansible_facts['kernel'] }}
+  when: unattended_updates_kernel_hold.series != ''

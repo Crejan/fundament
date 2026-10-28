@@ -1,0 +1,11 @@
+# fundament disk_encryption: which tpm2 slot unseals; the report for the converge, the
+# gauge for observability. The key a slot unseals never leaves the program.
+[Unit]
+Description=fundament unseal check of the LUKS tpm2 slots
+
+[Service]
+Type=oneshot
+Environment=FUNDAMENT_UNIT=%n
+RuntimeDirectory=fundament
+RuntimeDirectoryPreserve=yes
+ExecStart={{ disk_encryption_kit_prefix }}/current/venv/bin/fundament-disk-unseal --report {{ disk_encryption_report }} --metric {{ disk_encryption_textfile_dir }}/{{ disk_encryption_metric_file }} --pcr-bank {{ disk_encryption_pin.pcr_bank }} --pcr-ids {{ disk_encryption_pin.pcr_ids }}

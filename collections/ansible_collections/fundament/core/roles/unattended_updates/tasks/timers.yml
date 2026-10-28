@@ -1,0 +1,35 @@
+---
+# daemon_reload on the enable task applies a changed window before the timer is judged.
+# The packaged windows are inherited config that moves on an upgrade; the empty
+# OnCalendar= resets the vendor's list so each timer fires on one schedule (trap 6).
+- name: Create the timer drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item.name }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ unattended_updates_family[ansible_facts['os_family']].timers }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Write the timer windows
+  ansible.builtin.template:
+    src: timer.conf.j2
+    dest: "/etc/systemd/system/{{ item.name }}.d/fundament.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ unattended_updates_family[ansible_facts['os_family']].timers }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Enable and start the timers
+  ansible.builtin.systemd_service:
+    name: "{{ item.name }}"
+    enabled: "{{ unattended_updates_enabled or item.window == 'refresh' }}"
+    state: "{{ 'started' if unattended_updates_enabled or item.window == 'refresh' else 'stopped' }}"
+    daemon_reload: true
+  loop: "{{ unattended_updates_family[ansible_facts['os_family']].timers }}"
+  loop_control:
+    label: "{{ item.name }}"

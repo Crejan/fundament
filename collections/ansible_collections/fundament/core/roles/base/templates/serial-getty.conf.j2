@@ -1,0 +1,4 @@
+# fundament base: the serial console's baud, pinned.
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty -o '-p -- \\u' --keep-baud {{ item.1 }} %I $TERM

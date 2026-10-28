@@ -1,0 +1,24 @@
+---
+# Every input of auditd; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The audit trail of a host that owns its kernel
+    description:
+      - Installs the audit daemon, renders the product rule set (exec watches on sudo
+        and su, write watches on root's keys, the account databases, the SSH and audit
+        configuration; a watch on a missing path is left out) and the log size, and
+        restarts through service(8). Never on a container.
+    options:
+      auditd_immutable:
+        type: bool
+        default: false
+        description: End the rules with -e 2, locked until reboot; a rule change then
+          applies only at the next boot. A class value (decision 25).
+      auditd_max_log_file:
+        type: int
+        default: 50
+        description: Megabytes per audit log file.
+      auditd_num_logs:
+        type: int
+        default: 5
+        description: Audit log files kept.

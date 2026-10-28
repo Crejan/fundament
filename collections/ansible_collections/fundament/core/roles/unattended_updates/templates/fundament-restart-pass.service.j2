@@ -1,0 +1,10 @@
+# fundament unattended_updates: restart what runs on replaced libraries after an update.
+[Unit]
+Description=fundament restart pass after the unattended update
+After={{ unattended_updates_family[ansible_facts['os_family']].updater }}
+
+[Service]
+Type=oneshot
+Environment=FUNDAMENT_UNIT=%n
+ExecStart={{ unattended_updates_kit_prefix }}/current/venv/bin/fundament-restart-pass --settings {{ unattended_updates_settings_file }}
+TimeoutStartSec={{ unattended_updates_stack_timeout | int + 60 }}

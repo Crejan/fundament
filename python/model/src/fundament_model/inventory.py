@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .bindings import Lookup, Refusal
 from .datasets import pools_on
 from .entities import HOST_KINDS, MANAGED, Site
 from .errors import ModelError
@@ -23,7 +24,7 @@ from .operations import tier_of
 from .params import SECRET_PLUGIN
 from .people import directory_services
 from .policy import routed_segments
-from .profile_table import params_for, profiles, realm_member, role_list
+from .profile_table import binding_refusals, params_for, profiles, realm_member, role_list
 
 # Every name this module writes for a host is in PROJECTED, which no role option may take.
 from .projected import PROJECTED as PROJECTED
@@ -252,13 +253,22 @@ def _host_vars(site: Site, host: str
     if h.placement is not None:
         out["fundament_parent"] = h.placement.parent
     params = params_for(site, host)
-    out["fundament_params"] = {k: {"value": p.value, "level": p.level}
-                               for k, p in params.items()}
+    # A secret input carries its ref, never the expression: fundament_params is data.
+    out["fundament_params"] = {
+        k: {"secret": p.value.ref, "level": p.level} if isinstance(p.value, Lookup)
+        else {"refused": p.value.why, "level": p.level} if isinstance(p.value, Refusal)
+        else {"value": p.value, "level": p.level} for k, p in params.items()}
     for key, param in params.items():
         option = key.rpartition(".")[2]
         if option in PROJECTED:  # the catalogue refuses a projected name as an option first
             raise ModelError([f"host {host}: param {key} would replace the projected "
                               f"variable {option}"])
+        if isinstance(param.value, Refusal):  # no value: the role and pre-flight refuse
+            continue
+        if isinstance(param.value, Lookup):  # a binding's secret input: a recorded lookup
+            lookups[option] = param.value.ref
+            out[option] = lookup_expression(param.value.ref)
+            continue
         out[option] = param.value  # the role's input, under its own name
     return dict(sorted(out.items())), lookups, unreachable
 
@@ -338,6 +348,19 @@ def unreachable_targets(site: Site) -> dict[str, Finding]:
             and (why := _transport(site, host)[2]) is not None}
 
 
+def refused_inputs(site: Site) -> dict[str, dict[str, str]]:
+    """Every converged host's inputs a binding refuses to render: host -> {key: why}. The
+    site loads; the pre-flight refuses such a host as a target (decision 51)."""
+    out = {}
+    for host in sorted(site.hosts):
+        h = site.hosts[host]
+        if h.kind != "device" and not h.parked and (found := binding_refusals(site, host)):
+            out[host] = found
+    return out
+
+
 def check_findings(site: Site) -> tuple[str, ...]:
-    """The load's check findings: the text lines of `unreachable_targets`."""
-    return tuple(f.line for f in unreachable_targets(site).values())
+    """The load's check findings: the text lines of `unreachable_targets` and of
+    `refused_inputs`."""
+    return tuple(f.line for f in unreachable_targets(site).values()) + tuple(
+        why for found in refused_inputs(site).values() for why in found.values())

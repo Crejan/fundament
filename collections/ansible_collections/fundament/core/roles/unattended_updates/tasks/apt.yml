@@ -1,0 +1,41 @@
+---
+# apt: unattended-upgrades on the security origins only, no reboot, unused kernels out.
+
+# Ubuntu has it; installing it unconditionally aborts a Debian host (updates trap 5).
+- name: Ask whether update-notifier-common has a candidate
+  ansible.builtin.command:
+    argv: [apt-cache, policy, update-notifier-common]
+  register: unattended_updates_notifier
+  changed_when: false
+  check_mode: false
+
+- name: Install update-notifier-common where it exists
+  ansible.builtin.apt:
+    name: update-notifier-common
+    state: present
+  when: >-
+    unattended_updates_notifier.stdout is search('Candidate: (?!\\(none\\))')
+
+- name: Switch the periodic refresh and upgrade
+  ansible.builtin.template:
+    src: 20auto-upgrades.j2
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+# A drop-in after the vendor's conffile, which stays untouched (design note D6): #clear
+# drops its origins, ours follow.
+- name: Write the security origins
+  ansible.builtin.template:
+    src: 52fundament-unattended-upgrades.j2
+    dest: /etc/apt/apt.conf.d/52fundament-unattended-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable and start unattended-upgrades
+  ansible.builtin.systemd_service:
+    name: unattended-upgrades.service
+    enabled: true
+    state: started

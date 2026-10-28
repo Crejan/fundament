@@ -1,0 +1,112 @@
+---
+# The host's name, hosts line, time zone and locale.
+
+# The file directly, never hostnamectl: it hangs for 25 s where systemd-hostnamed is
+# masked (baseline trap 5). Not on a class whose node name is the short installer name
+# (trap 6), and not without an FQDN.
+- name: Write the static name
+  ansible.builtin.template:
+    src: hostname.j2
+    dest: /etc/hostname
+    owner: root
+    group: root
+    mode: "0644"
+  register: base_hostname_file
+  when:
+    - base_set_hostname
+    - base_fqdn != ''
+
+- name: Set the running name when the static one changed
+  ansible.builtin.command:
+    argv: [hostname, "{{ base_fqdn }}"]
+  when: base_hostname_file is changed
+
+- name: Report a host without an FQDN
+  ansible.builtin.debug:
+    msg: >-
+      {{ base_host_name }} has no attachment on a zoned segment: the static name stays,
+      the hosts line maps the short name only
+  when: base_fqdn == ''
+
+# FQDN first, so hostname -f answers it and GSSAPI finds its keytab entry (trap 4).
+- name: Map the names to 127.0.1.1
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1 {{ (([base_fqdn] if base_fqdn else []) + [base_host_name]) | join(' ') }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: base_hosts_loopback
+
+# An installer's 127.0.1.1 line sorts first and wins the lookup: it goes before the
+# address line is written (review M1).
+- name: Drop the loopback line where the names map to the host's address
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    state: absent
+  when: not base_hosts_loopback
+
+# A cluster node resolves its name to the address the cluster uses, the model's, never a
+# fact's (decision 51, D2); the guard refused an empty one, so no 127.0.1.1 fallback.
+- name: Map the names to the model's address of the host
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: "^{{ base_hosts_address | regex_escape }}\\s"
+    line: "{{ base_hosts_address }} {{ (([base_fqdn] if base_fqdn else []) + [base_host_name]) | join(' ') }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not base_hosts_loopback
+
+# tzdata ships some names as links (UTC, the backward names): a link is followed only
+# while it stays inside /usr/share/zoneinfo.
+- name: Check the time zone exists
+  ansible.builtin.stat:
+    path: "/usr/share/zoneinfo/{{ base_timezone }}"
+    follow: false
+  register: base_zone
+
+- name: Check the zone a link names
+  ansible.builtin.stat:
+    path: "/usr/share/zoneinfo/{{ base_timezone }}"
+    follow: true
+  register: base_zone_target
+  when: base_zone.stat.islnk | default(false)
+
+- name: Refuse a time zone the host does not ship
+  ansible.builtin.assert:
+    that: >-
+      base_zone.stat.exists and (base_zone.stat.isreg or (base_zone.stat.islnk
+      and (base_zone.stat.lnk_source | default('')).startswith('/usr/share/zoneinfo/')
+      and base_zone_target.stat.isreg | default(false)))
+    fail_msg: >-
+      {{ base_host_name }}: /usr/share/zoneinfo/{{ base_timezone }} is no zone file (or a
+      link leaving /usr/share/zoneinfo)
+
+- name: Link the local time to the zone
+  ansible.builtin.file:
+    src: "/usr/share/zoneinfo/{{ base_timezone }}"
+    dest: /etc/localtime
+    state: link
+    force: true
+    owner: root
+    group: root
+
+- name: Name the zone for tools that read /etc/timezone
+  ansible.builtin.template:
+    src: timezone.j2
+    dest: /etc/timezone
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Write the locale
+  ansible.builtin.template:
+    src: locale.j2
+    dest: "{{ base_locale_file[ansible_facts['os_family']] }}"
+    owner: root
+    group: root
+    mode: "0644"

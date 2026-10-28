@@ -76,12 +76,14 @@ def test_observability_yml(site):
 
 def test_contributions_are_the_active_blocks(site, copy):
     c = observability_contributions(site)
-    assert c.rules == {"cloud-booking": {}, "idp": {}, "nfs-server": {},
-                       "node": {"disk_free_percent": 5}, "node-anchor": {},
+    assert c.rules == {"cloud-booking": {}, "disk-unseal": {}, "idp": {}, "nfs-server": {},
+                       "node": {"disk_free_percent": 5}, "node-anchor": {}, "updates": {},
                        "wiki": {"max_latency_ms": 500}}
     assert c.dashboards == ("nfs-per-client", "node", "wiki")
-    assert c.collectors == ({"name": "nfsd", "tier": "slow",
-                             "entry": "fundament-nfsd-exporter"},)
+    assert set(map(tuple, (sorted(x.items()) for x in c.collectors))) == {
+        (("entry", "fundament-nfsd-exporter"), ("name", "nfsd"), ("tier", "slow")),
+        (("entry", "fundament-updates-collect"), ("name", "updates"), ("tier", "slow"))}
+    assert c.sources["updates"] == ("class managed",)
     assert c.sources["wiki"] == ("service type wiki",)
     assert diag_nouns(site) == ("idp", "nfs-server", "host", "wiki")
     copy.replace("services.yml", "files:\n  type: nfs", "files:\n  type: smb")

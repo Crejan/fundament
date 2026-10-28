@@ -139,7 +139,7 @@ def test_a_block_is_active_while_its_type_has_a_provider_or_its_class_a_host(sit
 
 def test_site_yml_carries_locale_contact_mirrors_and_typed_providers(site, second):
     assert (site.info.locale, site.info.contact) == ("en_US.UTF-8", "hostmaster@example.org")
-    assert site.info.mirrors == {"debian": "http://mirror.example.org/debian"}
+    assert site.info.mirrors == {"debian": "https://mirror.example.org/debian"}
     assert site.info.providers["dns-host"]["type"] == "public-dns"
     assert (second.info.locale, second.info.contact, second.info.mirrors) == (
         "C.UTF-8", None, {})

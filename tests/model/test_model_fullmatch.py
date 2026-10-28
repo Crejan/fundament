@@ -40,7 +40,7 @@ PATTERNS = [
     ("_check.LOGIN", _check.LOGIN, "robot"),
     ("load_identity._DURATION", load_identity._DURATION, "12h"),
     ("load_identity._DATE", load_identity._DATE, "2026-10-28"),
-    ("load_identity._KEY", load_identity._KEY, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 op@desk"),
+    ("load_identity.SSH_KEY", load_identity.SSH_KEY, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 op@desk"),
     ("load_net._KEY", load_net._KEY, "opt1"),
     ("load_net._PCI", load_net._PCI, "0000:01:00.0"),
     ("load_virt._PCI", load_virt._PCI, "0000:01:00.0"),
@@ -117,7 +117,7 @@ def test_a_hash_with_a_trailing_line_is_refused():
 
 
 def test_an_authorized_key_line_is_a_whole_line():
-    key = load_identity._KEY
+    key = load_identity.SSH_KEY
     assert key.fullmatch("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5")
     assert key.fullmatch("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 op@desk one")
     assert not key.fullmatch("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5\nssh-rsa AAAA")

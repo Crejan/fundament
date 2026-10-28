@@ -1,0 +1,91 @@
+---
+# admin_keys: the key file first, then the drop-in that makes it the source, then the
+# superseded names; there is never a moment without a key source (baseline trap 14).
+
+# A missing or malformed half stops the role here, before sshd reads anything; the
+# runner refuses a run without it, this holds a direct caller.
+- name: Refuse key lines that are not one whole key each
+  ansible.builtin.assert:
+    that:
+      - admin_keys_automation_key is match(admin_keys_line)
+      - admin_keys_root_persons | reject('match', admin_keys_line) | list | length == 0
+    fail_msg: >-
+      admin_keys_automation_key and every admin_keys_root_persons entry must be one whole
+      SSH public key line each
+
+- name: Create the key source directory
+  ansible.builtin.file:
+    path: "{{ admin_keys_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the sshd drop-in directory
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Exact, not additive: a removed person's key leaves with the next converge. The runner's
+# key comes first and is the key the agent holds (the same snapshot file).
+- name: Write root's key file
+  ansible.builtin.template:
+    src: root.j2
+    dest: "{{ admin_keys_dir }}/root"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Name the key source in the first sshd drop-in
+  ansible.builtin.template:
+    src: admin-keys.conf.j2
+    dest: "{{ admin_keys_dropin }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: "admin_keys: check and reload sshd"
+
+# Only after the new drop-in is in place.
+- name: Remove superseded key source drop-ins
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ admin_keys_superseded }}"
+  notify: "admin_keys: check and reload sshd"
+
+# The drop-in only wins by sorting first (trap 13): sshd's own effective configuration
+# must name exactly its key source, for root and, with the home fallback, for a login
+# (review L5). Check mode wrote nothing to compare.
+- name: Read the effective key source
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T, -C, "user={{ item }},host=localhost,addr=127.0.0.1"]
+  loop: "{{ ['root'] + ([admin_keys_probe_login] if admin_keys_home_fallback else []) }}"
+  register: admin_keys_effective
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Find drop-ins that name a key source
+  ansible.builtin.find:
+    paths: [/etc/ssh/sshd_config.d]
+    patterns: ["*.conf"]
+    contains: '(?i)^\s*AuthorizedKeysFile\s'
+  register: admin_keys_writers
+  when:
+    - not ansible_check_mode
+    - admin_keys_effective.results | map(attribute='stdout') | map('regex_findall', '(?m)^authorizedkeysfile (.*)$') | map('join', ' ') | reject('eq', admin_keys_source) | list | length > 0
+
+- name: Refuse a key source another drop-in wins
+  ansible.builtin.assert:
+    that: >-
+      admin_keys_effective.results | map(attribute='stdout')
+      | map('regex_findall', '(?m)^authorizedkeysfile (.*)$') | map('join', ' ')
+      | reject('eq', admin_keys_source) | list | length == 0
+    fail_msg: >-
+      sshd reads another key source than {{ admin_keys_source }}; the drop-ins naming one:
+      {{ admin_keys_writers.files | default([]) | map(attribute='path')
+         | reject('eq', admin_keys_dropin) | join(', ') or 'none in sshd_config.d (see sshd_config)' }}
+  when: not ansible_check_mode

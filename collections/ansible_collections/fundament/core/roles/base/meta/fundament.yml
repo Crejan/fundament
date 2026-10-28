@@ -1,0 +1,23 @@
+---
+# Options that are URLs: the model checks each as an https URL at load (decision 48).
+url:
+  - base_mirror_debian
+  - base_mirror_rhel
+# The apt mirror is fetched signature-checked (Signed-By in the source base renders), so
+# it may be http (decision 51).
+signed:
+  - base_mirror_debian
+# Options the profile row's binding (bind_base) alone sets; no level may.
+bound:
+  - base_host_name
+  - base_fqdn
+  - base_hosts_address
+  - base_mirror_debian
+  - base_mirror_rhel
+  - base_timezone
+  - base_locale
+  - base_time_servers
+  - base_time_upstream
+  - base_time_allow
+  - base_machine
+  - base_consoles

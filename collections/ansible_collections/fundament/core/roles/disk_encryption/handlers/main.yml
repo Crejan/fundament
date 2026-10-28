@@ -1,0 +1,22 @@
+---
+# One initramfs rebuild for every change of the play, then a fresh gauge.
+- name: "disk_encryption: update-initramfs"
+  ansible.builtin.command:
+    argv: [update-initramfs, -u, -k, all]
+  changed_when: true
+  when: ansible_facts['os_family'] == 'Debian'
+  listen: "disk_encryption: rebuild the initramfs"
+
+- name: "disk_encryption: dracut"
+  ansible.builtin.command:
+    argv: [dracut, -f, --regenerate-all]
+  changed_when: true
+  when: ansible_facts['os_family'] == 'RedHat'
+  listen: "disk_encryption: rebuild the initramfs"
+
+- name: "disk_encryption: refresh the unseal gauge"
+  ansible.builtin.systemd_service:
+    name: "{{ disk_encryption_unit }}"
+    state: started
+  changed_when: false
+  listen: "disk_encryption: rebuild the initramfs"

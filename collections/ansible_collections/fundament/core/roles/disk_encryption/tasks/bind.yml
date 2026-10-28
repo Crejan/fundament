@@ -1,0 +1,62 @@
+---
+# Probe read-only, bind, prove the new slot unseals (traps 1, 11, 12). The passphrase is
+# on stdin without a newline, never in argv; no_log hides the task and its result.
+
+# stdin reaches the module only through pipelining; without it Ansible writes the module
+# arguments, the passphrase among them, to the host's temp directory (decision 52). The
+# runner forces it (ansible.cfg and the projection's all-hosts ansible_ssh_pipelining);
+# a direct caller without it stops here. The variable is the authority under the runner:
+# a task sees no connection object, and the connection the runner allows is ssh (the
+# plugin refuses ansible_connection but for pct, whose guests are no target yet), which
+# honours it; the effective setting is the action-side check secret_file makes, out of a
+# role's reach without a plugin (review L4).
+- name: Refuse to pass the passphrase without pipelining
+  ansible.builtin.assert:
+    that: ansible_ssh_pipelining | default(false) is sameas true
+    fail_msg: >-
+      the disk passphrase goes to cryptsetup and clevis on stdin, which only pipelining
+      keeps off the host's disk; run through fundament converge (ansible_ssh_pipelining:
+      true)
+
+- name: Probe the passphrase opens a keyslot
+  ansible.builtin.command:
+    argv: [cryptsetup, open, --test-passphrase, --key-file=-, "{{ disk_encryption_root.device }}"]
+    stdin: "{{ disk_encryption_passphrase }}"
+    stdin_add_newline: false
+  register: disk_encryption_probe
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+# A wrong imported passphrase stops here and changes nothing.
+- name: Refuse a passphrase that opens no keyslot
+  ansible.builtin.assert:
+    that: disk_encryption_probe.rc == 0
+    fail_msg: >-
+      the host's disk passphrase opens no keyslot of {{ disk_encryption_root.device }};
+      import the passphrase the disk has (fundament secret put) and converge again
+
+- name: Bind a tpm2 slot with the product's PCR pin
+  ansible.builtin.command:
+    argv: [clevis, luks, bind, -y, -d, "{{ disk_encryption_root.device }}", -k, "-", tpm2, "{{ disk_encryption_pin | to_json }}"]
+    stdin: "{{ disk_encryption_passphrase }}"
+    stdin_add_newline: false
+  changed_when: true
+  no_log: true
+  notify: "disk_encryption: rebuild the initramfs"
+
+- name: Check the slots after the bind
+  ansible.builtin.include_tasks: check.yml
+
+- name: Refuse a new slot that does not unseal
+  ansible.builtin.assert:
+    that: >-
+      disk_encryption_found.devices | selectattr('root')
+      | map(attribute='slots') | flatten | selectattr('state', 'eq', 'unsealing')
+      | map(attribute='slot') | reject('in', disk_encryption_root.slots | map(attribute='slot') | list)
+      | list | length > 0
+    fail_msg: the new tpm2 slot does not unseal; the old slots stay bound
+
+- name: Report the bound PCR values
+  ansible.builtin.debug:
+    msg: "bound {{ disk_encryption_pin.pcr_bank }}:{{ disk_encryption_pin.pcr_ids }} at {{ disk_encryption_found.pcrs }}"

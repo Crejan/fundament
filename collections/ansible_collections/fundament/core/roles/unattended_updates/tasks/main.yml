@@ -1,0 +1,45 @@
+---
+# unattended_updates: the family's updater on the role's windows, the restart pass after
+# it, the kernel hold. Reboots nothing (decision 22 (3)).
+
+# Values that reach a unit file or an argv: one line, their own grammar.
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in unattended_updates_family
+      - unattended_updates_kit_prefix is match('^(/(?![.]{1,2}(/|\\Z))[A-Za-z0-9._+-]+)+\\Z')
+      - unattended_updates_stack_command | length == 0 or unattended_updates_stack_command[0] is match('^(/(?![.]{1,2}(/|\\Z))[A-Za-z0-9._+-]+)+\\Z')
+      - (unattended_updates_exclude + unattended_updates_stack_patterns) | reject('match', '^[A-Za-z0-9@:._*?\\[\\]-]+\\Z') | list | length == 0
+      - unattended_updates_stack_command | reject('match', '^[!-~]+\\Z') | list | length == 0
+      - unattended_updates_stack_patterns | length == 0 or unattended_updates_stack_command | length > 0
+      - unattended_updates_stack_timeout | int > 0
+      - unattended_updates_unit_timeout | int > 0
+      - unattended_updates_kernel_hold.series == '' or unattended_updates_kernel_hold.series is match('^[0-9]+([.][0-9]+)*\\Z')
+    fail_msg: >-
+      unattended_updates inputs out of grammar: OS family {{ ansible_facts['os_family'] }},
+      kit prefix {{ unattended_updates_kit_prefix }}, stack command
+      {{ unattended_updates_stack_command }} (a canonical absolute program, set when stack
+      patterns are), patterns {{ unattended_updates_exclude + unattended_updates_stack_patterns }},
+      kernel series {{ unattended_updates_kernel_hold.series }}
+
+- name: Install the updater
+  ansible.builtin.package:
+    name: "{{ unattended_updates_family[ansible_facts['os_family']].packages }}"
+    state: present
+
+- name: Configure the apt updater
+  ansible.builtin.include_tasks: apt.yml
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Configure the dnf updater
+  ansible.builtin.include_tasks: dnf.yml
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Own the timer windows
+  ansible.builtin.include_tasks: timers.yml
+
+- name: Install the restart pass
+  ansible.builtin.include_tasks: restart_pass.yml
+
+- name: Hold the kernel
+  ansible.builtin.include_tasks: kernel_hold.yml

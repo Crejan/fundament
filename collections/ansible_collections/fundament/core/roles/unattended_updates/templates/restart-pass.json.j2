@@ -1,0 +1,6 @@
+{{ {'source': unattended_updates_family[ansible_facts['os_family']].source,
+    'exclude': unattended_updates_exclude,
+    'stack': unattended_updates_stack_patterns,
+    'stack_command': unattended_updates_stack_command,
+    'stack_timeout_sec': unattended_updates_stack_timeout | int,
+    'unit_timeout_sec': unattended_updates_unit_timeout | int} | to_nice_json }}

@@ -1,0 +1,10 @@
+---
+# A host sets the rebind for one run.
+per_host:
+  - disk_encryption_force
+# Options the profile row's binding (bind_disk_encryption) alone sets; no level may.
+bound:
+  - disk_encryption_passphrase
+  - disk_encryption_tpm
+  - disk_encryption_kit_prefix
+  - disk_encryption_textfile_dir

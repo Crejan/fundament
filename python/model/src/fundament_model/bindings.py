@@ -2,6 +2,275 @@
 
 A binding turns model queries into a role's typed inputs, under the role's own input
 names (`profile-table.md` 3.4); the profile row names it and the loader refuses a row
-whose binding does not exist here. Each binding arrives with the role that consumes it;
-none has yet.
+whose binding does not exist here. It returns exactly the options its role declares
+`bound` in `meta/fundament.yml`, and no level may set those (design note base-roles 1.1):
+`profile_table.bound_values` runs it, checks the keys, the types, the slot scope of every
+`Lookup` and refuses a control character in any string. A binding is pure and raises
+ModelError on a site value it cannot emit.
 """
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from ._check import DOTTED
+from .entities import Site
+from .errors import ModelError
+from .people import root_keys
+from .policy import admin_sources
+from .query import (
+    classes_of,
+    endpoint_segments,
+    fqdn,
+    fqdn_attachment,
+    providers,
+    require_host,
+    shares_for_class,
+)
+from .resolve import host_addresses, site_addresses
+from .servers import time_servers
+
+
+@dataclass(frozen=True)
+class Lookup:
+    """A secret input: the slot ref the projection writes as a lazy lookup, never a value."""
+    ref: str
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """An input the binding refuses to render for this host: the site loads (a finding),
+    the projection writes no value, the pre-flight refuses the host as a target and the
+    role, missing a required input or holding an empty one, refuses too (decision 51)."""
+    why: str
+
+
+# A zone name under /usr/share/zoneinfo: no `.`, so no `..`, and no leading `-` or `/`.
+_TIMEZONE = re.compile(r"[A-Za-z0-9_+][A-Za-z0-9_+-]*(/[A-Za-z0-9_+][A-Za-z0-9_+-]*)*")
+_LOCALE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
+# A serial console as the kernel's console= takes it: a tty device, an optional speed.
+_CONSOLE = re.compile(r"tty[A-Za-z0-9]+(,[0-9]+[a-z0-9]*)?")
+_DAY = r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun)"
+# The subset of systemd's calendar grammar a window takes: days, then a daily time.
+_WINDOW = re.compile(rf"(?:(?P<days>{_DAY}(?:,{_DAY})*) )?(?:\*-\*-\* )?"
+                     r"(?P<h>[0-9]{2}):(?P<m>[0-9]{2})(?::(?P<s>[0-9]{2}))?")
+_JITTER = re.compile(r"(?P<n>[0-9]+)(?P<unit>s|min|m|h)")
+_UNIT_SECONDS = {"s": 1, "m": 60, "min": 60, "h": 3600}
+_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_SERIES = re.compile(r"[0-9]+(\.[0-9]+)*")
+# The windows the updates role reads; maintenance.yml also declares `apply`, the reboot
+# window, checked here and bound with the actions.
+BOUND_WINDOWS = ("refresh", "install", "jitter")
+UPDATES_ROLE = "fundament.core.unattended_updates"
+HOST_KIT = "fundament.core.host_kit"
+DISK_PASSPHRASE_KEY = "disk-passphrase"
+# The file the loader reads it from (loader.AUTOMATION_KEY under the store's public/).
+AUTOMATION_PUBLIC = "public/site/automation-key.pub"
+
+
+def _hardware(site: Site, host: str) -> Any:
+    return site.catalogue.hardware.get(site.hosts[host].hardware or "")
+
+
+def _checked(value: str, pattern: re.Pattern[str], where: str) -> str:
+    if not pattern.fullmatch(value):
+        raise ModelError([f"{where}: {value!r} does not match {pattern.pattern}"])
+    return value
+
+
+def _host_name(value: str) -> bool:
+    if DOTTED.fullmatch(value):
+        return True
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _level_value(site: Site, host: str, key: str) -> Any:
+    """A resolved non-bound option of a role the host runs (a binding never reads a bound
+    one: their order would be a second table)."""
+    from .profile_table import level_values  # profile_table imports the catalogue, which imports us
+
+    values, _ = level_values(site, host)
+    if key not in values:
+        raise ModelError([f"host {host}: {key} is not resolved; the host does not run "
+                          f"{key.rpartition('.')[0]}"])
+    return values[key].value
+
+
+def hosts_address(site: Site, host: str) -> str | Refusal:
+    """The address a host's names map to where the class keeps no loopback line (decision
+    51, D2): its attachment on its cluster's link segment, else, outside a cluster, the
+    FQDN's attachment; taken from the model, never from facts. None of them: a refusal,
+    never 127.0.1.1."""
+    own = host_addresses(site_addresses(site), host)
+    cluster = next((c for c in site.virt.clusters.values() if host in c.members), None)
+    if cluster is not None:
+        rec = next((a for a in own if a.segment == cluster.link), None)
+        where = f"its cluster {cluster.name}'s link segment {cluster.link}"
+    else:
+        rec = fqdn_attachment(site, host)
+        where = "a zoned segment (it is in no cluster)"
+    if rec is None:
+        return Refusal(f"host {host}: base_hosts_loopback is false and the host holds no "
+                       f"attachment on {where}; its names map to no address, never to "
+                       "127.0.1.1")
+    return rec.address
+
+
+def bind_base(site: Site, host: str) -> dict[str, Any]:
+    """Name, mirrors, time and locale, chrony's servers, a machine's consoles, and the
+    address of the hosts line where the class keeps no loopback line."""
+    h = require_host(site, host)
+    where = f"host {host} base"
+    loopback = _level_value(site, host, "fundament.core.base.base_hosts_loopback")
+    addrs = site_addresses(site)
+    own = {a.address for a in host_addresses(addrs, host)} | {
+        a.address6 for a in host_addresses(addrs, host) if a.address6}
+    upstream: list[str] = []
+    allow: list[str] = []
+    for svc in site.services.values():
+        if svc.type != "ntp" or host not in providers(site, svc.name):
+            continue
+        for name in svc.params.get("upstream", []):
+            if not _host_name(name):
+                raise ModelError([f"{where}: ntp service {svc.name} upstream {name!r} is "
+                                  "neither a lowercase DNS name nor an IP address"])
+            if name not in upstream:
+                upstream.append(name)
+        for ep in svc.endpoints:
+            for segment in endpoint_segments(addrs, ep, host):
+                seg = site.segments[segment]
+                for prefix in (seg.prefix, seg.prefix6):
+                    if prefix is not None and str(prefix) not in allow:
+                        allow.append(str(prefix))
+    hw = _hardware(site, host)
+    machine = h.kind == "machine"
+    consoles = [_checked(c, _CONSOLE, f"{where} console") for c in hw.consoles] \
+        if machine and hw is not None else []
+    return {
+        "base_host_name": host,
+        "base_fqdn": fqdn(site, host) or "",
+        "base_hosts_address": "" if loopback else hosts_address(site, host),
+        "base_mirror_debian": site.info.mirrors.get("debian", ""),
+        "base_mirror_rhel": site.info.mirrors.get("rhel", ""),
+        "base_timezone": _checked(site.info.timezone, _TIMEZONE, f"{where} timezone"),
+        "base_locale": _checked(site.info.locale, _LOCALE, f"{where} locale"),
+        # A provider follows its upstream, never itself.
+        "base_time_servers": [a for a in time_servers(site, host) if a not in own],
+        "base_time_upstream": upstream,
+        "base_time_allow": allow,
+        "base_machine": machine,
+        "base_consoles": consoles,
+    }
+
+
+def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
+    """Root's key file: the automation key's public half, then the break-glass persons."""
+    require_host(site, host)
+    shared_home = any(m.path == "/home" or m.path.startswith("/home/")
+                      for cls in sorted(classes_of(site, host)) if cls in site.catalogue.classes
+                      for m in shares_for_class(site, cls) if m.path)
+    # Never an authorized_keys file without the key the runner logs in with (decision 51).
+    key = site.automation_public or Refusal(
+        f"host {host}: {AUTOMATION_PUBLIC} is missing; admin_keys writes root's key file only "
+        "with the automation key: import it (`fundament secret put --from-file "
+        "site/automation-key KEYFILE`, or create one with `fundament secret init "
+        "site/automation-key`), which writes that file, then commit the file to the site")
+    return {
+        "admin_keys_automation_key": key,
+        "admin_keys_root_persons": list(root_keys(site)),
+        # A login whose home is a share cannot read its keys when the share is down.
+        "admin_keys_home_fallback": not shared_home,
+    }
+
+
+def bind_fail2ban(site: Site, host: str) -> dict[str, Any]:
+    """The jail's ignore list: the site's admin sources."""
+    require_host(site, host)
+    return {"fail2ban_ignore": admin_sources(site)}
+
+
+def _window(value: str, where: str) -> tuple[frozenset[str], int]:
+    """(the days a window runs, its second of the day); every day when it names none."""
+    found = _WINDOW.fullmatch(value)
+    if not found or int(found["h"]) > 23 or int(found["m"]) > 59 or int(found["s"] or 0) > 59:
+        raise ModelError([f"{where}: {value!r} is not a window ([days ][*-*-* ]HH:MM[:SS], "
+                          "days Mon..Sun comma-separated)"])
+    days = frozenset(found["days"].split(",")) if found["days"] else frozenset(_DAYS)
+    return days, int(found["h"]) * 3600 + int(found["m"]) * 60 + int(found["s"] or 0)
+
+
+def _jitter(value: str, where: str) -> int:
+    found = _JITTER.fullmatch(value)
+    if not found:
+        raise ModelError([f"{where}: {value!r} is not a delay (<n>s, <n>m, <n>min, <n>h)"])
+    return int(found["n"]) * _UNIT_SECONDS[found["unit"]]
+
+
+_WEEK = 7 * 86400
+
+
+def check_windows(windows: dict[str, str], where: str) -> None:
+    """The grammar of each window, and on a weekly timeline no install start inside a
+    refresh's run, its start plus the jitter (updates trap 6): a refresh that crosses
+    midnight is held against the next day's install, and a refresh whose end comes before
+    the install the same night is fine."""
+    refresh_days, refresh = _window(windows["refresh"], f"{where} refresh")
+    install_days, install = _window(windows["install"], f"{where} install")
+    _window(windows["apply"], f"{where} apply")
+    jitter = _jitter(windows["jitter"], f"{where} jitter")
+    for rday in sorted(refresh_days, key=_DAYS.index):
+        start = _DAYS.index(rday) * 86400 + refresh
+        for iday in sorted(install_days, key=_DAYS.index):
+            opens = _DAYS.index(iday) * 86400 + install
+            if (opens - start) % _WEEK < jitter:
+                raise ModelError([f"{where}: the refresh window {windows['refresh']} plus the "
+                                  f"jitter {windows['jitter']} does not close before the "
+                                  f"install window {windows['install']} opens ({rday} "
+                                  f"refresh, {iday} install)"])
+
+
+def bind_unattended_updates(site: Site, host: str) -> dict[str, Any]:
+    """The windows (maintenance.yml, else the role's defaults), the kernel hold and the
+    kit's prefix. The apply window is checked here and bound by the reboot actions that
+    read it (base-actions), not by a role that would not."""
+    h = require_host(site, host)
+    where = f"host {host} maintenance windows"
+    specs = site.catalogue.roles[UPDATES_ROLE].params
+    declared = site.maintenance.windows if site.maintenance is not None else {}
+    windows = {k: str(declared.get(k, specs[f"unattended_updates_{k}"].default))
+               for k in BOUND_WINDOWS}
+    windows["apply"] = str(declared.get("apply", windows["install"]))
+    check_windows(windows, where)
+    hold = {"series": "", "reason": ""}
+    if h.kernel_hold is not None:
+        hold = {"series": _checked(h.kernel_hold["series"], _SERIES,
+                                   f"host {host} kernel_hold series"),
+                "reason": h.kernel_hold["reason"]}
+        if not hold["reason"].strip():
+            raise ModelError([f"host {host} kernel_hold: the reason is empty"])
+    return {
+        **{f"unattended_updates_{k}": windows[k] for k in BOUND_WINDOWS},
+        "unattended_updates_kernel_hold": hold,
+        "unattended_updates_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+    }
+
+
+def bind_disk_encryption(site: Site, host: str) -> dict[str, Any]:
+    """The host's own passphrase slot (the store follows a pointer), the hardware row's TPM,
+    the kit's prefix and textfile directory."""
+    require_host(site, host)
+    hw = _hardware(site, host)
+    return {
+        "disk_encryption_passphrase": Lookup(f"host/{host}/{DISK_PASSPHRASE_KEY}"),
+        "disk_encryption_tpm": bool(hw is not None and hw.tpm),
+        "disk_encryption_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+        "disk_encryption_textfile_dir": _level_value(
+            site, host, f"{HOST_KIT}.host_kit_textfile_dir"),
+    }

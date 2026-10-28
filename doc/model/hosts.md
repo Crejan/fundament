@@ -86,6 +86,30 @@ for itself: required with `memory` (`null` counts as absent and is
 refused), refused without it, and below it (0 is a statement and loads). The two are the hypervisor's budget
 ([virt.md#queries](virt.md#queries)).
 
+## The FQDN and a host's name on a segment
+
+`query.fqdn(site, host)` is the host's FQDN: its label on
+`query.fqdn_attachment(site, host)`, the host's own first attachment (not
+the BMC's, not retired) in the site's segment order whose segment has a
+zone, as `<label>.<zone>.<base domain>`. It is the string the resolver
+answers for that attachment ([services.md#names](services.md#names)); a
+test holds it inside `names()`. `None` where no own attachment sits on a
+zoned segment.
+
+Why this rule: it rests on declared order alone. The name the controller
+reaches the host by would move with a flow or the controller and rename
+hosts, which breaks keytabs. Cost: a multi-homed host whose wanted name is
+not on its first zoned attachment needs its segments reordered, until a
+declared attribute exists
+([../decisions/2026-10-28-base-roles.md#open](../decisions/2026-10-28-base-roles.md#open)).
+
+`query.name_on(site, host, segment)` is the host's name on one segment,
+`<host>.<zone>.<base domain>`, `None` where the segment has no zone: the
+one formatter of a segment name outside the resolver. The share server's
+name, the IdP's federation name and a cluster peer's name
+(`guests.cluster_peers`) mean "the name on this segment", not the FQDN,
+and call it.
+
 ## Other host attributes
 
 `passthrough` lists the PCI devices guests may own (machines only;

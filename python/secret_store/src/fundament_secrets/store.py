@@ -8,6 +8,7 @@ No method returns a generated secret; `get` is the one plaintext read, and its c
 from __future__ import annotations
 
 import os
+import stat
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +25,6 @@ from .errors import (
     StoreDenied,
     StoreLocked,
     StoreUnreachable,
-    TransactionConflict,
 )
 from .generators import Public, generator
 from .kinds import decode, normalise
@@ -173,29 +173,104 @@ class Store:
                                "remove it or import the private half")
         secret, public = gen.generate(slot.params)
         self._limits(ref, slot.kind, len(secret))
-        # The public half first: a put that fails after its commit (NotPushed) or a public
-        # file that appears meanwhile would otherwise leave a private key nobody can pair.
-        if public.public_half is not None:
-            self._write_public(public_file, public.public_half)
-        try:
-            provider.put(ref, secret, replace=False)
-        except (SecretExists, TransactionConflict):
-            # Another writer's value won (another controller's clone): the half written here
-            # belongs to a key that was never stored.
-            public_file.unlink(missing_ok=True)
-            raise
-        except BaseException:
-            # A failed put may still have stored the value (an interrupt after the push):
-            # the public half goes only when the private one is verifiably absent.
-            try:
-                stored = provider.exists(ref)
-            except Exception:
-                # Unknown: an orphan public file is a check finding; a lost one is not.
-                stored = True
-            if not stored:
-                public_file.unlink(missing_ok=True)
-            raise
+        self._put_with_public(ref, secret, public.public_half, replace=False, fresh=True)
         return public
+
+    def _put_with_public(self, ref: Ref, secret: bytes, half: bytes | None, *,
+                         replace: bool, fresh: bool = False) -> bool:
+        """Store `secret`, its public half (if any) written first: a put that fails after
+        its commit (NotPushed) or a public file that appears meanwhile would otherwise
+        leave a private key nobody can pair. A half already in place and equal stays; a
+        different one is replaced only with `replace`. `fresh` (init, which checked the
+        file absent): the exclusive write alone decides. The half is read, removed and
+        written through descriptors walked from `/`, never through a link; whatever fails
+        after the old half was touched puts it back, unless the new private value is
+        verifiably stored, which keeps the new pair (review N4)."""
+        provider = self.provider(ref)
+        public_file = self.public_path(ref)
+        old: bytes | None = None
+        removed = wrote = False
+        try:
+            if half is not None:
+                want = half.rstrip(b"\n") + b"\n"
+                present = None if fresh else self._read_public(public_file)
+                if present == want:
+                    half = None  # in place already: nothing written, nothing to undo
+                elif present is not None and not replace:
+                    raise SecretExists(f"{ref}: {public_file} holds another public key; "
+                                       "nothing stored (put --replace replaces both)")
+                else:
+                    if present is not None:
+                        old = present
+                        self._unlink_public(public_file)
+                        removed = True
+                    self._write_public(public_file, half)
+                    wrote = True
+            return provider.put(ref, secret, replace=replace)
+        except BaseException:
+            if (removed or wrote) and not self._stored(provider, ref, secret):
+                if wrote:
+                    self._unlink_public(public_file)
+                if old is not None:
+                    self._write_public(public_file, old)
+            raise
+
+    @staticmethod
+    def _stored(provider: Provider, ref: Ref, secret: bytes) -> bool:
+        """Whether this put's private value is the one in the store (another writer's
+        value that won a race is not); unknown counts as stored: an orphan public file is a
+        check finding, a lost one is not."""
+        try:
+            return provider.exists(ref) and provider.get(ref) == secret
+        except Exception:
+            return True
+
+    def _read_public(self, path: Path) -> bytes | None:
+        """The public half's bytes, read below a descriptor-walked parent with O_NOFOLLOW;
+        None when absent."""
+        try:
+            fd = open_dir(path.parent)
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise StoreDenied(f"{path}: component {os.path.basename(exc.filename or '?')} is "
+                              f"not a directory of its own ({exc.strerror}); nothing read "
+                              "or removed") from None
+        try:
+            # O_NONBLOCK: a FIFO planted as the half must not hang the put.
+            leaf = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise StoreDenied(f"{path}: {exc.strerror}; a public half is a regular file, "
+                              "never a link") from None
+        finally:
+            os.close(fd)
+        with os.fdopen(leaf, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                raise StoreDenied(f"{path}: not a regular file; nothing read or removed")
+            return handle.read()
+
+    def _unlink_public(self, path: Path) -> None:
+        """Remove the public half below a descriptor-walked parent; a link is refused."""
+        try:
+            fd = open_dir(path.parent)
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise StoreDenied(f"{path}: component {os.path.basename(exc.filename or '?')} is "
+                              f"not a directory of its own ({exc.strerror}); nothing "
+                              "removed") from None
+        try:
+            try:
+                mode = os.stat(path.name, dir_fd=fd, follow_symlinks=False).st_mode
+            except FileNotFoundError:
+                return
+            if not stat.S_ISREG(mode):
+                raise StoreDenied(f"{path}: not a regular file; nothing removed")
+            os.unlink(path.name, dir_fd=fd)
+        finally:
+            os.close(fd)
 
     def put(self, ref: str, data: bytes, kind: str | None = None, *,
             replace: bool = False) -> bool:
@@ -208,7 +283,20 @@ class Store:
         data = normalise(kind, data, ref=ref)
         self._limits(ref, kind, len(data))
         self._collision(ref)
-        return self.provider(ref).put(ref, data, replace=replace)
+        return self._put_with_public(ref, data, self.public_half(ref, data), replace=replace)
+
+    def public_half(self, ref: Ref, data: bytes) -> bytes | None:
+        """The public half the slot's pair generator derives from an imported value, the
+        same `public_of` `init` uses on a generated one; None for a slot without a pair.
+        A value that is not of the generator's kind refuses the put, naming the ref."""
+        slot = self.slot(ref)
+        if slot is None or not slot.generator or not generator(slot.generator).pair:
+            return None
+        try:
+            return generator(slot.generator).public_of(data, slot.params).public_half
+        except GeneratorError as exc:
+            raise GeneratorError(f"{ref}: the value is not what the slot's generator "
+                                 f"{slot.generator} makes ({exc}); nothing stored") from None
 
     def mintable(self, ref: str, *, replace: bool = False) -> Slot:
         """The slot a play may write `ref` into (`secret_put`, decision 34), or the rule.

@@ -1,0 +1,4 @@
+---
+# Options the profile row's binding (bind_fail2ban) alone sets; no level may.
+bound:
+  - fail2ban_ignore

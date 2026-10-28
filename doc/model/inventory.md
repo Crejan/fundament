@@ -125,6 +125,13 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
   second form is why every option carries its role's prefix and never a
   connection or product variable's name
   ([roles.md](roles.md#a-parameter-is-declared-once-at-its-role)).
+  A bound value ([roles.md#bindings](roles.md#bindings)) is written the
+  same way, with two exceptions: a `Lookup` becomes
+  `lookup_expression(ref)` under the option's name, recorded in
+  `Inventory.lookups[host][option]`, and appears in `fundament_params` as
+  `{secret: ref, level}`, never the expression; a `Refusal` writes no
+  value under the option's name and appears as `{refused: why, level}`
+  ([Refused inputs](#refused-inputs)).
 - `fundament_tier` is a host variable: the converge plays per tier read it.
 - The become password is the one non-plain value, the secret lookup
   expression; nothing secret is ever a value in the inventory.
@@ -204,6 +211,18 @@ from it and carry the same text:
 
 A container that is no target (not managed) behind an unreachable node is
 no finding.
+
+### Refused inputs
+
+`refused_inputs(site)` maps every converged host (not a device, not
+parked) whose bindings return a `Refusal` to `{<role>.<option>: why}`
+(`profile_table.binding_refusals`). Like an unreachable host it loads
+(decision 51): `Site.findings` carries each line, the projection writes no
+value for the input, and the runner's pre-flight refuses the host as a
+target ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)).
+The role stops on its own as well: the input is required, or its guard
+refuses the empty value. The refusals the base profile's bindings make:
+[../base/index.md#refusals](../base/index.md#refusals).
 
 ## What a site provides
 

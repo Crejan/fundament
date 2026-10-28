@@ -1,0 +1,8 @@
+---
+# Options the profile row's binding (bind_unattended_updates) alone sets; no level may.
+bound:
+  - unattended_updates_refresh
+  - unattended_updates_install
+  - unattended_updates_jitter
+  - unattended_updates_kernel_hold
+  - unattended_updates_kit_prefix

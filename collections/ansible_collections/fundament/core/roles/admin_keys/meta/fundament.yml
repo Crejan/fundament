@@ -1,0 +1,6 @@
+---
+# Options the profile row's binding (bind_admin_keys) alone sets; no level may.
+bound:
+  - admin_keys_automation_key
+  - admin_keys_root_persons
+  - admin_keys_home_fallback

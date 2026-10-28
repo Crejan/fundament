@@ -21,7 +21,7 @@ from .entities import PARAM_TYPES, ParamSpec, RoleSpec
 _MISSING = object()
 # Parameter names are keys a role reads, so snake case like a role input.
 _PARAM = re.compile(r"[a-z][a-z0-9_]*")
-SPEC_KEYS = ("choices", "default", "description", "fields")
+SPEC_KEYS = ("choices", "default", "description", "fields", "signed")
 # What makes a param value a lookup once a role renders it: a secret is bound by the slot
 # model (the projection's own lookups), never by a site value (decision 46, ruling 3).
 # The value is tokenized by Jinja's own lexer, so a region ends where Jinja ends it (a `}}`
@@ -129,9 +129,10 @@ def _not_remote(ip: Any) -> str | None:
     return None
 
 
-def url_problem(value: str) -> str | None:
+def url_problem(value: str, signed: bool = False) -> str | None:
     """Why a `url` value is not an https URL a host may fetch from, or None; "" is the
-    unset value."""
+    unset value. A `signed` option, whose role checks a signature over what it fetches,
+    admits http too (decision 51)."""
     import ipaddress
     from urllib.parse import urlsplit
 
@@ -145,8 +146,9 @@ def url_problem(value: str) -> str | None:
         port = parts.port
     except ValueError as exc:
         return f"not a URL ({exc})"
-    if parts.scheme != "https":
-        return "the scheme is not https"
+    if parts.scheme != "https" and not (signed and parts.scheme == "http"):
+        return ("the scheme is neither https nor http (a signed option)" if signed
+                else "the scheme is not https")
     if "?" in value or "#" in value:
         return "a URL here carries no query or fragment"
     netloc = parts.netloc
@@ -188,7 +190,7 @@ def _value(spec: ParamSpec, value: Any) -> tuple[bool, Any]:
     if kind == "str":
         return isinstance(value, str), value
     if kind == "url":
-        return isinstance(value, str) and url_problem(value) is None, value
+        return isinstance(value, str) and url_problem(value, spec.signed) is None, value
     if kind == "path":
         return isinstance(value, str) and path_problem(value) is None, value
     if kind == "int":
@@ -229,7 +231,7 @@ def check_value(c: Check, spec: ParamSpec, value: Any, where: str) -> Any:
     """`value` against `spec`, filled in; a problem names the spelled type."""
     ok, out = _value(spec, value)
     if not ok:
-        why = (url_problem(value) if spec.type == "url" else path_problem(value)
+        why = (url_problem(value, spec.signed) if spec.type == "url" else path_problem(value)
                if spec.type == "path" else None) if isinstance(value, str) else None
         c.add(f"{where}: {value!r} is not a {_spelled(spec)}" + (f" ({why})" if why else ""))
     return out
@@ -260,7 +262,11 @@ def _spec(c: Check, name: Any, spec: Any, here: str) -> ParamSpec | None:
         return None
     if fields is not None:
         fields = parse_specs(c, fields, here)
-    out = ParamSpec(name, kind, choices, None, True, fields)
+    signed = spec.get("signed", False)
+    if signed is not False and (kind != "url" or signed is not True):
+        c.add(f"{here}: signed: true belongs to a url")
+        return None
+    out = ParamSpec(name, kind, choices, None, True, fields, signed)
     default = spec.get("default", _MISSING)
     if default is _MISSING:
         return out
@@ -268,7 +274,7 @@ def _spec(c: Check, name: Any, spec: Any, here: str) -> ParamSpec | None:
     if not ok:
         c.add(f"{here}: default {default!r} is not a {_spelled(out)}")
         return None
-    return ParamSpec(name, kind, choices, filled, False, fields)
+    return ParamSpec(name, kind, choices, filled, False, fields, signed)
 
 
 def parse_specs(c: Check, raw: Any, where: str) -> dict[str, ParamSpec]:
@@ -336,6 +342,10 @@ def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str,
         if spec is None or option not in spec.params:
             c.add(f"{here}: no role in roles.yml declares {key}" if spec is None
                   else f"{here}: role {role} declares no option {option}")
+            continue
+        if option in spec.bound:
+            c.add(f"{here}: {option} is bound: role {role}'s binding is its one writer, no "
+                  "level sets it")
             continue
         if per_host and option not in spec.per_host:
             c.add(f"{here}: role {role} does not declare {option} per host (meta/fundament.yml "

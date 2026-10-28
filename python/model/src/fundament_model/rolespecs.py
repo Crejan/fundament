@@ -5,7 +5,9 @@ catalogue's `roles.yml` in the model's declaration form.
 tests and the wheel, so the loader reads one catalogue file and never a collection tree.
 A root holds `ansible_collections/<namespace>/<collection>/roles/<role>/`; each role's
 `main` entry point is its declaration and its optional `meta/fundament.yml` names the
-options a host may set (`per_host`) and the options that are URLs (`url`). Every role and
+options a host may set (`per_host`), the options that are URLs (`url`), the URLs whose
+role verifies a signature over what it fetches (`signed`: http admitted, decision 51) and
+the options the profile row's binding alone sets (`bound`). Every role and
 collection playbook passes the role-surface check (`rolesurface`) or nothing is written.
 A site builds its own roles into `<site>/catalogue/roles.yml` the same way.
 """
@@ -116,13 +118,21 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         if parsed is not None:
             params[option] = parsed
     extra = extra or {}
-    if not isinstance(extra, dict) or not set(extra) <= {"per_host", "url"}:
-        problems.append(f"{where}: meta/fundament.yml is {{per_host: [option], url: [option]}}")
+    if not isinstance(extra, dict) or not set(extra) <= {"per_host", "url", "signed", "bound"}:
+        problems.append(f"{where}: meta/fundament.yml is {{per_host: [option], url: [option], "
+                        "signed: [option], bound: [option]}")
         extra = {}
     per_host = extra.get("per_host") or []
     for option in per_host:
         if option not in params:
             problems.append(f"{where}: per_host names {option}, which the role does not declare")
+    bound = extra.get("bound") or []
+    for option in bound:
+        if option not in params:
+            problems.append(f"{where}: bound names {option}, which the role does not declare")
+        elif option in per_host:
+            problems.append(f"{where}: {option} is bound and per_host; the binding is its one "
+                            "writer")
     options = main.get("options") or {}
     for option in extra.get("url") or []:
         # Ansible has no url type: the option stays a str there and the model checks it.
@@ -131,9 +141,19 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
                             "as a str")
             continue
         params[option]["type"] = "url"
-        if (why := url_problem(params[option].get("default", ""))) is not None:
+        if option in (extra.get("signed") or []):
+            params[option]["signed"] = True
+        if (why := url_problem(params[option].get("default", ""),
+                               bool(params[option].get("signed")))) is not None:
             problems.append(f"{where}: option {option} default: {why}")
-    return {"params": params, "per_host": sorted(per_host)}
+    for option in extra.get("signed") or []:
+        # http is admitted only where the role verifies a signature (decision 51).
+        if option not in (extra.get("url") or []):
+            problems.append(f"{where}: signed names {option}, which url does not list")
+    entry: dict[str, Any] = {"params": params, "per_host": sorted(per_host)}
+    if bound:
+        entry["bound"] = sorted(bound)
+    return entry
 
 
 def collect(*roots: Path) -> dict[str, Any]:

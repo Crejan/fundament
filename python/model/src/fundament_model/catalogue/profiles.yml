@@ -6,6 +6,29 @@
 # Every other profile arrives with the unit that ships its roles.
 phases: [gate, os, access, identity, storage, service, observe, harden]
 profiles:
+  # What every managed host gets (base/build-brief.md, design note base-roles 5).
   base:
+    # First: everything after it may need curl, the name and the time.
+    - {role: fundament.core.base, phase: os, bind: base}
     - {role: fundament.core.host_kit, phase: os}
-classes: {}
+    # The directory client's `after` row arrives with identity.
+    - {role: fundament.core.admin_keys, phase: access, bind: admin_keys}
+    - {role: fundament.core.unattended_updates, phase: harden, bind: unattended_updates,
+       after: [fundament.core.host_kit], why: "the restart pass is a kit program"}
+    # Phase harden: a jail installed before the management path is final bans the
+    # operator (baseline trap 17).
+    - {role: fundament.core.fail2ban, phase: harden, when: ssh_beyond_segment, bind: fail2ban}
+    - {role: fundament.core.auditd, phase: harden, when: kernel_audit}
+    # Last: a failed probe stops a host otherwise converged, and its one initramfs
+    # rebuild follows every earlier kernel or hook change (design note D1).
+    - {role: fundament.core.disk_encryption, phase: harden, when: encrypted_layout,
+       bind: disk_encryption, after: [fundament.core.host_kit],
+       why: "the unseal check is a kit program"}
+classes:
+  # A cluster node keeps its short installer name, maps it to the node's address and
+  # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).
+  hypervisor:
+    params:
+      fundament.core.base.base_journal_cap: 8G
+      fundament.core.base.base_set_hostname: false
+      fundament.core.base.base_hosts_loopback: false

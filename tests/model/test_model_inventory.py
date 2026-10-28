@@ -118,7 +118,7 @@ def test_the_projection(site):
     assert (hv1["ansible_host"], hv1["ansible_user"]) == ("192.0.2.10", "root")
     assert hv1["fundament_classes"] == ["hypervisor", "managed", "rack-server"]
     assert hv1["fundament_profiles"] == ["base", "rack"] and hv1["fundament_tier"] == "hypervisor"
-    assert hv1["fundament_roles"][1] == {"role": "example.site.realtime", "phase": "os",
+    assert hv1["fundament_roles"][2] == {"role": "example.site.realtime", "phase": "os",
                                          "tags": []}
     assert hv1["fundament_params"]["example.site.realtime.realtime_isolcpus"] == {
         "value": "2-15", "level": "cpu"}
@@ -147,13 +147,21 @@ def test_a_managed_host_without_a_connection_is_listed(copy):
     assert "desk1" in inv.unreachable
     assert "ansible_host" not in inv.hosts["desk1"]
     # Decision 43: the load reports it, naming the rule that denied the connection.
-    assert site.findings == (inv.unreachable["desk1"],)
+    assert _reach(site.findings) == (inv.unreachable["desk1"],)
     assert "192.0.2.84: flow no-office-ssh (deny) on desk1" in site.findings[0]
 
 
+def _reach(findings: tuple[str, ...]) -> tuple[str, ...]:
+    """The reach findings (decision 43), without the binding refusals (decision 51)."""
+    return tuple(f for f in findings if "automation-key.pub is missing" not in f)
+
+
 def test_the_fixture_findings(site, second):
-    assert [f.split(":")[0] for f in site.findings] == ["desk1"]
-    assert [f.split(":")[0] for f in second.findings] == ["desk1"]
+    assert [f.split(":")[0] for f in _reach(site.findings)] == ["desk1"]
+    assert [f.split(":")[0] for f in _reach(second.findings)] == ["desk1"]
+    # Without the automation key's public half every admin_keys host is a finding too.
+    assert {f.split(":")[0] for f in site.findings} - {"desk1"} == {
+        f"host {h}" for h in inventory(site).groups["managed"]}
 
 
 def test_the_become_password_is_a_lazy_lookup(second):
@@ -237,7 +245,7 @@ def test_a_play_target_behind_an_unreachable_carrier_is_a_finding(copy):
     assert robot.rule.startswith("hv1: the controller reaches no ssh endpoint")
     assert "flow no-admin-ssh (deny) on hv1" in robot.rule
     assert desk.rule.startswith("the controller reaches no ssh endpoint on it")
-    assert site.findings == tuple(f.line for f in found.values())
+    assert _reach(site.findings) == tuple(f.line for f in found.values())
     assert all(isinstance(f, Finding) and f.host == h for h, f in found.items())
 
 

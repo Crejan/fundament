@@ -9,7 +9,7 @@ from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import certificate_share
 from .entities import Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
-from .query import endpoint_segments, expand_classes, gateway, ssh_service
+from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
 from .resolve import host_addresses, site_addresses
 from .servers import verdict
 from .sources import ref_sources
@@ -208,15 +208,13 @@ def cluster_peers(site: Site, host: str) -> list[ClusterPeer]:
     cluster = next((c for c in site.virt.clusters.values() if host in c.members), None)
     if cluster is None:
         return []
-    zone = site.segments[cluster.link].zone
     out = []
     for member in cluster.members:
         if member == host:
             continue
         rec = next(a for a in host_addresses(site_addresses(site), member)
                    if a.segment == cluster.link)
-        out.append(ClusterPeer(member, rec.address,
-                               f"{member}.{zone}.{site.info.base_domain}" if zone else None))
+        out.append(ClusterPeer(member, rec.address, name_on(site, member, cluster.link)))
     return out
 
 

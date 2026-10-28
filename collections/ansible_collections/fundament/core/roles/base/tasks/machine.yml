@@ -1,0 +1,143 @@
+---
+# A machine: serial consoles and GRUB (enroll bmc.md 3.3), sleep targets, e2scrub.
+
+- name: Derive the consoles
+  ansible.builtin.set_fact:
+    base_console_names: "{{ base_consoles | map('regex_replace', ',.*', '') | list }}"
+    base_console_speeds: >-
+      {{ base_consoles | map('regex_search', '(?<=,)[0-9]+') | map('default', base_console_speed, true) | list }}
+
+# A virtual terminal (tty<digit>...) is no serial line: no speed, no getty drop-in. The
+# model's pattern for a console starts tty, so `match('tty[0-9]')` tells the two apart.
+- name: Derive the serial consoles
+  ansible.builtin.set_fact:
+    base_serial_names: >-
+      {{ base_console_names | zip(base_console_speeds) | rejectattr(0, 'match', 'tty[0-9]')
+         | map(attribute=0) | list }}
+    base_serial_speeds: >-
+      {{ base_console_names | zip(base_console_speeds) | rejectattr(0, 'match', 'tty[0-9]')
+         | map(attribute=1) | list }}
+
+- name: Write the GRUB graphics mode, payload and timeout
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+  loop:
+    - {key: GRUB_GFXMODE, value: "{{ base_grub_gfxmode }}"}
+    - {key: GRUB_GFXPAYLOAD_LINUX, value: keep}
+    - {key: GRUB_TIMEOUT, value: "{{ base_grub_timeout }}"}
+  loop_control:
+    label: "{{ item.key }}"
+  notify: "base: regenerate the GRUB configuration"
+
+# The kernel consoles in the hardware row's order after tty0; the last becomes
+# /dev/console and shows the disk passphrase prompt (disk-encryption trap 5).
+# RHEL keeps root= and the LVM names in GRUB_CMDLINE_LINUX: the line is written on the
+# Debian family only, where the installer leaves it to the site.
+- name: Write the GRUB serial terminal and the kernel consoles
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}=\"{{ item.value }}\""
+  loop:
+    - {key: GRUB_TERMINAL, value: console serial}
+    - key: GRUB_SERIAL_COMMAND
+      value: >-
+        serial --speed={{ base_serial_speeds[0] }} --unit={{ base_serial_names[0] | regex_replace('^tty[A-Za-z]*', '') }}
+        --word=8 --parity=no --stop=1
+    - key: GRUB_CMDLINE_LINUX
+      value: >-
+        {% if 'tty0' not in base_console_names %}console=tty0 {% endif %}{% for c in
+        base_console_names | zip(base_console_speeds) %}console={{ c[0] }}{{ '' if c[0] is
+        match('tty[0-9]') else ',' ~ c[1] ~ 'n8' }}{% if not loop.last %} {% endif %}{% endfor %}
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_serial_names | length > 0
+  notify: "base: regenerate the GRUB configuration"
+
+- name: Report serial consoles this family does not write
+  ansible.builtin.debug:
+    msg: >-
+      {{ base_host_name }}: serial consoles {{ base_serial_names | join(', ') }} are not
+      written on {{ ansible_facts['os_family'] }} (its GRUB_CMDLINE_LINUX carries root=)
+  when:
+    - ansible_facts['os_family'] != 'Debian'
+    - base_serial_names | length > 0
+
+- name: Create the getty drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/serial-getty@{{ item }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ base_serial_names }}"
+
+- name: Pin the baud of each serial getty
+  ansible.builtin.template:
+    src: serial-getty.conf.j2
+    dest: "/etc/systemd/system/serial-getty@{{ item.0 }}.service.d/fundament.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ base_serial_names | zip(base_serial_speeds) | list }}"
+  loop_control:
+    label: "{{ item.0 }}"
+  notify: "base: reload systemd"
+
+- name: Enable and start each serial getty
+  ansible.builtin.systemd_service:
+    name: "serial-getty@{{ item }}.service"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ base_serial_names }}"
+
+- name: Mask the sleep targets
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: true
+  loop: "{{ base_sleep_targets }}"
+
+- name: Find the device mounted on /
+  ansible.builtin.set_fact:
+    base_root_device: >-
+      {{ (ansible_facts['mounts'] | selectattr('mount', 'eq', '/') | map(attribute='device') | list + [''])[0] }}
+
+- name: Read the volume group of the root device
+  ansible.builtin.command:
+    argv: [lvs, --noheadings, -o, vg_name, "{{ base_root_device }}"]
+  register: base_root_vg
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: base_root_device is match('^/dev/mapper/')
+
+- name: Read the free bytes of the root volume group
+  ansible.builtin.command:
+    argv: [vgs, --noheadings, --units, b, --nosuffix, -o, vg_free, "{{ base_root_vg.stdout | trim }}"]
+  register: base_root_free
+  changed_when: false
+  check_mode: false
+  when:
+    - base_root_vg.rc | default(1) == 0
+    - base_root_vg.stdout | trim is match('^[A-Za-z0-9+_.-]+\\Z')
+
+# e2scrub snapshots the root LV; with no free extent its reap hangs every boot for about
+# ten minutes (baseline trap 9). The fact decides, never a host list.
+- name: Mask e2scrub where the root volume group has no free extents
+  ansible.builtin.systemd_service:
+    name: "{{ item.name }}"
+    masked: true
+    state: "{{ item.state | default(omit) }}"
+  loop:
+    - {name: e2scrub_all.timer, state: stopped}
+    - {name: e2scrub_reap.service}
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - base_root_free is not skipped
+    - base_root_free.stdout | default('') | trim | int == 0

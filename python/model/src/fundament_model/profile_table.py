@@ -10,21 +10,31 @@ class, product class, role default.
 
 from __future__ import annotations
 
+import ipaddress
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+
+from . import bindings
 
 # ROLE and ANSIBLE_TAGS are the runner's too: a role it resolves, a --tags it passes.
 from ._check import ANSIBLE_TAGS, ROLE, Check  # noqa: F401
 from .catalogue import row_key
 from .datasets import backups_on
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
-from .operations import diag_nouns
+from .errors import ModelError
+from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .params import check_value, lookup_problem
 from .people import backend
-from .query import classes_of, expand_classes, require_host
+from .policy import flows_to
+from .query import classes_of, endpoints, expand_classes, require_host, ssh_service
+from .resolve import host_addresses, site_addresses
+from .secret_slots import host_slots
 
-LEVELS = ("host", "hardware", "cpu", "site-class", "product-class", "default")
+LEVELS = ("binding", "host", "hardware", "cpu", "site-class", "product-class", "default")
+# No bound string spans a line of a configuration file (design note base-roles 1.1).
+_PLAIN = re.compile(r"[^\x00-\x1f\x7f]*")
 
 
 @dataclass(frozen=True)
@@ -58,6 +68,42 @@ def realm_member(site: Site, host: str) -> bool:
         cat.classes[c].realm for c in classes_of(site, host) if c in cat.classes)
 
 
+def kernel_audit(site: Site, host: str) -> bool:
+    """The host owns its kernel's audit subsystem: an installed kind, never a container or
+    an appliance (baseline 3.8)."""
+    return require_host(site, host).kind in INSTALLED_KINDS
+
+
+def _covers(rule: Any, port: int) -> bool:
+    return rule.proto in ("tcp", "any") and (
+        rule.ports is None or rule.ports.first <= port <= rule.ports.last)
+
+
+def ssh_beyond_segment(site: Site, host: str) -> bool:
+    """The host's sshd is reached from beyond its own segments: an allow rule to its ssh
+    service's port (by the service, or a segment or interface target covering the port)
+    from a source prefix inside no prefix of a segment it holds an attachment on, in the
+    same family (decision 22 (8)). The controller's reach counts as beyond."""
+    svc = ssh_service(site, host)
+    if svc is None:
+        return False
+    port = next(e.ports.first for e in endpoints(site, svc) if e.name == "ssh")
+    own = []
+    for rec in host_addresses(site_addresses(site), host):
+        seg = site.segments[rec.segment]
+        own += [p for p in (seg.prefix, seg.prefix6) if p is not None]
+    for rule in flows_to(site, host):
+        if rule.action != "allow":
+            continue
+        if not (rule.service == svc or (rule.service is None and _covers(rule, port))):
+            continue
+        for source in rule.sources:
+            net = ipaddress.ip_network(source)
+            if not any(net.version == p.version and net.subnet_of(p) for p in own):
+                return True
+    return False
+
+
 # The facts a profile row's `when` may name: the one vocabulary, the load check reads it.
 PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "hardware_gpu": lambda site, host: bool((hw := _hardware(site, host)) and hw.gpu),
@@ -67,6 +113,9 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "backups": lambda site, host: bool(backups_on(site, host)),
     "diag": lambda site, host: bool(diag_nouns(site, host)),
     "realm_member": realm_member,
+    "encrypted_layout": lambda site, host: install_layout(site, host) == "encrypted",
+    "kernel_audit": kernel_audit,
+    "ssh_beyond_segment": ssh_beyond_segment,
 }
 
 
@@ -101,10 +150,10 @@ def _same(values: list[Any]) -> bool:
     return all(v == values[0] for v in values[1:])
 
 
-def resolve(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
-    """Every option of every role the host runs with its value and level, and the
-    problems: classes disagreeing with nothing above them, a required option no level
-    sets."""
+def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
+    """Every option of every role the host runs that no binding sets, with its value and
+    level, and the problems: classes disagreeing with nothing above them, a required
+    option no level sets."""
     cat = site.catalogue
     h = site.hosts[host]
     hw, cpu = _hardware(site, host), _cpu(site, host)
@@ -115,6 +164,8 @@ def resolve(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     for entry in role_list(site, host):
         role = cat.roles[entry.role]
         for option, spec in role.params.items():
+            if option in role.bound:
+                continue
             key = f"{role.name}.{option}"
             found: Param | None = None
             if option in role.per_host and key in h.params:
@@ -148,6 +199,80 @@ def resolve(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
             if not lookup_problem(c, value, f"host {host} {key} ({found.level})"):
                 out[key] = Param(value, found.level)
     return out, problems + c.problems
+
+
+def _control(value: Any) -> bool:
+    if isinstance(value, str):
+        return not _PLAIN.fullmatch(value)
+    if isinstance(value, dict):
+        return any(_control(k) or _control(v) for k, v in value.items())
+    if isinstance(value, list | tuple):
+        return any(_control(v) for v in value)
+    return False
+
+
+def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
+    """The bound options of every role the host runs, from the earliest row's binding,
+    and the problems: a binding's keys other than the role's `bound` set, a value that
+    does not fit the option, a control character in any string, a `Lookup` outside the
+    host's slots, a site value the binding refuses."""
+    cat = site.catalogue
+    rows = {}
+    for row in _rows(site, host):
+        rows.setdefault(row.role, row)
+    out: dict[str, Param] = {}
+    c = Check()
+    scope: frozenset[str] | None = None
+    for entry in role_list(site, host):
+        role, row = cat.roles[entry.role], rows[entry.role]
+        if row.bind is None:
+            continue
+        where = f"host {host} {role.name} binding {row.bind}"
+        try:
+            values = getattr(bindings, f"bind_{row.bind}")(site, host)
+        except ModelError as exc:
+            c.problems += [f"{where}: {p}" for p in exc.problems]
+            continue
+        if set(values) != set(role.bound):
+            c.add(f"{where}: returns {', '.join(sorted(values)) or 'nothing'}; the role "
+                  f"declares bound {', '.join(sorted(role.bound)) or 'nothing'}")
+            continue
+        for option in sorted(values):
+            value, key = values[option], f"{role.name}.{option}"
+            if isinstance(value, bindings.Refusal):  # a finding, not a load problem
+                out[key] = Param(value, "binding")
+                continue
+            if isinstance(value, bindings.Lookup):
+                if scope is None:
+                    scope = host_slots(site, host)
+                if value.ref not in scope:
+                    c.add(f"{where}: {option} looks up {value.ref}, which is no slot of host "
+                          f"{host}")
+                    continue
+                out[key] = Param(value, "binding")
+                continue
+            if _control(value):
+                c.add(f"{where}: {option}: {value!r} holds a control character")
+                continue
+            filled = check_value(c, role.params[option], value, f"{where} {option}")
+            if not lookup_problem(c, filled, f"{where} {option}"):
+                out[key] = Param(filled, "binding")
+    return out, c.problems
+
+
+def resolve(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
+    """Every option of every role the host runs with its value and level (a bound one at
+    level `binding`), and the problems of both."""
+    levels, problems = level_values(site, host)
+    bound, more = bound_values(site, host)
+    return {**levels, **bound}, problems + more
+
+
+def binding_refusals(site: Site, host: str) -> dict[str, str]:
+    """`<role>.<option>` -> why, for every input a binding refuses to render for the host."""
+    require_host(site, host)
+    return {k: p.value.why for k, p in bound_values(site, host)[0].items()
+            if isinstance(p.value, bindings.Refusal)}
 
 
 def params_for(site: Site, host: str) -> dict[str, Param]:

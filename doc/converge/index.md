@@ -687,6 +687,9 @@ the run, without facts, `any_errors_fatal`, tagged `always`:
    - a target or `hub_only` host the model's `unreachable_targets` names
      (decision 43), printing its finding's line
      ([../model/inventory.md#unreachable-hosts](../model/inventory.md#unreachable-hosts));
+   - a target or `hub_only` host with an input a binding refuses
+     (`refused_inputs`, decision 51), one line per input
+     ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs));
    - as a backstop, any other target or hub without an `ansible_host`, so
      no host reaches a play without an `ssh_config` block;
    - a `pct` target: that transport is not shipped;

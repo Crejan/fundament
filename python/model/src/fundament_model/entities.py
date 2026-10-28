@@ -173,6 +173,9 @@ class ParamSpec:
     default: Any
     required: bool  # declared without a default
     fields: dict[str, ParamSpec] | None = None  # a record's fields
+    # A url the role fetches signature-checked (meta/fundament.yml `signed`): http admitted
+    # (decision 51).
+    signed: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,6 +184,8 @@ class RoleSpec:
     name: str  # the fully qualified role name
     params: dict[str, ParamSpec]
     per_host: frozenset[str]  # the options a host may set (meta/fundament.yml)
+    # The options the row's binding alone sets (meta/fundament.yml `bound`): no level may.
+    bound: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -1035,5 +1040,8 @@ class Site:
     # Check findings of the load (decision 43): what loads but a converge refuses, each
     # naming its host and what denied it; `load_site` fills them.
     findings: tuple[str, ...] = ()
+    # The automation key's public half (public/site/automation-key.pub), one key line; None
+    # where the store has not written it yet. The one file of public/ the loader reads.
+    automation_public: str | None = None
     # Derived views, memoised per loaded site; never part of equality.
     cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)

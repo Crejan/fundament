@@ -1,0 +1,8 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+# Never banned, whatever the site lists.
+fail2ban_loopback: [127.0.0.1/8, "::1"]
+# fail2ban's action names per firewall; a ban action without its firewall bans nothing
+# (baseline trap 18).
+fail2ban_actions:
+  nftables: {banaction: nftables-multiport, allports: nftables-allports, package: nftables}

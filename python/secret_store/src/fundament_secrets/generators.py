@@ -41,6 +41,12 @@ class Generator:
     pair: ClassVar[bool] = False
     params: ClassVar[dict[str, tuple[type, Any, tuple | None]]] = {}
 
+    def public_of(self, value: bytes, params: Mapping[str, Any] | None = None) -> Public:
+        """The public part of a stored value: what `generate` returns beside it, derived
+        from the value alone, so an imported value gets the public file a generated one
+        does. A pair overrides it; GeneratorError when the value is not of its kind."""
+        return Public()
+
     def check(self, given: Mapping[str, Any] | None) -> dict[str, Any]:
         """The parameters with defaults filled in; strings coerced (they come from a CLI)."""
         given = dict(given or {})
@@ -195,8 +201,18 @@ class WireGuard(Generator):
         private[0] &= 248
         private[31] &= 127
         private[31] |= 64
-        public = base64.b64encode(x25519(bytes(private), (9).to_bytes(32, "little")))
-        return base64.b64encode(bytes(private)), Public({"public_key": public.decode()}, public)
+        secret = base64.b64encode(bytes(private))
+        return secret, self.public_of(secret)
+
+    def public_of(self, value, params=None):
+        try:
+            private = base64.b64decode(value.strip(), validate=True)
+        except ValueError:
+            private = b""
+        if len(private) != 32:
+            raise GeneratorError(f"generator {self.name}: not a base64 WireGuard private key")
+        public = base64.b64encode(x25519(private, (9).to_bytes(32, "little")))
+        return Public({"public_key": public.decode()}, public)
 
 
 def _string(data: bytes) -> bytes:
@@ -312,6 +328,65 @@ def openssh_rsa(key: tuple[int, int, int, int, int, int], comment: str,
             *public_line(blob, comment))
 
 
+def _take(data: bytes, at: int) -> tuple[bytes, int]:
+    if at + 4 > len(data):
+        raise ValueError("truncated")
+    size = int.from_bytes(data[at:at + 4], "big")
+    if at + 4 + size > len(data):
+        raise ValueError("truncated")
+    return data[at + 4:at + 4 + size], at + 4 + size
+
+
+def _rsa_bits(blob: bytes) -> int:
+    _, at = _take(blob, 0)
+    _, at = _take(blob, at)  # e
+    n, _ = _take(blob, at)
+    return int.from_bytes(n, "big").bit_length()
+
+
+def openssh_public_blob(value: bytes, name: str = "ssh-key") -> bytes:
+    """The public key blob of an unencrypted ed25519 or rsa openssh-key-v1 file, checked
+    against the key its private section holds."""
+    try:
+        text = value.decode("ascii").strip()
+        head, tail = "-----BEGIN OPENSSH PRIVATE KEY-----", "-----END OPENSSH PRIVATE KEY-----"
+        if not (text.startswith(head) and text.endswith(tail)):
+            raise ValueError("not an OpenSSH private key")
+        body = base64.b64decode("".join(text[len(head):-len(tail)].split()), validate=True)
+        magic = b"openssh-key-v1\0"
+        if not body.startswith(magic):
+            raise ValueError("not openssh-key-v1")
+        cipher, at = _take(body, len(magic))
+        kdf, at = _take(body, at)
+        _, at = _take(body, at)  # kdf options
+        if cipher != b"none" or kdf != b"none":
+            raise ValueError("passphrase-protected; import the key without a passphrase")
+        if int.from_bytes(body[at:at + 4], "big") != 1:
+            raise ValueError("not exactly one key")
+        blob, at = _take(body, at + 4)
+        private, _ = _take(body, at)
+        if private[:4] != private[4:8]:
+            raise ValueError("check bytes differ")
+        key_type, inner = _take(private, 8)
+        if key_type == b"ssh-ed25519":
+            public, inner = _take(private, inner)
+            pair, _ = _take(private, inner)
+            if blob != _string(b"ssh-ed25519") + _string(public) or len(pair) != 64 \
+                    or ed25519_public(pair[:32]) != public or pair[32:] != public:
+                raise ValueError("the private key does not match its public key")
+        elif key_type == b"ssh-rsa":
+            n, inner = _take(private, inner)
+            e, inner = _take(private, inner)
+            if blob != _string(b"ssh-rsa") + _string(e) + _string(n):
+                raise ValueError("the private key does not match its public key")
+        else:
+            raise ValueError(f"key type {key_type.decode(errors='replace')} is neither "
+                             "ssh-ed25519 nor ssh-rsa")
+        return blob
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise GeneratorError(f"generator {name}: {exc}") from None
+
+
 class SshKey(Generator):
     name = "ssh-key"
     kind = "blob"
@@ -335,10 +410,20 @@ class SshKey(Generator):
     def generate(self, params=None):
         p = self.check(params)
         if p["type"] == "rsa":
-            private, line, fingerprint = openssh_rsa(rsa_key(p["bits"]), p["comment"])
-            fields = {"type": "rsa", "bits": str(p["bits"])}
+            private = openssh_rsa(rsa_key(p["bits"]), p["comment"])[0]
         else:
-            private, line, fingerprint = openssh_ed25519(secrets.token_bytes(32), p["comment"])
-            fields = {"type": "ed25519"}
-        return private, Public({**fields, "public_key": line, "fingerprint": fingerprint},
-                               line.encode())
+            private = openssh_ed25519(secrets.token_bytes(32), p["comment"])[0]
+        return private, self.public_of(private, params)
+
+    def public_of(self, value, params=None):
+        """The public line of an unencrypted openssh-key-v1 file, the comment the slot
+        declares (as `generate` writes it); a key whose private part does not hold the
+        public key of its header, or a passphrase-protected one, is refused."""
+        p = self.check(params)
+        blob = openssh_public_blob(value, self.name)
+        key_type = blob[4:4 + int.from_bytes(blob[:4], "big")].decode()
+        fields = {"type": "ed25519"} if key_type == "ssh-ed25519" else {
+            "type": "rsa", "bits": str(_rsa_bits(blob))}
+        line, fingerprint = public_line(blob, p["comment"])
+        return Public({**fields, "public_key": line, "fingerprint": fingerprint},
+                      line.encode())

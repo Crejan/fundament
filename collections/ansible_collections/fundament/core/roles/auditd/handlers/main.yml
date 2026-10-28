@@ -1,0 +1,7 @@
+---
+# auditd refuses a systemctl restart (RefuseManualStop); service(8) goes through its own
+# script (baseline trap 20). With -e 2 the new rules wait for the next boot.
+- name: "auditd: restart auditd"
+  ansible.builtin.command:
+    argv: [service, auditd, restart]
+  changed_when: true

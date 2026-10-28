@@ -1,0 +1,28 @@
+---
+# Unbind only while another slot unseals: there is never a moment without an automatic
+# slot (trap 11). Normal runs drop the stale slots, every one (trap 10); a rebind drops
+# every slot the check found before it bound the new one.
+
+- name: Name the slots to unbind
+  ansible.builtin.set_fact:
+    disk_encryption_old: >-
+      {{ disk_encryption_root.slots if disk_encryption_force
+         else disk_encryption_root.slots | selectattr('state', 'eq', 'stale') | list }}
+
+- name: Refuse to unbind without a slot that unseals
+  ansible.builtin.assert:
+    that: >-
+      disk_encryption_found.devices | selectattr('root')
+      | map(attribute='slots') | flatten | selectattr('state', 'eq', 'unsealing')
+      | map(attribute='slot') | reject('in', disk_encryption_old | map(attribute='slot') | list)
+      | list | length > 0
+    fail_msg: no slot unseals besides the ones to unbind; nothing is unbound
+
+- name: Unbind the old tpm2 slots
+  ansible.builtin.command:
+    argv: [clevis, luks, unbind, -f, -d, "{{ disk_encryption_root.device }}", -s, "{{ item.slot }}"]
+  loop: "{{ disk_encryption_old }}"
+  loop_control:
+    label: "slot {{ item.slot }} ({{ item.state }})"
+  changed_when: true
+  notify: "disk_encryption: rebuild the initramfs"

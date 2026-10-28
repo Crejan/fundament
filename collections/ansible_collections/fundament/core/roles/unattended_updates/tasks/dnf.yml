@@ -1,0 +1,9 @@
+---
+# dnf: dnf-automatic, security only, applied, never rebooting.
+- name: Write automatic.conf
+  ansible.builtin.template:
+    src: automatic.conf.j2
+    dest: /etc/dnf/automatic.conf
+    owner: root
+    group: root
+    mode: "0644"

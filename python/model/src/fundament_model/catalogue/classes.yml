@@ -12,6 +12,11 @@ managed:
   # The diag dispatcher's agent entrance (observability/diag.md 3, decisions 23 and 29),
   # on the hosts that run sshd. Its reach is the site's: policy.yml command_callers names
   # the callers' source; until it does, the account is inactive.
+  # The pending-update collector runs in the slow tier; the unseal gauge is written at
+  # converge by disk_encryption. The rule packs are observability's (decision 23 (4)).
+  observability:
+    collectors: [{name: updates, tier: slow, entry: fundament-updates-collect}]
+    rules: [{id: updates}, {id: disk-unseal}]
   command_accounts:
     diag-agent:
       # A kit program: the converge resolves it against the kit prefix, a role input.

@@ -1,0 +1,51 @@
+---
+# The restart pass after every transaction, both families (programs.md 3.2): its own
+# oneshot ordered after the updater and pulled in by a Wants= drop-in on it, never
+# ExecStopPost=, which would run inside the updater's stop timeout (updates trap 3).
+
+- name: Create the settings directory
+  ansible.builtin.file:
+    path: "{{ unattended_updates_settings_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the restart pass settings
+  ansible.builtin.template:
+    src: restart-pass.json.j2
+    dest: "{{ unattended_updates_settings_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the restart pass unit
+  ansible.builtin.template:
+    src: fundament-restart-pass.service.j2
+    dest: "/etc/systemd/system/{{ unattended_updates_pass_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: unattended_updates_pass_unit_file
+
+- name: Create the updater's drop-in directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ unattended_updates_family[ansible_facts['os_family']].updater }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Pull the restart pass in after every update run
+  ansible.builtin.template:
+    src: updater-wants.conf.j2
+    dest: "/etc/systemd/system/{{ unattended_updates_family[ansible_facts['os_family']].updater }}.d/fundament-restart-pass.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  register: unattended_updates_wants
+
+- name: Reload systemd after a unit changed
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: unattended_updates_pass_unit_file is changed or unattended_updates_wants is changed

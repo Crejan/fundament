@@ -1,0 +1,62 @@
+---
+# chrony everywhere, on the model's sources; restarted on failure, since a clock beyond
+# Kerberos tolerance takes identity and the shares down (baseline trap 8).
+
+- name: Install chrony
+  ansible.builtin.package:
+    name: chrony
+    state: present
+
+- name: Include the drop-in directory from the main configuration
+  ansible.builtin.lineinfile:
+    path: "{{ base_chrony[ansible_facts['os_family']].main }}"
+    line: "confdir {{ base_chrony[ansible_facts['os_family']].confdir }}"
+  notify: "base: restart chrony"
+
+- name: Create the chrony drop-in directory
+  ansible.builtin.file:
+    path: "{{ base_chrony[ansible_facts['os_family']].confdir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the model's time sources
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: "{{ base_chrony[ansible_facts['os_family']].confdir }}/fundament.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "base: restart chrony"
+
+- name: Report a host with no model time source
+  ansible.builtin.debug:
+    msg: >-
+      {{ base_host_name }}: the site has no ntp service the host reaches; the
+      distribution's sources stay in effect
+  when: (base_time_servers + base_time_upstream) | length == 0
+
+- name: Create the chrony unit drop-in directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ base_chrony[ansible_facts['os_family']].unit }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Restart chrony whenever it stops
+  ansible.builtin.template:
+    src: chrony-unit.conf.j2
+    dest: "/etc/systemd/system/{{ base_chrony[ansible_facts['os_family']].unit }}.service.d/fundament.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "base: restart chrony"
+
+- name: Enable and start chrony
+  ansible.builtin.systemd_service:
+    name: "{{ base_chrony[ansible_facts['os_family']].unit }}"
+    enabled: true
+    state: started
+    daemon_reload: true

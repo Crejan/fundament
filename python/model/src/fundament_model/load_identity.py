@@ -60,7 +60,7 @@ from .system_accounts import system_accounts
 _DURATION = re.compile(r"\d+[smhdw]")
 # A whole authorized_keys line: type, base64 blob, an optional printable comment; a
 # prefix match would admit options or a second line after the blob (decision 48).
-_KEY = re.compile(r"(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+)"
+SSH_KEY = re.compile(r"(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+)"
                   r" [A-Za-z0-9+/]+={0,2}( [ -~]+)?")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # Mechanism defaults of the directory's global configuration.
@@ -372,7 +372,7 @@ def _person_keys(c: Check, raw: Any, where: str) -> tuple[PersonKey, ...]:
         if not c.mapping(row, here, ("key",), ("verified_on",)):
             continue
         key = c.text(row, "key", here) or ""
-        if key and not _KEY.fullmatch(key):
+        if key and not SSH_KEY.fullmatch(key):
             c.add(f"{where}: {key[:24]!r}... is not an SSH public key line")
         out.append(PersonKey(key, date_of(c, row, "verified_on", here)))
     keys = [k.key for k in out]

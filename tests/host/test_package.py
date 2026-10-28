@@ -13,7 +13,7 @@ from fundament_host import _EXPORTS
 
 PRIMITIVES = ["names", "_missing", "process", "query", "settings", "log", "syslogger", "files",
               "locks", "metrics", "http", "server"]
-DOMAINS = ["x509", "zfs", "restic", "backup"]
+DOMAINS = ["x509", "zfs", "restic", "backup", "updates", "disks"]
 
 
 def _defined_names(path) -> set[str]:
@@ -124,4 +124,4 @@ def test_no_module_imports_the_package_root_eagerly_except_selftest(package_dir)
 
 def test_version_has_one_home():
     assert fundament_host.__version__ == version("fundament-host")
-    assert fundament_host.__version__ == "0.1.0"
+    assert fundament_host.__version__ == "0.2.0"

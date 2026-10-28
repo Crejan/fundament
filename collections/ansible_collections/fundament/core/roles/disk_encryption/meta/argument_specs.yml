@@ -1,0 +1,41 @@
+---
+# Every input of disk_encryption; values live in defaults/main.yml (a test holds them
+# equal). The PCR bank and set are a product constant in vars/main.yml, not an input.
+argument_specs:
+  main:
+    short_description: The root volume unsealed by the TPM through clevis
+    description:
+      - Installs clevis, checks every tpm2 slot of every LUKS device with the kit's
+        unseal program (the slot's key never leaves the host process), binds a tpm2 slot
+        with the site passphrase where none unseals (probed read-only first, on stdin
+        only), unbinds stale slots after a working one exists, removes
+        tpm2-device=auto from crypttab, rebuilds the initramfs once and writes the
+        unseal gauge. With disk_encryption_force it binds a new slot and unbinds the old
+        ones after the new one unseals.
+    options:
+      disk_encryption_passphrase:
+        type: str
+        required: true
+        no_log: true
+        description: The host's disk passphrase, a lazy lookup of its own slot. Bound.
+      disk_encryption_tpm:
+        type: bool
+        default: false
+        description: The hardware row says the board has a TPM; compared with the device
+          node. Bound.
+      disk_encryption_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose current venv carries the unseal
+          program; bound from the host kit's input.
+      disk_encryption_textfile_dir:
+        type: path
+        required: true
+        description: The textfile directory the unseal gauge goes to; bound from the host
+          kit's input.
+      disk_encryption_force:
+        type: bool
+        default: false
+        description: Rebind after a change that moved the measured PCRs (firmware, Secure
+          Boot, MOK, board); rebinds on every converge while set, so remove it after one
+          run. Per host.

@@ -1,0 +1,23 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+auditd_package:
+  Debian: auditd
+  RedHat: audit
+auditd_rules_file: /etc/audit/rules.d/fundament.rules
+# Kernel audit backlog: room for a burst of exec events without losing them.
+auditd_buffer: 8192
+# The product rule set: path, permissions, key.
+auditd_watches:
+  - {path: /usr/bin/sudo, perm: x, key: fundament-exec}
+  - {path: /usr/bin/su, perm: x, key: fundament-exec}
+  - {path: /root/.ssh, perm: wa, key: fundament-root-keys}
+  - {path: /etc/ssh/admin_keys, perm: wa, key: fundament-root-keys}
+  - {path: /etc/passwd, perm: wa, key: fundament-accounts}
+  - {path: /etc/shadow, perm: wa, key: fundament-accounts}
+  - {path: /etc/group, perm: wa, key: fundament-accounts}
+  - {path: /etc/gshadow, perm: wa, key: fundament-accounts}
+  - {path: /etc/sudoers, perm: wa, key: fundament-accounts}
+  - {path: /etc/sudoers.d, perm: wa, key: fundament-accounts}
+  - {path: /etc/ssh/sshd_config, perm: wa, key: fundament-sshd}
+  - {path: /etc/ssh/sshd_config.d, perm: wa, key: fundament-sshd}
+  - {path: /etc/audit, perm: wa, key: fundament-audit}

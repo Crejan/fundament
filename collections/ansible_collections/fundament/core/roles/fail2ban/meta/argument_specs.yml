@@ -1,0 +1,34 @@
+---
+# Every input of fail2ban; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The brute-force jail on sshd, enforced through nftables
+    description:
+      - Installs fail2ban and nftables, renders jail.local (ban times, the ignore list of
+        loopback and the site's admin sources, the ban action) with the sshd jail on the
+        journal, and keeps the service running. Runs after the management path is final.
+    options:
+      fail2ban_ignore:
+        type: list
+        elements: str
+        default: []
+        description: The site's admin source prefixes, never banned; loopback is the
+          role's own. Bound.
+      fail2ban_bantime:
+        type: int
+        default: 600
+        description: Seconds a source stays banned.
+      fail2ban_findtime:
+        type: int
+        default: 600
+        description: Seconds in which fail2ban_maxretry failures ban.
+      fail2ban_maxretry:
+        type: int
+        default: 15
+        description: Failures before a ban; PAM gives about three prompts per session and
+          users retry.
+      fail2ban_banaction:
+        type: str
+        choices: [nftables]
+        default: nftables
+        description: The firewall the bans go into; the firewall renderer binds it later.

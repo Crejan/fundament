@@ -1,0 +1,202 @@
+---
+# Package prerequisites, in this order: the needrestart policy before the first package
+# task, the mirror's sources before the cache refresh, then the CLI set and the purge list.
+
+- name: Create the needrestart policy directory
+  ansible.builtin.file:
+    path: "{{ base_needrestart_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: ansible_facts['os_family'] == 'Debian'
+
+# Before any install: the first install that pulls needrestart in would otherwise run with
+# its default and restart sshd under the run (baseline trap 1).
+- name: Write the needrestart policy, list only
+  ansible.builtin.copy:
+    src: needrestart.conf
+    dest: "{{ base_needrestart_dir }}/fundament.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Refuse a dnf mirror this release cannot write
+  ansible.builtin.assert:
+    that: base_mirror_rhel == ''
+    fail_msg: >-
+      {{ base_host_name }}: the site declares a dnf mirror; base rewrites apt sources only
+      in this release
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Refuse a mirror for a distribution base has no sources for
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] in base_apt_sources
+      - ansible_facts['distribution_release'] is match('^[a-z]+\\Z')
+      - ansible_facts['architecture'] in base_apt_sources[ansible_facts['distribution']].security
+    fail_msg: >-
+      {{ base_host_name }}: the site declares an apt mirror and base renders the sources of
+      {{ base_apt_sources.keys() | join(' and ') }} on x86_64 and aarch64 only, not
+      {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_release'] }}
+      {{ ansible_facts['architecture'] }}
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+- name: Name the mirror's components and pockets
+  ansible.builtin.set_fact:
+    base_apt_components: >-
+      {{ base_apt_components_ubuntu if ansible_facts['distribution'] == 'Ubuntu'
+         else base_apt_components_debian }}
+    base_apt_pockets: >-
+      {{ base_apt_pockets_ubuntu if ansible_facts['distribution'] == 'Ubuntu'
+         else base_apt_pockets_debian }}
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+- name: Refuse components or pockets out of grammar
+  ansible.builtin.assert:
+    that:
+      - base_apt_components | length > 0
+      - base_apt_components | reject('match', '^[a-z][a-z0-9-]*\\Z') | list | length == 0
+      - "'release' in base_apt_pockets"
+      - base_apt_pockets | reject('in', base_apt_pocket_suffix) | list | length == 0
+    fail_msg: >-
+      {{ base_host_name }}: components {{ base_apt_components }} must be apt component
+      names and pockets {{ base_apt_pockets }} hold release, from
+      {{ base_apt_pocket_suffix.keys() | join(', ') }}
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+# A keyring shipped as a link is followed only within the keyring directory.
+- name: Check the archive keyring the source names
+  ansible.builtin.stat:
+    path: "{{ base_apt_sources[ansible_facts['distribution']].keyring }}"
+    follow: false
+  register: base_keyring
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+- name: Check the keyring a link names
+  ansible.builtin.stat:
+    path: "{{ base_apt_sources[ansible_facts['distribution']].keyring }}"
+    follow: true
+  register: base_keyring_target
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+    - base_keyring.stat.islnk | default(false)
+
+# Without the keyring apt could not check the mirror: never a source without Signed-By.
+- name: Refuse a mirror whose keyring is missing
+  ansible.builtin.assert:
+    that: >-
+      base_keyring.stat.exists and (base_keyring.stat.isreg or (base_keyring.stat.islnk
+      and (base_keyring.stat.lnk_source | default('')).startswith(base_keyring_dir ~ '/')
+      and base_keyring_target.stat.isreg | default(false)))
+    fail_msg: >-
+      {{ base_host_name }}: {{ base_apt_sources[ansible_facts['distribution']].keyring }} is
+      missing or a link leaving {{ base_keyring_dir }}; install the distribution's archive
+      keyring
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+- name: Read the distribution's sources
+  fundament.core.apt_sources:
+    archives: "{{ base_apt_sources[ansible_facts['distribution']].archives }}"
+    release: "{{ ansible_facts['distribution_release'] }}"
+    list_files: ["{{ base_apt_sources[ansible_facts['distribution']].vendor_list }}"]
+    deb822_files: ["{{ base_apt_sources[ansible_facts['distribution']].vendor_sources }}"]
+    own_files: ["{{ base_apt_sources_file }}"]
+    state: inspect
+  register: base_vendor
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+# A vendor deb822 file with another archive is never removed; a suite base cannot name
+# as a pocket would be lost in the conversion.
+- name: Refuse sources the conversion would lose
+  ansible.builtin.assert:
+    that:
+      - base_vendor.foreign | length == 0
+      - base_vendor.unknown_suites | length == 0
+    fail_msg: >-
+      {{ base_host_name }}: {% if base_vendor.foreign %}{{ base_vendor.foreign[0].file }}
+      names {{ base_vendor.foreign[0].uri }}, not the distribution's archive; move that
+      entry to its own file under /etc/apt/sources.list.d{% else %}the distribution's
+      sources name suites {{ base_vendor.unknown_suites | join(', ') }}, which are no
+      pocket of {{ ansible_facts['distribution_release'] }}{% endif %}
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+# A pocket the host used stays (review N3): the site's pockets plus the ones its
+# distribution entries carried; deb-src likewise (review O2).
+- name: Keep the pockets the host used
+  ansible.builtin.set_fact:
+    base_apt_pockets: >-
+      {{ (base_apt_pockets + (base_vendor.pockets | reject('eq', 'security') | list)) | unique }}
+    base_apt_types: "{{ ['deb', 'deb-src'] if base_vendor.deb_src else ['deb'] }}"
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+# Only when declared: a mirror is a site's routing workaround, never a product default
+# (baseline trap 2).
+- name: Render the distribution's sources on the site's mirror
+  ansible.builtin.template:
+    src: fundament.sources.j2
+    dest: "{{ base_apt_sources_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: base_sources_written
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+# Each distribution entry goes, every other line stays; the deb822 file only when every
+# URI of every stanza is the distribution's.
+- name: Convert the distribution's own entries
+  fundament.core.apt_sources:
+    archives: "{{ base_apt_sources[ansible_facts['distribution']].archives }}"
+    release: "{{ ansible_facts['distribution_release'] }}"
+    list_files: ["{{ base_apt_sources[ansible_facts['distribution']].vendor_list }}"]
+    deb822_files: ["{{ base_apt_sources[ansible_facts['distribution']].vendor_sources }}"]
+    state: convert
+  register: base_vendor_converted
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian != ''
+
+- name: Refresh the package cache after the sources changed
+  ansible.builtin.apt:
+    update_cache: true
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_sources_written is changed or base_vendor_converted is changed
+
+- name: Refresh the package cache when older than an hour
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Install the operator CLI set
+  ansible.builtin.package:
+    name: "{{ base_packages[ansible_facts['os_family']] + base_packages_extra }}"
+    state: present
+
+- name: Purge the Ubuntu installer baggage
+  ansible.builtin.apt:
+    name: "{{ base_remove_ubuntu }}"
+    state: absent
+    purge: true
+  when: ansible_facts['distribution'] == 'Ubuntu'

@@ -1,0 +1,9 @@
+# fundament auditd: the product rule set.
+-D
+-b {{ auditd_buffer }}
+{% for watch in auditd_present %}
+-w {{ watch.path }} -p {{ watch.perm }} -k {{ watch.key }}
+{% endfor %}
+{% if auditd_immutable %}
+-e 2
+{% endif %}

@@ -42,8 +42,10 @@ never a pattern. The role declares no
 per-host option, so a host cannot set them on its own. The textfile
 directory and the TLS flag are not site values: a binding function derives
 them from the observability role and from the programs a host carries
-([../model/roles.md#bindings](../model/roles.md#bindings); none ships yet,
-so the role defaults apply). `fundament converge` hands the resolved
+([../model/roles.md#bindings](../model/roles.md#bindings); none binds
+`host_kit` yet, so the role defaults apply). The consumers bind the kit's
+resolved prefix and textfile directory from it, never a second default
+([../base/index.md#the-kit-and-its-consumers](../base/index.md#the-kit-and-its-consumers)). `fundament converge` hands the resolved
 values to the role as host variables through the inventory projection
 ([../converge/index.md#the-inventory-plugin](../converge/index.md#the-inventory-plugin)).
 
@@ -266,15 +268,18 @@ the kit without the daemon's role would use the fact up. `systemctl show
 
 ## For a consumer role
 
-No consumer exists yet; this is the contract the first one follows.
+The consumers so far are `unattended_updates` and `disk_encryption`
+([../base/index.md#the-kit-and-its-consumers](../base/index.md#the-kit-and-its-consumers)).
 
-- List the kit in `meta/main.yml` so it runs before the program is
-  installed or started. A role whose tasks are included piecemeal
-  (`include_role tasks_from`) keeps no dependencies: `include_role` runs
-  them and would build the kit on every host it reaches.
-- Gate a dependency with the same condition as the leg that needs it, and
-  put tags on the role at its invocation, not on its tasks, so a
-  tag-limited run reaches the dependency.
+- Order the role after the kit in the profile table, with
+  `after: [fundament.core.host_kit]` and its `why` on the row
+  ([../model/roles.md#the-profile-table](../model/roles.md#the-profile-table)),
+  never with a meta dependency: ordering is declared once, and the
+  converge's `include_role` runs a role's meta dependencies again on every
+  include.
+- Take the kit's prefix and textfile directory as bound inputs, from the
+  host's resolved `host_kit_prefix` and `host_kit_textfile_dir`, never as
+  a default of your own.
 - `host_kit_require_tls_trust` is a host-level value, never a dependency
   parameter (argument spec).
 - Declare the role's own options in its `meta/argument_specs.yml`, every

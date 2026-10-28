@@ -1,0 +1,11 @@
+# fundament unattended_updates: security updates, applied, never rebooting.
+[commands]
+upgrade_type = security
+random_sleep = 0
+network_online_timeout = 60
+download_updates = yes
+apply_updates = {{ 'yes' if unattended_updates_enabled else 'no' }}
+reboot = never
+
+[emitters]
+emit_via = stdio

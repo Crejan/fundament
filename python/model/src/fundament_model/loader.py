@@ -8,6 +8,7 @@ query can answer. All problems are collected and raised as one ModelError.
 from __future__ import annotations
 
 import re
+import stat
 from dataclasses import replace
 from pathlib import Path
 
@@ -33,7 +34,7 @@ from .idp import check_idp
 from .inventory import check_findings, check_inventory
 from .load_cloud import check_cloud, cloud_of
 from .load_edge import check_edge, records_of
-from .load_identity import check_identity, identity_of, people_of, persons_of
+from .load_identity import SSH_KEY, check_identity, identity_of, people_of, persons_of
 from .load_net import host_of, rows_of, segments_of, validate_hosts
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of
 from .load_people import check_people
@@ -48,6 +49,8 @@ from .secret_slots import derive
 from .servers import check_servers
 from .yamlio import read_yaml
 
+# The managed class's slot whose public half the runner's agent and root's key file share.
+AUTOMATION_KEY = "site/automation-key"
 _REALM = re.compile(r"[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?(\.[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+")
 
 
@@ -102,6 +105,44 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         contact=c.text(data, "contact", where, default=None),
         mirrors=dict(mirrors), providers=providers, shared_slots=shared, secrets=secrets,
         controller=controller)
+
+
+def _automation_public(c: Check, site_dir: Path) -> str | None:
+    """The automation key's public half, the one file of public/ the loader reads: a
+    regular file holding one whole key line; absent is None (the store writes it on init,
+    after a first load)."""
+    rel = f"{PUBLIC_DIR}/{AUTOMATION_KEY}.pub"
+    path = site_dir / rel
+    # Every component below the site: a linked public/ or public/site would hand the
+    # loader a file from elsewhere as well as a linked leaf.
+    parts = rel.split("/")
+    for depth in range(1, len(parts)):
+        folder = site_dir.joinpath(*parts[:depth])
+        if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+            c.add(f"site {site_dir.name}: {'/'.join(parts[:depth])} is a link or no "
+                  "directory; a site holds the public half under plain directories")
+            return None
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        c.add(f"site {site_dir.name}: {rel}: unreadable ({exc.strerror})")
+        return None
+    if not stat.S_ISREG(mode):
+        c.add(f"site {site_dir.name}: {rel} is not a regular file (a link or a directory); "
+              "a site holds the public half as a file")
+        return None
+    try:
+        text = path.read_text(encoding="ascii")
+    except (OSError, UnicodeDecodeError) as exc:
+        c.add(f"site {site_dir.name}: {rel}: not an ASCII key line ({exc})")
+        return None
+    line = text[:-1] if text.endswith("\n") else text
+    if not SSH_KEY.fullmatch(line):
+        c.add(f"site {site_dir.name}: {rel} is not one whole SSH public key line")
+        return None
+    return line
 
 
 def load_site_info(site_dir: str | Path) -> SiteInfo:
@@ -261,6 +302,7 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
         c.problems += check_inventory(site)
         c.problems += check_reach(site)
     check_storage(c, site)
+    site = replace(site, automation_public=_automation_public(c, site_dir))
     if c.problems:
         raise ModelError(c.problems)
     return replace(site, findings=check_findings(site))

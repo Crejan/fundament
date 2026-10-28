@@ -11,8 +11,9 @@ The table is `profile_table.py`; the role catalogue `rolespecs.py`; tiers
 ## A parameter is declared once, at its role
 
 A role declares its options in `meta/argument_specs.yml` (the `main` entry
-point), as every Ansible role does, and the options a host may set on its
-own in `meta/fundament.yml` (`per_host`). There is no second declaration in
+point), as every Ansible role does, and in `meta/fundament.yml` which of
+them a host may set on its own (`per_host`), which are URLs (`url`, with
+`signed`) and which its binding alone sets (`bound`). There is no second declaration in
 the model: `make catalogue/roles` translates the specs into the model's
 declaration form
 ([catalogue.md#typed-parameters](catalogue.md#typed-parameters)) and
@@ -121,6 +122,39 @@ repeat the check. The value is checked as printable ASCII before
 `urllib.parse.urlsplit` reads it, because `urlsplit` drops tabs and line
 breaks without a word. A refusal names the reason.
 
+`signed: [option]` in `meta/fundament.yml`, beside `url`, admits `http`
+as well for that option (`ParamSpec.signed`, `url_problem(value,
+signed)`); every other check stays. It is for a URL whose role verifies a
+signature over what it fetches, so the transport adds nothing the
+signature does not already prove: today `base_mirror_debian`, whose
+sources carry `Signed-By`
+([../base/base.md#mirror-and-sources](../base/base.md#mirror-and-sources)).
+The build refuses a `signed` entry that `url` does not list, and the
+loader a `signed` on any type but `url`. What keeps the signature check
+on is the role surface's `apt-insecure` rule
+([The role surface](#the-role-surface)) and the role's own guard; a URL
+option without `signed` stays https only.
+
+### Bound options
+
+`bound: [option]` in `meta/fundament.yml` names the options the role's
+profile row's binding alone sets ([Bindings](#bindings)). Each is declared
+in `meta/argument_specs.yml` like any other, `required: true` or with a
+default, so a direct caller still meets Ansible's check. Rules, checked by
+the build and at load:
+
+- `bound` names declared options only, and no option is both `bound` and
+  `per_host`: the binding is its one writer.
+- No level sets a bound option ([Parameter values](#parameter-values)): a
+  value for one on a host, a hardware or CPU row or a class of either
+  layer is a load problem naming the role. Without the rule a class value
+  and a binding could both set it, and the winner would be an accident of
+  merge order.
+- The binding returns exactly the role's `bound` set, no key more or
+  fewer.
+
+`roles.yml` carries the set as `bound` per role.
+
 ## Role names
 
 A role name is a collection role name, `<namespace>.<collection>.<role>`:
@@ -173,7 +207,9 @@ Scanned:
   as a task file, wherever it lives (`files/`, `templates/`, `vars/`);
 - every file under `templates/`, whole and recursively.
 
-`files/` ships verbatim and is otherwise not scanned. The task rules
+`files/` ships verbatim and is scanned for the `apt-insecure` rule only
+(text files; a binary such as a wheel is skipped), since what it writes
+onto a host is what apt reads. The task rules
 (delegation, connection, shell, include, target) apply to every scanned
 YAML file, defaults and vars included. Jinja's own lexer reads each
 string, as an expression under `when`, `changed_when`, `failed_when`,
@@ -200,6 +236,12 @@ it:
 | `shell` | `shell`, `raw`, `script`, `command` without `argv`, an `action:` or `local_action:` naming one of them, the `pipe` and `lines` lookups, an argv that is not a literal list or whose program is templated, and an argv that runs a shell (with or without `-c`), `su`, `runuser`, `ssh`, `watch` or an interpreter on an inline program, behind any wrapper, `find -exec`, `uv run` or `uvx` ([Inline programs](#inline-programs)) |
 | `include` | an include whose path is templated or leaves the role; a templated, absolute or `..` `tasks_from`, `vars_from`, `defaults_from` or `handlers_from`; an `include_role` or `import_role` whose name is templated or not a literal string |
 | `regex-anchor` | a `match`, `search` or `regex_search` literal ending in `$`, which admits a trailing newline |
+| `apt-insecure` | an apt switch that skips the signature check or the metadata's expiry, in any spelling `rolesurface.APT_INSECURE` holds (the source options `trusted`, `allow-insecure`, `allow-weak`, `allow-downgrade-to-insecure`, one-line and deb822, `force-yes` in argv and `apt.conf`, `Check-Valid-Until` switched off, the `apt.conf` keys and the apt module's parameters), and the apt module's `force` (`rolesurface.APT_MODULES`; it implies `allow_unauthenticated`, while `force` of other modules stays free), in role YAML (`!unsafe` values included), templates and `files/` |
+
+Why `apt-insecure`: an http mirror is admitted only because apt verifies
+what it fetches ([URL options](#url-options)); one of these switches in
+a role would remove that reason. `Check-Valid-Until` off lets a man in the
+middle replay old signed metadata from an http mirror. `rolesurface.apt_hits` is the matcher.
 
 Why `%` and `format`: both are template languages beside Jinja that reach
 Python attributes; a `%` in literal YAML is not evaluated by Ansible, and
@@ -312,7 +354,23 @@ A predicate is a model fact, never a probe of the host: `hardware_gpu`,
 `hardware_module` and `hardware_psu_sensors` read the host's hardware row,
 `backups` whether it runs backup entries, `diag` whether its blocks carry
 diag verbs (`diag_nouns(site, host)`), `realm_member` whether it joins the
-directory ([inventory.md#realm-members](inventory.md#realm-members)). The
+directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
+
+- `encrypted_layout`: `install_layout(site, host)` is `encrypted`
+  ([operations.md#install-layout](operations.md#install-layout)).
+- `kernel_audit`: the host's kind is in `operations.INSTALLED_KINDS`, so
+  it owns its kernel's audit subsystem; never a container or an
+  appliance. By kind, not by class: a class flag would lie on a container
+  of an audited class.
+- `ssh_beyond_segment`: the host provides an ssh service
+  (`query.ssh_service`) and `policy.flows_to(site, host)` holds an
+  `allow` rule reaching that service's ssh port (by the service, or a
+  segment or interface target whose protocol is tcp or any and whose
+  ports cover it) from a source prefix inside no prefix of a segment the
+  host has an attachment on, in the same family. Flows, not segment
+  roles, because the flows say who reaches sshd. The controller's own
+  reach flow counts as beyond, so most hosts hold it
+  ([../base/fail2ban.md](../base/fail2ban.md)). The
 vocabulary is `profile_table.PREDICATES`, the functions themselves; the
 load check reads their names there, so a row the load admits is one
 `role_list` can evaluate. A new predicate is a product change.
@@ -330,12 +388,50 @@ row kinds are site rows
 
 A `bind` row names `bind_<name>(site, host)` in `fundament_model.bindings`:
 the values a role takes from other model entities rather than from a
-level below. A binding comes with the role that needs it; none ships yet.
+level below, under the role's own option names. A binding is pure and
+raises `ModelError` on a site value it cannot emit; it comes with the
+role that needs it. Every row of one role names the same binding or none,
+else the load refuses the table. A binding name may hold `_`.
+
+A value is one of:
+
+- a plain value, checked like a level's (`check_value` against the
+  option's spec, so a bound `url` or `path` passes the same check as a
+  site one, then `lookup_problem`);
+- `Lookup(ref)`: a secret input, never a string. The ref must be in
+  `host_slots(site, host)`
+  ([secrets.md#the-slots-of-a-host](secrets.md#the-slots-of-a-host)),
+  else the load refuses it naming host and ref;
+- `Refusal(why)`: the binding will not render this input for this host.
+  The site loads, the line is a finding
+  ([inventory.md#refused-inputs](inventory.md#refused-inputs)), the
+  projection writes no value, and the runner's pre-flight refuses the host
+  as a target. Never a load problem: one host's missing fact must not
+  block every other reader of the site.
+
+`profile_table.bound_values(site, host)` runs, for every role in the
+host's role list, the binding of its earliest row and returns each value
+as `Param(value, "binding")`. It refuses a key set other than the role's
+`bound` set, a value that fails its option, a `Lookup` outside the host's
+slots, and any string at any depth, keys included, that holds a control
+character: no bound value spans a line of a configuration file. A binding
+never reads another bound option, only resolved level values
+(`profile_table.level_values`): an order among bindings would be a second
+table. `profile_table.binding_refusals(site, host)` lists the refusals as
+`<role>.<option>` -> why. The load runs `bound_values` for every host, so
+a malformed site value a binding reads (a window, an upstream name) is a
+load problem.
+
+The five bindings, their outputs and sources: the docstrings in
+`bindings.py`, and per role the pages under
+[../base/index.md](../base/index.md).
 
 ## Parameter values
 
 `params_for(site, host)` gives every option of every role in the host's
-role list as `Param(value, level)`, the first level that sets it:
+role list as `Param(value, level)`. A bound option has level `binding`
+([Bindings](#bindings)) and nothing else sets it; every other option takes
+the first level that sets it (`profile_table.LEVELS`):
 
 1. `host`: the host's `params`, options the role declares per host only;
 2. `hardware`: the host's hardware row;
@@ -440,5 +536,5 @@ tiers: [operations.md#maintenance](operations.md#maintenance).
   include outside the role.
 - URL values that pass [URL options](#url-options), path values that
   pass [Path options](#path-options).
-
-Not built: no `bind_*` function ships.
+- No value at any level for an option a role declares `bound`.
+- Site roles free of the `apt-insecure` switches, `files/` included.

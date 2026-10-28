@@ -1,0 +1,26 @@
+---
+# Every input of admin_keys; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Root's local key source, independent of the directory
+    description:
+      - Writes /etc/ssh/admin_keys/root exactly (the automation key's public half, then
+        the break-glass persons' keys), then the sshd drop-in that sorts before every
+        other writer and names /etc/ssh/admin_keys/%u as the key source, validated, then
+        removes superseded drop-ins. sshd reloads after an explicit sshd -t.
+    options:
+      admin_keys_automation_key:
+        type: str
+        required: true
+        description: The automation key's public half, one key line; the key the runner's
+          agent holds. Bound.
+      admin_keys_root_persons:
+        type: list
+        elements: str
+        default: []
+        description: The enabled persons' break-glass key lines. Bound.
+      admin_keys_home_fallback:
+        type: bool
+        default: true
+        description: Keep .ssh/authorized_keys as a second source; false where /home is a
+          share a publickey attempt must not stat. Bound.

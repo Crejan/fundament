@@ -15,7 +15,7 @@ from typing import Any
 from .entities import ACCESS_ALL, MANAGED_MARKER, Service, Site
 from .errors import ModelError
 from .people import active_accounts, active_grants, directory_services, recovery_group
-from .query import endpoint_segments, providers
+from .query import endpoint_segments, name_on, providers
 from .resolve import host_addresses, site_addresses
 
 IDP_TYPE = "idp"
@@ -103,8 +103,7 @@ def idp_federation(site: Site) -> Federation:
     ep = next(e for e in directory.endpoints if e.name == "ldaps")
     addrs = site_addresses(site)
     segment = endpoint_segments(addrs, ep, host)[0]
-    zone = site.segments[segment].zone
-    name = f"{host}.{zone}.{site.info.base_domain}" if zone else next(
+    name = name_on(site, host, segment) or next(
         a.address for a in host_addresses(addrs, host) if a.segment == segment)
     bind = next(a for a in site.catalogue.service_types[IDP_TYPE].accounts.values()
                 if a.kind == "bind")

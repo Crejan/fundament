@@ -62,8 +62,9 @@ is a site every query can answer. In order:
    home), the one directory the product writes into a site directory: the
    public halves `init` writes
    ([../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)).
-   The loader never descends into it, so nothing under it is read or
-   checked. `loader.layout_reads(rel)` names the files some reader of
+   The loader reads one file there, the automation key's public half
+   ([step 7](#the-automation-keys-public-half)); nothing else under it is
+   read or checked. `loader.layout_reads(rel)` names the files some reader of
    the site reads (a named model file, a `*.yml` of a table or hardware
    directory, a public half), for the converge's check of ignored files
    ([../converge/index.md#the-second-boundary](../converge/index.md#the-second-boundary)).
@@ -85,15 +86,39 @@ is a site every query can answer. In order:
    A later stage on a broken earlier one would report consequences instead
    of causes.
 6. Storage checks.
-7. The loaded site's `findings`: what loads but a converge refuses, today
-   the hosts no connection derives for
-   ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)).
-   A finding is no problem: the load succeeds and carries it.
+7. The automation key's public half
+   ([below](#the-automation-keys-public-half)).
+8. The loaded site's `findings`: what loads but a converge refuses: the
+   hosts no connection derives for
+   ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)) and
+   the inputs a binding refuses
+   ([inventory.md#refused-inputs](inventory.md#refused-inputs)). A finding
+   is no problem: the load succeeds and carries it.
 
 Every problem is collected and raised together as one `ModelError`, each
 line naming its file and entity. `load_site_info(site_dir)` reads and
 validates `site.yml` alone, for a reader that needs the site's settings and
 not its model.
+
+### The automation key's public half
+
+`Site.automation_public` holds the public half of the managed class's
+slot `loader.AUTOMATION_KEY`, read from `<site>/public/<slot>.pub`
+(the store's `PUBLIC_DIR`, one home). A link or a non-directory at any
+component below the site (`public/`, `public/site`) is a load problem, as
+it would hand the loader a file from elsewhere; the leaf is `lstat`ed: a
+link or anything but a regular file is a load problem, and so is content that is
+not one whole SSH public key line (`load_identity.SSH_KEY`, full match,
+one trailing newline allowed). An absent file is `None`, never a problem:
+the secret CLI loads the site before `init` writes the half.
+
+It is model data, not a role-side read: `bind_admin_keys` emits it into
+root's key file ([../base/admin_keys.md](../base/admin_keys.md)), and it
+is the same snapshot file the runner checks its agent against
+([../converge/index.md#the-agent](../converge/index.md#the-agent)), so the
+key a run logs in with is the key the file installs. Without it the
+binding refuses the input
+([roles.md#bindings](roles.md#bindings)).
 
 ### Whole-name patterns
 
@@ -128,7 +153,8 @@ when present.
 
 | File | Holds | Mechanism |
 |---|---|---|
-| `site.yml` | name, base domain, realm, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller) |
+| `site.yml` | name, base domain, realm, time zone, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller), [../base/base.md](../base/base.md) |
+| `public/` | the store's public halves; the loader reads the automation key's | [The automation key's public half](#the-automation-keys-public-half) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
 | `catalogue/profiles.yml`, `cpus.yml`, `roles.yml` | the site's profiles and class values; CPU rows; its own roles' parameters, generated | [roles.md](roles.md) |
 | `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [hosts.md](hosts.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
@@ -147,8 +173,9 @@ when present.
 
 - The inventory plugin around `inventory(site)`
   ([inventory.md](inventory.md)).
-- `bind_*` functions, the product's delivery, profile and observability rows
-  for units not yet built: each comes with its unit.
+- `bind_*` functions beyond the base profile's five, the product's
+  delivery, profile and observability rows for units not yet built: each
+  comes with its unit.
 - Who writes the dynamic anchor record (the provider driver is named, not
   built; [cloud.md#booking-estates](cloud.md#booking-estates)).
 - The NT-hash scheme: a local person's SMB hash derives from the stored
@@ -162,5 +189,7 @@ when present.
   never rendered with `aclgen` ([policy.md#aerleon](policy.md#aerleon)).
 - Entitlements nothing reads and mutually exclusive entitlements are not
   checked: they need report or delivery metadata the model does not carry.
-- No renderer, converge or driver consumes any revision 3 or 4 attribute
-  yet; every query is proven by the unit tests under `tests/model/` only.
+- Beyond the base profile's bindings
+  ([../base/index.md](../base/index.md)), no renderer, converge or driver
+  consumes a revision 3 or 4 attribute yet; those queries are proven by
+  the unit tests under `tests/model/` only.

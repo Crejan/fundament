@@ -1,0 +1,32 @@
+---
+# One handler per restart; names carry the role, since handler names are global in a play.
+# No reboot handler anywhere in the product (baseline trap 22).
+
+- name: "base: restart chrony"
+  ansible.builtin.systemd_service:
+    name: "{{ base_chrony[ansible_facts['os_family']].unit }}"
+    state: restarted
+    daemon_reload: true
+
+- name: "base: restart journald"
+  ansible.builtin.systemd_service:
+    name: systemd-journald
+    state: restarted
+
+- name: "base: update-grub"
+  ansible.builtin.command:
+    argv: [update-grub]
+  changed_when: true
+  when: ansible_facts['os_family'] == 'Debian'
+  listen: "base: regenerate the GRUB configuration"
+
+- name: "base: grub2-mkconfig"
+  ansible.builtin.command:
+    argv: [grub2-mkconfig, -o, /boot/grub2/grub.cfg]
+  changed_when: true
+  when: ansible_facts['os_family'] == 'RedHat'
+  listen: "base: regenerate the GRUB configuration"
+
+- name: "base: reload systemd"
+  ansible.builtin.systemd_service:
+    daemon_reload: true

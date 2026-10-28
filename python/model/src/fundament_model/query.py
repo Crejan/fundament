@@ -137,6 +137,30 @@ def address(site: Site, host: str, segment: str, interface: str | None = None,
     return value
 
 
+def name_on(site: Site, host: str, segment: str) -> str | None:
+    """The host's name on a segment, `<host>.<zone>.<base domain>`; None where the segment
+    has no zone. The one formatter of a host's segment name outside the resolver."""
+    zone = site.segments[segment].zone
+    return f"{host}.{zone}.{site.info.base_domain}" if zone else None
+
+
+def fqdn_attachment(site: Site, host: str) -> Address | None:
+    """The attachment the host's FQDN names: its own first one (not the BMC's, not retired),
+    in the site's segment order, on a segment with a zone (design note base-roles 1.3)."""
+    require_host(site, host)
+    return next((a for a in host_addresses(site_addresses(site), host)
+                 if site.segments[a.segment].zone is not None), None)
+
+
+def fqdn(site: Site, host: str) -> str | None:
+    """The host's FQDN: its label on `fqdn_attachment`, the same string the resolver
+    answers (`names`); None where no attachment is on a zoned segment."""
+    rec = fqdn_attachment(site, host)
+    if rec is None:
+        return None
+    return f"{rec.label}.{site.segments[rec.segment].zone}.{site.info.base_domain}"
+
+
 def names(site: Site, host: str) -> list[Name]:
     """Every name that resolves to the host or its BMC, sorted by fqdn."""
     require_host(site, host)
@@ -247,10 +271,7 @@ def _share_server(site: Site, service: str) -> str:
     service's first endpoint, or its address there on a segment without names."""
     svc = site.services[service]
     host, segment = svc.provider_host, svc.endpoints[0].segments[0]
-    zone = site.segments[segment].zone
-    if zone is None:
-        return address(site, host, segment)
-    return f"{host}.{zone}.{site.info.base_domain}"
+    return name_on(site, host, segment) or address(site, host, segment)
 
 
 def shares_for_class(site: Site, cls: str) -> list[Mount]:

@@ -1,0 +1,124 @@
+---
+# Every input of base; values live in defaults/main.yml (a test holds them equal). The
+# options meta/fundament.yml lists as bound come from the profile row's binding.
+argument_specs:
+  main:
+    short_description: What every managed host gets first
+    description:
+      - Package prerequisites (needrestart in list mode before any install, the site's
+        mirror, the operator CLI set, the Ubuntu purge list), the host's name and hosts
+        line, time zone and locale, chrony with the model's time sources, the journal cap,
+        and on machines the serial consoles, the GRUB defaults, masked sleep targets and
+        e2scrub where the root volume group has no free extents. Never reboots.
+    options:
+      base_host_name:
+        type: str
+        required: true
+        description: The model name of the host, its short name. Bound.
+      base_fqdn:
+        type: str
+        default: ""
+        description: The host's FQDN; empty where no attachment sits on a zoned segment
+          (the name is then left alone). Bound.
+      base_hosts_address:
+        type: str
+        default: ""
+        description: Where base_hosts_loopback is false, the address the names map to - the
+          host's attachment on its cluster's link segment, outside a cluster its FQDN's
+          attachment, from the model (decision 51); empty otherwise. Bound.
+      base_mirror_debian:
+        type: str
+        default: ""
+        description: The site's apt mirror of the distribution's main archive; empty keeps
+          the distribution's sources untouched. An https URL, or http since apt checks the
+          archive's signature against the keyring the rendered source names (signed in
+          meta/fundament.yml, decision 51). Bound.
+      base_mirror_rhel:
+        type: str
+        default: ""
+        description: The site's dnf mirror; no rewrite exists for dnf in this release, a
+          declared one fails the host by name. Bound.
+      base_timezone:
+        type: str
+        required: true
+        description: The site's time zone, a name under /usr/share/zoneinfo. Bound.
+      base_locale:
+        type: str
+        required: true
+        description: The site's locale, written as LANG. Bound.
+      base_time_servers:
+        type: list
+        elements: str
+        default: []
+        description: The model's time servers for the host, preferred. Bound.
+      base_time_upstream:
+        type: list
+        elements: str
+        default: []
+        description: On a time provider, the external sources it follows. Bound.
+      base_time_allow:
+        type: list
+        elements: str
+        default: []
+        description: On a time provider, the prefixes it serves time to. Bound.
+      base_machine:
+        type: bool
+        default: false
+        description: The host is a machine (consoles, GRUB, sleep targets, e2scrub). Bound.
+      base_consoles:
+        type: list
+        elements: str
+        default: []
+        description: The hardware row's serial consoles, C(tty<name>[,<speed>]), first
+          the GRUB menu's. Bound.
+      base_set_hostname:
+        type: bool
+        default: true
+        description: Write the FQDN as the static name; false on a cluster node whose
+          node name is its short installer name (a product class value).
+      base_hosts_loopback:
+        type: bool
+        default: true
+        description: Map the names to 127.0.1.1; false where the cluster needs the name on
+          the node's address (a product class value), which base_hosts_address then gets.
+      base_journal_cap:
+        type: str
+        default: 1G
+        description: journald SystemMaxUse, C(<n>K|M|G); a class value.
+      base_packages_extra:
+        type: list
+        elements: str
+        default: []
+        description: Packages installed beside the product's operator CLI set; a site
+          class value.
+      base_grub_gfxmode:
+        type: str
+        default: 1920x1080
+        description: GRUB graphics mode on a machine, C(<width>x<height>).
+      base_grub_timeout:
+        type: int
+        default: 5
+        description: GRUB menu timeout in seconds on a machine.
+      base_apt_components_debian:
+        type: list
+        elements: str
+        default: [main, contrib, non-free, non-free-firmware]
+        description: The components of the sources base renders on Debian with a site
+          mirror; the distribution's, a site class may narrow them.
+      base_apt_components_ubuntu:
+        type: list
+        elements: str
+        default: [main, restricted, universe, multiverse]
+        description: The components of the sources base renders on Ubuntu with a site
+          mirror.
+      base_apt_pockets_debian:
+        type: list
+        elements: str
+        default: [release, updates]
+        description: The pockets (release, updates, backports) of the main archive on
+          Debian with a site mirror; the security pocket is always there.
+      base_apt_pockets_ubuntu:
+        type: list
+        elements: str
+        default: [release, updates, backports]
+        description: The pockets of the main archive on Ubuntu with a site mirror.
