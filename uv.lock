@@ -186,8 +186,20 @@ wheels = [
 
 [[package]]
 name = "fundament-cli"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "python/cli" }
+dependencies = [
+    { name = "ansible-core" },
+    { name = "fundament-model" },
+    { name = "fundament-secrets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "ansible-core", specifier = ">=2.21" },
+    { name = "fundament-model", editable = "python/model" },
+    { name = "fundament-secrets", editable = "python/secret_store" },
+]
 
 [[package]]
 name = "fundament-host"
@@ -211,7 +223,7 @@ requires-dist = [
 
 [[package]]
 name = "fundament-secrets"
-version = "0.3.1"
+version = "0.3.2"
 source = { editable = "python/secret_store" }
 
 [package.optional-dependencies]

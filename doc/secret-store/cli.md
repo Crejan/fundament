@@ -31,7 +31,7 @@ The command is the operator's; an agent never runs it against a store
 | `list [prefix]` | the refs under a prefix |
 | `rm <ref>` | remove the ref and its public file |
 | `status [--remote]` | each provider's state |
-| `check` | the path rule (`Store.boundary`), then the findings of `Store.check`; fails when there is one |
+| `check` | the path rule (`Store.boundary`), then the findings of `Store.check`; fails when there is one; prints `Store.walk_warnings` to stderr without changing the exit code |
 | `import --map M --from DIR [--apply]` | migrate an old store ([Migration](#migration)) |
 
 `check` refuses (exit 2) when a local store path breaks the path rule

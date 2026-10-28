@@ -62,8 +62,9 @@ Intended, built unit by unit:
   workstation, observability, cloud, apps). Every role has
   `meta/argument_specs.yml`; plugins are thin wrappers over the Python
   model package.
-- `playbooks/` - the generic converge playbook, the profile table and the
-  lifecycle actions. No playbook names a host.
+- `playbooks/` - the profile table and the lifecycle actions. The generic
+  converge playbook is the core collection's (`fundament.core.converge`).
+  No playbook names a host.
 - `doc/` - mechanism documentation for the product; written only by the
   `fundament:docs` agent.
 - `tests/` - unit tests, with fixture sites that name nobody.

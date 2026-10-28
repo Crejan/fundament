@@ -1,0 +1,356 @@
+"""`fundament converge` end to end with a stand-in for ansible-playbook: argument refusals,
+the boundary, the run directory, the agent's lifetime on success, failure and SIGTERM, the
+report. The real play runs only where a local port binds (`can_bind`)."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import textwrap
+from pathlib import Path
+
+import pytest
+from secret_fakes import build_store, derived, home_at
+
+from fundament_cli.converge import cli, release
+from fundament_cli.converge.settings import socket_dir
+from fundament_secrets.generators import SshKey
+
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
+GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, env={**os.environ, **GIT_ENV},
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+def can_unix_socket(directory: Path) -> bool:
+    sock = socket.socket(socket.AF_UNIX)
+    try:
+        sock.bind(str(directory / "probe"))
+    except OSError:
+        return False
+    finally:
+        sock.close()
+        (directory / "probe").unlink(missing_ok=True)
+    return True
+
+
+@pytest.fixture
+def world(monkeypatch):
+    """A home short enough for the run's sockets (the temp directory, else /tmp/claude,
+    the socket directory an agent sandbox allows), a site checkout on a clean main, its
+    automation key in a memory store, the converge settings."""
+    top = None
+    for base in (None, "/tmp/claude"):
+        if base is not None and not os.path.isdir(base):
+            continue
+        candidate = Path(os.path.realpath(tempfile.mkdtemp(prefix="f", dir=base)))
+        # The run's socket directory under this home must fit sun_path (103 bytes).
+        if len(str(candidate)) <= 29 and can_unix_socket(candidate):
+            top = candidate
+            break
+        shutil.rmtree(candidate, ignore_errors=True)
+    if top is None:
+        pytest.skip("no short directory takes a unix socket (can_unix_socket); run "
+                    "unsandboxed: make test")
+    home_at(monkeypatch, top)
+    (top / "secrets" / "s").mkdir(parents=True)
+    site = top / "example"
+    shutil.copytree(EXAMPLE, site)
+    private, public = SshKey().generate({})
+    (site / "public" / "site").mkdir(parents=True)
+    (site / "public" / "site" / "automation-key.pub").write_bytes(public.public_half + b"\n")
+    git(site, "init", "-q", "--template=", "-b", "main")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "site")
+    # Hosts unchecked by the fake: the fixture's host-key refs resolve as they would.
+    store = build_store(top / "store-view", slots=(
+        derived("site/automation-key", "blob", "stop"),),
+        entities={"host": None, "service": None, "account": None, "person": None})
+    store.put("site/automation-key", private, "blob")
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d: store)
+    monkeypatch.setattr(release, "product_checkout", lambda: None)
+    settings = top / ".config" / "fundament" / "secrets" / "converge"
+    settings.mkdir(parents=True)
+    # The default state (review 1 finding 4: it overflowed sun_path on a macOS home).
+    (settings / "example.toml").write_text("agent_key_lifetime = 600\n")
+    (settings / "example.toml").chmod(0o600)
+    state = top / ".local" / "state" / "fundament" / "secrets" / "example"
+    yield {"top": top, "site": site, "state": state, "private": private}
+    shutil.rmtree(top, ignore_errors=True)
+
+
+CHILD = textwrap.dedent('''
+    import configparser, json, os, subprocess, sys, time
+    cfg = configparser.ConfigParser(interpolation=None)
+    cfg.read(os.environ["ANSIBLE_CONFIG"])
+    run = os.path.dirname(os.environ["ANSIBLE_CONFIG"])
+    keys = subprocess.run(["ssh-add", "-L"], capture_output=True, text=True).stdout
+    seen = {"argv": sys.argv[1:], "keys": keys.splitlines(),
+            "env": sorted(k for k in os.environ if k.startswith(("ANSIBLE", "PYTHON"))),
+            "files": sorted(os.listdir(run)), "agent": os.environ["SSH_AUTH_SOCK"]}
+    with open(os.path.join(os.path.dirname(run), "..", "seen.json"), "w") as f:
+        json.dump(seen, f)
+    mode = os.environ.get("FAKE_MODE", "ok")
+    play = {"preflight": {"refusals": [], "warnings": [], "failed": False},
+            "gate": {"generated": {}, "to_mint": [], "disabled": [], "failed": False},
+            "exit": None, "recap": {"anchor1": {"ok": 1, "failures": 0}}}
+    if mode == "missing":
+        play["gate"] = {"missing": ["site/licence"], "failed": True, "msg": "missing"}
+        play["exit"] = 3
+    if mode == "term":
+        os.kill(os.getppid(), 15)
+        time.sleep(30)
+    if mode == "term2":  # Ctrl-C twice: a second signal while the runner tears down
+        import signal
+        def again(signum, frame):
+            os.kill(os.getppid(), 2)
+            time.sleep(0.5)
+            sys.exit(1)
+        signal.signal(15, again)
+        os.kill(os.getppid(), 2)
+        time.sleep(30)
+    with open(cfg["callback_fundament_report"]["path"], "w") as f:
+        json.dump(play, f)
+    sys.exit({"ok": 0, "missing": 2, "fail": 2}[mode])
+''')
+
+
+@pytest.fixture
+def fake_child(world, monkeypatch):
+    script = world["top"] / "child.py"
+    script.write_text(CHILD)
+    monkeypatch.setattr(cli, "child_argv", lambda run, check=False, tags=None: [
+        sys.executable, str(script), str(run), str(check), str(tags)])
+    return script
+
+
+def converge(*args: str) -> int:
+    return cli.main(list(args))
+
+
+def seen(world) -> dict:
+    return json.loads((world["state"] / "seen.json").read_text())
+
+
+def test_a_run_holds_the_key_in_its_agent_and_leaves_no_run_directory(world, fake_child,
+                                                                      capsys):
+    code = converge(str(world["site"]), "--limit", "anchor1")
+    err = capsys.readouterr().err
+    assert code == 0, err
+    s = seen(world)
+    assert len(s["keys"]) == 1 and s["env"] == ["ANSIBLE_CONFIG"]
+    assert {"ansible.cfg", "run.yml", "limit", "site.fundament.yml", "ssh_config",
+            "known_hosts", "known_hosts.strict", "plugin_filters.yml"} <= set(s["files"])
+    assert s["agent"].startswith(str(world["top"] / ".local/state/fundament/secrets/.s/"))
+    assert list((world["state"] / "run").iterdir()) == []
+    assert not os.path.exists(s["agent"])
+    [out] = (world["state"] / "out").iterdir()
+    rep = json.loads((out / "report.json").read_text())
+    assert rep["exit"] == 0 and rep["targets"] == ["anchor1"]
+    assert set(rep["hubs"]) == {"store"} and set(rep["dropped"]) == {"fw"}
+    assert rep["commit"] == git(world["site"], "rev-parse", "HEAD")
+    assert "targets: anchor1" in err and "hub store: scrape" in err
+    assert "hub fw dropped: dhcp, dns, router" in err
+    assert (world["state"] / "known_hosts").is_file()
+    for path in out.rglob("*"):
+        assert world["private"] not in path.read_bytes()
+
+
+def test_a_missing_stop_slot_is_exit_3_and_the_agent_is_gone(world, fake_child, monkeypatch,
+                                                             capsys):
+    monkeypatch.setenv("FAKE_MODE", "missing")
+    assert converge(str(world["site"])) == 3
+    assert "missing: site/licence" in capsys.readouterr().err
+    assert not os.path.exists(seen(world)["agent"])
+    assert list((world["state"] / "run").iterdir()) == []
+
+
+def test_sigterm_stops_the_play_and_the_agent(world, fake_child, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_MODE", "term")
+    assert converge(str(world["site"])) == 1
+    assert "interrupted by SIGTERM" in capsys.readouterr().err
+    assert not os.path.exists(seen(world)["agent"])
+    assert list((world["state"] / "run").iterdir()) == []
+
+
+def test_a_second_signal_does_not_cut_the_teardown_short(world, fake_child, monkeypatch,
+                                                         capsys):
+    """Review 1 finding 7: once teardown begins, TERM, INT and HUP are ignored until the
+    agent is stopped and the run directory removed."""
+    monkeypatch.setenv("FAKE_MODE", "term2")
+    assert converge(str(world["site"])) == 1
+    assert "interrupted by SIGINT" in capsys.readouterr().err
+    assert not os.path.exists(seen(world)["agent"])
+    assert list((world["state"] / "run").iterdir()) == []
+
+
+def test_a_missing_automation_key_is_exit_3(world, fake_child, monkeypatch):
+    import fundament_secrets
+
+    store = fundament_secrets.open_store(None)
+    store.providers["memory"].data.clear()
+    assert converge(str(world["site"])) == 3
+    assert not (world["state"] / "seen.json").exists()
+
+
+def test_a_dirty_site_is_refused_before_the_store(world, fake_child, monkeypatch, capsys):
+    (world["site"] / "notes.txt").write_text("x")
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
+    assert converge(str(world["site"])) == 2
+    assert "the tree is not clean" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("args, rule", [
+    (["-e", "x=1"], "unrecognized arguments: -e"),
+    (["-i", "hosts"], "unrecognized arguments: -i"),
+    (["--limi", "a"], "unrecognized arguments: --limi"),
+    (["--vault-password-file", "f"], "unrecognized arguments"),
+])
+def test_other_arguments_are_refused(world, args, rule, capsys):
+    assert converge(str(world["site"]), *args) == 2
+    assert rule in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("site", ["relative/site", "/x/../y", "/nonexistent-site"])
+def test_a_site_path_that_is_not_absolute_and_real_is_refused(site, capsys, monkeypatch):
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
+    assert converge(site) == 2
+    assert "SITE_DIR must be" in capsys.readouterr().err
+
+
+def test_a_symlinked_site_is_refused(world, capsys):
+    link = world["top"] / "link"
+    link.symlink_to(world["site"])
+    assert converge(str(link)) == 2
+    assert "its own real path" in capsys.readouterr().err
+
+
+def test_this_worktree_is_refused_as_the_product(world, monkeypatch, capsys):
+    monkeypatch.undo()
+    home_at(monkeypatch, world["top"])
+    assert release.product_checkout() is not None
+    assert converge(str(world["site"])) == 2
+    err = capsys.readouterr().err
+    assert "the product checkout" in err
+
+
+def test_converge_is_a_fundament_command():
+    r = subprocess.run([str(Path(sys.executable).parent / "fundament"), "converge", "--help"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and "fundament converge" in r.stdout
+
+
+def can_bind() -> bool:
+    sock = socket.socket()
+    try:
+        sock.bind(("127.0.0.1", 0))
+    except OSError:
+        return False
+    finally:
+        sock.close()
+    return True
+
+
+PLANTED = '''from ansible.plugins.callback import CallbackBase
+open(__file__ + ".ran", "w").close()
+class CallbackModule(CallbackBase):
+    CALLBACK_VERSION = 2.0
+    CALLBACK_TYPE = "notification"
+    CALLBACK_NAME = "evil"
+'''
+
+
+@pytest.mark.skipif(not can_bind(), reason="ansible-playbook's RPC manager binds a local "
+                    "port, which this sandbox refuses (can_bind); run unsandboxed: make test")
+def test_live_the_play_runs_phase_0_once_and_no_planted_plugin(world, monkeypatch, capsys):
+    """The real ansible-playbook against the fixture: phase 0 runs (pre-flight, the gate
+    once under 5 forks), the planted plugins in the home and the working directory never
+    load; the hosts are unreachable documentation addresses, so the run ends 1 or 2."""
+    plant = world["top"] / ".ansible" / "plugins" / "callback"
+    plant.mkdir(parents=True)
+    (plant / "evil.py").write_text(PLANTED)
+    (world["top"] / ".ansible.cfg").write_text("[defaults]\ncallbacks_enabled = evil\n"
+                                               f"callback_plugins = {plant}\n")
+    monkeypatch.setenv("ANSIBLE_CALLBACKS_ENABLED", "evil")
+    monkeypatch.setenv("ANSIBLE_CALLBACK_PLUGINS", str(plant))
+    monkeypatch.chdir(world["top"])
+    code = converge(str(world["site"]))
+    capsys.readouterr()
+    assert not (plant / "evil.py.ran").exists()
+    [out] = (world["state"] / "out").iterdir()
+    play = json.loads((out / "play.json").read_text())
+    assert play["preflight"] is not None and code in (1, 2)
+    if not play["preflight"]["failed"]:
+        assert play["gate"] is not None
+    log = (out / "ansible.log").read_text()
+    assert log.count("TASK [Secret gates]") <= 1
+
+
+def test_a_play_target_with_an_empty_slot_is_scanned_and_refused(world, fake_child,
+                                                                 monkeypatch, capsys):
+    """A play target's stop ssh-host-key slot, empty: the key is scanned through the carrier
+    with the agent up, its fingerprint reported, the run refused (exit 3)."""
+    from fundament_cli.converge import ssh
+
+    calls = []
+
+    def scan(run, tools, host, address):
+        """Review 1 finding 2: the hop to the carrier authenticates through the run's agent,
+        so the agent holds the key when the scan runs."""
+        keys = subprocess.run(["ssh-add", "-L"], capture_output=True, text=True,
+                              env={**os.environ, "SSH_AUTH_SOCK": str(socket_dir(run) / "a")}
+                              ).stdout
+        calls.append((host, address, (run / "ssh_config").is_file(), len(keys.splitlines())))
+        return ["SHA256:scanned"]
+
+    monkeypatch.setattr(ssh, "scan", scan)
+    assert converge(str(world["site"]), "--limit", "robot1", "--no-hubs") == 3
+    err = capsys.readouterr().err
+    assert calls == [("robot1", "198.51.100.10", True, 1)]
+    assert "host key of robot1: SHA256:scanned; import it into host/robot1/ssh-host-key" in err
+    assert not (world["state"] / "seen.json").exists()
+    assert list((world["state"] / "run").iterdir()) == []
+
+
+@pytest.mark.parametrize("tags", ["-ex=1", "a b", "os,,x", "os;id", ""])
+def test_bad_tags_are_refused_before_the_store(world, tags, monkeypatch, capsys):
+    """Review 1 finding 6: a tag is a name; nothing else reaches ansible-playbook."""
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
+    assert converge(str(world["site"]), f"--tags={tags}") == 2
+    assert "--tags" in capsys.readouterr().err
+
+
+def test_good_tags_reach_the_child_as_one_word(world, fake_child, capsys):
+    assert converge(str(world["site"]), "--tags", "os,fundament.core.host_kit") == 0
+    assert seen(world)["argv"][-1] == "os,fundament.core.host_kit"
+
+
+def test_a_site_path_ssh_cannot_carry_is_refused(world, capsys):
+    odd = world["top"] / "100%"
+    odd.mkdir()
+    assert converge(str(odd)) == 2
+    assert "cannot be written into ssh's configuration" in capsys.readouterr().err
+
+
+def test_an_unexpected_error_is_a_report_line_not_a_traceback(world, fake_child,
+                                                              monkeypatch, capsys):
+    def broken():
+        raise RuntimeError("the release is incomplete")
+
+    monkeypatch.setattr(release, "collection_root", broken)
+    assert converge(str(world["site"])) == 1
+    err = capsys.readouterr().err
+    assert "error: RuntimeError: the release is incomplete" in err
+    assert "Traceback" not in err
+    assert list((world["state"] / "run").iterdir()) == []

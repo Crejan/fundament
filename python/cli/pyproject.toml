@@ -1,12 +1,24 @@
 [project]
 name = "fundament-cli"
-version = "0.1.0"
-description = "The fundament command: a dispatcher over the commands packages register."
+version = "0.2.0"
+description = "The fundament command: a dispatcher over the commands packages register, and `fundament converge`."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    # The site model: the inventory, the targets, the host keys and the unreachable targets
+    # the run derives (HostKey, unreachable_targets, PROJECTED are 0.5.1's).
+    "fundament-model>=0.5.1",
+    # The store: the automation key, the host-key slots, the hermetic git of the boundary check.
+    "fundament-secrets>=0.3.2",
+    # The converge runs ansible-playbook in-interpreter (`python -I -m ansible`); the
+    # configuration the runner writes is enumerated against 2.21's settings.
+    "ansible-core>=2.21",
+]
 
 [project.scripts]
 fundament = "fundament_cli:main"
+
+[project.entry-points."fundament.commands"]
+converge = "fundament_cli.converge.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -14,3 +26,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fundament_cli"]
+exclude = ["**/__pycache__"]
+
+# The installed release carries the core collection it converges with (runner brief B2):
+# `release.collection_root()` finds it as package data; a source checkout uses collections/.
+[tool.hatch.build.targets.wheel.force-include]
+"../../collections/ansible_collections/fundament/core" = "fundament_cli/collections/ansible_collections/fundament/core"

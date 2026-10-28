@@ -1,0 +1,4 @@
+# The run's plugin filter file: nothing rejected; it exists so the default under /etc is
+# never read.
+filter_version: '1.0'
+module_rejectlist: []

@@ -194,6 +194,8 @@ def cmd_check(store: Store, args) -> str:
             print(f"{f.ref} {f.problem}")
         raise Refused(f"{len(outside)} store path(s) break the {SANDBOX_SEGMENT}/ path rule; "
                       "the store's precondition does not hold")
+    for warning in store.walk_warnings():
+        print(f"warning: {warning}", file=sys.stderr)
     findings = store.check()
     for f in findings:
         print(f"{f.ref}: {f.problem}")

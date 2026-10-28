@@ -47,11 +47,14 @@ WHEELS := collections/ansible_collections/fundament/core/roles/host_kit/files/wh
 # (every new develop worktree) does not have yet; the locked sync is a no-op otherwise.
 # The model wheel, built after its role catalogue: the build hook refuses it otherwise.
 MODEL_WHEEL := dist/model
+# The runner's wheel carries the core collection, the host wheel inside it included: built last.
+CLI_WHEEL := dist/cli
 
 .PHONY: wheels
-wheels: catalogue/roles ## Build the host wheel into the host_kit role and the model wheel into dist/model (no build isolation: the lock pins the backend)
+wheels: catalogue/roles ## Build the host wheel into the host_kit role, the model wheel into dist/model, the CLI wheel (with the core collection) into dist/cli (no build isolation: the lock pins the backend)
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
 	rm -rf $(MODEL_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(MODEL_WHEEL) python/model
+	rm -rf $(CLI_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(CLI_WHEEL) python/cli
 
 .PHONY: check
 check: wheels lint test ## Everything a branch must pass before review

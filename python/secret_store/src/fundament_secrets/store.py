@@ -257,6 +257,11 @@ class Store:
                     findings.append(Finding(f"{type_}:", problem))
         return findings
 
+    def walk_warnings(self) -> list[str]:
+        """Each provider at or past half a bound that would refuse it (the git-crypt git
+        dir walk); `check` and the converge pre-flight print them, neither fails on them."""
+        return [w for _t, p in sorted(self.providers.items()) if (w := p.walk_warning())]
+
     def check(self) -> list[Finding]:
         findings: list[Finding] = []
         stored: dict[str, str] = {}

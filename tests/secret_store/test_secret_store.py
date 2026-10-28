@@ -411,3 +411,10 @@ def test_a_uid_without_a_passwd_entry_is_denied(tmp_path, monkeypatch):
     assert status.state == "denied" and "has no passwd entry" in status.detail
     with pytest.raises(StoreDenied, match="has no passwd entry"):
         settings_path("example")
+
+
+def test_walk_warnings_collects_every_provider(store, monkeypatch):
+    assert store.walk_warnings() == []
+    monkeypatch.setattr(store.providers["memory"], "walk_warning", lambda: "near the bound",
+                        raising=False)
+    assert store.walk_warnings() == ["near the bound"]

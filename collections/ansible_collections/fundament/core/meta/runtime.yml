@@ -1,0 +1,4 @@
+---
+# The converge runner's configuration is enumerated against this release line; with
+# collections_on_ansible_version_mismatch=error an older ansible-core refuses the collection.
+requires_ansible: ">=2.21.0"

@@ -58,6 +58,15 @@ Before every operation, reads and `status` included, in this order:
    cannot move the key, the config, the refs or the objects. The walk
    stops past `gitcrypt.WALK_LIMIT` entries and refuses rather than check
    half, naming `git gc` (auto-gc is off, so loose objects accumulate).
+   From half the bound on, `GitCrypt.walk_warning` names the count and
+   the bound; `fundament secret check` and the converge pre-flight print
+   it, and the store stays usable. The gc is the operator's, by hand, in
+   the store checkout:
+
+   ```
+   git -C <checkout> gc
+   ```
+
    What holds the key, the configuration and the objects is also held to
    the rule by path and listed by `paths()` (`gitcrypt._contents`):
    `config` (it names git-crypt's filter programs), `info/` (per-repo

@@ -1,0 +1,134 @@
+---
+# The product converge (runner design note 6, profile-table 3.5), run only by
+# `fundament converge`, which writes `fundament_run` and the limit. Phase 0 runs on every
+# host of the run and stops it before any host task; then one play per tier, in the
+# model's TIERS order, over the run's hosts of that tier (`fundament_run.tiers`, checked
+# by the pre-flight against each host's fundament_tier: a group made at run time cannot be
+# a play pattern, since host_pattern_mismatch=error refuses a group that never formed). A hub_only host runs only hub roles; until roles carry the hub
+# marker (design note 11, open 1) it runs none. The chassis play comes with the virt role.
+
+- name: Phase 0, pre-flight and secret gates
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+  tags: [always]
+  tasks:
+    - name: Pre-flight
+      fundament.core.preflight:
+      run_once: true
+
+    - name: Secret gates
+      fundament.core.secret_gate:
+      run_once: true
+
+- name: Tier appliance
+  hosts: "{{ fundament_run.tiers.appliance }}"
+  gather_facts: true
+  force_handlers: true
+  tasks:
+    - name: Apply the roles of the host
+      ansible.builtin.include_role:
+        name: "{{ item.role }}"
+        apply: {tags: "{{ item.tags + [item.phase] }}"}
+      loop: "{{ fundament_run.tier_roles.appliance | default([]) }}"
+      loop_control: {label: "{{ item.role }}"}
+      when:
+        - item.role in fundament_roles | map(attribute='role')
+        - inventory_hostname not in fundament_run.hub_only
+      tags: always
+
+- name: Tier hypervisor
+  hosts: "{{ fundament_run.tiers.hypervisor }}"
+  gather_facts: true
+  force_handlers: true
+  tasks:
+    - name: Apply the roles of the host
+      ansible.builtin.include_role:
+        name: "{{ item.role }}"
+        apply: {tags: "{{ item.tags + [item.phase] }}"}
+      loop: "{{ fundament_run.tier_roles.hypervisor | default([]) }}"
+      loop_control: {label: "{{ item.role }}"}
+      when:
+        - item.role in fundament_roles | map(attribute='role')
+        - inventory_hostname not in fundament_run.hub_only
+      tags: always
+
+- name: Tier identity
+  hosts: "{{ fundament_run.tiers.identity }}"
+  gather_facts: true
+  force_handlers: true
+  tasks:
+    - name: Apply the roles of the host
+      ansible.builtin.include_role:
+        name: "{{ item.role }}"
+        apply: {tags: "{{ item.tags + [item.phase] }}"}
+      loop: "{{ fundament_run.tier_roles.identity | default([]) }}"
+      loop_control: {label: "{{ item.role }}"}
+      when:
+        - item.role in fundament_roles | map(attribute='role')
+        - inventory_hostname not in fundament_run.hub_only
+      tags: always
+
+- name: Tier storage
+  hosts: "{{ fundament_run.tiers.storage }}"
+  gather_facts: true
+  force_handlers: true
+  tasks:
+    - name: Apply the roles of the host
+      ansible.builtin.include_role:
+        name: "{{ item.role }}"
+        apply: {tags: "{{ item.tags + [item.phase] }}"}
+      loop: "{{ fundament_run.tier_roles.storage | default([]) }}"
+      loop_control: {label: "{{ item.role }}"}
+      when:
+        - item.role in fundament_roles | map(attribute='role')
+        - inventory_hostname not in fundament_run.hub_only
+      tags: always
+
+- name: Tier shared
+  hosts: "{{ fundament_run.tiers.shared }}"
+  gather_facts: true
+  force_handlers: true
+  tasks:
+    - name: Apply the roles of the host
+      ansible.builtin.include_role:
+        name: "{{ item.role }}"
+        apply: {tags: "{{ item.tags + [item.phase] }}"}
+      loop: "{{ fundament_run.tier_roles.shared | default([]) }}"
+      loop_control: {label: "{{ item.role }}"}
+      when:
+        - item.role in fundament_roles | map(attribute='role')
+        - inventory_hostname not in fundament_run.hub_only
+      tags: always
+
+- name: Tier client
+  hosts: "{{ fundament_run.tiers.client }}"
+  gather_facts: true
+  force_handlers: true
+  tasks:
+    - name: Apply the roles of the host
+      ansible.builtin.include_role:
+        name: "{{ item.role }}"
+        apply: {tags: "{{ item.tags + [item.phase] }}"}
+      loop: "{{ fundament_run.tier_roles.client | default([]) }}"
+      loop_control: {label: "{{ item.role }}"}
+      when:
+        - item.role in fundament_roles | map(attribute='role')
+        - inventory_hostname not in fundament_run.hub_only
+      tags: always
+
+- name: Tier hub
+  hosts: "{{ fundament_run.tiers.hub }}"
+  gather_facts: true
+  force_handlers: true
+  tasks:
+    - name: Apply the roles of the host
+      ansible.builtin.include_role:
+        name: "{{ item.role }}"
+        apply: {tags: "{{ item.tags + [item.phase] }}"}
+      loop: "{{ fundament_run.tier_roles.hub | default([]) }}"
+      loop_control: {label: "{{ item.role }}"}
+      when:
+        - item.role in fundament_roles | map(attribute='role')
+        - inventory_hostname not in fundament_run.hub_only
+      tags: always

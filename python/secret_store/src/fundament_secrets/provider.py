@@ -99,6 +99,10 @@ class Provider(ABC):
     def limits(self) -> Limits:
         return Limits()
 
+    def walk_warning(self) -> str | None:
+        """Why the provider nears a bound of its own that would refuse it, or None."""
+        return None
+
     def paths(self) -> tuple[Path, ...]:
         """The paths on this controller that hold plaintext or a key; `check` holds each to
         the store's path rule. A provider without a local path has none."""

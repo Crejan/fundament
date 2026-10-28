@@ -1450,3 +1450,30 @@ def test_a_pending_blob_the_attributes_do_not_route_is_pushed(world):
     assert b.put(R("site/other"), b"o") is True
     raw = world.git(world.root, "--git-dir", str(world.remote), "show", "main:README").stdout
     assert raw == "plain notes\n"
+
+
+def test_the_walk_warning_comes_at_half_the_bound(world, monkeypatch):
+    """Runner brief A5: the warning names the count, the bound and `git gc`, at half the
+    bound; silent below it; the store keeps working until the bound itself."""
+    from fundament_secrets import gitcrypt
+
+    gitdir = Path(world.git(world.a, "rev-parse", "--absolute-git-dir").stdout.strip())
+    count = gitcrypt.walk_entries(gitdir, 10**9)
+    a = world.provider(world.a)
+    monkeypatch.setattr(gitcrypt, "WALK_LIMIT", 2 * count + 2)
+    assert a.walk_warning() is None
+    monkeypatch.setattr(gitcrypt, "WALK_LIMIT", 2 * count)
+    warning = a.walk_warning()
+    assert f"holds {count} entries, the bound is {2 * count}" in warning
+    assert "run `git gc`" in warning and a.status().state == "usable"
+    monkeypatch.setattr(gitcrypt, "WALK_LIMIT", count - 1)
+    assert a.status().state == "denied"
+
+
+def test_walk_entries_stops_at_the_limit(tmp_path):
+    from fundament_secrets.gitcrypt import walk_entries
+
+    for i in range(5):
+        (tmp_path / f"d{i}").mkdir()
+        (tmp_path / f"d{i}" / "f").write_text("x")
+    assert walk_entries(tmp_path, 100) == 10 and walk_entries(tmp_path, 4) == 4

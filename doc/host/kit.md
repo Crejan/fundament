@@ -26,7 +26,9 @@ per-host option, so a host cannot set them on its own. The textfile
 directory and the TLS flag are not site values: a binding function derives
 them from the observability role and from the programs a host carries
 ([../model/roles.md#bindings](../model/roles.md#bindings); none ships yet,
-so the role defaults apply). No converge reads `params_for` yet either.
+so the role defaults apply). `fundament converge` hands the resolved
+values to the role as host variables through the inventory projection
+([../converge/index.md#the-inventory-plugin](../converge/index.md#the-inventory-plugin)).
 
 Before a converge the controller runs `make wheels` (or `make check`):
 
@@ -37,7 +39,10 @@ make wheels
 The wheel is untracked; without it the role fails on the controller,
 before it touches a host. The same target builds the model wheel, role
 catalogue included
-([../model/roles.md#a-parameter-is-declared-once-at-its-role](../model/roles.md#a-parameter-is-declared-once-at-its-role)).
+([../model/roles.md#a-parameter-is-declared-once-at-its-role](../model/roles.md#a-parameter-is-declared-once-at-its-role)),
+and last the `fundament-cli` wheel into `dist/cli`, which carries the
+core collection with this host wheel inside it
+([../converge/index.md#hermetic-ansible](../converge/index.md#hermetic-ansible)).
 
 A host needs egress to the uv release host and the managed-interpreter
 host, unless the two mirror inputs name reachable copies. It must be Linux

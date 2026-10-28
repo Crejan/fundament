@@ -308,3 +308,13 @@ def test_a_uid_without_a_passwd_entry_exits_denied(run, monkeypatch):
     monkeypatch.setattr(cli, "open_store", lambda site: settings_path("example"))
     code, _, err = run("status")
     assert code == 4 and "has no passwd entry" in err
+
+
+def test_check_warns_at_half_the_walk_bound_with_its_exit_code(run, store, monkeypatch):
+    """Runner brief A5: the warning comes while the store still works; check's code stays."""
+    quiet, out_quiet, err_quiet = run("check")
+    assert "warning" not in err_quiet
+    warning = "git-crypt.checkout /x: its git dir holds 6 entries, the bound is 10"
+    monkeypatch.setattr(mem(store), "walk_warning", lambda: warning, raising=False)
+    code, out, err = run("check")
+    assert (code, out) == (quiet, out_quiet) and f"warning: {warning}\n" in err

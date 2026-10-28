@@ -18,8 +18,9 @@ C5). `login` and `reach` on a managed host are refused, since a managed
 host's login is the product's; `reach` needs `login`.
 
 A carrier is a direct ssh hop that lands on a segment the target holds:
-the plugin builds the jump's ProxyCommand from the carrier's connection,
-which carries no method, so anything but a plain ssh hop would bypass the
+the projection names it as `fundament_jump` from the carrier's connection,
+which carries no method, and the runner builds the jump's ProxyCommand
+from that ([../converge/index.md#ssh_config](../converge/index.md#ssh_config)), so anything but a plain ssh hop would bypass the
 carrier or land somewhere else. What the files alone get wrong is refused
 at load by name (`guests.check_reach`, run after the flows resolve):
 
@@ -55,20 +56,20 @@ remember.
 
 ## Host keys
 
-Every host a run reaches has an `ssh-host-key` slot, and the runner writes
-the run's `known_hosts` from them, keyed by model name (decision 36 C2 as
-revised): there is no accept-new and nothing records a key by itself.
+Every host a run reaches has an `ssh-host-key` slot (decision 36 C2 as
+revised). The model declares the slots and never records a key itself;
+how a run checks host keys against them, including the trust on first use
+a managed host keeps until host-key delivery ships, is the converge's:
+[../converge/index.md#host-keys](../converge/index.md#host-keys).
 
 - A managed host's slot is generated (gate `generate`): the gate makes it
   before enrolment, enrolment installs the private half, and the store
   writes the public half beside the site.
 - A play target's slot (gate `stop`, kind `text`, the `slots.yml` WHEN key
   `target`: the host has a `login`) holds the host's public key lines,
-  which the operator imports, since the product never makes that key. On
-  first contact with an empty slot the runner scans the key through the
-  carrier, reports the fingerprint and refuses the host. It is the one
-  host-key value that is operator-imported data, not a generated pair's
-  public half.
+  which the operator imports, since the product never makes that key. It
+  is the one host-key value that is operator-imported data, not a
+  generated pair's public half.
 
 `host_keys(site)` gives each managed host and play target a
 `HostKey(ref, public)`: `ref` the slot, a pointer resolved; `public` true
@@ -102,10 +103,11 @@ named so the refresh can run only the parts a hub needs.
 
 `inventory(site)` is the inventory as data: a pure function of the site,
 sorted, byte-stable, so two runs on one model project the same bytes. The
-inventory plugin wraps it and adds only what is no model data: the site
-directory (`fundament_site_dir`), the run's SSH identity and the jump's
-ProxyCommand built from it. Variables, groups and `all_vars` are the
-README's; the load-bearing rules:
+inventory plugin `fundament.core.site` wraps it and adds only the site
+directory (`fundament_site_dir`); the run's SSH identity and the jump's
+ProxyCommand are the runner's `ssh_config`, never inventory variables
+([../converge/index.md#the-inventory-plugin](../converge/index.md#the-inventory-plugin)).
+Variables, groups and `all_vars` are the README's; the load-bearing rules:
 
 - Devices are never projected: nothing runs a play on a switch or a UPS.
 - Every name the projection and its plugin write is in
@@ -151,7 +153,8 @@ serves more than the converge (the secret CLI, the state report, every
 query read the site while a flow is still being declared), so one
 undeclared flow must not block every other reader; the converge needs the
 connection, and the runner's pre-flight refuses a run whose targets hold
-such a host, naming it. A host the site does not converge is a model host
+such a host, naming it
+([../converge/index.md#convergeyml](../converge/index.md#convergeyml)). A host the site does not converge is a model host
 without `managed`.
 
 `unreachable_targets(site)` is the one home of these findings: per managed
@@ -187,7 +190,7 @@ no finding.
   before the gate passes.
 - `parked` on a host it keeps but no longer converges.
 
-Not built: the inventory plugin; no `pct` connection or ProxyCommand
-through a carrier ran; no reader outside the model prints or refuses on the
-findings yet (the runner's pre-flight, the secret CLI and the state report
-are other units).
+Not built: no `pct` connection or ProxyCommand through a carrier ran; the
+converge refuses a `pct` target
+([../converge/index.md#convergeyml](../converge/index.md#convergeyml)); the
+secret CLI and the state report do not print the findings yet.

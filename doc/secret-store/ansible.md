@@ -152,6 +152,16 @@ parallel forks that queue on the store's lock
 
 Check mode lists the absent refs and changes nothing.
 
+## Exit codes for the converge
+
+A failed secret action's result carries `fundament_exit`, the code
+`fundament converge` returns for it, the store CLI's
+([cli.md](cli.md)): 4 when the store is locked, denied or unreachable, 3
+when a value is missing (`plugin_utils.secret_store.exit_code`);
+`secret_gate` sets 3 on missing `stop` slots. The converge's report
+callback carries the first one of phase 0 to the runner
+([../converge/index.md#exit-codes](../converge/index.md#exit-codes)).
+
 ## no_log
 
 `secret_file` and `secret_put` hold a value: before any module call they

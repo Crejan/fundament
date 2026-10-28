@@ -18,7 +18,8 @@ Nothing in the store tells an agent from a person: whoever can run
 `fundament secret` or a play against the store can read every value (`get`
 is ungated) and write any. On a controller that also runs agents, two
 boundaries keep agents out, each with an obligation the site repository
-carries. No code checks the obligations.
+carries. No code checks the obligations; the converge checks what it can
+see of the second ([Boundary 2](#boundary-2-the-converge)).
 
 ### Boundary 1: the path rule
 
@@ -66,6 +67,11 @@ The paths held to it:
 - the controller settings file, which says where the store is: an agent
   that could rewrite it could point the next write at a store it reads
   ([Controller settings](#controller-settings)).
+- the converge's settings file, its state and output directories and the
+  per-run socket directory holding the agent socket, which is root on
+  every host while a run lasts
+  ([../converge/index.md#controller-settings](../converge/index.md#controller-settings),
+  [../converge/index.md#the-run-directory](../converge/index.md#the-run-directory)).
 
 A provider reports its local paths (`Provider.paths()`: for git-crypt the
 checkout, the git dir and common dir, and their contents held to the rule;
@@ -142,20 +148,29 @@ sandbox fact:
   site repository on `main`;
 - a session started in the root checkout is the operator's own.
 
+`fundament converge` refuses a site or product checkout that is not a
+clean clone on `main`, before the store opens: a guard against converging
+an agent's worktree by mistake, not a proof
+([../converge/index.md#the-second-boundary](../converge/index.md#the-second-boundary)).
+
 Agents never touch the store. They declare slots in the model; the
 operator's converge creates what is missing in phase 0 through
 `secret_gate` ([ansible.md#secret_gate](ansible.md#secret_gate)).
 
-### Obligation 2: Ansible's search paths
+### Obligation 2: the converge's inputs
 
-The controller's Ansible search paths (`ANSIBLE_*` in the operator's
-environment, `~/.ansible`, every `ansible.cfg` Ansible reads) and the site
-repository's root checkout lie outside any agent's write allow: an agent
-that writes there places code in the next converge.
+The site repository's root checkout, and the product's when the runner
+runs from source, lie outside any agent's write allow: an agent that
+writes there places code in the next converge.
 
 Store git is hermetic, so git configuration runs nothing inside the
-store's transaction ([providers.md#hermetic-git](providers.md#hermetic-git));
-a converge entry point that does the same for Ansible is a later theme.
+store's transaction ([providers.md#hermetic-git](providers.md#hermetic-git)).
+`fundament converge` does the same for Ansible: `ANSIBLE_*`, `~/.ansible`
+and every `ansible.cfg` no longer reach it
+([../converge/index.md#hermetic-ansible](../converge/index.md#hermetic-ansible)).
+The ssh and git programs it resolves on `PATH` run with the automation key
+or the store; whether `PATH` joins this obligation is open
+([../decisions/2026-10-28-converge-runner.md#open](../decisions/2026-10-28-converge-runner.md#open)).
 
 ## The package
 
@@ -322,6 +337,10 @@ controller's settings ([Settings](#controller-settings)). Operations:
 - `boundary()` - findings of [the agent boundary](#the-agent-boundary),
   one per local store path outside it.
 - `gate(slots)` - phase 0 ([ansible.md#secret_gate](ansible.md#secret_gate)).
+- `walk_warnings()` - one warning per provider near a bound of its own
+  (`Provider.walk_warning`, none by default); for git-crypt the git-dir
+  walk ([providers.md#the-checkout](providers.md#the-checkout)).
+  `check` and the converge pre-flight print them.
 
 ## Routes and limits
 
@@ -377,6 +396,10 @@ FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
   environment name that names no provider type fails at once.
 - A missing required key leaves the provider `unconfigured`: the store
   opens, `status` reports it, and every operation on it fails.
+
+The converge keeps its own controller-local file beside this one, for its
+state and output directories, under the same rules
+([../converge/index.md#controller-settings](../converge/index.md#controller-settings)).
 
 ## Site view
 
@@ -459,9 +482,9 @@ removes the ref and runs `init` again.
   repository's `.claude/settings.json`
   ([Obligation 1](#obligation-1-the-deny-fragment)); agents in worktrees,
   converge from the root checkout on `main`
-  ([Boundary 2](#boundary-2-the-converge)); Ansible's search paths outside
+  ([Boundary 2](#boundary-2-the-converge)); the root checkouts outside
   any agent's write allow
-  ([Obligation 2](#obligation-2-ansibles-search-paths)).
+  ([Obligation 2](#obligation-2-the-converges-inputs)).
 - The git-crypt key in human custody; no tool here writes or moves it.
 - `public/` committed after each `init`.
 

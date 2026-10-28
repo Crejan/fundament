@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+DOCUMENTATION = r"""
+name: site
+author: fundament
+short_description: The site model as the inventory
+description:
+  - Loads the site model and renders C(fundament_model.inventory.inventory(site)) as hosts,
+    groups and variables, plus C(fundament_site_dir), the absolute site directory. Nothing
+    else, no SSH option and no secret value (a secret is a lazy lookup expression).
+  - The source is a file named C(*.fundament.yml) that the converge runner writes per run.
+  - Refused, before any host is added, are a relative or non-real C(site) (a relative
+    path follows the working directory), a C(host_vars/) or C(group_vars/) directory beside
+    the source (their values would outrank the projection), and a second source in one
+    run (two sources merge hosts of one name).
+  - A model error fails the parse with every problem at once.
+  - Every value is plain data, untrusted as a template, except a whole-value secret lookup
+    expression of the projection, which must render where a task uses it.
+options:
+  plugin:
+    description: The plugin's name.
+    required: true
+    choices: [fundament.core.site]
+  site:
+    description: The site directory, absolute and its own real path.
+    required: true
+    type: str
+"""
+
+EXAMPLES = r"""
+# <run>/site.fundament.yml
+plugin: fundament.core.site
+site: /home/op/sites/example
+"""
+
+import os  # noqa: E402
+import re  # noqa: E402
+
+from ansible.errors import AnsibleParserError  # noqa: E402
+from ansible.plugins.inventory import BaseInventoryPlugin  # noqa: E402
+from ansible.template import trust_as_template  # noqa: E402
+
+SUFFIX = ".fundament.yml"
+SITE_VAR = "fundament_site_dir"
+# The source this controller process loaded: a second one in the same run is refused.
+_LOADED: dict[str, str] = {}
+
+
+def trusted(value: object, lookup: str) -> object:
+    """The projection's lazy secret lookup as a template; every other value stays data."""
+    pattern = r"\{\{ lookup\('" + re.escape(lookup) + r"', '[^'{}\\]+'\) \}\}"
+    if isinstance(value, str) and re.fullmatch(pattern, value):
+        return trust_as_template(value)
+    return value
+
+
+def refusal(source: str, site: object) -> str | None:
+    """Why the source may not load, or None (projection traps 3, 10, 11)."""
+    if not isinstance(site, str) or not os.path.isabs(site) or ".." in site.split(os.sep):
+        return f"site {site!r} must be an absolute path without '..'"
+    if os.path.realpath(site) != site:
+        return f"site {site} is not its real path ({os.path.realpath(site)})"
+    beside = os.path.dirname(os.path.abspath(source))
+    for name in ("host_vars", "group_vars"):
+        if os.path.lexists(os.path.join(beside, name)):
+            return (f"{os.path.join(beside, name)} exists beside the source; its values "
+                    "would outrank the model's")
+    loaded = _LOADED.get("source")
+    if loaded is not None and loaded != os.path.abspath(source):
+        return (f"a second inventory source in one run: {loaded} (site {_LOADED['site']}) "
+                "is loaded already")
+    return None
+
+
+class InventoryModule(BaseInventoryPlugin):
+    NAME = "fundament.core.site"
+
+    def verify_file(self, path):
+        return super().verify_file(path) and path.endswith(SUFFIX)
+
+    def parse(self, inventory, loader, path, cache=True):
+        super().parse(inventory, loader, path, cache)
+        config = self._read_config_data(path)
+        site_dir = config.get("site")
+        problem = refusal(path, site_dir)
+        if problem:
+            raise AnsibleParserError(f"{self.NAME}: {problem}")
+        from fundament_model import ModelError, load_site
+        from fundament_model.inventory import SECRET_LOOKUP
+        from fundament_model.inventory import inventory as project
+
+        try:
+            site = load_site(site_dir)
+            inv = project(site)
+        except ModelError as exc:
+            raise AnsibleParserError(f"{self.NAME}: {site_dir}: the model does not load:\n"
+                                     + "\n".join(f"  {p}" for p in exc.problems)) from None
+        _LOADED.update(source=os.path.abspath(path), site=site.info.name)
+        for group in inv.groups:
+            self.inventory.add_group(group)
+        for host, variables in inv.hosts.items():
+            self.inventory.add_host(host)
+            for key, value in variables.items():
+                self.inventory.set_variable(host, key, trusted(value, SECRET_LOOKUP))
+        for group, members in inv.groups.items():
+            for host in members:
+                self.inventory.add_child(group, host)
+        for key, value in {**inv.all_vars, SITE_VAR: site_dir}.items():
+            self.inventory.set_variable("all", key, value)

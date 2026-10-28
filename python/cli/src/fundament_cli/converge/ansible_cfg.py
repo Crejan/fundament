@@ -1,0 +1,167 @@
+"""Hermetic Ansible: the configuration file the runner writes and the child's environment
+(runner design note 4; the analogue of the store's hermetic git, decision 40).
+
+Nothing from outside the installed release and the site checkout loads into the process
+that holds the store: no `ansible.cfg` of the working directory, the home or the system,
+no `ANSIBLE_*` or `PYTHON*` of the caller, no plugin, collection or role under the
+operator's home, beside ansible-core on `sys.path` or in the run directory. Every path
+setting names a file the runner wrote or `<run>/none`, which never exists; no setting is
+written empty, since an empty list is `['']` and an empty path is the file's directory.
+The one exception is `vars_plugins_enabled`, whose `['']` enables no vars plugin.
+"""
+
+from __future__ import annotations
+
+import shlex
+import sys
+from collections.abc import Mapping
+from importlib.resources import files
+from pathlib import Path
+
+from .settings import socket_dir
+
+CONFIG = "ansible.cfg"
+NONE = "none"  # <run>/none: the path every search path setting names, never created
+PLAYBOOK = "fundament.core.converge"
+INVENTORY = "site.fundament.yml"
+PLUGIN_FILTERS = "plugin_filters.yml"
+RUN_VARS = "run.yml"
+LIMIT = "limit"
+SSH_CONFIG = "ssh_config"
+AGENT = "a"
+PLAY_REPORT = "play.json"
+LOG = "ansible.log"
+
+# Variables the child never inherits: Ansible's own (both prefixes; `_ANSIBLE_*` are the
+# env-only settings), Python's (the interpreter runs with -I, but modules Ansible runs on
+# the controller start without it), the caller's agent and askpass, and the two programs
+# Ansible's settings take from unprefixed variables (EDITOR, PAGER). NO_COLOR, the third
+# unprefixed setting, runs nothing and stays.
+DROPPED_PREFIXES = ("ANSIBLE_", "_ANSIBLE_", "PYTHON", "SSH_ASKPASS")
+DROPPED = frozenset({"SSH_AUTH_SOCK", "SSH_AGENT_PID", "EDITOR", "PAGER"})
+# No ANSIBLE_* variable passes (runner brief B1): the file holds every setting.
+ALLOWED: frozenset[str] = frozenset()
+
+PLUGIN_TYPES = ("action", "become", "cache", "callback", "cliconf", "connection", "filter",
+                "httpapi", "inventory", "lookup", "netconf", "strategy", "terminal", "test",
+                "vars", "doc_fragment")
+
+
+def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
+        tuple[str, str, str, str]]:
+    """(section, key, value, reason) for every fixed setting, 50 of them: 45 of
+    ansible-core's base settings, 4 options of the ssh connection plugin and the report
+    callback's path. `out` is the run's output
+    directory, `ssh` the absolute path of the ssh the runner resolved."""
+    none = str(run / NONE)
+    rows = [
+        ("defaults", "home", str(run / "home"),
+         "Ansible's home (~/.ansible) holds plugins, collections and caches it loads"),
+        ("defaults", "local_tmp", str(run / "tmp"), "controller temp files stay in the run"),
+        ("defaults", "collections_path", str(collections),
+         "the release's own collection, never the environment or the site (B2)"),
+        ("defaults", "collections_scan_sys_path", "False",
+         "a collection installed beside ansible-core would load"),
+        ("defaults", "collections_on_ansible_version_mismatch", "error",
+         "a collection that does not support this ansible-core stops the run"),
+        ("defaults", "roles_path", none, "roles come from the release's collection only"),
+        ("defaults", "library", none, "modules come from the release's collection only"),
+        ("defaults", "module_utils", none, "module_utils come from collections only"),
+    ]
+    rows += [("defaults", f"{t}_plugins", none,
+              f"{t} plugins come from ansible-core and the release's collection only")
+             for t in PLUGIN_TYPES]
+    rows += [
+        ("defaults", "plugin_filters_cfg", str(run / PLUGIN_FILTERS),
+         "the default names a file under /etc"),
+        ("defaults", "inventory", str(run / INVENTORY),
+         "the one inventory source, the run's, read by fundament.core.site"),
+        ("defaults", "vars_plugins_enabled", "",
+         "no vars plugin: a host_vars/ or group_vars/ beside a source or playbook stays "
+         "unread (the one setting written empty: ['']) enables nothing"),
+        ("defaults", "stdout_callback", "ansible.builtin.default",
+         "the console output is ansible-core's, not a plugin found elsewhere"),
+        ("defaults", "callbacks_enabled", "fundament.core.report",
+         "the one extra callback writes the play's report"),
+        ("defaults", "log_path", str(out / LOG), "the log goes with the run's outputs (B3)"),
+        ("defaults", "retry_files_enabled", "False", "no retry file beside the playbook"),
+        ("defaults", "debug", "False",
+         "debug output prints module arguments and results regardless of no_log"),
+        ("defaults", "enable_task_debugger", "False",
+         "the debugger is an interactive prompt into task variables"),
+        ("defaults", "keep_remote_files", "False", "no module source left on a host"),
+        ("defaults", "nocows", "True", "with cows on, a cowsay on PATH runs"),
+        ("defaults", "host_key_checking", "True", "the run's ssh_config decides per host"),
+        ("defaults", "interpreter_python", "auto_silent",
+         "the projection's interpreter default"),
+        ("defaults", "force_handlers", "True",
+         "a failed host still runs the handlers its changes notified"),
+        ("inventory", "enable_plugins", "fundament.core.site",
+         "the model is the one inventory; no second source joins"),
+        ("inventory", "unparsed_is_failed", "True", "an unreadable source stops the run"),
+        ("inventory", "any_unparsed_is_failed", "True", "every source must parse"),
+        ("inventory", "host_pattern_mismatch", "error", "a limit that names no host stops"),
+        ("connection", "ssh_agent", "none",
+         "the runner's agent holds the key, never a variable of Ansible's own"),
+        ("connection", "pipelining", "True",
+         "secret_file streams content over stdin and needs it"),
+        ("ssh_connection", "ssh_executable", ssh,
+         "the ssh the runner resolved and reports"),
+        ("ssh_connection", "transfer_method", "piped",
+         "ssh is the only binary; no scp or sftp"),
+        ("ssh_connection", "ssh_args",
+         f"-F {shlex.quote(str(run / SSH_CONFIG))} -o ControlMaster=auto "
+         "-o ControlPersist=60s",
+         "the run's ssh_config, so neither the user's nor the system's applies"),
+        ("ssh_connection", "control_path_dir", str(socket_dir(run) / "c"),
+         "the default is ~/.ansible/cp"),
+        ("persistent_connection", "control_path_dir", str(socket_dir(run) / "pc"),
+         "persistent connection sockets stay in the run"),
+        ("callback_fundament_report", "path", str(out / PLAY_REPORT),
+         "where the report callback writes the play's results"),
+    ]
+    return rows
+
+
+def ansible_cfg(run: Path, out: Path, collections: Path, ssh: str) -> str:
+    """The configuration text: every setting under its section with its reason."""
+    sections: dict[str, list[str]] = {}
+    for section, key, value, reason in settings(run, out, collections, ssh):
+        if not value and key != "vars_plugins_enabled":
+            raise ValueError(f"[{section}] {key} would be written empty")
+        sections.setdefault(section, []).append(f"# {reason}\n{key} = {value}".rstrip())
+    head = "# Written by fundament converge for one run; every setting is fixed.\n"
+    return head + "".join(f"\n[{s}]\n" + "\n".join(lines) + "\n"
+                          for s, lines in sections.items())
+
+
+def write_config(run: Path, out: Path, collections: Path, ssh: str) -> Path:
+    """The configuration and the plugin filter file it names, into the run directory."""
+    (run / PLUGIN_FILTERS).write_bytes(
+        files("fundament_cli.converge").joinpath("data", PLUGIN_FILTERS).read_bytes())
+    path = run / CONFIG
+    path.write_text(ansible_cfg(run, out, collections, ssh), encoding="utf-8")
+    return path
+
+
+def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
+    """The child's environment: the caller's without anything Ansible, Python or the
+    caller's agent read, plus the run's configuration and agent; HOME and PATH stay (the
+    store anchors at the passwd home, ssh and git resolve on PATH)."""
+    env = {k: v for k, v in environ.items()
+           if k in ALLOWED or not (k.startswith(DROPPED_PREFIXES) or k in DROPPED)}
+    env["ANSIBLE_CONFIG"] = str(run / CONFIG)
+    env["SSH_AUTH_SOCK"] = str(socket_dir(run) / AGENT)
+    return env
+
+
+def child_argv(run: Path, *, check: bool = False, tags: str | None = None) -> list[str]:
+    """ansible-playbook in this interpreter, isolated (-I: no user site, no PYTHON*, no
+    script directory on sys.path), with the runner's own files only."""
+    argv = [sys.executable, "-I", "-m", "ansible", "playbook", PLAYBOOK,
+            "-e", f"@{run / RUN_VARS}", "--limit", f"@{run / LIMIT}"]
+    if check:
+        argv.append("--check")
+    if tags:
+        argv.append(f"--tags={tags}")  # one word: a value is never read as an option
+    return argv

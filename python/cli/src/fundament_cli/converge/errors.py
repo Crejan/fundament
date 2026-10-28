@@ -1,0 +1,27 @@
+"""The runner's failures, each with the store CLI's exit code (`fundament secret`)."""
+
+from __future__ import annotations
+
+OK, FAILED, USAGE, MISSING, UNAVAILABLE = 0, 1, 2, 3, 4
+
+
+class ConvergeError(Exception):
+    code = FAILED
+
+
+class Refused(ConvergeError):
+    """A call or a checkout the runner will not run: usage, a boundary, a setting."""
+
+    code = USAGE
+
+
+class Missing(ConvergeError):
+    """The automation key or a `stop` slot is absent."""
+
+    code = MISSING
+
+
+class Unavailable(ConvergeError):
+    """The store or the site's run lock is locked, denied or unreachable."""
+
+    code = UNAVAILABLE

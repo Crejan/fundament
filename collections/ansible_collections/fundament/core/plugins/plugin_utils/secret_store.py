@@ -60,6 +60,18 @@ def argument_spec(documentation: str) -> dict[str, dict[str, Any]]:
     return spec
 
 
+def exit_code(exc: Exception) -> dict[str, int]:
+    """The converge's exit code for a store failure (the store CLI's), for the report:
+    4 when the store is locked, denied or unreachable, 3 when a value is missing."""
+    from fundament_secrets import SecretMissing, StoreDenied, StoreLocked, StoreUnreachable
+
+    if isinstance(exc, StoreLocked | StoreDenied | StoreUnreachable):
+        return {"fundament_exit": 4}
+    if isinstance(exc, SecretMissing):
+        return {"fundament_exit": 3}
+    return {}
+
+
 def describe(store, ref: str, exc: Exception) -> str:
     """The error line: the ref, what failed, and the state of the provider holding it."""
     try:

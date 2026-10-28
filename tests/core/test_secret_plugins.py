@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(scope="module", autouse=True)
 def collections():
-    from ansible.plugins.loader import init_plugin_loader
+    from collection_loader import init_collections
 
-    init_plugin_loader([str(ROOT / "collections")])
+    init_collections()
 
 
 @pytest.fixture

@@ -18,9 +18,11 @@ product's `.claude/settings.json` carries that deny, and a site repository
 carries the same fragment. And no agent-written code runs in the process
 that holds the store: agents work in worktrees, the operator merges, and
 converge runs only merged code from the site repository's root
-checkout on `main`. The
+checkout on `main`; `fundament converge` refuses any other checkout and
+loads no Ansible configuration from the controller. The
 product repository itself has no directory named `secrets`. Mechanism and
-obligations: `doc/secret-store/index.md#the-agent-boundary`.
+obligations: `doc/secret-store/index.md#the-agent-boundary`; the converge:
+`doc/converge/index.md`.
 
 Status: the architecture is being built unit by unit. `CLAUDE.md` describes
 the intended layout and the working rules; `make help` lists what exists.

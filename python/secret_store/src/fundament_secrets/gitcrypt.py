@@ -221,6 +221,19 @@ class GitCrypt(Provider):
         return tuple(Path(line) for line in lines) if r.returncode == 0 and len(lines) == 2 \
             else ()
 
+    def walk_warning(self) -> str | None:
+        """The git dir at or past half the walk bound, while every operation still works:
+        past the bound the store refuses itself until `git gc` packs the loose objects."""
+        dirs = self._git_dirs(self._git()) if self.root.is_dir() else ()
+        if not dirs:
+            return None  # status and check name a missing checkout
+        count = walk_entries(dirs[1], WALK_LIMIT)
+        if count < WALK_LIMIT // 2:
+            return None
+        return (f"{self.type}.checkout {self.root}: its git dir holds {count} entries, the "
+                f"bound is {WALK_LIMIT} (past it the store refuses to vouch for the git dir); "
+                f"run `git gc` in {self.root}")
+
     def _located(self) -> _Git:
         """The checkout, its git dirs and their contents under the path rule (decision 40),
         one repository, read by a git that takes the store's options. A path outside the
@@ -679,22 +692,37 @@ def _version_text(found: tuple[int, int] | None) -> str:
     return ".".join(map(str, found)) if found else "no readable git --version"
 
 
-def _linked(gitdir: Path) -> str | None:
-    """The first symlink anywhere under the git dir, named as a problem; links are never
-    followed. A tree past WALK_LIMIT entries is refused rather than half checked."""
-    seen, pending = 0, [gitdir]
+def _entries(gitdir: Path):
+    """Every entry under the git dir, depth first; links are yielded, never followed."""
+    pending = [gitdir]
     while pending:
         with os.scandir(pending.pop()) as entries:
             for entry in entries:
-                seen += 1
-                if seen > WALK_LIMIT:
-                    return (f"{gitdir} holds more than {WALK_LIMIT} entries, too many to "
-                            "check for links; run git gc in the store")
-                if entry.is_symlink():
-                    return (f"{entry.path} is a symlink to {os.readlink(entry.path)}; a link "
-                            "lets whoever can change its target change the store")
+                yield entry
                 if entry.is_dir(follow_symlinks=False):
                     pending.append(Path(entry.path))
+
+
+def walk_entries(gitdir: Path, limit: int) -> int:
+    """The entries under the git dir, counted up to `limit`."""
+    seen = 0
+    for _entry in _entries(gitdir):
+        seen += 1
+        if seen >= limit:
+            break
+    return seen
+
+
+def _linked(gitdir: Path) -> str | None:
+    """The first symlink anywhere under the git dir, named as a problem; links are never
+    followed. A tree past WALK_LIMIT entries is refused rather than half checked."""
+    for seen, entry in enumerate(_entries(gitdir), 1):
+        if seen > WALK_LIMIT:
+            return (f"{gitdir} holds more than {WALK_LIMIT} entries, too many to "
+                    "check for links; run git gc in the store")
+        if entry.is_symlink():
+            return (f"{entry.path} is a symlink to {os.readlink(entry.path)}; a link "
+                    "lets whoever can change its target change the store")
     return None
 
 

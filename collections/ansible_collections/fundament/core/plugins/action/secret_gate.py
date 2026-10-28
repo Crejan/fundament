@@ -22,7 +22,7 @@ class ActionModule(SecretAction):
                "generated": {ref: dict(p.fields) for ref, p in result.generated.items()},
                "to_mint": result.to_mint, "disabled": result.disabled}
         if result.missing:
-            out.update(failed=True, missing=result.missing,
+            out.update(failed=True, missing=result.missing, fundament_exit=3,
                        msg="secret_gate: missing, import them with `fundament secret put`: "
                            + ", ".join(result.missing))
         return out

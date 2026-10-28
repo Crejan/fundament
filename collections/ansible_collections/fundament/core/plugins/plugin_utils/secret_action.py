@@ -9,6 +9,7 @@ from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import
     argument_spec,
     debug_refusal,
     describe,
+    exit_code,
     store_for,
 )
 
@@ -38,12 +39,14 @@ class SecretAction(ActionBase):
         try:
             store = store_for(task_vars)
         except Exception as exc:
-            return {**result, "failed": True, "msg": f"{self._task.action}: {exc}"}
+            return {**result, "failed": True, "msg": f"{self._task.action}: {exc}",
+                    **exit_code(exc)}
         try:
             result.update(self.act(store, args, task_vars))
         except Exception as exc:
             ref = args.get("ref", "-")
-            result.update(failed=True, msg=f"{self._task.action}: {describe(store, ref, exc)}")
+            result.update(failed=True, msg=f"{self._task.action}: {describe(store, ref, exc)}",
+                          **exit_code(exc))
         return result
 
     def act(self, store, args: dict[str, Any], task_vars: dict[str, Any]) -> dict[str, Any]:

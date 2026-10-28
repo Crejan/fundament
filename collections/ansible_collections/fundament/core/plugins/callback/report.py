@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+DOCUMENTATION = r"""
+name: report
+author: fundament
+type: notification
+short_description: The converge's play report
+description:
+  - Writes one JSON file at the end of the play run, for the converge runner to read; the
+    run's report is the runner's.
+  - Holds the recap per host and the phase 0 results, the pre-flight's refusals and
+    warnings and the secret gate's generated public fields, to_mint, disabled and missing,
+    refs and public fields only, and the exit code a phase 0 failure sets.
+requirements:
+  - enabled in the configuration the converge runner writes
+options:
+  path:
+    description: Where the JSON file is written.
+    required: true
+    type: str
+    ini:
+      - section: callback_fundament_report
+        key: path
+"""
+
+import json  # noqa: E402
+import os  # noqa: E402
+
+from ansible.plugins.callback import CallbackBase  # noqa: E402
+
+PHASE_0 = {"fundament.core.preflight": "preflight", "fundament.core.secret_gate": "gate"}
+# What of each phase 0 result the report keeps: refs, public fields and lines, no value.
+KEPT = {"preflight": ("refusals", "warnings"),
+        "gate": ("generated", "to_mint", "disabled", "missing", "absent")}
+
+
+class CallbackModule(CallbackBase):
+    CALLBACK_VERSION = 2.0
+    CALLBACK_TYPE = "notification"
+    CALLBACK_NAME = "fundament.core.report"
+    CALLBACK_NEEDS_ENABLED = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.report: dict = {"preflight": None, "gate": None, "exit": None, "recap": {}}
+
+    def _phase_0(self, result, failed: bool) -> None:
+        phase = PHASE_0.get(result._task.resolved_action or result._task.action)
+        if phase is None:
+            return
+        data = result._result
+        entry = {k: data[k] for k in KEPT[phase] if k in data}
+        entry["failed"] = failed
+        if failed:
+            entry["msg"] = str(data.get("msg", ""))
+            if self.report["exit"] is None and isinstance(data.get("fundament_exit"), int):
+                self.report["exit"] = data["fundament_exit"]
+        self.report[phase] = entry
+
+    def v2_runner_on_ok(self, result):
+        self._phase_0(result, False)
+
+    def v2_runner_on_failed(self, result, ignore_errors=False):
+        self._phase_0(result, True)
+
+    def v2_playbook_on_stats(self, stats):
+        for host in sorted(stats.processed):
+            self.report["recap"][host] = stats.summarize(host)
+        path = self.get_option("path")
+        tmp = f"{path}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(self.report, handle, indent=1, sort_keys=True, default=str)
+        os.replace(tmp, path)

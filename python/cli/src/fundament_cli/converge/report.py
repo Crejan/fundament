@@ -1,0 +1,79 @@
+"""The run's report (runner design note 8): `report.json`, `report.txt` and stderr, from
+the runner's own facts and the play's `play.json`; the exit code."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from .errors import FAILED, OK
+
+
+def read_play(path: Path) -> dict[str, Any] | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def exit_code(play: dict[str, Any] | None, returncode: int) -> int:
+    """Phase 0's code first (pre-flight 2, missing 3, store 4), else the play's."""
+    if play is not None and isinstance(play.get("exit"), int):
+        return play["exit"]
+    return OK if returncode == 0 else FAILED
+
+
+def text(report: dict[str, Any]) -> str:
+    lines = [f"converge {report['site']} at {report.get('commit') or '-'}: "
+             f"exit {report['exit']}"]
+    lines.append("versions: " + ", ".join(f"{k} {v}" for k, v in report["versions"].items()))
+    if report.get("executables"):
+        lines.append("executables: " + ", ".join(
+            f"{k} {v}" for k, v in report["executables"].items()))
+    lines.append("targets: " + (", ".join(report["targets"]) or "none"))
+    for hub, entry in report.get("hubs", {}).items():
+        lines.append(f"hub {hub}: {', '.join(entry['reasons'])} (for {', '.join(entry['for'])})")
+    for hub, entry in report.get("dropped", {}).items():
+        lines.append(f"hub {hub} dropped: {', '.join(entry['reasons'])} (for "
+                     f"{', '.join(entry['for'])}); not managed, its refresh is not this run's")
+    play = report.get("play") or {}
+    pre = play.get("preflight") or {}
+    for line in pre.get("refusals", []):
+        lines.append(f"refused: {line}")
+    for line in report.get("refusals", []):
+        lines.append(f"refused: {line}")
+    for line in sorted(set(pre.get("warnings", []) + report.get("warnings", []))):
+        lines.append(f"warning: {line}")
+    gate = play.get("gate") or {}
+    for ref, fields in sorted((gate.get("generated") or {}).items()):
+        shown = ", ".join(f"{k} {v}" for k, v in sorted(fields.items()) if k != "public_key")
+        lines.append(f"generated: {ref} ({shown})")
+    for key in ("to_mint", "disabled", "missing"):
+        if gate.get(key):
+            lines.append(f"{key.replace('_', ' ')}: {', '.join(gate[key])}")
+    for contact in report.get("first_contacts", []):
+        match = {True: "matches its public half", False: "DIFFERS from its public half",
+                 None: "no public half to compare"}[contact["matches_public"]]
+        lines.append(f"first contact: {contact['host']} {contact['fingerprint']} ({match}); "
+                     "check it out of band")
+    for scan in report.get("scans", []):
+        lines.append(f"host key of {scan['host']}: {', '.join(scan['fingerprints']) or 'none'}"
+                     f"; import it into {scan['ref']} with `fundament secret put` after an "
+                     "out-of-band check")
+    for path in report.get("public_files", []):
+        lines.append(f"commit: {path} (the next run is refused until it is committed)")
+    for host, recap in sorted(play.get("recap", {}).items()):
+        lines.append(f"recap {host}: " + " ".join(f"{k}={v}" for k, v in sorted(recap.items())))
+    if report.get("log"):
+        lines.append(f"log: {report['log']}")
+    return "\n".join(lines) + "\n"
+
+
+def write(out: Path, report: dict[str, Any]) -> str:
+    """Write report.json and report.txt into the run's output directory; the text back."""
+    rendered = text(report)
+    (out / "report.json").write_text(json.dumps(report, indent=1, sort_keys=True,
+                                                default=str) + "\n")
+    (out / "report.txt").write_text(rendered)
+    return rendered

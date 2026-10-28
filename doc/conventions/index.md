@@ -26,7 +26,10 @@
   record.
 - `doc/<module>/` - one directory per module, `index.md` first, once the
   module exists; one further page per unit of the module beside it
-  (`doc/host/kit.md`).
+  (`doc/host/kit.md`). A module page ends with `What a site provides` and
+  `What the operator still verifies` where it has any: the site's
+  obligations, then what has not run outside the agent sandbox, written
+  generically.
 
 ## Decision records
 
