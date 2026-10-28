@@ -3,13 +3,19 @@ checked against the hosts Ansible resolved, not only the runner's own list.
 
 Every refusal names the host and the rule. Warnings never fail the run. The collection's
 action `fundament.core.preflight` is a thin wrapper over `check`; this module is its public
-interface into the runner package (with `head_commit`, `checkout_refusals` and the exit
-codes).
+interface into the runner package (with `checkout_refusals`, `snapshot_refusal` and the
+exit codes).
+
+The site is the run's snapshot of the checked commit (decision 46, ruling 4): an edit to
+the site checkout after the runner's check cannot reach this run, so the site checkout is
+not checked again here; the product checkout is (decision 40, its stated limit).
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from fundament_model.entities import MANAGED
@@ -17,24 +23,45 @@ from fundament_model.inventory import PCT_CONNECTION, unreachable_targets
 from fundament_model.secret_slots import host_keys, run_slots
 
 from . import release
-from .boundary import checkout_refusal, head_commit
+from .boundary import checkout_refusal
 from .errors import MISSING, UNAVAILABLE, USAGE
+from .snapshot import SNAPSHOT_DIR
 from .ssh import play_targets
 
 # Exit codes the runner reads from the report (the store CLI's).
 REFUSED = USAGE
 __all__ = ["MISSING", "REFUSED", "UNAVAILABLE", "Preflight", "check", "checkout_refusals",
-           "head_commit"]
+           "snapshot_refusal"]
 
 
-def checkout_refusals(site_dir: str) -> list[str]:
-    """The boundary's own check of the site and product checkouts, again from the child:
-    an edit made after the runner's check, committed or not, stops the run."""
-    out = []
-    for path, role in ((site_dir, "site"), (release.product_checkout(), "product")):
-        if path is not None and (refusal := checkout_refusal(path, role)):
-            out.append(f"changed after the boundary check: {refusal}")
-    return out
+def checkout_refusals() -> list[str]:
+    """The boundary's own check of the product checkout, again from the child: an edit
+    made after the runner's check, committed or not, stops the run. The product loads from
+    its checkout during the run; past this recheck its window is open (decision 40)."""
+    product = release.product_checkout()
+    if product is not None and (refusal := checkout_refusal(product, "product")):
+        return [f"changed after the boundary check: {refusal}"]
+    return []
+
+
+def snapshot_refusal(site_dir: str, config: str | None) -> str | None:
+    """Why the run's site directory is not the runner's snapshot, or None: it lies under
+    `site/` of the child's run directory (that of `ANSIBLE_CONFIG`) and its owner cannot
+    write it."""
+    if not config:
+        return "ANSIBLE_CONFIG is not set: run `fundament converge`"
+    run = Path(os.path.realpath(os.path.dirname(config)))
+    path = Path(site_dir)
+    if os.path.realpath(path) != str(path) or path.parent != run / SNAPSHOT_DIR:
+        return (f"{site_dir} is not the run's snapshot under {run / SNAPSHOT_DIR}; the run "
+                "reads the checked commit only")
+    try:
+        mode = os.stat(path).st_mode
+    except OSError as exc:
+        return f"{site_dir}: {exc.strerror}"
+    if mode & 0o200:
+        return f"{site_dir} is writable by its owner; the run's snapshot is read-only"
+    return None
 
 
 @dataclass
@@ -44,22 +71,23 @@ class Preflight:
 
 
 def check(site, inv, play_hosts: list[str], run: dict[str, Any], *,
-          site_dirs: set[str], host_tiers: dict[str, str | None], head: str | None,
+          site_dirs: set[str], host_tiers: dict[str, str | None], snapshot: str | None,
           checkouts: list[str], store=None) -> Preflight:
     """`run` is `fundament_run`; `site_dirs` the distinct `fundament_site_dir` values of
-    the play's hosts; `host_tiers` each play host's `fundament_tier`; `head` the site
-    checkout's HEAD now; `checkouts` what `checkout_refusals` says now; `store` the site's
-    store (host-key slots, walk warnings)."""
+    the play's hosts; `host_tiers` each play host's `fundament_tier`; `snapshot` what
+    `snapshot_refusal` says of `run["site_dir"]`; `checkouts` what `checkout_refusals`
+    says now; `store` the site's store (host-key slots, walk warnings)."""
     out = Preflight(refusals=list(checkouts))
+    if snapshot is not None:
+        out.refusals.append(snapshot)
     for host in sorted(set(play_hosts) - set(site.hosts)):
         out.refusals.append(f"{host}: not a model host; the run converges model hosts only")
     if len(site_dirs) != 1:
         out.refusals.append(f"the play's hosts name {len(site_dirs)} site directories "
                             f"({', '.join(sorted(site_dirs)) or 'none'}); one run is one site")
-    if head != run["commit"]:
-        out.refusals.append(f"{run['site_dir']}: HEAD is {head or 'unreadable'}, the run "
-                            f"checked {run['commit']}; the checkout moved since the boundary "
-                            "check")
+    elif site_dirs != {str(run["site_dir"])}:
+        out.refusals.append(f"the play's site directory {next(iter(site_dirs))} is not the "
+                            f"run's snapshot {run['site_dir']}")
     targets = sorted(set(run["targets"]) | set(run["hub_only"]))
     for host in sorted(set(play_hosts) & set(site.hosts) - set(targets)):
         out.refusals.append(f"{host}: in the play but not a target of this run")

@@ -44,13 +44,14 @@ SOCKET_ROOT = (".local", "state", "fundament", "secrets", ".s")
 
 
 def path_refusal(text: str) -> str | None:
-    """Why a path cannot be written into ssh's configuration, or None: `%` is an ssh token,
-    a double quote ends ssh's quoting, a control character ends the line. Spaces are quoted
-    where the path is written."""
-    bad = sorted({c for c in text if c in '%"' or ord(c) < 32 or ord(c) == 127})
+    """Why a path cannot be written into ssh's configuration or ansible.cfg, or None: `%`
+    is an ssh token, `$` starts ssh's ${ENV} expansion in path options, a double quote ends
+    ssh's quoting, ` ;` starts an inline comment in ansible.cfg, a control character ends
+    the line. Spaces are quoted where the path is written."""
+    bad = sorted({c for c in text if c in '%"$;' or ord(c) < 32 or ord(c) == 127})
     if bad:
         return (f"{text!r} holds {', '.join(map(repr, bad))}, which cannot be written into "
-                "ssh's configuration; use a path without them")
+                "ssh's configuration or ansible.cfg; use a path without them")
     return None
 
 
@@ -199,10 +200,15 @@ def stale_runs(state: Path, current: str | None = None) -> list[Path]:
 
 
 def remove_run_dir(path: Path) -> None:
+    """The run and socket directories, the read-only snapshot included: its directories
+    are made writable first, else rmtree(ignore_errors) would leave it without a word."""
     try:
         shutil.rmtree(socket_dir(path), ignore_errors=True)
     except StoreDenied:
         pass  # no home to anchor at: no socket directory was made either
+    for folder, _dirs, _files in os.walk(path):  # top-down: each is opened after its chmod
+        if not os.path.islink(folder):
+            os.chmod(folder, 0o700)
     shutil.rmtree(path, ignore_errors=True)
 
 

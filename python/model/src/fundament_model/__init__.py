@@ -129,7 +129,7 @@ from .query import (
     shares_for_class,
 )
 from .resolve import Address, Name
-from .secret_slots import HostKey, host_keys, run_slots
+from .secret_slots import HostKey, host_keys, host_slots, run_slots
 from .servers import DhcpOptions, dhcp_options, resolvers, search_list, time_servers
 
 try:
@@ -148,8 +148,9 @@ __all__ = [
     "dataset_properties", "datasets_on", "default_route", "dhcp_options", "dhcp_pool",
     "diag_nouns", "egress", "endpoints", "entity_keys", "estate_persons", "expected_up",
     "export_options", "exports_on", "flows_between_segments", "flows_to", "gateway", "grants_on",
-    "guest", "guest_mounts", "hbac", "host_keys", "hosts_with_class", "hubs_of", "idp_clients",
-    "idp_federation", "idp_issuer", "idp_noninteractive", "idp_recovery_group", "install_layout",
+    "guest", "guest_mounts", "hbac", "host_keys", "host_slots", "hosts_with_class", "hubs_of",
+    "idp_clients", "idp_federation", "idp_issuer", "idp_noninteractive", "idp_recovery_group",
+    "install_layout",
     "inventory", "key", "known_by", "load_catalogue", "load_site", "load_site_info", "local_users",
     "memory_budget", "monitored_units", "names", "nat", "node_tunnel",
     "observability_contributions", "params_for", "params_redundant", "person_profile", "persons",

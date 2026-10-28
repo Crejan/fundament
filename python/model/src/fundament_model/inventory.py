@@ -11,7 +11,7 @@ targets a one-host converge refreshes (decision 37).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .datasets import pools_on
@@ -19,6 +19,7 @@ from .entities import HOST_KINDS, MANAGED, Site
 from .errors import ModelError
 from .guests import connection
 from .operations import tier_of
+from .params import SECRET_PLUGIN
 from .people import directory_services
 from .policy import routed_segments
 from .profile_table import params_for, profiles, realm_member, role_list
@@ -32,7 +33,7 @@ from .resolve import host_addresses, router, site_addresses
 # variable naming the guest; the plugin's documented names, not exercised by a run here.
 PCT_CONNECTION = "community.proxmox.proxmox_pct_remote"
 PCT_VMID = "proxmox_vmid"
-SECRET_LOOKUP = "fundament.core.secret"
+SECRET_LOOKUP = SECRET_PLUGIN
 PARKED = "parked"
 # Ansible's own groups and the projection's fixed ones: a host of one of these names
 # would match a pattern meant for the group.
@@ -64,6 +65,15 @@ class Inventory:
     all_vars: dict[str, Any]
     # A managed host or a play target -> why no connection derives (it has no ansible_host).
     unreachable: dict[str, str]
+    # host -> {variable: ref}: the variables the projection itself wrote as a secret lookup
+    # (lookup_expression(ref)); the plugin trusts exactly these as templates, nothing else.
+    lookups: dict[str, dict[str, str]] = field(default_factory=dict)
+
+
+def lookup_expression(ref: str) -> str:
+    """The one formatter of a lazy secret lookup: the projection writes it, the plugin
+    compares a recorded lookup's value with it byte for byte."""
+    return f"{{{{ lookup('{SECRET_LOOKUP}', '{ref}') }}}}"
 
 
 def hubs_of(site: Site, host: str) -> tuple[Hub, ...]:
@@ -177,12 +187,15 @@ def _own_finding(site: Site, host: str, line: str) -> Finding:
     return Finding(host, None, line.removeprefix(f"{host}: "), line)
 
 
-def _transport(site: Site, host: str) -> tuple[dict[str, Any], Finding | None]:
-    """The host's connection variables, or why none derives."""
+def _transport(site: Site, host: str
+               ) -> tuple[dict[str, Any], dict[str, str], Finding | None]:
+    """The host's connection variables, those of them that are secret lookups (variable to
+    ref), or why none derives."""
+    lookups: dict[str, str] = {}
     try:
         conn = connection(site, host)
     except ModelError as exc:
-        return {}, _own_finding(site, host, exc.problems[0])
+        return {}, lookups, _own_finding(site, host, exc.problems[0])
     out: dict[str, Any] = {"ansible_host": conn.address, "ansible_user": conn.user}
     if conn.method == "pct":
         out["ansible_connection"] = PCT_CONNECTION
@@ -191,12 +204,12 @@ def _transport(site: Site, host: str) -> tuple[dict[str, Any], Finding | None]:
         try:
             jump = connection(site, conn.via)
         except ModelError as exc:
-            return {}, Finding(host, conn.via, exc.problems[0],
+            return {}, lookups, Finding(host, conn.via, exc.problems[0],
                                f"{host}: carrier {conn.via} has no connection: "
                                f"{exc.problems[0]}")
         if jump.method == "pct":  # no ssh hop: a ProxyCommand would land on the node as root
             rule = f"{conn.via} is reached by pct through its node {jump.via}, no ssh hop"
-            return {}, Finding(host, conn.via, rule,
+            return {}, lookups, Finding(host, conn.via, rule,
                                f"{host}: carrier {conn.via} reached by pct through its node "
                                f"{jump.via}; name a carrier the controller reaches by ssh")
         # The plugin writes the ProxyCommand naming the run's automation identity.
@@ -209,14 +222,15 @@ def _transport(site: Site, host: str) -> tuple[dict[str, Any], Finding | None]:
         if login["become"] != "none":
             out["ansible_become_method"] = "sudo"
         if login["become"] == "sudo-password":
-            out["ansible_become_password"] = (
-                f"{{{{ lookup('{SECRET_LOOKUP}', 'host/{host}/become-password') }}}}")
-    return out, None
+            lookups["ansible_become_password"] = f"host/{host}/become-password"
+    out.update({k: lookup_expression(ref) for k, ref in lookups.items()})
+    return out, lookups, None
 
 
-def _host_vars(site: Site, host: str) -> tuple[dict[str, Any], Finding | None]:
+def _host_vars(site: Site, host: str
+               ) -> tuple[dict[str, Any], dict[str, str], Finding | None]:
     h = site.hosts[host]
-    out, unreachable = _transport(site, host)
+    out, lookups, unreachable = _transport(site, host)
     out.update({
         "fundament_host": host, "fundament_kind": h.kind,
         "fundament_classes": sorted(expand_classes(site.catalogue, h.classes)),
@@ -232,8 +246,12 @@ def _host_vars(site: Site, host: str) -> tuple[dict[str, Any], Finding | None]:
     out["fundament_params"] = {k: {"value": p.value, "level": p.level}
                                for k, p in params.items()}
     for key, param in params.items():
-        out[key.rpartition(".")[2]] = param.value  # the role's input, under its own name
-    return dict(sorted(out.items())), unreachable
+        option = key.rpartition(".")[2]
+        if option in PROJECTED:  # the catalogue refuses a projected name as an option first
+            raise ModelError([f"host {host}: param {key} would replace the projected "
+                              f"variable {option}"])
+        out[option] = param.value  # the role's input, under its own name
+    return dict(sorted(out.items())), lookups, unreachable
 
 
 def inventory(site: Site) -> Inventory:
@@ -245,6 +263,7 @@ def inventory(site: Site) -> Inventory:
         raise ModelError(problems)
     hosts: dict[str, dict[str, Any]] = {}
     unreachable: dict[str, str] = {}
+    lookups: dict[str, dict[str, str]] = {}
     for host in sorted(site.hosts):
         h = site.hosts[host]
         if h.kind == "device":
@@ -252,13 +271,15 @@ def inventory(site: Site) -> Inventory:
         if h.parked:
             hosts[host] = {"fundament_host": host, "fundament_kind": h.kind}
             continue
-        hosts[host], why = _host_vars(site, host)
+        hosts[host], mine, why = _host_vars(site, host)
+        if mine:
+            lookups[host] = mine
         if why is not None and _target(site, host):
             unreachable[host] = why.line
     all_vars = {"ansible_python_interpreter": "auto_silent", "ansible_ssh_pipelining": True,
                 "ansible_ssh_common_args": "-o IdentitiesOnly=yes"}
     return Inventory(hosts, {g: tuple(sorted(m)) for g, m in sorted(groups.items())},
-                     all_vars, unreachable)
+                     all_vars, unreachable, lookups)
 
 
 def _target(site: Site, host: str) -> bool:
@@ -281,7 +302,7 @@ def unreachable_targets(site: Site) -> dict[str, Finding]:
     derives for, its carrier's or node's included, with what denied it. The site loads;
     the runner's pre-flight refuses a run whose targets hold one."""
     return {host: why for host in sorted(site.hosts) if _target(site, host)
-            and (why := _transport(site, host)[1]) is not None}
+            and (why := _transport(site, host)[2]) is not None}
 
 
 def check_findings(site: Site) -> tuple[str, ...]:

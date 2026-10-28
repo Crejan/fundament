@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from ._check import Check
 from .entities import ACCESS_ALL, Site
-from .params import bind, check_value
+from .params import bind, check_value, lookup_problem
 from .people import active_accounts, active_deliveries, delivery_blocks, recovery_group
 from .profile_table import realm_member
 from .query import classes_of
@@ -81,7 +81,7 @@ def _profiles(site: Site) -> list[str]:
                 spec = active[d].params.get(key)
                 if spec is None:
                     c.add(f"{where} params {d}: unknown param {key}")
-                else:
+                elif not lookup_problem(c, value, f"{where} params {d} {key}"):
                     check_value(c, spec, value, f"{where} params {d} {key}")
         problems += c.problems
     return problems

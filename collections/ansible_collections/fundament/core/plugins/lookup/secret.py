@@ -9,6 +9,9 @@ description:
     string, C(record) as a dict of strings), as unsafe data that is never templated.
   - A C(blob) is never returned; deliver it with M(fundament.core.secret_file).
   - Only a ref a slot derives is read; any other is refused, whatever C(kind) says.
+  - Only a ref derived for the task's host (C(inventory_hostname)) is read or tested, that
+    is its own slots, its services' and its command accounts'. A delegated task looks up
+    for the task's host, not the delegate.
   - Bind a secret role input lazily, so it resolves only where a task uses it,
     C("{{ lookup('fundament.core.secret', '<ref>') }}"), never into every host's vars.
   - The site comes from the play variable C(fundament_site_dir).
@@ -46,6 +49,7 @@ _raw:
 from ansible.errors import AnsibleLookupError  # noqa: E402
 from ansible.plugins.lookup import LookupBase  # noqa: E402
 from ansible.utils.unsafe_proxy import wrap_var  # noqa: E402
+from ansible_collections.fundament.core.plugins.plugin_utils import secret_store  # noqa: E402
 from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import (  # noqa: E402
     debug_refusal,
     describe,
@@ -61,6 +65,14 @@ class LookupModule(LookupBase):
         refusal = debug_refusal()
         if refusal:
             raise AnsibleLookupError(f"secret: {refusal}")
+        try:  # every ref in the host's scope before the store is opened
+            for ref in terms:
+                if problem := secret_store.scope_refusal(variables or {}, str(parse_ref(ref))):
+                    raise AnsibleLookupError(f"secret: {problem}")
+        except AnsibleLookupError:
+            raise
+        except Exception as exc:
+            raise AnsibleLookupError(f"secret: {exc}") from None
         try:
             store = store_for(variables or {})
         except Exception as exc:

@@ -107,6 +107,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
 def load_site_info(site_dir: str | Path) -> SiteInfo:
     """site.yml alone, validated: for a reader that needs the site's settings, not its model."""
     c = Check()
+    if links := _links(Path(site_dir)):
+        raise ModelError(links)
     info = _site_info(c, Path(site_dir))
     if c.problems or info is None:
         raise ModelError(c.problems)
@@ -132,6 +134,38 @@ LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
     f"{CATALOGUE_DIR}/{HARDWARE_DIR}": (None, ()),
 }
 _YAML_SUFFIXES = (".yml", ".yaml")
+
+
+def _links(site_dir: Path) -> list[str]:
+    """Every link among the layout's directories and their entries, before anything is
+    read: a committed link passes a clean-tree check (git tracks its text) and would let
+    the loader read a file no commit holds (decision 46, ruling 4; the rule of the public
+    halves)."""
+    where = f"site {site_dir.name}"
+    out = []
+    for rel in LAYOUT:
+        folder = site_dir / rel
+        if rel and folder.is_symlink():
+            out.append(f"{where}: {rel} is a link; a site holds no links")
+            continue
+        if not folder.is_dir():
+            continue
+        out += [f"{where}: {path.relative_to(site_dir).as_posix()} is a link; a site holds "
+                "no links" for path in sorted(folder.iterdir()) if path.is_symlink()]
+    return out
+
+
+def layout_reads(rel: str) -> bool:
+    """Whether a reader of the site reads the file at `rel` (relative to the site
+    directory, `/`-separated): a named model file, a `*.yml` of a table or hardware
+    directory, a public half. The converge refuses such a file when git ignores it."""
+    folder, _, name = rel.rpartition("/")
+    if folder == PUBLIC_DIR or folder.startswith(f"{PUBLIC_DIR}/"):
+        return name.endswith(".pub")
+    if folder not in LAYOUT:
+        return False
+    files = LAYOUT[folder][0]
+    return name in files if files is not None else name.endswith(".yml")
 
 
 def _layout(c: Check, site_dir: Path) -> None:
@@ -164,6 +198,8 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
     site_dir = Path(site_dir).resolve()
     if not site_dir.is_dir():
         raise ModelError([f"site {site_dir}: no such directory"])
+    if links := _links(site_dir):
+        raise ModelError(links)
     catalogue = extend(product or product_catalogue(), site_dir / CATALOGUE_DIR)
     c = Check()
     info = _site_info(c, site_dir)

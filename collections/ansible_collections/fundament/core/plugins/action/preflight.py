@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from ansible.plugins.action import ActionBase
 from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import (
     SITE_VAR,
@@ -20,6 +23,10 @@ class ActionModule(ActionBase):
         task_vars = task_vars or {}
         refusal = debug_refusal()
         run = task_vars.get(RUN_VAR)
+        if not refusal and isinstance(run, dict):
+            # Before anything loads: the site the run reads is the runner's snapshot.
+            refusal = preflight.snapshot_refusal(str(run.get("site_dir")),
+                                                 os.environ.get("ANSIBLE_CONFIG"))
         if refusal or not isinstance(run, dict):
             return {**result, "failed": True, "fundament_exit": preflight.REFUSED,
                     "refusals": [refusal or f"{RUN_VAR} is not set: run `fundament converge`"],
@@ -46,12 +53,11 @@ class ActionModule(ActionBase):
             return {**result, "failed": True, "fundament_exit": preflight.REFUSED,
                     "refusals": lines, "warnings": [], "msg": "preflight: " + "; ".join(lines)}
         try:
-            store = open_store(run["site_dir"])
-            head = preflight.head_commit(run["site_dir"])
-            checkouts = preflight.checkout_refusals(str(run["site_dir"]))
+            # The view from the run's snapshot, the public halves' walk in the checkout.
+            store = open_store(run["site_dir"], public_root=Path(run["checkout"]) / "public")
             found = preflight.check(site, inv, hosts, run, site_dirs=site_dirs,
-                                    host_tiers=host_tiers, head=head, checkouts=checkouts,
-                                    store=store)
+                                    host_tiers=host_tiers, snapshot=None,
+                                    checkouts=preflight.checkout_refusals(), store=store)
         except (StoreLocked, StoreDenied, StoreUnreachable) as exc:
             return {**result, "failed": True, "fundament_exit": preflight.UNAVAILABLE,
                     "refusals": [f"store: {exc}"], "warnings": [], "msg": f"preflight: {exc}"}

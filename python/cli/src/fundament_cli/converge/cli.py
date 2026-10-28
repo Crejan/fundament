@@ -220,7 +220,7 @@ def converge(args, facts: dict[str, Any]) -> int:
     from fundament_model.inventory import inventory
     from fundament_secrets import open_store
 
-    from . import ssh, targets
+    from . import snapshot, ssh, targets
 
     check_tags(args.tags)
     site_dir = site_path(args.site_dir)
@@ -229,36 +229,17 @@ def converge(args, facts: dict[str, Any]) -> int:
     if refusal:
         raise Refused(refusal)
     product = release.product_checkout()
-    for path, role in ((site_dir, "site"), (product, "product")):
-        if path is not None and (refusal := boundary.checkout_refusal(path, role)):
-            raise Refused(refusal)
-    commit = boundary.head_commit(site_dir)
+    # The commit every reader of the run reads (decision 46, ruling 4): pinned by the check.
+    commit = boundary.checked_commit(site_dir, "site")
     facts["commit"] = commit
-    try:
-        site = load_site(site_dir)
-    except ModelError as exc:
-        facts["refusals"] = [f"model: {p}" for p in exc.problems]
-        raise ConvergeError(f"{site_dir}: the model does not load ({len(exc.problems)} "
-                            "problem(s))") from None
-    facts["site"] = site.info.name
-    inv = inventory(site)
-    chosen = targets.targets(site, inv, args.limit, args.no_hubs)
-    if not chosen.hosts:
-        raise Refused("nothing to converge: no target")
-    facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped)
-    roles = targets.tier_roles(site, inv)
-    root = release.collection_root()
-    if problems := role_refusals(site, roles, root):
-        facts.setdefault("refusals", []).extend(problems)
-        raise Refused(f"{len(problems)} role(s) of the site do not resolve in the release's "
-                      "collections; nothing ran")
-    if refusal := tag_refusal(args.tags, roles):
+    if product is not None and (refusal := boundary.checkout_refusal(product, "product")):
         raise Refused(refusal)
-    run_hosts = (*chosen.hosts, *chosen.hub_only)
-    slots = run_slots(site, run_hosts)
-    plan = targets.tiers(inv, chosen)
-    outside = tuple(Path(p) for p in (boundary.toplevel(site_dir), product) if p)
-    settings = load_run_settings(site.info.name, outside=outside)
+    top, prefix = boundary.toplevel(site_dir), boundary.prefix(site_dir)
+    if top is None or prefix is None:
+        raise Refused(f"{site_dir}: git cannot name its checkout or its path in it")
+    outside = tuple(Path(p) for p in (top, product) if p)
+    # The model refuses a site whose name differs from its directory: the settings' name.
+    settings = load_run_settings(site_dir.name, outside=outside)
     tools = ssh.resolve_tools()
     facts["executables"] = {"python": sys.executable, **tools}
     with RunLock(settings.state):
@@ -271,16 +252,44 @@ def converge(args, facts: dict[str, Any]) -> int:
         agent = ssh.Agent(run, tools)
         known: ssh.KnownHosts | None = None  # set once prepared: merge_back runs then
         merge_failed = False
-        keys = host_keys(site)
+        generated: dict[str, dict] = {}
         try:
+            snap = snapshot.export(top, prefix, commit,
+                                   run / snapshot.SNAPSHOT_DIR / site_dir.name)
+            try:
+                site = load_site(snap)
+            except ModelError as exc:
+                facts["refusals"] = [f"model: {p}" for p in exc.problems]
+                raise ConvergeError(f"{site_dir}: the model does not load "
+                                    f"({len(exc.problems)} problem(s))") from None
+            facts["site"] = site.info.name
+            inv = inventory(site)
+            chosen = targets.targets(site, inv, args.limit, args.no_hubs)
+            if not chosen.hosts:
+                raise Refused("nothing to converge: no target")
+            facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped)
+            roles = targets.tier_roles(site, inv)
+            root = release.collection_root()
+            if problems := role_refusals(site, roles, root):
+                facts.setdefault("refusals", []).extend(problems)
+                raise Refused(f"{len(problems)} role(s) of the site do not resolve in the "
+                              "release's collections; nothing ran")
+            if refusal := tag_refusal(args.tags, roles):
+                raise Refused(refusal)
+            run_hosts = (*chosen.hosts, *chosen.hub_only)
+            slots = run_slots(site, run_hosts)
+            plan = targets.tiers(inv, chosen)
+            keys = host_keys(site)
             out.mkdir(mode=0o700)
             facts.update(run_id=rid, output=str(out), log=str(out / LOG))
             write_config(run, out, root, tools["ssh"])
-            variables = targets.run_vars(site_dir, commit, rid, chosen, roles, plan, slots)
-            targets.write_run_files(run, site_dir, variables, chosen)
-            store = open_store(site_dir)
+            variables = targets.run_vars(snap, site_dir, commit, rid, chosen, roles, plan,
+                                         slots)
+            targets.write_run_files(run, snap, variables, chosen)
+            # The view from the snapshot; public halves the gate writes go to the checkout.
+            store = open_store(snap, public_root=site_dir / "public")
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
-            seed, halves, empty = _seed(site, site_dir, store, strict, keys, chosen.hosts)
+            seed, halves, empty = _seed(site, snap, store, strict, keys, chosen.hosts)
             prepared = ssh.KnownHosts(run, settings.state)
             prepared.prepare(seed)
             known = prepared
@@ -290,15 +299,16 @@ def converge(args, facts: dict[str, Any]) -> int:
             facts["first_use"] = [h for h, w in facts["host_trust"].items()
                                   if w == ssh.FIRST_USE]
             (run / ssh.SSH_CONFIG).write_text(
-                ssh.ssh_config(run, inv, site_dir, tools["ssh"], modes))
+                ssh.ssh_config(run, inv, snap, tools["ssh"], modes))
             agent.start()
             agent.add(store.get(ssh.AUTOMATION_KEY), settings.agent_key_lifetime)
-            agent.verify(site_dir)
+            agent.verify(snap)
             # Scans and probes after the agent: a jump's hop authenticates through it.
             if empty:
                 facts["scans"] = [
                     {"host": h, "ref": ref, "fingerprints": ssh.scan(
-                        run, tools, h, inv.hosts[h].get("ansible_host", h))}
+                        run, tools, h, inv.hosts[h]["ansible_host"])
+                        if inv.hosts[h].get("ansible_host") else []}
                     for h, ref in empty]
                 raise Missing("play target host key(s) not imported: "
                               + ", ".join(h for h, _ in empty))
@@ -310,8 +320,9 @@ def converge(args, facts: dict[str, Any]) -> int:
             returncode = child.wait()
             play = report.read_play(out / PLAY_REPORT)
             facts["play"] = play
-            generated = sorted(((play or {}).get("gate") or {}).get("generated") or {})
-            facts["public_files"] = [f"public/{ref}.pub" for ref in generated
+            generated = ((play or {}).get("gate") or {}).get("generated") or {}
+            # A report of what the gate wrote into the checkout, never a read of site data.
+            facts["public_files"] = [f"public/{ref}.pub" for ref in sorted(generated)
                                      if (site_dir / "public" / f"{ref}.pub").is_file()]
             code = report.exit_code(play, returncode)
         finally:
@@ -323,7 +334,7 @@ def converge(args, facts: dict[str, Any]) -> int:
             if known is not None:  # first-contact evidence survives every exit path
                 try:
                     facts["first_contacts"] = [vars(c) for c in known.merge_back(
-                        set(site.hosts), keys, site_dir)]
+                        set(site.hosts), keys, snap, generated)]
                 except Exception as exc:  # reported; never replaces the run's own error
                     merge_failed = True
                     facts.setdefault("refusals", []).append(

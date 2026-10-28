@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import cache
 from importlib import resources
 
-from ._check import Check
+from ._check import LOGIN, Check
 from .errors import ModelError
 from .yamlio import read_yaml
 
@@ -36,8 +36,8 @@ def system_accounts() -> SystemAccounts:
     data = read_yaml(resources.files(__package__) / "catalogue" / FILE)
     if not c.mapping(data, where, ("logins", "groups", "prefixes")):
         raise ModelError(c.problems)
-    out = SystemAccounts(frozenset(c.names(data, "logins", where)),
-                         frozenset(c.names(data, "groups", where)),
+    out = SystemAccounts(frozenset(c.names(data, "logins", where, pattern=LOGIN)),
+                         frozenset(c.names(data, "groups", where, pattern=LOGIN)),
                          c.names(data, "prefixes", where))
     if c.problems:
         raise ModelError(c.problems)

@@ -7,7 +7,7 @@ import posixpath
 import re
 from typing import Any
 
-from ._check import NAME, Check
+from ._check import LOGIN, LOGIN_RULE, NAME, Check
 from ._parse import named, pointers_of, table
 from .entities import (
     ACCESS_ALL,
@@ -62,21 +62,19 @@ _KEY = re.compile(r"^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Mechanism defaults of the directory's global configuration.
 AUTH_TYPES = ("password", "passkey")
-MAX_LOGIN = 32  # the login length limit of shadow-utils (utmp's user field)
 ACCOUNT_SHELL = NOLOGIN
 CERT_PROFILE_KEYS = ("id", "description", "display_name", "eku", "acl", "requires_group")
 
 
 def login_of(c: Check, name: Any, where: str) -> bool:
-    """One grammar for every login: the slug, because a login is also a secret ref segment
-    (`person/<login>/password`), so a login the store cannot name never loads."""
+    """An entity's login: a slug, because it is also a secret ref segment
+    (`person/<login>/password`), and a LOGIN, what useradd takes on every backend."""
     if not (isinstance(name, str) and NAME.match(name)):
         c.add(f"{where}: {name!r} is not a valid login (lower case, digits, inner hyphens; "
               "it names the entity's secret refs too)")
         return False
-    if name.isdigit() or len(name) > MAX_LOGIN:  # what useradd refuses on every backend
-        c.add(f"{where}: {name!r} is not a valid login (not all digits, at most "
-              f"{MAX_LOGIN} characters)")
+    if not LOGIN.fullmatch(name):
+        c.add(f"{where}: {name!r} is not a valid login ({LOGIN_RULE})")
         return False
     return True
 
@@ -107,7 +105,7 @@ def grants_of(c: Check, raw: Any, where: str, origin: str | None = None) -> dict
             name=name, description=str(spec["description"]),
             group=c.text(spec, "group", here, default=None, pattern=NAME),
             account=c.text(spec, "account", here, default=None, pattern=NAME),
-            commands=commands, runas=c.text(spec, "runas", here, default="root"),
+            commands=commands, runas=c.login(spec, "runas", here, default="root"),
             options=c.names(spec, "options", here),
             hosts=None if hosts == ACCESS_ALL else c.names(spec, "hosts", here),
             origin=origin)
@@ -455,8 +453,9 @@ def people_of(c: Check, data: Any) -> People:
     for n, row in enumerate(raw_retired):
         here = f"{where} retired uid {n}"
         if c.mapping(row, here, ("uid", "login", "retired_on")):
+            login = row.get("login")
             retired.append(RetiredUid(c.integer(row, "uid", here, low=FIRST_ID) or 0,
-                                      c.text(row, "login", here, pattern=NAME) or "",
+                                      login if login_of(c, login, f"{here} login") else "",
                                       date_of(c, row, "retired_on", here) or ""))
     numbers = [r.uid for r in retired if r.uid]
     for uid in sorted({u for u in numbers if numbers.count(u) > 1}):

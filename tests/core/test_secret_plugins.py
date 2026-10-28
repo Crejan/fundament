@@ -26,7 +26,10 @@ def store(tmp_path, monkeypatch):
     from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
 
     s = build_store(tmp_path / "site")
-    monkeypatch.setattr(secret_store, "open_store", lambda directory: s)
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
+    # The fake store's refs belong to no model host; the host scope is tested on the real
+    # fixture site in test_projection_trust.py.
+    monkeypatch.setattr(secret_store, "scope_refusal", lambda variables, ref: None)
     return s
 
 
@@ -255,7 +258,7 @@ def test_secret_gate_names_every_missing_ref_in_one_failure(store, tmp_path, mon
         derived("host/h1/bmc-login", "record", "stop"),
         derived("site/vendor-licence", "blob", "stop"),
         derived("service/idp/admin-password", "text", "generate", generator="password")])
-    monkeypatch.setattr(secret_store, "open_store", lambda directory: s)
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
     result = action("secret_gate", {}).run(task_vars=VARS)
     assert result["failed"]
     assert "host/h1/bmc-login" in result["msg"] and "site/vendor-licence" in result["msg"]
@@ -377,7 +380,7 @@ def replace_store(tmp_path, monkeypatch):
 
     s = build_store(tmp_path / "replace", slots=[
         *SLOTS, derived("account/svc-b/keytab", "blob", "mint", replace=True)])
-    monkeypatch.setattr(secret_store, "open_store", lambda directory: s)
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
     return s
 
 
@@ -443,6 +446,7 @@ def real_view_store(tmp_path, monkeypatch):
     from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
     from secret_fakes import MemoryProvider
 
+    from fundament_model import load_site
     from fundament_secrets import Store, load_view
 
     site = tmp_path / "example"
@@ -452,7 +456,8 @@ def real_view_store(tmp_path, monkeypatch):
     view = load_view(site)
     assert view.slots and "site/api-token" not in {d.ref for d in view.slots}
     s = Store(view, {"git-crypt": MemoryProvider(type_="git-crypt")})
-    monkeypatch.setattr(secret_store, "open_store", lambda directory: s)
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
+    monkeypatch.setattr(secret_store, "_site", lambda directory: load_site(site))
     return s
 
 
@@ -468,8 +473,9 @@ def test_the_real_view_refuses_a_ref_no_slot_derives(real_view_store, lookup, mo
     assert result["failed"] and "no slot derives this ref" in result["msg"]
     result = action("secret_init", {"ref": "site/api-token"}).run(task_vars=VARS)
     assert result["failed"] and "no slot derives this ref" in result["msg"]
-    with pytest.raises(AnsibleLookupError, match="no slot derives this ref"):
-        lookup.run(["site/api-token"], VARS, kind="text")
+    # The lookup refuses it earlier: no host derives it (decision 46, ruling 3).
+    with pytest.raises(AnsibleLookupError, match="not a slot of hv1"):
+        lookup.run(["site/api-token"], {**VARS, "inventory_hostname": "hv1"}, kind="text")
     assert real_view_store.providers["git-crypt"].data == {}
 
 
@@ -499,7 +505,12 @@ def test_the_real_view_accepts_its_derived_refs(real_view_store, lookup):
     assert set(result["to_mint"]) == {"account/svc-desktops/keytab",
                                       "site/provider/certs/account",
                                       "person/alice/certificate", "person/bob/certificate"}
-    assert lookup.run(["site/provider/dns-host/token"], VARS) == ["t0k"]
+    # A lookup reads a slot derived for the task's host, and only that.
+    on_jump = {**VARS, "inventory_hostname": "jump"}
+    assert lookup.run(["service/wiki/admin-password"], on_jump) == [
+        real_view_store.get("service/wiki/admin-password")]
+    with pytest.raises(Exception, match="not a slot of jump"):
+        lookup.run(["site/provider/dns-host/token"], on_jump)
 
 
 def test_module_temp_file_is_unique_prefixed_and_cleaned(tmp_path, monkeypatch):

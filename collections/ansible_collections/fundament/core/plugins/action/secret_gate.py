@@ -1,11 +1,25 @@
 from __future__ import annotations
 
+import os
+
 from ansible_collections.fundament.core.plugins.modules.secret_gate import DOCUMENTATION
 from ansible_collections.fundament.core.plugins.plugin_utils.secret_action import SecretAction
 
 
 class ActionModule(SecretAction):
     DOCUMENTATION = DOCUMENTATION
+
+    def public_root(self, args):
+        """`public_dir`, absolute, its own real path, its parent a directory: the halves
+        land in the checkout the operator commits, never through a link."""
+        path = args.get("public_dir")
+        if path is None:
+            return None
+        if not os.path.isabs(path) or os.path.realpath(path) != path.rstrip("/"):
+            raise ValueError(f"public_dir {path} must be absolute and its own real path")
+        if not os.path.isdir(os.path.dirname(path.rstrip("/"))):
+            raise ValueError(f"public_dir {path}: its parent is not a directory")
+        return path
 
     def act(self, store, args, task_vars):
         derived = {d.ref: d for d in store.view.slots}

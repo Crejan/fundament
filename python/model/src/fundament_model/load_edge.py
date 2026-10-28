@@ -151,6 +151,10 @@ def provider_problems(site: Site) -> list[str]:
                 problems.append(f"{where}: challenge is one of {', '.join(sorted(CHALLENGES))}")
         if kind == "web-hosting" and spec.get("transport") not in TRANSPORTS:
             problems.append(f"{where}: transport is one of {', '.join(sorted(TRANSPORTS))}")
+        if kind == "web-hosting":  # the deploy role's sftp or rsync login
+            c = Check()
+            c.login(spec, "account", where, default=None)
+            problems += c.problems
         if kind == "public-dns" and not isinstance(spec.get("deletes", False), bool):
             problems.append(f"{where}: deletes is true or false")
     return problems

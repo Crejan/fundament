@@ -6,6 +6,7 @@ through `fundament_secrets`; no plugin writes a secret to the controller's disk.
 
 from __future__ import annotations
 
+from functools import cache
 from typing import Any
 
 import yaml
@@ -21,14 +22,40 @@ def site_dir(variables: dict[str, Any]) -> str:
     return str(value)
 
 
-def open_store(directory: str):
+def open_store(directory: str, public_root: str | None = None):
     from fundament_secrets import open_store as _open
 
-    return _open(directory)
+    return _open(directory, public_root=public_root)
 
 
-def store_for(variables: dict[str, Any]):
-    return open_store(site_dir(variables))
+def store_for(variables: dict[str, Any], public_root: str | None = None):
+    return open_store(site_dir(variables), public_root)
+
+
+@cache
+def _site(directory: str):
+    """The site, loaded once per process: in a converge the directory is the run's
+    read-only snapshot of the checked commit, so it cannot change under the cache."""
+    from fundament_model import load_site
+
+    return load_site(directory)
+
+
+def scope_refusal(variables: dict[str, Any], ref: str) -> str | None:
+    """Why `ref` may not be looked up for the task's host, or None: a slot is rendered only
+    for a host it derives for (`host_slots`, decision 46 ruling 3)."""
+    from fundament_model import host_slots
+
+    host = variables.get("inventory_hostname")
+    if not host:
+        return f"{ref}: no inventory_hostname; a secret is looked up for a host only"
+    site = _site(site_dir(variables))
+    if host not in site.hosts:
+        return f"{ref}: {host} is not a model host; a secret is looked up for a host only"
+    if ref not in host_slots(site, host):
+        return (f"{ref}: not a slot of {host}; a slot is looked up only for the host it "
+                "derives for (its own, its services', its command accounts')")
+    return None
 
 
 def debug_refusal() -> str | None:

@@ -84,23 +84,6 @@ def test_the_plugin_projects_only_projected_variables(run):
         assert extra == set(), (host, extra)
 
 
-def test_a_secret_lookup_is_the_one_template(run, tmp_path):
-    """Untrusted data renders as itself; the projection's become-password lookup must
-    reach a task as a template. Checked in-process on the plugin's helper."""
-    os.environ.setdefault("ANSIBLE_LOCAL_TEMP", str(tmp_path / "t"))
-    from ansible.template import is_trusted_as_template
-    from collection_loader import init_collections
-
-    init_collections()
-    from ansible_collections.fundament.core.plugins.inventory.site import trusted
-
-    lookup = "fundament.core.secret"
-    good = "{{ lookup('fundament.core.secret', 'host/h1/become-password') }}"
-    assert is_trusted_as_template(trusted(good, lookup))
-    for value in ("{{ lookup('pipe', 'id') }}", good + " {{ x }}", "{{ x }}", "plain"):
-        assert not is_trusted_as_template(trusted(value, lookup)), value
-
-
 @pytest.mark.parametrize("site, rule", [
     ("relative/site", "must be an absolute path"),
     (f"{EXAMPLE}/../example", "must be an absolute path without '..'"),

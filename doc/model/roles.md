@@ -190,8 +190,49 @@ refused: a host is a deviation from its classes, never a second place to
 configure a role (decision 36 C4).
 
 At load every host is resolved once. Refused: two of a host's classes
-giving different values at one level with nothing above to decide, and a
-required option no level sets. A value for a role the host does not run is
+giving different values at one level with nothing above to decide, a
+required option no level sets, and a lookup-shaped value
+([Lookup-shaped values](#lookup-shaped-values)). That check runs where
+every level passes: on each host's resolved value, the role default and
+a record's filled-in field defaults included (`profile_table.resolve`);
+on each level's values after their record fields are filled
+(`role_values`); and on every default of an option in a site layer's
+`roles.yml`, record field defaults included (`params.spec_defaults`), at
+catalogue merge, since a default lands as a host variable too.
+
+### Lookup-shaped values
+
+`params.lookup_shaped`: a string, or a string inside a list or mapping,
+keys included, that
+
+- names the secret plugin (`params.SECRET_PLUGIN`) anywhere;
+- carries Ansible's `#jinja2:` override header anywhere: it changes the
+  delimiters the lexer assumes;
+- holds, as Jinja's own lexer tokenizes it, a name token `lookup`,
+  `query` or `q` that is not an attribute (after `.`), whatever the
+  call's position or argument: the argument can be concatenated or
+  filtered into the plugin's name, so no spelling check of it refuses
+  it;
+- or cannot be tokenized by Jinja at all (fail closed).
+
+The lexer, not a pattern over the delimiters, decides where a template
+region ends, so a `}}` inside a string literal does not end one;
+`fundament-model` requires Jinja2 for it (`python/model/pyproject.toml`).
+Plain text and Jinja without those names reach the role as data.
+Go-template text (alert text with `{{ $labels.x }}` or
+`{{ with query "..." }}`) is refused as well, the first as
+untokenizable; a role that takes such text needs its own opt-in
+([../decisions/2026-10-28-converge-runner-fixes-2.md#open](../decisions/2026-10-28-converge-runner-fixes-2.md#open)).
+`params.lookup_problem` is the one refusal message; person-profile
+delivery parameters take the same check
+([people.md#person-profiles](people.md#person-profiles)).
+
+A secret is bound by the slot model, never by a param: a param lands as
+a host variable under its option's name, and a lookup there would let
+site data choose which secret a role input renders
+([../converge/index.md#the-inventory-plugin](../converge/index.md#the-inventory-plugin)).
+
+A value for a role the host does not run is
 inert. `params_redundant(site)` reports values equal to the role default,
 a report, not a refusal.
 

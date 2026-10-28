@@ -79,7 +79,7 @@ def world(monkeypatch):
         derived("site/automation-key", "blob", "stop"),),
         entities={"host": None, "service": None, "account": None, "person": None})
     store.put("site/automation-key", private, "blob")
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d: store)
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d, public_root=None: store)
     monkeypatch.setattr(release, "product_checkout", lambda: None)
     # The fixture profiles name example.site roles: a release that ships them (ruling 2).
     fixture_root = fixture_release(top)
@@ -400,13 +400,16 @@ def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypat
     named with the profiles that carry it, and nothing starts."""
     real = Path(__file__).resolve().parents[2] / "collections"
     monkeypatch.setattr(release, "collection_root", lambda: real)
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
+    monkeypatch.setattr("fundament_secrets.open_store",
+                        lambda d, public_root=None: pytest.fail("store opened"))
     assert converge(str(world["site"]), "--limit", "anchor1") == 2
     err = capsys.readouterr().err
     assert ("refused: role example.site.journal: namespace example is not in the release's "
             "collections") in err and "(profile laptop)" in err
     assert "9 role(s) of the site do not resolve" in err
-    assert not (world["state"] / "run").exists()
+    # The run directory holds the snapshot the model loads from; it goes with the refusal.
+    assert not list((world["state"] / "run").iterdir())
+    assert not (world["state"] / "out").exists() or not list((world["state"] / "out").iterdir())
 
 
 def test_the_child_environment_carries_no_shell_startup(world, fake_child, monkeypatch):
@@ -527,7 +530,7 @@ def test_a_line_carried_for_another_host_is_not_accepted(world, fake_child, monk
     assert "refused before the play (exit 3): anchor1 presented" in capsys.readouterr().err
 
 
-def test_a_linked_public_half_is_refused(world, fake_child, capsys):
+def test_a_linked_public_half_is_refused_by_the_boundary(world, fake_child, capsys):
     target = world["site"] / "public" / "elsewhere.pub"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(SshKey().generate({})[1].fields["public_key"] + "\n")
@@ -537,7 +540,8 @@ def test_a_linked_public_half_is_refused(world, fake_child, capsys):
     git(world["site"], "add", "-A")
     git(world["site"], "commit", "-qm", "link")
     assert converge(str(world["site"]), "--limit", "anchor1") == 2
-    assert "is a link or not a regular file" in capsys.readouterr().err
+    assert ("public/host/anchor1/ssh-host-key.pub is a link; a site holds no links"
+            in capsys.readouterr().err)
     assert not (world["state"] / "seen.json").exists()
 
 

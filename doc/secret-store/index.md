@@ -266,7 +266,9 @@ A ref no slot derives is refused by `init`, `secret_init`, `secret_put`,
 "no slot derives this ref"), with no escape hatch: nothing fills a slot
 before the model declares it, a value made too early never satisfies that
 slot's gate later, and a value put before its slot leaves by no play. The
-lookup's `exists=true` answers for any ref, since existence is no value.
+store's `exists` answers for any ref, since existence is no value; the
+lookup's `exists=true` only within its host's scope
+([ansible.md#lookup-secret](ansible.md#lookup-secret)).
 Only the operator's `put --from-file` and `import`, the migration path,
 take such a ref, with its kind named.
 
@@ -303,8 +305,14 @@ where it is installed.
 
 ## Store operations
 
-`open_store(site_dir)` builds the store from the site view and this
-controller's settings ([Settings](#controller-settings)). Operations:
+`open_store(site_dir, public_root=None)` builds the store from the site
+view and this controller's settings ([Settings](#controller-settings)).
+The view loads from `site_dir`; `public_root` (`Store.public_root`,
+default `<site_dir>/public`) is where public halves are written,
+existence-checked and walked, for a caller that loads the view from
+elsewhere: the converge's snapshot
+([../converge/index.md#the-snapshot](../converge/index.md#the-snapshot)).
+Operations:
 
 - `get(ref, kind=None)` - the one plaintext read; its callers (the lookup,
   `secret_file`, `get --to-file`) are the only plaintext exits.
@@ -424,9 +432,12 @@ slot derives is refused where a slot is required
 ## Public halves
 
 `init` writes the public half of a generated secret to
-`<site_dir>/public/<ref>.pub`: the bytes a consumer installs verbatim (the
+`<public root>/<ref>.pub` (`<site_dir>/public` unless the caller names
+another, [Store operations](#store-operations)): the bytes a consumer installs verbatim (the
 OpenSSH line, the WireGuard public key) and a newline, mode 0644,
-create-only. The tool does not commit it; the operator commits it to the
+create-only. The real path of its directory must stay inside the public
+root's, checked before and after the `mkdir`, so a linked directory
+cannot carry the write elsewhere. The tool does not commit it; the operator commits it to the
 site repository. A public file present without its private ref makes
 `init` refuse (remove it, or import the private half), and `check` reports
 it.

@@ -1,6 +1,6 @@
 [project]
 name = "fundament-secrets"
-version = "0.3.2"
+version = "0.3.3"
 description = "The secret store of fundament: refs, kinds, generators and providers behind one interface, standard library only."
 requires-python = ">=3.12"
 dependencies = []

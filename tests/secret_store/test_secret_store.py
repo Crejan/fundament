@@ -12,6 +12,8 @@ from fundament_secrets import (
     LimitExceeded,
     RefError,
     SecretExists,
+    Store,
+    StoreDenied,
     StoreUnreachable,
 )
 from fundament_secrets.provider import Status
@@ -418,3 +420,30 @@ def test_walk_warnings_collects_every_provider(store, monkeypatch):
     monkeypatch.setattr(store.providers["memory"], "walk_warning", lambda: "near the bound",
                         raising=False)
     assert store.walk_warnings() == ["near the bound"]
+
+
+def test_a_public_root_apart_from_the_view_takes_the_halves(store, tmp_path):
+    """The converge loads the view from its snapshot and writes halves into the checkout."""
+    root = tmp_path / "checkout" / "public"
+    apart = Store(store.view, store.providers, root)
+    apart.init("host/h1/ssh-host-key")
+    assert (root / "host" / "h1" / "ssh-host-key.pub").is_file()
+    assert not (store.view.site_dir / "public").exists()
+    assert not [f for f in apart.check() if "public" in f.problem]
+
+
+def test_a_public_half_is_never_written_through_a_link(store, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (store.view.site_dir / "public").mkdir()
+    os.symlink(elsewhere, store.view.site_dir / "public" / "host")
+    with pytest.raises(StoreDenied, match="leaves .* through a link"):
+        store.init("host/h1/ssh-host-key")
+    assert not list(elsewhere.rglob("*"))
+
+
+def test_the_store_git_never_reads_replace_objects():
+    from fundament_secrets.gitcrypt import GIT_ENV, git_env
+
+    assert GIT_ENV["GIT_NO_REPLACE_OBJECTS"] == "1"
+    assert git_env({"GIT_NO_REPLACE_OBJECTS": "0"})["GIT_NO_REPLACE_OBJECTS"] == "1"

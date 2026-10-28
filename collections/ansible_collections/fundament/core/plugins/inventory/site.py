@@ -14,8 +14,9 @@ description:
     the source (their values would outrank the projection), and a second source in one
     run (two sources merge hosts of one name).
   - A model error fails the parse with every problem at once.
-  - Every value is plain data, untrusted as a template, except a whole-value secret lookup
-    expression of the projection, which must render where a task uses it.
+  - Every value is plain data, untrusted as a template, except the secret lookups the
+    projection itself recorded (C(Inventory.lookups)), trusted by key and by exact value;
+    a recorded lookup whose value differs fails the parse. A param of any shape stays data.
 options:
   plugin:
     description: The plugin's name.
@@ -34,7 +35,7 @@ site: /home/op/sites/example
 """
 
 import os  # noqa: E402
-import re  # noqa: E402
+from collections.abc import Iterator  # noqa: E402
 
 from ansible.errors import AnsibleParserError  # noqa: E402
 from ansible.plugins.inventory import BaseInventoryPlugin  # noqa: E402
@@ -46,12 +47,64 @@ SITE_VAR = "fundament_site_dir"
 _LOADED: dict[str, str] = {}
 
 
-def trusted(value: object, lookup: str) -> object:
-    """The projection's lazy secret lookup as a template; every other value stays data."""
-    pattern = r"\{\{ lookup\('" + re.escape(lookup) + r"', '[^'{}\\]+'\) \}\}"
-    if isinstance(value, str) and re.fullmatch(pattern, value):
-        return trust_as_template(value)
-    return value
+def connection_refusal(key: str, value: object) -> str | None:
+    """Why a connection variable the projection wrote may not reach Ansible, or None. The
+    writer's own check (decision 46 ruling 2): Ansible's ssh plugin writes ansible_user
+    into `-o User="..."` unescaped and ansible_host as the destination, whatever the load
+    checked. Every ansible_* the projection writes is listed; one it does not list fails."""
+    import ipaddress
+
+    from fundament_model._check import LOGIN
+    from fundament_model.inventory import PCT_CONNECTION, PCT_VMID
+
+    if key == "ansible_user":
+        ok = isinstance(value, str) and LOGIN.fullmatch(value) is not None
+    elif key == "ansible_host":
+        try:
+            ipaddress.ip_address(value if isinstance(value, str) else "")
+            ok = True
+        except ValueError:
+            ok = False
+    elif key == "ansible_connection":
+        ok = value == PCT_CONNECTION
+    elif key == PCT_VMID:
+        ok = isinstance(value, int) and not isinstance(value, bool) and value > 0
+    elif key == "ansible_become":
+        ok = isinstance(value, bool)
+    elif key == "ansible_become_method":
+        ok = value == "sudo"
+    elif key == "ansible_become_password":
+        ok = True  # trusted only as the recorded lookup; host_variables checks it
+    elif key.startswith("ansible_"):
+        return "the projection writes no such connection variable"
+    else:
+        return None
+    return None if ok else f"{value!r} is not what the projection writes there"
+
+
+def host_variables(inv) -> Iterator[tuple[str, str, object]]:
+    """(host, key, value) of every host variable: trusted as a template exactly where the
+    projection recorded a secret lookup for that host and key and the value is that
+    lookup's expression, byte for byte; every other value stays data whatever its shape
+    (decision 46, ruling 3)."""
+    from fundament_model.inventory import lookup_expression
+
+    for host, variables in inv.hosts.items():
+        recorded = inv.lookups.get(host, {})
+        for key, value in variables.items():
+            if problem := connection_refusal(key, value):
+                raise AnsibleParserError(f"{InventoryModule.NAME}: {host} {key}: {problem}; "
+                                         "nothing from site data reaches Ansible's "
+                                         "connection unchecked")
+            if key in recorded:
+                if value != lookup_expression(recorded[key]):
+                    raise AnsibleParserError(
+                        f"{InventoryModule.NAME}: {host} {key}: the projection recorded a "
+                        f"lookup of {recorded[key]} but wrote another value; a projection "
+                        "defect, nothing is trusted")
+                yield host, key, trust_as_template(value)
+            else:
+                yield host, key, value
 
 
 def refusal(source: str, site: object) -> str | None:
@@ -89,7 +142,6 @@ class InventoryModule(BaseInventoryPlugin):
         if problem:
             raise AnsibleParserError(f"{self.NAME}: {problem}")
         from fundament_model import ModelError, load_site
-        from fundament_model.inventory import SECRET_LOOKUP
         from fundament_model.inventory import inventory as project
 
         try:
@@ -101,10 +153,10 @@ class InventoryModule(BaseInventoryPlugin):
         _LOADED.update(source=os.path.abspath(path), site=site.info.name)
         for group in inv.groups:
             self.inventory.add_group(group)
-        for host, variables in inv.hosts.items():
+        for host in inv.hosts:
             self.inventory.add_host(host)
-            for key, value in variables.items():
-                self.inventory.set_variable(host, key, trusted(value, SECRET_LOOKUP))
+        for host, key, value in host_variables(inv):
+            self.inventory.set_variable(host, key, value)
         for group, members in inv.groups.items():
             for host in members:
                 self.inventory.add_child(group, host)

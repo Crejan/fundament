@@ -36,8 +36,10 @@ def test_phase_0_runs_first_always_and_stops_every_host(plays):
     actions = [next(k for k in t if "." in k) for t in zero["tasks"]]
     assert actions == ["fundament.core.preflight", "fundament.core.secret_gate"]
     # the gate takes the run's slots, the set the pre-flight compares (ruling 5)
+    # and writes the public halves into the checkout, the site loading from the snapshot
     assert zero["tasks"][1]["fundament.core.secret_gate"] == {
-        "slots": "{{ fundament_run.slots }}"}
+        "slots": "{{ fundament_run.slots }}",
+        "public_dir": "{{ fundament_run.checkout }}/public"}
     assert all(t["run_once"] is True for t in zero["tasks"])
 
 
@@ -85,19 +87,20 @@ def plan(inv, targets, hub_only=()):
     tiers = {t: [] for t in TIERS}
     for host in sorted(set(targets) | set(hub_only)):
         tiers[inv.hosts[host]["fundament_tier"]].append(host)
-    return {"site_dir": str(EXAMPLE), "commit": "c1", "run_id": "r", "targets": list(targets),
+    return {"site_dir": str(EXAMPLE), "checkout": str(EXAMPLE), "commit": "c1", "run_id": "r",
+            "targets": list(targets),
             "hub_only": list(hub_only), "hubs": {}, "tier_roles": {}, "tiers": tiers,
             "slots": list(run_slots(load_site(EXAMPLE), [*targets, *hub_only]))}
 
 
-def check(site, inv, hosts, run, store=None, site_dirs=None, head="c1", tiers=None,
+def check(site, inv, hosts, run, store=None, site_dirs=None, snapshot=None, tiers=None,
           checkouts=()):
     from fundament_cli.converge import preflight
 
     return preflight.check(
         site, inv, hosts, run, site_dirs=site_dirs or {str(EXAMPLE)},
         host_tiers=tiers or {h: inv.hosts.get(h, {}).get("fundament_tier") for h in hosts},
-        head=head, checkouts=list(checkouts), store=store or Store())
+        snapshot=snapshot, checkouts=list(checkouts), store=store or Store())
 
 
 def test_a_clean_run_passes_with_the_walk_warning(site, inv):
@@ -109,7 +112,8 @@ def test_a_clean_run_passes_with_the_walk_warning(site, inv):
 @pytest.mark.parametrize("case, rule", [
     ("foreign", "ghost: not a model host"),
     ("two-sites", "name 2 site directories"),
-    ("moved", "HEAD is c2, the run checked c1"),
+    ("elsewhere", "the play's site directory /elsewhere is not the run's snapshot"),
+    ("not-snapshot", "is not the run's snapshot under"),
     ("finding", "desk1: no connection derives (desk1: the controller reaches no ssh"),
     ("pct", "acme1: the pct transport is not shipped yet"),
     ("play-target", "robot1: "),
@@ -125,8 +129,10 @@ def test_each_refusal_names_the_host_and_the_rule(site, inv, case, rule):
         hosts = hosts + ["ghost"]
     elif case == "two-sites":
         kwargs["site_dirs"] = {str(EXAMPLE), "/elsewhere"}
-    elif case == "moved":
-        kwargs["head"] = "c2"
+    elif case == "elsewhere":
+        kwargs["site_dirs"] = {"/elsewhere"}
+    elif case == "not-snapshot":
+        kwargs["snapshot"] = f"{EXAMPLE} is not the run's snapshot under /run/site; ..."
     elif case in ("finding", "pct", "play-target"):
         host = {"finding": "desk1", "pct": "acme1", "play-target": "robot1"}[case]
         hosts, targets = hosts + [host], targets + [host]
@@ -149,11 +155,12 @@ def test_a_play_target_with_its_slot_filled_passes(site, inv, monkeypatch):
     run = plan(inv, ["robot1"])
     out = preflight.check(site, inv, ["robot1"], run, site_dirs={str(EXAMPLE)},
                           host_tiers={"robot1": inv.hosts["robot1"]["fundament_tier"]},
-                          head="c1", checkouts=[], store=Store({"host/robot1/ssh-host-key"}))
+                          snapshot=None, checkouts=[],
+                          store=Store({"host/robot1/ssh-host-key"}))
     assert out.refusals == []
     out = preflight.check(site, inv, ["robot1"], run, site_dirs={str(EXAMPLE)},
                           host_tiers={"robot1": inv.hosts["robot1"]["fundament_tier"]},
-                          head="c1", checkouts=[], store=Store())
+                          snapshot=None, checkouts=[], store=Store())
     assert out.refusals == ["robot1: its host-key slot host/robot1/ssh-host-key is empty; "
                             "import the host's public key with `fundament secret put`"]
 
@@ -171,9 +178,10 @@ def test_a_run_slot_set_other_than_the_models_is_refused(site, inv):
         "run's set"]
 
 
-def test_a_checkout_changed_after_the_boundary_check_is_refused(site, inv, tmp_path,
+def test_the_product_checkout_changed_after_the_check_is_refused(site, inv, tmp_path,
                                                                  monkeypatch):
-    """Ruling 14: the child re-runs the boundary's own check on both checkouts."""
+    """The child re-runs the boundary's own check on the product checkout; the site is the
+    run's snapshot and is not checked again (decision 46, ruling 4)."""
     import os
     import subprocess
 
@@ -182,16 +190,16 @@ def test_a_checkout_changed_after_the_boundary_check_is_refused(site, inv, tmp_p
     env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
-    repo = tmp_path.resolve() / "site"
+    repo = tmp_path.resolve() / "product"
     repo.mkdir()
     for args in (["init", "-q", "--template=", "-b", "main"], ["add", "."],
                  ["commit", "-qm", "c", "--allow-empty"]):
         subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
-    monkeypatch.setattr(release, "product_checkout", lambda: None)
-    assert preflight.checkout_refusals(str(repo)) == []
-    (repo / "site.yml").write_text("edited after the check\n")
-    [refusal] = preflight.checkout_refusals(str(repo))
-    assert refusal.startswith(f"changed after the boundary check: the site checkout {repo} "
+    monkeypatch.setattr(release, "product_checkout", lambda: repo)
+    assert preflight.checkout_refusals() == []
+    (repo / "x.py").write_text("edited after the check\n")
+    [refusal] = preflight.checkout_refusals()
+    assert refusal.startswith(f"changed after the boundary check: the product checkout {repo} "
                               "is refused: the tree is not clean")
     out = check(site, inv, ["anchor1"], plan(inv, ["anchor1"]), checkouts=[refusal])
     assert out.refusals == [refusal]
@@ -201,8 +209,27 @@ def test_the_product_checkout_is_rechecked(monkeypatch, tmp_path):
     from fundament_cli.converge import preflight, release
 
     monkeypatch.setattr(release, "product_checkout", lambda: tmp_path.resolve())
-    refusals = preflight.checkout_refusals("/nonexistent-site")
+    refusals = preflight.checkout_refusals()
     assert any(f"the product checkout {tmp_path.resolve()} is refused" in r for r in refusals)
+
+
+def test_the_site_must_be_the_runs_read_only_snapshot(tmp_path):
+    from fundament_cli.converge import preflight
+
+    run = tmp_path.resolve() / "run"
+    snap = run / "site" / "example"
+    snap.mkdir(parents=True)
+    config = str(run / "ansible.cfg")
+    assert "writable by its owner" in preflight.snapshot_refusal(str(snap), config)
+    snap.chmod(0o500)
+    try:
+        assert preflight.snapshot_refusal(str(snap), config) is None
+        assert "not the run's snapshot" in preflight.snapshot_refusal(str(EXAMPLE), config)
+        other = tmp_path.resolve() / "other" / "ansible.cfg"
+        assert "not the run's snapshot" in preflight.snapshot_refusal(str(snap), str(other))
+        assert "ANSIBLE_CONFIG is not set" in preflight.snapshot_refusal(str(snap), None)
+    finally:
+        snap.chmod(0o700)
 
 
 def test_store_failures_carry_the_exit_code():

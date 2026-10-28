@@ -470,23 +470,52 @@ def host_keys(site: Site) -> dict[str, HostKey]:
     return out
 
 
-def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
-    """The slots a converge of `hosts` (its targets and hub-only hosts) gates: the refs of
-    those hosts, of the services they provide and of the command accounts they carry, plus
-    the site-wide ones (`site/*`, every person, every identity account); a pointer resolves
-    to its owner. One function for the runner and the pre-flight, which compare it."""
-    run = set(hosts)
-    slots, shared, _ = derive(site)
-    services = {s for s in site.services if run & set(providers(site, s))}
+def _host_scope(site: Site, host: str) -> tuple[set[str], set[str]]:
+    """The services `host` provides and the command accounts it carries. A consumer
+    relation, when one comes, adds refs or a ref prefix of one entity kind here, never a
+    site-wide wildcard (decision 47 B1)."""
+    services = {s for s in site.services if host in providers(site, s)}
     command = {name for entry, block in command_blocks(site) for name, acct in block.items()
-               if run & set(account_hosts(site, entry, acct))}
-    identity = set(active_accounts(site))
+               if host in account_hosts(site, entry, acct)}
+    return services, command
+
+
+def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[str]:
+    slots, shared = derived
+    services, command = _host_scope(site, host)
     out = set()
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
-        if (ns == SITE or ns == "person" or (ns == "host" and entity in run)
-                or (ns == "service" and entity in services)
-                or (ns == "account" and (entity in command or entity in identity))):
+        if ((ns == "host" and entity == host) or (ns == "service" and entity in services)
+                or (ns == "account" and entity in command)):
+            out.add(ref)
+            out.add(str(shared.get(ref, ref)))
+    return frozenset(out)
+
+
+def host_slots(site: Site, host: str) -> frozenset[str]:
+    """The slots derived for `host`: its own, those of the services it provides and of the
+    command accounts it carries, each as derived and, for a pointer, as resolved. The
+    secret lookup renders a ref for a host only from this set, and `run_slots` is built
+    from it (decisions 46 ruling 3, 47 B)."""
+    slots, shared, _ = derive(site)
+    return _host_slots(site, host, (slots, shared))
+
+
+def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
+    """The slots a converge of `hosts` (its targets and hub-only hosts) gates: each host's
+    `host_slots`, pointers resolved to their owner, plus the site-wide ones (`site/*`,
+    every person, every identity account). One function for the runner and the pre-flight,
+    which compare it."""
+    slots, shared, _ = derive(site)
+    identity = set(active_accounts(site))
+    out = set()
+    for host in set(hosts):
+        out |= {str(shared.get(ref, ref)) for ref in _host_slots(site, host, (slots, shared))}
+    for ref in {d.ref for d in slots} | set(shared):
+        parsed = parse_ref(ref)
+        ns, entity = parsed.namespace, parsed.entity
+        if ns == SITE or ns == "person" or (ns == "account" and entity in identity):
             out.add(str(shared.get(ref, ref)))  # plain text: it is written into run vars
     return tuple(sorted(out))

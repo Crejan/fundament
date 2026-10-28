@@ -20,7 +20,7 @@ from .catalogue import row_key
 from .datasets import backups_on
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .operations import diag_nouns
-from .params import check_value
+from .params import check_value, lookup_problem
 from .people import backend
 from .query import classes_of, expand_classes, require_host
 
@@ -142,8 +142,11 @@ def resolve(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                     problems.append(f"host {host}: {key} is required and no level sets it")
                     continue
                 found = Param(spec.default, "default")
-            out[key] = Param(check_value(c, spec, found.value, f"host {host} {key}"),
-                             found.level)
+            value = check_value(c, spec, found.value, f"host {host} {key}")
+            # The value a host gets, defaults and a record's field defaults filled in: the
+            # one point every level passes (decision 46 ruling 3, review L3a).
+            if not lookup_problem(c, value, f"host {host} {key} ({found.level})"):
+                out[key] = Param(value, found.level)
     return out, problems + c.problems
 
 

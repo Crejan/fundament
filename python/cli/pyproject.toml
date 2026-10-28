@@ -1,14 +1,14 @@
 [project]
 name = "fundament-cli"
-version = "0.2.1"
+version = "0.2.2"
 description = "The fundament command: a dispatcher over the commands packages register, and `fundament converge`."
 requires-python = ">=3.12"
 dependencies = [
     # The site model: the inventory, the targets, the host keys, the unreachable targets and
     # the run's slots it derives (the tag and role-name checks and run_slots are 0.5.2's).
-    "fundament-model>=0.5.2",
+    "fundament-model>=0.5.3",
     # The store: the automation key, the host-key slots, the hermetic git of the boundary check.
-    "fundament-secrets>=0.3.2",
+    "fundament-secrets>=0.3.3",
     # The converge runs ansible-playbook in-interpreter (`python -I -m ansible`); the
     # configuration the runner writes is enumerated against 2.21's settings.
     "ansible-core>=2.21",

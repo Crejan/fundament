@@ -37,7 +37,7 @@ class SecretAction(ActionBase):
         if refusal:
             return {**result, "failed": True, "msg": f"{self._task.action}: {refusal}"}
         try:
-            store = store_for(task_vars)
+            store = store_for(task_vars, self.public_root(args))
         except Exception as exc:
             return {**result, "failed": True, "msg": f"{self._task.action}: {exc}",
                     **exit_code(exc)}
@@ -48,6 +48,10 @@ class SecretAction(ActionBase):
             result.update(failed=True, msg=f"{self._task.action}: {describe(store, ref, exc)}",
                           **exit_code(exc))
         return result
+
+    def public_root(self, args: dict[str, Any]) -> str | None:
+        """Where the store writes public halves; None is the site directory's `public/`."""
+        return None
 
     def act(self, store, args: dict[str, Any], task_vars: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError

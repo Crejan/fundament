@@ -385,15 +385,15 @@ def test_a_local_site_states_no_id_range(copy_two):
                     "it")
 
 
-@pytest.mark.parametrize("login", ["1234", "a" * 33])
+@pytest.mark.parametrize("login", ["1234", "1" + "a" * 31, "a" * 33])
 def test_a_login_follows_the_account_tools(copy_two, login):
     copy_two.replace("persons.yml", "dave:\n", f'"{login}":\n')  # quoted: a string
-    fails(copy_two, f"person {login}: {login!r} is not a valid login (not all digits, at most "
-                    "32 characters)")
+    fails(copy_two, f"person {login}: {login!r} is not a valid login (a lowercase letter or "
+                    "_, then lowercase letters, digits, _ or -, at most 32)")
 
 
-def test_a_login_of_32_characters_with_a_digit_start_loads(copy_two):
-    copy_two.replace("persons.yml", "dave:\n", f"{'1' + 'a' * 31}:\n")
+def test_a_login_of_32_characters_loads(copy_two):
+    copy_two.replace("persons.yml", "dave:\n", f"{'a' * 32}:\n")
     copy_two.load()
 
 

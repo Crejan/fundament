@@ -22,6 +22,55 @@ _MISSING = object()
 # Parameter names are keys a role reads, so snake case like a role input.
 _PARAM = re.compile(r"^[a-z][a-z0-9_]*$")
 SPEC_KEYS = ("choices", "default", "description", "fields")
+# What makes a param value a lookup once a role renders it: a secret is bound by the slot
+# model (the projection's own lookups), never by a site value (decision 46, ruling 3).
+# The value is tokenized by Jinja's own lexer, so a region ends where Jinja ends it (a `}}`
+# inside a string literal does not): a `name` token lookup, query or q that is not an
+# attribute (after `.`) is refused, whatever the call's position or argument, since the
+# argument can be concatenated into the plugin's name. A value Jinja cannot tokenize is
+# refused (fail closed), and so is Ansible's `#jinja2:` override header, which changes
+# the delimiters this lexer assumes.
+_LOOKUP_NAMES = frozenset({"lookup", "query", "q"})
+_OVERRIDE = "#jinja2:"
+SECRET_PLUGIN = "fundament.core.secret"
+
+
+def _lexed_lookup(text: str) -> bool:
+    from jinja2 import Environment, TemplateSyntaxError
+
+    previous = None
+    try:
+        for _line, kind, token in Environment().lex(text):
+            if kind == "whitespace":
+                continue
+            if kind == "name" and token in _LOOKUP_NAMES and previous != ("operator", "."):
+                return True
+            previous = (kind, token)
+    except TemplateSyntaxError:
+        return True
+    return False
+
+
+def lookup_shaped(value: Any) -> bool:
+    """A string, or any string inside a list or mapping (keys included), that names a
+    lookup as Jinja tokenizes it, cannot be tokenized, carries Ansible's override header,
+    or names the secret plugin anywhere."""
+    if isinstance(value, str):
+        return SECRET_PLUGIN in value or _OVERRIDE in value or _lexed_lookup(value)
+    if isinstance(value, dict):
+        return any(lookup_shaped(k) or lookup_shaped(v) for k, v in value.items())
+    if isinstance(value, list | tuple):
+        return any(lookup_shaped(v) for v in value)
+    return False
+
+
+def lookup_problem(c: Check, value: Any, where: str) -> bool:
+    """Record the refusal of a lookup-shaped value; True when it was one."""
+    if lookup_shaped(value):
+        c.add(f"{where}: the value is a lookup expression; a secret is bound by the slot "
+              "model, never by a param")
+        return True
+    return False
 
 
 def _value(spec: ParamSpec, value: Any) -> tuple[bool, Any]:
@@ -177,5 +226,16 @@ def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str,
             c.add(f"{here}: role {role} does not declare {option} per host (meta/fundament.yml "
                   "per_host); a host sets only those")
             continue
-        out[str(key)] = check_value(c, spec.params[option], value, here)
+        filled = check_value(c, spec.params[option], value, here)
+        if lookup_problem(c, filled, here):  # after filling: a record's field defaults too
+            continue
+        out[str(key)] = filled
+    return out
+
+
+def spec_defaults(spec: ParamSpec) -> list[Any]:
+    """Every default a declaration carries, a record's field defaults included."""
+    out = [] if spec.required else [spec.default]
+    for field in (spec.fields or {}).values():
+        out += spec_defaults(field)
     return out

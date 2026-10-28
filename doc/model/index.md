@@ -36,6 +36,11 @@ and
 `load_site(site_dir, *, product=None)` is the one entry; a site that loads
 is a site every query can answer. In order:
 
+0. Links: any link among the layout's directories (`loader.LAYOUT`) and
+   their entries is refused, each by path, before anything is read. A
+   committed link passes a clean-tree check, git tracking only its text,
+   and would let a reader read a file no commit holds; a site holds no
+   links. `load_site_info` refuses them the same way.
 1. The catalogue: the product's from the package, the site's
    `catalogue/` merged on top ([catalogue.md](catalogue.md)). `product`
    replaces the package's for tests only.
@@ -58,7 +63,10 @@ is a site every query can answer. In order:
    public halves `init` writes
    ([../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)).
    The loader never descends into it, so nothing under it is read or
-   checked.
+   checked. `loader.layout_reads(rel)` names the files some reader of
+   the site reads (a named model file, a `*.yml` of a table or hardware
+   directory, a public half), for the converge's check of ignored files
+   ([../converge/index.md#the-second-boundary](../converge/index.md#the-second-boundary)).
 3. Every file is parsed into entities, each by its own `load_*` module.
    Parsing refuses shapes and vocabulary; it resolves nothing.
 4. Addresses and names resolve, then the network, guest, mount, cloud,

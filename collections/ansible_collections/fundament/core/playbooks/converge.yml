@@ -23,6 +23,8 @@
     - name: Secret gates
       fundament.core.secret_gate:
         slots: "{{ fundament_run.slots }}"
+        # The site loads from the run's read-only snapshot; the halves go to the checkout.
+        public_dir: "{{ fundament_run.checkout }}/public"
       run_once: true
 
 - name: Tier appliance

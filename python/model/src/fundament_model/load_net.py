@@ -366,7 +366,7 @@ def _login(c: Check, raw: Any, where: str) -> dict[str, str] | None:
     here = f"{where} login"
     if not c.mapping(raw, here, ("user", "become")):
         return None
-    return {"user": c.text(raw, "user", here) or "",
+    return {"user": c.login(raw, "user", here) or "",
             "become": c.text(raw, "become", here, choices=BECOME) or "none"}
 
 

@@ -74,8 +74,10 @@ BATCH_SSH = "ssh -o BatchMode=yes"
 # runs inside the operator's transaction; the repo config is a real file under the path
 # rule. Auto-gc is off so no detached gc races the expunge; the identity is fixed, the lock
 # names the pid.
+# GIT_NO_REPLACE_OBJECTS: git reads the objects a commit holds, never a refs/replace/
+# substitute, whatever the repository's config says (the store and the converge's check).
 GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-           "GIT_TERMINAL_PROMPT": "0"}
+           "GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1"}
 
 
 def git_config() -> tuple[str, ...]:

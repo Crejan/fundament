@@ -124,7 +124,7 @@ def test_the_run_files(site, inv, tmp_path):
     assert plan["appliance"] == []
     assert set(plan) == set(TIERS)
     slots = run_slots(site, [*chosen.hosts, *chosen.hub_only])
-    variables = run_vars(EXAMPLE, "c1", "r1", chosen, tier_roles(site, inv), plan, slots)
+    variables = run_vars(EXAMPLE, EXAMPLE, "c1", "r1", chosen, tier_roles(site, inv), plan, slots)
     assert list(variables) == [RUN_VAR] and RUN_VAR not in PROJECTED
     assert variables[RUN_VAR]["slots"] == list(slots)
     write_run_files(tmp_path, EXAMPLE, variables, chosen)

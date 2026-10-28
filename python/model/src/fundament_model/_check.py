@@ -18,6 +18,11 @@ ROLE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 # Ansible's special tags: valid names, but they change what runs (`always` runs a role under
 # every --tags, `never` skips it unless named), so no row and no --tags may carry one.
 ANSIBLE_TAGS = ("all", "always", "never", "tagged", "untagged")
+# A POSIX portable login (useradd's default rule), at most 32 (shadow-utils' limit): a name
+# that reaches ssh, sudoers or chown as one word, never an option, a quote or a line break.
+# Always fullmatch: with match, `$` admits a trailing newline.
+LOGIN = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
+LOGIN_RULE = "a lowercase letter or _, then lowercase letters, digits, _ or -, at most 32"
 
 _MISSING = object()
 
@@ -65,6 +70,16 @@ class Check:
             return None
         if choices is not None and value not in choices:
             self.add(f"{where}: {key} {value!r} is not one of {', '.join(sorted(choices))}")
+            return None
+        return value
+
+    def login(self, data: dict, key: str, where: str, default: Any = _MISSING) -> Any:
+        """A field naming a remote account: a LOGIN, or a problem naming the field."""
+        value = data.get(key)
+        if value is None:
+            return self._absent(key, where, default)
+        if not isinstance(value, str) or not LOGIN.fullmatch(value):
+            self.add(f"{where}: {key} {value!r} is not a login name ({LOGIN_RULE})")
             return None
         return value
 

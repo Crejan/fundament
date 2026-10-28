@@ -83,7 +83,7 @@ def test_every_ssh_host_resolves_to_its_alias_and_the_run_options(tmp_path, inv,
             assert o["userknownhostsfile"] == str(tmp_path / "known_hosts.seed")
             jump = variables["fundament_jump"]
             assert o["proxycommand"] == (f"{tools['ssh']} -F {config} -l {jump['user']} "
-                                         f"-W [%h]:%p {jump['address']}")
+                                         f"-W '[%h]:%p' {jump['address']}")
         else:
             assert o["stricthostkeychecking"] == "accept-new"
             assert o["userknownhostsfile"] == str(tmp_path / "known_hosts")
@@ -107,7 +107,7 @@ def test_the_hop_forwards_an_ipv6_target(tmp_path, tools):
     config = tmp_path / ssh.SSH_CONFIG
     config.write_text(ssh.ssh_config(tmp_path, inv, EXAMPLE, tools["ssh"], {}))
     proxy = resolved(tools, config, "2001:db8::5")["proxycommand"]
-    hop = proxy.replace("%h", "2001:db8::5").replace("%p", "22").split()
+    hop = shlex.split(proxy.replace("%h", "2001:db8::5").replace("%p", "22"))  # as sh does
     assert subprocess.run([*hop[:-1], "-G", hop[-1]], capture_output=True).returncode == 0
     bare = [w.replace("[2001:db8::5]", "2001:db8::5") for w in hop]
     assert subprocess.run([*bare[:-1], "-G", bare[-1]], capture_output=True).returncode != 0
@@ -185,6 +185,7 @@ FAKE_SSH = """#!/bin/sh
 for arg in "$@"; do
   case "$arg" in UserKnownHostsFile=*) file="${arg#UserKnownHostsFile=}";; esac
 done
+file="${file#\\\"}"; file="${file%\\\"}"  # ssh reads an -o value as a config line
 echo "robot1 KEY" > "$file"
 echo "$@" > "$(dirname "$file")/../argv"
 exit 255
@@ -203,7 +204,7 @@ def test_the_scan_reports_and_deletes_the_key(tmp_path):
     assert list((run / "scan").iterdir()) == []
     argv = (run / "argv").read_text().split()
     assert argv[:2] == ["-F", str(run / "ssh_config")]
-    assert f"IdentityAgent={socket_dir(run) / 'a'}" in argv
+    assert f'IdentityAgent="{socket_dir(run) / 'a'}"' in argv
     assert "PubkeyAuthentication=no" in argv and "StrictHostKeyChecking=accept-new" in argv
     assert argv[-2:] == ["198.51.100.10", "true"]
 

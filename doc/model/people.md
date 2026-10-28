@@ -100,7 +100,9 @@ and not the IdP's recovery group
 active delivery, on or off, with no default, and switches on only active
 ones. On a local site a profile's groups must be among each member's
 `groups`, since there the person row is the membership's home. A required
-delivery parameter must come from the profile or the person.
+delivery parameter must come from the profile or the person. A
+lookup-shaped delivery parameter is refused at load, as a role param is
+([roles.md#lookup-shaped-values](roles.md#lookup-shaped-values)).
 
 `person_profile(site, login)` gives the profile as applied: groups,
 deliveries and parameters (person over profile over default), quotas
@@ -251,16 +253,27 @@ persons.
 
 ## Logins
 
-A login is the slug a secret ref segment is (`load_identity.login_of`),
-for persons, identity accounts, command accounts and diag identities
-alike, because it names the entity's refs (`person/<login>/password`). A
-login the ref grammar would refuse is refused at load as a model problem
-naming the entity, never reached as a store error. The account tools
-narrow it further: a login is not all digits (a tool would read it as a
-uid) and has at most `load_identity.MAX_LOGIN` characters, the
-shadow-utils limit. A leading digit stays allowed: shadow-utils accepts
-it, and a distribution's stricter default name pattern is that
-distribution's setting, not a model rule.
+Every model field that names a remote account is a login name,
+`_check.LOGIN` (a portable POSIX login, at most the shadow-utils length),
+checked at load through `Check.login`, always as a full match; anything
+else is a problem naming the field. The fields: a play target's
+`login.user` ([inventory.md](inventory.md)), a grant's `runas`
+([Grants](#grants)), a share's `owner` and
+`group` ([storage.md#shares](storage.md#shares)), an offsite provider's
+`admin_login` and `account` (`load_storage.OFFSITE_LOGINS`), an edge
+`web-hosting` provider's `account`
+([edge.md#providers](edge.md#providers)), and the product's system
+logins and groups ([System logins and groups](#system-logins-and-groups)).
+Reason: such a string reaches ssh, sudoers or `chown` as one word, and a
+free-text login reached the converge's `ProxyCommand`
+([../converge/index.md#ssh_config](../converge/index.md#ssh_config)).
+
+An entity's login (`load_identity.login_of`: persons, identity accounts,
+command accounts, diag identities) is `NAME` and `LOGIN` both, because
+it is also the entity's secret ref segment (`person/<login>/password`):
+so it carries no `_`, and a leading digit or an uppercase letter is
+refused. It is refused at load as a model problem naming the entity,
+never reached as a store error.
 
 One login is one account. Refused at load, on both backends:
 

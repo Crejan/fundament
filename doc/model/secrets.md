@@ -224,27 +224,37 @@ The loader runs the derivation as its last check, so a site that loads has
 a consistent view. What the store does with it (`check`, `gate`, `init`):
 [../secret-store/index.md#site-view](../secret-store/index.md#site-view).
 
+## The slots of a host
+
+`host_slots(site, host)` gives the slots derived for one host, each as
+derived and, for a pointer, as resolved: every `host/<host>/` ref, the
+`service/<s>/` refs of every service it provides (`providers`), and the
+`account/<a>/` refs of every command account it carries
+(`account_hosts`). No `site/`, `person/` or identity account ref.
+
+The secret lookup reads a ref for a task's host only from this set
+([../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret)).
+A role that reads another entity's slot (a consumer of a service
+credential, a directory server writing `person/` refs) widens it by that
+relation in the model (`secret_slots._host_scope`) with the first such
+role: by refs or a ref prefix of one entity kind, never a site-wide
+wildcard. A role that needs a site-wide slot on a host is a model
+decision then, not a widening of the lookup.
+
 ## The slots of a run
 
 `run_slots(site, hosts)` gives the slots a converge of `hosts` (its
 targets and hub-only hosts) gates, sorted, each pointer resolved to its
-owner:
-
-- per host of the run: every `host/<h>/` ref, the `service/<s>/` refs of
-  every service it provides (`providers`), and the `account/<a>/` refs of
-  every command account it carries (`account_hosts`);
-- site-wide, whatever the hosts: every `site/` ref, every `person/` ref
-  (people are the directory's, not a host's), and the refs of every
-  identity account.
+owner: the `host_slots` of every host of the run, plus, whatever the
+hosts, every `site/` ref, every `person/` ref (people are the
+directory's, not a host's) and the refs of every identity account. One
+scope for both, so what the gate creates and what a lookup may read
+cannot drift apart.
 
 It is a derivation from the model, so the runner and the converge's
 pre-flight call the same function and compare the results
 ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)). A
 limited run so creates values and public halves for its own hosts only.
-A role that reads another entity's slot (a consumer of a service
-credential) needs that slot in the set; the set grows by that relation
-with the first such role, and until then a missing value fails at the
-lookup.
 
 ## What a site provides
 

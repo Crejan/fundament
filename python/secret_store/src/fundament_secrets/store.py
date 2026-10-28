@@ -60,10 +60,15 @@ class GateResult:
 
 
 class Store:
-    def __init__(self, view: SiteView, providers: Mapping[str, Provider]) -> None:
+    def __init__(self, view: SiteView, providers: Mapping[str, Provider],
+                 public_root: Path | None = None) -> None:
         if view.config is None:
             raise SettingsError(f"site {view.name}: site.yml has no secrets: {{type}}")
         self.view = view
+        # Where public halves are written, checked and walked: the site's `public/` unless
+        # the caller loads the view from elsewhere (the converge's snapshot of the commit).
+        self.public_root = Path(public_root) if public_root is not None \
+            else view.site_dir / PUBLIC_DIR
         self.providers = dict(providers)
         self._slots = {d.ref: d.slot for d in view.slots}
         self._entity = entity_check(view)
@@ -112,7 +117,7 @@ class Store:
                                "another")
 
     def public_path(self, ref: str) -> Path:
-        return self.view.site_dir / PUBLIC_DIR / f"{ref}.pub"
+        return self.public_root / f"{ref}.pub"
 
     def _limits(self, ref: Ref, kind: str, size: int) -> None:
         provider = self.provider(ref)
@@ -303,7 +308,7 @@ class Store:
                 findings.append(Finding(ref, problem))
             if ref not in self._slots:
                 findings.append(Finding(ref, "orphan: no slot derives it"))
-        public_root = self.view.site_dir / PUBLIC_DIR
+        public_root = self.public_root
         for path in sorted(public_root.rglob("*.pub")) if public_root.is_dir() else []:
             ref = path.relative_to(public_root).as_posix()[:-len(".pub")]
             if ref not in stored:
@@ -345,8 +350,16 @@ class Store:
                 result.to_mint.append(d.ref)
         return result
 
+    def _inside_public(self, path: Path) -> None:
+        root = os.path.realpath(self.public_root)
+        if not Path(os.path.realpath(path.parent)).is_relative_to(root):
+            raise StoreDenied(f"{path}: its directory leaves {self.public_root} through a "
+                              "link; a public half is written under the public root only")
+
     def _write_public(self, path: Path, data: bytes) -> None:
+        self._inside_public(path)  # before mkdir: a link must not carry it elsewhere
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._inside_public(path)
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
         except FileExistsError:
@@ -357,8 +370,10 @@ class Store:
 
 
 def open_store(site_dir: str | os.PathLike, *, settings_path: str | os.PathLike | None = None,
-               env: Mapping[str, str] = os.environ) -> Store:
-    """The site's store: its view from the model, its providers from this controller's settings."""
+               env: Mapping[str, str] = os.environ,
+               public_root: str | os.PathLike | None = None) -> Store:
+    """The site's store: its view from the model, its providers from this controller's
+    settings; public halves under `public_root` (default `<site_dir>/public`)."""
     view = load_view(site_dir)
     if view.config is None:
         raise SettingsError(f"site {view.name}: site.yml has no secrets: {{type}}")
@@ -368,4 +383,4 @@ def open_store(site_dir: str | os.PathLike, *, settings_path: str | os.PathLike 
     hint = moved_settings(view.name) if settings_path is None else None
     for provider in providers.values():
         provider.hint = hint or ""
-    return Store(view, providers)
+    return Store(view, providers, None if public_root is None else Path(public_root))

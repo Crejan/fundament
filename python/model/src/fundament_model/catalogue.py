@@ -50,7 +50,7 @@ from .entities import (
 from .errors import ModelError
 from .load_identity import accounts_of, command_accounts_of, deliveries_of, grants_of
 from .load_ops import contribution_of
-from .params import parse_specs, role_values
+from .params import lookup_problem, parse_specs, role_values, spec_defaults
 from .yamlio import read_yaml
 
 PRODUCT = resources.files(__package__) / "catalogue"
@@ -629,6 +629,11 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
         if root.is_dir():
             layer = _layer(c, root, required=False)
             _site_roles_built(c, out, layer, root)
+            for role in layer.roles.values():  # a default lands as a host variable too
+                for option, spec in role.params.items():
+                    lookup_problem(c, spec_defaults(spec),
+                                   f"site catalogue {root} roles.yml {role.name} {option} "
+                                   "default")
             _site_namespaces(c, layer, root)
             out = _merge(c, out, layer, f"site catalogue {root}")
     if c.problems:

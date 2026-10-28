@@ -375,6 +375,11 @@ every git call of the store (`gitcrypt.git_env`, `gitcrypt.git_config`):
 - inherits no `GIT_*` variable from the caller (`GIT_DIR`,
   `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS` and the rest), except the
   ssh command and `GIT_SSH_VARIANT` ([Unattended git](#unattended-git));
+- sets `GIT_NO_REPLACE_OBJECTS` (`gitcrypt.GIT_ENV`), which outranks any
+  config: git reads the objects a commit holds, never a `refs/replace/`
+  substitute. The converge's boundary check runs under the same
+  environment
+  ([../converge/index.md#the-second-boundary](../converge/index.md#the-second-boundary));
 - runs with hooks, commit signing, fsmonitor and auto-gc off, and with
   `core.excludesFile` and `core.attributesFile` set to the null device:
   the user's global ignore and attributes files are no config, so

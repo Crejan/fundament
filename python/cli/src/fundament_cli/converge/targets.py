@@ -17,6 +17,7 @@ from typing import Any
 
 import yaml
 
+from fundament_model._check import NAME
 from fundament_model.entities import MANAGED, PHASES, TIERS
 from fundament_model.inventory import group_name, hubs_of
 from fundament_model.profile_table import RoleEntry, role_list
@@ -130,11 +131,14 @@ def tiers(inv, chosen: Targets) -> dict[str, list[str]]:
     return out
 
 
-def run_vars(site_dir: Path, commit: str, run_id: str, chosen: Targets, roles, plan,
-             slots: tuple[str, ...]) -> dict[str, Any]:
-    """`slots` is `run_slots(site, targets + hub_only)`, the set the gate takes."""
+def run_vars(site_dir: Path, checkout: Path, commit: str, run_id: str, chosen: Targets,
+             roles, plan, slots: tuple[str, ...]) -> dict[str, Any]:
+    """`site_dir` is the run's snapshot of the checked commit, every loader's site;
+    `checkout` the operator's site directory, where the gate writes public halves; `slots`
+    is `run_slots(site, targets + hub_only)`, the set the gate takes."""
     return {RUN_VAR: {
-        "site_dir": str(site_dir), "commit": commit, "run_id": run_id,
+        "site_dir": str(site_dir), "checkout": str(checkout), "commit": commit,
+        "run_id": run_id,
         "targets": list(chosen.hosts), "hub_only": list(chosen.hub_only),
         "hubs": chosen.hubs, "tiers": plan, "slots": list(slots),
         "tier_roles": {t: [{"role": e.role, "phase": e.phase, "tags": list(e.tags)}
@@ -165,7 +169,10 @@ def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],
     """The runner-owned inputs of the play (B4): `run.yml` (untrusted, see the module),
     the limit, and the inventory source, which the plugin reads as its own trust boundary
     (it sets the site path as plain data)."""
+    hosts = sorted(set(chosen.hosts) | set(chosen.hub_only))
+    if bad := [h for h in hosts if not isinstance(h, str) or not NAME.fullmatch(h)]:
+        raise Refused(f"limit: {bad[0]!r} is not a model host name; the limit file holds "
+                      "names only")
     (run / RUN_VARS).write_text(unsafe_yaml(RUN_VAR, variables[RUN_VAR]))
-    (run / LIMIT).write_text("".join(f"{h}\n" for h in sorted(
-        set(chosen.hosts) | set(chosen.hub_only))))
+    (run / LIMIT).write_text("".join(f"{h}\n" for h in hosts))
     (run / INVENTORY).write_text(json.dumps({"plugin": PLUGIN, "site": str(site_dir)}) + "\n")

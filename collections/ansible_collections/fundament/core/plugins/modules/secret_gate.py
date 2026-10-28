@@ -24,12 +24,22 @@ options:
         hosts only.
     type: list
     elements: str
+  public_dir:
+    description:
+      - Where the public halves the gate generates are written, existence-checked and
+        walked; absolute, its own real path, its parent a directory. Absent is the site
+        directory's C(public/).
+      - The converge loads the site from its read-only snapshot of the checked commit and
+        passes the operator's checkout, C("{{ fundament_run.checkout }}/public"), so the
+        halves land where they are committed.
+    type: path
 """
 
 EXAMPLES = r"""
 - name: Secret gates of the run
   fundament.core.secret_gate:
     slots: "{{ fundament_run.slots }}"
+    public_dir: "{{ fundament_run.checkout }}/public"
   run_once: true
 
 - name: Every slot of the site

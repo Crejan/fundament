@@ -8,7 +8,9 @@ hold the contracts), the plugins of `fundament.core`
 (`collections/ansible_collections/fundament/core/README.md`). Decisions:
 [../decisions/2026-10-28-converge-runner.md](../decisions/2026-10-28-converge-runner.md),
 revised by
-[../decisions/2026-10-28-converge-runner-fixes.md](../decisions/2026-10-28-converge-runner-fixes.md).
+[../decisions/2026-10-28-converge-runner-fixes.md](../decisions/2026-10-28-converge-runner-fixes.md)
+and
+[../decisions/2026-10-28-converge-runner-fixes-2.md](../decisions/2026-10-28-converge-runner-fixes-2.md).
 
 ## The command
 
@@ -40,29 +42,37 @@ In order, each step refusing before the next:
 1. `SITE_DIR` absolute, without `..`, an existing directory and its own
    real path: a relative path follows the working directory. It, the
    state and output settings, the socket directory and the resolved ssh
-   programs must not hold `%` (an ssh token), `"` or a control character
-   (`settings.path_refusal`): what quoting cannot carry is refused, a
-   space is quoted.
+   programs must not hold `%` (an ssh token), `$` (ssh expands `${ENV}`
+   in path options), `"`, `;` (an inline comment in `ansible.cfg`) or a
+   control character (`settings.path_refusal`): what quoting cannot
+   carry is refused, a space is quoted.
 2. The installed `ansible-core` at least `release.ANSIBLE_MIN`, read once
    through `importlib.metadata`: the version the fixed configuration was
    enumerated against.
-3. [The second boundary](#the-second-boundary) on the site checkout and,
-   when the runner runs from a source checkout, on the product checkout;
-   the site's HEAD commit is recorded.
-4. `load_site`; targets, tier role orders and the tier plan; nothing to
+3. [The second boundary](#the-second-boundary) on the site checkout,
+   which pins the commit the run reads (`boundary.checked_commit`), then,
+   when the runner runs from a source checkout, on the
+   [product checkout](#the-product-checkout).
+4. [Settings](#controller-settings) by the site directory's name (the
+   model refuses a site named otherwise), the ssh programs, the run
+   lock, stale runs cleared, the [run directory](#the-run-directory).
+5. [The snapshot](#the-snapshot) of the pinned commit; from here every
+   reader reads it.
+6. `load_site`; targets, tier role orders and the tier plan; nothing to
    converge is refused.
-5. Every role of every tier resolved in the release
+7. Every role of every tier resolved in the release
    ([Roles from the release](#roles-from-the-release)), then `--tags`
    against the site; the run's slots
    ([../model/secrets.md#the-slots-of-a-run](../model/secrets.md#the-slots-of-a-run)).
-6. [Settings](#controller-settings), the ssh programs, the run lock,
-   stale runs cleared, the [run directory](#the-run-directory).
-7. The [configuration](#hermetic-ansible), the run files, the store, the
+8. The [configuration](#hermetic-ansible), the run files, the store, the
    seed and carried [host-key files](#host-keys) and the `ssh_config`,
    the agent, then the scan of play targets without a host key and the
    probe of contacted hosts with a public half or a carried line.
-8. `ansible-playbook`, then `play.json` read, the
+9. `ansible-playbook`, then `play.json` read, the
    [report](#the-report) written.
+
+Steps 5 to 9 run inside the teardown, so a refusal there still removes
+the run directory.
 
 `finally` stops `ansible-playbook` (TERM, then KILL after
 `cli.CHILD_STOP_SEC`), merges first contacts back into the carried
@@ -89,7 +99,7 @@ The store CLI's ([../secret-store/cli.md](../secret-store/cli.md)):
 |---|---|
 | 0 | ok |
 | 1 | a host failed or was unreachable, the play failed, the model does not load, the agent holds a key other than the automation key, a signal ended the run, the merge-back failed on an otherwise ok run, or an unexpected error |
-| 2 | usage, or refused: a path, the second boundary, the settings, a role outside the release, a tag, an unreadable public half, the pre-flight |
+| 2 | usage, or refused: a path, the second boundary, the snapshot, the settings, a role outside the release, a tag, a site word the writer refuses, an unreadable public half, the pre-flight |
 | 3 | missing: the automation key, a `stop` slot, a play target's host key; or a host key the probe refused ([Host keys](#host-keys)) |
 | 4 | the store is locked, denied or unreachable, or another run holds the site's run lock |
 
@@ -104,7 +114,12 @@ No agent-written code may run in the process that holds the store, and
 that rests on the workflow
 ([../secret-store/index.md#boundary-2-the-converge](../secret-store/index.md#boundary-2-the-converge)).
 `boundary.checkout_refusal(path, role)` checks the visible half of it
-before the store opens, with no override, and refuses naming the rule:
+before the store opens, with no override, and refuses naming the rule.
+For the site, `boundary.checked_commit` wraps it: HEAD is read before
+and after the whole check and must be one commit on `main` both times
+(`boundary.pinned`), so a commit made while the check runs is a refusal,
+not a race; that commit is what [the snapshot](#the-snapshot) exports.
+Both checkouts:
 
 - the path is not its real path (symlink, `..`), not a directory, or has
   a `.claude/worktrees` segment;
@@ -126,7 +141,30 @@ before the store opens, with no override, and refuses naming the rule:
   untracked files outside the tracked `.gitignore`, or changes how files
   compare outside the tracked `.gitattributes`;
 - any changed or untracked file, every untracked file listed and no
-  submodule ignored.
+  submodule ignored;
+- any `refs/replace/` ref or an `info/grafts` file: git would show other
+  objects than the commit holds. Every git call of the check also runs
+  with replace objects off (`core.useReplaceRefs=false` in
+  `boundary.CHECK_CONFIG`, `GIT_NO_REPLACE_OBJECTS` in the store's git
+  environment), so a replace ref cannot make an edit compare clean.
+
+The site checkout besides, on the site directory only:
+
+- an ignored file a reader of the site reads (`loader.layout_reads`: a
+  named model file, a `*.yml` of a table or hardware directory, a public
+  half); an ignored file no reader reads (an editor's) passes. Status
+  lists ignored files with `--ignored=traditional`, which names each file
+  inside an ignored directory too;
+- any link in HEAD's site tree, inside the checkout or not: a site holds
+  YAML and public halves, and a link lets two paths hold one content;
+- a `text`, `eol`, `crlf`, `ident`, `working-tree-encoding` or `filter`
+  attribute other than unspecified or unset on a site file
+  (`boundary.ATTRIBUTES`, read from the index, which equals HEAD after a
+  clean status): the worktree's bytes may then differ from the blob
+  while status says clean. `-text` and `binary` pass.
+
+The snapshot makes the last three inert for the run; they stay so that
+the worktree the operator sees is what converges.
 
 No local configuration narrows what the check sees: every git call of
 the check pins, on the command line, which outranks the checkout's own
@@ -159,20 +197,62 @@ git's process group is cut off from the check, not killed. Nothing
 configured can hold the runner or the pre-flight. The message says it is a guard,
 not a proof. HEAD is checked by name, with no upstream to compare
 against: a branch named `main` without upstream passes, so a clone of an
-agent's branch renamed `main` elsewhere passes too. The pre-flight
-re-runs this check on both checkouts from the child and refuses a run
-whose site HEAD moved or whose checkouts changed after it
-([converge.yml](#convergeyml)).
+agent's branch renamed `main` elsewhere passes too.
 
-`git status` does not list ignored files, and the run loads some: in the
-product checkout the built role catalogue, the host kit wheels (shipped
-to every host) and any `__pycache__`; in a site checkout its built role
-catalogue. A tampered ignored file passes the check
-([../decisions/2026-10-28-converge-runner.md#open](../decisions/2026-10-28-converge-runner.md#open)).
+A consequence: public halves the gate writes into the checkout's
+`public/` for the run's hosts dirty the site checkout, and the next run
+is refused until the operator commits them; the report lists them.
 
-A consequence: public halves the gate writes into `public/` for the
-run's hosts dirty the site checkout, and the next run is refused until
-the operator commits them; the report lists them.
+### The snapshot
+
+`snapshot.export(top, prefix, commit, dest)` writes the site subtree of
+the pinned commit into `<run>/site/<site directory name>`
+(`snapshot.SNAPSHOT_DIR`; the name keeps the model's site-name check
+true), right after the run directory exists:
+
+- from raw blobs: `ls-tree` of `<commit>:<prefix>` and one
+  `cat-file --batch`, with replace objects off and no attribute
+  consulted. `git archive` is not used: it applies the eol, `ident` and
+  `working-tree-encoding` conversions and `export-subst`;
+- each blob's bytes hashed and compared with its id, since `cat-file`
+  does not verify a loose object;
+- each file created exclusively without following a link, mode 0400,
+  under directories the export makes itself; at the end every directory
+  is 0500;
+- refused, naming the path: a link or a gitlink, a path component that
+  is empty, `.`, `..` or `.git` in any case, a backslash or a control
+  character, two paths that collide on the filesystem (case or Unicode
+  normalisation), a hash mismatch, git past the boundary's deadline.
+
+Objects are immutable by id, so the snapshot is the commit: an edit, a
+commit or an ignored file in the worktree after the check never reaches
+the run. Every reader takes the snapshot: `load_site`, the store's view
+(`open_store`), the seed file's and the agent's public halves, the
+`ssh_config`'s `IdentityFile`, the inventory source and through it the
+plugin, the pre-flight, the gate and every lookup
+(`fundament_run.site_dir`). Writes go to the real checkout: the gate's
+public halves through its `public_dir`
+([../secret-store/ansible.md#secret_gate](../secret-store/ansible.md#secret_gate)),
+`fundament_run.checkout` naming the site directory, and the store opened
+with that `public/` as its public root
+([../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)).
+No reader of this run reads back what the gate wrote: the merge-back
+compares a first contact with the snapshot's half or the gate's reported
+public key ([Host keys](#host-keys)). The run directory's removal makes
+the snapshot writable first ([The run directory](#the-run-directory)).
+
+### The product checkout
+
+The snapshot covers the site only. When the runner runs from a source
+checkout, the product's collection and Python packages load from that
+checkout during the run. It keeps the boundary check before the run (the
+same rules, `.claude/worktrees` and the real path included) and the
+pre-flight's recheck from the child ([converge.yml](#convergeyml)).
+After the recheck its window is open: a stated limit of decision 40
+([../decisions/2026-10-28-converge-runner-fixes-2.md](../decisions/2026-10-28-converge-runner-fixes-2.md),
+entry 8). Its ignored files (the built role catalogue, the host kit
+wheels, any `__pycache__`) are not checked
+([../decisions/2026-10-28-converge-runner-fixes-2.md#open](../decisions/2026-10-28-converge-runner-fixes-2.md#open)).
 
 ## Controller settings
 
@@ -201,7 +281,11 @@ store's path rule.
 `<state>/run/<run-id>`, mode 0700, removed on every exit; `run-id` is UTC
 time and four hex digits (`settings.run_id`). It holds the generated
 configuration, the plugin filter file, the inventory source, `run.yml`,
-`limit`, `ssh_config` and the run's `known_hosts` files. The run
+`limit`, `ssh_config`, the run's `known_hosts` files and
+[the snapshot](#the-snapshot) under `site/`. Removal
+(`settings.remove_run_dir`, the stale-run cleanup too) makes the
+snapshot's directories writable first, so the read-only tree goes with
+the run. The run
 directory and the socket directory below are held to the same real-path
 rule as the settings' directories, before and after they are made.
 
@@ -344,7 +428,7 @@ the model is loaded by more than the converge.
 `fundament.core.site` is the run's one inventory: a thin wrapper over
 `inventory(site)` ([../model/inventory.md#the-projection](../model/inventory.md#the-projection)).
 The runner writes its source, `<run>/site.fundament.yml` (`plugin`,
-`site`); `verify_file` accepts only `*.fundament.yml`. Refused before any
+`site`, the [snapshot](#the-snapshot)); `verify_file` accepts only `*.fundament.yml`. Refused before any
 host is added:
 
 - a relative site, `..`, a site that is not its real path;
@@ -361,10 +445,30 @@ SSH options are the run's `ssh_config`, never inventory variables, so the
 plugin stays `inventory(site)`.
 
 `ansible-core` treats inventory values as untrusted data. Every value
-stays data except one form, a whole value
-`{{ lookup('fundament.core.secret', '<ref>') }}`: the projection's lazy
-become password, which is trusted as a template, else it would reach the
-connection as its literal text (`site.trusted`).
+stays data except the secret lookups the projection itself recorded
+(`Inventory.lookups`,
+[../model/inventory.md#the-projection](../model/inventory.md#the-projection)),
+today the lazy become password, which must render or it would reach the
+connection as its literal text. `site.host_variables` trusts a value as
+a template only where the record names its host and key and the value
+equals `lookup_expression(ref)` byte for byte; a recorded lookup with
+another value fails the parse as a projection defect. A value of any
+other key stays data whatever its shape, so a lookup-shaped param is
+data here and refused at load before that
+([../model/roles.md#lookup-shaped-values](../model/roles.md#lookup-shaped-values)).
+
+The plugin is the writer of the connection variables, and Ansible's ssh
+plugin puts `ansible_user` into its command line unescaped, so
+`site.connection_refusal` re-checks each before Ansible sees it,
+whatever the load checked: `ansible_user` a login name
+([../model/people.md#logins](../model/people.md#logins)),
+`ansible_host` an IP address, `ansible_connection` the `pct` plugin
+(`inventory.PCT_CONNECTION`), the guest id (`inventory.PCT_VMID`) a
+positive integer, `ansible_become` a boolean, `ansible_become_method`
+`sudo`, `ansible_become_password` only as the recorded lookup. Any other
+`ansible_*` variable on a host fails the parse.
+Which refs a lookup may read:
+[../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret).
 
 ## SSH
 
@@ -395,7 +499,19 @@ connection plugin; a `pct` guest rides its node.
   the same file, so the hop gets the same options and its own alias; it
   forwards to `[%h]:%p`, the one form ssh parses for an IPv6 target as
   well as an IPv4 one or a name.
-- Paths are quoted, and the ProxyCommand's and `ssh_args`' words
+- Every site string the runner writes into `ssh_config`, the scan's or
+  probe's argv or the seed file goes through the writer's own check,
+  whatever the load checked: `ssh.config_word`, a positive charset
+  (`ssh.WORD`: no whitespace, control character, `%`, `$`, quote, `@`,
+  shell or `Host`-pattern syntax, leading `-` or `.`);
+  `ssh.address_word` adds an IP address (`Host`, the jump's address, the
+  scan target), `ssh.alias_word` a model host name (`HostKeyAlias`, the
+  seed's host field). A refusal names the host and the field, exit 2.
+- Inside the `ProxyCommand`, which ssh hands to `sh -c` after expanding
+  `%h` and `%p`, every word is shell-quoted, the `-W` target
+  single-quoted (unquoted, `[%h]:%p` is a glob), and a line break is
+  refused.
+- Paths are quoted, and `ssh_args`' words and the scan's `-o` values
   shell-quoted, so a space in the site, run or home path stays one
   argument.
 - `Host *`: only the automation key (`IdentitiesOnly`, the public half as
@@ -418,16 +534,19 @@ is in the trust list, the first-use list and the probe too. Two files:
   host of `host_keys`
   ([../model/inventory.md#host-keys](../model/inventory.md#host-keys)),
   not only the run's, since jumps and carriers connect through the same
-  `ssh_config`: a managed host's public half `public/<ref>.pub` in the
-  site checkout (`HostKey.public`), and a play target's imported slot
-  value from the store. A half that is a link or not a regular file, or
-  that holds no key, is refused with exit 2: a strict host's key comes
-  only from the checkout the boundary checked.
+  `ssh_config`: a managed host's public half `public/<ref>.pub` in
+  [the snapshot](#the-snapshot) (`HostKey.public`), and a play target's
+  imported slot value from the store. A half that is a link or not a
+  regular file, or that holds no key, is refused with exit 2: a strict
+  host's key comes only from the commit the boundary checked. A key line
+  whose type is not a key type word (`ssh.KEY_TYPE`) is dropped.
 - **The carried file** `<state>/known_hosts`, copied into the run. It
   lives under the runner's state directory only, never in the site or
   the store, and a line in it counts only for its own alias. Afterwards
   the model hosts' lines are merged back atomically (0600, other aliases
-  kept), on every exit path. It is never a source of truth.
+  kept), on every exit path; a first contact is compared with the
+  snapshot's half, else with the public key the gate reported minting
+  in this run, never with the worktree. It is never a source of truth.
 
   The runner writes the carried file; ssh honours a hand-added pattern,
   host list or `@cert-authority` line in it for any alias, so edit it
@@ -505,14 +624,21 @@ the run, without facts, `any_errors_fatal`, tagged `always`:
 
 1. `fundament.core.preflight`, `run_once`: a thin action over
    `fundament_cli.converge.preflight.check`, the one module of the runner
-   the collection imports. It loads the site and the projection, opens
-   the store, and refuses, naming host and rule:
+   the collection imports. Before loading anything it refuses a run
+   `site_dir` that is not the runner's snapshot
+   (`preflight.snapshot_refusal`: under `site/` of the run directory
+   `ANSIBLE_CONFIG` names, its own real path, not writable by its
+   owner). It loads the site and the projection from the snapshot, opens
+   the store with the checkout's `public/` as public root, and refuses,
+   naming host and rule:
    - a host outside the model, or a play host that is no run target;
-   - more or fewer than one site directory among the play's hosts;
-   - a site HEAD other than the one the second boundary checked, or a
-     site or product checkout the boundary's own check
+   - more or fewer than one site directory among the play's hosts, or
+     one other than the run's snapshot;
+   - a product checkout the boundary's own check
      (`preflight.checkout_refusals`) now refuses: an edit after the
-     runner's check, committed or not;
+     runner's check, committed or not. The site checkout is not
+     rechecked: the run reads the snapshot
+     ([The product checkout](#the-product-checkout));
    - a host whose inventory `fundament_tier` differs from its tier in
      `fundament_run.tiers`;
    - a target or `hub_only` host the model's `unreachable_targets` names
@@ -530,8 +656,11 @@ the run, without facts, `any_errors_fatal`, tagged `always`:
    ([The walk bound](#the-walk-bound)). A refusal or a model error sets
    `fundament_exit` 2, an unavailable store 4.
 2. `fundament.core.secret_gate`, `run_once`, with
-   `slots: "{{ fundament_run.slots }}"`: the run's slots, so a limited
-   run creates values and writes public halves for its own hosts only, and
+   `slots: "{{ fundament_run.slots }}"` and
+   `public_dir: "{{ fundament_run.checkout }}/public"`: the halves land in
+   the checkout the operator commits, not in the snapshot. The slots are
+   the run's, so a limited run creates values and writes public halves
+   for its own hosts only, and
    a `stop` slot of a host outside the run does not stop it
    ([../secret-store/ansible.md#secret_gate](../secret-store/ansible.md#secret_gate)).
    One function, two calls, compared: the gate needs no model, and a set
@@ -578,7 +707,8 @@ and contradicting orders are refused. `targets.tiers` maps every tier to
 its run hosts, empty lists included. `run.yml` holds only `fundament_run`
 (keys: `targets.run_vars`, the run's slots among them), which is no
 projected variable, as data ([Run variables are data](#run-variables-are-data));
-`limit` holds targets and hubs, one per line.
+`limit` holds targets and hubs, one model host name per line; any other
+name is refused before the file is written.
 
 ## The walk bound
 
@@ -627,9 +757,13 @@ text.
 - No git filter in its checkout's config, git LFS included: a site
   checkout with one is refused by the converge
   ([The second boundary](#the-second-boundary)).
-- No index flag, submodule, `info/exclude` or `info/attributes` pattern
-  or gitfile `.git` in
-  its checkout ([The second boundary](#the-second-boundary)).
+- No index flag, submodule, `info/exclude` or `info/attributes` pattern,
+  gitfile `.git`, replace ref or graft in its checkout; in the site
+  directory no link, no ignored file a reader reads, and no `text`,
+  `eol`, `crlf`, `ident`, `working-tree-encoding` or `filter` attribute
+  on a site file ([The second boundary](#the-second-boundary)).
+- No commit while a run checks; commit the gate's public halves after a
+  run.
 - On the controller: `ssh`, `ssh-agent`, `ssh-add`, `ssh-keygen`, `git`
   (and `git-crypt` for the store) resolving on `PATH`; optionally the
   settings file; a passwd home short enough for the socket directory.
@@ -654,6 +788,9 @@ make test
   `ProxyCommand` under a hostile `$SHELL`.
 - A live play with the `--tags` selection by row tag, phase and role
   name.
+- The secret lookup and the gate inside a real play: the host scope, the
+  gate's halves landing in the checkout; a delegated task with a
+  become password, which the host scope refuses.
 - Retention of `<output>/*`, the operator's call.
 - An install of the `fundament-cli` wheel into a fresh environment; the
   tests extract it and import from there.

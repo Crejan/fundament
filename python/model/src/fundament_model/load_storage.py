@@ -41,6 +41,8 @@ CHECK_KEYS = ("schedule", "read_groups", "timeout", "stale_after")
 VERIFY_KEYS = ("schedule", "datasets", "list_command", "timeout", "stale_after")
 ENTRY_SETTINGS = ("engine", "timeout", "stale_after", "lock_group", "upload_limit", "runbook")
 # What an offsite-backup provider of each kind states (backup.md 3.4).
+# The offsite fields naming the provider-side account the backup roles log in as.
+OFFSITE_LOGINS = ("admin_login", "account")
 OFFSITE_FIELDS = {
     "zfs-host": (("host", "admin_login", "dataset"),
                  ("snapshot_ttl", "accounts", "telemetry_command")),
@@ -154,8 +156,8 @@ def _share(c: Check, name: str, raw: Any) -> Share | None:
         options=c.names(mount, "options", f"{where} mount") if mount else (),
         classes=c.names(mount, "classes", f"{where} mount") if mount else (),
         binds=mount_rows(c, raw.get("binds"), f"{where} bind"),
-        export_options=options, owner=c.text(raw, "owner", where, default=None),
-        group=c.text(raw, "group", where, default=None),
+        export_options=options, owner=c.login(raw, "owner", where, default=None),
+        group=c.login(raw, "group", where, default=None),
         mode=mode if isinstance(mode, str) else None, smb=dict(smb))
 
 
@@ -289,6 +291,10 @@ def offsite_problems(site: Site) -> list[str]:
         if unknown:
             problems.append(f"{where}: unknown key(s) {', '.join(unknown)} (a {kind} states "
                             f"{', '.join((*required, *optional))})")
+        c = Check()
+        for key in OFFSITE_LOGINS:
+            c.login(spec, key, where, default=None)
+        problems += c.problems
     return problems
 
 

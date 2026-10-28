@@ -21,12 +21,18 @@ The other keys under which git runs a program were checked; see PROGRAM_KEYS.
 from __future__ import annotations
 
 import os
+import re
 import signal
 import stat
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
+from fundament_model.loader import layout_reads
 from fundament_secrets.gitcrypt import git_config, git_env
+
+from .errors import Refused
+from .settings import path_refusal
 
 BRANCH = "main"
 WORKTREES = (".claude", "worktrees")
@@ -50,8 +56,15 @@ CHECK_CONFIG = (
     "core.symlinks=true",  # false: a link compares as a plain file of its target's path
     "core.untrackedCache=false",  # a cache in the index decides which files are new
     "core.autocrlf=false",  # a conversion makes status compare another text than the file
+    "core.useReplaceRefs=false",  # refs/replace/ would make status compare other objects
     "status.showUntrackedFiles=all",
 )
+# The attributes under which the bytes in the worktree differ from the blob while status
+# stays clean (eol/text/crlf conversion, ident collapsing, working-tree-encoding) and the
+# filter attribute; any value but unspecified or unset on a site file is refused.
+ATTRIBUTES = ("text", "eol", "crlf", "ident", "working-tree-encoding", "filter")
+_PASSING = ("unspecified", "unset")
+HEX = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 # One git call of the check gets this long; a call that waits on something (a configured
@@ -73,15 +86,20 @@ class _Hung(Exception):
     pass
 
 
-def _git(cwd: str, *args: str) -> subprocess.CompletedProcess:
+def _git(cwd: str, *args: str, stdin: bytes | None = None,
+         text: bool = True) -> subprocess.CompletedProcess:
+    """One git call of the check or the snapshot: hermetic, replace objects off, pinned
+    config, its own process group and a deadline. `stdin` is fed as bytes; `text=False`
+    returns stdout as bytes (blob contents)."""
     pinned = [arg for pair in CHECK_CONFIG for arg in ("-c", pair)]
     argv = ["git", *git_config(), *pinned, *args]
     # Its own process group: a program git started dies with it on the deadline.
-    child = subprocess.Popen(argv, cwd=cwd, env=git_env(os.environ), text=True,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, start_new_session=True)
+    child = subprocess.Popen(argv, cwd=cwd, env=git_env(os.environ),
+                             stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             start_new_session=True)
     try:
-        out, err = child.communicate(timeout=GIT_TIMEOUT_SEC)
+        out, err = child.communicate(stdin, timeout=GIT_TIMEOUT_SEC)
     except subprocess.TimeoutExpired:
         try:
             os.killpg(child.pid, signal.SIGKILL)
@@ -96,6 +114,9 @@ def _git(cwd: str, *args: str) -> subprocess.CompletedProcess:
             child.wait(timeout=GIT_GRACE_SEC)  # git itself was killed
         raise _Hung(f"git {args[0]} did not finish within {GIT_TIMEOUT_SEC:g} s (a "
                     "program the checkout configures, or a lock held elsewhere)") from None
+    err = err.decode(errors="replace")
+    if text:
+        out = out.decode(errors="replace")
     return subprocess.CompletedProcess(argv, child.returncode, out, err)
 
 
@@ -120,7 +141,7 @@ def _out(cwd: str, *args: str) -> str | None:
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def _rule(path: str) -> str | None:
+def _rule(path: str, site: bool = False) -> str | None:
     if os.path.realpath(path) != path:
         return (f"it is not its real path ({os.path.realpath(path)}); configure the real "
                 "path, so a link cannot point the run at another checkout")
@@ -157,7 +178,7 @@ def _rule(path: str) -> str | None:
     head = _out(path, "symbolic-ref", "-q", "HEAD")
     if head != f"refs/heads/{BRANCH}":
         return f"HEAD is {head or 'detached'}, not branch {BRANCH}"
-    return _tree(path, lines[1])
+    return _tree(path, lines[1], site)
 
 
 def _entries(path: str, *args: str) -> list[str] | str:
@@ -177,11 +198,28 @@ def _local_patterns(common: str, name: str) -> list[str]:
             if line.strip() and not line.lstrip().startswith("#")]
 
 
-def _tree(path: str, common: str) -> str | None:
+def _replaced(path: str, common: str) -> str | None:
+    """A replace ref or a graft: git would show other objects than the commit holds (G5).
+    Every call here runs with replace objects off; their presence is refused as well."""
+    refs = _out(path, "for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/")
+    if refs is None:
+        return "git for-each-ref failed"
+    graft = os.path.join(common, "info", "grafts")
+    if refs or os.path.lexists(graft):
+        return (f"{refs or graft}: a replace ref or graft makes git show other objects than "
+                "the commit holds; remove it")
+    return None
+
+
+def _tree(path: str, common: str, site: bool = False) -> str | None:
     """The whole checkout: every index entry plain (no assume-unchanged, skip-worktree or
-    other state that hides an edit), no submodule, no repository-local exclude, and a
-    status that sees every untracked file and every submodule."""
+    other state that hides an edit), no submodule, no repository-local exclude, no replace
+    ref or graft, and a status that sees every untracked file and every submodule. For a
+    site checkout also: no ignored file under the site directory that a reader reads, and
+    (`_site_tree`) no link and no converting attribute in the site's committed tree."""
     if problem := _programs(path):
+        return problem
+    if problem := _replaced(path, common):
         return problem
     tagged = _entries(path, "ls-files", "-v", "-z")
     if isinstance(tagged, str):
@@ -204,22 +242,67 @@ def _tree(path: str, common: str) -> str | None:
     if patterns := _local_patterns(common, "attributes"):
         return (f"{common}/info/attributes changes how files compare ({patterns[0]}); use "
                 "the tracked .gitattributes")
+    # traditional with all: every ignored file by name, also inside an ignored directory.
+    ignored = ("--ignored=traditional",) if site else ()
     status = _git(path, "status", "--porcelain=v1", "-z", "--untracked-files=all",
-                  "--ignore-submodules=none")
+                  "--ignore-submodules=none", *ignored)
     if status.returncode != 0:
         return f"git status failed: {status.stderr.strip()}"
-    changed = [e for e in status.stdout.split("\0") if e]
+    entries = [e for e in status.stdout.split("\0") if e]
+    changed = [e for e in entries if not e.startswith("!! ")]
     if changed:
         return (f"the tree is not clean ({len(changed)} changed or untracked: "
                 f"{changed[0].strip()}{', ...' if len(changed) > 1 else ''})")
+    if site:
+        prefix = _out(path, "rev-parse", "--show-prefix")
+        if prefix is None:
+            return "git cannot name the site directory's prefix"
+        read = [e[3:] for e in entries if e.startswith("!! ") and e[3:].startswith(prefix)
+                and layout_reads(e[3:][len(prefix):])]
+        if read:
+            return (f"git ignores {read[0]}{', ...' if len(read) > 1 else ''}, a file the "
+                    "site's readers read; the run reads the commit only, so commit it or "
+                    "remove it")
+        return _site_tree(path, prefix)
+    return None
+
+
+def _site_tree(path: str, prefix: str) -> str | None:
+    """The site directory in HEAD's tree: no link (G3) and no attribute that converts a
+    file between blob and worktree (G6). The index equals HEAD after a clean status, so
+    the index's attributes (`--cached`; `--source` needs git 2.40) are HEAD's."""
+    if problem := path_refusal(prefix):
+        return f"the site directory's path in the checkout: {problem}"
+    # --full-tree: in a subdirectory ls-tree would filter the subtree's paths by the cwd.
+    listed = _entries(path, "ls-tree", "-r", "-z", "--full-tree", f"HEAD:{prefix}")
+    if isinstance(listed, str):
+        return listed
+    names = []
+    for entry in listed:
+        meta, _, name = entry.partition("\t")
+        if meta.startswith("120000 "):
+            return (f"{prefix}{name} is a link; a site holds no links (the run reads the "
+                    "commit, and a link points outside it)")
+        names.append(name)
+    attrs = _git(path, "check-attr", "-z", "--cached", "--stdin", *ATTRIBUTES,
+                 stdin="".join(f"{n}\0" for n in names).encode())
+    if attrs.returncode != 0:
+        return f"git check-attr failed: {attrs.stderr.strip()}"
+    fields = attrs.stdout.split("\0")
+    for name, attr, value in zip(fields[0::3], fields[1::3], fields[2::3], strict=False):
+        if value not in _PASSING:
+            return (f"{prefix}{name} has the attribute {attr}={value} (.gitattributes): the "
+                    "file in the worktree may differ from the commit while git status says "
+                    "clean; drop the attribute for site files")
     return None
 
 
 def checkout_refusal(path: str | os.PathLike, role: str) -> str | None:
-    """Why the `role` checkout (site or product) at `path` may not converge, or None."""
+    """Why the `role` checkout (site or product) at `path` may not converge, or None. A
+    site checkout gets the site rules too (ignored files read, links, attributes)."""
     text = os.fspath(path)
     try:
-        problem = _rule(text)
+        problem = _rule(text, site=role == "site")
     except _Hung as exc:
         problem = str(exc)
     if problem is None:
@@ -227,17 +310,56 @@ def checkout_refusal(path: str | os.PathLike, role: str) -> str | None:
     return f"the {role} checkout {text} is refused: {problem}; {_GUARD}"
 
 
-def head_commit(path: str | os.PathLike) -> str | None:
-    """The checkout's HEAD commit, read the same hermetic way; None outside a checkout or
-    when git does not answer in time."""
+def pinned(before: str | None, after: str | None, branch: str | None) -> str | None:
+    """Why the commit read before and after a check is not one commit on `main`, or None."""
+    if before is None or not HEX.fullmatch(before):
+        return f"HEAD is unreadable ({before!r})"
+    if after != before:
+        return (f"HEAD moved from {before} to {after or 'nothing'} during the check; a "
+                "commit made while the run checks is a refusal, not a race")
+    if branch != f"refs/heads/{BRANCH}":
+        return f"HEAD left branch {BRANCH} during the check ({branch or 'detached'})"
+    return None
+
+
+def _head(path: str) -> tuple[str | None, str | None]:
+    return (_out(path, "rev-parse", "--verify", "-q", "HEAD^{commit}"),
+            _out(path, "symbolic-ref", "-q", "HEAD"))
+
+
+def checked_commit(path: str | os.PathLike, role: str = "site", *,
+                   during: Callable[[], None] | None = None) -> str:
+    """The commit the check vouched for: HEAD read before and after the whole check, the
+    same commit on main both times, or Refused. Every reader of the run then reads this
+    commit (the snapshot), never the worktree. `during` runs between the check and the
+    second read (a test moves HEAD there)."""
+    text = os.fspath(path)
     try:
-        return _out(os.fspath(path), "rev-parse", "--verify", "-q", "HEAD")
+        before = _head(text)[0]
+        refusal = checkout_refusal(text, role)
+        if refusal is not None:
+            raise Refused(refusal)
+        if during is not None:
+            during()
+        after, branch = _head(text)
+    except _Hung as exc:
+        raise Refused(f"the {role} checkout {text} is refused: {exc}; {_GUARD}") from None
+    if problem := pinned(before, after, branch):
+        raise Refused(f"the {role} checkout {text} is refused: {problem}; {_GUARD}")
+    return before
+
+
+def prefix(path: str | os.PathLike) -> str | None:
+    """The directory's path inside its checkout, `/`-terminated, empty at the top."""
+    try:
+        return _out(os.fspath(path), "rev-parse", "--show-prefix")
     except _Hung:
         return None
 
 
 def toplevel(path: str | os.PathLike) -> str | None:
-    """The checkout's top directory, read the same hermetic way; None as head_commit."""
+    """The checkout's top directory, read the same hermetic way; None outside a checkout
+    or when git does not answer in time."""
     try:
         return _out(os.fspath(path), "rev-parse", "--show-toplevel")
     except _Hung:

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from fundament_cli.converge import release
-from fundament_cli.converge.boundary import checkout_refusal, head_commit
+from fundament_cli.converge.boundary import checked_commit, checkout_refusal
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -33,7 +33,7 @@ def site(tmp_path: Path) -> Path:
 
 def test_a_clean_checkout_on_main_passes(site):
     assert checkout_refusal(site, "site") is None
-    assert head_commit(site) == git(site, "rev-parse", "HEAD")
+    assert checked_commit(site) == git(site, "rev-parse", "HEAD")
 
 
 def test_a_subdirectory_of_a_clean_checkout_passes(site):
@@ -360,7 +360,7 @@ def test_a_git_call_past_its_deadline_is_a_refusal(site, tmp_path, monkeypatch):
         if time.monotonic() > deadline:
             pytest.fail(f"git's child {pid} outlived the deadline")
         time.sleep(0.05)
-    assert boundary.head_commit(site) is None and boundary.toplevel(site) is None
+    assert boundary.prefix(site) is None and boundary.toplevel(site) is None
 
 
 def test_a_program_that_leaves_the_group_holding_the_output_cannot_hold_the_check(
@@ -394,3 +394,18 @@ def test_a_program_that_leaves_the_group_holding_the_output_cannot_hold_the_chec
                 os.kill(int(pidfile.read_text()), signal.SIGKILL)
             except (ProcessLookupError, ValueError):
                 pass
+
+
+def test_an_agent_worktree_never_serves_as_the_product(site, tmp_path):
+    """Decision 47 A: the snapshot covers the site only; the product checkout keeps the C1
+    refusals, so a worktree under .claude/worktrees or a link to one is no run's product."""
+    root = tmp_path.resolve() / "repo" / ".claude" / "worktrees" / "x"
+    root.mkdir(parents=True)
+    git(root, "init", "-q", "--template=", "-b", "main")
+    message = checkout_refusal(root, "product")
+    assert message is not None and "the product checkout" in message
+    assert "it lies under .claude/worktrees" in message
+    link = tmp_path.resolve() / "product-link"
+    link.symlink_to(site)
+    message = checkout_refusal(link, "product")
+    assert message is not None and "it is not its real path" in message

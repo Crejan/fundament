@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ipaddress
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -24,6 +26,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from fundament_model._check import NAME
 from fundament_secrets.generators import public_line
 
 from .ansible_cfg import AGENT, SSH_CONFIG, tool_env
@@ -61,6 +64,42 @@ COMMON = (
     ("CanonicalizeHostname", "no"),
     ("ProxyCommand", "none"),  # only a host block names a jump
 )
+
+
+# The one shape of a site string the run writes into ssh_config or an argv: a name or an
+# address, never empty, whitespace, a control character, `%` (ssh tokens), `$` (ssh's ${ENV}
+# in path options), a quote, shell or Host-pattern syntax, `@` or a leading `-` or `.`.
+WORD = re.compile(r"[A-Za-z0-9_:][A-Za-z0-9_.:-]{0,254}")
+# A public key type as the seed file writes it.
+KEY_TYPE = re.compile(r"[a-z0-9@.-]+")
+
+
+def config_word(value: str, what: str) -> str:
+    """`value` if it is a WORD, else Refused: the writer's own check of every site string,
+    whatever the load checked (decision 46, ruling 2)."""
+    if not isinstance(value, str) or not WORD.fullmatch(value):
+        raise Refused(f"{what} {value!r} cannot be written into the run's ssh configuration "
+                      "or command line")
+    return value
+
+
+def address_word(value: str, what: str) -> str:
+    """A WORD that is an IP address: a Host pattern treats `*?!,` as syntax."""
+    config_word(value, what)
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        raise Refused(f"{what} {value!r} is not an IP address; the run writes addresses "
+                      "only") from None
+    return value
+
+
+def alias_word(value: str, what: str) -> str:
+    """A WORD that is a model host name (HostKeyAlias, a seed line's host field)."""
+    config_word(value, what)
+    if not NAME.fullmatch(value):
+        raise Refused(f"{what} {value!r} is not a model host name")
+    return value
 
 
 def resolve_tools(path: str | None = None) -> dict[str, str]:
@@ -112,7 +151,8 @@ def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str
     config = run / SSH_CONFIG
     blocks = []
     for address, host in sorted(by_address.items()):
-        lines = [f"Host {address}", f"  HostKeyAlias {host}"]
+        lines = [f"Host {address_word(address, f'{host} ansible_host')}",
+                 f"  HostKeyAlias {alias_word(host, 'host')}"]
         mode = modes.get(host)
         if mode in (SLOT, HALF):
             files = [_q(run / SEED_HOSTS)] + ([_q(run / KNOWN_HOSTS)] if mode == HALF else [])
@@ -120,9 +160,15 @@ def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str
                       f"  UserKnownHostsFile {' '.join(files)}"]
         jump = hosts[host].get("fundament_jump")
         if jump:
+            # ssh hands ProxyCommand to `sh -c` after expanding %h and %p: every word quoted.
             # [%h]: -W takes host:port, and an IPv6 address needs the brackets.
-            lines.append(f"  ProxyCommand {shlex.quote(ssh)} -F {shlex.quote(str(config))} "
-                         f"-l {jump['user']} -W [%h]:%p {jump['address']}")
+            user = config_word(jump["user"], f"{host}'s jump user")
+            hop = address_word(jump["address"], f"{host}'s jump address")
+            command = (f"{shlex.quote(ssh)} -F {shlex.quote(str(config))} "
+                       f"-l {shlex.quote(user)} -W '[%h]:%p' {shlex.quote(hop)}")
+            if "\n" in command or "\r" in command:
+                raise Refused(f"{host}: the jump's ProxyCommand would span lines")
+            lines.append(f"  ProxyCommand {command}")
         blocks.append("\n".join(lines))
     common = [("IdentityFile", _q(site_dir / "public" / f"{AUTOMATION_KEY}.pub")),
               ("IdentityAgent", _q(socket_dir(run) / AGENT)), *COMMON[:2],
@@ -240,10 +286,12 @@ class KnownHosts:
         _write(self.run / KNOWN_HOSTS, text)
         _write(self.run / SEED_HOSTS, "".join(f"{line}\n" for line in seed_lines))
 
-    def merge_back(self, model_hosts: set[str], keys: dict, site_dir: Path
-                   ) -> list[FirstContact]:
+    def merge_back(self, model_hosts: set[str], keys: dict, site_dir: Path,
+                   generated: Mapping[str, Mapping] | None = None) -> list[FirstContact]:
         """Write the model hosts' lines of the run's file into the carried file
-        (atomically) and name each alias seen for the first time."""
+        (atomically) and name each alias seen for the first time, compared with its public
+        half: the snapshot's (`site_dir`), else the one the gate minted in this run
+        (`generated`, the play report's public fields), never the worktree."""
         path = self.run / KNOWN_HOSTS
         seen = _by_alias(path.read_text(encoding="utf-8")) if path.is_file() else {}
         merged = {a: lines for a, lines in self.carried.items() if a not in model_hosts}
@@ -261,8 +309,12 @@ class KnownHosts:
                 if found is None:
                     continue
                 key = keys.get(alias)  # a generated key's public half is a site file
-                public = _public(site_dir, key.ref) if key is not None and key.public \
-                    else None
+                public = None
+                if key is not None and key.public:
+                    public = _public(site_dir, key.ref)
+                    if public is None:
+                        minted = ((generated or {}).get(key.ref) or {}).get("public_key")
+                        public = key_of(minted) if isinstance(minted, str) else None
                 contacts.append(FirstContact(alias, fingerprint(found[1]),
                                              None if public is None else public == found))
         return contacts
@@ -284,11 +336,12 @@ def _write(path: Path, text: str) -> None:
 
 def strict_lines(host: str, value: bytes | str) -> list[str]:
     """`<host> <type> <key>` for every public key line of a host-key slot value."""
+    alias_word(host, "known_hosts alias")
     text = value.decode() if isinstance(value, bytes) else str(value)
     out = []
     for line in text.splitlines():
         found = key_of(line)
-        if found is not None:
+        if found is not None and KEY_TYPE.fullmatch(found[0]):
             out.append(f"{host} {found[0]} {base64.b64encode(found[1]).decode()}")
     return out
 
@@ -303,11 +356,12 @@ def scan(run: Path, tools: dict[str, str], host: str, address: str,
     scan_dir.mkdir(mode=0o700, exist_ok=True)
     file = scan_dir / host
     try:
+        target = address_word(address, f"{host}'s address")
         subprocess.run([tools["ssh"], "-F", str(run / SSH_CONFIG),
-                        "-o", f"UserKnownHostsFile={file}",
+                        "-o", f"UserKnownHostsFile={_q(file)}",
                         "-o", "StrictHostKeyChecking=accept-new",
                         "-o", "PubkeyAuthentication=no",
-                        "-o", f"IdentityAgent={socket_dir(run) / AGENT}", address, "true"],
+                        "-o", f"IdentityAgent={_q(socket_dir(run) / AGENT)}", target, "true"],
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
                        env=tool_env(os.environ, socket_dir(run) / AGENT), check=False)
         text = file.read_text(encoding="utf-8") if file.is_file() else ""

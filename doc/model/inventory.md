@@ -11,7 +11,8 @@ Queries: `inventory.py`; connection `guests.py`; host keys `secret_slots.py`.
 
 A host a play must reach that the product does not own (a robot, a
 hand-managed VM with a personal login) is a model host without the
-`managed` class, with `login` (the user and how it becomes root) and
+`managed` class, with `login` (the user, a login name
+([people.md#logins](people.md#logins)), and how it becomes root) and
 optionally `reach` (the carrier host it is reached through). There is no
 second inventory source: the model is the one owner of names (decision 36
 C5). `login` and `reach` on a managed host are refused, since a managed
@@ -127,6 +128,12 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
 - `fundament_tier` is a host variable: the converge plays per tier read it.
 - The become password is the one non-plain value, the secret lookup
   expression; nothing secret is ever a value in the inventory.
+  `inventory.lookup_expression(ref)` is the one formatter of a lookup,
+  and `Inventory.lookups` records, per host, every variable the
+  projection wrote as one and its ref; the plugin trusts exactly these
+  ([../converge/index.md#the-inventory-plugin](../converge/index.md#the-inventory-plugin)).
+  A param under a projected name raises, behind the catalogue's own
+  refusal.
 - Every axis group (`kind_`, `class_`, `profile_`, `hw_`, `parent_`,
   `managed`, `parked`) is created even when empty, so a play targeting it
   matches nothing rather than failing on a missing group. Two names mapping

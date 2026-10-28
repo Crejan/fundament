@@ -33,6 +33,23 @@ returned; `secret_file` delivers it. A value is read only for a ref a slot
 derives; any other is refused whatever `kind` says, and `kind` only asserts
 the slot's kind.
 
+**Host scope.** A ref is read or tested, `exists=true` included, only
+for the task's host: it must be in
+`host_slots(site, inventory_hostname)`
+([../model/secrets.md#the-slots-of-a-host](../model/secrets.md#the-slots-of-a-host)),
+its own slots, its services' and its command accounts'. Every ref of the
+call is checked before the store is opened
+(`plugin_utils.secret_store.scope_refusal`), and the refusal fails the
+task naming host and ref; no `inventory_hostname`, or a host outside the
+model, is refused too. So a site-wide slot or another host's slot is
+never looked up. A delegated task looks up for the task's host, not the
+delegate: a delegated become password is refused. A `run_once` task sees
+the first host's name, so a lookup belongs in a per-host task. The site
+loads once per process (`plugin_utils.secret_store._site`); in a converge
+it is the run's read-only snapshot
+([../converge/index.md#the-snapshot](../converge/index.md#the-snapshot)),
+which cannot change under that cache.
+
 **Lazy binding.** A secret role input is bound to a string that is
 templated only where a task uses it:
 
@@ -42,7 +59,10 @@ idp_admin_password: "{{ lookup('fundament.core.secret', 'service/idp/admin-passw
 
 The value is read only when a task that uses it runs; it never enters
 every host's variables, and a host whose tasks never use it never causes a
-read. For the same reason there is no vars plugin. The profile layer
+read. For the same reason there is no vars plugin. The binding is the
+model's, never a param's: a lookup-shaped param is refused at load
+([../model/roles.md#lookup-shaped-values](../model/roles.md#lookup-shaped-values)),
+and the example renders only on a host that provides the service. The profile layer
 that writes these bindings is not built yet.
 
 ## secret_file
@@ -142,10 +162,19 @@ parallel forks that queue on the store's lock
 
 A ref no slot derives is refused.
 
+`public_dir`, where the generated public halves are written,
+existence-checked and walked: absent, the site directory's `public/`; set,
+an absolute path that is its own real path and whose parent is a
+directory, else the gate refuses. The converge loads the site from its
+read-only snapshot and passes the operator's checkout
+([../converge/index.md#the-snapshot](../converge/index.md#the-snapshot)),
+so the halves land where they are committed.
+
 ```
 - name: Secret gates of the run
   fundament.core.secret_gate:
     slots: "{{ fundament_run.slots }}"
+    public_dir: "{{ fundament_run.checkout }}/public"
   run_once: true
 ```
 
@@ -184,7 +213,9 @@ fields are what the operator needs to see.
 
 The slots a site derives: [../model/secrets.md](../model/secrets.md). Every
 plugin refuses a ref no slot derives; the lookup's `exists=true` answers
-([index.md#slots-and-gates](index.md#slots-and-gates)).
+for any derived ref in its host's scope
+([index.md#slots-and-gates](index.md#slots-and-gates),
+[lookup `secret`](#lookup-secret)).
 
 ## Debug mode
 
