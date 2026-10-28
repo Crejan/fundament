@@ -32,7 +32,7 @@ ROOT = Path(subprocess.check_output(
      "--path-format=absolute", "--git-common-dir"], text=True).strip()).parent
 WORKTREES = ROOT / ".claude" / "worktrees"
 DEVELOP = "develop"
-SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
 def git(*args: str, cwd: Path = ROOT, capture: bool = False,
@@ -153,7 +153,7 @@ def main() -> None:
     r.add_argument("--discard", action="store_true")
     sub.add_parser("integrate").add_argument("slug")
     args = ap.parse_args()
-    if not SLUG_RE.match(args.slug):
+    if not SLUG_RE.fullmatch(args.slug):
         sys.exit("slug: lowercase letters, digits and hyphens, starting with a letter or digit")
     if args.slug == DEVELOP:
         sys.exit(f"slug {DEVELOP} is reserved: integrate creates that worktree")

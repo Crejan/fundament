@@ -15,12 +15,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ._check import Check
+from ._check import DOTTED, Check
 from .entities import PARAM_TYPES, ParamSpec, RoleSpec
 
 _MISSING = object()
 # Parameter names are keys a role reads, so snake case like a role input.
-_PARAM = re.compile(r"^[a-z][a-z0-9_]*$")
+_PARAM = re.compile(r"[a-z][a-z0-9_]*")
 SPEC_KEYS = ("choices", "default", "description", "fields")
 # What makes a param value a lookup once a role renders it: a secret is bound by the slot
 # model (the projection's own lookups), never by a site value (decision 46, ruling 3).
@@ -73,11 +73,124 @@ def lookup_problem(c: Check, value: Any, where: str) -> bool:
     return False
 
 
+# A URL path: unreserved characters per segment, so no `%`, brace, quote or control
+# character, and with them no template language of any kind (decision 48, ruling 1).
+_URL_PATH = re.compile(r"(/[A-Za-z0-9._~-]+)*")
+_PORT = re.compile(r"(:[0-9]{1,5})?")
+_URL_CHARS = re.compile(r"[!-~]+")
+
+
+# A canonical absolute path: plain characters per segment, no empty, . or .. segment, no
+# trailing /; it starts with / so it is never an option word (review of fixes 3, S1).
+_PATH = re.compile(r"(/[A-Za-z0-9._+-]+)+")
+
+
+def path_problem(value: str) -> str | None:
+    """Why a `path` value is not a canonical absolute path, or None."""
+    if not _PATH.fullmatch(value) or any(s in (".", "..") for s in value.split("/")):
+        return ("not a canonical absolute path (/ then segments of letters, digits, . _ + -; "
+                "no empty, . or .. segment, no trailing /)")
+    return None
+
+
+def _legacy_ipv4(host: str) -> bool:
+    """A host name the resolver reads as an IPv4 address although it is no dotted quad:
+    `0`, `2130706433`, `0x7f.0.0.1`, `127.1`, `017700000001` (inet_aton's forms)."""
+    import socket
+
+    last = host.rsplit(".", 1)[-1]
+    if last.isdigit() or last.startswith("0x"):
+        return True
+    try:
+        socket.inet_aton(host)
+    except OSError:
+        return False
+    return True
+
+
+def _not_remote(ip: Any) -> str | None:
+    """Why an address is no remote unicast host, or None; an IPv6 address embedding an
+    IPv4 one (mapped, compatible, NAT64, 6to4) is judged by both."""
+    import ipaddress
+
+    seen = [ip]
+    if ip.version == 6:
+        low = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        if ip.ipv4_mapped is not None or int(ip) >> 32 == 0 \
+                or ip in ipaddress.IPv6Network("64:ff9b::/96"):
+            seen.append(low)
+        if ip.sixtofour is not None:  # 2002:AABB:CCDD::/48 carries AA.BB.CC.DD
+            seen.append(ip.sixtofour)
+    for each in seen:
+        if each.is_loopback or each.is_unspecified or each.is_link_local \
+                or each.is_multicast or each.is_reserved:
+            return (f"{ip} is not a remote host (loopback, unspecified, link-local, "
+                    "multicast or reserved)")
+    return None
+
+
+def url_problem(value: str) -> str | None:
+    """Why a `url` value is not an https URL a host may fetch from, or None; "" is the
+    unset value."""
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    if value == "":
+        return None
+    # Before urlsplit, which drops tabs and line breaks without a word.
+    if not _URL_CHARS.fullmatch(value):
+        return "a URL here is printable ASCII without spaces"
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except ValueError as exc:
+        return f"not a URL ({exc})"
+    if parts.scheme != "https":
+        return "the scheme is not https"
+    if "?" in value or "#" in value:
+        return "a URL here carries no query or fragment"
+    netloc = parts.netloc
+    if "@" in netloc:
+        return "a URL here carries no user info"
+    if netloc.startswith("["):
+        literal, _, rest = netloc[1:].partition("]")
+        try:
+            ip: Any = ipaddress.IPv6Address(literal)
+        except ValueError:
+            return f"[{literal}] is not an IPv6 literal"
+    else:
+        literal, _, port_text = netloc.partition(":")
+        rest = f":{port_text}" if _ else ""
+        if not DOTTED.fullmatch(literal):
+            return f"{netloc!r} is not a lowercase DNS name or address"
+        try:
+            ip = ipaddress.IPv4Address(literal)
+        except ValueError:
+            ip = None
+        if ip is None and _legacy_ipv4(literal):
+            return (f"{literal} is an IPv4 address in a legacy form (inet_aton reads it); "
+                    "write a dotted quad")
+        if literal == "localhost" or literal.endswith(".localhost"):
+            return f"{literal} is not a remote host"
+    if not _PORT.fullmatch(rest) or (port is not None and not 1 <= port <= 65535):
+        return f"{netloc!r}: a port is 1..65535"
+    if ip is not None and (why := _not_remote(ip)) is not None:
+        return why
+    path = parts.path
+    if not _URL_PATH.fullmatch(path) or any(s in (".", "..") for s in path.split("/")):
+        return "the path is /-separated segments of letters, digits, . _ ~ -, no . or .."
+    return None
+
+
 def _value(spec: ParamSpec, value: Any) -> tuple[bool, Any]:
     """(fits, the value with a record's field defaults filled in)."""
     kind = spec.type
     if kind == "str":
         return isinstance(value, str), value
+    if kind == "url":
+        return isinstance(value, str) and url_problem(value) is None, value
+    if kind == "path":
+        return isinstance(value, str) and path_problem(value) is None, value
     if kind == "int":
         return isinstance(value, int) and not isinstance(value, bool), value
     if kind == "bool":
@@ -116,12 +229,14 @@ def check_value(c: Check, spec: ParamSpec, value: Any, where: str) -> Any:
     """`value` against `spec`, filled in; a problem names the spelled type."""
     ok, out = _value(spec, value)
     if not ok:
-        c.add(f"{where}: {value!r} is not a {_spelled(spec)}")
+        why = (url_problem(value) if spec.type == "url" else path_problem(value)
+               if spec.type == "path" else None) if isinstance(value, str) else None
+        c.add(f"{where}: {value!r} is not a {_spelled(spec)}" + (f" ({why})" if why else ""))
     return out
 
 
 def _spec(c: Check, name: Any, spec: Any, here: str) -> ParamSpec | None:
-    if not (isinstance(name, str) and _PARAM.match(name)):
+    if not (isinstance(name, str) and _PARAM.fullmatch(name)):
         c.add(f"{here}: not a valid parameter name")
         return None
     if not c.mapping(spec, here, ("type",), SPEC_KEYS):

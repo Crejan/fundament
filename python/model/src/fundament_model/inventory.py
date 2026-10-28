@@ -10,6 +10,7 @@ targets a one-host converge refreshes (decision 37).
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -38,6 +39,14 @@ PARKED = "parked"
 # Ansible's own groups and the projection's fixed ones: a host of one of these names
 # would match a pattern meant for the group.
 FIXED_GROUPS = ("all", "ungrouped", MANAGED, PARKED)
+# Names Ansible resolves to its implicit localhost (C.LOCALHOST, a core test holds the
+# superset) and the loopback names of /etc/hosts: an inventory host so named takes over
+# every `localhost` pattern and delegation, reached over ssh at the site's address
+# (decision 48, ruling 2). The dotted ones are for the plugin; NAME refuses dots.
+RESERVED_HOSTS = frozenset({
+    "localhost", "localhost.localdomain", "localhost4", "localhost4.localdomain4",
+    "localhost6", "localhost6.localdomain6", "ip6-localhost", "ip6-loopback",
+    "127.0.0.1", "::1"})
 _GROUP = re.compile(r"[^A-Za-z0-9_]")
 
 
@@ -289,12 +298,36 @@ def _target(site: Site, host: str) -> bool:
         h.login is not None or MANAGED in expand_classes(site.catalogue, h.classes))
 
 
+def address_refusal(value: Any) -> str | None:
+    """Why a projected connection address may not reach Ansible, or None: not an address,
+    or one that is the controller itself or no unicast host."""
+    try:
+        ip = ipaddress.ip_address(value if isinstance(value, str) else "")
+    except ValueError:
+        return f"{value!r} is not an IP address"
+    if ip.is_loopback or ip.is_unspecified or ip.is_link_local or ip.is_multicast:
+        return f"{ip} is a loopback, unspecified, link-local or multicast address"
+    return None
+
+
 def check_inventory(site: Site) -> list[str]:
-    """Group names two model names share, hosts named like a fixed group; run once by
-    the loader."""
-    return _groups(site)[1] + [
+    """Group names two model names share, hosts named like a fixed group or a loopback
+    name, connection addresses that are no remote host; run once by the loader."""
+    out = _groups(site)[1] + [
         f"host {host}: named like the inventory group {host}; rename the host"
-        for host in sorted(set(site.hosts) & set(FIXED_GROUPS))]
+        for host in sorted(set(site.hosts) & set(FIXED_GROUPS))] + [
+        f"host {host}: {host} is a name Ansible reads as the controller itself; rename the "
+        "host" for host in sorted(set(site.hosts) & RESERVED_HOSTS)]
+    for host in sorted(site.hosts):
+        h = site.hosts[host]
+        if h.kind == "device" or h.parked:
+            continue
+        found = _transport(site, host)[0]
+        for key, value in (("ansible_host", found.get("ansible_host")),
+                           ("fundament_jump", (found.get("fundament_jump") or {}).get("address"))):
+            if value is not None and (why := address_refusal(str(value))) is not None:
+                out.append(f"host {host}: {key} {why}; a site host is never the controller")
+    return out
 
 
 def unreachable_targets(site: Site) -> dict[str, Finding]:

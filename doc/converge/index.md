@@ -157,13 +157,25 @@ The site checkout besides, on the site directory only:
   inside an ignored directory too;
 - any link in HEAD's site tree, inside the checkout or not: a site holds
   YAML and public halves, and a link lets two paths hold one content;
+- then, on disk (`boundary._site_links`), any link on the way from the
+  checkout's top to the site directory, and any link anywhere under it,
+  ignored or not, `public/` and every dot directory included (a `.venv`
+  link refuses the run); only the top-level `.git` of a checkout whose top
+  is the site directory is not walked, being git's own. The walk does not
+  follow links. HEAD's tree is checked first, so a committed link keeps
+  its message. The refusal names the link relative to the site directory:
+  `<rel> is a link; links are not allowed in a site, ignored or not`. Why
+  on disk too: the store and the gate read and write the worktree's
+  `public/`, and an ignored link there leads outside it. No directory is
+  exempt: an exemption would change what a site may hold;
 - a `text`, `eol`, `crlf`, `ident`, `working-tree-encoding` or `filter`
   attribute other than unspecified or unset on a site file
   (`boundary.ATTRIBUTES`, read from the index, which equals HEAD after a
   clean status): the worktree's bytes may then differ from the blob
   while status says clean. `-text` and `binary` pass.
 
-The snapshot makes the last three inert for the run; they stay so that
+The snapshot makes the ignored-file, HEAD-link and attribute checks inert
+for the run; they stay so that
 the worktree the operator sees is what converges.
 
 No local configuration narrows what the check sees: every git call of
@@ -465,10 +477,41 @@ whatever the load checked: `ansible_user` a login name
 `ansible_host` an IP address, `ansible_connection` the `pct` plugin
 (`inventory.PCT_CONNECTION`), the guest id (`inventory.PCT_VMID`) a
 positive integer, `ansible_become` a boolean, `ansible_become_method`
-`sudo`, `ansible_become_password` only as the recorded lookup. Any other
-`ansible_*` variable on a host fails the parse.
+`sudo`, `ansible_become_password` only as the recorded lookup. The backstop is
+complete, and every refusal falls before the first host is added; refused:
+
+- a host named in `inventory.RESERVED_HOSTS`
+  ([../model/inventory.md#the-controller-is-no-site-host](../model/inventory.md#the-controller-is-no-site-host));
+- every key starting `_` (ansible-core honours `_ansible_*` debug and
+  coverage variables) and every magic name (`rolespecs.MAGIC`);
+- every `ansible_*` key the projection does not write;
+- a recorded key whose value is not exactly its lookup expression, and an
+  unrecorded `ansible_become_password`;
+- an `ansible_host` that `inventory.address_refusal` refuses (loopback,
+  unspecified, link-local, multicast, not an address).
+
+That this covers every variable ansible-core reads is a test over the
+pinned ansible-core (`tests/core/test_ansible_variable_surface.py`): every
+`vars:` name of the connection, become and shell plugins, the doc
+fragments and `config/base.yml` starts `ansible_` or `_`, or is
+`inventory_hostname`. An upgrade that adds an unprefixed name fails it.
 Which refs a lookup may read:
 [../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret).
+
+### No delegation
+
+No product role delegates. ansible-core resolves a delegate by inventory
+name, so a site host named like the controller would answer for it, and
+it resets `connection: local` on a delegated task to the default
+transport unless the delegate's name and address are both in its
+`C.LOCALHOST`: stating `connection: local` does not defend. A role that
+needs the controller's files uses `fundament.core.controller_files`, which
+runs in the controller process with no inventory host and no transport
+([../host/kit.md#controller-files](../host/kit.md#controller-files)). The
+role-surface check refuses `delegate_to`, `local_action` and
+`delegate_facts` in every role and collection playbook
+([../model/roles.md#the-role-surface](../model/roles.md#the-role-surface));
+`run_once` with delegation is a `delegate_to` and refused with it.
 
 ## SSH
 
@@ -759,7 +802,8 @@ text.
   ([The second boundary](#the-second-boundary)).
 - No index flag, submodule, `info/exclude` or `info/attributes` pattern,
   gitfile `.git`, replace ref or graft in its checkout; in the site
-  directory no link, no ignored file a reader reads, and no `text`,
+  directory and on the way to it no link, committed, ignored or in a dot
+  directory (a `.venv` included), no ignored file a reader reads, and no `text`,
   `eol`, `crlf`, `ident`, `working-tree-encoding` or `filter` attribute
   on a site file ([The second boundary](#the-second-boundary)).
 - No commit while a run checks; commit the gate's public halves after a
@@ -789,8 +833,9 @@ make test
 - A live play with the `--tags` selection by row tag, phase and role
   name.
 - The secret lookup and the gate inside a real play: the host scope, the
-  gate's halves landing in the checkout; a delegated task with a
-  become password, which the host scope refuses.
+  gate's halves landing in the checkout; `fundament.core.controller_files`
+  inside a play (its role root comes from the task's role path, tested
+  through the function only).
 - Retention of `<output>/*`, the operator's call.
 - An install of the `fundament-cli` wheel into a fresh environment; the
   tests extract it and import from there.

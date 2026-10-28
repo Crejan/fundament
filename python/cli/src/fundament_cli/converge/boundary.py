@@ -263,7 +263,40 @@ def _tree(path: str, common: str, site: bool = False) -> str | None:
             return (f"git ignores {read[0]}{', ...' if len(read) > 1 else ''}, a file the "
                     "site's readers read; the run reads the commit only, so commit it or "
                     "remove it")
-        return _site_tree(path, prefix)
+        # HEAD's tree first (a committed link), then the disk (ignored ones too).
+        return _site_tree(path, prefix) or _site_links(path, prefix)
+    return None
+
+
+def _site_links(path: str, prefix: str) -> str | None:
+    """No link on disk under the site directory, ignored or not, `public/` and dot
+    directories included, and none on the way from the checkout's top to it: the store and
+    the gate read and write the worktree's `public/`, and a link there leads outside it
+    (decision 48, ruling 5). The git directory is git's own and not walked."""
+    top = _out(path, "rev-parse", "--show-toplevel")
+    if top is None:
+        return "git cannot name the checkout's top directory"
+    site = top
+    for part in [p for p in prefix.split("/") if p]:
+        site = os.path.join(site, part)
+        if os.path.islink(site):
+            return f"{site} is a link; the way to the site directory holds no links"
+    if os.path.islink(path):
+        return f"{path} is a link; name the site directory by its own path"
+    failed: list[OSError] = []
+    for root, dirs, files in os.walk(site, onerror=failed.append, followlinks=False):
+        if root == site and site == top:
+            dirs[:] = [d for d in dirs if d != ".git"]
+            files = [f for f in files if f != ".git"]
+        dirs.sort()
+        for name in sorted(dirs + files):
+            full = os.path.join(root, name)
+            if os.path.islink(full):
+                rel = os.path.relpath(full, site)
+                return (f"{rel} is a link; links are not allowed in a site, ignored or not "
+                        "(its store and gate read and write the directory itself)")
+    if failed:
+        return f"the site directory cannot be walked ({failed[0]})"
     return None
 
 

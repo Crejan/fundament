@@ -33,8 +33,8 @@ from .entities import (
 )
 from .load_virt import mount_rows
 
-_DATASET = re.compile(r"^[a-z0-9][a-z0-9_.-]*(/[a-z0-9][a-z0-9_.-]*)*$")
-_MODE = re.compile(r"^0?[0-7]{3,4}$")
+_DATASET = re.compile(r"[a-z0-9][a-z0-9_.-]*(/[a-z0-9][a-z0-9_.-]*)*")
+_MODE = re.compile(r"0?[0-7]{3,4}")
 SNAPSHOT_COUNTS = ("hourly", "daily", "monthly", "yearly")
 PRUNE_KEYS = ("schedule", "keep", "max_repack", "timeout", "stale_after")
 CHECK_KEYS = ("schedule", "read_groups", "timeout", "stale_after")
@@ -100,7 +100,7 @@ def _pool(c: Check, name: str, raw: Any) -> ZfsPool | None:
 
 def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
     where = f"dataset {name}"
-    if not _DATASET.match(str(name)):
+    if not _DATASET.fullmatch(str(name)):
         c.add(f"{where}: not a dataset path")
         return None
     if not c.mapping(raw, where, (), ("quota", "backup", "mounts", "parent", "properties",
@@ -145,7 +145,7 @@ def _share(c: Check, name: str, raw: Any) -> Share | None:
     if not c.mapping(smb, f"{where} smb", (), SMB_KEYS):
         smb = {}
     mode = raw.get("mode")
-    if mode is not None and not (isinstance(mode, str) and _MODE.match(mode)):
+    if mode is not None and not (isinstance(mode, str) and _MODE.fullmatch(mode)):
         c.add(f"{where}: mode {mode!r} is an octal string like \"0755\"")
     if clients is None:
         return None

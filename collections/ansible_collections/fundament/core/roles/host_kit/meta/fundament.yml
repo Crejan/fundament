@@ -1,0 +1,5 @@
+---
+# Options that are URLs: the model checks each as an https URL at load (decision 48).
+url:
+  - host_kit_uv_mirror
+  - host_kit_python_mirror

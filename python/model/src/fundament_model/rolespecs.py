@@ -5,8 +5,9 @@ catalogue's `roles.yml` in the model's declaration form.
 tests and the wheel, so the loader reads one catalogue file and never a collection tree.
 A root holds `ansible_collections/<namespace>/<collection>/roles/<role>/`; each role's
 `main` entry point is its declaration and its optional `meta/fundament.yml` names the
-options a host may set (`per_host`). A site builds its own roles into
-`<site>/catalogue/roles.yml` the same way.
+options a host may set (`per_host`) and the options that are URLs (`url`). Every role and
+collection playbook passes the role-surface check (`rolesurface`) or nothing is written.
+A site builds its own roles into `<site>/catalogue/roles.yml` the same way.
 """
 
 from __future__ import annotations
@@ -20,12 +21,16 @@ import yaml
 
 from ._check import ROLE
 from .errors import ModelError
+from .params import url_problem
 from .projected import PROJECTED
+from .rolesurface import surface_problems
 from .yamlio import read_yaml
 
 # Ansible's option types and the model's: a dict with sub-options is a record, one
 # without a table of names; a float, a raw value or a list of mappings has no model type.
-SCALARS = {"str": "str", "path": "str", "int": "int", "bool": "bool"}
+# A path option is checked canonical at load: it reaches argv and file paths, where a
+# leading - is an option and .. or // another file (review of fixes 3, S1).
+SCALARS = {"str": "str", "path": "path", "int": "int", "bool": "bool"}
 # An option becomes a host variable under its own name (profile-table.md 3.4): it carries
 # its role's short name as a prefix, and never a connection, product or magic variable
 # nor one the projection writes (PROJECTED).
@@ -111,13 +116,23 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         if parsed is not None:
             params[option] = parsed
     extra = extra or {}
-    if not isinstance(extra, dict) or not set(extra) <= {"per_host"}:
-        problems.append(f"{where}: meta/fundament.yml is {{per_host: [option]}}")
+    if not isinstance(extra, dict) or not set(extra) <= {"per_host", "url"}:
+        problems.append(f"{where}: meta/fundament.yml is {{per_host: [option], url: [option]}}")
         extra = {}
     per_host = extra.get("per_host") or []
     for option in per_host:
         if option not in params:
             problems.append(f"{where}: per_host names {option}, which the role does not declare")
+    options = main.get("options") or {}
+    for option in extra.get("url") or []:
+        # Ansible has no url type: the option stays a str there and the model checks it.
+        if option not in params or (options[option] or {}).get("type", "str") != "str":
+            problems.append(f"{where}: url names {option}, which the role does not declare "
+                            "as a str")
+            continue
+        params[option]["type"] = "url"
+        if (why := url_problem(params[option].get("default", ""))) is not None:
+            problems.append(f"{where}: option {option} default: {why}")
     return {"params": params, "per_host": sorted(per_host)}
 
 
@@ -141,6 +156,9 @@ def collect(*roots: Path) -> dict[str, Any]:
             extra_path = role_dir / "meta" / "fundament.yml"
             extra = read_yaml(extra_path) if extra_path.is_file() else None
             out[name] = role_entry(name, read_yaml(meta), extra, problems)
+            problems += surface_problems(Path(root), role_dir, name)
+        for playbook in sorted(base.glob("*/*/playbooks/*.yml")):
+            problems += surface_problems(Path(root), playbook, None)
     if problems:
         raise ModelError(problems)
     return out

@@ -68,7 +68,9 @@ is a site every query can answer. In order:
    directory, a public half), for the converge's check of ignored files
    ([../converge/index.md#the-second-boundary](../converge/index.md#the-second-boundary)).
 3. Every file is parsed into entities, each by its own `load_*` module.
-   Parsing refuses shapes and vocabulary; it resolves nothing.
+   Parsing refuses shapes and vocabulary; it resolves nothing. Every
+   pattern check matches the whole value
+   ([Whole-name patterns](#whole-name-patterns)).
 4. Addresses and names resolve, then the network, guest, mount, cloud,
    service, DHCP and policy checks run against them.
 5. Staged checks, each only when everything before it passed: identity
@@ -92,6 +94,20 @@ Every problem is collected and raised together as one `ModelError`, each
 line naming its file and entity. `load_site_info(site_dir)` reads and
 validates `site.yml` alone, for a reader that needs the site's settings and
 not its model.
+
+### Whole-name patterns
+
+Every pattern that checks a value (`_check.NAME`, `DOTTED`, `LOGIN`, the
+slot and catalogue row patterns, the hash patterns, the store's ref
+segment, route and kind patterns, `tools/worktree.py`'s slug) is applied
+with `re.fullmatch` and written without `^` and `$`. `$` matches before a
+trailing newline, so a `match` against `^...$` admitted `name\n`, which
+reached a ref, a path or a config line. A capture that reads a prefix on
+purpose (the hash scheme in `fundament_secrets.kinds`) stays a prefix
+match; the line beside it refuses a line break. Patterns that parse
+rather than check (metric text, version scans) are not checks and are
+unchanged. Role code is held to the same rule by the role-surface check's
+`regex-anchor` rule ([roles.md#the-role-surface](roles.md#the-role-surface)).
 
 Queries take `(site, ...)` and are pure functions of the loaded `Site`.
 An unknown name raises `ModelError` through the public accessors

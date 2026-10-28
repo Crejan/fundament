@@ -174,7 +174,7 @@ def _row_keys() -> list[tuple[str, re.Pattern[str]]]:
         for row in (r for rs in rows.values() for r in rs) if entity in NESTED else rows:
             pattern = re.escape(row.slot.key).replace(re.escape("{name}"), "[a-z0-9-]+")
             pattern = pattern.replace(re.escape("{provider}"), "[a-z0-9-]+")
-            out.append((entity, re.compile(f"^{pattern}$")))
+            out.append((entity, re.compile(pattern)))
     return out
 
 
@@ -331,7 +331,7 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
         # The catalogue first: a site slot keyed like an entity row is still the site's.
         hits = sorted(r for r in declared if parse_ref(r).key == key
                       and parse_ref(r).namespace != SITE)
-        row = next((e for e, pattern in rows if pattern.match(key)), None)
+        row = next((e for e, pattern in rows if pattern.fullmatch(key)), None)
         if not hits and row is not None:
             problems.append(f"{where}: {key} is a slot of the {row} row of slots.yml; "
                             "shared_slots shares catalogue type and class slots only")

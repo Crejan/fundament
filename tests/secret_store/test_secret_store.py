@@ -437,7 +437,7 @@ def test_a_public_half_is_never_written_through_a_link(store, tmp_path):
     elsewhere.mkdir()
     (store.view.site_dir / "public").mkdir()
     os.symlink(elsewhere, store.view.site_dir / "public" / "host")
-    with pytest.raises(StoreDenied, match="leaves .* through a link"):
+    with pytest.raises(StoreDenied, match="component host is not a directory of its own"):
         store.init("host/h1/ssh-host-key")
     assert not list(elsewhere.rglob("*"))
 

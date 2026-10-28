@@ -217,7 +217,7 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
         if svc.type == "reverse-proxy" and svc.provider_host is not None:
             own = host_addresses(addresses, svc.provider_host)
             for name in svc.params.get("redirects", {}):
-                if own and isinstance(name, str) and DOTTED.match(name):
+                if own and isinstance(name, str) and DOTTED.fullmatch(name):
                     add(f"{name}.{base}", own[0], f"service {svc.name} redirect {name}")
     for suffix in _suffixes(site):
         for name in list(out):

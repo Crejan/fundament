@@ -142,7 +142,9 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
   (`inventory.FIXED_GROUPS`: Ansible's `all` and `ungrouped`, the
   projection's `managed` and `parked`), whose pattern would match the group
   and the host at once. A computed `<axis>_<name>` group cannot collide
-  with a host: a host name is a slug without `_`.
+  with a host: a host name is a slug without `_`. A host named like the
+  controller is refused as well
+  ([The controller is no site host](#the-controller-is-no-site-host)).
 - The projection is byte-stable across processes: a test dumps it under
   several hash seeds and compares the bytes, so no set or dict order can
   leak into it.
@@ -151,6 +153,27 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
 host's classes with implication followed, sorted
 ([operations.md#observability](operations.md#observability)): a metric's
 class label and a play's class group cannot disagree.
+
+### The controller is no site host
+
+Ansible reads a few names as its implicit localhost: an inventory host so
+named takes over every `localhost` pattern and delegation and is reached
+over ssh at the site's address. `inventory.RESERVED_HOSTS` holds those
+names (Ansible's `C.LOCALHOST`, held as a subset by a core test, since the
+model imports no Ansible) and the loopback names of `/etc/hosts`; the
+dotted ones are for the plugin, `NAME` already refuses a dot.
+`check_inventory` refuses, at load:
+
+- a host named in `FIXED_GROUPS` or `RESERVED_HOSTS`;
+- a projected `ansible_host` or jump address (`fundament_jump`) that
+  `inventory.address_refusal` refuses: not an IP address, or loopback,
+  unspecified, link-local or multicast. Devices and parked hosts are not
+  projected and not checked.
+
+The address check is the backstop of the segment refusal at the source
+([hosts.md#unroutable-segments](hosts.md#unroutable-segments)). The
+inventory plugin refuses both again before it adds a host
+([../converge/index.md#the-inventory-plugin](../converge/index.md#the-inventory-plugin)).
 
 ### Unreachable hosts
 
@@ -189,7 +212,8 @@ no finding.
   ssh and that shares a segment with the target.
 - Every play target's host key, imported once as its public key lines
   (`host/<target>/ssh-host-key`) before its first play.
-- No host named like a fixed inventory group.
+- No host named like a fixed inventory group or a name in
+  `inventory.RESERVED_HOSTS`, and no segment on an unroutable prefix.
 - Flows that let the controller reach every managed host and carrier;
   until then each is a check finding and the runner refuses it as a
   target.

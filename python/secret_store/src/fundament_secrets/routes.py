@@ -14,7 +14,7 @@ from typing import Any
 from .errors import RefError
 from .refs import parse_prefix, under
 
-_TYPE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+_TYPE = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?")
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ def parse_config(data: Any, where: str, problems: list[str]) -> StoreConfig | No
         problems.append(f"{where}: secrets: unknown key(s) {', '.join(unknown)} "
                         "(allowed: type, routes)")
     type_ = data.get("type")
-    if not isinstance(type_, str) or not _TYPE.match(type_):
+    if not isinstance(type_, str) or not _TYPE.fullmatch(type_):
         problems.append(f"{where}: secrets.type {type_!r} is not a provider type name")
     routes_data = data.get("routes") or {}
     routes: list[Route] = []
@@ -63,7 +63,7 @@ def parse_config(data: Any, where: str, problems: list[str]) -> StoreConfig | No
         except RefError as exc:
             problems.append(f"{where}: secrets.routes: {exc}")
             continue
-        if not isinstance(target, str) or not _TYPE.match(target):
+        if not isinstance(target, str) or not _TYPE.fullmatch(target):
             problems.append(f"{where}: secrets.routes {prefix}: {target!r} is not a type name")
         elif target == type_:
             problems.append(f"{where}: secrets.routes {prefix}: routes to the primary type")

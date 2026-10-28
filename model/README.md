@@ -78,7 +78,7 @@ tests.
   sdist checks the parse). A package run from a source checkout never reads
   the file: `collections/` is the source and the catalogue is generated in
   memory, so an argument spec edited without a rebuild is never loaded
-  stale; an installed package without it is refused. Ansible types map to the model's: `str` and `path` to `str`, `int`,
+  stale; an installed package without it is refused. Ansible types map to the model's: `str` to `str`, `path` to `path`, `int`,
   `bool`, a `list` of strings to `list`, `choices` to `enum`, a `dict` with
   `options` to `record`, one without to `map`; an option needs a `default` or
   `required: true`, and any other type is refused. A site that ships roles of
@@ -118,7 +118,10 @@ reads only the active ones (`active_types`, `active_classes`).
 
 - `params` (types): name (snake case) -> `{type, choices?, default?,
   fields?}`; `type` is `str`, `int`, `bool`, `list` (of strings), `enum` (with
-  `choices`), `map` (a table of name -> value) or `record` (with `fields`, each
+  `choices`), `map` (a table of name -> value), `url` (an https URL or empty,
+  checked at load; a role's `str` option listed under `url` in its
+  `meta/fundament.yml`), `path` (a canonical absolute path, checked at load) or
+  `record` (with `fields`, each
   declared in the same form; a record value names declared fields only, the
   rest take their defaults). Without a default the parameter is required. A
   binding sets `params:` (a service in `services.yml`, by bare name); every

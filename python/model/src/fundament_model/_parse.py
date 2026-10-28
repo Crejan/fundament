@@ -36,7 +36,7 @@ def table(c: Check, data: dict, key: str, where: str) -> list[tuple[Any, Any]]:
 
 def named(c: Check, name: Any, where: str) -> bool:
     """Names are slugs: they key the export as much as the model."""
-    if isinstance(name, str) and NAME.match(name):
+    if isinstance(name, str) and NAME.fullmatch(name):
         return True
     c.add(f"{where}: {name!r} is not a valid name (lower case, digits, hyphens)")
     return False

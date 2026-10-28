@@ -17,6 +17,9 @@ description:
   - Every value is plain data, untrusted as a template, except the secret lookups the
     projection itself recorded (C(Inventory.lookups)), trusted by key and by exact value;
     a recorded lookup whose value differs fails the parse. A param of any shape stays data.
+  - Also refused, before any host is added, are a host named like the implicit localhost,
+    a loopback or unspecified C(ansible_host), any key with a leading underscore, any magic
+    name, any C(ansible_*) the projection does not write and an unrecorded become password.
 options:
   plugin:
     description: The plugin's name.
@@ -47,24 +50,38 @@ SITE_VAR = "fundament_site_dir"
 _LOADED: dict[str, str] = {}
 
 
-def connection_refusal(key: str, value: object) -> str | None:
-    """Why a connection variable the projection wrote may not reach Ansible, or None. The
-    writer's own check (decision 46 ruling 2): Ansible's ssh plugin writes ansible_user
-    into `-o User="..."` unescaped and ansible_host as the destination, whatever the load
-    checked. Every ansible_* the projection writes is listed; one it does not list fails."""
-    import ipaddress
-
+def connection_refusal(key: str, value: object, recorded: dict[str, str]) -> str | None:
+    """Why a host variable the projection wrote may not reach Ansible, or None. The
+    writer's own check (decision 46 ruling 2, decision 48 ruling 4): Ansible's ssh plugin
+    writes ansible_user into `-o User="..."` unescaped and ansible_host as the destination,
+    whatever the load checked. Refused: every `_` key (ansible-core honours `_ansible_*`
+    debug and coverage variables), every magic name, every ansible_* the projection does
+    not write, a loopback or unspecified address, and a become password that is not the
+    lookup the projection recorded."""
     from fundament_model._check import LOGIN
-    from fundament_model.inventory import PCT_CONNECTION, PCT_VMID
+    from fundament_model.inventory import (
+        PCT_CONNECTION,
+        PCT_VMID,
+        address_refusal,
+        lookup_expression,
+    )
+    from fundament_model.rolespecs import MAGIC
 
+    if key.startswith("_"):
+        return "a leading _ names an Ansible internal variable"
+    if key in MAGIC:
+        return "a magic variable is Ansible's, never the projection's"
+    if key in recorded:
+        if value != lookup_expression(recorded[key]):
+            return (f"the projection recorded a lookup of {recorded[key]} but wrote another "
+                    "value; a projection defect, nothing is trusted")
+        return None
     if key == "ansible_user":
         ok = isinstance(value, str) and LOGIN.fullmatch(value) is not None
     elif key == "ansible_host":
-        try:
-            ipaddress.ip_address(value if isinstance(value, str) else "")
-            ok = True
-        except ValueError:
-            ok = False
+        if (why := address_refusal(value)) is not None:
+            return why
+        ok = True
     elif key == "ansible_connection":
         ok = value == PCT_CONNECTION
     elif key == PCT_VMID:
@@ -74,7 +91,7 @@ def connection_refusal(key: str, value: object) -> str | None:
     elif key == "ansible_become_method":
         ok = value == "sudo"
     elif key == "ansible_become_password":
-        ok = True  # trusted only as the recorded lookup; host_variables checks it
+        return "a become password reaches Ansible only as the lookup the projection recorded"
     elif key.startswith("ansible_"):
         return "the projection writes no such connection variable"
     else:
@@ -86,25 +103,21 @@ def host_variables(inv) -> Iterator[tuple[str, str, object]]:
     """(host, key, value) of every host variable: trusted as a template exactly where the
     projection recorded a secret lookup for that host and key and the value is that
     lookup's expression, byte for byte; every other value stays data whatever its shape
-    (decision 46, ruling 3)."""
-    from fundament_model.inventory import lookup_expression
+    (decision 46, ruling 3). A host named like Ansible's implicit localhost is refused
+    first (decision 48, ruling 2)."""
+    from fundament_model.inventory import RESERVED_HOSTS
 
     for host, variables in inv.hosts.items():
+        if host in RESERVED_HOSTS:
+            raise AnsibleParserError(f"{InventoryModule.NAME}: {host}: a name Ansible reads "
+                                     "as the controller itself is never a site host")
         recorded = inv.lookups.get(host, {})
         for key, value in variables.items():
-            if problem := connection_refusal(key, value):
+            if problem := connection_refusal(key, value, recorded):
                 raise AnsibleParserError(f"{InventoryModule.NAME}: {host} {key}: {problem}; "
                                          "nothing from site data reaches Ansible's "
                                          "connection unchecked")
-            if key in recorded:
-                if value != lookup_expression(recorded[key]):
-                    raise AnsibleParserError(
-                        f"{InventoryModule.NAME}: {host} {key}: the projection recorded a "
-                        f"lookup of {recorded[key]} but wrote another value; a projection "
-                        "defect, nothing is trusted")
-                yield host, key, trust_as_template(value)
-            else:
-                yield host, key, value
+            yield host, key, trust_as_template(value) if key in recorded else value
 
 
 def refusal(source: str, site: object) -> str | None:
@@ -151,11 +164,12 @@ class InventoryModule(BaseInventoryPlugin):
             raise AnsibleParserError(f"{self.NAME}: {site_dir}: the model does not load:\n"
                                      + "\n".join(f"  {p}" for p in exc.problems)) from None
         _LOADED.update(source=os.path.abspath(path), site=site.info.name)
+        variables = list(host_variables(inv))  # every refusal before the first host is added
         for group in inv.groups:
             self.inventory.add_group(group)
         for host in inv.hosts:
             self.inventory.add_host(host)
-        for host, key, value in host_variables(inv):
+        for host, key, value in variables:
             self.inventory.set_variable(host, key, value)
         for group, members in inv.groups.items():
             for host in members:

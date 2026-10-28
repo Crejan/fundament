@@ -7,14 +7,14 @@ from typing import Any
 
 from .entities import ICMP_FAMILY, ICMP_TYPES, PROTOS, PortRange
 
-_RANGE = re.compile(r"^\d+(-\d+)?$")
+_RANGE = re.compile(r"\d+(-\d+)?")
 _LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
-NAME = re.compile(rf"^{_LABEL}$")
-DOTTED = re.compile(rf"^{_LABEL}(\.{_LABEL})*$")
-MAC = re.compile(r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+NAME = re.compile(rf"{_LABEL}")
+DOTTED = re.compile(rf"{_LABEL}(\.{_LABEL})*")
+MAC = re.compile(r"([0-9a-f]{2}:){5}[0-9a-f]{2}")
 # A collection role's fully qualified name, Ansible's charset per segment and exactly three
 # segments: a path, a bare name or a `..` never reaches include_role (C2).
-ROLE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
+ROLE = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 # Ansible's special tags: valid names, but they change what runs (`always` runs a role under
 # every --tags, `never` skips it unless named), so no row and no --tags may carry one.
 ANSIBLE_TAGS = ("all", "always", "never", "tagged", "untagged")
@@ -131,7 +131,7 @@ class Check:
             return proto, None
         if isinstance(port, int) and not isinstance(port, bool):
             first = last = port
-        elif isinstance(port, str) and _RANGE.match(port):
+        elif isinstance(port, str) and _RANGE.fullmatch(port):
             first, _, last = port.partition("-")
             first, last = int(first), int(last or first)
         else:
@@ -162,7 +162,7 @@ class Check:
             self.add(f"{where}: MAC {value!r} was read as a number; quote it")
             return None
         text = str(value).strip().lower()
-        if not MAC.match(text):
+        if not MAC.fullmatch(text):
             self.add(f"{where}: {value!r} is not a MAC address")
             return None
         return text

@@ -19,11 +19,8 @@ from fundament_host import names, selftest
 
 INPUTS = {
     "host_kit_prefix": "path",
-    "host_kit_uv_version": "str",
-    "host_kit_uv_sha256": "dict",
-    "host_kit_uv_url": "str",
     "host_kit_uv_bin": "path",
-    "host_kit_python_version": "str",
+    "host_kit_uv_mirror": "str",
     "host_kit_python_mirror": "str",
     "host_kit_uv_extra_args": "list",
     "host_kit_textfile_dir": "path",
@@ -79,10 +76,10 @@ def test_role_constants_match_the_library(role_vars, tasks):
     assert metric["ansible.builtin.command"]["argv"][0].endswith(f"/current/venv/bin/{entry}")
 
 
-def test_pins_hold_against_the_floor_and_the_lock(defaults, role):
+def test_pins_hold_against_the_floor_and_the_lock(defaults, role_vars, role):
     floor = tomllib.loads((ROOT / "python" / "host" / "pyproject.toml").read_text())
     floor = tuple(int(p) for p in floor["project"]["requires-python"].removeprefix(">=").split("."))
-    pin = tuple(int(p) for p in defaults["host_kit_python_version"].split("."))
+    pin = tuple(int(p) for p in role_vars["host_kit_python_version"].split("."))
     assert len(pin) == 3 and pin >= floor
     manifest = tomllib.loads((role / "files" / "envs" / "core" / "pyproject.toml").read_text())
     assert manifest["project"]["dependencies"] == []
@@ -92,11 +89,11 @@ def test_pins_hold_against_the_floor_and_the_lock(defaults, role):
     lock = (role / "files" / "envs" / "core" / "uv.lock").read_text()
     assert f'requires-python = "{env_floor}"' in lock
     assert lock.count("[[package]]") == 1
-    assert set(defaults["host_kit_uv_sha256"]) == TRIPLES
+    assert set(role_vars["host_kit_uv_sha256"]) == TRIPLES
     assert all(re.fullmatch(r"[0-9a-f]{64}", digest)
-               for digest in defaults["host_kit_uv_sha256"].values())
-    assert re.fullmatch(r"\d+\.\d+\.\d+", defaults["host_kit_uv_version"])
-    assert "{version}" in defaults["host_kit_uv_url"] and "{triple}" in defaults["host_kit_uv_url"]
+               for digest in role_vars["host_kit_uv_sha256"].values())
+    assert re.fullmatch(r"\d+\.\d+\.\d+", role_vars["host_kit_uv_version"])
+    assert role_vars["host_kit_uv_upstream"] == "https://github.com/astral-sh/uv/releases/download"
     assert defaults["host_kit_keep_builds"] >= 1
 
 
@@ -143,7 +140,7 @@ def test_role_reads_no_hostvars_groups_or_model(role):
         text = path.read_text()
         for forbidden in ("hostvars", "groups[", "groups.", "inventory_hostname", "lookup('vars'",
                           "delegate_to: ", "play_hosts"):
-            assert forbidden not in text.replace("delegate_to: localhost", ""), (path, forbidden)
+            assert forbidden not in text, (path, forbidden)
 
 
 def test_role_has_no_dependencies(role):
@@ -223,17 +220,60 @@ def test_prefix_is_normalised_once_and_read_nowhere_else(tasks, render, role):
         # main.yml: the derivation, and the fail message naming the input and its value.
         uses = text.count("host_kit_prefix")
         assert uses == (3 if path.name == "main.yml" else 0), path
-    guard = tasks("main", "Refuse inputs")["ansible.builtin.assert"]["that"]
+    task = tasks("main", "Refuse inputs")
+    guard = task["ansible.builtin.assert"]["that"]
+    ok = {**task["vars"], **GOOD}
     for given in ("/opt/fundament", "/opt/fundament/", "/opt/fundament//", "/a", "/opt/f.d/x"):
         root = render(expression, host_kit_prefix=given)
-        assert _conditional(guard, host_kit_root=root, host_kit_keep_builds=1), given
-    for given in ("/opt//fundament", "/opt/./fundament", "/opt/fundament/..", "opt/fundament",
-                  "./x", "/", "", "/opt/fundament/.", "/..", "/opt/.hidden/..",
-                  "/opt/fundament\n"):  # a folded YAML scalar ends in a newline
+        assert _conditional(guard, **ok, host_kit_root=root, host_kit_keep_builds=1), given
+    for given in BAD_PATHS + ("/opt/fundament\n",):  # a folded YAML scalar ends in a newline
         root = render(expression, host_kit_prefix=given)
-        assert not _conditional(guard, host_kit_root=root, host_kit_keep_builds=1), given
-    assert _conditional(guard, host_kit_root="/opt/.hidden", host_kit_keep_builds=1)
-    assert not _conditional(guard, host_kit_root="/opt/fundament", host_kit_keep_builds=0)
+        if root:
+            assert not _conditional(guard, **ok, host_kit_root=root, host_kit_keep_builds=1), \
+                given
+    assert _conditional(guard, **ok, host_kit_root="/opt/.hidden", host_kit_keep_builds=1)
+    assert not _conditional(guard, **ok, host_kit_root="/opt/fundament", host_kit_keep_builds=0)
+
+
+GOOD = {"host_kit_uv_bin": "/usr/local/bin/uv", "host_kit_textfile_dir": "/var/lib/t",
+        "host_kit_uv_extra_args": ["--index-url=https://mirror.example.org/simple"]}
+# Review of fixes 3, S1: each is refused at load (path type) and by the role's guard.
+BAD_PATHS = ("-c", "-a", "-l", "uv", "bin/uv", "/opt//fundament", "/opt/./fundament",
+             "/opt/fundament/..", "opt/fundament", "./x", "/", "", "/opt/fundament/.", "/..",
+             "/opt/.hidden/..", "/usr/bin/u v", "/usr/bin/uv;id", "/usr/bin/$x")
+
+
+@pytest.mark.parametrize("option", ["host_kit_uv_bin", "host_kit_textfile_dir"])
+@pytest.mark.parametrize("value", BAD_PATHS)
+def test_s1_the_guard_refuses_a_path_that_is_not_canonical(tasks, option, value):
+    task = tasks("main", "Refuse inputs")
+    variables = {**task["vars"], **GOOD, "host_kit_root": "/opt/fundament",
+                 "host_kit_keep_builds": 1, option: value}
+    assert not _conditional(task["ansible.builtin.assert"]["that"], **variables), value
+
+
+@pytest.mark.parametrize("args", [["a b"], ["--x\n"], [""], ["\t"]])
+def test_s1_the_guard_refuses_extra_args_that_are_not_one_word(tasks, args):
+    task = tasks("main", "Refuse inputs")
+    variables = {**task["vars"], **GOOD, "host_kit_root": "/opt/fundament",
+                 "host_kit_keep_builds": 1, "host_kit_uv_extra_args": args}
+    assert not _conditional(task["ansible.builtin.assert"]["that"], **variables), args
+
+
+@pytest.mark.parametrize("value", BAD_PATHS)
+def test_s1_a_non_canonical_path_param_is_refused_at_load(tmp_path, value):
+    from fundament_model import ModelError, load_site
+
+    site = tmp_path / "example"
+    shutil.copytree(ROOT / "tests" / "model" / "fixtures" / "sites" / "example", site)
+    profiles = site / "catalogue" / "profiles.yml"
+    data = yaml.safe_load(profiles.read_text())
+    data["classes"].setdefault("managed", {}).setdefault("params", {})[
+        "fundament.core.host_kit.host_kit_uv_bin"] = value
+    profiles.write_text(yaml.safe_dump(data))
+    with pytest.raises(ModelError, match="host_kit_uv_bin: .* is not a path \\(not a canonical "
+                                         "absolute path"):
+        load_site(site)
 
 
 def test_trailing_slash_prefix_prunes_nothing_live(tasks, render):
@@ -377,3 +417,38 @@ def test_role_in_check_mode_builds_nothing(tmp_path, can_bind, collection):
     assert result.returncode == 0, result.stdout + result.stderr
     assert not prefix.exists() and not (tmp_path / "uv").exists()
     assert not (tmp_path / "textfile").exists()
+
+
+PINS = ("host_kit_uv_version", "host_kit_uv_sha256", "host_kit_uv_upstream",
+        "host_kit_python_version")
+
+
+def test_the_release_pins_are_role_vars_a_site_cannot_set(argument_spec, defaults, role_vars):
+    """Decision 48, ruling 1: the pins build paths, the URL and the build id; role vars
+    outrank host vars and the catalogue offers no such option."""
+    from importlib.resources import files
+
+    options = argument_spec["argument_specs"]["main"]["options"]
+    roles = yaml.safe_load(files("fundament_model").joinpath("catalogue/roles.yml").read_text())
+    params = roles["fundament.core.host_kit"]["params"]
+    for pin in PINS:
+        assert pin in role_vars and pin not in defaults and pin not in options, pin
+        assert pin not in params, pin
+    assert "host_kit_uv_url" not in params and "host_kit_uv_url" not in defaults
+    assert params["host_kit_uv_mirror"]["type"] == "url"
+    assert params["host_kit_python_mirror"]["type"] == "url"
+
+
+@pytest.mark.parametrize(("mirror", "url"), [
+    ("", "https://github.com/astral-sh/uv/releases/download/0.13.5/"
+         "uv-x86_64-unknown-linux-gnu.tar.gz"),
+    ("https://mirror.example.org/uv", "https://mirror.example.org/uv/0.13.5/"
+                                       "uv-x86_64-unknown-linux-gnu.tar.gz"),
+])
+def test_the_uv_url_is_concatenated_without_substitution(tasks, render, role_vars, mirror, url):
+    task = tasks("main", "Install the pinned uv")["block"][1]
+    assert task["name"] == "Download the uv release tarball"
+    expression = task["ansible.builtin.get_url"]["url"]
+    assert ".format" not in expression and "replace" not in expression
+    assert render(expression, **role_vars, host_kit_uv_mirror=mirror,
+                  host_kit_triple="x86_64-unknown-linux-gnu") == url

@@ -101,7 +101,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
         return out
     for name, spec in data.items():
         here = f"{where} {name}"
-        if not NAME.match(str(name)):
+        if not NAME.fullmatch(str(name)):
             c.add(f"{here}: not a valid type name")
             continue
         if not c.mapping(spec, here, ("description", "endpoints"), TYPE_KEYS):
@@ -112,7 +112,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             continue
         for ep_name, ep in spec["endpoints"].items():
             ep_here = f"{here} endpoint {ep_name}"
-            if not NAME.match(str(ep_name)):
+            if not NAME.fullmatch(str(ep_name)):
                 c.add(f"{ep_here}: not a valid endpoint name")
             elif c.mapping(ep, ep_here, ("proto",), ("port", "icmp_types")):
                 parsed = c.endpoint(ep, ep_here)
@@ -251,7 +251,7 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
         return out
     for name, spec in data.items():
         here = f"{where} {name}"
-        if not NAME.match(str(name)):
+        if not NAME.fullmatch(str(name)):
             c.add(f"{here}: not a valid class name")
             continue
         if not c.mapping(spec, here, ("description",), ("profiles", *CLASS_KEYS)):
@@ -281,7 +281,7 @@ HARDWARE_KEYS = ("bmc", "memory", "memory_reserve", "cores", "wol", "consoles", 
 
 def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
     where = f"hardware {name}"
-    if not NAME.match(name):
+    if not NAME.fullmatch(name):
         c.add(f"{where}: not a valid profile name")
         return None
     if not c.mapping(data, where, ("manufacturer", "model", "description", "firmware", "tpm"),
@@ -330,9 +330,9 @@ def _cpus(c: Check, data: Any) -> dict[str, Cpu]:
         return out
     for name, spec in data.items():
         where = f"cpu {name}"
-        if not NAME.match(str(name)) or not c.mapping(spec, where, ("model", "cores", "base_mhz"),
-                                                      ("params",)):
-            if not NAME.match(str(name)):
+        if not NAME.fullmatch(str(name)) or not c.mapping(
+                spec, where, ("model", "cores", "base_mhz"), ("params",)):
+            if not NAME.fullmatch(str(name)):
                 c.add(f"{where}: not a valid cpu name")
             continue
         out[str(name)] = Cpu(str(name), c.text(spec, "model", where) or "",
@@ -361,7 +361,7 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
     position = 0
     for name, rows in (data.get("profiles") or {}).items():
         here = f"profile {name}"
-        if not NAME.match(str(name)):
+        if not NAME.fullmatch(str(name)):
             c.add(f"{here}: not a valid profile name")
             continue
         if not isinstance(rows, list):

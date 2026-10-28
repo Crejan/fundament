@@ -69,6 +69,10 @@ class Store:
         # the caller loads the view from elsewhere (the converge's snapshot of the commit).
         self.public_root = Path(public_root) if public_root is not None \
             else view.site_dir / PUBLIC_DIR
+        if os.path.realpath(self.public_root) != os.path.abspath(self.public_root):
+            raise StoreDenied(f"{self.public_root} is not its own real path "
+                              f"({os.path.realpath(self.public_root)}); the public root and "
+                              "the way to it hold no links")
         self.providers = dict(providers)
         self._slots = {d.ref: d.slot for d in view.slots}
         self._entity = entity_check(view)
@@ -309,8 +313,13 @@ class Store:
             if ref not in self._slots:
                 findings.append(Finding(ref, "orphan: no slot derives it"))
         public_root = self.public_root
-        for path in sorted(public_root.rglob("*.pub")) if public_root.is_dir() else []:
-            ref = path.relative_to(public_root).as_posix()[:-len(".pub")]
+        for path, link in self._public_walk():
+            name = path.relative_to(public_root).as_posix()
+            if link:
+                findings.append(Finding(name, f"{path} is a link; the public root holds "
+                                        "none, remove it"))
+                continue
+            ref = name[:-len(".pub")]
             if ref not in stored:
                 findings.append(Finding(ref, f"public file {path} without its private ref"))
         for pointer, owner in sorted(self.view.shared.items()):
@@ -350,23 +359,70 @@ class Store:
                 result.to_mint.append(d.ref)
         return result
 
-    def _inside_public(self, path: Path) -> None:
-        root = os.path.realpath(self.public_root)
-        if not Path(os.path.realpath(path.parent)).is_relative_to(root):
-            raise StoreDenied(f"{path}: its directory leaves {self.public_root} through a "
-                              "link; a public half is written under the public root only")
+    def _public_walk(self) -> list[tuple[Path, bool]]:
+        """(path, is a link) of every `*.pub` file and every link under the public root;
+        a link is never followed (decision 48, ruling 5)."""
+        out = []
+        for root, dirs, files in os.walk(self.public_root, followlinks=False):
+            dirs.sort()
+            for name in sorted(dirs + files):
+                path = Path(root) / name
+                if path.is_symlink():
+                    out.append((path, True))
+                elif name in files and name.endswith(".pub"):
+                    out.append((path, False))
+        return out
 
     def _write_public(self, path: Path, data: bytes) -> None:
-        self._inside_public(path)  # before mkdir: a link must not carry it elsewhere
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self._inside_public(path)
+        """Descend from `/` by descriptor, never following a link, creating what is
+        missing, and create the leaf exclusively: a link at any component is refused, with
+        no window between a check and the write (decision 48 ruling 5, review L3)."""
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            fd = open_dir(path.parent, create=True)
+        except OSError as exc:
+            raise StoreDenied(f"{path}: component {os.path.basename(exc.filename or '?')} is "
+                              f"not a directory of its own ({exc.strerror}); a public half "
+                              "is written under the public root only, through no link"
+                              ) from None
+        try:
+            leaf = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                           0o644, dir_fd=fd)
         except FileExistsError:
             raise SecretExists(f"{path}: appeared meanwhile; nothing stored") from None
-        with os.fdopen(fd, "wb") as handle:
+        finally:
+            os.close(fd)
+        with os.fdopen(leaf, "wb") as handle:
+            os.fchmod(handle.fileno(), 0o644)
             handle.write(data.rstrip(b"\n") + b"\n")
-        os.chmod(path, 0o644)
+
+
+def open_dir(path: str | os.PathLike, *, create: bool = False) -> int:
+    """A descriptor of the directory at `path`, opened from `/` one component at a time
+    with O_NOFOLLOW, so what was checked is what is used; `create` makes the missing
+    components. Raises OSError (ELOOP or ENOTDIR on a link or a non-directory component,
+    `filename` naming it; FileNotFoundError on a missing one without `create`)."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    full = os.path.abspath(path)
+    fd = os.open("/", flags)
+    here = "/"
+    try:
+        for part in [p for p in full.split("/") if p]:
+            here = os.path.join(here, part)
+            if create:
+                try:
+                    os.mkdir(part, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            try:
+                inner = os.open(part, flags, dir_fd=fd)
+            except OSError as exc:
+                raise type(exc)(exc.errno, exc.strerror, here) from None
+            os.close(fd)
+            fd = inner
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
 
 
 def open_store(site_dir: str | os.PathLike, *, settings_path: str | os.PathLike | None = None,

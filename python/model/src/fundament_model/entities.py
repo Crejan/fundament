@@ -114,8 +114,11 @@ ANY = "any"  # the reserved source group: every address, both families
 # command_callers); reserved as a source group name so the two never read alike.
 SITE_CALLERS = "site"
 # A parameter's type; `map` is a table of name -> value (a static site's sites,
-# a proxy's redirects), `record` a mapping of declared fields, each typed itself.
-PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map", "record"})
+# a proxy's redirects), `record` a mapping of declared fields, each typed itself, `url`
+# an https URL or empty (params.url_problem), `path` a canonical absolute path
+# (params.path_problem).
+PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map", "record", "url",
+                         "path"})
 # The namespaces a catalogue slot may derive in, per kind of entry: a type's
 # slot lives per provider host, per service or once per site; a class's per
 # member host or once per site.

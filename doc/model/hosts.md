@@ -30,6 +30,17 @@ Load-bearing rules:
 `unattached(site, host, role=None)` lists the ports without an
 attachment.
 
+## Unroutable segments
+
+Every host address derives from a segment, so `segments_of` refuses a
+`prefix` or `prefix6` that overlaps a range in `load_net.NOT_ROUTABLE`:
+loopback, unspecified, link-local, multicast and reserved. Overlap, not
+containment, so a wide prefix that covers a refused range is refused too.
+A segment on loopback would make a managed host the controller itself
+(Ansible's implicit localhost); the others hold no unicast host. The
+projection's backstop on the derived addresses:
+[inventory.md#the-controller-is-no-site-host](inventory.md#the-controller-is-no-site-host).
+
 ## Uplink and default route
 
 `uplink(site, host)` is the interface that leases the host's way out. It

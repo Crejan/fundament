@@ -186,9 +186,9 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                             "say {mode: acme, delivery: self}")
         if svc.type == "reverse-proxy":
             for name, target in svc.params.get("redirects", {}).items():
-                if not DOTTED.match(name):
+                if not DOTTED.fullmatch(name):
                     problems.append(f"{where}: redirect {name!r} is not a name")
-                elif not (isinstance(target, str) and DOTTED.match(target)):
+                elif not (isinstance(target, str) and DOTTED.fullmatch(target)):
                     problems.append(f"{where}: redirect {name}: target {target!r} is not a "
                                     "name")
                 elif target not in {n for other in site.services.values()

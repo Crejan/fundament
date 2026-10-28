@@ -12,17 +12,27 @@
   ansible.builtin.set_fact:
     host_kit_root: "{{ host_kit_prefix | regex_replace('/+$', '') }}"
 
-# Canonical: absolute, no empty, `.` or `..` component; `//` or `.` would again make two
-# strings of one directory and relative paths depend on the connection's cwd. Jinja decodes
-# escapes in its string literals and `\Z` is not one, hence the doubled backslash.
+# Canonical: absolute, plain characters, no empty, `.` or `..` component; `//` or `.` would
+# again make two strings of one directory, relative paths depend on the connection's cwd,
+# and uv_bin follows `exec` in the umask wrapper, where a word starting with - is an
+# option of exec (the model checks the same at load; this holds a direct caller). Extra
+# arguments are single printable words. Jinja decodes escapes in its string literals and
+# `\Z` is not one, hence the doubled backslash there; the vars value is plain YAML.
 - name: Refuse inputs the role cannot honour
   ansible.builtin.assert:
     that:
-      - host_kit_root is match('^(/(?![.]{1,2}(/|$))[^/\n]+)+\\Z')
+      - host_kit_root is match(host_kit_canonical_path)
+      - host_kit_uv_bin is match(host_kit_canonical_path)
+      - host_kit_textfile_dir is match(host_kit_canonical_path)
+      - host_kit_uv_extra_args | reject('match', '^[!-~]+\\Z') | list | length == 0
       - host_kit_keep_builds | int >= 1
     fail_msg: >-
-      host_kit_prefix must be a canonical absolute path (no empty, . or .. component)
-      and host_kit_keep_builds at least 1; got {{ host_kit_prefix }} and {{ host_kit_keep_builds }}
+      host_kit_prefix, host_kit_uv_bin and host_kit_textfile_dir must be canonical absolute
+      paths, host_kit_uv_extra_args single printable words and host_kit_keep_builds at
+      least 1; got {{ host_kit_prefix }}, {{ host_kit_uv_bin }}, {{ host_kit_textfile_dir }},
+      {{ host_kit_uv_extra_args }} and {{ host_kit_keep_builds }}
+  vars:
+    host_kit_canonical_path: '^(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._+-]+)+\Z'
 
 - name: Probe the C library
   ansible.builtin.command:
@@ -75,7 +85,9 @@
 
     - name: Download the uv release tarball
       ansible.builtin.get_url:
-        url: "{{ host_kit_uv_url.format(version=host_kit_uv_version, triple=host_kit_triple) }}"
+        url: >-
+          {{ (host_kit_uv_mirror or host_kit_uv_upstream) ~ '/' ~ host_kit_uv_version
+             ~ '/uv-' ~ host_kit_triple ~ '.tar.gz' }}
         dest: "{{ host_kit_root }}/uv-{{ host_kit_uv_version }}.tar.gz"
         checksum: "sha256:{{ host_kit_uv_sha256[host_kit_triple] }}"
         owner: root

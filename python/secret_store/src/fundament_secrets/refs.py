@@ -17,7 +17,7 @@ NAMESPACES = ("host", "service", "account", "person")
 SITE = "site"
 # Long enough for any derived key, short enough for every file system and keychain account.
 MAX_SEGMENT = 200
-_SEGMENT = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+_SEGMENT = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?")
 
 
 class Ref(str):
@@ -49,7 +49,7 @@ def _segments(text: Any, what: str) -> list[str]:
     for part in parts:
         if len(part) > MAX_SEGMENT:
             raise RefError(f"{what} {text!r}: a segment is longer than {MAX_SEGMENT}")
-        if not _SEGMENT.match(part):
+        if not _SEGMENT.fullmatch(part):
             raise RefError(f"{what} {text!r}: segment {part!r} is not a slug "
                            "(lower case, digits, inner hyphens)")
     return parts

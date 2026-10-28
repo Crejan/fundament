@@ -82,6 +82,22 @@ def _members(c: Check, spec: dict, where: str) -> str | None:
     return members
 
 
+# Every host address derives from a segment, so a prefix here would make a managed host
+# the controller itself (loopback names Ansible's implicit localhost) or no unicast host
+# (decision 48, ruling 2).
+NOT_ROUTABLE = tuple(ipaddress.ip_network(n) for n in (
+    "127.0.0.0/8", "0.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "240.0.0.0/4",
+    "::1/128", "::/128", "fe80::/10", "ff00::/8"))
+
+
+def _not_routable(net: Any) -> Any:
+    """The first refused range `net` overlaps, or None."""
+    if net is None:
+        return None
+    return next((r for r in NOT_ROUTABLE if r.version == net.version and net.overlaps(r)),
+                None)
+
+
 def segments_of(c: Check, data: Any) -> dict[str, Segment]:
     out: dict[str, Segment] = {}
     if not isinstance(data, dict) or not data:
@@ -102,6 +118,10 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
         gateway = c.integer(spec, "gateway", where, default=None)
         if prefix is None or role is None:
             continue
+        for net in (prefix, prefix6):
+            if (hit := _not_routable(net)) is not None:
+                c.add(f"{where}: {net} overlaps {hit}, which no site host may be addressed "
+                      "in (loopback, unspecified, link-local, multicast or reserved)")
         if prefix6 is not None and prefix.prefixlen < 24:
             c.add(f"{where}: IPv6 by the hex-octet rule needs a /24 or longer, "
                   f"{prefix} would give two indices one octet")
@@ -171,8 +191,8 @@ def rows_of(c: Check, tables: dict[str, Path]) -> tuple[Row, ...]:
     return tuple(rows)
 
 
-_KEY = re.compile(r"^(wan|lan|opt[1-9][0-9]*)$")
-_PCI = re.compile(r"^([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$")
+_KEY = re.compile(r"(wan|lan|opt[1-9][0-9]*)")
+_PCI = re.compile(r"([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 INTERFACE_KEYS = ("name", "type", "mac", "members", "parent", "bridge", "description", "mtu",
                   "dhcp", "coalesce", "match", "mode", "primary", "uplink", "role", "far_end",
                   "key", "listen_port", "peers")
@@ -235,7 +255,7 @@ def _interface(c: Check, spec: dict, here: str) -> Interface | None:
         else:
             far_end = None
     key = c.text(spec, "key", here, default=None)
-    if key is not None and not _KEY.match(key):
+    if key is not None and not _KEY.fullmatch(key):
         c.add(f"{here}: key {key!r} is wan, lan or opt<N>")
     return Interface(
         name=name, type=kind,
@@ -332,7 +352,7 @@ def _routes(c: Check, raw: Any, where: str) -> tuple[tuple[str, str], ...]:
 def _pci(c: Check, data: dict, key: str, where: str) -> tuple[str, ...]:
     out = []
     for value in c.names(data, key, where):
-        if not _PCI.match(value):
+        if not _PCI.fullmatch(value):
             c.add(f"{where}: {key} {value!r} is not a PCI address like 0000:41:00.0")
             continue
         out.append(value if value.count(":") == 2 else f"0000:{value}")

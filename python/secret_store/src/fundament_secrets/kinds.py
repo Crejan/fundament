@@ -22,11 +22,11 @@ KINDS = ("text", "record", "hash", "blob")
 _B64 = r"[./0-9A-Za-z]"
 # The schemes a current system writes; MD5 ($1$), DES and anything without $id$ are refused.
 _HASHES = {
-    "y": re.compile(rf"^\$y\${_B64}+\${_B64}+\${_B64}{{43}}$"),
-    "6": re.compile(rf"^\$6\$(rounds=\d+\$)?{_B64}{{1,16}}\${_B64}{{86}}$"),
-    "5": re.compile(rf"^\$5\$(rounds=\d+\$)?{_B64}{{1,16}}\${_B64}{{43}}$"),
-    "2b": re.compile(rf"^\$2b\$\d\d\${_B64}{{53}}$"),
-    "2y": re.compile(rf"^\$2y\$\d\d\${_B64}{{53}}$"),
+    "y": re.compile(rf"\$y\${_B64}+\${_B64}+\${_B64}{{43}}"),
+    "6": re.compile(rf"\$6\$(rounds=\d+\$)?{_B64}{{1,16}}\${_B64}{{86}}"),
+    "5": re.compile(rf"\$5\$(rounds=\d+\$)?{_B64}{{1,16}}\${_B64}{{43}}"),
+    "2b": re.compile(rf"\$2b\$\d\d\${_B64}{{53}}"),
+    "2y": re.compile(rf"\$2y\$\d\d\${_B64}{{53}}"),
 }
 _SCHEME = re.compile(r"^\$([0-9a-z]+)\$")
 
@@ -57,7 +57,7 @@ def _hash(ref: str | None, value: Any) -> str:
     if pattern is None:
         raise _fail(ref, "hash", f"scheme ${scheme.group(1)}$ is not one of "
                     + " ".join(f"${s}$" for s in _HASHES))
-    if not pattern.match(value):
+    if not pattern.fullmatch(value):
         raise _fail(ref, "hash", f"malformed ${scheme.group(1)}$ fields")
     return value
 

@@ -17,7 +17,7 @@ Exports, resolved lazily (importing the package loads no provider):
 | SiteView, load_view | site |
 | load_settings | settings |
 | secret_mode | modes |
-| Store, Finding, GateResult, open_store | store |
+| Store, Finding, GateResult, open_store, open_dir | store |
 | SecretError, RefError, KindError, GeneratorError, SecretMissing, SecretExists | errors |
 | StoreLocked, StoreDenied, StoreUnreachable, LimitExceeded | errors |
 | TransactionConflict, NotPushed, LockBusy, SettingsError, ModeError | errors |
@@ -59,6 +59,7 @@ _EXPORTS: dict[str, str] = {
     "Finding": "store",
     "GateResult": "store",
     "open_store": "store",
+    "open_dir": "store",
     **{name: "errors" for name in (
         "SecretError", "RefError", "KindError", "GeneratorError", "SecretMissing",
         "SecretExists", "StoreLocked", "StoreDenied", "StoreUnreachable", "LimitExceeded",

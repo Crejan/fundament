@@ -87,6 +87,40 @@ hook (which regenerates through it) and the load check share.
 Classes declare no parameters: revision 3's class `params` are withdrawn. A
 class gives values, in the profile table; the declaration is the role's.
 
+### Path options
+
+An option of Ansible type `path` is a model `path` (`rolespecs.SCALARS`,
+`entities.PARAM_TYPES`), written as `{type: path}` into `roles.yml`. At
+load `params.path_problem` admits only a canonical absolute path: `/`
+followed by segments of letters, digits and `. _ + -`, no empty, `.` or
+`..` segment, no trailing `/`. Why: a path option reaches argv and file
+paths, where a word starting with `-` is an option and `..` or `//`
+names another file or a second spelling of one. A role that passes a path
+into argv may still assert the same on its own inputs for a direct
+caller; the model does not rely on it.
+
+### URL options
+
+Ansible has no URL type, so an option that is a URL stays `type: str` in
+`meta/argument_specs.yml` and is named under `url` in `meta/fundament.yml`,
+beside `per_host`. The build refuses a `url` entry that is not a declared
+`str` option, and a default that fails the check, and writes the option
+as `{type: url}` into `roles.yml` (`entities.PARAM_TYPES`). At load
+`params.url_problem` admits `""` (unset) or an https URL whose host is a
+lowercase DNS name (`_check.DOTTED`), not `localhost` and not a legacy
+IPv4 form (a name `inet_aton` reads although it is no dotted quad, or
+whose last label is numeric or `0x`), or an IP literal that is no
+loopback, unspecified, link-local, multicast or reserved address, an IPv4
+address embedded in IPv6 (mapped, compatible, `64:ff9b::/96`, 6to4
+`2002::/16`) judged as well, with a port in
+1..65535 if any, no user info, no query, no fragment, and a path of
+`/`-separated segments of unreserved characters with no `.` or `..`
+segment and no trailing `/`. So a URL value carries no `%`, brace, quote
+or control character, and with them no template language; a role does not
+repeat the check. The value is checked as printable ASCII before
+`urllib.parse.urlsplit` reads it, because `urlsplit` drops tabs and line
+breaks without a word. A refusal names the reason.
+
 ## Role names
 
 A role name is a collection role name, `<namespace>.<collection>.<role>`:
@@ -107,6 +141,133 @@ only once it ships in a collection of the release
 ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
 The model checks the shape only, since sites load for more than the
 converge.
+
+## The role surface
+
+A role option is data, never rendered; what a role's own expressions do
+with it is the role's surface. `fundament_model.rolesurface` is a lexical
+check over a role's own files against the constructs through which a site
+value reaches a second template language, a shell, the controller or
+another host's variables. `rolespecs.collect` runs `surface_problems` over
+every role and every collection playbook
+(`ansible_collections/*/*/playbooks/*.yml`) of every root it builds,
+product and site alike, and writes no `roles.yml` while a problem stands,
+so `make catalogue/roles` and with it `make check` fail, and so does
+`fundament-catalogue-roles` for a site's roles.
+
+Lexical means: a name computed at run time and handed to a construct no
+rule names is beyond it. The check refuses the constructs that take
+computed names (a lookup by a computed plugin name, a called computed
+subscript, the `vars` magic); it claims no full coverage. The control is
+the standing review item of every role theme: no site value reaches a
+second template language, a shell, a controller delegation or another
+host's variables
+([../decisions/2026-10-28-converge-runner-fixes-3.md#decisions](../decisions/2026-10-28-converge-runner-fixes-3.md#decisions)).
+
+Scanned:
+
+- every file Ansible loads under `tasks/`, `handlers/`, `defaults/`,
+  `vars/` and `meta/` (`.yml`, `.yaml`, `.json`, no suffix), keys
+  included, `!unsafe` values skipped;
+- every file an `include_tasks` or `import_tasks` names inside the role,
+  as a task file, wherever it lives (`files/`, `templates/`, `vars/`);
+- every file under `templates/`, whole and recursively.
+
+`files/` ships verbatim and is otherwise not scanned. The task rules
+(delegation, connection, shell, include, target) apply to every scanned
+YAML file, defaults and vars included. Jinja's own lexer reads each
+string, as an expression under `when`, `changed_when`, `failed_when`,
+`until` and an assert's `that`, as a template elsewhere.
+
+The rules; `rolesurface.RULES` holds each reason, and a refusal carries
+it:
+
+| Rule | Refuses |
+|---|---|
+| `lex` | a string Jinja cannot tokenize, an unclosed region (the lexer ends one at the end of input without an error), a `#jinja2:` header, a file that does not parse |
+| `format-call` | `.format`, `.format_map`, or either as a string literal |
+| `format-filter` | the `format` filter |
+| `percent` | the `%` operator |
+| `dunder` | a name or string literal starting `__` |
+| `attr` | the `attr` filter |
+| `computed-call` | a call of a subscript whose key is not one literal or `inventory_hostname` |
+| `lookup` | a `lookup` or `query` whose plugin is not a plain literal |
+| `delegate` | `delegate_to`, `local_action`, `delegate_facts` ([No delegation](../converge/index.md#no-delegation)) |
+| `connection` | the `connection` keyword, and any `ansible_*` set by a task's `vars:`, `set_fact` (both forms), or a top-level name of defaults or vars |
+| `hostvars` | `hostvars` other than `hostvars[inventory_hostname]`, after a dot too, and the string literal `'hostvars'` |
+| `vars` | the name `vars` (not after a dot), and a lookup or query of the `vars` plugin |
+| `target` | a magic name (`inventory_hostname`, `hostvars`, `vars`, `groups` and the rest) assigned by `set`, `for`, `with`, `macro`, `call`, `set_fact`, a task's `vars:`, `loop_var`, `index_var`, `register`, or a top-level name of defaults or vars |
+| `shell` | `shell`, `raw`, `script`, `command` without `argv`, an `action:` or `local_action:` naming one of them, the `pipe` and `lines` lookups, an argv that is not a literal list or whose program is templated, and an argv that runs a shell (with or without `-c`), `su`, `runuser`, `ssh`, `watch` or an interpreter on an inline program, behind any wrapper, `find -exec`, `uv run` or `uvx` ([Inline programs](#inline-programs)) |
+| `include` | an include whose path is templated or leaves the role; a templated, absolute or `..` `tasks_from`, `vars_from`, `defaults_from` or `handlers_from`; an `include_role` or `import_role` whose name is templated or not a literal string |
+| `regex-anchor` | a `match`, `search` or `regex_search` literal ending in `$`, which admits a trailing newline |
+
+Why `%` and `format`: both are template languages beside Jinja that reach
+Python attributes; a `%` in literal YAML is not evaluated by Ansible, and
+a consumer that would evaluate it (printf) falls under `shell`. Why
+`hostvars`, `vars` and `target`: another host's variables template in
+that host's context, so role code reads its own host's variables only,
+and a rebound magic name would let a later expression pass the rule while
+reading another host.
+
+### Inline programs
+
+`rolesurface.shell_argv` reads an argv word by word. It looks through
+wrappers (`rolesurface.WRAPPERS`: `env` with its options and assignments,
+`sudo`, `nice`, `timeout`, `xargs`, `chroot`, `systemd-run` and the rest)
+and through the launchers of the rest of the argv (`find -exec`,
+`-execdir`, `-ok`, `-okdir`, `rolesurface.FIND_EXEC`; `uv run`; `uvx`) to
+the first effective word, and refuses:
+
+- a templated first effective word: the program is named by a variable;
+- a shell (`rolesurface.SHELL_BINS`, by basename) in any form, with or
+  without `-c`: a stdin script, `-s`, `/dev/stdin` and a script file run
+  shell code as well;
+- a shell launcher (`rolesurface.SHELL_LAUNCHERS`): `su`, `runuser`,
+  `ssh`, `watch`;
+- an interpreter (`rolesurface.INTERPRETER`: Python, PyPy, Perl, Ruby,
+  Node, PHP, Lua, Tcl) with an inline program (`-c`, `-e`, `-E`,
+  `--eval`, `--exec`), and `awk` with a program.
+
+`rolesurface.INLINE` and `LONG_INLINE` hold the inline flags and the
+options that take an argument, skipped with it so they hide nothing.
+These lists are the scope; a program that is none of them runs as
+named, and a templated argument (not the program) passes.
+
+### Surface exceptions
+
+`rolesurface.EXCEPTIONS` is keyed by (owner, path in the role, rule id,
+task name, task digest, form):
+
+- the owner is the role name or the playbook path under the root;
+- the task is the innermost task or play the hit sits in, by name and by
+  `rolesurface.task_digest`: sha256 over the whole task as canonical
+  JSON, every key, after YAML resolved its merge keys and aliases;
+- the form is the hit's own text (an argv as the whole argv with
+  whitespace collapsed, a YAML list as JSON; `rolesurface.form`).
+
+Each entry lifts exactly one construct in one unchanged task. Another hit
+in the file, another form in the task, and any change to the task (an
+added `vars:`, `environment:` or `become_exe` included) is a hit again;
+the entry that no longer matches is itself a problem, and the refusal
+prints the task's new digest. So an exception is re-reviewed as the whole
+task it lifts on every change to it. The reasons live in the table; a
+site role gets none. It holds thirteen:
+
+| Where | Task | Rule | Why it is safe, in short |
+|---|---|---|---|
+| `fundament.core.host_kit`, `tasks/env.yml` | Sync the environment from its lock | `shell` | the `umask` wrapper: a literal script, the program and its arguments positional parameters `sh` never parses, `host_kit_uv_bin` a canonical absolute path ([Path options](#path-options)), so `exec` never reads it as an option |
+| `fundament.core.host_kit`, `tasks/env.yml` | Install the wheels without resolving | `shell` | the same wrapper |
+| `fundament.core.host_kit`, `tasks/env.yml` | Prove the build with its own binaries | `shell` | a computed argv from `main.yml`'s include vars (`host_kit_env_check`, a product list naming the self-test entry point), run from the build's own venv |
+| `fundament.core.host_kit`, `tasks/main.yml` | Prune the uv cache | `shell` | the `umask` wrapper |
+| `fundament.core.host_kit`, `tasks/main.yml` | Probe the installed uv version | `shell` | a templated program, `host_kit_uv_bin`, a canonical absolute path at load and in the role's guard |
+| `fundament.core.host_kit`, `tasks/main.yml` | Publish the build-info metric | `shell` | a templated program, the kit's own entry point under `host_kit_root`, a canonical absolute path |
+| the core collection's `playbooks/converge.yml`, one per tier play (seven) | Apply the roles of the host | `include` | `include_role` of `item.role`: the runner's rows, each checked as a collection role of the release before the play ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)) |
+
+A stated limit: the digest covers the task itself, not what encloses it.
+`vars`, `environment` or `become_exe` on a wrapping block, or include vars
+on the include of an exempted file (`host_kit_uv_bin` set there, say),
+still pass the check. Only product code can write them, and the standing
+review item ([The role surface](#the-role-surface)) is the control.
 
 ## The profile table
 
@@ -273,5 +434,11 @@ tiers: [operations.md#maintenance](operations.md#maintenance).
   projected variable; role names in the site's own namespace, shipped in
   a release collection before a profile that names them can converge.
 - Row tags that are names and not Ansible's special tags.
+- Site roles that pass [The role surface](#the-role-surface): no
+  formatting, delegation, connection keyword, shell form, computed
+  lookup, `vars` or other host's `hostvars`, no assigned magic name, no
+  include outside the role.
+- URL values that pass [URL options](#url-options), path values that
+  pass [Path options](#path-options).
 
 Not built: no `bind_*` function ships.

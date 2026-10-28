@@ -130,7 +130,7 @@ def provider_problems(site: Site) -> list[str]:
                                     f"{', '.join(sorted(CLOUD_PURPOSES))}")
         regions = spec.get("regions")
         if regions is not None and not (isinstance(regions, list) and all(
-                isinstance(r, str) and NAME.match(r) for r in regions)):
+                isinstance(r, str) and NAME.fullmatch(r) for r in regions)):
             problems.append(f"{where}: regions is a list of region names")
         for flag in ("ipv4_only", "ingress"):
             if not isinstance(spec.get(flag, False), bool):

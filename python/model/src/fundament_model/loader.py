@@ -48,7 +48,7 @@ from .secret_slots import derive
 from .servers import check_servers
 from .yamlio import read_yaml
 
-_REALM = re.compile(r"^[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?(\.[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+$")
+_REALM = re.compile(r"[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?(\.[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+")
 
 
 def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:

@@ -47,12 +47,12 @@ def test_q1_param_is_refused_at_load(tmp_path):
     profiles = site / "catalogue" / "profiles.yml"
     data = yaml.safe_load(profiles.read_text())
     data["classes"].setdefault(cls, {}).setdefault("params", {}).update({
-        "fundament.core.host_kit.host_kit_uv_url": ROOT_KEY,
-        "fundament.core.host_kit.host_kit_python_version": PIPE})
+        "fundament.core.host_kit.host_kit_uv_bin": ROOT_KEY,
+        "fundament.core.host_kit.host_kit_textfile_dir": PIPE})
     profiles.write_text(yaml.safe_dump(data))
     with pytest.raises(ModelError) as caught:
         load_site(site)
-    for option in ("host_kit_uv_url", "host_kit_python_version"):
+    for option in ("host_kit_uv_bin", "host_kit_textfile_dir"):
         assert any(f"param fundament.core.host_kit.{option}: the value is a lookup "
                    "expression" in p for p in caught.value.problems), caught.value.problems
 
@@ -65,12 +65,11 @@ def variables(inv: Inventory) -> dict[tuple[str, str], object]:
 
 def hand_built(become_ref: str | None, recorded: str | None = "host/h1/become-password",
                ) -> Inventory:
-    h1 = {"ansible_host": "192.0.2.10", "host_kit_uv_url": ROOT_KEY,
-          "host_kit_python_version": PIPE, "nested": {"a": [ROOT_KEY]}}
+    h1 = {"ansible_host": "192.0.2.10", "host_kit_uv_bin": ROOT_KEY,
+          "host_kit_textfile_dir": PIPE, "nested": {"a": [ROOT_KEY]}}
     if become_ref is not None:
         h1["ansible_become_password"] = lookup_expression(become_ref)
-    h2 = {"ansible_host": "192.0.2.11", "ansible_become_password":
-          lookup_expression("host/h2/become-password")}  # the shape, not recorded
+    h2 = {"ansible_host": "192.0.2.11", "h2_param": lookup_expression("host/h2/x")}
     return Inventory(hosts={"h1": h1, "h2": h2}, groups={}, all_vars={}, unreachable={},
                      lookups={"h1": {"ansible_become_password": recorded}} if recorded else {})
 
@@ -81,7 +80,7 @@ def test_only_the_recorded_lookup_is_trusted():
     seen = variables(hand_built("host/h1/become-password"))
     trusted = sorted(key for key, value in seen.items() if is_trusted_as_template(value))
     assert trusted == [("h1", "ansible_become_password")]
-    assert seen[("h1", "host_kit_uv_url")] == ROOT_KEY  # data, untouched
+    assert seen[("h1", "host_kit_uv_bin")] == ROOT_KEY  # data, untouched
 
 
 def test_a_lookup_shaped_param_in_a_hand_built_inventory_stays_data():
@@ -192,9 +191,9 @@ def test_a_param_on_one_host_naming_another_hosts_slot_is_refused(tmp_path, look
     profiles = site / "catalogue" / "profiles.yml"
     data = yaml.safe_load(profiles.read_text())
     data["classes"].setdefault(cls, {}).setdefault("params", {})[
-        "fundament.core.host_kit.host_kit_uv_url"] = lookup_expression("host/hv1/zfs-key-tank")
+        "fundament.core.host_kit.host_kit_uv_bin"] = lookup_expression("host/hv1/zfs-key-tank")
     profiles.write_text(yaml.safe_dump(data))
-    with pytest.raises(ModelError, match="host_kit_uv_url: the value is a lookup expression"):
+    with pytest.raises(ModelError, match="host_kit_uv_bin: the value is a lookup expression"):
         load_site(site)
     with pytest.raises(AnsibleLookupError, match="host/hv1/zfs-key-tank: not a slot of jump"):
         lookup.run(["host/hv1/zfs-key-tank"], {"fundament_site_dir": str(SITES / "example"),

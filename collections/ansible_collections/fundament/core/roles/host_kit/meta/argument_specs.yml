@@ -14,36 +14,22 @@ argument_specs:
         type: path
         default: /opt/fundament
         description: Install prefix on local storage; never a network mount.
-      host_kit_uv_version:
-        type: str
-        default: 0.13.5
-        description: The uv release the role installs (product release pin).
-      host_kit_uv_sha256:
-        type: dict
-        default:
-          x86_64-unknown-linux-gnu: f68d291c75783122dad58ab77def0e13f3233f358731db5d6d7e8715603b928f
-          aarch64-unknown-linux-gnu: 4bb69cf95ed13f23713bb7bc09f241896ea0c75b7c557e615a20604b82f9c403
-        description: SHA-256 of the uv tarball per target triple, from the release's own
-          C(.sha256) assets.
-      host_kit_uv_url:
-        type: str
-        default: https://github.com/astral-sh/uv/releases/download/{version}/uv-{triple}.tar.gz
-        description: Where the uv tarball comes from; C({version}) and C({triple}) are
-          substituted. An isolated site names its mirror.
       host_kit_uv_bin:
         type: path
         default: /usr/local/bin/uv
         description: Where the uv binary is installed; a system path, reachable under
           C(ProtectHome=).
-      host_kit_python_version:
+      host_kit_uv_mirror:
         type: str
-        default: 3.14.9
-        description: The exact CPython patch of the managed interpreter; part of the build id.
+        default: ""
+        description: Base URL of a uv release mirror holding C(<version>/uv-<triple>.tar.gz)
+          as upstream does; empty means upstream. An https URL without query, checked at
+          load (C(url) in meta/fundament.yml).
       host_kit_python_mirror:
         type: str
         default: ""
         description: C(UV_PYTHON_INSTALL_MIRROR) for the managed interpreter; empty means
-          upstream.
+          upstream. An https URL, checked at load.
       host_kit_uv_extra_args:
         type: list
         elements: str

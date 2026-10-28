@@ -208,6 +208,9 @@ spell `..`, a hidden file or an extension, and it maps onto a file path or a
 keychain account unchanged. Examples: `host/web1/ssh-host-key`,
 `service/idp/admin-password`, `site/licence`.
 
+Segment, route and kind patterns match the whole value
+([../model/index.md#whole-name-patterns](../model/index.md#whole-name-patterns)).
+
 Prefixes (for routes and `list`) match on whole segments: `host/web1` holds
 `host/web1/ssh-host-key`, not `host/web10/...`.
 
@@ -309,7 +312,9 @@ where it is installed.
 view and this controller's settings ([Settings](#controller-settings)).
 The view loads from `site_dir`; `public_root` (`Store.public_root`,
 default `<site_dir>/public`) is where public halves are written,
-existence-checked and walked, for a caller that loads the view from
+existence-checked and walked. It must be its own real path, no link on
+the way to it, or the store refuses to open (`StoreDenied`). `public_root`
+is for a caller that loads the view from
 elsewhere: the converge's snapshot
 ([../converge/index.md#the-snapshot](../converge/index.md#the-snapshot)).
 Operations:
@@ -339,7 +344,8 @@ Operations:
 - `check()` - findings, never changes: required slots missing, values that
   break their kind, orphans (stored, no slot), entities not in the model,
   namespaces not modelled yet, public files without their private ref,
-  private keys of a `pair` generator without their public file, refs
+  any link under the public root (the walk is `os.walk` without following
+  links, never a glob that would follow one), private keys of a `pair` generator without their public file, refs
   stored in another provider than their route names, pointers to refs no
   slot derives.
 - `boundary()` - findings of [the agent boundary](#the-agent-boundary),
@@ -435,9 +441,15 @@ slot derives is refused where a slot is required
 `<public root>/<ref>.pub` (`<site_dir>/public` unless the caller names
 another, [Store operations](#store-operations)): the bytes a consumer installs verbatim (the
 OpenSSH line, the WireGuard public key) and a newline, mode 0644,
-create-only. The real path of its directory must stay inside the public
-root's, checked before and after the `mkdir`, so a linked directory
-cannot carry the write elsewhere. The tool does not commit it; the operator commits it to the
+create-only. The half's directory is opened by
+`fundament_secrets.open_dir(path, create=True)`: from `/`, one component
+at a time, `O_DIRECTORY|O_NOFOLLOW`, each missing component made relative
+to its parent's descriptor; a link or a non-directory at any component is
+an `OSError` naming it. The leaf is created `O_EXCL|O_NOFOLLOW` relative
+to that descriptor and its mode set on the open file. A link at any
+component refuses the write ("component <c> is not a directory of its
+own"), with no window between a check and the write; the object checked
+is the object written. The tool does not commit it; the operator commits it to the
 site repository. A public file present without its private ref makes
 `init` refuse (remove it, or import the private half), and `check` reports
 it.

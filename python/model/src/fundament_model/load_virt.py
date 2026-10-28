@@ -34,10 +34,10 @@ CHASSIS_INTS = {"memory": 1, "vcpus": 1, "disk": 1, "swap": 0}
 CHASSIS_KEYS = (*CHASSIS_INTS, "onboot", "startup")
 PLACEMENT_KEYS = ("chassis", "storage", "efi_storage", "image", *VM_DEFAULTS,
                   *CONTAINER_DEFAULTS)
-_PCI = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$")
-_USB = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
-_CPUSET = re.compile(r"^\d+(-\d+)?(,\d+(-\d+)?)*$")
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_PCI = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
+_USB = re.compile(r"[0-9a-f]{4}:[0-9a-f]{4}")
+_CPUSET = re.compile(r"\d+(-\d+)?(,\d+(-\d+)?)*")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def _chassis(c: Check, raw: Any, here: str) -> dict[str, Any]:
@@ -66,12 +66,12 @@ def _vm(c: Check, raw: dict, here: str) -> dict[str, Any]:
     for key in ("secure_boot", "balloon", "agent", "serial"):
         out[key] = c.flag(raw, key, here, default=VM_DEFAULTS[key])
     affinity = raw.get("cpu_affinity")
-    if affinity is not None and not _CPUSET.match(str(affinity)):
+    if affinity is not None and not _CPUSET.fullmatch(str(affinity)):
         c.add(f"{here}: cpu_affinity {affinity!r} is a core set like 0-7,16-23")
     out["cpu_affinity"] = str(affinity) if affinity is not None else None
     pci = tuple(v if v.count(":") == 2 else f"0000:{v}" for v in c.names(raw, "pci", here))
     for value in pci:
-        if not _PCI.match(value):
+        if not _PCI.fullmatch(value):
             c.add(f"{here}: pci {value!r} is not a PCI address like 0000:41:00.0")
     out["pci"] = pci
     primary = c.text(raw, "pci_primary", here, default=None)
@@ -82,7 +82,7 @@ def _vm(c: Check, raw: dict, here: str) -> dict[str, Any]:
     out["pci_primary"] = primary
     usb = c.names(raw, "usb", here)
     for value in usb:
-        if not _USB.match(value):
+        if not _USB.fullmatch(value):
             c.add(f"{here}: usb {value!r} is vendor:product like 1d6b:0002")
     out["usb"] = usb
     return out
@@ -180,7 +180,7 @@ def virt_of(c: Check, data: Any) -> Virt:
                 ("version", "sha256", "ostype", "secure_boot", "classes")):
             continue
         sha = c.text(raw, "sha256", where, default=None)
-        if sha is not None and not _SHA256.match(sha):
+        if sha is not None and not _SHA256.fullmatch(sha):
             c.add(f"{where}: sha256 is 64 hex digits")
         kind = c.text(raw, "kind", where, choices=IMAGE_KINDS)
         dialect = c.text(raw, "cloud_init", where, choices=CLOUD_INIT)

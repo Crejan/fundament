@@ -57,9 +57,12 @@ from .people import (
 from .query import ssh_service
 from .system_accounts import system_accounts
 
-_DURATION = re.compile(r"^\d+[smhdw]$")
-_KEY = re.compile(r"^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+) \S+")
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DURATION = re.compile(r"\d+[smhdw]")
+# A whole authorized_keys line: type, base64 blob, an optional printable comment; a
+# prefix match would admit options or a second line after the blob (decision 48).
+_KEY = re.compile(r"(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+)"
+                  r" [A-Za-z0-9+/]+={0,2}( [ -~]+)?")
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # Mechanism defaults of the directory's global configuration.
 AUTH_TYPES = ("password", "passkey")
 ACCOUNT_SHELL = NOLOGIN
@@ -69,7 +72,7 @@ CERT_PROFILE_KEYS = ("id", "description", "display_name", "eku", "acl", "require
 def login_of(c: Check, name: Any, where: str) -> bool:
     """An entity's login: a slug, because it is also a secret ref segment
     (`person/<login>/password`), and a LOGIN, what useradd takes on every backend."""
-    if not (isinstance(name, str) and NAME.match(name)):
+    if not (isinstance(name, str) and NAME.fullmatch(name)):
         c.add(f"{where}: {name!r} is not a valid login (lower case, digits, inner hyphens; "
               "it names the entity's secret refs too)")
         return False
@@ -141,9 +144,11 @@ def command_accounts_of(c: Check, raw: Any, where: str, origin: str
         program = command.split(" ", 1)[0]
         # A kit program by name (the converge resolves it against the kit prefix, a role
         # input), or a distribution binary by its absolute path.
-        if command and not (program.startswith("/") or NAME.match(program)):
+        if command and not (program.startswith("/") or NAME.fullmatch(program)):
             c.add(f"{here}: command {command} is neither a kit program name nor an "
                   "absolute path")
+        if any(ch < " " or ch == "\x7f" for ch in command):
+            c.add(f"{here}: command {command!r} holds a control character")
         days = c.integer(spec, "expiry_days", here, low=1)
         at = c.text(spec, "at", here, choices=COMMAND_AT)
         if days and at:
@@ -176,7 +181,7 @@ def _realm(c: Check, raw: Any) -> Realm | None:
     durations = {}
     for key, data in (("max_life", ticket), ("max_renew", ticket), ("reauth_after", raw)):
         value = data.get(key)
-        if value is not None and not (isinstance(value, str) and _DURATION.match(value)):
+        if value is not None and not (isinstance(value, str) and _DURATION.fullmatch(value)):
             c.add(f"{where}: {key} {value!r} is a duration like 18h or 7d")
         durations[key] = str(value) if value is not None else None
     profiles = {}
@@ -334,7 +339,7 @@ def date_of(c: Check, data: dict, key: str, where: str) -> str | None:
         return None
     if isinstance(value, datetime.date):
         return value.isoformat()
-    if isinstance(value, str) and _DATE.match(value):
+    if isinstance(value, str) and _DATE.fullmatch(value):
         try:
             return datetime.date.fromisoformat(value).isoformat()
         except ValueError:
@@ -367,7 +372,7 @@ def _person_keys(c: Check, raw: Any, where: str) -> tuple[PersonKey, ...]:
         if not c.mapping(row, here, ("key",), ("verified_on",)):
             continue
         key = c.text(row, "key", here) or ""
-        if key and not _KEY.match(key):
+        if key and not _KEY.fullmatch(key):
             c.add(f"{where}: {key[:24]!r}... is not an SSH public key line")
         out.append(PersonKey(key, date_of(c, row, "verified_on", here)))
     keys = [k.key for k in out]

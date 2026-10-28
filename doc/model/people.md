@@ -66,7 +66,10 @@ What a row says of the person:
 - **Keys.** Rows of `{key, verified_on?}`, never bare strings: the date a
   key was compared with its owner in person is recorded beside it (recorded,
   never proven). The keys are exact on both backends (decision 39): the
-  model's list is the whole attribute, set, never appended.
+  model's list is the whole attribute, set, never appended. A key is a
+  whole `authorized_keys` line: type, base64 blob and an optional
+  printable comment (`load_identity._KEY`, matched whole); options before
+  the type or a second line after the blob are refused.
 - **Login method.** `login` is `key`, `password`, `key+password` or `none`;
   it decides whether a local person has a password slot and whether the
   person gets a shell ([Local users](#local-users)).
@@ -380,7 +383,8 @@ its `from=` prefixes.
 `command` starts with a kit program's name, which the converge resolves
 against the kit prefix (a role input, so no absolute path of the product
 belongs in the catalogue), or with a distribution binary's absolute path.
-Anything else is refused.
+Anything else is refused, and so is a command holding a control
+character.
 
 The product declares two command accounts, each with a key expiry of a
 year (the product default; no specification names one):

@@ -10,8 +10,18 @@ upgrade is built beside the live environment, proved on the host and only
 then switched to; every host publishes which build it runs.
 
 Inputs and their defaults: `meta/argument_specs.yml` of the role (values
-in `defaults/main.yml`, held equal by a test). Product constants that are
-not inputs: `vars/main.yml`, tested against `fundament_host.names`.
+in `defaults/main.yml`, held equal by a test); the inputs that are URLs:
+`meta/fundament.yml` (`url`). `host_kit_prefix`, `host_kit_uv_bin` and
+`host_kit_textfile_dir` are `path` options, checked at load as canonical
+absolute paths
+([../model/roles.md#path-options](../model/roles.md#path-options)). Product constants that are not inputs:
+`vars/main.yml`, tested against `fundament_host.names`. The release pins
+are among them (`host_kit_uv_version`, `host_kit_uv_sha256`,
+`host_kit_python_version`, `host_kit_uv_upstream`): they build paths, the
+download URL and the build id, so a site value there would be a path or a
+second template. They are not in `roles.yml`, so the model refuses them as
+params ([../model/roles.md#parameter-values](../model/roles.md#parameter-values)),
+and role vars outrank host vars besides.
 
 ## What a site provides
 
@@ -19,9 +29,16 @@ Nothing is required. The role runs on every host through the product's
 `base` profile. Optional, as class values in the site's
 `catalogue/profiles.yml` or on hardware and CPU rows
 ([../model/roles.md#parameter-values](../model/roles.md#parameter-values)):
-the install prefix (`host_kit_prefix`, on local disk), mirrors for the two
-downloads (`host_kit_uv_url`, `host_kit_python_mirror`) and index arguments
-for service environments (`host_kit_uv_extra_args`). The role declares no
+the install prefix (`host_kit_prefix`, on local disk), the uv binary path
+(`host_kit_uv_bin`), mirrors for the two downloads (`host_kit_uv_mirror`,
+`host_kit_python_mirror`), index arguments for service environments
+(`host_kit_uv_extra_args`, an argv, never a shell) and the number of builds
+kept (`host_kit_keep_builds`). The two mirrors are `url` options, checked
+at load as https URLs
+([../model/roles.md#url-options](../model/roles.md#url-options)); an empty
+value means upstream. A uv mirror is a base that reproduces upstream's
+layout `<base>/<version>/uv-<triple>.tar.gz`; the site names the base,
+never a pattern. The role declares no
 per-host option, so a host cannot set them on its own. The textfile
 directory and the TLS flag are not site values: a binding function derives
 them from the observability role and from the programs a host carries
@@ -59,8 +76,14 @@ on glibc and one of the architectures in `host_kit_architectures`
 2. **Normalise the prefix** into the fact `host_kit_root`: trailing slashes
    are stripped, and what remains must be a canonical absolute path (no
    empty, `.` or `..` component, not `/`), else the role fails with the
-   input in the message. Every later path derives from `host_kit_root`; no
-   later task reads `host_kit_prefix`. Two spellings of one directory
+   input in the message. The same guard holds `host_kit_uv_bin` and
+   `host_kit_textfile_dir` to the same canonical pattern
+   (`host_kit_canonical_path`) and each element of
+   `host_kit_uv_extra_args` to a single printable word, for a caller that
+   does not go through the model: `host_kit_uv_bin` follows `exec` in the
+   `umask` wrapper, where a word starting with `-` is an option of `exec`.
+   Every later path derives from `host_kit_root`; no later task reads
+   `host_kit_prefix`. Two spellings of one directory
    (`/opt/fundament/`, `/opt//fundament`) would make the prune miss the
    live build by string and delete it; a relative path would depend on the
    connection's working directory. `host_kit_keep_builds` below 1 is
@@ -70,6 +93,9 @@ on glibc and one of the architectures in `host_kit_architectures`
    `ansible_architecture`.
 4. **Install uv.** A read-only probe of `host_kit_uv_bin --version`; when it
    does not show `host_kit_uv_version`, one block downloads the tarball
+   from `(host_kit_uv_mirror or host_kit_uv_upstream) ~ '/' ~ version ~
+   '/uv-' ~ triple ~ '.tar.gz'`, a Jinja concatenation with no substitution
+   on a site value (`str.format` on a site param read controller memory),
    checked against `host_kit_uv_sha256` for the triple, unpacks it into
    `<root>/uv-<version>` with root ownership whatever the archive says, and
    copies only `uv` to `host_kit_uv_bin`. One condition for the whole
@@ -94,8 +120,9 @@ synced, the switch and the metric are unchanged, nothing restarts.
 environment and a consumer includes it for a named service environment.
 Steps, in order:
 
-1. On the controller, find the manifest (`*.toml`, `uv.lock`) and the
-   wheels with their sha256; assert manifest, lock and at least one wheel
+1. On the controller, list the manifest (`*.toml`, `uv.lock`) and the
+   wheels with their sha256 through `fundament.core.controller_files`
+   ([below](#controller-files)); assert manifest, lock and at least one wheel
    exist (an empty find would hash to the same name on every host).
 2. **Build id**: sha1 over the sorted entries `<name>:<sha256>` (a wheel as
    `wheels/<name>`), joined with `|`, followed by the interpreter pin and
@@ -124,8 +151,37 @@ Steps, in order:
    interpreters under `<root>/python` are never pruned: predecessor
    environments link into them and are the rollback.
 
-Check mode runs the probes and the controller-side finds; it builds,
+Check mode runs the probes and the controller-side listing; it builds,
 switches and removes nothing.
+
+### Controller files
+
+`fundament.core.controller_files(paths, patterns)` is an action plugin of
+the core collection (`plugins/action/controller_files.py`; documentation
+stub under `plugins/modules/`). It runs in the controller process: no
+inventory host, no transport, so no site host can answer for the
+controller ([../converge/index.md#no-delegation](../converge/index.md#no-delegation)).
+It returns `files: [{path, checksum}]`, sha256, sorted by path; a missing
+directory lists nothing. Only regular files directly in a path count.
+The path check is lexical; the reads then go by descriptor: each directory
+is opened from `/` one component at a time without following a link
+(`fundament_secrets.open_dir`
+([../secret-store/index.md#public-halves](../secret-store/index.md#public-halves))),
+each entry is opened `O_NOFOLLOW` relative to it and hashed through that
+descriptor, so the object checked is the object read, and lexically below
+a root is really below it. Refused, failing the task:
+
+- a path that is relative, holds a `..` component, or lies outside both
+  roots: the calling role's `files/` directory and the release root
+  (`release_root()`, the collections path the action ships in);
+- a link at any component of a path;
+- a pattern that is a path (holds `/`, or is `.` or `..`): a pattern is a
+  file-name glob;
+- a matching entry that is a link.
+
+A caller passes the role's own include vars (`{{ role_path }}/files/...`),
+never a host or site variable; a variable may only select among
+product-defined names. The roots are taken by real path.
 
 ### Layout on a host
 
@@ -160,8 +216,10 @@ has run on the host:
 | `host_kit_env_wheels` | controller directory with the wheels |
 | `host_kit_env_check` | argv proving the build; its first element an entry point of the environment |
 
-It sets `host_kit_env_build_id` and `host_kit_env_root`. No service
-environment exists yet.
+The two directories lie below the consumer's own `files/` or the release
+root ([Controller files](#controller-files)). It sets
+`host_kit_env_build_id` and `host_kit_env_root`. No service environment
+exists yet.
 
 ## Self-test
 
