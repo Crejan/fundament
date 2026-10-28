@@ -1,5 +1,5 @@
 {{ {'source': unattended_updates_family[ansible_facts['os_family']].source,
-    'exclude': unattended_updates_exclude,
+    'exclude': (unattended_updates_exclude_floor + unattended_updates_exclude) | unique | list,
     'stack': unattended_updates_stack_patterns,
     'stack_command': unattended_updates_stack_command,
     'stack_timeout_sec': unattended_updates_stack_timeout | int,

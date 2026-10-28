@@ -1,17 +1,19 @@
 [project]
 name = "fundament-cli"
-version = "0.2.4"
+version = "0.2.5"
 description = "The fundament command: a dispatcher over the commands packages register, and `fundament converge`."
 requires-python = ">=3.12"
 dependencies = [
     # The site model: the inventory, the targets, the host keys, the unreachable targets and
     # the run's slots it derives; 0.7.0: the bundled roles declare bound options, which the
-    # model's bindings set and an older model refuses.
-    "fundament-model>=0.7.0",
+    # model's bindings set and an older model refuses; 0.7.1: the role surface refuses
+    # variables files and every insecure apt spelling (decision 53).
+    "fundament-model>=0.7.1",
     # The store: the automation key, the host-key slots, the hermetic git of the boundary
     # check; 0.3.5: an imported pair value writes its public half, which the model reads
-    # for root's key file (the first live run imports the automation key).
-    "fundament-secrets>=0.3.5",
+    # for root's key file (the first live run imports the automation key); 0.3.6: put
+    # --replace of the pinned automation key is refused (decision 53).
+    "fundament-secrets>=0.3.6",
     # The converge runs ansible-playbook in-interpreter (`python -I -m ansible`); the
     # configuration the runner writes is enumerated against 2.21's settings.
     "ansible-core>=2.21",

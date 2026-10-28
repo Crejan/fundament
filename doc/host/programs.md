@@ -55,8 +55,8 @@ file (`--settings`, the schema `restart.SCHEMA`, read through
 1. Ask the source: `needs-restarting -s` on dnf, needrestart's batch mode
    on apt (`NEEDRESTART-SVC:` lines). Its exit code alone is no signal; a
    source that answered nothing parseable and failed is exit 1.
-2. Skip a unit matching `exclude` (fnmatch) and a unit that is not active:
-   a restart would start it.
+2. Skip a unit matching `restart.EXCLUDE_FLOOR` or `exclude` (fnmatch)
+   and a unit that is not active: a restart would start it.
 3. Restart the units matching `stack` as one, through `stack_command` (an
    argv whose first word is absolute, required when `stack` is set),
    bounded by `stack_timeout_sec`; every other unit singly with
@@ -64,8 +64,11 @@ file (`--settings`, the schema `restart.SCHEMA`, read through
 4. Exit 1 when any restart failed: the unit's failure is the alert.
 
 Why it exists: a security erratum can break a running service without
-stopping it. Why `exclude`: restarting dbus, systemd's own units, auditd
-or the updater takes the host or the run with it.
+stopping it. Why the floor: restarting dbus, systemd's own units, auditd
+or the updater takes the host or the run with it, so the program never
+does, whatever the settings say; `exclude` only adds. The role writes the
+same floor into the settings
+([../base/unattended_updates.md#what-the-binding-emits](../base/unattended_updates.md#what-the-binding-emits)).
 
 ## fundament-disk-unseal
 

@@ -44,14 +44,17 @@ distribution's; [Mirror and sources](#mirror-and-sources)).
 1. **Guard.** Every input is asserted to its grammar (one line, no leading
    `-`, the model's patterns for the bound ones), the mirror to a plain
    URL with no space, bracket, `=` or quote, so no apt source option can
-   ride in with it, and, where `base_hosts_loopback` is false, a
-   non-empty address. Then an OS family without a package list is
-   refused.
+   ride in with it, and, where `base_hosts_loopback` is false, an address
+   that is a dotted quad outside `127/8` and `0/8` or an IPv6 address
+   other than `::` and `::1` (the model refuses these already; the guard
+   serves a direct caller), `base_grub_timeout` digits only
+   ([../model/roles.md#integer-options](../model/roles.md#integer-options)).
+   Then an OS family without a package list is refused.
 2. **needrestart policy** (Debian family), before the first package task:
    list-only. The first install that pulls needrestart in would otherwise
    restart sshd under the run.
-3. **Mirror and sources**, only with a declared mirror
-   ([below](#mirror-and-sources)).
+3. **Mirror and sources**, with a declared mirror or base's own sources
+   file left from one ([below](#mirror-and-sources)).
 4. **Packages.** Cache refresh after the sources changed, else when older
    than an hour; the operator CLI set per family plus
    `base_packages_extra`; on Ubuntu the purge list, both halves of every
@@ -90,19 +93,41 @@ With an FQDN and `base_set_hostname`, `/etc/hostname` holds the FQDN and
 FQDN the static name stays and the role reports it.
 
 The hosts line lists the FQDN first, then the short name, so `hostname -f`
-answers the FQDN and GSSAPI finds its keytab entry:
+answers the FQDN and GSSAPI finds its keytab entry. The resolver takes the
+first line naming the host, so the names must be on one line only. The
+core module `fundament.core.hosts_line` (`plugins/modules/hosts_line.py`)
+writes it:
 
-- `base_hosts_loopback` true (the default): one `127.0.1.1` line.
-- false (the product sets it on `hypervisor`, any class may): every
-  `127.0.1.1` line is removed first, since an installer's loopback line
-  sorts first and wins the lookup; then the line maps the names to
-  `base_hosts_address`, the model's address of the host, never a fact's. A cluster node needs its name on the address its
-  cluster uses; a `127.0.1.1` line for it breaks the cluster stack's own
-  lookup. `bindings.hosts_address` takes the host's attachment on its
-  cluster's link segment; a host in no cluster takes its FQDN's
-  attachment, since a single node also needs a non-loopback address.
-  Neither: a `Refusal` ([index.md#refusals](index.md#refusals)), and the
-  guard refuses an empty address; there is no fallback to `127.0.1.1`.
+- it takes the names off every line whose address is another (a
+  cloud-init or installer `127.0.0.1` line, `::1`, `127.0.1.1`, an
+  installer's or a stale address line) and drops a line left with an
+  address and no name;
+- the first line of the address becomes the address, the names, then the
+  other names it carried (an alias a vendor package resolves stays: not
+  base's to remove); a later line of the same address keeps only its
+  other names; with no such line the model line is appended;
+- comments, blank lines and every name that is not the host's stay; it
+  returns `removed`, one `{line, names}` per line it took a host name
+  off (the line as it was, the names taken), the address's own line
+  included when it carried a host name out of the model's order;
+- the address must be an IP address; with `loopback: false` a loopback
+  or unspecified one is refused, IPv4-mapped loopback included
+  (`ipaddress`); a hosts file that is a link and a name that is not one
+  word are refused.
+
+Which address:
+
+- `base_hosts_loopback` true (the default): `base_loopback_address`
+  (`vars/main.yml`), with `loopback: true`.
+- false (the product sets it on `hypervisor`, any class may):
+  `base_hosts_address`, the model's address of the host, never a fact's.
+  A cluster node needs its name on the address its cluster uses; a
+  loopback line for it breaks the cluster stack's own lookup.
+  `bindings.hosts_address` takes the host's attachment on its cluster's
+  link segment; a host in no cluster takes its FQDN's attachment, since a
+  single node also needs a non-loopback address. Neither: a `Refusal`
+  ([index.md#refusals](index.md#refusals)), and the guard refuses an
+  empty address; there is no fallback to the loopback line.
 
 `hypervisor` also sets `base_set_hostname: false`: a node keeps its short
 installer name.
@@ -110,12 +135,20 @@ installer name.
 ## Mirror and sources
 
 A mirror is a site's routing workaround, never a product default: without
-`site.mirrors` the role leaves the distribution's sources alone.
+`site.mirrors` the role leaves the distribution's sources alone, unless
+base's own file (`base_apt_sources_file`) is left from an earlier mirror.
+The fact `base_apt_render` decides: the Debian family, and a mirror or
+that file present. With the file and no mirror base renders it again with
+the distribution's main archive (`base_apt_sources.<distro>.main`, per
+architecture) in place of the mirror, everything else as below. Why: the
+distribution's entries left the vendor's files with the conversion, so
+skipping the file would keep every host on a mirror the site removed.
 
 - **RedHat family**: a declared mirror fails the host by name; this
   release rewrites no dnf repository.
-- **Debian family**: the distribution must be among `base_apt_sources`
-  and the architecture among its security archives (x86_64, aarch64);
+- **Debian family** (`base_apt_render`): the distribution must be among
+  `base_apt_sources` and the architecture among its security archives
+  (x86_64, aarch64);
   the components and pockets must be names, `release` among the pockets.
   The distribution's archive keyring must exist as a regular file, or a
   link resolving to one inside `base_keyring_dir`. The role then reads
@@ -125,7 +158,8 @@ A mirror is a site's routing workaround, never a product default: without
   its own file) or a distribution entry carries a suite that is no pocket
   of the release (it would be lost). Then base converts the
   distribution's sources into one deb822 file (`base_apt_sources_file`):
-  the main archive from the mirror with the components and the pockets
+  the main archive from the mirror (or the distribution's `main`) with
+  the components and the pockets
   (`base_apt_pocket_suffix` maps a pocket to its suite), and the security
   archive from the distribution for the host's architecture (Ubuntu's
   ports host off x86_64), both `Signed-By` the archive keyring. Only the
@@ -160,7 +194,13 @@ The core collection's module `fundament.core.apt_sources`
 expression over a file in a task: one-line files (`deb` and `deb-src`,
 bracketed options) and deb822 files (field names case-insensitive,
 continuation lines joined, every URI of every stanza, `Types`, `Suites`,
-`Components`, `Enabled`). A path that is a link is refused.
+`Components`, `Enabled`). A path that is a link is refused, and so is a
+field repeated in one deb822 stanza: the module fails, since apt reads one
+of the two and an entry is lost either way. A stanza without `URIs` is an
+entry with no URI, never the distribution's, so it is foreign and stops
+the role. `deb` and `deb-src` entries alike are judged: their suites must
+name pockets, and a pocket only a `deb-src` entry carried is rendered
+too, since the conversion would lose it as well.
 
 - `state: inspect` changes nothing and returns the entries, the pockets
   the enabled distribution entries carry and whether one carries

@@ -4,9 +4,9 @@
 - name: Refuse inputs the role cannot honour
   ansible.builtin.assert:
     that:
-      - auditd_max_log_file | int > 0
-      - auditd_num_logs | int > 0
-    fail_msg: auditd_max_log_file and auditd_num_logs must be positive
+      - (auditd_max_log_file | string) is match('^[0-9]+\\Z') and auditd_max_log_file | int > 0
+      - (auditd_num_logs | string) is match('^[0-9]+\\Z') and auditd_num_logs | int > 0
+    fail_msg: auditd_max_log_file and auditd_num_logs must be positive integers
 
 - name: Install the audit daemon
   ansible.builtin.package:
@@ -19,8 +19,8 @@
     regexp: "^{{ item.key }}\\s*="
     line: "{{ item.key }} = {{ item.value }}"
   loop:
-    - {key: max_log_file, value: "{{ auditd_max_log_file }}"}
-    - {key: num_logs, value: "{{ auditd_num_logs }}"}
+    - {key: max_log_file, value: "{{ auditd_max_log_file | int }}"}
+    - {key: num_logs, value: "{{ auditd_num_logs | int }}"}
     - {key: max_log_file_action, value: ROTATE}
   loop_control:
     label: "{{ item.key }}"

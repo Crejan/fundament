@@ -247,7 +247,7 @@ same bytes the store would have written.
 ## Slots and gates
 
 A slot is what a catalogue entry declares and the model derives refs from:
-`Slot(key, kind, gate, required, generator, params, replace)`
+`Slot(key, kind, gate, required, generator, params, replace, pinned)`
 (`fundament_secrets.slots`). `parse_slot` collects every problem in the
 model's collect-all style. The gate says what an absent slot does in phase 0
 of a run ([ansible.md#secret_gate](ansible.md#secret_gate)):
@@ -262,6 +262,19 @@ of a run ([ansible.md#secret_gate](ansible.md#secret_gate)):
 of stopping the run. `replace: true`, valid on a `mint` slot only, lets a
 play overwrite a present value: for a target that re-mints and has already
 voided the old one.
+
+`pinned: true` (a boolean, any gate) refuses the operator's replace:
+`Store.refuse_pinned(ref)` raises `SlotPinned` naming the rotation
+procedure as commands that run, from `put(replace=True)` and, before the typed-back prompt,
+from `secret put --replace` (exit 2). It is for a value whose public half
+hosts already trust, where a swap in one step leaves a key no host
+accepts and no login to deliver the new one with. The catalogue pins
+`site/automation-key`
+([../base/admin_keys.md#rotating-the-automation-key](../base/admin_keys.md#rotating-the-automation-key)).
+A pointer shares the attribute with its owner like every other slot
+field. `rm` and a create-only `put` stay open, so the procedure goes
+through them; without its first step they are the same lockout, which
+the message says.
 
 The kind of a ref is its slot's; a call naming a different kind is refused.
 A ref no slot derives is refused by `init`, `secret_init`, `secret_put`,
@@ -343,7 +356,8 @@ Operations:
   ([Public halves](#public-halves)); only `Public` is returned.
 - `put(ref, data, kind, replace=False) -> bool` - the operator's import,
   kind-checked and normalised; create-only unless `replace`. `False` when
-  `replace` met the identical value and nothing changed. For a slot with a
+  `replace` met the identical value and nothing changed; a replace of a
+  `pinned` slot raises `SlotPinned`. For a slot with a
   pair generator it writes the public half as `init` does
   ([Public halves](#public-halves)); `public_half(ref, data)` is that
   derivation, `None` for a slot without a pair.
@@ -503,7 +517,8 @@ leaves a private key that nothing can pair again:
 public file ("private without public"). It does not repair it: deriving the
 public half needs the private one, which the tool never reads back for
 that. The operator imports the same value again with `put --replace`,
-which writes the half, or removes the ref and runs `init` again.
+which writes the half, or removes the ref and runs `init` again; on a
+`pinned` slot, `rm` and a create-only `put` of the same value.
 
 ## What a site provides
 

@@ -31,8 +31,12 @@ login whose home is a share cannot read its keys while the share is down.
    key line. A missing or malformed half stops the role here, before
    sshd reads anything.
 2. The key directory and the drop-in directory.
-3. **Root's file**, exact, mode 0644: the automation key first, then the
-   root persons. Exact, not additive: a removed or disabled person's key
+3. **Root's file**, exact, mode 0644, written to the literal path
+   `/etc/ssh/admin_keys/root`, not one built from `admin_keys_dir`: the
+   role surface treats a template written to a computed path as apt text
+   ([../model/roles.md#apt-insecure](../model/roles.md#apt-insecure)); a
+   test ties the literal to `admin_keys_dir`. The automation key first,
+   then the root persons. Exact, not additive: a removed or disabled person's key
    leaves with the next converge.
 4. **The drop-in** `03-admin-keys.conf`, one `AuthorizedKeysFile
    <admin_keys_source>` line, validated with `sshd -t -f` before it
@@ -52,3 +56,38 @@ The handler tests the whole configuration (`sshd -t`) and then reloads
 sshd, never restarts it: under `force_handlers` a restart with a broken
 configuration would stop sshd for good, and a reload behind an explicit
 test cannot. A reload applies the key source to every new connection.
+
+## Rotating the automation key
+
+Root's file holds one automation key, the stored one's public half, and
+the runner logs in with it. A replace in one step (new pair in the store,
+new half committed) leaves every host trusting a key the runner no longer
+holds, and the new key could only be delivered by a login. So the slot is
+`pinned` and `fundament secret put --replace site/automation-key` is
+refused, naming this procedure
+([../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates)):
+
+1. While the old key still logs in, add the new public key to
+   `/etc/ssh/admin_keys/root` on every host, by hand. No converge may run
+   between this step and step 3: root's file is exact, and a converge
+   with the old key stored removes the added line.
+2. Replace the stored key:
+
+   ```
+   fundament secret rm site/automation-key
+   fundament secret put site/automation-key --from-file NEWKEY
+   ```
+
+   Between the two, every target is refused: without the public half the
+   binding refuses
+   ([index.md#refusals](index.md#refusals)). `rm` then `put`, or `rm`
+   then `init`, without step 1 is the same lockout as a replace: the
+   pinned slot stops only the one-step form.
+3. Commit `public/` to the site and converge: the runner's agent holds
+   the new key ([../converge/index.md#the-agent](../converge/index.md#the-agent)),
+   logs in on the added line, and `admin_keys` writes root's file with the
+   new key only.
+
+Rotation with an overlap slot, the previous key kept in root's file for
+one converge, is not built
+([../decisions/2026-10-28-base-roles-fixes.md#open](../decisions/2026-10-28-base-roles-fixes.md#open)).

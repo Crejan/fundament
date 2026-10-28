@@ -11,8 +11,9 @@ description:
     C(archives), the distribution's own archive URIs.
   - C(state=inspect) changes nothing. It returns every entry, the pockets the enabled
     distribution entries carry, the suites it cannot name as a pocket, and each deb822
-    file with a URI that is not the distribution's (the file and the URI). Such a file is
-    never removed.
+    file with a URI that is not the distribution's or a stanza without URIs (the file and
+    the URI). Such a file is never removed. A field repeated in one stanza fails the
+    module: apt would read one of the two and an entry is lost either way.
   - C(state=convert) removes the distribution's entries from the one-line files (every
     other line stays as it is) and removes a deb822 file only when every URI of every
     stanza is the distribution's; otherwise it fails naming the file and the URI.
@@ -68,15 +69,17 @@ entries:
   returned: always
 pockets:
   description: The pockets (release, updates, backports, security) of the enabled
-    distribution entries.
+    distribution entries, deb and deb-src.
   type: list
   returned: always
 unknown_suites:
-  description: Suites of enabled distribution entries that name no pocket of the release.
+  description: Suites of enabled distribution entries (deb and deb-src) that name no pocket
+    of the release.
   type: list
   returned: always
 foreign:
-  description: Each deb822 file holding a URI that is not the distribution's, {file, uri}.
+  description: Each deb822 file holding a URI that is not the distribution's, or a stanza
+    without URIs, {file, uri}.
   type: list
   returned: always
 deb_src:
@@ -117,6 +120,8 @@ def parse_deb822(text):
         if not sep:
             raise ValueError(f"not a field: {raw!r}")
         field = name.strip().lower()
+        if field in current:  # apt reads one of the two; either way an entry is lost
+            raise ValueError(f"the field {name.strip()!r} repeats in one stanza")
         current[field] = value.strip()
     if current:
         stanzas.append(current)
@@ -124,10 +129,12 @@ def parse_deb822(text):
 
 
 def deb822_entries(text):
+    """Every URI of every stanza as an entry; a stanza without URIs gives one entry with
+    the URI "", which is never the distribution's."""
     out = []
     for stanza in parse_deb822(text):
         enabled = stanza.get("enabled", "yes").lower() not in ("no", "false", "0")
-        for uri in stanza.get("uris", "").split():
+        for uri in stanza.get("uris", "").split() or [""]:
             out.append({"kind": "deb822", "uri": uri,
                         "types": stanza.get("types", "").split(),
                         "suites": stanza.get("suites", "").split(),
@@ -173,7 +180,7 @@ def inspect(archives, release, list_files, deb822_files, own_files=()):
     for path in own_files:
         text = _read(path)
         for entry in deb822_entries(text or ""):
-            if "security" not in [pocket(x, release) for x in entry["suites"]]:
+            if entry["uri"] and "security" not in [pocket(x, release) for x in entry["suites"]]:
                 entries.append({**entry, "file": path, "ours": True, "own": True})
     for path in list_files:
         text = _read(path)
@@ -189,10 +196,11 @@ def inspect(archives, release, list_files, deb822_files, own_files=()):
             entry = {**entry, "file": path, "ours": ours(entry["uri"], archives)}
             entries.append(entry)
             if not entry["ours"]:
-                foreign.append({"file": path, "uri": entry["uri"]})
+                foreign.append({"file": path, "uri": entry["uri"] or "a stanza without URIs"})
     pockets, unknown = [], []
     for entry in entries:
-        if not (entry["ours"] and entry["enabled"] and "deb" in entry["types"]):
+        # deb-src entries too: a suite only they carry is lost in the conversion as well
+        if not (entry["ours"] and entry["enabled"]):
             continue
         for suite in entry["suites"]:
             found = pocket(suite, release)

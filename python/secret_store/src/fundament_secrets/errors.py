@@ -27,6 +27,10 @@ class SecretExists(SecretError):
     """A create-only write onto a ref (or a public file) that is already there."""
 
 
+class SlotPinned(SecretError):
+    """A replace of a pinned slot's value: refused, the procedure named."""
+
+
 class StoreLocked(SecretError):
     """The store holds ciphertext only: the checkout is not unlocked."""
 

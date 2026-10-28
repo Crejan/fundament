@@ -1,6 +1,6 @@
 [project]
 name = "fundament-model"
-version = "0.7.0"
+version = "0.7.1"
 description = "The site model of fundament: schema, loader, queries and derivations."
 # fundament-secrets (the ref grammar, the slot contract) needs 3.12.
 requires-python = ">=3.12"
@@ -11,8 +11,9 @@ dependencies = [
     # delimiters misreads string literals (decision 46, ruling 3).
     "Jinja2>=3.1",
     # The ref grammar, the slot contract and the store binding are the store's; the model
-    # registers its site view there and never the other way round.
-    "fundament-secrets",
+    # registers its site view there and never the other way round; 0.3.6: the catalogue
+    # pins the automation key's slot, a key an older store refuses.
+    "fundament-secrets>=0.3.6",
 ]
 
 [project.scripts]

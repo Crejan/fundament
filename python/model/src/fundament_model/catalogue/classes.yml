@@ -7,8 +7,11 @@
 managed:
   description: A host the product converges.
   profiles: [base]
-  secrets:  # the controller's automation key, root's on every host (base/baseline.md 2)
-    - {ns: site, key: automation-key, kind: blob, gate: generate, generator: ssh-key}
+  # The controller's automation key, root's on every host (base/baseline.md 2); pinned:
+  # hosts trust its public half, so `put --replace` is refused (decision 53).
+  secrets:
+    - {ns: site, key: automation-key, kind: blob, gate: generate, generator: ssh-key,
+       pinned: true}
   # The diag dispatcher's agent entrance (observability/diag.md 3, decisions 23 and 29),
   # on the hosts that run sshd. Its reach is the site's: policy.yml command_callers names
   # the callers' source; until it does, the account is inactive.

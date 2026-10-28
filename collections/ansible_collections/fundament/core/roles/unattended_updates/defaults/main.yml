@@ -6,8 +6,7 @@ unattended_updates_refresh: "*-*-* 05:10"
 unattended_updates_install: "*-*-* 05:50"
 unattended_updates_jitter: 30m
 unattended_updates_kernel_hold: {series: "", reason: ""}
-unattended_updates_exclude: [dbus*, systemd-*, auditd*, unattended-upgrades*, apt-daily*,
-                             dnf-automatic*, fundament-restart-pass*]
+unattended_updates_exclude: []
 unattended_updates_stack_patterns: []
 unattended_updates_stack_command: []
 unattended_updates_stack_timeout: 300

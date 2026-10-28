@@ -1,6 +1,6 @@
-# fundament base: the distribution's sources, the main archive on the site's mirror.
+# fundament base: the distribution's sources, the main archive on the site's mirror if any.
 Types: {{ base_apt_types | join(' ') }}
-URIs: {{ base_mirror_debian }}
+URIs: {{ base_mirror_debian or base_apt_sources[ansible_facts['distribution']].main[ansible_facts['architecture']] }}
 Suites: {% for pocket in base_apt_pockets %}{{ ansible_facts['distribution_release'] }}{{ base_apt_pocket_suffix[pocket] }}{% if not loop.last %} {% endif %}{% endfor %}
 
 Components: {{ base_apt_components | join(' ') }}

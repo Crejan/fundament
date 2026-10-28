@@ -1,8 +1,8 @@
 # fundament fail2ban: the jail on sshd; the site's admin sources are never banned.
 [DEFAULT]
-bantime = {{ fail2ban_bantime }}
-findtime = {{ fail2ban_findtime }}
-maxretry = {{ fail2ban_maxretry }}
+bantime = {{ fail2ban_bantime | int }}
+findtime = {{ fail2ban_findtime | int }}
+maxretry = {{ fail2ban_maxretry | int }}
 ignoreip = {{ (fail2ban_loopback + fail2ban_ignore) | join(' ') }}
 banaction = {{ fail2ban_actions[fail2ban_banaction].banaction }}
 banaction_allports = {{ fail2ban_actions[fail2ban_banaction].allports }}

@@ -50,7 +50,7 @@ WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password"
              "param", "protocol", "target")
 IFACE_ROWS = ("wireguard", "wireless")  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
-SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace")
+SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace", "pinned")
 
 
 @dataclass(frozen=True)

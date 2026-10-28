@@ -30,7 +30,8 @@ argument_specs:
         type: str
         default: ""
         description: The site's apt mirror of the distribution's main archive; empty keeps
-          the distribution's sources untouched. An https URL, or http since apt checks the
+          the distribution's sources untouched, unless base's own sources file is left from
+          an earlier mirror, which then names the distribution's archive again. An https URL, or http since apt checks the
           archive's signature against the keyring the rendered source names (signed in
           meta/fundament.yml, decision 51). Bound.
       base_mirror_rhel:

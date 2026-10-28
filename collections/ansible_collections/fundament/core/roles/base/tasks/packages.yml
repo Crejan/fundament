@@ -30,20 +30,36 @@
       in this release
   when: ansible_facts['os_family'] == 'RedHat'
 
-- name: Refuse a mirror for a distribution base has no sources for
+# A file base rendered for a mirror the site has since removed points it back at the
+# distribution's archive: skipping it would leave every host on a decommissioned mirror
+# with the distribution's entries gone (decision 53).
+- name: Check for base's own sources file
+  ansible.builtin.stat:
+    path: "{{ base_apt_sources_file }}"
+    follow: false
+  register: base_own_sources
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - base_mirror_debian == ''
+
+- name: Decide whether base renders the sources
+  ansible.builtin.set_fact:
+    base_apt_render: >-
+      {{ ansible_facts['os_family'] == 'Debian' and (base_mirror_debian != ''
+         or base_own_sources.stat.exists | default(false)) }}
+
+- name: Refuse sources for a distribution base has none for
   ansible.builtin.assert:
     that:
       - ansible_facts['distribution'] in base_apt_sources
       - ansible_facts['distribution_release'] is match('^[a-z]+\\Z')
       - ansible_facts['architecture'] in base_apt_sources[ansible_facts['distribution']].security
     fail_msg: >-
-      {{ base_host_name }}: the site declares an apt mirror and base renders the sources of
+      {{ base_host_name }}: base renders the sources of
       {{ base_apt_sources.keys() | join(' and ') }} on x86_64 and aarch64 only, not
       {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_release'] }}
       {{ ansible_facts['architecture'] }}
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 - name: Name the mirror's components and pockets
   ansible.builtin.set_fact:
@@ -53,9 +69,7 @@
     base_apt_pockets: >-
       {{ base_apt_pockets_ubuntu if ansible_facts['distribution'] == 'Ubuntu'
          else base_apt_pockets_debian }}
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 - name: Refuse components or pockets out of grammar
   ansible.builtin.assert:
@@ -68,9 +82,7 @@
       {{ base_host_name }}: components {{ base_apt_components }} must be apt component
       names and pockets {{ base_apt_pockets }} hold release, from
       {{ base_apt_pocket_suffix.keys() | join(', ') }}
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 # A keyring shipped as a link is followed only within the keyring directory.
 - name: Check the archive keyring the source names
@@ -78,9 +90,7 @@
     path: "{{ base_apt_sources[ansible_facts['distribution']].keyring }}"
     follow: false
   register: base_keyring
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 - name: Check the keyring a link names
   ansible.builtin.stat:
@@ -88,8 +98,7 @@
     follow: true
   register: base_keyring_target
   when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+    - base_apt_render
     - base_keyring.stat.islnk | default(false)
 
 # Without the keyring apt could not check the mirror: never a source without Signed-By.
@@ -103,9 +112,7 @@
       {{ base_host_name }}: {{ base_apt_sources[ansible_facts['distribution']].keyring }} is
       missing or a link leaving {{ base_keyring_dir }}; install the distribution's archive
       keyring
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 - name: Read the distribution's sources
   fundament.core.apt_sources:
@@ -116,9 +123,7 @@
     own_files: ["{{ base_apt_sources_file }}"]
     state: inspect
   register: base_vendor
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 # A vendor deb822 file with another archive is never removed; a suite base cannot name
 # as a pocket would be lost in the conversion.
@@ -133,9 +138,7 @@
       entry to its own file under /etc/apt/sources.list.d{% else %}the distribution's
       sources name suites {{ base_vendor.unknown_suites | join(', ') }}, which are no
       pocket of {{ ansible_facts['distribution_release'] }}{% endif %}
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 # A pocket the host used stays (review N3): the site's pockets plus the ones its
 # distribution entries carried; deb-src likewise (review O2).
@@ -144,13 +147,11 @@
     base_apt_pockets: >-
       {{ (base_apt_pockets + (base_vendor.pockets | reject('eq', 'security') | list)) | unique }}
     base_apt_types: "{{ ['deb', 'deb-src'] if base_vendor.deb_src else ['deb'] }}"
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
-# Only when declared: a mirror is a site's routing workaround, never a product default
-# (baseline trap 2).
-- name: Render the distribution's sources on the site's mirror
+# Only when declared, or to undo one: a mirror is a site's routing workaround, never a
+# product default (baseline trap 2).
+- name: Render the distribution's sources, the main archive on the site's mirror if any
   ansible.builtin.template:
     src: fundament.sources.j2
     dest: "{{ base_apt_sources_file }}"
@@ -158,9 +159,7 @@
     group: root
     mode: "0644"
   register: base_sources_written
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 # Each distribution entry goes, every other line stays; the deb822 file only when every
 # URI of every stanza is the distribution's.
@@ -172,9 +171,7 @@
     deb822_files: ["{{ base_apt_sources[ansible_facts['distribution']].vendor_sources }}"]
     state: convert
   register: base_vendor_converted
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - base_mirror_debian != ''
+  when: base_apt_render
 
 - name: Refresh the package cache after the sources changed
   ansible.builtin.apt:

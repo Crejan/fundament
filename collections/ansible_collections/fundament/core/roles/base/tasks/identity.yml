@@ -28,37 +28,20 @@
       the hosts line maps the short name only
   when: base_fqdn == ''
 
-# FQDN first, so hostname -f answers it and GSSAPI finds its keytab entry (trap 4).
-- name: Map the names to 127.0.1.1
-  ansible.builtin.lineinfile:
+# FQDN first, so hostname -f answers it and GSSAPI finds its keytab entry (trap 4). The
+# names leave every other line first: a cloud-init 127.0.0.1 line, ::1, an installer's
+# 127.0.1.1 or a stale address line sorts ahead and wins the lookup (review M1, decision
+# 53). A cluster node maps them to the model's address, never a fact's (decision 51, D2);
+# the guard refused an empty one, so no 127.0.1.1 fallback.
+- name: Map the names to one address and take them off every other line
+  fundament.core.hosts_line:
     path: /etc/hosts
-    regexp: '^127\.0\.1\.1\s'
-    line: "127.0.1.1 {{ (([base_fqdn] if base_fqdn else []) + [base_host_name]) | join(' ') }}"
+    address: "{{ base_loopback_address if base_hosts_loopback else base_hosts_address }}"
+    names: "{{ ([base_fqdn] if base_fqdn else []) + [base_host_name] }}"
+    loopback: "{{ base_hosts_loopback }}"
     owner: root
     group: root
     mode: "0644"
-  when: base_hosts_loopback
-
-# An installer's 127.0.1.1 line sorts first and wins the lookup: it goes before the
-# address line is written (review M1).
-- name: Drop the loopback line where the names map to the host's address
-  ansible.builtin.lineinfile:
-    path: /etc/hosts
-    regexp: '^127\.0\.1\.1\s'
-    state: absent
-  when: not base_hosts_loopback
-
-# A cluster node resolves its name to the address the cluster uses, the model's, never a
-# fact's (decision 51, D2); the guard refused an empty one, so no 127.0.1.1 fallback.
-- name: Map the names to the model's address of the host
-  ansible.builtin.lineinfile:
-    path: /etc/hosts
-    regexp: "^{{ base_hosts_address | regex_escape }}\\s"
-    line: "{{ base_hosts_address }} {{ (([base_fqdn] if base_fqdn else []) + [base_host_name]) | join(' ') }}"
-    owner: root
-    group: root
-    mode: "0644"
-  when: not base_hosts_loopback
 
 # tzdata ships some names as links (UTC, the backward names): a link is followed only
 # while it stays inside /usr/share/zoneinfo.

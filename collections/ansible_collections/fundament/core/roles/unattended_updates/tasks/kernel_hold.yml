@@ -15,19 +15,45 @@
     manager: apt
   when: ansible_facts['os_family'] == 'Debian'
 
+- name: Name the installed kernel meta packages
+  ansible.builtin.set_fact:
+    unattended_updates_kernel_metas: >-
+      {{ (unattended_updates_kernel_images
+          + unattended_updates_kernel_images | map('regex_replace', '^linux-image-', 'linux-') | list
+          + unattended_updates_kernel_images | map('regex_replace', '^linux-image-', 'linux-headers-') | list
+          + unattended_updates_kernel_extra)
+         | select('in', unattended_updates_installed) | unique | sort | list }}
+  vars:
+    unattended_updates_installed: "{{ ansible_facts['packages'] | default({}) | list }}"
+    unattended_updates_kernel_images: >-
+      {{ unattended_updates_installed | select('match', unattended_updates_kernel_image) | list }}
+  when: ansible_facts['os_family'] == 'Debian'
+
+# A hold that holds nothing would report the series held while the next upgrade replaces
+# the kernel (decision 53).
+- name: Refuse a kernel hold that finds no meta package
+  ansible.builtin.assert:
+    that: unattended_updates_kernel_metas | length > 0
+    fail_msg: >-
+      the host holds kernel series {{ unattended_updates_kernel_hold.series }}, but no
+      installed package is a kernel meta package (linux-image-<flavour> or
+      {{ unattended_updates_kernel_extra | join(', ') }}); nothing would be held
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - unattended_updates_kernel_hold.series != ''
+
 - name: Hold or release the installed kernel meta packages
   ansible.builtin.dpkg_selections:
     name: "{{ item }}"
     selection: "{{ 'hold' if unattended_updates_kernel_hold.series else 'install' }}"
-  loop: >-
-    {{ ansible_facts['packages'] | default({}) | list
-       | select('match', unattended_updates_kernel_meta.get(ansible_facts['distribution'], ['(?!)']) | join('|'))
-       | sort | list }}
+  loop: "{{ unattended_updates_kernel_metas }}"
   when: ansible_facts['os_family'] == 'Debian'
 
 - name: Report the kernel hold
   ansible.builtin.debug:
     msg: >-
       kernel series {{ unattended_updates_kernel_hold.series }} held
-      ({{ unattended_updates_kernel_hold.reason }}); running {{ ansible_facts['kernel'] }}
+      ({{ unattended_updates_kernel_hold.reason }}) on
+      {{ unattended_updates_kernel_metas | default([]) | join(', ') }}; running
+      {{ ansible_facts['kernel'] }}
   when: unattended_updates_kernel_hold.series != ''

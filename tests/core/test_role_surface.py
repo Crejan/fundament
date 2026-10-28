@@ -202,7 +202,8 @@ def test_command_with_argv_and_unsafe_values_pass(tmp_path):
 
 
 def test_defaults_vars_meta_and_templates_are_scanned_files_are_not(tmp_path):
-    root, role = _role(tmp_path, "- ansible.builtin.debug: {msg: hi}\n",
+    # Written outside /etc/apt by a literal destination: no apt text (decision 53).
+    root, role = _role(tmp_path, "- ansible.builtin.template: {src: conf_j2, dest: /etc/x}\n",
                        defaults__main_yml="r_a: \"{{ '%s' % b }}\"\n",
                        vars__main_yml="r_b: '{{ c.format(1) }}'\n",
                        meta__argument_specs_yml="x: '{{ d | attr(\"e\") }}'\n",
@@ -251,7 +252,7 @@ def test_every_rule_is_described():
     assert set(RULES) == {"lex", "format-call", "format-filter", "percent", "dunder", "attr",
                           "delegate", "shell", "regex-anchor", "hostvars", "vars",
                           "target", "lookup", "computed-call", "connection", "include",
-                          "apt-insecure"}
+                          "apt-insecure", "vars-file", "args"}
 
 
 @pytest.mark.parametrize("text", [

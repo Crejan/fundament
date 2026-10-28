@@ -246,3 +246,17 @@ def test_the_pass_never_waits_on_a_slow_unit_forever(script, systemctl):
     rc = restart.restart({**SETTINGS, "unit_timeout_sec": 1},
                          restart.Pass({"systemctl": slow, "needs-restarting": nr}))
     assert rc == 1 and time.monotonic() - start < 4
+
+
+def test_the_floor_holds_with_an_empty_exclude(script, systemctl):
+    """Decision 53 (review finding 5): a settings file without the floor still never
+    restarts dbus, systemd's units, auditd, the updaters or the pass itself."""
+    path, log = systemctl
+    nr = script("needs-restarting",
+                "printf 'dbus.service\\nsystemd-journald.service\\nauditd.service\\n"
+                "apt-daily-upgrade.service\\nunattended-upgrades.service\\n"
+                "dnf-automatic.service\\nfundament-restart-pass.service\\nnginx.service\\n'\n")
+    rc = restart.restart({**SETTINGS, "exclude": []},
+                         restart.Pass({"systemctl": path, "needs-restarting": nr}))
+    assert rc == 0
+    assert [c for c in _calls(log) if c.startswith("restart")] == ["restart nginx.service"]

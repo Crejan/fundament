@@ -199,7 +199,7 @@ owner joins the list once. One check covers both paths: the owner is not
 the pointer itself, is no pointer itself, sits on an entity the view knows
 (or `site`), is a derived slot or the one `shared_slots` creates, and is
 equal to the pointer's slot but for the key (kind, gate, required,
-generator, params, replace). The last is the rule that a ref two entries
+generator, params, replace, pinned). The last is the rule that a ref two entries
 derive differently is refused, applied to owners; the refusal names each
 field that differs. Also refused: a pointer key no slot of the entity has,
 and a `shared_slots` key no catalogue entry declares at all. A shared key

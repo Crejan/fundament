@@ -24,13 +24,18 @@ from ..settings import SettingsError, load_settings
 
 SCHEMA: dict[str, Any] = {
     "source": str,  # needs-restarting or needrestart
-    "exclude": (list, []),  # fnmatch patterns never restarted unattended
+    "exclude": (list, []),  # fnmatch patterns never restarted, added to EXCLUDE_FLOOR
     "stack": (list, []),  # fnmatch patterns restarted as one through stack_command
     "stack_command": (list, []),  # argv, its first word absolute
     "stack_timeout_sec": (int, 300),
     "unit_timeout_sec": (int, 90),
 }
 SOURCES = ("needs-restarting", "needrestart")
+# Never restarted, whatever the settings say: dbus, systemd's units and auditd take the
+# host with them (updates trap 2); the updaters and the pass would restart themselves. The
+# role writes the same floor; this one holds a settings file without it.
+EXCLUDE_FLOOR = ("dbus*", "systemd-*", "auditd*", "unattended-upgrades*", "apt-daily*",
+                 "dnf-automatic*", "fundament-restart-pass*")
 QUERY_TIMEOUT_SEC = 300.0
 # A unit token anywhere on a line: both output forms of needs-restarting carry one, a
 # header carries none.
@@ -104,7 +109,7 @@ def restart(settings: Mapping[str, Any], runner: Pass) -> int:
     stack: list[str] = []
     single: list[str] = []
     for unit in units:
-        if _matches(unit, settings["exclude"]):
+        if _matches(unit, [*EXCLUDE_FLOOR, *settings["exclude"]]):
             _log.info("%s: excluded, not restarted", unit)
             continue
         if not runner.run(["systemctl", "is-active", "--quiet", unit],

@@ -9,7 +9,7 @@ the model's kernel hold. It reboots nothing. Phase `harden`, after the kit
 Inputs: `meta/argument_specs.yml` (defaults in `defaults/main.yml`); bound
 set: `meta/fundament.yml`. Constants (`vars/main.yml`): the security
 origins per distribution (never a vendor repository), the kernel meta
-packages a hold pins, per family the packages, timers and windows, the
+packages a hold pins, the restart floor, per family the packages, timers and windows, the
 updater the pass follows and its source, the settings file and the pass
 unit.
 
@@ -34,17 +34,27 @@ directory are bound: no task of the role reads them.
 
 Plain options with mechanism defaults, set by class values:
 `unattended_updates_enabled` (off switch: the refresh timer stays, the
-install stops), `unattended_updates_exclude`,
+install stops), `unattended_updates_exclude` (below),
 `unattended_updates_stack_patterns` and `unattended_updates_stack_command`
 (an argv, its first word a canonical absolute path, required with
 patterns), `unattended_updates_stack_timeout`,
 `unattended_updates_unit_timeout`.
 
+`unattended_updates_exclude` defaults to `[]` and only adds: the settings
+file's `exclude` is `unattended_updates_exclude_floor` plus the site's
+patterns, and no value removes a floor unit. The floor is the units whose
+restart takes the host or the run with it (dbus, systemd's units, auditd,
+the updaters, the pass itself); the program holds the same floor for a
+settings file without it
+([../host/programs.md#fundament-restart-pass](../host/programs.md#fundament-restart-pass)).
+A class list that repeats floor patterns still works.
+
 ## Order of a converge
 
 1. **Guard**: a known family, the kit prefix canonical, the stack command
-   and every pattern in grammar, timeouts positive, the series a dotted
-   number.
+   and every pattern in grammar, timeouts positive integers in digits
+   ([../model/roles.md#integer-options](../model/roles.md#integer-options)),
+   the series a dotted number.
 2. **Updater**: apt: `unattended-upgrades` and needrestart;
    `update-notifier-common` only where it has a candidate (installing it
    unconditionally aborts a Debian host); `20auto-upgrades`; the drop-in
@@ -64,11 +74,28 @@ patterns), `unattended_updates_stack_timeout`,
    `TimeoutStartSec` the stack bound plus a minute, `FUNDAMENT_UNIT=%n`),
    and a `Wants=` drop-in on the updater's service. Never
    `ExecStopPost=`, which would run inside the updater's stop timeout.
-5. **Kernel hold**: on apt the installed kernel meta packages, matched by
-   the patterns of `unattended_updates_kernel_meta` (HWE metas included,
-   no release literal), are held while the model holds a series and
-   released when it drops it, and the hold is reported. A kernel hold on
-   dnf fails the host by name: this release holds kernels on apt only.
+5. **Kernel hold** ([below](#the-kernel-hold)).
 
 The pending-update collector is not started here
 ([../host/programs.md#fundament-updates-collect](../host/programs.md#fundament-updates-collect)).
+
+## The kernel hold
+
+On apt the role holds the installed kernel meta packages while the model
+holds a series and releases them when it drops it. The set:
+
+- every installed package matching `unattended_updates_kernel_image`:
+  `linux-image-<flavour>` without an ABI version in its name, whatever the
+  flavour (realtime, cloud, virtual, lowlatency, provider, HWE and edge
+  kernels);
+- for each, its `linux-<flavour>` and `linux-headers-<flavour>` where
+  installed;
+- `unattended_updates_kernel_extra` where installed: the hypervisor's own
+  kernel meta.
+
+Generic rather than per distribution, so no flavour is missed silently
+and no release literal ages in the role. With a series set and nothing in
+the set, the role fails naming the series: a hold that holds nothing
+would report the series held while the next upgrade replaces the kernel.
+The report names the packages held and the running kernel. A kernel hold
+on dnf fails the host by name: this release holds kernels on apt only.

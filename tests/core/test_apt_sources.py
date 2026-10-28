@@ -214,8 +214,8 @@ def test_the_role_reads_and_converts_through_the_module():
     tasks = yaml.safe_load((VARS.parent.parent / "tasks" / "packages.yml").read_text())
     names = [t["name"] for t in tasks]
     order = ["Read the distribution's sources", "Refuse sources the conversion would lose",
-             "Keep the pockets the host used", "Render the distribution's sources on the "
-             "site's mirror", "Convert the distribution's own entries"]
+             "Keep the pockets the host used", "Render the distribution's sources, the main "
+             "archive on the site's mirror if any", "Convert the distribution's own entries"]
     assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
     assert not any("ansible.builtin.lineinfile" in t or "ansible.builtin.slurp" in t
                    for t in tasks)
@@ -232,3 +232,39 @@ def test_o2_deb_src_is_kept_and_sticky(mod, tmp_path):
     assert mod.inspect(ARCHIVES["Debian"], "bookworm", [], [], [str(own)])["deb_src"] is True
     template = (VARS.parent.parent / "templates" / "fundament.sources.j2").read_text()
     assert template.count("Types: {{ base_apt_types | join(' ') }}") == 2
+
+
+# -- decision 53 (review finding 7) ------------------------------------------------------
+
+def test_r7_a_repeated_field_is_refused(mod, tmp_path):
+    """The review's apt/ probe: the vendor URI was overwritten by the second URIs field and
+    the file judged the distribution's."""
+    text = ("Types: deb\nURIs: http://vendor.example.org/repo\n"
+            "URIs: http://deb.debian.org/debian\nSuites: bookworm\nComponents: main\n")
+    with pytest.raises(ValueError, match="repeats"):
+        _inspect(mod, tmp_path, "Debian", "bookworm", text)
+    with pytest.raises(ValueError, match="repeats"):
+        mod.parse_deb822("Types: deb\nuris: a\nURIs: b\n")
+
+
+def test_r7_deb_src_suites_are_judged(mod, tmp_path):
+    found = _inspect(mod, tmp_path, "Debian", "bookworm",
+                     lines="deb http://deb.debian.org/debian bookworm main\n"
+                           "deb-src http://deb.debian.org/debian sid main\n")
+    assert found["unknown_suites"] == ["sid"]
+    found = _inspect(mod, tmp_path, "Debian", "bookworm",
+                     lines="deb-src http://deb.debian.org/debian bookworm-backports main\n")
+    assert found["pockets"] == ["backports"] and found["unknown_suites"] == []
+
+
+def test_r7_a_stanza_without_uris_is_foreign(mod, tmp_path):
+    text = DEBIAN_CDN + "\nTypes: deb\nSuites: bookworm\nComponents: main\n"
+    found = _inspect(mod, tmp_path, "Debian", "bookworm", text)
+    assert found["foreign"] == [{"file": str(tmp_path / "x.sources"),
+                                 "uri": "a stanza without URIs"}]
+
+
+def test_r7_the_role_stops_on_a_foreign_file():
+    tasks = yaml.safe_load((VARS.parent.parent / "tasks" / "packages.yml").read_text())
+    guard = next(t for t in tasks if t["name"] == "Refuse sources the conversion would lose")
+    assert "base_vendor.foreign | length == 0" in guard["ansible.builtin.assert"]["that"]

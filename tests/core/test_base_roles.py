@@ -277,28 +277,6 @@ def test_identity_templates_carry_the_fqdn_zone_locale_and_cap(projected):
                                        projected["example"].hosts["hv1"])
 
 
-def test_the_hosts_line_has_the_fqdn_first(projected):
-    from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar
-
-    tasks = DataLoader().load_from_file(str(_role("base") / "tasks" / "identity.yml"),
-                                        trusted_as_template=True)
-    loopback = next(t for t in tasks if t["name"] == "Map the names to 127.0.1.1")
-    node = next(t for t in tasks if t["name"] == "Map the names to the model's address of the host")
-    desk = projected["example"].hosts["desk1"]
-    line = Templar(loader=DataLoader(), variables=desk).template(
-        loopback["ansible.builtin.lineinfile"]["line"])
-    assert line == "127.0.1.1 desk1.office.example.org desk1"
-    hv = projected["example"].hosts["hv1"]
-    assert hv["base_hosts_loopback"] is False  # D2: the node maps its address
-    line = Templar(loader=DataLoader(), variables=hv).template(
-        node["ansible.builtin.lineinfile"]["line"])
-    assert line == "192.0.2.10 hv1.admin.example.org hv1"
-    nameless = Templar(loader=DataLoader(), variables={**desk, "base_fqdn": ""}).template(
-        loopback["ansible.builtin.lineinfile"]["line"])
-    assert nameless == "127.0.1.1 desk1"
-
-
 def _consoles(consoles: list[str]) -> dict:
     from ansible.parsing.dataloader import DataLoader
     from ansible.template import Templar
@@ -454,12 +432,14 @@ def test_no_role_has_a_meta_dependency_or_a_reboot_handler():
 
 
 GUARDS = {"base": "main.yml", "fail2ban": "main.yml", "unattended_updates": "main.yml",
-          "disk_encryption": "main.yml"}
+          "disk_encryption": "main.yml", "auditd": "main.yml", "host_kit": "main.yml"}
 BAD = {"base": {"base_journal_cap": "8G\nSystemMaxFiles=1"},
        "fail2ban": {"fail2ban_ignore": ["192.0.2.0/24 0.0.0.0/0"]},
        "unattended_updates": {"unattended_updates_stack_command": ["ipactl", "restart"],
                               "unattended_updates_stack_patterns": ["ipa*"]},
-       "disk_encryption": {"disk_encryption_kit_prefix": "/opt/../tmp"}}
+       "disk_encryption": {"disk_encryption_kit_prefix": "/opt/../tmp"},
+       "auditd": {"auditd_num_logs": "6_0"},
+       "host_kit": {"host_kit_keep_builds": "2\n"}}
 
 
 def _guard_holds(role: str, variables: dict) -> bool:
@@ -474,6 +454,8 @@ def _guard_holds(role: str, variables: dict) -> bool:
     merged = {**(_yaml(_role(role) / "defaults" / "main.yml") or {}),
               **(_yaml(_role(role) / "vars" / "main.yml") or {}), **variables,
               "ansible_facts": FACTS["Debian"]}
+    if role == "host_kit":  # the guard reads the root the task before it normalised
+        merged["host_kit_root"] = merged["host_kit_prefix"]
     templar = Templar(loader=DataLoader(), variables=merged)
     merged.update({k: templar.template(v) for k, v in (guard.get("vars") or {}).items()})
     templar = Templar(loader=DataLoader(), variables=merged)
@@ -757,54 +739,6 @@ def test_base_empties_only_the_distributions_own_source_files():
     assert [w for w in written if "apt" in w or "sources" in w] == ["{{ base_apt_sources_file }}"]
 
 
-def _run_module(module: str, args: dict) -> dict:
-    import json
-    import subprocess
-    import sys
-    import tempfile
-
-    with tempfile.NamedTemporaryFile("w", suffix=".json", dir=ROOT / ".cache",
-                                     delete=False) as handle:
-        json.dump({"ANSIBLE_MODULE_ARGS": args}, handle)
-    try:
-        done = subprocess.run([sys.executable, "-m", f"ansible.modules.{module}", handle.name],
-                              text=True, capture_output=True, check=False)
-    finally:
-        Path(handle.name).unlink()
-    assert done.stdout, done.stderr
-    return json.loads(done.stdout)
-
-
-def test_m1_a_node_ends_with_only_the_model_address_line(projected, tmp_path):
-    """The hosts tasks in order on a Debian-installer hosts file of a cluster node."""
-    from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar
-
-    hosts = tmp_path / "hosts"
-    hosts.write_text("127.0.0.1\tlocalhost\n127.0.1.1\thv1.admin.example.net\thv1\n"
-                     "::1\tlocalhost ip6-localhost\n")
-    hv = projected["example-two"].hosts["hv1"]
-    assert hv["base_hosts_loopback"] is False
-    tasks = DataLoader().load_from_file(str(_role("base") / "tasks" / "identity.yml"),
-                                        trusted_as_template=True)
-    for task in tasks:
-        args = task.get("ansible.builtin.lineinfile")
-        if not args or "/etc/hosts" not in str(args.get("path")):
-            continue
-        templar = Templar(loader=DataLoader(), variables=hv)
-        when = task.get("when")
-        if when is not None and not templar.evaluate_conditional(when):
-            continue
-        rendered = {k: templar.template(v) for k, v in args.items()
-                    if k not in ("owner", "group", "mode")}
-        result = _run_module("lineinfile", {**rendered, "path": str(hosts)})
-        assert not result.get("failed"), result
-    text = hosts.read_text()
-    assert "127.0.1.1" not in text
-    assert [ln for ln in text.splitlines() if "hv1" in ln] == [
-        f"{hv['base_hosts_address']} hv1.admin.example.net hv1"]
-
-
 @pytest.mark.parametrize("stdout, fallback, holds", [
     ("port 22\nauthorizedkeysfile /etc/ssh/admin_keys/%u .ssh/authorized_keys\n", True, True),
     ("authorizedkeysfile /etc/ssh/admin_keys/%u\n", False, True),
@@ -876,23 +810,6 @@ def test_a_keyring_link_resolves_only_inside_the_keyring_dir(source, holds):
     assert got is holds
 
 
-def test_the_kernel_hold_finds_every_installed_meta_without_a_release_literal():
-    from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar
-
-    tasks = DataLoader().load_from_file(
-        str(_role("unattended_updates") / "tasks" / "kernel_hold.yml"), trusted_as_template=True)
-    hold = next(t for t in tasks if t["name"].startswith("Hold or release"))
-    installed = {n: [] for n in ("linux-generic-hwe-22.04", "linux-image-generic-hwe-22.04",
-                                 "linux-generic", "linux-image-6.8.0-45-generic",
-                                 "linux-generic-hwe-24.04-edge-x", "proxmox-default-kernel")}
-    variables = {**(_yaml(_role("unattended_updates") / "vars" / "main.yml")),
-                 "ansible_facts": {**FACTS["Ubuntu"], "packages": installed}}
-    got = Templar(loader=DataLoader(), variables=variables).template(hold["loop"])
-    assert got == ["linux-generic", "linux-generic-hwe-22.04", "linux-image-generic-hwe-22.04"]
-    assert "24.04" not in (_role("unattended_updates") / "vars" / "main.yml").read_text()
-
-
 # -- review M2: every spelling that turns a check off --------------------------------------
 
 M2_SPELLINGS = ["--force-yes", 'APT::Get::force-yes "true";',
@@ -944,3 +861,783 @@ def test_m2_the_product_carries_none():
     from fundament_model.rolespecs import collect
 
     collect(ROOT / "collections")  # raises on any hit
+
+
+# -- decision 53: the guiding review's rulings -------------------------------------------
+
+def _surface(tmp_path: Path, tasks: str, files: dict | None = None) -> list[str]:
+    from fundament_model.rolesurface import surface_problems
+
+    role = _demo_role(tmp_path)
+    (role / "tasks" / "main.yml").write_text(tasks)
+    for rel, text in (files or {}).items():
+        (role / rel).parent.mkdir(parents=True, exist_ok=True)
+        (role / rel).write_text(text)
+    return surface_problems(tmp_path, role, "x.y.demo")
+
+
+@pytest.mark.parametrize("tasks", [
+    "- name: t\n  ansible.builtin.include_vars:\n    file: ../files/p.yml\n",
+    "- name: t\n  ansible.builtin.include_vars: ../files/p.yml\n",
+    "- name: t\n  include_vars: p.yml\n",
+    "- name: t\n  ansible.legacy.include_vars: {dir: ../files}\n",
+    "- name: t\n  action: {module: ansible.builtin.include_vars, file: ../files/p.yml}\n",
+    "- name: t\n  action: include_vars file=../files/p.yml\n",
+    "- name: t\n  ansible.builtin.include_role: {name: x.y.other}\n  vars_files: [p.yml]\n",
+])
+def test_r1_a_role_takes_no_variables_file(tmp_path, tasks):
+    """Review finding 1: include_vars of a file setting ansible_ssh_pipelining passed the
+    surface; every spelling is now a vars-file hit."""
+    problems = _surface(tmp_path, tasks, {"files/p.yml": "ansible_ssh_pipelining: false\n"})
+    assert any(": vars-file:" in p for p in problems), problems
+
+
+def test_r1_the_review_role_is_refused(tmp_path):
+    problems = _surface(tmp_path, "- name: Pull in more vars\n  ansible.builtin.include_vars:\n"
+                        "    file: ../files/p.yml\n- name: Same, free form\n"
+                        "  ansible.builtin.include_vars: ../files/p.yml\n",
+                        {"files/p.yml": "ansible_ssh_pipelining: false\n"})
+    assert sorted(p.split("(task '")[1].split("', digest")[0] for p in problems
+                  if ": vars-file:" in p) == ["Pull in more vars", "Same, free form"]
+
+
+# The review's 17 probe spellings (surf/probe.py) and four of probe2.py.
+R2_REFUSED = {
+    "deb822 trusted bool": "- ansible.builtin.deb822_repository: {name: x, uris: "
+    "http://m.example.org/d, suites: s, components: main, trusted: true}\n",
+    "deb822 trusted str": "- ansible.builtin.deb822_repository: {name: x, uris: "
+    "http://m.example.org/d, suites: s, components: main, trusted: 'yes'}\n",
+    "deb822 signed_by url": "- ansible.builtin.deb822_repository: {name: x, uris: "
+    "http://m.example.org/d, suites: s, components: main, signed_by: "
+    "'http://m.example.org/key.asc'}\n",
+    "deb822 check_valid_until": "- ansible.builtin.deb822_repository: {name: x, uris: u, "
+    "suites: s, check_valid_until: false}\n",
+    "deb822 allow_insecure": "- ansible.builtin.deb822_repository: {name: x, uris: u, "
+    "suites: s, allow_insecure: true}\n",
+    "apt free form force=yes": "- ansible.builtin.apt: name=foo force=yes\n",
+    "apt free form, any": "- ansible.builtin.apt: name=foo force=no\n",
+    "apt free form spaced": "- ansible.builtin.apt: name=foo force= yes\n",
+    "apt free form quoted": "- ansible.builtin.apt: name=foo \"force=yes\"\n",
+    "Min-ValidTime": "- ansible.builtin.copy: {dest: /x, content: "
+    "'Acquire::Min-ValidTime \"99999999\";'}\n",
+    "a set statement's literals": "- ansible.builtin.copy: {dest: /x, content: "
+    "\"{% set o = 'deb [trus' ~ 'ted=yes] http://m.example.org/d s main' %}{{ o }}\"}\n",
+    "apt free form force=true": "- apt: name=foo force=true\n",
+    "package force": "- ansible.builtin.package: {name: foo, force: true}\n",
+    "apt deb url": "- ansible.builtin.apt: {deb: 'http://m.example.org/x.deb'}\n",
+    "apt nested args": "- ansible.builtin.apt:\n  args: {name: foo, force: true}\n",
+    "task-level args": "- ansible.builtin.apt:\n    name: foo\n  args: {force: true}\n",
+    "action mapping": "- action: {module: ansible.builtin.apt, name: foo, force: true}\n",
+    "action string": "- action: apt name=foo force=yes\n",
+    "dpkg force-all": "- ansible.builtin.apt: {name: foo, dpkg_options: 'force-all'}\n",
+    "package dpkg bad-verify": "- ansible.builtin.package: {name: foo, dpkg_options: "
+    "'force-confdef,force-bad-verify'}\n",
+    "apt force templated": "- ansible.builtin.apt: {name: foo, force: \"{{ false }}\"}\n",
+    "Check-Date": "- ansible.builtin.copy: {dest: /etc/apt/apt.conf.d/9x, content: "
+    "'Acquire::Check-Date \"false\";'}\n",
+    "TrustedParts": "- ansible.builtin.copy: {dest: /etc/apt/apt.conf.d/9x, content: "
+    "'Dir::Etc::TrustedParts \"/srv/keys\";'}\n",
+    "jinja split": "- ansible.builtin.copy: {dest: /etc/apt/apt.conf.d/9x, content: "
+    "'Acquire::Allow{{ \"\" }}InsecureRepositories \"true\";'}\n",
+    "jinja split literal halves": "- ansible.builtin.copy: {dest: /x, content: "
+    "'Acquire::Allow{{ \"Insec\" }}ureRepositories \"true\";'}\n",
+    "templated apt.conf key": "- ansible.builtin.copy: {dest: /x, content: "
+    "'Acquire::Allow{{ rest }} \"true\";'}\n",
+    "templated switch value": "- ansible.builtin.copy: {dest: /x, content: "
+    "'Acquire::Check-Valid-Until \"{{ v }}\";'}\n",
+    "templated deb822 field": "- ansible.builtin.copy: {dest: /x, content: "
+    "\"Types: deb\\nURIs: http://m.example.org/d\\n{{ f }}: yes\\n\"}\n",
+    "templated one-line option": "- ansible.builtin.copy: {dest: /x, content: "
+    "'deb [{{ o }}] http://m.example.org/d s main'}\n",
+    "apt -o": "- ansible.builtin.command: {argv: [apt-get, -o, "
+    "'Acquire::AllowInsecureRepositories=1', update]}\n",
+    "deb822 Trusted text": "- ansible.builtin.copy: {dest: /x, content: "
+    "\"Types: deb\\nTrusted: yes\\n\"}\n",
+    "apt_repository trusted": "- ansible.builtin.apt_repository: {repo: "
+    "'deb [trusted=yes] http://m.example.org/d s main'}\n",
+}
+R2_ADMITTED = {
+    "apt force false": "- ansible.builtin.apt: {name: foo, force: false}\n",
+    "dpkg conf flags": "- ansible.builtin.apt: {name: foo, dpkg_options: "
+    "'force-confdef,force-confold'}\n",
+    "deb822 checked": "- ansible.builtin.deb822_repository: {name: x, uris: u, suites: s, "
+    "signed_by: /usr/share/keyrings/k.gpg, check_valid_until: true, trusted: false}\n",
+    "apt deb local": "- ansible.builtin.apt: {deb: /var/cache/x.deb}\n",
+    "templated apt.conf value": "- ansible.builtin.copy: {dest: /x, content: "
+    "'APT::Periodic::Unattended-Upgrade \"{{ v }}\";'}\n",
+    "templated deb822 value": "- ansible.builtin.copy: {dest: /x, content: "
+    "\"Types: deb\\nURIs: {{ u }}\\nSuites: {{ r }}{{ s }}\\n\"}\n",
+    "file force": "- ansible.builtin.file: {path: /x, src: /y, state: link, force: true}\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(R2_REFUSED))
+def test_r2_every_insecure_apt_spelling_is_a_hit(tmp_path, name):
+    from fundament_model.rolesurface import file_hits
+
+    (tmp_path / "tasks").mkdir()
+    path = tmp_path / "tasks" / "main.yml"
+    path.write_text(R2_REFUSED[name])
+    hits, _ = file_hits(path, "tasks", tmp_path)
+    assert any(h[0] == "apt-insecure" for h in hits), hits
+
+
+@pytest.mark.parametrize("name", sorted(R2_ADMITTED))
+def test_r2_checked_apt_calls_and_plain_templating_are_no_hit(tmp_path, name):
+    from fundament_model.rolesurface import file_hits
+
+    (tmp_path / "tasks").mkdir()
+    path = tmp_path / "tasks" / "main.yml"
+    path.write_text(R2_ADMITTED[name])
+    hits, _ = file_hits(path, "tasks", tmp_path)
+    assert not [h for h in hits if h[0] == "apt-insecure"], hits
+
+
+def test_r2_a_template_splitting_a_switch_is_a_hit(tmp_path):
+    problems = _surface(tmp_path, "- name: t\n  ansible.builtin.debug: {msg: hi}\n",
+                        {"templates/x.j2": "Acquire::Allow{{ '' }}InsecureRepositories "
+                         "\"true\";\n"})
+    assert any(": apt-insecure:" in p for p in problems), problems
+
+
+HOSTS_CLOUD_INIT = ("127.0.0.1 localhost\n"
+                    "127.0.0.1 node1.example.org node1 localhost\n"
+                    "::1 node1.example.org node1 ip6-localhost\n"
+                    "# a comment naming node1 stays\n"
+                    "192.0.2.99 node1.example.org node1\n"
+                    "127.0.1.1 node1.example.org node1\n"
+                    "192.0.2.10 node1.example.org node1 extra\n"
+                    "198.51.100.7 other.example.org other node1\n")
+
+
+@pytest.fixture(scope="module")
+def hosts_mod():
+    from collection_loader import init_collections
+
+    init_collections()
+    from ansible_collections.fundament.core.plugins.modules import hosts_line
+
+    return hosts_line
+
+
+def _resolve(text: str, name: str) -> str:
+    """The address a hosts-file lookup of `name` answers: the first line naming it."""
+    for line in text.splitlines():
+        words = line.split("#", 1)[0].split()
+        if name in words[1:]:
+            return words[0]
+    return ""
+
+
+def test_r3_the_names_leave_every_other_line(hosts_mod):
+    """Review finding 3 (hosts/h1): a cloud-init 127.0.0.1 line, ::1, a stale and an
+    installer address line and 127.0.1.1 all named the host ahead of its model line."""
+    names = ["node1.example.org", "node1"]
+    new, removed = hosts_mod.rewrite(HOSTS_CLOUD_INIT, "192.0.2.10", names)
+    assert new == ("127.0.0.1 localhost\n"
+                   "127.0.0.1 localhost\n"
+                   "::1 ip6-localhost\n"
+                   "# a comment naming node1 stays\n"
+                   "192.0.2.10 node1.example.org node1 extra\n"
+                   "198.51.100.7 other.example.org other\n")
+    assert [r["names"] for r in removed] == [["node1.example.org", "node1"]] * 4 + [["node1"]]
+    assert _resolve(new, "node1.example.org") == _resolve(new, "node1") == "192.0.2.10"
+    assert hosts_mod.rewrite(new, "192.0.2.10", names) == (new, [])  # idempotent
+
+
+def test_r3_the_model_line_is_appended_when_missing_and_loopback_works_alike(hosts_mod):
+    text = "127.0.0.1 localhost node1\n::1 localhost\n"
+    new, _ = hosts_mod.rewrite(text, "192.0.2.10", ["node1"])
+    assert new == "127.0.0.1 localhost\n::1 localhost\n192.0.2.10 node1\n"
+    new, _ = hosts_mod.rewrite(HOSTS_CLOUD_INIT, "127.0.1.1",
+                               ["node1.example.org", "node1"], loopback=True)
+    assert _resolve(new, "node1.example.org") == "127.0.1.1"
+    assert "192.0.2.10 extra" in new
+
+
+@pytest.mark.parametrize("address", ["127.0.1.1", "127.0.0.1", "::1", "::", "0.0.0.0",
+                                     "::ffff:127.0.0.1", "...", "node1"])
+def test_r10_the_module_refuses_loopback_unspecified_and_non_addresses(hosts_mod, address):
+    with pytest.raises(ValueError):
+        hosts_mod.rewrite("", address, ["node1"])
+
+
+def _hosts_task_args(hv: dict) -> dict:
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    tasks = DataLoader().load_from_file(str(_role("base") / "tasks" / "identity.yml"),
+                                        trusted_as_template=True)
+    task = next(t for t in tasks if "fundament.core.hosts_line" in t)
+    templar = Templar(loader=DataLoader(), variables={
+        **_trusted(_role("base") / "defaults" / "main.yml"), **hv,
+        **_trusted(_role("base") / "vars" / "main.yml")})
+    return {k: templar.template(v) for k, v in task["fundament.core.hosts_line"].items()
+            if k not in ("owner", "group")}
+
+
+def test_r3_the_role_task_rewrites_a_cloud_init_hosts_file(projected, tmp_path):
+    """The base task's arguments from the fixture's cluster node, the module run as Ansible
+    runs it (a child process reading its argument file)."""
+    import os
+    import subprocess
+    import sys
+
+    hv = projected["example-two"].hosts["hv1"]
+    assert hv["base_hosts_loopback"] is False
+    hosts = tmp_path / "hosts"
+    hosts.write_text(HOSTS_CLOUD_INIT.replace("node1.example.org", hv["base_fqdn"])
+                     .replace("node1", "hv1").replace("192.0.2.10", "203.0.113.250"))
+    args = {**_hosts_task_args(hv), "path": str(hosts)}
+    assert args["names"] == [hv["base_fqdn"], "hv1"]
+    argfile = tmp_path / "args.json"
+    argfile.write_text(json.dumps({"ANSIBLE_MODULE_ARGS": args}))
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "collections")}
+    for expect in (True, False):
+        done = subprocess.run(
+            [sys.executable, "-m", "ansible_collections.fundament.core.plugins.modules."
+             "hosts_line", str(argfile)], text=True, capture_output=True, env=env, check=False)
+        result = json.loads(done.stdout)
+        assert not result.get("failed") and result["changed"] is expect, result
+    text = hosts.read_text()
+    assert [ln for ln in text.splitlines() if "hv1" in ln.split("#")[0]] == [
+        f"{hv['base_hosts_address']} {hv['base_fqdn']} hv1"]
+    desk = projected["example"].hosts["desk1"]
+    args = _hosts_task_args(desk)
+    assert (args["address"], args["names"], args["loopback"]) == (
+        "127.0.1.1", ["desk1.office.example.org", "desk1"], True)
+    assert _hosts_task_args({**desk, "base_fqdn": ""})["names"] == ["desk1"]
+
+
+@pytest.mark.parametrize("address, holds", [
+    ("192.0.2.10", True), ("2001:db8::10", True), ("127.0.1.1", False), ("127.0.0.1", False),
+    ("0.0.0.0", False), ("::1", False), ("::", False), ("0:0:0:0:0:0:0:1", False),
+    ("...", False), ("::ffff:127.0.0.1", False), ("192.0.2.300", False), ("", False),
+    ("192.0.2.10\n", False)])
+def test_r10_the_base_guard_refuses_loopback_and_unspecified_addresses(projected, address,
+                                                                      holds):
+    hv = projected["example-two"].hosts["hv1"]
+    assert _guard_holds("base", {**hv, "base_hosts_address": address}) is holds
+
+
+def _kernel_metas(installed: list[str], distribution: str = "Debian") -> list[str]:
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    tasks = DataLoader().load_from_file(
+        str(_role("unattended_updates") / "tasks" / "kernel_hold.yml"), trusted_as_template=True)
+    task = next(t for t in tasks if t["name"] == "Name the installed kernel meta packages")
+    variables = {**_trusted(_role("unattended_updates") / "vars" / "main.yml"),
+                 "ansible_facts": {**FACTS[distribution],
+                                   "packages": {n: [] for n in installed}}}
+    templar = Templar(loader=DataLoader(), variables=variables)
+    for key, value in task["vars"].items():  # in order: the second reads the first
+        variables[key] = templar.template(value)
+        templar = Templar(loader=DataLoader(), variables=variables)
+    return templar.template(task["ansible.builtin.set_fact"]["unattended_updates_kernel_metas"])
+
+
+@pytest.mark.parametrize("distribution, installed, held", [
+    ("Debian", ["linux-image-amd64", "linux-image-6.1.0-10-amd64"], ["linux-image-amd64"]),
+    ("Debian", ["linux-image-rt-amd64", "linux-image-6.1.0-10-rt-amd64",
+                "linux-headers-rt-amd64"], ["linux-headers-rt-amd64", "linux-image-rt-amd64"]),
+    ("Debian", ["linux-image-cloud-arm64"], ["linux-image-cloud-arm64"]),
+    ("Debian", ["proxmox-default-kernel", "proxmox-kernel-6.8.12-4-pve-signed"],
+     ["proxmox-default-kernel"]),
+    ("Ubuntu", ["linux-virtual", "linux-image-virtual", "linux-image-6.8.0-45-generic"],
+     ["linux-image-virtual", "linux-virtual"]),
+    ("Ubuntu", ["linux-lowlatency", "linux-image-lowlatency"],
+     ["linux-image-lowlatency", "linux-lowlatency"]),
+    ("Ubuntu", ["linux-image-kvm", "linux-kvm"], ["linux-image-kvm", "linux-kvm"]),
+    ("Ubuntu", ["linux-aws", "linux-image-aws", "linux-image-5.15.0-1000-aws"],
+     ["linux-aws", "linux-image-aws"]),
+    ("Ubuntu", ["linux-gcp", "linux-image-gcp"], ["linux-gcp", "linux-image-gcp"]),
+    ("Ubuntu", ["linux-generic-hwe-22.04", "linux-image-generic-hwe-22.04",
+                "linux-headers-generic-hwe-22.04"],
+     ["linux-generic-hwe-22.04", "linux-headers-generic-hwe-22.04",
+      "linux-image-generic-hwe-22.04"]),
+    ("Ubuntu", ["linux-image-generic-hwe-22.04-edge"], ["linux-image-generic-hwe-22.04-edge"]),
+    ("Ubuntu", ["linux-image-unsigned-6.8.0-45-generic", "linux-firmware", "linux-base",
+                "linux-libc-dev"], []),
+])
+def test_r4_every_kernel_flavour_meta_is_held(distribution, installed, held):
+    """Review finding 4: rt, cloud, virtual, lowlatency, kvm, aws, gcp and hwe-edge metas
+    were not held; ABI-versioned images and the other linux-* packages never are."""
+    assert _kernel_metas(installed, distribution) == held
+    assert "24.04" not in (_role("unattended_updates") / "vars" / "main.yml").read_text()
+
+
+@pytest.mark.parametrize("series, metas, holds", [
+    ("6.1", [], False), ("6.1", ["linux-image-amd64"], True), ("", [], True)])
+def test_r4_a_hold_that_finds_nothing_fails_the_role(series, metas, holds):
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    tasks = DataLoader().load_from_file(
+        str(_role("unattended_updates") / "tasks" / "kernel_hold.yml"), trusted_as_template=True)
+    names = [t["name"] for t in tasks]
+    guard = tasks[names.index("Refuse a kernel hold that finds no meta package")]
+    assert names.index("Name the installed kernel meta packages") < names.index(
+        guard["name"]) < names.index("Hold or release the installed kernel meta packages")
+    variables = {**_trusted(_role("unattended_updates") / "vars" / "main.yml"),
+                 "ansible_facts": FACTS["Debian"], "unattended_updates_kernel_metas": metas,
+                 "unattended_updates_kernel_hold": {"series": series, "reason": "r"}}
+    templar = Templar(loader=DataLoader(), variables=variables)
+    applies = all(templar.evaluate_conditional(w) for w in guard["when"])
+    assert (not applies or templar.evaluate_conditional(
+        guard["ansible.builtin.assert"]["that"])) is holds
+
+
+FLOOR = ["dbus*", "systemd-*", "auditd*", "unattended-upgrades*", "apt-daily*",
+         "dnf-automatic*", "fundament-restart-pass*"]
+
+
+@pytest.mark.parametrize("exclude, expect", [
+    ([], FLOOR), (["dbus*", "pve-*"], [*FLOOR, "pve-*"])])
+def test_r5_the_site_option_only_adds_to_the_floor(projected, exclude, expect):
+    """Review finding 5: an empty class list removed dbus, systemd and auditd."""
+    from fundament_host.updates.restart import EXCLUDE_FLOOR
+
+    hv = next(h for inv in projected.values() for h in inv.hosts.values()
+              if "unattended_updates_kit_prefix" in h)
+    settings = json.loads(render("unattended_updates", "restart-pass.json.j2",
+                                 {**hv, "unattended_updates_exclude": exclude}))
+    assert settings["exclude"] == expect
+    assert list(EXCLUDE_FLOOR) == FLOOR == _yaml(
+        _role("unattended_updates") / "vars" / "main.yml")["unattended_updates_exclude_floor"]
+    assert _options("unattended_updates")["unattended_updates_exclude"]["default"] == []
+
+
+def _apt_render(hv: dict, own: bool) -> bool:
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    tasks = DataLoader().load_from_file(str(_role("base") / "tasks" / "packages.yml"),
+                                        trusted_as_template=True)
+    task = next(t for t in tasks if t["name"] == "Decide whether base renders the sources")
+    variables = {**_trusted(_role("base") / "defaults" / "main.yml"), **hv,
+                 "ansible_facts": FACTS["Debian"],
+                 "base_own_sources": {"stat": {"exists": own}}}
+    return Templar(loader=DataLoader(), variables=variables).template(
+        task["ansible.builtin.set_fact"]["base_apt_render"])
+
+
+def test_r6_a_removed_mirror_points_base_s_file_back_at_the_distribution(projected):
+    """Review finding 6: with the mirror gone every source task was skipped and the file
+    kept naming the decommissioned mirror."""
+    desk = {**projected["example"].hosts["desk1"], "base_mirror_debian": ""}
+    assert _apt_render(desk, own=True) is True
+    assert _apt_render(desk, own=False) is False
+    assert _apt_render({**desk, "base_mirror_debian": "http://m.example.org/d"}, own=False)
+    tasks = _yaml(_role("base") / "tasks" / "packages.yml")
+    gated = [t["name"] for t in tasks if t.get("when") == "base_apt_render"
+             or "base_apt_render" in (t.get("when") or [])]
+    assert "Render the distribution's sources, the main archive on the site's mirror if any" \
+        in gated and "Convert the distribution's own entries" in gated
+    assert not any("base_mirror_debian != ''" in str(t.get("when")) for t in tasks)
+    for distribution, arch, uri in (
+            ("Debian", "x86_64", "http://deb.debian.org/debian"),
+            ("Ubuntu", "x86_64", "http://archive.ubuntu.com/ubuntu"),
+            ("Ubuntu", "aarch64", "http://ports.ubuntu.com/ubuntu-ports")):
+        text = _sources(desk, distribution, arch, base_mirror_debian="")
+        assert text.split("\n\n")[0].splitlines()[2] == f"URIs: {uri}", text
+
+
+R9_BAD = ["6_00", "600\n", "٦٠٠", "5_0", " 5", "+5", "5.0", True]
+R9_INT = {"fail2ban": ["fail2ban_bantime", "fail2ban_findtime", "fail2ban_maxretry"],
+          "auditd": ["auditd_max_log_file", "auditd_num_logs"],
+          "unattended_updates": ["unattended_updates_stack_timeout",
+                                 "unattended_updates_unit_timeout"],
+          "base": ["base_grub_timeout"], "host_kit": ["host_kit_keep_builds"]}
+
+
+@pytest.mark.parametrize("role, option", [(r, o) for r, opts in R9_INT.items() for o in opts])
+def test_r9_integer_options_admit_only_ascii_digits(projected, role, option):
+    """Review finding 9: '6_00', '600\\n' and Arabic-Indic digits passed the guard and were
+    rendered raw."""
+    hv = next(h for inv in projected.values() for h in inv.hosts.values()
+              if any(k.startswith(f"{role}_") for k in h))
+    assert _guard_holds(role, hv)
+    assert _guard_holds(role, {**hv, option: 7})
+    for bad in R9_BAD:
+        assert not _guard_holds(role, {**hv, option: bad}), (option, bad)
+
+
+def test_r9_integer_options_render_through_int(projected):
+    hv = projected["example"].hosts["hv1"]
+    text = render("fail2ban", "jail.local.j2", {**hv, "fail2ban_bantime": "0600"})
+    assert "bantime = 600\n" in text
+    for role, path, needle in (
+            ("auditd", "tasks/main.yml", "{{ auditd_max_log_file | int }}"),
+            ("auditd", "tasks/main.yml", "{{ auditd_num_logs | int }}"),
+            ("base", "tasks/machine.yml", "{{ base_grub_timeout | int }}")):
+        assert needle in (_role(role) / path).read_text()
+
+
+# -- folded conditionals -------------------------------------------------------------------
+
+CONDITION_KEYS = ("when", "that", "failed_when", "changed_when", "until")
+# Two identifiers (or a closing bracket and an identifier) around a spaced minus: what a
+# list item folded into the scalar above it leaves behind (`a - b | default(false)`).
+_FOLDED = re.compile(r"[A-Za-z_\])][\w\])]*\s+-\s+[A-Za-z_]")
+
+
+def _conditions(node, where=()):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in CONDITION_KEYS:
+                for item in value if isinstance(value, list) else [value]:
+                    yield (*where, key), item
+            yield from _conditions(value, (*where, key))
+    elif isinstance(node, list):
+        for n, value in enumerate(node):
+            yield from _conditions(value, (*where, n))
+
+
+def _product_task_files() -> list[Path]:
+    collections = ROOT / "collections" / "ansible_collections"
+    roles = [p for p in collections.glob("*/*/roles/*/*/*.yml")
+             if p.parent.name in ("tasks", "handlers")]
+    return sorted(roles + list(collections.glob("*/*/playbooks/**/*.yml")))
+
+
+def folded(value) -> bool:
+    """A conditional scalar holding a line break before `- ` (a literal block that swallowed
+    a list) or `ident - ident` (a plain scalar YAML folded a list item into)."""
+    return isinstance(value, str) and ("\n- " in value or "\n  - " in value
+                                       or bool(_FOLDED.search(value)))
+
+
+def test_no_conditional_folds_a_list_item_into_a_scalar():
+    """A `when: x` followed by an indented `- y` line is one plain scalar `x - y`: Ansible
+    evaluates a subtraction (review of decision 53: the keyring link was never checked)."""
+    files = _product_task_files()
+    assert len(files) > 20
+    bad = [f"{p.relative_to(ROOT)}: {'.'.join(map(str, where))}: {value!r}"
+           for p in files for where, value in _conditions(_yaml(p)) if folded(value)]
+    assert bad == []
+
+
+@pytest.mark.parametrize("value, hit", [
+    ("base_apt_render - base_keyring.stat.islnk | default(false)", True),
+    ("a\n- b", True), ("x.y - z", True), ("(a) - b", True),
+    ("host_kit_keep_builds | int - 1 > 0", False), ("a - 1", False), ("a and b", False),
+    ("'a - b' in x", True)])
+def test_the_folded_check_catches_the_shape(value, hit):
+    assert folded(value) is hit
+
+
+@pytest.mark.parametrize("source, holds", [
+    ("/usr/share/keyrings/debian-archive-bookworm.pgp", True), ("/tmp/evil.gpg", False)])
+def test_a_keyring_link_is_followed_and_checked(projected, source, holds):
+    """The link's target is stat'ed exactly when the keyring is a link and base renders,
+    and the guard holds only for a target inside the keyring directory."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    tasks = DataLoader().load_from_file(str(_role("base") / "tasks" / "packages.yml"),
+                                        trusted_as_template=True)
+    follow = next(t for t in tasks if t["name"] == "Check the keyring a link names")
+    guard = next(t for t in tasks if t["name"] == "Refuse a mirror whose keyring is missing")
+    assert isinstance(follow["when"], list)
+    for islnk, render, runs in ((True, True, True), (False, True, False),
+                                (True, False, False)):
+        variables = {"base_apt_render": render,
+                     "base_keyring": {"stat": {"exists": True, "islnk": islnk,
+                                               "isreg": not islnk, "lnk_source": source}}}
+        templar = Templar(loader=DataLoader(), variables=variables)
+        assert all(templar.evaluate_conditional(w) for w in follow["when"]) is runs
+    variables = {**_yaml(_role("base") / "vars" / "main.yml"),
+                 "base_keyring": {"stat": {"exists": True, "isreg": False, "islnk": True,
+                                           "lnk_source": source}},
+                 "base_keyring_target": {"stat": {"isreg": True}}}
+    got = Templar(loader=DataLoader(), variables=variables).evaluate_conditional(
+        guard["ansible.builtin.assert"]["that"])
+    assert got is holds
+
+
+# -- decision 53, review of the fix round ---------------------------------------------------
+
+R1_ARGS = {
+    "set_fact from a file": "- name: t\n  ansible.builtin.set_fact: \"{{ lookup('file', "
+    "'p.yml') | from_yaml }}\"\n",
+    "templated args": "- name: t\n  ansible.builtin.set_fact: {cacheable: false}\n  args: "
+    "\"{{ lookup('file', 'x.yml') | from_yaml }}\"\n",
+    "templated key": "- name: t\n  ansible.builtin.set_fact: {\"{{ 'ansible_' ~ 'host' }}\": "
+    "x}\n",
+    "dict from defaults": "- name: t\n  ansible.builtin.set_fact: \"{{ base_extra }}\"\n",
+    "vars from defaults": "- name: t\n  ansible.builtin.debug: {msg: hi}\n  vars: "
+    "\"{{ base_extra }}\"\n",
+    "templated vars key": "- name: t\n  ansible.builtin.debug: {msg: hi}\n  vars: "
+    "{\"{{ k }}\": x}\n",
+    "templated args key": "- name: t\n  ansible.builtin.debug: {msg: hi}\n  args: "
+    "{\"{{ k }}\": x}\n",
+    "nested in a block": "- name: b\n  block:\n    - name: t\n      ansible.builtin.set_fact:"
+    " \"{{ base_extra }}\"\n",
+    "templated whole apt args": "- name: t\n  ansible.builtin.apt: \"{{ {'name': 'foo', "
+    "'force': true} }}\"\n",
+    "templated apt args:": "- name: t\n  ansible.builtin.apt: {name: foo}\n  args: "
+    "\"{{ {'force': true} }}\"\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(R1_ARGS))
+def test_r1_templated_arguments_and_keys_are_refused(tmp_path, name):
+    """Review of the fix round, finding 1: Ansible resolves these into set_fact names (a
+    file's ansible_host included) or module arguments no rule saw."""
+    problems = _surface(tmp_path, R1_ARGS[name],
+                        {"defaults/main.yml": "base_extra: {ansible_host: 192.0.2.77}\n"})
+    assert any(": args:" in p for p in problems), problems
+
+
+def test_r1_a_templated_key_in_defaults_is_refused(tmp_path):
+    problems = _surface(tmp_path, "- name: t\n  ansible.builtin.debug: {msg: hi}\n",
+                        {"defaults/main.yml": "\"{{ 'ansible_' ~ 'host' }}\": x\n"})
+    assert any(": args:" in p for p in problems), problems
+
+
+def test_r1_literal_arguments_with_templated_values_stay(tmp_path):
+    problems = _surface(tmp_path, "- name: t\n  ansible.builtin.set_fact:\n    x: "
+                        "\"{{ y | default(1) }}\"\n  vars: {y: \"{{ 2 }}\"}\n"
+                        "  args: {cacheable: false}\n"
+                        "  loop: [{key: a, value: \"{{ z }}\"}]\n")
+    assert problems == []
+
+
+@pytest.mark.parametrize("text, hit", [
+    ("deb [trusted=on] http://m.example.org/d s main", True),
+    ("deb [trusted=enable] http://m.example.org/d s main", True),
+    ("deb [trusted=01] http://m.example.org/d s main", True),
+    ("deb [trusted=0x1] http://m.example.org/d s main", True),
+    ("deb [trusted=with] http://m.example.org/d s main", True),
+    ("Types: deb\nTrusted: On\n", True), ("Trusted: \"YES\"\n", True),
+    ("deb [check-valid-until=disable] http://m.example.org/d s main", True),
+    ('Acquire::Check-Valid-Until "without";', True), ('Acquire::Check-Date "disable";', True),
+    ('Acquire::Check-Date "0x0";', True), ("[check-valid-until=00]", True),
+    ("deb [trusted=no] http://m.example.org/d s main", False),
+    ("deb [trusted=off] http://m.example.org/d s main", False),
+    ("deb [trusted=0] http://m.example.org/d s main", False),
+    ('Acquire::Check-Valid-Until "true";', False), ("[check-valid-until=on]", False),
+    ('Acquire::Check-Date "1";', False)])
+def test_r2_apts_boolean_vocabulary(text, hit):
+    """apt's StringToBool: yes/true/with/on/enable, no/false/without/off/disable, else a
+    strtol base 0 number."""
+    from fundament_model.rolesurface import apt_hits
+
+    assert bool(apt_hits(text)) is hit, apt_hits(text)
+
+
+R2_APT_TEXT = {
+    "set builds the key": "{% set k = 'Trus' ~ 'ted' %}\nTypes: deb\n{{ k }}: yes\n",
+    "a line that is one set variable": "{% set line = 'Trusted' + ': yes' %}\nTypes: deb\n"
+    "{{ line }}\n",
+    "filter on a literal": "Types: deb\n{{ 'detsurT' | reverse }}: yes\n",
+    "join of literals in a value": "Types: deb\nURIs: {{ ['a', 'b'] | join('') }}\n",
+    "key from a for": "{% for k in keys %}{{ k }}: yes\n{% endfor %}",
+}
+
+
+def _apt_template_role(tmp_path: Path, text: str, dest: str = "/etc/apt/sources.list.d/x.sources",
+                       defaults: str = "") -> list[str]:
+    task = (f"- name: t\n  ansible.builtin.template: {{src: x.j2, dest: {dest!r}}}\n")
+    files = {"templates/x.j2": text}
+    if defaults:
+        files["defaults/main.yml"] = defaults
+    return _surface(tmp_path, task, files)
+
+
+@pytest.mark.parametrize("name", sorted(R2_APT_TEXT))
+def test_r2_apt_text_built_by_templating_is_refused(tmp_path, name):
+    problems = _apt_template_role(tmp_path, R2_APT_TEXT[name])
+    assert any(": apt-insecure:" in p for p in problems), problems
+
+
+def test_r2_the_destination_makes_text_apt_text(tmp_path):
+    text = "{{ k }} \"1\";\n"  # no apt word: only its destination says it is apt.conf
+    assert _apt_template_role(tmp_path / "a", text, "/etc/hosts.d/x") == []
+    for dest, defaults in (("/etc/apt/apt.conf.d/99x", ""),
+                           ("{{ x_file }}", "x_file: /etc/apt/apt.conf.d/99x\n"),
+                           ("/etc/dpkg/dpkg.cfg.d/x", "")):
+        problems = _apt_template_role(tmp_path / dest.strip("{} /").replace("/", "_"), text,
+                                      dest, defaults)
+        assert any(": apt-insecure:" in p for p in problems), (dest, problems)
+
+
+def test_r2_plain_values_in_apt_text_stay(tmp_path):
+    text = ("Types: {{ types | join(' ') }}\nURIs: {{ mirror or main[arch] }}\n"
+            "Suites: {% for p in pockets %}{{ release }}{{ suffix[p] }}"
+            "{% if not loop.last %} {% endif %}{% endfor %}\n"
+            "Signed-By: {{ keyring }}\n")
+    assert _apt_template_role(tmp_path, text) == []
+
+
+@pytest.mark.parametrize("where, text", [
+    ("templates/x.j2", 'Dpkg::Options {"--force-all";};\n'),
+    ("files/dpkg.cfg", "force-all\n"),
+    ("files/dpkg2.cfg", "# a comment\nforce-bad-verify\n")])
+def test_r3_dpkg_force_options_in_apt_and_dpkg_config(tmp_path, where, text):
+    problems = _surface(tmp_path, "- name: t\n  ansible.builtin.debug: {msg: hi}\n",
+                        {where: text})
+    assert any(": apt-insecure:" in p for p in problems), problems
+
+
+@pytest.mark.parametrize("task, hit", [
+    ("- ansible.builtin.command: {argv: [apt-get, -o, 'Dpkg::Options::=--force-bad-verify', "
+     "install, x]}\n", True),
+    ("- ansible.builtin.command: {argv: [apt-get, -o, 'Dpkg::Options::=--force-confold', "
+     "install, x]}\n", False),
+    ("- ansible.builtin.apt_key: {url: 'http://m.example.org/k.asc'}\n", True),
+    ("- ansible.builtin.apt_key: {url: 'https://m.example.org/k.asc'}\n", True),
+    ("- ansible.builtin.apt_key: {file: /usr/share/keyrings/k.asc}\n", False)])
+def test_r3_dpkg_force_in_an_argv_and_apt_key_from_a_url(tmp_path, task, hit):
+    from fundament_model.rolesurface import file_hits
+
+    (tmp_path / "tasks").mkdir()
+    path = tmp_path / "tasks" / "main.yml"
+    path.write_text(task)
+    hits, _ = file_hits(path, "tasks", tmp_path)
+    assert any(h[0] == "apt-insecure" for h in hits) is hit, hits
+
+
+def test_r3_the_address_line_keeps_other_names_and_reports_what_it_takes(hosts_mod):
+    names = ["node1.example.org", "node1"]
+    new, removed = hosts_mod.rewrite("192.0.2.10 node1.example.org node1 pvelocalhost\n",
+                                     "192.0.2.10", names)
+    assert (new, removed) == ("192.0.2.10 node1.example.org node1 pvelocalhost\n", [])
+    new, removed = hosts_mod.rewrite("192.0.2.10 mgmt-alias\n2001:db8::10 old node1\n",
+                                     "192.0.2.10", names)
+    assert new == "192.0.2.10 node1.example.org node1 mgmt-alias\n2001:db8::10 old\n"
+    assert removed == [{"line": "2001:db8::10 old node1", "names": ["node1"]}]
+    new, removed = hosts_mod.rewrite("192.0.2.10 pvelocalhost node1\n", "192.0.2.10", names)
+    assert new == "192.0.2.10 node1.example.org node1 pvelocalhost\n"
+    assert removed == [{"line": "192.0.2.10 pvelocalhost node1", "names": ["node1"]}]
+
+
+@pytest.mark.parametrize("tasks", [
+    "- name: t\n  ansible.builtin.import_role: {name: x.y.other, vars_from: main}\n",
+    "- name: t\n  ansible.builtin.include_role: {name: x.y.other, vars_from: main}\n",
+    "- name: t\n  ansible.builtin.include_role: {name: x.y.other, public: true}\n",
+    "- name: t\n  ansible.builtin.import_role: {name: x.y.other, public: 'yes'}\n",
+    "- name: t\n  ansible.builtin.include_role: {name: x.y.other, public: \"{{ p }}\"}\n",
+])
+def test_r1_no_vars_from_and_no_public_role_include(tmp_path, tasks):
+    """Ruling 1: another role's vars file or scope is no source of this role's variables."""
+    assert any(": vars-file:" in p for p in _surface(tmp_path, tasks)), tasks
+
+
+def test_r1_a_private_role_include_stays(tmp_path):
+    assert _surface(tmp_path, "- name: t\n  ansible.builtin.include_role: "
+                    "{name: x.y.other, public: false}\n") == []
+
+
+@pytest.mark.parametrize("play", [
+    "- hosts: all\n  vars_prompt: [{name: ansible_host, prompt: h}]\n  tasks: []\n",
+    "- hosts: all\n  roles: [{role: x.y.other, vars_from: main}]\n",
+])
+def test_r1_a_playbook_takes_no_prompt_and_no_vars_from(tmp_path, play):
+    from fundament_model.rolesurface import surface_problems
+
+    path = tmp_path / "playbooks" / "p.yml"
+    path.parent.mkdir()
+    path.write_text(play)
+    assert any(": vars-file:" in p for p in surface_problems(tmp_path, path, None)), play
+
+
+# -- decision 53, review pass 3 --------------------------------------------------------------
+
+@pytest.mark.parametrize("tasks", [
+    "- name: b\n  module_defaults:\n    ansible.builtin.set_fact: \"{{ lookup('file', 'p.yml') "
+    "| from_yaml }}\"\n  block:\n    - name: t\n      ansible.builtin.set_fact: "
+    "{cacheable: false}\n",
+    "- name: b\n  module_defaults:\n    ansible.builtin.apt: \"{{ {'force': true} }}\"\n"
+    "  block:\n    - name: t\n      ansible.builtin.apt: {name: foo}\n",
+    "- name: t\n  ansible.builtin.debug: {msg: hi}\n  module_defaults: {ansible.builtin.debug: "
+    "{msg: x}}\n",
+])
+def test_p1_module_defaults_is_refused_in_a_role(tmp_path, tasks):
+    assert any(": args: 'module_defaults:" in p for p in _surface(tmp_path, tasks)), tasks
+
+
+def test_p1_module_defaults_is_refused_in_a_playbook(tmp_path):
+    from fundament_model.rolesurface import surface_problems
+
+    path = tmp_path / "playbooks" / "p.yml"
+    path.parent.mkdir()
+    path.write_text("- hosts: all\n  module_defaults:\n    group/ansible.builtin.apt: "
+                    "\"{{ x }}\"\n  tasks: []\n")
+    assert any(": args: 'module_defaults:" in p for p in surface_problems(tmp_path, path, None))
+
+
+P2_TEXT = "{{ 'detsurT' | reverse }}: yes\n"  # no apt word: only the destination tells
+P2_WRITES = {
+    "dest from task vars": "- name: t\n  ansible.builtin.template: {src: x.j2, dest: "
+    "\"{{ d }}\"}\n  vars: {d: /etc/apt/sources.list.d/x.sources}\n",
+    "dest from set_fact": "- name: f\n  ansible.builtin.set_fact: {d: /etc/apt/x.sources}\n"
+    "- name: t\n  ansible.builtin.template: {src: x.j2, dest: \"{{ d }}\"}\n",
+    "built path": "- name: t\n  ansible.builtin.template: {src: x.j2, dest: "
+    "\"{{ d }}/x.sources\"}\n",
+    "templated default": "- name: t\n  ansible.builtin.template: {src: x.j2, dest: "
+    "\"{{ x_dest }}\"}\n",
+    "double slash": "- name: t\n  ansible.builtin.template: {src: x.j2, dest: "
+    "//etc/apt/sources.list.d/x.sources}\n",
+    "dot segment": "- name: t\n  ansible.builtin.template: {src: x.j2, dest: "
+    "/etc/./apt/sources.list.d/x.sources}\n",
+    "dot-dot": "- name: t\n  ansible.builtin.template: {src: x.j2, dest: "
+    "/etc/ssh/../apt/apt.conf.d/9x}\n",
+    "relative": "- name: t\n  ansible.builtin.template: {src: x.j2, dest: apt/x}\n",
+    "free form": "- name: t\n  ansible.builtin.template: src=x.j2 dest=/etc/apt/x.sources\n",
+    "action mapping": "- name: t\n  action: {module: ansible.builtin.template, src: x.j2, "
+    "dest: /etc/apt/x.sources}\n",
+    "args": "- name: t\n  ansible.builtin.template: {}\n  args: {src: x.j2, dest: "
+    "/etc/apt/x.sources}\n",
+    "a second write into apt": "- name: a\n  ansible.builtin.template: {src: x.j2, dest: "
+    "/etc/motd}\n- name: b\n  ansible.builtin.template: {src: x.j2, dest: /etc/apt/x}\n",
+    "a computed source": "- name: a\n  ansible.builtin.template: {src: x.j2, dest: /etc/motd}\n"
+    "- name: b\n  ansible.builtin.template: {src: \"{{ s }}\", dest: \"{{ d }}\"}\n",
+    "written by no task": "- name: t\n  ansible.builtin.debug: {msg: hi}\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(P2_WRITES))
+def test_p2_a_template_not_proven_outside_apt_is_apt_text(tmp_path, name):
+    problems = _surface(tmp_path, P2_WRITES[name], {
+        "templates/x.j2": P2_TEXT, "defaults/main.yml": "x_dest: \"{{ '/etc/apt/x' }}\"\n"})
+    assert any(": apt-insecure:" in p for p in problems), problems
+
+
+@pytest.mark.parametrize("task", [
+    "- name: t\n  ansible.builtin.lineinfile: {path: /etc/apt/apt.conf.d/9x, line: "
+    "\"{{ 'detsurT' | reverse }} \\\"1\\\";\"}\n",
+    "- name: t\n  ansible.builtin.blockinfile: {path: //etc/apt/sources.list.d/x.sources, "
+    "block: \"{{ k }}: yes\"}\n",
+    "- name: t\n  ansible.builtin.copy: {dest: \"{{ d }}\", content: \"{{ k }}: yes\"}\n",
+    "- name: t\n  ansible.builtin.replace: {path: /etc/dpkg/dpkg.cfg.d/x, regexp: x, "
+    "replace: \"{{ 'lla-ecrof' | reverse }}\"}\n",
+])
+def test_p2_writer_text_into_apt_is_apt_text(tmp_path, task):
+    assert any(": apt-insecure:" in p for p in _surface(tmp_path, task)), task
+
+
+def test_p2_a_template_written_elsewhere_stays_free(tmp_path):
+    tasks = ("- name: a\n  ansible.builtin.template: {src: x.j2, dest: /etc/motd}\n"
+             "- name: b\n  ansible.builtin.template: {src: x.j2, dest: /etc/./issue}\n"
+             "- name: c\n  ansible.builtin.lineinfile: {path: /etc/default/grub, line: "
+             "\"{{ k }}={{ v }}\"}\n")
+    assert _surface(tmp_path, tasks, {"templates/x.j2": "{{ k }}: {{ v | join(',') }}\n"}) == []
+
+
+def test_p2_root_key_file_destination_is_admin_keys_dir():
+    tasks = _yaml(_role("admin_keys") / "tasks" / "main.yml")
+    write = next(t for t in tasks if t["name"] == "Write root's key file")
+    assert write["ansible.builtin.template"]["dest"] == \
+        _yaml(_role("admin_keys") / "vars" / "main.yml")["admin_keys_dir"] + "/root"
+
+
+@pytest.mark.parametrize("tasks", [
+    "- name: t\n  ansible.builtin.include_role: {name: x.y.other}\n  args: {public: true}\n",
+    "- name: t\n  action: {module: ansible.builtin.include_role, name: x.y.other, "
+    "public: true}\n",
+    "- name: t\n  ansible.builtin.import_role: {name: x.y.other}\n  args: {public: 'yes'}\n",
+])
+def test_p3_public_through_args_or_action_is_refused(tmp_path, tasks):
+    assert any(": vars-file:" in p and "public" in p for p in _surface(tmp_path, tasks)), tasks

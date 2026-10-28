@@ -204,7 +204,8 @@ then remove the value.
 
 Then, on a hypervisor node of a cluster: the hosts line maps the FQDN and
 the short name to the node's cluster link address, and the cluster stack
-resolves its own name (no `127.0.1.1` line for it).
+resolves its own name: no other line of `/etc/hosts` names the node
+(`getent hosts` on the FQDN answers the link address).
 
 Live-only behaviour no test reaches: Ubuntu's socket-activated ssh under a
 reload; fail2ban's nftables action inside an unprivileged container (if it

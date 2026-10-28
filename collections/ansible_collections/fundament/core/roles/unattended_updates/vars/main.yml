@@ -10,12 +10,14 @@ unattended_updates_origins:
     - origin=UbuntuESM,archive=${distro_codename}-infra-security
   Debian:
     - origin=Debian,codename=${distro_codename}-security,label=Debian-Security
-# The kernel meta packages a hold pins, per distribution, as patterns over the installed
-# package names: the HWE metas carry their release in the name, so no literal ages here
-# (review P3); only installed ones are held.
-unattended_updates_kernel_meta:
-  Ubuntu: ['linux-(image-)?generic(-hwe-[0-9][0-9.]*)?\Z']
-  Debian: ['linux-image-(amd64|arm64)\Z', 'proxmox-default-kernel\Z']
+# The kernel meta packages a hold pins: every linux-image-<flavour> without an ABI version
+# in its name (Debian's amd64, rt-amd64, cloud-arm64; Ubuntu's generic, virtual,
+# lowlatency, kvm, aws, gcp, generic-hwe-22.04-edge), whose linux-<flavour> and
+# linux-headers-<flavour> go with it, and the hypervisor's own meta. Generic, so a flavour
+# is never missed silently and no release ages here (review P3, decision 53); only
+# installed ones are held.
+unattended_updates_kernel_image: 'linux-image-(?![a-z0-9.+-]*[0-9]+[.][0-9]+[.][0-9])[a-z][a-z0-9.+-]*\Z'
+unattended_updates_kernel_extra: [proxmox-default-kernel]
 # Per OS family: the packages, the timers and their windows, the updater the restart pass
 # follows, and where the pass learns what needs a restart.
 unattended_updates_family:
@@ -32,5 +34,10 @@ unattended_updates_family:
       - {name: dnf-automatic.timer, window: install}
     updater: dnf-automatic.service
     source: needs-restarting
+# The units the restart pass never restarts, whatever the site adds: restarting dbus,
+# systemd's units or auditd takes the host with it, and the updater and the pass would
+# restart themselves (updates trap 2). The program holds the same floor (restart.py).
+unattended_updates_exclude_floor: [dbus*, systemd-*, auditd*, unattended-upgrades*,
+                                   apt-daily*, dnf-automatic*, fundament-restart-pass*]
 unattended_updates_settings_file: /etc/fundament/restart-pass.json
 unattended_updates_pass_unit: fundament-restart-pass.service

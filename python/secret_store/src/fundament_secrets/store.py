@@ -22,6 +22,7 @@ from .errors import (
     SecretError,
     SecretExists,
     SettingsError,
+    SlotPinned,
     StoreDenied,
     StoreLocked,
     StoreUnreachable,
@@ -279,11 +280,27 @@ class Store:
         False when `replace` met the identical value and nothing changed.
         """
         ref = self._ref(ref)
+        if replace:
+            self.refuse_pinned(ref)
         kind = self.kind_of(ref, kind)
         data = normalise(kind, data, ref=ref)
         self._limits(ref, kind, len(data))
         self._collision(ref)
         return self._put_with_public(ref, data, self.public_half(ref, data), replace=replace)
+
+    def refuse_pinned(self, ref: str) -> None:
+        """A replace of a pinned slot's value is refused, naming the procedure: every host
+        trusts the stored public half, and one swap leaves the new key no host accepts and
+        no login to deliver it with. Rotation with an overlap slot is not built."""
+        slot = self.slot(ref)
+        if slot is not None and slot.pinned:
+            raise SlotPinned(
+                f"{ref}: pinned, --replace refused: every host trusts its public half, so a "
+                "swap locks the runner out. To rotate: add the new public key to "
+                "/etc/ssh/admin_keys/root on every host while the old key still logs in, "
+                f"then `fundament secret rm {ref}` and `fundament secret put {ref} "
+                "--from-file NEWKEY`, commit public/ and converge. rm then put or init "
+                "without that first step is the same lockout")
 
     def public_half(self, ref: Ref, data: bytes) -> bytes | None:
         """The public half the slot's pair generator derives from an imported value, the

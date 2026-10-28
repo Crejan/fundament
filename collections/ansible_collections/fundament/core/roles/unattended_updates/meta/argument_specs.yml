@@ -50,9 +50,10 @@ argument_specs:
       unattended_updates_exclude:
         type: list
         elements: str
-        default: [dbus*, systemd-*, auditd*, unattended-upgrades*, apt-daily*, dnf-automatic*,
-                  fundament-restart-pass*]
-        description: Unit patterns the restart pass never restarts.
+        default: []
+        description: Unit patterns the restart pass never restarts, added to the product's
+          floor (dbus, systemd units, auditd, the updater and the pass itself), which no
+          value removes.
       unattended_updates_stack_patterns:
         type: list
         elements: str

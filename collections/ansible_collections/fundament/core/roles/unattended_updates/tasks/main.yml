@@ -12,8 +12,8 @@
       - (unattended_updates_exclude + unattended_updates_stack_patterns) | reject('match', '^[A-Za-z0-9@:._*?\\[\\]-]+\\Z') | list | length == 0
       - unattended_updates_stack_command | reject('match', '^[!-~]+\\Z') | list | length == 0
       - unattended_updates_stack_patterns | length == 0 or unattended_updates_stack_command | length > 0
-      - unattended_updates_stack_timeout | int > 0
-      - unattended_updates_unit_timeout | int > 0
+      - (unattended_updates_stack_timeout | string) is match('^[0-9]+\\Z') and unattended_updates_stack_timeout | int > 0
+      - (unattended_updates_unit_timeout | string) is match('^[0-9]+\\Z') and unattended_updates_unit_timeout | int > 0
       - unattended_updates_kernel_hold.series == '' or unattended_updates_kernel_hold.series is match('^[0-9]+([.][0-9]+)*\\Z')
     fail_msg: >-
       unattended_updates inputs out of grammar: OS family {{ ansible_facts['os_family'] }},

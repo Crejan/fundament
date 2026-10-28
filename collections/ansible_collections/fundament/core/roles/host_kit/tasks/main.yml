@@ -25,7 +25,7 @@
       - host_kit_uv_bin is match(host_kit_canonical_path)
       - host_kit_textfile_dir is match(host_kit_canonical_path)
       - host_kit_uv_extra_args | reject('match', '^[!-~]+\\Z') | list | length == 0
-      - host_kit_keep_builds | int >= 1
+      - (host_kit_keep_builds | string) is match('^[0-9]+\\Z') and host_kit_keep_builds | int >= 1
     fail_msg: >-
       host_kit_prefix, host_kit_uv_bin and host_kit_textfile_dir must be canonical absolute
       paths, host_kit_uv_extra_args single printable words and host_kit_keep_builds at

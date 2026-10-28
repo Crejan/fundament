@@ -92,10 +92,10 @@ def sandboxed(tmp_path: Path, monkeypatch, name: str = "store") -> Path:
 
 
 def derived(ref: str, kind: str, gate: str, required=True, generator=None, params=None,
-            replace=False):
+            replace=False, pinned=False):
     key = ref.split("/", 1)[1] if ref.startswith("site/") else ref.split("/", 2)[2]
     return DerivedSlot(parse_ref(ref), Slot(key, kind, gate, required, generator, params or {},
-                                            replace))
+                                            replace, pinned))
 
 
 SLOTS = (

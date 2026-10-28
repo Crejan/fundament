@@ -31,10 +31,12 @@
 
 # Exact, not additive: a removed person's key leaves with the next converge. The runner's
 # key comes first and is the key the agent holds (the same snapshot file).
+# A literal destination: the role surface treats a template written to a computed path
+# as apt text (decision 53); a test ties it to admin_keys_dir.
 - name: Write root's key file
   ansible.builtin.template:
     src: root.j2
-    dest: "{{ admin_keys_dir }}/root"
+    dest: /etc/ssh/admin_keys/root
     owner: root
     group: root
     mode: "0644"

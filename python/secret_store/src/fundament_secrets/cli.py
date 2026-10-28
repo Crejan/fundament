@@ -31,6 +31,7 @@ from .errors import (
     SecretExists,
     SecretMissing,
     SettingsError,
+    SlotPinned,
     StoreDenied,
     StoreLocked,
     StoreUnreachable,
@@ -50,7 +51,7 @@ class Refused(Exception):
 
 
 def _code(exc: Exception) -> int:
-    if isinstance(exc, Refused):
+    if isinstance(exc, Refused | SlotPinned):
         return USAGE
     if isinstance(exc, SecretMissing):
         return MISSING
@@ -138,6 +139,7 @@ def cmd_init(store: Store, args) -> str:
 
 def cmd_put(store: Store, args) -> str:
     if args.replace:
+        store.refuse_pinned(args.ref)  # before the prompt: no typing back for a refusal
         _confirm("put --replace", args.ref)
     data = Path(args.from_file).read_bytes()
     changed = store.put(args.ref, data, args.kind, replace=args.replace)

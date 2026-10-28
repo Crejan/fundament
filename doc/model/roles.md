@@ -100,6 +100,19 @@ names another file or a second spelling of one. A role that passes a path
 into argv may still assert the same on its own inputs for a direct
 caller; the model does not rely on it.
 
+### Integer options
+
+The model admits an `int` option only as an integer, never a bool or a
+string (`params._value`), so a value the runner projects is one. A
+direct caller passes Ansible's own check, which takes `6_00`, a trailing
+newline and non-ASCII digits as a string `| int` reads. A role that
+writes an integer option into a file or a slice therefore guards it with
+`(x | string) is match('^[0-9]+\Z')` (and its bound) and renders it
+through `| int`, so the file gets the number the guard checked, never
+the raw text. The roles that do: `fail2ban`, `auditd`, `base`
+(`base_grub_timeout`), `unattended_updates` (the timeouts), `host_kit`
+(`host_kit_keep_builds`).
+
 ### URL options
 
 Ansible has no URL type, so an option that is a URL stays `type: str` in
@@ -236,12 +249,27 @@ it:
 | `shell` | `shell`, `raw`, `script`, `command` without `argv`, an `action:` or `local_action:` naming one of them, the `pipe` and `lines` lookups, an argv that is not a literal list or whose program is templated, and an argv that runs a shell (with or without `-c`), `su`, `runuser`, `ssh`, `watch` or an interpreter on an inline program, behind any wrapper, `find -exec`, `uv run` or `uvx` ([Inline programs](#inline-programs)) |
 | `include` | an include whose path is templated or leaves the role; a templated, absolute or `..` `tasks_from`, `vars_from`, `defaults_from` or `handlers_from`; an `include_role` or `import_role` whose name is templated or not a literal string |
 | `regex-anchor` | a `match`, `search` or `regex_search` literal ending in `$`, which admits a trailing newline |
-| `apt-insecure` | an apt switch that skips the signature check or the metadata's expiry, in any spelling `rolesurface.APT_INSECURE` holds (the source options `trusted`, `allow-insecure`, `allow-weak`, `allow-downgrade-to-insecure`, one-line and deb822, `force-yes` in argv and `apt.conf`, `Check-Valid-Until` switched off, the `apt.conf` keys and the apt module's parameters), and the apt module's `force` (`rolesurface.APT_MODULES`; it implies `allow_unauthenticated`, while `force` of other modules stays free), in role YAML (`!unsafe` values included), templates and `files/` |
+| `apt-insecure` | an apt switch that skips the signature check or the metadata's checks ([apt-insecure](#apt-insecure)), in role YAML (`!unsafe` values included), templates and `files/` |
+| `vars-file` | `include_vars` in every spelling (`action:` included), `vars_files`, `vars_from` (on `import_role`, `include_role` and a play's `roles:` entry), `vars_prompt`, and a role include whose `public` is not false, read through `args:` and `action:` too |
+| `args` | in every task, block and play of a task list: a module's or action's arguments given as a template string, a task's `args:` or `vars:` that is not a mapping, a templated key in a module's arguments, `args:` or `vars:`; `module_defaults` anywhere, roles and collection playbooks alike; in defaults, vars and meta a templated top-level key |
 
-Why `apt-insecure`: an http mirror is admitted only because apt verifies
-what it fetches ([URL options](#url-options)); one of these switches in
-a role would remove that reason. `Check-Valid-Until` off lets a man in the
-middle replay old signed metadata from an http mirror. `rolesurface.apt_hits` is the matcher.
+Why `vars-file`: variables from another file, a prompt or another role's
+scope (a public include exports the included role's variables to the
+play) outrank or join the role's own, and the names they set (`ansible_*`
+among them) are seen by no `connection` or `target` rule, which read `vars/`, `defaults/` and a
+task's `vars:`. A role's variables come from its `vars/` and `defaults/`
+only.
+
+Why `args`: Ansible resolves a templated argument string or key, and a
+string `args:` or `vars:`, into names and values at run time (a
+`set_fact` from a file's YAML, `'ansible_' ~ 'host'`), so the
+`connection`, `target` and `apt-insecure` rules would judge text that is
+not what runs. `module_defaults` feeds its values into every matching
+module's arguments, where no rule reads them, and a templated one sets
+names from a file; no product role needs it. Which keys are a task's keywords is
+`rolesurface.KEYWORDS` (ansible-core 2.21's task, block, play and
+include-role attributes, with `listen` and `local_action`); every other
+key of a task is its module.
 
 Why `%` and `format`: both are template languages beside Jinja that reach
 Python attributes; a `%` in literal YAML is not evaluated by Ansible, and
@@ -250,6 +278,84 @@ a consumer that would evaluate it (printf) falls under `shell`. Why
 that host's context, so role code reads its own host's variables only,
 and a rebound magic name would let a later expression pass the rule while
 reading another host.
+
+### apt-insecure
+
+An http mirror is admitted only because apt verifies what it fetches
+([URL options](#url-options)); the rule refuses what would remove that
+reason. `rolesurface.apt_hits` is the matcher over text,
+`rolesurface._apt_call` over module calls.
+
+- **Text** (`rolesurface.APT_INSECURE`): the source options `trusted`
+  (on in any spelling apt's boolean reading accepts: `yes`, `true`,
+  `with`, `on`, `enable` or a non-zero number, `01` and `0x1` included),
+  `allow-insecure`, `allow-weak`, `allow-downgrade-to-insecure`, one-line
+  and deb822; `allow-unauthenticated`; `force-yes` in argv and `apt.conf`;
+  `Dir::Etc::Trusted*`, which names the keys apt trusts;
+  `APT::Key::gpgvcommand`, which names the verifier; `Check-Valid-Until`
+  off, which lets a man in the middle replay old signed metadata from an
+  http mirror, and `Min-ValidTime` (`valid-until-min`), which stretches
+  it; `Check-Date` off, which admits metadata dated in the future (off in
+  any spelling: `no`, `false`, `without`, `off`, `disable`, zero); dpkg
+  force flags other than the configuration-file ones, in `apt.conf`
+  (`Dpkg::Options`), an argv and a `dpkg.cfg.d` line. Case-insensitive,
+  quoted or not.
+- **Templated text.** A switch is not hidden by templating: the string
+  literals of each Jinja expression and statement are glued in place and
+  matched again, and a templated line naming a switch
+  (`rolesurface.APT_SWITCH`) is refused whatever its value.
+- **Apt text** may template plain values only
+  (`rolesurface.apt_text_hits`). Text is apt's unless proven otherwise: a
+  template is apt text unless some task writes it and every write of it,
+  and every write of a computed source, has a literal absolute
+  destination outside `/etc/apt` and `/etc/dpkg` (`rolesurface.APT_DIRS`)
+  once normalised (a leading `//`, `./`, `..`;
+  `rolesurface.apt_template`). The writers are `template`, `copy`,
+  `lineinfile`, `blockinfile`, `replace` and `ini_file`
+  (`rolesurface.WRITERS`), read in every spelling (free form, `action:`,
+  `args:`); a writer's text arguments (`rolesurface.WRITER_TEXT`) are apt
+  text under the same proof. A computed destination counts as apt's,
+  since a variable, a built path or a `set_fact` can name either, and a
+  role variable can be overridden by a task's `vars:` or a `set_fact`.
+  Text also is apt's when it is a `.sources` or `.list` template or reads
+  as apt configuration (`rolesurface.APT_TEXT`: an `apt.conf` key, a
+  deb822 field, a one-line source). Every task file is scanned before any
+  template, so a template is judged by where tasks write it. Refused there: a
+  statement other than `for` and `if`; a templated key or one-line option
+  bracket; a line whose key is an expression or a statement's output; an
+  expression that computes text from a string literal (a filter, a
+  method, `~`, `+`, a list literal of strings). A plain variable in a
+  value position stays. A product or site role whose template goes to a
+  computed path keeps that template to plain values, or writes it to a
+  literal path.
+
+  The rule judges direct writes only. Not seen: a file written elsewhere
+  and placed into `/etc/apt` or `/etc/dpkg` in a second step (a link,
+  `copy` with `remote_src`, `mv`, `get_url`, `unarchive`), an `#include`
+  in an `apt.conf` part, `Dir::` keys redirecting apt's directories, and
+  `APT_CONFIG` in a task's `environment`. Only content of the release can
+  do this, since a site role converges only once it ships in a release
+  collection
+  ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release));
+  the control is the standing role-surface review item
+  ([The role surface](#the-role-surface)).
+- **Module calls** (`rolesurface.APT_CALLS`), in every spelling:
+  mapping, `args:`, task-level `args:`, `action:`. Free-form `k=v`
+  arguments to `apt`, `package`, `deb822_repository`, `apt_key`,
+  `apt_repository` or `dpkg_selections` are refused outright: Ansible's
+  quoting and spacing rules are not the scan's. `apt` and `package`
+  (`rolesurface.APT_MODULES`; `package` hands every argument to apt):
+  `force` not false (it implies `allow_unauthenticated`; `force` of other
+  modules stays free), `deb:` from a URL or templated, `dpkg_options`
+  templated or with a force flag other than the configuration-file ones
+  (`rolesurface.DPKG_CONF_FORCE`). `deb822_repository`
+  (`rolesurface.DEB822`): `trusted` not false, `check_valid_until` off or
+  templated, `signed_by` from a URL or templated, since a key fetched at
+  run time is trusted on its transport. `apt_key`: `url` from a URL or
+  templated.
+
+A templated module value counts as a hit, not as false: it is computed,
+and the rule cannot see what it computes to.
 
 ### Inline programs
 
@@ -537,4 +643,9 @@ tiers: [operations.md#maintenance](operations.md#maintenance).
 - URL values that pass [URL options](#url-options), path values that
   pass [Path options](#path-options).
 - No value at any level for an option a role declares `bound`.
-- Site roles free of the `apt-insecure` switches, `files/` included.
+- Site roles free of the `apt-insecure` switches and calls, `files/`
+  included, apt text that templates values only, mapping arguments to
+  every module, no `module_defaults`, and no `include_vars`,
+  `vars_files`, `vars_from`, `vars_prompt` or public role include. A
+  template written to a computed path is apt text: plain values only, or
+  a literal destination.

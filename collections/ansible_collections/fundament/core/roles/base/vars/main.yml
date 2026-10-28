@@ -35,6 +35,8 @@ base_apt_sources:
       - 'https?://security\.debian\.org(/debian-security)?'
       - 'https?://ftp[0-9]*(\.[a-z]{2})?\.debian\.org/debian(-security)?'
       - 'mirror\+file:/+etc/apt/mirrors/debian(-security)?\.list'
+    # The main archive base renders when the site declares no mirror (any more).
+    main: {x86_64: http://deb.debian.org/debian, aarch64: http://deb.debian.org/debian}
     security: {x86_64: http://security.debian.org/debian-security, aarch64: http://security.debian.org/debian-security}
     keyring: /usr/share/keyrings/debian-archive-keyring.gpg
     vendor_list: /etc/apt/sources.list
@@ -45,6 +47,7 @@ base_apt_sources:
       - 'https?://security\.ubuntu\.com/ubuntu'
       - 'https?://([a-z0-9-]+\.)*ports\.ubuntu\.com/ubuntu-ports'
     # The security archive lives beside the ports archive off x86_64.
+    main: {x86_64: http://archive.ubuntu.com/ubuntu, aarch64: http://ports.ubuntu.com/ubuntu-ports}
     security: {x86_64: http://security.ubuntu.com/ubuntu, aarch64: http://ports.ubuntu.com/ubuntu-ports}
     keyring: /usr/share/keyrings/ubuntu-archive-keyring.gpg
     vendor_list: /etc/apt/sources.list
@@ -68,3 +71,5 @@ base_locale_file:
 # The speed of a serial console the hardware row names without one.
 base_console_speed: "115200"
 base_sleep_targets: [sleep.target, suspend.target, hibernate.target, hybrid-sleep.target]
+# The address of the loopback hosts line (Debian's convention for a host's own names).
+base_loopback_address: 127.0.1.1

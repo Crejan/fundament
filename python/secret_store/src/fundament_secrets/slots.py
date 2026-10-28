@@ -15,7 +15,7 @@ from .kinds import KINDS
 from .refs import SITE, Ref, parse_ref
 
 GATES = ("stop", "generate", "mint")
-_KEYS = ("key", "kind", "gate", "required", "generator", "params", "replace")
+_KEYS = ("key", "kind", "gate", "required", "generator", "params", "replace", "pinned")
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,9 @@ class Slot:
     # A play's `secret_put` may overwrite a present value only where the slot says so:
     # a target that re-mints (a rotated keytab) has already voided the old value.
     replace: bool = False
+    # `put --replace` is refused: hosts trust the stored value's public half, so a swap in
+    # one step locks out whoever logs in with it (the automation key, decision 53).
+    pinned: bool = False
 
 
 @dataclass(frozen=True)
@@ -40,7 +43,7 @@ class DerivedSlot:
 def parse_slot(data: Any, where: str, problems: list[str]) -> Slot | None:
     if not isinstance(data, dict):
         problems.append(f"{where}: a slot is a mapping {{key, kind, gate, required?, "
-                        "generator?, params?, replace?}}")
+                        "generator?, params?, replace?, pinned?}}")
         return None
     before = len(problems)
     unknown = sorted(str(k) for k in data if k not in _KEYS)
@@ -69,6 +72,9 @@ def parse_slot(data: Any, where: str, problems: list[str]) -> Slot | None:
     elif replace and gate != "mint":
         problems.append(f"{where}: replace applies to a mint slot only (a play writes "
                         "nothing else)")
+    pinned = data.get("pinned", False)
+    if not isinstance(pinned, bool):
+        problems.append(f"{where}: pinned {pinned!r} is not a boolean")
     generator, params = data.get("generator"), data.get("params", {})
     if not isinstance(params, dict):
         problems.append(f"{where}: params is a mapping")
@@ -85,7 +91,7 @@ def parse_slot(data: Any, where: str, problems: list[str]) -> Slot | None:
     if len(problems) > before:
         return None
     return Slot(key=key, kind=kind, gate=gate, required=required, generator=generator,
-                params=dict(params), replace=replace)
+                params=dict(params), replace=replace, pinned=pinned)
 
 
 def _check_generator(name: Any, kind: Any, params: dict, where: str,

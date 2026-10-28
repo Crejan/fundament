@@ -26,7 +26,7 @@
   loop:
     - {key: GRUB_GFXMODE, value: "{{ base_grub_gfxmode }}"}
     - {key: GRUB_GFXPAYLOAD_LINUX, value: keep}
-    - {key: GRUB_TIMEOUT, value: "{{ base_grub_timeout }}"}
+    - {key: GRUB_TIMEOUT, value: "{{ base_grub_timeout | int }}"}
   loop_control:
     label: "{{ item.key }}"
   notify: "base: regenerate the GRUB configuration"

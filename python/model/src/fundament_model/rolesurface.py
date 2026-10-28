@@ -18,7 +18,9 @@ item of every role theme stays the control.
 Scanned: every file under `tasks/`, `handlers/`, `defaults/`, `vars/` and `meta/` that
 Ansible loads (`.yml`, `.yaml`, `.json`, no suffix), every file an include names inside
 the role (as a task file), and every `templates/` file whole; `files/` ships verbatim
-unless a task file includes it, and is scanned for the apt-insecure rule only. Keys are
+unless a task file includes it, and is scanned for the apt-insecure rule only. A role
+takes no variables file (include_vars, vars_files): its variables are its vars/ and
+defaults/, which the connection and target rules see. Keys are
 scanned, `!unsafe` values skipped (but for apt-insecure). A string under a conditional key
 is lexed as an expression, every other one as a template.
 """
@@ -28,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -123,28 +126,168 @@ RULES = {
     "regex-anchor": "a match or search pattern ending in $, which admits a trailing newline; "
                     "end it with \\Z",
     "apt-insecure": "an apt source or option that skips the signature check (trusted=yes, "
-                    "allow-insecure, allow-weak, allow-downgrade-to-insecure, force-yes, the "
-                    "apt module's force, their apt.conf and module spellings) or the "
-                    "metadata's expiry (check-valid-until off): an http mirror is admitted "
-                    "only because apt verifies what it fetches (decision 51)",
+                    "allow-insecure, allow-weak, allow-downgrade-to-insecure, force-yes, "
+                    "Dir::Etc::Trusted*, the apt and package modules' force, deb: from a URL "
+                    "or dpkg force flags, deb822_repository's trusted or a key from a URL, "
+                    "their apt.conf and module spellings), the metadata's expiry or date "
+                    "check (check-valid-until, check-date off), or an apt option or source "
+                    "text built by templating: an http mirror is admitted only because apt "
+                    "verifies what it fetches (decisions 51 and 53)",
+    "vars-file": "include_vars, vars_files, vars_from, vars_prompt or a public role "
+                 "include: variables from another file, a prompt or another role's scope "
+                 "outrank or join the role's own, unseen by the connection and target rules; "
+                 "a role's variables come from its vars/ and defaults/ only (decision 53)",
+    "args": "a module's arguments, a task's args: or vars: given as a template or a string, "
+            "a templated key in task arguments or vars, or module_defaults (no product role "
+            "needs it, and its values become any module's arguments): Ansible resolves them "
+            "into names and values (ansible_* included) no rule sees (decision 53)",
 }
 # Every spelling of an apt switch that turns the signature check off: the source option
 # (one-line and deb822), the apt.conf key and the apt module's parameter.
 # force-yes is apt-get's old switch past an unauthenticated package; Check-Valid-Until off
-# lets a man in the middle replay old signed metadata from an http mirror (review M2).
+# lets a man in the middle replay old signed metadata from an http mirror (review M2), and
+# Check-Date off admits metadata dated in the future; Dir::Etc::Trusted* names the keys
+# apt trusts (decision 53).
+# apt reads a boolean through StringToBool: yes/true/with/on/enable and
+# no/false/without/off/disable, else strtol base 0 (01 and 0x1 are 1).
+_ON = r"[\"']?\s*[=:]\s*[\"']?(yes|true|with|on|enable|0*[1-9][0-9]*|0x0*[1-9a-f][0-9a-f]*)\b"
+_OFF = (r"[\"']?\s*[=:]?\s*[\"']?(no|false|without|off|disable|0+|0x0+)(?![0-9a-z])")
+# dpkg's force flags beyond the conf* choice, in apt.conf (Dpkg::Options "--force-all"),
+# an argv (-o Dpkg::Options::=--force-bad-verify) and a dpkg.cfg.d line (force-all).
+_DPKG_FORCE = r"(?<![a-z])(--force-|^\s*force-)(?!conf(def|old|new|miss|ask)\b)[a-z]"
 APT_INSECURE = re.compile(
-    r"trusted\s*[=:]\s*(yes|true|1)|allow[-_]?insecure|allow[-_]?weak|"
+    r"trusted" + _ON + r"|allow[-_]?insecure|allow[-_]?weak|"
     r"allow[-_]?downgrade[-_]?to[-_]?insecure|allow[-_]?unauthenticated|force[-_]?yes|"
-    r"check[-_]?valid[-_]?until[\"']?\s*[=:]?\s*[\"']?(no|false|0|off)\b",
-    re.IGNORECASE)
-# The apt module's `force` "implies allow_unauthenticated" (ansible-core modules/apt.py).
-APT_MODULES = frozenset({"apt", "ansible.builtin.apt", "ansible.legacy.apt"})
-_FALSE = (False, None, "no", "false", "False", "0", 0)
+    r"dir::etc::trusted|gpgvcommand|min[-_]?validtime|valid[-_]?until[-_]?min|"
+    r"check[-_]?valid[-_]?until" + _OFF +
+    r"|check[-_]?date" + _OFF + "|" + _DPKG_FORCE,
+    re.IGNORECASE | re.MULTILINE)
+# The names of those switches whatever their value: a line naming one and templating any
+# part of itself is refused, the value computed or not.
+APT_SWITCH = re.compile(
+    r"\btrusted\b|allow[-_]?(insecure|weak|downgrade|unauthenticated)|force[-_]?yes|"
+    r"check[-_]?(valid[-_]?until|date)|dir::etc::trusted|gpgvcommand|dpkg::options|"
+    r"--force-", re.IGNORECASE)
+# Text that is apt configuration: an apt.conf key, a deb822 field, a one-line source.
+APT_TEXT = re.compile(
+    r"::|^\s*(types|uris|suites|components|signed-by|enabled|architectures|trusted)\s*:|"
+    r"^\s*deb(-src)?\s", re.IGNORECASE | re.MULTILINE)
+_BRACKET = re.compile(r"\[[^\]]*\]")
+_JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.DOTALL)
+# dpkg's --force-<thing> flags that only choose between configuration file versions; every
+# other force flag (force-all, force-bad-verify, force-depends, ...) is a hit.
+DPKG_CONF_FORCE = frozenset({"confdef", "confold", "confnew", "confmiss", "confask"})
 
 
-def apt_hits(text: str) -> list[tuple[str, str]]:
-    """(rule, match) for every apt switch in one string that skips the signature check."""
-    return [("apt-insecure", m.group(0)) for m in APT_INSECURE.finditer(text)]
+def apt_hits(text: str, apt_text: bool = False) -> list[tuple[str, str]]:
+    """(rule, match) for every apt switch in one string that skips the signature check,
+    the string's templated spellings included. `apt_text`: the string is written under
+    /etc/apt or /etc/dpkg (or reads as apt configuration or sources): Jinja may then fill
+    plain values only (apt_text_hits)."""
+    hits = [("apt-insecure", m.group(0)) for m in APT_INSECURE.finditer(text)]
+    if "{{" not in text and "{%" not in text and "{#" not in text:
+        return hits
+    glued = _JINJA.sub(_literals, text)
+    hits += [("apt-insecure", f"templated: {m.group(0)}") for m in APT_INSECURE.finditer(glued)
+             if m.group(0) not in text]
+    for line in text.splitlines():
+        if _found(_JINJA, line) and _found(APT_SWITCH, _JINJA.sub("", line)):
+            hits.append(("apt-insecure", f"templated switch: {' '.join(line.split())}"))
+    if apt_text or _found(APT_TEXT, _JINJA.sub("", text)):
+        hits += apt_text_hits(text)
+    return hits
+
+
+# The statements apt text may carry: a loop or a condition over values, nothing that binds
+# a name ({% set %}, macro, call, filter blocks build text the scan cannot see).
+_APT_BLOCKS = frozenset({"for", "endfor", "if", "elif", "else", "endif"})
+
+
+def apt_text_hits(text: str) -> list[tuple[str, str]]:
+    """Apt configuration or sources built by templating: a statement other than for/if, a
+    templated key or option bracket, a line whose key is a statement's output, and an
+    expression that computes text from a string literal (a filter, a method, `~` or `+`
+    on one). Plain variables in value positions stay."""
+    from jinja2 import Environment, TemplateSyntaxError
+
+    hits = []
+    for region in _JINJA.finditer(text):
+        body = region.group(0)
+        if body.startswith("{%"):
+            words = body[2:-2].strip("-+ \t\n").split()
+            if not words or words[0] not in _APT_BLOCKS:
+                hits.append(("apt-insecure", f"templated apt text: {' '.join(body.split())}"))
+            continue
+        if not body.startswith("{{"):
+            continue
+        try:
+            tokens = [t for t in Environment().lexer.tokenize(body) if t.type != "whitespace"]
+        except TemplateSyntaxError:
+            continue
+        opened: list[str] = []  # the brackets enclosing each token
+        for i, tok in enumerate(tokens):
+            if tok.type == "lbracket" and i and tokens[i - 1].type in (
+                    "name", "rbracket", "rparen", "string"):
+                opened.append("subscript")  # x['key']: a lookup, not a literal list
+            elif tok.type in ("lbracket", "lparen", "lbrace"):
+                opened.append(tok.type)
+            elif tok.type in ("rbracket", "rparen", "rbrace") and opened:
+                opened.pop()
+            if tok.type != "string":
+                continue
+            after = tokens[i + 1].type if i + 1 < len(tokens) else ""
+            before = tokens[i - 1].type if i else ""
+            if after in ("pipe", "dot", "tilde", "add", "lbracket") \
+                    or before in ("tilde", "add") or opened[-1:] == ["lbracket"]:
+                hits.append(("apt-insecure",
+                             f"templated apt text: {' '.join(body.split())}"))
+                break
+    for line in text.splitlines():
+        if _found(_JINJA, line) and _templated_key(line):
+            hits.append(("apt-insecure", f"templated key: {' '.join(line.split())}"))
+    return hits
+
+
+def _found(pattern: re.Pattern[str], text: str) -> bool:
+    """Does `pattern` occur anywhere in `text`: a lexical scan, not a value check."""
+    return next(pattern.finditer(text), None) is not None
+
+
+def _literals(match: re.Match[str]) -> str:
+    """An expression or statement region replaced by its string literals, joined (a
+    `{% set %}` builds text from them too); a comment by nothing."""
+    from jinja2 import Environment, TemplateSyntaxError
+
+    region = match.group(0)
+    if region.startswith("{#"):
+        return ""
+    try:
+        return "".join(str(t.value) for t in Environment().lexer.tokenize(region)
+                       if t.type == "string")
+    except TemplateSyntaxError:
+        return ""
+
+
+def _templated_key(line: str) -> bool:
+    """Is the key of an apt.conf or deb822 line, or a one-line source's option bracket,
+    templated? A line of for/if statements alone and a quoted list element are values."""
+    text = line.strip()
+    if not text or text.startswith(("//", "#", '"')):
+        return False
+    if not _JINJA.sub("", text).strip():  # statements alone, or one expression: the key
+        return any(m.group(0).startswith("{{") for m in _JINJA.finditer(text))
+    if any(_found(_JINJA, b.group(0)) for b in _BRACKET.finditer(text)):
+        return True
+    while text.startswith("{%"):  # a leading statement's output joins the key
+        close = text.find("%}")
+        text = text[close + 2:].lstrip() if close != -1 else ""
+        if text and not text.startswith(("{%", "{{")):
+            return True
+    key = re.split(r"[\s\"{=]|(?<!:):(?!:)", _JINJA.sub(lambda m: "\0" * len(m.group(0)), text),
+                   maxsplit=1)[0]
+    return "\0" in key
+
+
 YAML_DIRS = ("tasks", "handlers", "defaults", "vars", "meta")
 VAR_DIRS = frozenset({"defaults", "vars"})
 YAML_SUFFIXES = frozenset({".yml", ".yaml", ".json", ""})
@@ -160,6 +303,35 @@ ASSERT = _modules("assert")
 SHELLS = _modules("shell", "raw", "script")
 COMMANDS = _modules("command")
 SET_FACT = _modules("set_fact")
+VARS_FILES = _modules("include_vars") | {"vars_files"}
+# The apt module's `force` "implies allow_unauthenticated" (ansible-core modules/apt.py);
+# the package action hands every argument to apt; deb822_repository has module booleans.
+APT_MODULES = _modules("apt", "package")
+DEB822 = _modules("deb822_repository")
+APT_KEY = _modules("apt_key")
+APT_CALLS = APT_MODULES | DEB822 | APT_KEY | _modules("apt_repository", "dpkg_selections")
+# Modules writing a file whose destination decides whether its text is apt's.
+WRITERS = _modules("template", "copy", "lineinfile", "blockinfile", "replace", "ini_file")
+TEMPLATES = _modules("template")
+# The text arguments of a writer, which land in its destination.
+WRITER_TEXT = ("content", "line", "block", "replace", "regexp", "section", "option", "value")
+APT_DIRS = ("/etc/apt", "/etc/dpkg")
+# A task's keywords (ansible-core 2.21 Task, Block, Play, IncludeRole attributes, with
+# listen and local_action): every other key of a task is its module.
+KEYWORDS = frozenset({
+    "action", "allow_duplicates", "always", "any_errors_fatal", "args", "async", "async_val",
+    "become", "become_exe", "become_flags", "become_method", "become_user", "block",
+    "changed_when", "check_mode", "collections", "connection", "debugger", "delay",
+    "delegate_facts", "delegate_to", "diff", "environment", "fact_path", "failed_when",
+    "force_handlers", "gather_facts", "gather_subset", "gather_timeout", "handlers", "hosts",
+    "ignore_errors", "ignore_unreachable", "listen", "local_action", "loop", "loop_control",
+    "loop_with", "max_fail_percentage", "module_defaults", "name", "no_log", "notify",
+    "order", "poll", "port", "post_tasks", "pre_tasks", "public", "register", "remote_user",
+    "rescuable", "rescue", "retries", "roles", "rolespec_validate", "run_once", "serial",
+    "strategy", "tags", "tasks", "throttle", "timeout", "until", "validate_argspec", "vars",
+    "vars_files", "vars_prompt", "when"})
+# The keys holding a list of tasks (or of plays' tasks).
+TASK_LISTS = ("block", "rescue", "always", "tasks", "pre_tasks", "post_tasks", "handlers")
 TASK_INCLUDES = _modules("include_tasks", "import_tasks", "include")
 ROLE_INCLUDES = _modules("include_role", "import_role")
 FROM_KEYS = ("tasks_from", "vars_from", "defaults_from", "handlers_from")
@@ -446,6 +618,81 @@ def _action_module(arg: Any) -> str:
     return str(arg).split(None, 1)[0] if isinstance(arg, str) and arg.strip() else ""
 
 
+def _kv(text: str) -> dict[str, str]:
+    """The key=value words of a free-form module argument."""
+    return {k: v.strip("'\"") for k, sep, v in (w.partition("=") for w in text.split()) if sep}
+
+
+def _false(value: Any) -> bool:
+    """Ansible's false spellings; a templated value is not one (it is computed)."""
+    if value is None or isinstance(value, bool):
+        return not value
+    if isinstance(value, (int, float)):
+        return value == 0
+    return str(value).strip().lower() in ("", "no", "false", "0", "off", "n", "f")
+
+
+def _call_args(mapping: dict, key: Any, arg: Any) -> tuple[str, dict[str, Any]]:
+    """The module of one task key and every argument it gets: the mapping or the free-form
+    k=v words, a nested `args:`, the task-level `args:`; `action:` names the module inside."""
+    if key in ACTIONS:
+        module = _action_module(arg)
+        if isinstance(arg, dict):
+            args = {k: v for k, v in arg.items() if k != "module"}
+        else:
+            args = _kv(str(arg).split(None, 1)[1]) if len(str(arg).split(None, 1)) > 1 else {}
+    else:
+        module = str(key)
+        args = dict(arg) if isinstance(arg, dict) else _kv(arg) if isinstance(arg, str) else {}
+    for extra in (args.pop("args", None), mapping.get("args")):
+        if isinstance(extra, dict):
+            args.update(extra)
+        elif isinstance(extra, str):
+            args.update(_kv(extra))
+    return module, args
+
+
+def _apt_call(mapping: dict, key: Any, arg: Any) -> list[str]:
+    """Why one apt, package or deb822_repository call skips a check, if it does. The
+    package action copies every argument to apt, so it is judged as apt."""
+    module, args = _call_args(mapping, key, arg)
+    found = []
+    if module in APT_MODULES:
+        if not _false(args.get("force")):
+            found.append(f"{module} force: {args.get('force')!r}")
+        deb = args.get("deb")
+        if deb is not None and ("://" in str(deb) or _templated(str(deb))):
+            found.append(f"{module} deb: {deb!r}")
+        options = args.get("dpkg_options")
+        if options is not None:
+            flags = [f.strip() for f in str(options).split(",")]
+            if _templated(str(options)) or any(
+                    f.startswith("force-") and f[6:] not in DPKG_CONF_FORCE for f in flags):
+                found.append(f"{module} dpkg_options: {options!r}")
+    if module in APT_KEY:
+        url = args.get("url")
+        if url is not None and ("://" in str(url) or _templated(str(url))):
+            found.append(f"{module} url: {url!r}")
+    if module in DEB822:
+        if not _false(args.get("trusted")):
+            found.append(f"{module} trusted: {args.get('trusted')!r}")
+        until = args.get("check_valid_until")
+        if until is not None and (_false(until) or _templated(str(until))):
+            found.append(f"{module} check_valid_until: {until!r}")
+        key_ref = args.get("signed_by")
+        if key_ref is not None and ("://" in str(key_ref) or _templated(str(key_ref))):
+            found.append(f"{module} signed_by: {key_ref!r}")
+    return found
+
+
+def _outside_apt(dest: Any) -> bool:
+    """A literal absolute destination outside /etc/apt and /etc/dpkg once normalised."""
+    if not isinstance(dest, str) or _templated(dest) or not dest.startswith("/"):
+        return False
+    norm = posixpath.normpath("/" + dest.lstrip("/"))
+    return not any(norm == d or norm.startswith(d + "/") for d in APT_DIRS)
+
+
 def _templated(value: str) -> bool:
     return "{{" in value or "{%" in value
 
@@ -464,6 +711,8 @@ class _Scan:
         self.hits: list[tuple[str, str, tuple[Any, ...]]] = []
         self.includes: list[Path] = []
         self.at: tuple[Any, ...] = ()
+        # (template source or None when computed, destination a literal outside APT_DIRS)
+        self.writes: list[tuple[str | None, bool]] = []
 
     def hit(self, rule: str, detail: str) -> None:
         self.hits.append((rule, detail, self.at))
@@ -482,6 +731,52 @@ class _Scan:
         found = next((c for c in candidates if c.is_file()), None)
         if found is not None:
             self.includes.append(found)
+
+    def args_rules(self, data: Any, path: tuple[Any, ...] = ()) -> None:
+        """The arguments of every task (block, play) in a task list: never a template or a
+        string where Ansible resolves names, never a templated key."""
+        if not isinstance(data, list):
+            return
+        for n, task in enumerate(data):
+            if not isinstance(task, dict):
+                continue
+            self.at = (*path, n)
+            for key, arg in task.items():
+                module = key not in KEYWORDS and not str(key).startswith("with_")
+                if (module or key in ACTIONS) and isinstance(arg, str) and _templated(arg):
+                    self.hit("args", f"{key}: {form(arg)}")
+                if key in ("args", "vars") and arg is not None and not isinstance(arg, dict):
+                    self.hit("args", f"{key}: {form(arg)}")
+                if (module or key in ("args", "vars")) and isinstance(arg, dict):
+                    self.hits += [("args", f"{key} key: {k}", self.at) for k in arg
+                                  if isinstance(k, str) and _templated(k)]
+                if module and key in APT_CALLS and isinstance(arg, str):
+                    # k=v words: Ansible's quoting and spacing rules, not the scan's
+                    self.hit("apt-insecure", f"{key}: free-form arguments {form(arg)!r}; "
+                             "an apt module takes a mapping")
+                called = _action_module(arg) if key in ACTIONS else str(key) if module else ""
+                if called in WRITERS or called in ROLE_INCLUDES:
+                    name, args = _call_args(task, key, arg)
+                    if called in WRITERS:
+                        self._writer(name, args)
+                    elif "public" in args and not _false(args["public"]):
+                        self.hit("vars-file", f"{name} public: {args['public']!r}")
+            for key in TASK_LISTS:
+                self.args_rules(task.get(key), (*path, n, key))
+
+    def _writer(self, module: str, args: dict) -> None:
+        """A write whose destination is not a literal outside /etc/apt and /etc/dpkg is an
+        apt write: its text arguments and its template are apt text. A computed
+        destination (a variable, a built path, a set_fact) can name either."""
+        safe = _outside_apt(args.get("dest", args.get("path")))
+        if module in TEMPLATES:
+            src = args.get("src")
+            self.writes.append((src if isinstance(src, str) and not _templated(src)
+                                else None, safe))
+        if not safe:
+            for key in WRITER_TEXT:
+                if isinstance(args.get(key), str):
+                    self.hits += [(r, d, self.at) for r, d in apt_text_hits(args[key])]
 
     def task_rules(self, data: Any) -> None:
         for path, value in _walk(data):
@@ -515,8 +810,12 @@ class _Scan:
             self.hits += [("target", f"{key}: {n}", self.at) for n in names if n in TARGETS]
             self.hits += [("connection", f"{key}: {n}", self.at) for n in names
                           if isinstance(n, str) and n.startswith("ansible_")]
-        if key in APT_MODULES and isinstance(arg, dict) and arg.get("force") not in _FALSE:
-            self.hit("apt-insecure", f"{key} force: {arg.get('force')!r}")
+        if key in VARS_FILES or (key in ACTIONS and _action_module(arg) in VARS_FILES):
+            self.hit("vars-file", str(key) if key in VARS_FILES
+                     else f"{key}: {_action_module(arg)}")
+        if key in APT_CALLS or (key in ACTIONS and _action_module(arg) in APT_CALLS):
+            for detail in _apt_call(mapping, key, arg):
+                self.hit("apt-insecure", detail)
         if key == "loop_control" and isinstance(arg, dict):
             self.hits += [("target", f"{k}: {arg[k]}", self.at)
                           for k in ("loop_var", "index_var") if arg.get(k) in TARGETS]
@@ -528,6 +827,10 @@ class _Scan:
             role = arg.get("name") if isinstance(arg, dict) else arg
             if not isinstance(role, str) or not role or _templated(role):
                 self.hit("include", f"{key} name {role!r}")
+        if key in ("vars_from", "vars_prompt"):  # a roles: entry, an include's, a play's
+            self.hit("vars-file", f"{key}: {arg!r}")
+        if key == "module_defaults":
+            self.hit("args", f"module_defaults: {form(arg)}")
         if key in ROLE_INCLUDES and isinstance(arg, dict):
             for k in FROM_KEYS:
                 if k in arg:
@@ -574,11 +877,14 @@ def _task(data: Any, path: tuple[Any, ...]) -> tuple[str, str]:
     return (name if isinstance(name, str) else ""), task_digest(found)
 
 
-def file_hits(path: Path, kind: str, role_dir: Path | None = None
+def file_hits(path: Path, kind: str, role_dir: Path | None = None, *,
+              apt_text: bool = False, writes: list[tuple[str | None, bool]] | None = None
               ) -> tuple[list[tuple[str, str, str, str]], list[Path]]:
     """Every (rule, detail, task name) in one file and the files it includes; `kind` is
     `tasks` (a task list), `vars` (defaults, vars: their top-level names are assignments),
-    `yaml` (meta) or `template`. The task rules apply to every YAML kind."""
+    `yaml` (meta) or `template`. The task rules apply to every YAML kind. `apt_text`: a
+    template not proven to be written outside /etc/apt and /etc/dpkg; `writes` collects
+    the template writes of task files (apt_template)."""
     if kind == "file":  # shipped verbatim: only what it writes onto the host matters
         try:
             text = path.read_text(encoding="utf-8", errors="strict")
@@ -587,7 +893,9 @@ def file_hits(path: Path, kind: str, role_dir: Path | None = None
         return [(r, d, "", "") for r, d in apt_hits(text)], []
     text = path.read_text(encoding="utf-8", errors="strict")
     if kind == "template":
-        return [(r, d, "", "") for r, d in jinja_hits(text) + apt_hits(text)], []
+        apt_text = apt_text or path.suffix in (".sources", ".list") \
+            or path.name.endswith((".sources.j2", ".list.j2"))
+        return [(r, d, "", "") for r, d in jinja_hits(text) + apt_hits(text, apt_text)], []
     try:
         data = yaml.load(text, Loader=_Loader)  # noqa: S506 - a SafeLoader subclass
     except yaml.YAMLError as exc:
@@ -595,7 +903,14 @@ def file_hits(path: Path, kind: str, role_dir: Path | None = None
         return [("lex", f"does not parse as YAML: {first}", "", "")], []
     scan = _Scan(path, role_dir or path.parent)
     scan.task_rules(data)
+    if kind == "tasks":
+        scan.args_rules(data)
+        if writes is not None:
+            writes += scan.writes
     scan.at = ()
+    if isinstance(data, dict):  # defaults, vars, meta: a templated name is no name
+        scan.hits += [("args", f"key: {n}", ()) for n in data
+                      if isinstance(n, str) and _templated(n)]
     if kind == "vars" and isinstance(data, dict):
         scan.hits += [("target", str(n), ()) for n in data if n in TARGETS]
         scan.hits += [("connection", str(n), ()) for n in data if n in CONNECTION_KEYS
@@ -606,6 +921,15 @@ def file_hits(path: Path, kind: str, role_dir: Path | None = None
         if isinstance(value, str) and not isinstance(value, _Unsafe):
             scan.hits += [(r, d, where) for r, d in jinja_hits(value, _expression(where))]
     return [(r, d, *_task(data, at)) for r, d, at in scan.hits], scan.includes
+
+
+def apt_template(source: str, writes: list[tuple[str | None, bool]]) -> bool:
+    """Is the template `source` (its path under templates/) apt text: unless some task
+    writes it and every write of it, and every write of a computed source, has a literal
+    destination outside /etc/apt and /etc/dpkg."""
+    mine = [safe for src, safe in writes if src == source]
+    computed = [safe for src, safe in writes if src is None]
+    return not mine or not all(mine + computed)
 
 
 def _files(role_dir: Path) -> Iterator[tuple[Path, str]]:
@@ -633,20 +957,25 @@ def surface_problems(root: Path, target: Path, name: str | None) -> list[str]:
         owner, files, base = name, list(_files(target)), target
     problems: list[str] = []
     used: set[tuple[str, str, str, str, str, str]] = set()
+    writes: list[tuple[str | None, bool]] = []
     seen = {(p.resolve(), k) for p, k in files}
-    queue = list(files)
+    # Every task file before any template: a template's apt context is where a task
+    # writes it.
+    queue = sorted(files, key=lambda f: f[1] in ("template", "file"))
     while queue:
         path, kind = queue.pop(0)
         inner = path.resolve().relative_to(base.resolve()).as_posix()
+        apt_text = kind == "template" and apt_template(
+            path.resolve().relative_to((base / "templates").resolve()).as_posix(), writes)
         try:
-            hits, includes = file_hits(path, kind, base)
+            hits, includes = file_hits(path, kind, base, apt_text=apt_text, writes=writes)
         except (OSError, UnicodeDecodeError) as exc:
             problems.append(f"{owner}: {inner}: lex: unreadable ({exc})")
             continue
         for included in includes:
             if (included.resolve(), "tasks") not in seen:
                 seen.add((included.resolve(), "tasks"))
-                queue.append((included, "tasks"))
+                queue.insert(0, (included, "tasks"))
         for rule, detail, task, digest in hits:
             key = (owner, inner, rule, task, digest, detail)
             if key in EXCEPTIONS:

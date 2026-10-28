@@ -52,11 +52,12 @@ def test_pyproject_contract():
 
 
 def test_wheel_has_no_requires_dist_and_carries_the_certificate(wheel):
-    assert wheel.name == "fundament_host-0.2.0-py3-none-any.whl"
+    version = tomllib.loads((HOST / "pyproject.toml").read_text())["project"]["version"]
+    assert wheel.name == f"fundament_host-{version}-py3-none-any.whl"
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
-        metadata = archive.read("fundament_host-0.2.0.dist-info/METADATA").decode()
-        entry_points = archive.read("fundament_host-0.2.0.dist-info/entry_points.txt").decode()
+        metadata = archive.read(f"fundament_host-{version}.dist-info/METADATA").decode()
+        entry_points = archive.read(f"fundament_host-{version}.dist-info/entry_points.txt").decode()
     assert "Requires-Dist:" not in metadata
     assert "Requires-Python: >=3.12" in metadata
     assert "fundament_host/selftest.pem" in names
