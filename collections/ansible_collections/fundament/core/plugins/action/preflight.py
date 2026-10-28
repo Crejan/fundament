@@ -48,8 +48,10 @@ class ActionModule(ActionBase):
         try:
             store = open_store(run["site_dir"])
             head = preflight.head_commit(run["site_dir"])
+            checkouts = preflight.checkout_refusals(str(run["site_dir"]))
             found = preflight.check(site, inv, hosts, run, site_dirs=site_dirs,
-                                    host_tiers=host_tiers, head=head, store=store)
+                                    host_tiers=host_tiers, head=head, checkouts=checkouts,
+                                    store=store)
         except (StoreLocked, StoreDenied, StoreUnreachable) as exc:
             return {**result, "failed": True, "fundament_exit": preflight.UNAVAILABLE,
                     "refusals": [f"store: {exc}"], "warnings": [], "msg": f"preflight: {exc}"}

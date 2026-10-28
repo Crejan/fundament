@@ -113,6 +113,26 @@ def test_child_env_drops_everything_ansible_python_and_the_agent(hostile):
     assert env["HOME"] == hostile["environ"]["HOME"] and env["PATH"] == os.environ["PATH"]
 
 
+def test_the_whole_child_environment_against_a_hostile_input(tmp_path):
+    """Review finding 6: the child's environment is exactly the kept variables plus the
+    runner's four; no shell startup input reaches a ProxyCommand."""
+    kept = {"HOME": "/home/op", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "TERM": "xterm",
+            "NO_COLOR": "1", "USER": "op"}
+    hostile = {
+        "SHELL": "/bin/zsh", "ZDOTDIR": "/home/op/evil", "BASH_ENV": "/home/op/evil.sh",
+        "ENV": "/home/op/evil.sh", "SHELLOPTS": "xtrace", "BASHOPTS": "extdebug",
+        "CDPATH": "/home/op", "BASH_FUNC_exec%%": "() { /bin/evil; }",
+        "BASH_FUNC_ssh()": "() { /bin/evil; }", "ANSIBLE_CONFIG": "/evil.cfg",
+        "ANSIBLE_CALLBACKS_ENABLED": "evil", "_ANSIBLE_X": "1", "PYTHONPATH": "/evil",
+        "PYTHONSTARTUP": "/evil.py", "SSH_AUTH_SOCK": "/evil/agent", "SSH_AGENT_PID": "1",
+        "SSH_ASKPASS": "/bin/evil", "SSH_ASKPASS_REQUIRE": "force", "EDITOR": "/bin/evil",
+        "PAGER": "/bin/evil"}
+    run = tmp_path / "run"
+    assert cfg.child_env({**kept, **hostile}, run) == {
+        **kept, "SHELL": "/bin/sh", "ANSIBLE_CONFIG": str(run / "ansible.cfg"),
+        "SSH_AUTH_SOCK": str(socket_dir(run) / "a")}
+
+
 def test_config_dump_shows_only_the_generated_file_and_defaults(hostile):
     r = ansible(hostile, "config", "dump", "--format", "json")
     assert r.returncode == 0, r.stderr

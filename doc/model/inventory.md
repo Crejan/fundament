@@ -58,8 +58,8 @@ remember.
 
 Every host a run reaches has an `ssh-host-key` slot (decision 36 C2 as
 revised). The model declares the slots and never records a key itself;
-how a run checks host keys against them, including the trust on first use
-a managed host keeps until host-key delivery ships, is the converge's:
+how a run checks host keys against them, strict where the site holds a
+key and trust on first use only where it holds none, is the converge's:
 [../converge/index.md#host-keys](../converge/index.md#host-keys).
 
 - A managed host's slot is generated (gate `generate`): the gate makes it

@@ -21,6 +21,13 @@ class Missing(ConvergeError):
     code = MISSING
 
 
+class HostKeyRefused(ConvergeError):
+    """A host with a public half presents a key that is neither its half nor the line
+    carried for it: refused before the play, with a host key's other failure's code."""
+
+    code = MISSING
+
+
 class Unavailable(ConvergeError):
     """The store or the site's run lock is locked, denied or unreachable."""
 

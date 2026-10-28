@@ -129,7 +129,7 @@ from .query import (
     shares_for_class,
 )
 from .resolve import Address, Name
-from .secret_slots import HostKey, host_keys
+from .secret_slots import HostKey, host_keys, run_slots
 from .servers import DhcpOptions, dhcp_options, resolvers, search_list, time_servers
 
 try:
@@ -156,7 +156,7 @@ __all__ = [
     "pools_on", "presence", "product_catalogue", "profiles", "prompt_guests", "provider_ingress",
     "providers", "public_records", "publications", "realm", "realm_member", "reboot_tiers",
     "rendered_flows", "resolvers", "restorable", "role_list", "root_keys", "routed_segments",
-    "routes", "scrape_targets", "search_list", "segments_with_role", "services_on",
+    "routes", "run_slots", "scrape_targets", "search_list", "segments_with_role", "services_on",
     "share_protocol", "shares_for_class", "shares_on", "snapshot_policy", "tier_of",
     "time_servers", "unattached", "unreachable_targets", "uplink", "volumes_on", "vpn_identities",
     "watched_groups", "wireguard_peers", "zfs_dataset",

@@ -165,3 +165,30 @@ def test_a_socket_directory_that_exists_is_refused_not_shared(home, long_sockets
     with pytest.raises(Refused, match=f"the socket directory {taken} exists already"):
         run_dir(state, "r1")
     assert not (state / "run" / "r1").exists()
+
+
+def test_the_default_key_lifetime_is_a_runs_bound():
+    assert AGENT_KEY_LIFETIME == 2 * 3600
+
+
+def test_a_setting_through_a_link_into_a_checkout_makes_nothing(home):
+    """Review finding 10 (the pl case): the link is refused before any mkdir, so the
+    checkout gains no `state` directory."""
+    checkout = home / "secrets" / "site"
+    checkout.mkdir()
+    (home / "secrets" / "link").symlink_to(checkout)
+    write_settings(home, f'state = "{home}/secrets/link/state"\n')
+    with pytest.raises(Refused, match="is not its real path"):
+        load_run_settings("example", outside=(checkout,))
+    assert not (checkout / "state").exists()
+
+
+def test_a_run_directory_through_a_link_makes_nothing(home, long_sockets):
+    state = load_run_settings("example").state
+    elsewhere = home / "secrets" / "elsewhere"
+    elsewhere.mkdir()
+    (state / "run").symlink_to(elsewhere)
+    with pytest.raises(Refused, match="the run directory .* is not its real path"):
+        run_dir(state, "r1")
+    assert list(elsewhere.iterdir()) == []
+    assert not socket_dir(state / "run" / "r1").exists()

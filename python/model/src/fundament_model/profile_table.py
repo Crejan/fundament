@@ -14,7 +14,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from ._check import Check
+# ROLE and ANSIBLE_TAGS are the runner's too: a role it resolves, a --tags it passes.
+from ._check import ANSIBLE_TAGS, ROLE, Check  # noqa: F401
 from .catalogue import row_key
 from .datasets import backups_on
 from .entities import Cpu, HardwareProfile, ProfileRow, Site

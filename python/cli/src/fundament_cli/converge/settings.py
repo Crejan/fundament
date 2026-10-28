@@ -6,7 +6,7 @@ socket is root on every host, so an agent that could rewrite the file could take
 
     state = "/home/op/.local/state/fundament/secrets/example"   # default
     output = "/home/op/.local/state/fundament/secrets/example/out"  # default: <state>/out
-    agent_key_lifetime = 21600                                   # seconds, default
+    agent_key_lifetime = 7200                                    # seconds, default
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ from fundament_secrets.settings import _trusted
 from .errors import Refused, Unavailable
 
 # The backstop against a SIGKILLed runner: the agent drops the key after this, whatever
-# happens to the run (6 h: a whole-site converge of a large site fits).
-AGENT_KEY_LIFETIME = 21600
+# happens to the run (2 h: a run's bound, not a working day).
+AGENT_KEY_LIFETIME = 7200
 # sun_path is 104 bytes on macOS (108 on Linux), one for the terminating NUL.
 SUN_PATH = 103
 # What Ansible and ssh add to control_path_dir: a separator, Ansible's 10 hex digits, and
@@ -95,17 +95,29 @@ def _place(name: str, text: str, outside: tuple[Path, ...]) -> Path:
                       "required")
     if problem := path_refusal(text):
         raise Refused(f"converge setting {name}: {problem}")
-    path = Path(text)
+    path = Path(text.rstrip("/") or "/")
     for checkout in outside:
         if path == checkout or path.is_relative_to(checkout):
             raise Refused(f"converge setting {name} {path} lies inside the checkout "
                           f"{checkout}; the run's state and outputs stay outside every "
                           "checkout")
+    _real(f"converge setting {name}", path)  # before mkdir: a refused path makes nothing
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _real(f"converge setting {name}", path)  # a link swapped in meanwhile
     problem = outside_sandbox(path)
     if problem:
         raise Refused(f"converge setting {name}: {problem}")
     return path
+
+
+def _real(what: str, path: Path) -> None:
+    """No link anywhere on `path`, the existing prefix of a path not made yet included: the
+    lexical checks above hold for the real path, and a link cannot carry a mkdir into a
+    checkout."""
+    real = os.path.realpath(path)
+    if real != str(path):
+        raise Refused(f"{what} {path} is not its real path ({real}); configure the real "
+                      "path, so a link cannot place it inside a checkout")
 
 
 def load_run_settings(site: str, *, outside: tuple[Path, ...] = (),
@@ -155,8 +167,12 @@ def run_dir(state: Path, rid: str) -> Path:
             raise Refused(f"the socket directory {sockets} is too long for the {name} "
                           f"({length} bytes, a socket path holds {SUN_PATH}); the home "
                           "directory's path is too long for the run's sockets")
+    for what, where in (("the run directory", path), ("the run's socket directory", sockets)):
+        _real(what, where)  # before any mkdir: a refused path makes nothing
     (state / "run").mkdir(mode=0o700, parents=True, exist_ok=True)
     sockets.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for what, where in (("the run directory", path), ("the run's socket directory", sockets)):
+        _real(what, where)
     problem = outside_sandbox(sockets.parent)
     if problem:
         raise Refused(f"the run's socket directory: {problem}")

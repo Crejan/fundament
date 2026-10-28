@@ -1,12 +1,21 @@
 """What a run converges (runner design note 6; decision 37) and the files that tell
-`converge.yml` so: the limit, `fundament_run` and the inventory source."""
+`converge.yml` so: the limit, `fundament_run` and the inventory source.
+
+`run.yml` reaches the child as `-e @run.yml`, which Ansible loads trusted as a template:
+every string in it would render. So its one mapping carries the `!unsafe` tag, which makes
+the whole subtree data (site rows name tags and roles); only the top key is trusted, and
+the play's own expressions read the values without rendering them.
+"""
 
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from fundament_model.entities import MANAGED, PHASES, TIERS
 from fundament_model.inventory import group_name, hubs_of
@@ -121,20 +130,42 @@ def tiers(inv, chosen: Targets) -> dict[str, list[str]]:
     return out
 
 
-def run_vars(site_dir: Path, commit: str, run_id: str, chosen: Targets, roles, plan
-             ) -> dict[str, Any]:
+def run_vars(site_dir: Path, commit: str, run_id: str, chosen: Targets, roles, plan,
+             slots: tuple[str, ...]) -> dict[str, Any]:
+    """`slots` is `run_slots(site, targets + hub_only)`, the set the gate takes."""
     return {RUN_VAR: {
         "site_dir": str(site_dir), "commit": commit, "run_id": run_id,
         "targets": list(chosen.hosts), "hub_only": list(chosen.hub_only),
-        "hubs": chosen.hubs, "tiers": plan,
+        "hubs": chosen.hubs, "tiers": plan, "slots": list(slots),
         "tier_roles": {t: [{"role": e.role, "phase": e.phase, "tags": list(e.tags)}
                            for e in entries] for t, entries in roles.items()}}}
 
 
+class _Unsafe(dict):
+    """A mapping the dumper writes under `!unsafe`."""
+
+
+class _Dumper(yaml.SafeDumper):
+    pass
+
+
+_Dumper.add_representer(_Unsafe, lambda d, data: d.represent_mapping("!unsafe", data))
+
+
+def unsafe_yaml(name: str, value: Mapping) -> str:
+    """`{name: !unsafe value}` as YAML: Ansible loads the whole subtree as data, never as a
+    template. A YAML dumper, not JSON under the tag: JSON writes a non-BMP character as a
+    surrogate pair, which the YAML loader refuses."""
+    return yaml.dump({name: _Unsafe(value)}, Dumper=_Dumper, sort_keys=True,
+                     allow_unicode=False, default_flow_style=False)
+
+
 def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],
                     chosen: Targets) -> None:
-    """The runner-owned inputs of the play (B4); JSON, which Ansible reads as YAML."""
-    (run / RUN_VARS).write_text(json.dumps(variables, indent=1, sort_keys=True) + "\n")
+    """The runner-owned inputs of the play (B4): `run.yml` (untrusted, see the module),
+    the limit, and the inventory source, which the plugin reads as its own trust boundary
+    (it sets the site path as plain data)."""
+    (run / RUN_VARS).write_text(unsafe_yaml(RUN_VAR, variables[RUN_VAR]))
     (run / LIMIT).write_text("".join(f"{h}\n" for h in sorted(
         set(chosen.hosts) | set(chosen.hub_only))))
     (run / INVENTORY).write_text(json.dumps({"plugin": PLUGIN, "site": str(site_dir)}) + "\n")

@@ -82,6 +82,9 @@ class InventoryModule(BaseInventoryPlugin):
         super().parse(inventory, loader, path, cache)
         config = self._read_config_data(path)
         site_dir = config.get("site")
+        # The source loads trusted as a template; str() makes the path plain data, whoever
+        # wrote the source.
+        site_dir = str(site_dir) if isinstance(site_dir, str) else site_dir
         problem = refusal(path, site_dir)
         if problem:
             raise AnsibleParserError(f"{self.NAME}: {problem}")

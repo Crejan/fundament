@@ -18,6 +18,7 @@ from typing import Any
 
 import yaml
 
+from ._check import ROLE
 from .errors import ModelError
 from .projected import PROJECTED
 from .yamlio import read_yaml
@@ -133,6 +134,10 @@ def collect(*roots: Path) -> dict[str, Any]:
             role_dir = meta.parent.parent
             namespace, collection = role_dir.parts[-4], role_dir.parts[-3]
             name = f"{namespace}.{collection}.{role_dir.name}"
+            if not ROLE.fullmatch(name):
+                problems.append(f"{role_dir}: {name} is not a collection role name "
+                                "<namespace>.<collection>.<role> (lowercase, digits, _)")
+                continue
             extra_path = role_dir / "meta" / "fundament.yml"
             extra = read_yaml(extra_path) if extra_path.is_file() else None
             out[name] = role_entry(name, read_yaml(meta), extra, problems)

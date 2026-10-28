@@ -280,6 +280,22 @@ def test_secret_gate_refuses_an_underived_ref(store):
     assert result["failed"] and "no slot derives site/nothing" in result["msg"]
 
 
+def test_secret_gate_with_an_empty_list_gates_nothing(store):
+    """Ruling 5: a list is exactly the run's slots; an empty run set is no slot, never
+    every slot (absent is every slot, for callers outside the converge)."""
+    result = action("secret_gate", {"slots": []}).run(task_vars=VARS)
+    assert not result.get("failed") and result["changed"] is False
+    assert result["generated"] == {} and result["to_mint"] == [] and result["disabled"] == []
+    assert mem(store).data == {}
+
+
+def test_secret_gate_takes_only_the_listed_slots(store):
+    result = action("secret_gate", {"slots": ["host/h1/ssh-host-key"]}).run(task_vars=VARS)
+    assert not result.get("failed")
+    assert set(result["generated"]) == {"host/h1/ssh-host-key"}
+    assert set(mem(store).data) == {"host/h1/ssh-host-key"}
+
+
 def test_arguments_are_validated_from_documentation(store):
     from ansible.errors import AnsibleActionFail
 

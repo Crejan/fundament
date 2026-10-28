@@ -3,8 +3,10 @@
 The automation key lives in a run-scoped agent that the runner starts and stops; it is
 read from the store into memory and piped into `ssh-add`, never written. Every ssh the run
 makes reads the run's `ssh_config` through `-F`, so neither the operator's nor the system's
-blocks apply. Play targets are strict from their host-key slot; managed hosts are trust on
-first use against the carried `known_hosts` until host keys are delivered (C3).
+blocks apply. The run's seed file holds every public key the site holds, decided before
+the run: play targets are strict from their host-key slot; a managed host whose public
+half the site holds is strict on that half or the key the controller carried from earlier
+runs; trust on first use only where neither exists, reported per host (C3, as revised).
 """
 
 from __future__ import annotations
@@ -15,20 +17,30 @@ import os
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from fundament_secrets.generators import public_line
 
-from .ansible_cfg import AGENT, SSH_CONFIG
+from .ansible_cfg import AGENT, SSH_CONFIG, tool_env
 from .errors import ConvergeError, Refused
 from .settings import path_refusal, remove_run_dir, socket_dir
 
 AUTOMATION_KEY = "site/automation-key"
 KNOWN_HOSTS = "known_hosts"
-STRICT_HOSTS = "known_hosts.strict"
+SEED_HOSTS = "known_hosts.seed"
+# Which key the run accepts per host, decided before the play and reported per host.
+SLOT = "slot"  # a play target: its imported slot value only
+HALF = "half"  # a host with a public half that presents it (probed before the play)
+PRE_DELIVERY = "carried-pre-delivery"  # a host with a half presenting its carried line
+CARRIED = "carried"  # no half: the line carried for this alias from earlier runs
+FIRST_USE = "first-use"  # no half, nothing carried: trusted on first use
+UNPROBED = "unprobed"  # a half or carried line, but the probe saw no key (ssh pins it)
+MISMATCH = "refused"  # the probe saw neither the half nor the carried line
 AGENT_PID = "agent.pid"
 # How long the agent may take to create its socket, and to exit on TERM.
 AGENT_START_SEC = 5.0
@@ -73,7 +85,7 @@ def play_targets(site, managed: tuple[str, ...]) -> frozenset[str]:
                      if host.login is not None and h not in managed and not host.parked)
 
 
-def _ssh_hosts(inv) -> dict[str, dict]:
+def ssh_hosts(inv) -> dict[str, dict]:
     """The hosts ssh connects to: an address and no other connection plugin."""
     return {h: v for h, v in inv.hosts.items()
             if v.get("ansible_host") and not v.get("ansible_connection")}
@@ -84,10 +96,12 @@ def _q(path: Path) -> str:
     return f'"{path}"'
 
 
-def ssh_config(run: Path, inv, site_dir: Path, ssh: str, strict: frozenset[str]) -> str:
+def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str]) -> str:
     """One block per ssh host keyed by its address (`ansible_host`), aliased to the model
-    host; a jump as a ProxyCommand through the same file; then the run's defaults."""
-    hosts = _ssh_hosts(inv)
+    host; a jump as a ProxyCommand through the same file; then the run's defaults. `modes`
+    names the strict hosts: SLOT reads the seed file only, HALF the seed file then the
+    carried one; every other host inherits accept-new on the carried file."""
+    hosts = ssh_hosts(inv)
     by_address: dict[str, str] = {}
     for host, variables in sorted(hosts.items()):
         other = by_address.setdefault(variables["ansible_host"], host)
@@ -99,9 +113,11 @@ def ssh_config(run: Path, inv, site_dir: Path, ssh: str, strict: frozenset[str])
     blocks = []
     for address, host in sorted(by_address.items()):
         lines = [f"Host {address}", f"  HostKeyAlias {host}"]
-        if host in strict:
+        mode = modes.get(host)
+        if mode in (SLOT, HALF):
+            files = [_q(run / SEED_HOSTS)] + ([_q(run / KNOWN_HOSTS)] if mode == HALF else [])
             lines += ["  StrictHostKeyChecking yes",
-                      f"  UserKnownHostsFile {_q(run / STRICT_HOSTS)}"]
+                      f"  UserKnownHostsFile {' '.join(files)}"]
         jump = hosts[host].get("fundament_jump")
         if jump:
             # [%h]: -W takes host:port, and an IPv6 address needs the brackets.
@@ -144,6 +160,64 @@ def _public(site_dir: Path, ref: str) -> tuple[str, bytes] | None:
         return None
 
 
+def half_lines(site_dir: Path, host: str, ref: str) -> list[str]:
+    """`<host> <type> <key>` from the site's public half of `ref`, none when it does not
+    exist; a half behind a link or not a regular file, or one that holds no key, is
+    refused: a strict host's key comes from the checkout the boundary checked."""
+    path = site_dir / "public" / f"{ref}.pub"
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return []
+    if not stat.S_ISREG(mode) or os.path.realpath(path) != str(path):
+        raise Refused(f"{path}: the public half of {host}'s host key is a link or not a "
+                      "regular file; the run reads host keys from the site checkout only")
+    lines = strict_lines(host, path.read_text(encoding="utf-8", errors="replace"))
+    if not lines:
+        raise Refused(f"{path}: holds no public key; the run cannot pin {host}'s host key")
+    return lines
+
+
+def trust(keys: Mapping, strict: frozenset[str], halves: Mapping[str, list[str]],
+          carried: Mapping[str, list[str]]) -> tuple[dict[str, str], dict[str, str]]:
+    """(ssh_config mode, trust word) per model host with a host key, before the play:
+    play targets SLOT; a host with a half HALF until its probe says which key it presents
+    (`accepted`); else CARRIED or FIRST_USE (accept-new on the carried file)."""
+    modes, words = {}, {}
+    for host in sorted(set(keys) | set(strict)):
+        if host in strict:
+            modes[host] = words[host] = SLOT
+        elif halves.get(host):
+            modes[host] = words[host] = HALF
+        else:
+            words[host] = CARRIED if carried.get(host) else FIRST_USE
+    return modes, words
+
+
+def _prints(lines) -> list[str]:
+    return sorted({fingerprint(k[1]) for line in lines if (k := key_of(line))})
+
+
+def accepted(host: str, presented: list[str], halves: Mapping[str, list[str]],
+             carried: Mapping[str, list[str]]) -> tuple[str | None, str]:
+    """Which key a host with a public half or a carried line presented to its probe, and
+    a line saying so: HALF, PRE_DELIVERY (a host with a half on the line carried for this
+    alias, never another's), CARRIED (no half, its carried line), UNPROBED when the probe
+    saw no key, None when it matches neither: an impostor, or a host whose key changed;
+    the run refuses it before the play. `presented` are fingerprints."""
+    if not presented:
+        return UNPROBED, f"{host}: the probe saw no key; its connections stay strict"
+    half, mine = _prints(halves.get(host, ())), _prints(carried.get(host, ()))
+    shown = set(presented)
+    if shown & set(half):
+        return HALF, f"{host}: presents its public half"
+    if shown & set(mine):
+        return (PRE_DELIVERY if half else CARRIED), f"{host}: presents the line carried for it"
+    return None, (f"{host} presented {', '.join(presented)}, which is neither its public "
+                  f"half ({', '.join(half) or 'none'}) nor the line carried for it "
+                  f"({', '.join(mine) or 'none'})")
+
+
 @dataclass
 class FirstContact:
     host: str
@@ -153,18 +227,18 @@ class FirstContact:
 
 @dataclass
 class KnownHosts:
-    """The carried file of managed hosts and the strict file of play targets."""
+    """The carried file of managed hosts and the seed file of every key the site holds."""
 
     run: Path
     state: Path
     carried: dict[str, list[str]] = field(default_factory=dict)
 
-    def prepare(self, strict_lines: list[str]) -> None:
+    def prepare(self, seed_lines: list[str]) -> None:
         source = self.state / KNOWN_HOSTS
         text = source.read_text(encoding="utf-8") if source.is_file() else ""
         self.carried = _by_alias(text)
         _write(self.run / KNOWN_HOSTS, text)
-        _write(self.run / STRICT_HOSTS, "".join(f"{line}\n" for line in strict_lines))
+        _write(self.run / SEED_HOSTS, "".join(f"{line}\n" for line in seed_lines))
 
     def merge_back(self, model_hosts: set[str], keys: dict, site_dir: Path
                    ) -> list[FirstContact]:
@@ -235,7 +309,7 @@ def scan(run: Path, tools: dict[str, str], host: str, address: str,
                         "-o", "PubkeyAuthentication=no",
                         "-o", f"IdentityAgent={socket_dir(run) / AGENT}", address, "true"],
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
-                       check=False)
+                       env=tool_env(os.environ, socket_dir(run) / AGENT), check=False)
         text = file.read_text(encoding="utf-8") if file.is_file() else ""
         return [fingerprint(k[1]) for line in text.splitlines() if (k := key_of(line))]
     except subprocess.TimeoutExpired:
@@ -257,7 +331,7 @@ class Agent:
         self.process: subprocess.Popen | None = None
 
     def _env(self) -> dict[str, str]:
-        return {"PATH": os.environ.get("PATH", ""), "SSH_AUTH_SOCK": str(self.socket)}
+        return tool_env(os.environ, self.socket)
 
     def start(self) -> None:
         self.socket.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -337,7 +411,7 @@ def clear_stale(run: Path, tools: dict[str, str]) -> None:
     socket = socket_dir(run) / AGENT
     if socket.exists():
         subprocess.run([tools["ssh-add"], "-D"], capture_output=True, check=False,
-                       env={"PATH": os.environ.get("PATH", ""), "SSH_AUTH_SOCK": str(socket)})
+                       env=tool_env(os.environ, socket))
         try:
             pid = int((run / AGENT_PID).read_text().strip())
         except (OSError, ValueError):

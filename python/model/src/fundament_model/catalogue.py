@@ -24,7 +24,7 @@ from typing import Any
 from fundament_secrets.slots import parse_slot
 
 from . import bindings, rolespecs
-from ._check import NAME, Check
+from ._check import ANSIBLE_TAGS, NAME, ROLE, Check
 from .entities import (
     BIOS_KEYS,
     CLASS_SLOT_NS,
@@ -372,14 +372,20 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
             at = f"{here} row {n}"
             if not c.mapping(row, at, ("role", "phase"), ROW_KEYS):
                 continue
-            after = c.names(row, "after", at)
+            after = c.names(row, "after", at, pattern=ROLE)
             why = c.text(row, "why", at, default=None)
+            tags = c.names(row, "tags", at, pattern=NAME)
+            for tag in tags:
+                if tag in ANSIBLE_TAGS:
+                    c.add(f"{at}: tag {tag} is one of Ansible's special tags "
+                          f"({', '.join(ANSIBLE_TAGS)}), which change what a run selects")
             if bool(after) != (why is not None):
                 c.add(f"{at}: after names the roles it follows and why the reason, both or "
                       "neither")
             out.append(ProfileRow(
-                profile=str(name), role=c.text(row, "role", at) or "",
-                phase=c.text(row, "phase", at) or "", tags=c.names(row, "tags", at),
+                profile=str(name), role=c.text(row, "role", at, pattern=ROLE) or "",
+                phase=c.text(row, "phase", at) or "",
+                tags=tuple(t for t in tags if t not in ANSIBLE_TAGS),
                 when=c.text(row, "when", at, default=None),
                 after=after, why=why, bind=c.text(row, "bind", at, default=None, pattern=NAME),
                 position=position))
@@ -402,6 +408,9 @@ def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
         return out
     for name, spec in data.items():
         here = f"{where} role {name}"
+        if not isinstance(name, str) or not ROLE.fullmatch(name):
+            c.add(f"{here}: not a collection role name <namespace>.<collection>.<role>")
+            continue
         if not c.mapping(spec, here, ("params",), ("per_host",)):
             continue
         params = parse_specs(c, spec["params"], here)
@@ -620,6 +629,7 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
         if root.is_dir():
             layer = _layer(c, root, required=False)
             _site_roles_built(c, out, layer, root)
+            _site_namespaces(c, layer, root)
             out = _merge(c, out, layer, f"site catalogue {root}")
     if c.problems:
         raise ModelError(c.problems)
@@ -627,6 +637,16 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
     if c.problems:
         raise ModelError(c.problems)
     return out
+
+
+def _site_namespaces(c: Check, layer: Catalogue, root: Path) -> None:
+    """A site role under a product namespace would pass for product content wherever the
+    namespace decides (the runner's release check): a site names its own."""
+    product = {r.split(".")[0] for r in product_catalogue().roles}
+    for name in sorted(layer.roles):
+        if name.split(".")[0] in product:
+            c.add(f"site catalogue {root}: role {name} lies in the product's namespace "
+                  f"{name.split('.')[0]}; a site role takes the site's own namespace")
 
 
 def _site_roles_built(c: Check, base: Catalogue, layer: Catalogue, root: Path) -> None:

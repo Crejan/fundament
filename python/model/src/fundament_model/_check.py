@@ -12,6 +12,12 @@ _LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
 NAME = re.compile(rf"^{_LABEL}$")
 DOTTED = re.compile(rf"^{_LABEL}(\.{_LABEL})*$")
 MAC = re.compile(r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+# A collection role's fully qualified name, Ansible's charset per segment and exactly three
+# segments: a path, a bare name or a `..` never reaches include_role (C2).
+ROLE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
+# Ansible's special tags: valid names, but they change what runs (`always` runs a role under
+# every --tags, `never` skips it unless named), so no row and no --tags may carry one.
+ANSIBLE_TAGS = ("all", "always", "never", "tagged", "untagged")
 
 _MISSING = object()
 
@@ -54,7 +60,7 @@ class Check:
         if not isinstance(value, str) or not value:
             self.add(f"{where}: {key} {value!r} is not a non-empty string")
             return None
-        if pattern is not None and not pattern.match(value):
+        if pattern is not None and not pattern.fullmatch(value):
             self.add(f"{where}: {key} {value!r} is not a valid name")
             return None
         if choices is not None and value not in choices:
@@ -88,7 +94,7 @@ class Check:
         if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
             self.add(f"{where}: {key} is not a list of names")
             return ()
-        bad = [v for v in value if pattern is not None and not pattern.match(v)]
+        bad = [v for v in value if pattern is not None and not pattern.fullmatch(v)]
         if bad:
             self.add(f"{where}: {key}: {', '.join(bad)} not valid name(s)")
         dup = sorted({v for v in value if value.count(v) > 1})

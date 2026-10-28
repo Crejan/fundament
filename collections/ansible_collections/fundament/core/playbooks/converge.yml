@@ -4,8 +4,11 @@
 # host of the run and stops it before any host task; then one play per tier, in the
 # model's TIERS order, over the run's hosts of that tier (`fundament_run.tiers`, checked
 # by the pre-flight against each host's fundament_tier: a group made at run time cannot be
-# a play pattern, since host_pattern_mismatch=error refuses a group that never formed). A hub_only host runs only hub roles; until roles carry the hub
-# marker (design note 11, open 1) it runs none. The chassis play comes with the virt role.
+# a play pattern, since host_pattern_mismatch=error refuses a group that never formed). A
+# hub_only host runs only hub roles; until roles carry the hub marker (design note 11, open
+# 1) it runs none. The chassis play comes with the virt role. `fundament_run` arrives
+# untrusted (`!unsafe`): its values are read, never rendered. A role is tagged with its
+# row's tags, its phase and its name, the three things --tags may select.
 
 - name: Phase 0, pre-flight and secret gates
   hosts: all
@@ -19,6 +22,7 @@
 
     - name: Secret gates
       fundament.core.secret_gate:
+        slots: "{{ fundament_run.slots }}"
       run_once: true
 
 - name: Tier appliance
@@ -29,7 +33,7 @@
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.role }}"
-        apply: {tags: "{{ item.tags + [item.phase] }}"}
+        apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
       loop: "{{ fundament_run.tier_roles.appliance | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -45,7 +49,7 @@
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.role }}"
-        apply: {tags: "{{ item.tags + [item.phase] }}"}
+        apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
       loop: "{{ fundament_run.tier_roles.hypervisor | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -61,7 +65,7 @@
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.role }}"
-        apply: {tags: "{{ item.tags + [item.phase] }}"}
+        apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
       loop: "{{ fundament_run.tier_roles.identity | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -77,7 +81,7 @@
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.role }}"
-        apply: {tags: "{{ item.tags + [item.phase] }}"}
+        apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
       loop: "{{ fundament_run.tier_roles.storage | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -93,7 +97,7 @@
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.role }}"
-        apply: {tags: "{{ item.tags + [item.phase] }}"}
+        apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
       loop: "{{ fundament_run.tier_roles.shared | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -109,7 +113,7 @@
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.role }}"
-        apply: {tags: "{{ item.tags + [item.phase] }}"}
+        apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
       loop: "{{ fundament_run.tier_roles.client | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -125,7 +129,7 @@
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.role }}"
-        apply: {tags: "{{ item.tags + [item.phase] }}"}
+        apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
       loop: "{{ fundament_run.tier_roles.hub | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:

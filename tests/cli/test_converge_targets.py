@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from fundament_cli.converge import report
 from fundament_cli.converge.errors import Refused
@@ -19,12 +20,20 @@ from fundament_cli.converge.targets import (
     tiers,
     write_run_files,
 )
-from fundament_model import load_site
+from fundament_model import load_site, run_slots
 from fundament_model.entities import TIERS
 from fundament_model.inventory import PROJECTED, inventory
 from fundament_model.profile_table import RoleEntry, role_list
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class UnsafeLoader(yaml.SafeLoader):
+    """Reads `!unsafe` as the mapping it tags (Ansible's loader marks it untrusted)."""
+
+
+UnsafeLoader.add_constructor(
+    "!unsafe", lambda loader, node: loader.construct_mapping(node, deep=True))
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
 
 
@@ -114,10 +123,14 @@ def test_the_run_files(site, inv, tmp_path):
     assert plan["shared"] == ["anchor1"] and plan["identity"] == ["store"]
     assert plan["appliance"] == []
     assert set(plan) == set(TIERS)
-    variables = run_vars(EXAMPLE, "c1", "r1", chosen, tier_roles(site, inv), plan)
+    slots = run_slots(site, [*chosen.hosts, *chosen.hub_only])
+    variables = run_vars(EXAMPLE, "c1", "r1", chosen, tier_roles(site, inv), plan, slots)
     assert list(variables) == [RUN_VAR] and RUN_VAR not in PROJECTED
+    assert variables[RUN_VAR]["slots"] == list(slots)
     write_run_files(tmp_path, EXAMPLE, variables, chosen)
-    assert json.loads((tmp_path / "run.yml").read_text()) == variables
+    text = (tmp_path / "run.yml").read_text()
+    assert text.startswith(f"{RUN_VAR}: !unsafe\n")
+    assert yaml.load(text, Loader=UnsafeLoader) == variables
     assert (tmp_path / "limit").read_text() == "anchor1\nstore\n"
     assert json.loads((tmp_path / "site.fundament.yml").read_text()) == {
         "plugin": "fundament.core.site", "site": str(EXAMPLE)}
@@ -142,6 +155,12 @@ def test_the_report_text_names_everything(tmp_path):
         "scans": [{"host": "robot1", "fingerprints": ["SHA256:y"],
                    "ref": "host/robot1/ssh-host-key"}],
         "public_files": ["public/host/hv1/ssh-host-key.pub"],
+        "host_trust": {"anchor1": "carried-pre-delivery", "hv1": "first-use",
+                       "jump": "half", "spoke1": "refused"},
+        "probes": [{"host": "spoke1", "fingerprints": ["SHA256:imp"], "accepted": "none",
+                    "line": "spoke1 presented SHA256:imp, which is neither its public half "
+                            "(SHA256:h) nor the line carried for it (none)"}],
+        "first_use": ["hv1"],
         "log": "/out/ansible.log",
         "play": {"preflight": {"refusals": [], "warnings": ["near the bound"]},
                  "gate": {"generated": {"host/hv1/ssh-host-key": {
@@ -157,6 +176,14 @@ def test_the_report_text_names_everything(tmp_path):
                   "generated: host/hv1/ssh-host-key (fingerprint SHA256:z, type ed25519)",
                   "missing: site/licence", "first contact: hv1 SHA256:x",
                   "host key of robot1: SHA256:y", "commit: public/host/hv1/ssh-host-key.pub",
-                  "recap anchor1: failures=0 ok=3", "log: /out/ansible.log"):
+                  "recap anchor1: failures=0 ok=3", "log: /out/ansible.log",
+                  "host key accepted for anchor1: the line carried for it (its "
+                  "pre-delivery key", "host key accepted for jump: its public half",
+                  "host key accepted for hv1: first use",
+                  "host key accepted for spoke1: none: it presents neither",
+                  "probe: spoke1 presented SHA256:imp, which is neither its public half "
+                  "(SHA256:h) nor the line carried for it (none)"):
         assert piece in text, piece
+    assert text.splitlines()[-1] == ("trusted on first use (no public half, nothing "
+                                     "carried; check their fingerprints out of band): hv1")
     assert text.count("near the bound") == 1 and "ssh-ed25519 A" not in text

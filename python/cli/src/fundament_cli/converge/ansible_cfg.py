@@ -37,8 +37,14 @@ LOG = "ansible.log"
 # the controller start without it), the caller's agent and askpass, and the two programs
 # Ansible's settings take from unprefixed variables (EDITOR, PAGER). NO_COLOR, the third
 # unprefixed setting, runs nothing and stays.
-DROPPED_PREFIXES = ("ANSIBLE_", "_ANSIBLE_", "PYTHON", "SSH_ASKPASS")
-DROPPED = frozenset({"SSH_AUTH_SOCK", "SSH_AGENT_PID", "EDITOR", "PAGER"})
+# The shell's startup inputs go too: ssh runs a ProxyCommand as `$SHELL -c`, and bash (also
+# as /bin/sh on macOS) reads BASH_ENV, ENV, SHELLOPTS, BASHOPTS and exported functions,
+# zsh reads ZDOTDIR's startup files, each with the run's agent socket in reach.
+DROPPED_PREFIXES = ("ANSIBLE_", "_ANSIBLE_", "PYTHON", "SSH_ASKPASS", "BASH_FUNC_")
+DROPPED = frozenset({"SSH_AUTH_SOCK", "SSH_AGENT_PID", "EDITOR", "PAGER", "BASH_ENV", "ENV",
+                     "ZDOTDIR", "SHELLOPTS", "BASHOPTS", "CDPATH"})
+# The shell ssh runs a ProxyCommand with: POSIX sh, never the operator's login shell.
+SHELL = "/bin/sh"
 # No ANSIBLE_* variable passes (runner brief B1): the file holds every setting.
 ALLOWED: frozenset[str] = frozenset()
 
@@ -144,14 +150,23 @@ def write_config(run: Path, out: Path, collections: Path, ssh: str) -> Path:
     return path
 
 
-def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
-    """The child's environment: the caller's without anything Ansible, Python or the
-    caller's agent read, plus the run's configuration and agent; HOME and PATH stay (the
-    store anchors at the passwd home, ssh and git resolve on PATH)."""
+def tool_env(environ: Mapping[str, str], agent: Path) -> dict[str, str]:
+    """The environment of every program the run starts (ansible-playbook, and the
+    runner's own ssh, ssh-agent and ssh-add): the caller's without anything Ansible,
+    Python, the caller's agent or a shell's startup read, with POSIX sh as the shell a
+    ProxyCommand runs under and `agent` as the agent; HOME and PATH stay (the store
+    anchors at the passwd home, ssh and git resolve on PATH)."""
     env = {k: v for k, v in environ.items()
            if k in ALLOWED or not (k.startswith(DROPPED_PREFIXES) or k in DROPPED)}
+    env["SHELL"] = SHELL
+    env["SSH_AUTH_SOCK"] = str(agent)
+    return env
+
+
+def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
+    """`tool_env` with the run's agent, plus the run's configuration."""
+    env = tool_env(environ, socket_dir(run) / AGENT)
     env["ANSIBLE_CONFIG"] = str(run / CONFIG)
-    env["SSH_AUTH_SOCK"] = str(socket_dir(run) / AGENT)
     return env
 
 

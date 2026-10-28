@@ -87,6 +87,27 @@ hook (which regenerates through it) and the load check share.
 Classes declare no parameters: revision 3's class `params` are withdrawn. A
 class gives values, in the profile table; the declaration is the role's.
 
+## Role names
+
+A role name is a collection role name, `<namespace>.<collection>.<role>`:
+exactly three segments, each a lowercase letter followed by lowercase
+letters, digits or underscores (`profile_table.ROLE`). Checked at load
+for every key of every `roles.yml` layer, every profile row's `role`,
+every `after` entry, and every role directory `fundament-catalogue-roles`
+reads; a name that fails is a load refusal naming it, never a silent
+skip. No path, bare name, `..` or `-` passes, so nothing a row names can
+reach `include_role` as a path.
+
+A site role takes the site's own namespace: a site layer role in a
+namespace of the product layer's roles is refused at load, since it would
+pass for product content wherever the namespace decides. Whether a role
+may run is the converge's: it resolves every role in the release's
+collections and refuses one that is not there, so a site role converges
+only once it ships in a collection of the release
+([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
+The model checks the shape only, since sites load for more than the
+converge.
+
 ## The profile table
 
 `catalogue/profiles.yml` exists in both layers. The product owns the phase
@@ -99,8 +120,14 @@ profile no unit has built yet is not a dangling name.
 A row is a role in a phase, optionally gated by a predicate (`when`),
 ordered after other roles with a reason (`after` with `why`, each requiring
 the other), and fed by a binding function (`bind`). Every name a row uses
-is checked at load: the role in `roles.yml`, the phase, the predicate, the
-binding.
+is checked at load: the role in `roles.yml` and its shape
+([Role names](#role-names)), the phase, the predicate, the binding.
+
+A row's `tags` are names (`_check.NAME`), never a template, and never one
+of Ansible's special tags (`profile_table.ANSIBLE_TAGS`), which change what
+a run selects; either is refused at load by name. The converge tags each
+role with its row tags, its phase and its name, and `--tags` selects by
+those ([../converge/index.md#the-command](../converge/index.md#the-command)).
 
 ### The role list
 
@@ -202,7 +229,8 @@ tiers: [operations.md#maintenance](operations.md#maintenance).
 - Where it ships its own roles, `catalogue/roles.yml` built by
   `fundament-catalogue-roles`, regenerated with every change to a role's
   argument specs; options named with the role's prefix, never like a
-  projected variable.
+  projected variable; role names in the site's own namespace, shipped in
+  a release collection before a profile that names them can converge.
+- Row tags that are names and not Ansible's special tags.
 
-Not built: no converge playbook reads `role_list` or `params_for` yet; no
-`bind_*` function ships.
+Not built: no `bind_*` function ships.

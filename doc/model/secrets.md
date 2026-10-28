@@ -224,6 +224,28 @@ The loader runs the derivation as its last check, so a site that loads has
 a consistent view. What the store does with it (`check`, `gate`, `init`):
 [../secret-store/index.md#site-view](../secret-store/index.md#site-view).
 
+## The slots of a run
+
+`run_slots(site, hosts)` gives the slots a converge of `hosts` (its
+targets and hub-only hosts) gates, sorted, each pointer resolved to its
+owner:
+
+- per host of the run: every `host/<h>/` ref, the `service/<s>/` refs of
+  every service it provides (`providers`), and the `account/<a>/` refs of
+  every command account it carries (`account_hosts`);
+- site-wide, whatever the hosts: every `site/` ref, every `person/` ref
+  (people are the directory's, not a host's), and the refs of every
+  identity account.
+
+It is a derivation from the model, so the runner and the converge's
+pre-flight call the same function and compare the results
+([../converge/index.md#convergeyml](../converge/index.md#convergeyml)). A
+limited run so creates values and public halves for its own hosts only.
+A role that reads another entity's slot (a consumer of a service
+credential) needs that slot in the set; the set grows by that relation
+with the first such role, and until then a missing value fails at the
+lookup.
+
 ## What a site provides
 
 - The values of its `stop` slots before the gate passes: provider tokens

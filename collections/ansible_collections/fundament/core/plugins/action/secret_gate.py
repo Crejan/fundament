@@ -9,7 +9,9 @@ class ActionModule(SecretAction):
 
     def act(self, store, args, task_vars):
         derived = {d.ref: d for d in store.view.slots}
-        wanted = args["slots"] or list(derived)
+        # Absent is every slot (a caller outside the converge); a list, empty included, is
+        # exactly that list (the converge passes the run's slots).
+        wanted = list(derived) if args["slots"] is None else list(args["slots"])
         unknown = [ref for ref in wanted if ref not in derived]
         if unknown:
             return {"failed": True, "msg": "secret_gate: no slot derives "

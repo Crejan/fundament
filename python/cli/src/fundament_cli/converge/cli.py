@@ -22,9 +22,21 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from fundament_model.entities import PHASES
+from fundament_model.profile_table import ANSIBLE_TAGS
+
 from . import boundary, release, report
 from .ansible_cfg import LOG, PLAY_REPORT, child_argv, child_env, write_config
-from .errors import FAILED, MISSING, UNAVAILABLE, ConvergeError, Missing, Refused
+from .errors import (
+    FAILED,
+    MISSING,
+    OK,
+    UNAVAILABLE,
+    ConvergeError,
+    HostKeyRefused,
+    Missing,
+    Refused,
+)
 from .settings import (
     RunLock,
     load_run_settings,
@@ -35,8 +47,10 @@ from .settings import (
     stale_runs,
 )
 
-SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
-# A tag names a phase or a role (a collection role's dotted name); nothing else passes.
+# Every signal a terminal or a supervisor sends to stop a run (Ctrl-C, Ctrl-\\, hangup,
+# TERM): each raises into the teardown, so the agent and the run directory go with the run.
+SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT)
+# A tag's shape, before the site loads: one word Ansible reads as a tag, never an option.
 TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]*")
 # ansible-playbook gets this long to stop on TERM before it is killed.
 CHILD_STOP_SEC = 10.0
@@ -47,20 +61,34 @@ class Interrupted(ConvergeError):
 
 
 class _Parser(argparse.ArgumentParser):
+    """Every way out of the parser is a refusal: no exit 0 without a report."""
+
     def error(self, message):
         raise Refused(f"usage: {message}")
 
+    def exit(self, status=0, message=None):
+        raise Refused(f"usage: {(message or '').strip() or f'parser exit {status}'}")
+
 
 def parser() -> argparse.ArgumentParser:
-    p = _Parser(prog="fundament converge", allow_abbrev=False,
-                description="Converge a site from its model, hermetic.")
+    p = _Parser(prog="fundament converge", allow_abbrev=False, add_help=False,
+                description="Converge a site from its model, hermetic. -h or --help, as "
+                            "the only argument, prints this.")
     p.add_argument("site_dir", metavar="SITE_DIR", help="absolute path of the site checkout")
     p.add_argument("--limit", action="append", default=[], metavar="NAME",
                    help="a model host or class; repeatable; adds their hubs")
-    p.add_argument("--tags", metavar="T[,T]", help="phases or roles to run")
+    p.add_argument("--tags", metavar="T[,T]",
+                   help="phases, profile row tags or role names to run")
     p.add_argument("--check", action="store_true", help="ansible check mode")
     p.add_argument("--no-hubs", action="store_true", help="do not refresh the limit's hubs")
     return p
+
+
+def parse(argv: list[str]) -> argparse.Namespace:
+    try:
+        return parser().parse_args(argv)
+    except SystemExit as exc:  # argparse's own exits, whatever the override misses
+        raise Refused(f"usage: the parser exited ({exc.code})") from None
 
 
 def _raise_on(signum, _frame):
@@ -68,8 +96,29 @@ def _raise_on(signum, _frame):
 
 
 def check_tags(tags: str | None) -> None:
+    """The shape of --tags, before anything loads."""
     if tags is not None and not all(TAG.fullmatch(t) for t in tags.split(",")):
-        raise Refused(f"--tags {tags!r}: comma-separated phase or role names only")
+        raise Refused(f"--tags {tags!r}: comma-separated phase, tag or role names only")
+
+
+def tag_refusal(tags: str | None, roles) -> str | None:
+    """Why --tags names something the run cannot select, or None: a tag is a phase, a
+    profile row's tag or a role of the run (`apply` tags each role with all three);
+    Ansible's special tags change what runs and are refused by name."""
+    if tags is None:
+        return None
+    names = tags.split(",")
+    special = [t for t in names if t in ANSIBLE_TAGS]
+    if special:
+        return (f"--tags {', '.join(special)}: Ansible's special tags "
+                f"({', '.join(ANSIBLE_TAGS)}) change what runs; name phases, tags or roles")
+    entries = [e for es in roles.values() for e in es]
+    valid = set(PHASES) | {t for e in entries for t in e.tags} | {e.role for e in entries}
+    unknown = [t for t in names if t not in valid]
+    if unknown:
+        return (f"--tags {', '.join(unknown)}: neither a phase ({', '.join(PHASES)}), a "
+                "profile row's tag nor a role of this site")
+    return None
 
 
 def site_path(text: str) -> Path:
@@ -94,9 +143,79 @@ def _stop(child: subprocess.Popen | None) -> None:
         child.wait()
 
 
+def role_refusals(site, roles, root: Path) -> list[str]:
+    """Each tier role that does not resolve in the release, with the profiles naming it."""
+    out = []
+    for role in sorted({e.role for es in roles.values() for e in es}):
+        for problem in release.role_refusals([role], root):
+            rows = sorted({r.profile for rows in site.catalogue.profiles.values()
+                           for r in rows if r.role == role})
+            out.append(f"{problem} (profile {', '.join(rows) or '-'})")
+    return out
+
+
+def _seed(site, site_dir: Path, store, strict, keys, hosts) -> tuple[list[str], dict, list]:
+    """The seed lines of every key the site holds, the public halves by host, and the run's
+    play targets whose slot is empty."""
+    from . import ssh
+
+    lines, halves, empty = [], {}, []
+    for host in sorted(strict):
+        ref = keys[host].ref  # every play target has its stop ssh-host-key slot
+        if store.exists(ref):  # operator-imported public key lines
+            lines += ssh.strict_lines(host, store.get(ref))
+        elif host in hosts:
+            empty.append((host, ref))
+    for host, key in sorted(keys.items()):
+        if key.public and host not in strict:
+            halves[host] = ssh.half_lines(site_dir, host, key.ref)
+            lines += halves[host]
+    return lines, halves, empty
+
+
+def contacted(inv, hosts) -> list[str]:
+    """The run's hosts and every jump their ssh_config blocks hop through, transitively:
+    each is a host whose key the run accepts."""
+    out, todo = [], list(hosts)
+    while todo:
+        host = todo.pop(0)
+        if host in out:
+            continue
+        out.append(host)
+        jump = (inv.hosts.get(host, {}).get("fundament_jump") or {}).get("host")
+        if jump:
+            todo.append(jump)
+    return out
+
+
+def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts) -> list[str]:
+    """Each contacted host with a public half or a carried line, probed before any task
+    (key exchange only, the scan file never trusted): which key it presents decides its
+    trust word; a key that is neither its half nor the line carried for its alias names
+    it in the returned list, so a changed key stops the run before the play."""
+    from . import ssh
+
+    reachable = ssh.ssh_hosts(inv)
+    refused, facts["probes"] = [], []
+    for host in hosts:
+        if modes.get(host) != ssh.HALF and facts["host_trust"].get(host) != ssh.CARRIED:
+            continue
+        if host not in reachable:  # no ssh: nothing to probe, the pre-flight decides
+            facts["host_trust"][host] = ssh.UNPROBED
+            continue
+        prints = ssh.scan(run, tools, host, reachable[host]["ansible_host"])
+        word, line = ssh.accepted(host, prints, halves, known.carried)
+        facts["probes"].append({"host": host, "fingerprints": prints,
+                                "accepted": word or "none", "line": line})
+        facts["host_trust"][host] = word or ssh.MISMATCH
+        if word is None:
+            refused.append(line)
+    return refused
+
+
 def converge(args, facts: dict[str, Any]) -> int:
     """The run; `facts` collects what the report shows, also on a failure."""
-    from fundament_model import ModelError, host_keys, load_site
+    from fundament_model import ModelError, host_keys, load_site, run_slots
     from fundament_model.entities import MANAGED
     from fundament_model.inventory import inventory
     from fundament_secrets import open_store
@@ -128,6 +247,15 @@ def converge(args, facts: dict[str, Any]) -> int:
         raise Refused("nothing to converge: no target")
     facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped)
     roles = targets.tier_roles(site, inv)
+    root = release.collection_root()
+    if problems := role_refusals(site, roles, root):
+        facts.setdefault("refusals", []).extend(problems)
+        raise Refused(f"{len(problems)} role(s) of the site do not resolve in the release's "
+                      "collections; nothing ran")
+    if refusal := tag_refusal(args.tags, roles):
+        raise Refused(refusal)
+    run_hosts = (*chosen.hosts, *chosen.hub_only)
+    slots = run_slots(site, run_hosts)
     plan = targets.tiers(inv, chosen)
     outside = tuple(Path(p) for p in (boundary.toplevel(site_dir), product) if p)
     settings = load_run_settings(site.info.name, outside=outside)
@@ -141,56 +269,70 @@ def converge(args, facts: dict[str, Any]) -> int:
         out = settings.output / rid
         child: subprocess.Popen | None = None
         agent = ssh.Agent(run, tools)
+        known: ssh.KnownHosts | None = None  # set once prepared: merge_back runs then
+        merge_failed = False
+        keys = host_keys(site)
         try:
             out.mkdir(mode=0o700)
             facts.update(run_id=rid, output=str(out), log=str(out / LOG))
-            write_config(run, out, release.collection_root(), tools["ssh"])
-            variables = targets.run_vars(site_dir, commit, rid, chosen, roles, plan)
+            write_config(run, out, root, tools["ssh"])
+            variables = targets.run_vars(site_dir, commit, rid, chosen, roles, plan, slots)
             targets.write_run_files(run, site_dir, variables, chosen)
             store = open_store(site_dir)
-            managed = inv.groups.get(MANAGED, ())
-            strict = ssh.play_targets(site, managed)
-            keys = host_keys(site)
-            lines, empty = [], []
-            for host in sorted(strict & set(chosen.hosts)):
-                ref = keys[host].ref  # every play target has its stop ssh-host-key slot
-                if store.exists(ref):  # operator-imported public key lines
-                    lines += ssh.strict_lines(host, store.get(ref))
-                else:
-                    empty.append((host, ref))
+            strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
+            seed, halves, empty = _seed(site, site_dir, store, strict, keys, chosen.hosts)
+            prepared = ssh.KnownHosts(run, settings.state)
+            prepared.prepare(seed)
+            known = prepared
+            modes, words = ssh.trust(keys, strict, halves, known.carried)
+            reach = contacted(inv, run_hosts)
+            facts["host_trust"] = {h: words[h] for h in reach if h in words}
+            facts["first_use"] = [h for h, w in facts["host_trust"].items()
+                                  if w == ssh.FIRST_USE]
             (run / ssh.SSH_CONFIG).write_text(
-                ssh.ssh_config(run, inv, site_dir, tools["ssh"], strict))
-            known = ssh.KnownHosts(run, settings.state)
-            known.prepare(lines)
+                ssh.ssh_config(run, inv, site_dir, tools["ssh"], modes))
             agent.start()
             agent.add(store.get(ssh.AUTOMATION_KEY), settings.agent_key_lifetime)
             agent.verify(site_dir)
-            if empty:  # after the agent: a jump's hop authenticates through it
+            # Scans and probes after the agent: a jump's hop authenticates through it.
+            if empty:
                 facts["scans"] = [
                     {"host": h, "ref": ref, "fingerprints": ssh.scan(
                         run, tools, h, inv.hosts[h].get("ansible_host", h))}
                     for h, ref in empty]
                 raise Missing("play target host key(s) not imported: "
                               + ", ".join(h for h, _ in empty))
+            if refused := _probe(run, tools, inv, reach, modes, halves, known, facts):
+                raise HostKeyRefused(
+                    "host key(s) refused before the play (exit 3): " + "; ".join(refused))
             child = subprocess.Popen(child_argv(run, check=args.check, tags=args.tags),
                                      env=child_env(os.environ, run), cwd=run)
             returncode = child.wait()
-            facts["first_contacts"] = [vars(c) for c in known.merge_back(
-                set(site.hosts), keys, site_dir)]
             play = report.read_play(out / PLAY_REPORT)
             facts["play"] = play
             generated = sorted(((play or {}).get("gate") or {}).get("generated") or {})
             facts["public_files"] = [f"public/{ref}.pub" for ref in generated
                                      if (site_dir / "public" / f"{ref}.pub").is_file()]
-            return report.exit_code(play, returncode)
+            code = report.exit_code(play, returncode)
         finally:
             # A second Ctrl-C or TERM must not cut the teardown short: the agent holds the
             # key and the run directory the configuration until both are gone.
             for s in SIGNALS:
                 signal.signal(s, signal.SIG_IGN)
             _stop(child)
+            if known is not None:  # first-contact evidence survives every exit path
+                try:
+                    facts["first_contacts"] = [vars(c) for c in known.merge_back(
+                        set(site.hosts), keys, site_dir)]
+                except Exception as exc:  # reported; never replaces the run's own error
+                    merge_failed = True
+                    facts.setdefault("refusals", []).append(
+                        f"known_hosts merge-back failed, first-contact evidence of this run "
+                        f"is lost: {type(exc).__name__}: {exc}")
             agent.stop()
             remove_run_dir(run)
+    # Reached only without an exception: a lost merge turns an ok run into a failed one.
+    return FAILED if merge_failed and code == OK else code
 
 
 def _code(exc: Exception) -> int:
@@ -214,8 +356,7 @@ def main(argv: list[str] | None = None) -> int:
     previous = {s: signal.signal(s, _raise_on) for s in SIGNALS}
     try:
         try:
-            args = parser().parse_args(argv)
-            code = converge(args, facts)
+            code = converge(parse(argv), facts)
         except Exception as exc:  # every failure is a report line and a code, never a trace
             from fundament_secrets import SecretError
 

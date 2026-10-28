@@ -60,3 +60,66 @@ def test_an_installed_release_finds_its_collection_as_package_data(wheel, tmp_pa
 def test_a_source_checkout_finds_collections():
     assert release.collection_root() == ROOT / "collections"
     assert release.product_checkout() == ROOT
+
+
+# -- the roles a run may resolve (review finding 2, ruling 2) -------------------------------
+
+
+@pytest.fixture
+def release_root(tmp_path: Path) -> Path:
+    root = tmp_path.resolve() / "release"
+    core = root / "ansible_collections" / "fundament" / "core"
+    (core / "roles" / "host_kit").mkdir(parents=True)
+    (core / "galaxy.yml").write_text("namespace: fundament\nname: core\n")
+    return root
+
+
+def test_a_release_role_resolves(release_root):
+    assert release.role_refusals(["fundament.core.host_kit"], release_root) == []
+
+
+def test_the_real_release_resolves_its_product_roles():
+    assert release.role_refusals(["fundament.core.host_kit"], release.collection_root()) == []
+
+
+@pytest.mark.parametrize("role, rule", [
+    ("/tmp/evilrole", "role '/tmp/evilrole': not a collection role name"),
+    ("../evilrole", "role '../evilrole': not a collection role name"),
+    ("evilrole", "role 'evilrole': not a collection role name"),
+    ("fundament.host_kit", "role 'fundament.host_kit': not a collection role name"),
+    ("example.site.kiosk", "role example.site.kiosk: namespace example is not in the "
+                           "release's collections"),
+    ("fundament.core.lectern", "role fundament.core.lectern: no role directory"),
+])
+def test_a_role_outside_the_release_is_refused_by_name(release_root, role, rule):
+    [refusal] = release.role_refusals([role], release_root)
+    assert refusal.startswith(rule), refusal
+
+
+def test_a_namespace_without_a_collection_is_no_release_namespace(release_root):
+    (release_root / "ansible_collections" / "example" / "site" / "roles" / "kiosk").mkdir(
+        parents=True)
+    [refusal] = release.role_refusals(["example.site.kiosk"], release_root)
+    assert "namespace example is not in the release's collections" in refusal
+
+
+def test_a_role_directory_linked_out_of_the_root_is_refused(release_root, tmp_path):
+    outside = tmp_path.resolve() / "evilrole"
+    (outside / "tasks").mkdir(parents=True)
+    (release_root / "ansible_collections" / "fundament" / "core" / "roles" / "evil"
+     ).symlink_to(outside)
+    [refusal] = release.role_refusals(["fundament.core.evil"], release_root)
+    assert f"resolves to {outside}, outside the release's collections" in refusal
+
+
+def test_every_refusal_is_named(release_root):
+    assert len(release.role_refusals(["evilrole", "example.site.kiosk",
+                                      "fundament.core.host_kit"], release_root)) == 2
+
+
+def test_a_role_in_a_collection_without_metadata_is_refused(release_root):
+    """Fix review finding 6: the role's own collection is a release collection."""
+    loose = release_root / "ansible_collections" / "fundament" / "loose" / "roles" / "x"
+    loose.mkdir(parents=True)
+    [refusal] = release.role_refusals(["fundament.loose.x"], release_root)
+    assert "is no collection of the release (no galaxy.yml or MANIFEST.json)" in refusal

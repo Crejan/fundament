@@ -563,3 +563,43 @@ def _without_admin(copy_two):
     copy_two.replace("services.yml", "sshd:\n  type: ssh\n  provided_by: {class: managed}\n", "")
     copy_two.replace("site.yml", "controller: {segment: admin}", "")
     return copy_two
+
+
+# -- the slots of a run (converge runner fixes, ruling 5) ----------------------------------
+
+
+def test_the_slots_of_a_limited_run(site):
+    from fundament_model import run_slots
+
+    refs = set(run_slots(site, ["anchor1"]))
+    assert {"host/anchor1/ssh-host-key", "host/anchor1/wireguard-wgn"} <= refs
+    # command accounts it carries; identity accounts, people and the site always
+    assert {"account/anchor-sync/ssh-key", "account/diag-agent/ssh-key"} <= refs
+    assert {"account/svc-bind/password", "person/bob/certificate", "site/automation-key"} \
+        <= refs
+    # nothing of another host, its services or its command accounts
+    assert not {r for r in refs if r.startswith("host/") and not r.startswith("host/anchor1/")}
+    assert not {r for r in refs if r.startswith("service/")}
+    assert "account/wiki-mirror/ssh-key" not in refs and "account/cert-push/ssh-key" not in refs
+
+
+def test_a_run_gates_the_services_its_hosts_provide(site):
+    from fundament_model import run_slots
+
+    refs = set(run_slots(site, ["jump"]))
+    assert {"service/wiki/admin-password", "service/proxy/oidc-client-secret",
+            "account/wiki-mirror/ssh-key", "host/jump/ssh-host-key"} <= refs
+    assert "service/login/admin-password" not in refs
+    # a hub adds its own refs and services
+    both = set(run_slots(site, ["jump", "store"]))
+    assert {"host/store/ssh-host-key", "service/login/admin-password"} <= both - refs
+
+
+def test_a_pointer_of_a_run_resolves_to_its_owner(copy):
+    from fundament_model import run_slots
+
+    copy.append("hosts/desk1.yml", "secrets: {disk-passphrase: service/wiki/admin-password}\n")
+    refs = run_slots(copy.load(), ["desk1"])
+    assert "service/wiki/admin-password" in refs
+    assert "host/desk1/disk-passphrase" not in refs
+    assert list(refs) == sorted(refs)

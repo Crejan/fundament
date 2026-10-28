@@ -7,7 +7,21 @@ import json
 from pathlib import Path
 from typing import Any
 
+from . import ssh
 from .errors import FAILED, OK
+
+# Which key a host's connections accept, in the report's words.
+ACCEPTED = {
+    ssh.SLOT: "its imported slot value",
+    ssh.HALF: "its public half",
+    ssh.PRE_DELIVERY: "the line carried for it (its pre-delivery key; host-key delivery is "
+                      "pending)",
+    ssh.CARRIED: "the line carried for it from an earlier run",
+    ssh.FIRST_USE: "first use",
+    ssh.UNPROBED: "its public half or carried line, strict (the probe saw no key)",
+    ssh.MISMATCH: "none: it presents neither its public half nor its carried line; "
+                  "refused before the play",
+}
 
 
 def read_play(path: Path) -> dict[str, Any] | None:
@@ -52,6 +66,10 @@ def text(report: dict[str, Any]) -> str:
     for key in ("to_mint", "disabled", "missing"):
         if gate.get(key):
             lines.append(f"{key.replace('_', ' ')}: {', '.join(gate[key])}")
+    for host, word in sorted((report.get("host_trust") or {}).items()):
+        lines.append(f"host key accepted for {host}: {ACCEPTED.get(word, word)}")
+    for probe in report.get("probes", []):
+        lines.append(f"probe: {probe['line']}")
     for contact in report.get("first_contacts", []):
         match = {True: "matches its public half", False: "DIFFERS from its public half",
                  None: "no public half to compare"}[contact["matches_public"]]
@@ -67,6 +85,9 @@ def text(report: dict[str, Any]) -> str:
         lines.append(f"recap {host}: " + " ".join(f"{k}={v}" for k, v in sorted(recap.items())))
     if report.get("log"):
         lines.append(f"log: {report['log']}")
+    if report.get("first_use"):  # last, where an operator reads first
+        lines.append("trusted on first use (no public half, nothing carried; check their "
+                     "fingerprints out of band): " + ", ".join(report["first_use"]))
     return "\n".join(lines) + "\n"
 
 

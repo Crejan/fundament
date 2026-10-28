@@ -16,14 +16,23 @@ description:
   - An action plugin; this module only documents it.
 options:
   slots:
-    description: The refs to gate, each derived by a slot; empty is every slot of the site.
+    description:
+      - The refs to gate, each derived by a slot. A list, the empty list included, gates
+        exactly those refs; absent gates every slot of the site.
+      - The converge passes the slots of its run (C(fundament_model.run_slots) over its
+        targets and hubs), so a limited run creates and writes public halves for those
+        hosts only.
     type: list
     elements: str
-    default: []
 """
 
 EXAMPLES = r"""
-- name: Secret gates
+- name: Secret gates of the run
+  fundament.core.secret_gate:
+    slots: "{{ fundament_run.slots }}"
+  run_once: true
+
+- name: Every slot of the site
   fundament.core.secret_gate:
   run_once: true
 """

@@ -125,16 +125,27 @@ more than one ref, [secret_gate](#secret_gate) is the path.
 ## secret_gate
 
 Phase 0 of the profile table, once on the controller before any host
-changes (`slots`: refs to gate, default every slot the site derives; a ref
-no slot derives is refused). This is where missing values are created, in
-bulk, in one task with `run_once`, by the operator's converge
+changes. This is where missing values are created, in bulk, in one task
+with `run_once`, by the operator's converge
 ([index.md#boundary-2-the-converge](index.md#boundary-2-the-converge)): per-host tasks against the store run as
 parallel forks that queue on the store's lock
 ([providers.md#the-transaction](providers.md#the-transaction)).
 
+`slots`, the refs to gate, has no default:
+
+- absent: every slot the site derives, for a caller outside the
+  converge;
+- a list, the empty list included: exactly that list. The converge
+  passes the slots of its run
+  ([../model/secrets.md#the-slots-of-a-run](../model/secrets.md#the-slots-of-a-run)),
+  so a limited run gates its own hosts only.
+
+A ref no slot derives is refused.
+
 ```
-- name: Secret gates
+- name: Secret gates of the run
   fundament.core.secret_gate:
+    slots: "{{ fundament_run.slots }}"
   run_once: true
 ```
 

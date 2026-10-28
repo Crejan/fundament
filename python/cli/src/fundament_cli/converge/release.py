@@ -4,8 +4,12 @@ when it runs from one, the versions it reports, the ansible-core floor (runner b
 
 from __future__ import annotations
 
+import os
+from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+
+from fundament_model.profile_table import ROLE
 
 PACKAGE = Path(__file__).resolve().parents[1]  # .../fundament_cli
 GALAXY = Path("ansible_collections", "fundament", "core", "galaxy.yml")
@@ -39,6 +43,45 @@ def collection_root() -> Path:
     if checkout is not None:
         return checkout / "collections"
     raise RuntimeError(f"no fundament collection beside {PACKAGE}: the release is incomplete")
+
+
+def _is_collection(path: Path) -> bool:
+    return (path / "galaxy.yml").is_file() or (path / "MANIFEST.json").is_file()
+
+
+def role_refusals(roles: Iterable[str], root: Path) -> list[str]:
+    """Why each role may not run from the release at `root`, by name: a role is a
+    collection role name in one of the release's namespaces whose directory lies inside
+    the root. Site Ansible content is not loaded (C2), and a name Ansible cannot resolve
+    as a collection role it would try as a path."""
+    base = root / "ansible_collections"
+    real_root = os.path.realpath(root)
+    out = []
+    for role in sorted(set(roles)):
+        if not ROLE.fullmatch(role):
+            out.append(f"role {role!r}: not a collection role name "
+                       "<namespace>.<collection>.<role>")
+            continue
+        namespace, collection, name = role.split(".")
+        space = base / namespace
+        if not space.is_dir() or not any(_is_collection(c) for c in space.iterdir()
+                                         if c.is_dir()):
+            out.append(f"role {role}: namespace {namespace} is not in the release's "
+                       f"collections ({base}); site Ansible content is not loaded (C2)")
+            continue
+        if not _is_collection(space / collection):
+            out.append(f"role {role}: {space / collection} is no collection of the release "
+                       "(no galaxy.yml or MANIFEST.json)")
+            continue
+        path = space / collection / "roles" / name
+        if not path.is_dir():
+            out.append(f"role {role}: no role directory {path} in the release")
+            continue
+        real = os.path.realpath(path)
+        if os.path.commonpath([real, real_root]) != real_root:
+            out.append(f"role {role}: {path} resolves to {real}, outside the release's "
+                       f"collections {real_root}")
+    return out
 
 
 def _parse(text: str) -> tuple[int, ...]:

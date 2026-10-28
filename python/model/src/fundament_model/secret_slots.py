@@ -10,6 +10,7 @@ pointer at another (the entity's pointer wins). No slot key is written here.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
@@ -467,3 +468,25 @@ def host_keys(site: Site) -> dict[str, HostKey]:
         if ref in by_ref:
             out[host] = HostKey(ref, by_ref[ref].generator == "ssh-key")
     return out
+
+
+def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
+    """The slots a converge of `hosts` (its targets and hub-only hosts) gates: the refs of
+    those hosts, of the services they provide and of the command accounts they carry, plus
+    the site-wide ones (`site/*`, every person, every identity account); a pointer resolves
+    to its owner. One function for the runner and the pre-flight, which compare it."""
+    run = set(hosts)
+    slots, shared, _ = derive(site)
+    services = {s for s in site.services if run & set(providers(site, s))}
+    command = {name for entry, block in command_blocks(site) for name, acct in block.items()
+               if run & set(account_hosts(site, entry, acct))}
+    identity = set(active_accounts(site))
+    out = set()
+    for ref in {d.ref for d in slots} | set(shared):
+        parsed = parse_ref(ref)
+        ns, entity = parsed.namespace, parsed.entity
+        if (ns == SITE or ns == "person" or (ns == "host" and entity in run)
+                or (ns == "service" and entity in services)
+                or (ns == "account" and (entity in command or entity in identity))):
+            out.add(str(shared.get(ref, ref)))  # plain text: it is written into run vars
+    return tuple(sorted(out))
