@@ -12,4 +12,7 @@ Environment=FUNDAMENT_UNIT=%n
 RuntimeDirectory=fundament/krb-sync
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
+# The share record the login gate reads (decision 58): root's alone, and kept over a reboot.
+StateDirectory=fundament/krb-sync
+StateDirectoryMode=0700
 ExecStart={{ ticket_sync_kit_prefix }}/current/venv/bin/fundament-krb-sync

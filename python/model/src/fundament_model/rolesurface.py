@@ -55,13 +55,14 @@ _HOST_KIT = "fundament.core.host_kit"
 _CONVERGE = "ansible_collections/fundament/core/playbooks/converge.yml"
 EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
     (_HOST_KIT, "tasks/env.yml", "shell",
-     "Sync the {{ host_kit_env_name }} environment from its lock", "aef6c0bb2f5cc5f7",
+     "Sync the {{ host_kit_env_name }} environment from its lock", "ecb58fe944eaf735",
      "{{ ['sh', '-c', 'umask 022 && exec \"$0\" \"$@\"', host_kit_uv_bin, 'sync', "
      "'--locked', '--no-dev', '--python', host_kit_python_version, '--project', "
-     "host_kit_env_build] + host_kit_uv_extra_args }}"): _UMASK,
+     "host_kit_env_build] + host_kit_uv_extra_args + (['--python-install-mirror', "
+     "host_kit_python_mirror] if host_kit_python_mirror else []) }}"): _UMASK,
     (_HOST_KIT, "tasks/env.yml", "shell",
      "Install the wheels of the {{ host_kit_env_name }} environment without resolving",
-     "7f252c718f1cf496",
+     "a6f47eb169051e02",
      "{{ ['sh', '-c', 'umask 022 && exec \"$0\" \"$@\"', host_kit_uv_bin, 'pip', "
      "'install', '--no-deps', '--no-index', '--python', host_kit_env_venv ~ '/bin/python'] "
      "+ (host_kit_env_wheel_files.files | map(attribute='path') | map('basename') | "
@@ -137,6 +138,15 @@ RULES = {
                  "include: variables from another file, a prompt or another role's scope "
                  "outrank or join the role's own, unseen by the connection and target rules; "
                  "a role's variables come from its vars/ and defaults/ only (decision 53)",
+    "validate": "a validate: of a write that is templated, does not start with an absolute "
+                "program or runs a shell: it runs as root on the new file, split into words, "
+                "so a templated part adds words as well as values (decision 58)",
+    "environment": "a task's environment: that is not a literal mapping with literal names, "
+                   "or that names a variable the loader, an interpreter or a shell reads "
+                   "code, paths, options or trust from (ENV_REFUSED: LD_*, *_PRELOAD, PATH, "
+                   "PYTHON*, OPENSSL_*, GLIBC_TUNABLES, PERL5*, NODE_OPTIONS, GIT_*, the "
+                   "shells' and the CA bundles' names among them): it reaches every program "
+                   "the task runs; values may be templated (decision 58)",
     "args": "a module's arguments, a task's args: or vars: given as a template or a string, "
             "a templated key in task arguments or vars, or module_defaults (no product role "
             "needs it, and its values become any module's arguments): Ansible resolves them "
@@ -697,6 +707,38 @@ def _templated(value: str) -> bool:
     return "{{" in value or "{%" in value
 
 
+# Names whose value a dynamic loader, libc, an interpreter, a library or a shell takes code,
+# a search path or options from: an environment: naming one runs what the value says in
+# every program of the task (PATH picks the programs themselves, OPENSSL_CONF loads engines,
+# GIT_* runs hooks, pagers and ssh commands).
+ENV_REFUSED = re.compile(r"LD_.*|.*_PRELOAD|PYTHON.*|BASH_ENV|ENV|ZDOTDIR|SHELLOPTS|"
+                         r"BASH_FUNC_.*|GCONV_PATH|NLSPATH|LOCPATH|GLIBC_TUNABLES|PATH|"
+                         r"OPENSSL_.*|PERL5.*|PERLLIB|RUBYOPT|RUBYLIB|NODE_OPTIONS|NODE_PATH|"
+                         r"GIT_.*|IFS|PS4|PROMPT_COMMAND|TMPDIR|HOSTALIASES|RES_OPTIONS|"
+                         r"MALLOC_.*|SSL_CERT_.*|CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE")
+
+
+def _validate_refused(value: Any) -> bool:
+    """A validate: is an argv in one string: literal words, an absolute program first, no
+    shell."""
+    if not isinstance(value, str) or _templated(value):
+        return True
+    words = value.split()
+    return not words or not words[0].startswith("/") or shell_argv(words)
+
+
+def _environment_refusals(arg: Any) -> list[str]:
+    if not isinstance(arg, dict):
+        return [f"not a literal mapping: {form(arg)}"]
+    out = []
+    for name in arg:
+        if not isinstance(name, str) or _templated(name):
+            out.append(f"templated name: {name!r}")
+        elif ENV_REFUSED.fullmatch(name):
+            out.append(f"refused name: {name}")
+    return out
+
+
 def _include_file(arg: Any) -> Any:
     if isinstance(arg, dict):
         return arg.get("file", arg.get("_raw_params"))
@@ -750,6 +792,12 @@ class _Scan:
                 if (module or key in ("args", "vars")) and isinstance(arg, dict):
                     self.hits += [("args", f"{key} key: {k}", self.at) for k in arg
                                   if isinstance(k, str) and _templated(k)]
+                if (module or key == "args") and isinstance(arg, dict) and "validate" in arg \
+                        and _validate_refused(arg["validate"]):
+                    self.hit("validate", f"{key} validate: {form(arg['validate'])}")
+                if key == "environment":
+                    for detail in _environment_refusals(arg):
+                        self.hit("environment", detail)
                 if module and key in APT_CALLS and isinstance(arg, str):
                     # k=v words: Ansible's quoting and spacing rules, not the scan's
                     self.hit("apt-insecure", f"{key}: free-form arguments {form(arg)!r}; "

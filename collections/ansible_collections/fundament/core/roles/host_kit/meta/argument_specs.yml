@@ -28,7 +28,7 @@ argument_specs:
       host_kit_python_mirror:
         type: str
         default: ""
-        description: C(UV_PYTHON_INSTALL_MIRROR) for the managed interpreter; empty means
+        description: C(--python-install-mirror) of the sync for the managed interpreter; empty means
           upstream. An https URL, checked at load.
       host_kit_uv_extra_args:
         type: list

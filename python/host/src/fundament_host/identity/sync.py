@@ -1,14 +1,22 @@
 """Kerberos ticket renewal and cross-host sync, one tick per timer fire: the root pass of
 `fundament-krb-sync` (identity/client 3.6, host programs 3.12).
 
+0. A krb5cc_<uid> name in sticky `ccache_dir` that the uid does not own is someone else's
+   squat on the name the user's next login writes (SSSD, running as the user, can neither
+   replace nor remove it): root removes it, by name, and logs it.
 1. For every uid owning a ccache in `ccache_dir` - the canonical krb5cc_<uid> SSSD writes
    and sshd's delegated krb5cc_<uid>_XXXXXXXXXX copies, and no other name - renew each
    ticket of that user's own principal in place (`kinit -R` as the user) once less than
-   `renew_before` of its life is left. SSSD renews the tickets it minted at half-life, long
-   before that; this is the renewer of every ticket SSSD never saw.
+   `renew_before` of its life is left, at most MAX_RENEW_PER_UID paths per uid and tick,
+   the canonical first. SSSD renews the tickets it minted at half-life, long before that;
+   this is the renewer of every ticket SSSD never saw. The step copies the freshest
+   ticket into the rest.
 2. Run the user step (`fundament_host.identity.step`) once per uid, as that user, with
    `--share`. The first one that times out is taken as the home server hanging, and the
-   rest of the tick runs without `--share`.
+   rest of the tick runs without `--share`. With the share configured, every step runs
+   between a pending line and the digest of what it wrote into the canonical ccache, in
+   the share record (`tickets.SHARE_RECORD_DIR`) the login gate reads: a renewal carries
+   a recorded digest over to the renewed ticket.
 3. Sweep: a delegated ccache no live process names in KRB5CCNAME (read in a timed child,
    `--in-use`), older than SWEEP_MIN_AGE and expired, and the sync's own stale temp files.
 
@@ -45,16 +53,20 @@ from .tickets import (
     OK,
     SCHEMA,
     SETTINGS_FILE,
+    SHARE_RECORD_DIR,
     SWEEP_MIN_AGE,
     TMP_RE,
     UNREADABLE,
     Ccache,
     canonical_path,
+    digest,
     discover,
     inspect,
+    read_record,
     renew_due,
     stale_temp_files,
     untrusted,
+    write_record,
 )
 
 SETPRIV = "/usr/bin/setpriv"  # util-linux: a uid and gid drop without a PAM session
@@ -63,6 +75,9 @@ PROC_DIR = "/proc"
 KINIT_TIMEOUT = 30  # s per kinit -R; ticket_sync_start_timeout is sized from it
 LOG_REPEAT_AFTER = 3600  # s before an unchanged failure is logged again
 MAX_RERUNS = 3  # a login storm cannot keep one start running forever
+# Paths renewed per uid and tick: each costs a read and up to KINIT_TIMEOUT, and one user's
+# many delegated ccaches must not push the tick past its start timeout for everyone after.
+MAX_RENEW_PER_UID = 4
 IN_USE_TIMEOUT = 20  # s for the /proc scan child
 # Bytes kept of each stream of a child run as the user: a step or kinit the user steers
 # could otherwise write into root's memory for the whole timeout.
@@ -231,7 +246,8 @@ class Agent:
                  username_lookup: Callable[[int], str | None] = username_of,
                  in_use: Callable[[], set | None] | None = None,
                  marker_dir: str = MARKER_DIR, log=None, proc_dir: str = PROC_DIR,
-                 settings_path: str = SETTINGS_FILE):
+                 settings_path: str = SETTINGS_FILE, record_dir: str = SHARE_RECORD_DIR,
+                 record_owner: int = 0):
         self.s = settings
         self.now = now
         self.listdir = listdir
@@ -246,6 +262,8 @@ class Agent:
         self.proc_dir = proc_dir
         self.in_use = in_use or (lambda: _in_use_child(self.proc_dir, IN_USE_TIMEOUT))
         self.settings_path = settings_path
+        self.record_dir = record_dir
+        self.record_owner = record_owner
 
     def _inspect(self, path: str, uid: int) -> Ccache | None:
         try:
@@ -257,7 +275,7 @@ class Agent:
     def run_root_pass(self) -> None:
         by_uid, skipped = discover(self.s["ccache_dir"], int(self.s["min_uid"]),
                                    listdir=self.listdir, lstat=self.lstat)
-        self._report_foreign(skipped, by_uid)
+        self._remove_foreign(skipped, by_uid)
         users: dict[int, str] = {}
         for uid in sorted(by_uid):
             user = self.username_of(uid)
@@ -269,25 +287,55 @@ class Agent:
             users[uid] = user
             self._report_unreadable_canonical(uid, user)
             if self.s["renew"]:
-                for path in sorted(by_uid[uid]):
-                    self._maybe_renew(uid, user, path)
+                self._renew_paths(uid, user, by_uid[uid])
         self._user_steps(users)
         if self.s["sweep"]:
             self._sweep(users)
 
-    def _report_foreign(self, skipped, by_uid) -> None:
-        foreign: dict[int, list[str]] = {}
-        for uid, path in skipped:
-            foreign.setdefault(uid, []).append(path)
-        for uid in sorted(foreign):
-            files = " ".join(sorted(foreign[uid]))
-            if self.throttle.should_log(f"skipped-foreign-owner.{uid}", files):
-                self.log(f"KRB-SYNC-SKIPPED-FOREIGN-OWNER: {len(foreign[uid])} file(s) named "
-                         f"for uid {uid} but not owned by it: {files}",
-                         ACTION="skipped-foreign-owner", UID=str(uid))
+    def _remove_foreign(self, skipped, by_uid) -> None:
+        """Unlink every krb5cc_<uid> name another owner holds: root may in sticky /tmp, and
+        the uid's own login can then write it. The owner is read again just before, so a
+        name the uid took over in between stays. A name that will not go (a directory) is
+        logged, hourly."""
+        stays: dict[int, list[str]] = {}
+        for uid, path in sorted(skipped):
+            try:
+                owner = self.lstat(path).st_uid
+            except OSError:
+                continue
+            if owner == uid:
+                continue
+            try:
+                self.unlink(path)
+            except OSError as exc:
+                stays.setdefault(uid, []).append(f"{path} ({exc.strerror or exc})")
+                continue
+            self.log(f"KRB-SYNC-REMOVED-FOREIGN-OWNER: removed {path}, named for uid {uid} "
+                     f"but owned by uid {owner}", ACTION="removed-foreign-owner",
+                     UID=str(uid), FILE=path)
+        for uid in sorted(stays):
+            files = " ".join(stays[uid])
+            if self.throttle.should_log(f"foreign-owner-stays.{uid}", files):
+                self.log(f"KRB-SYNC-FOREIGN-OWNER-STAYS: {len(stays[uid])} name(s) for uid "
+                         f"{uid} held by another owner could not be removed: {files}",
+                         ACTION="foreign-owner-stays", UID=str(uid))
         for uid in by_uid:
-            if uid not in foreign:
-                self.throttle.clear(f"skipped-foreign-owner.{uid}")
+            if uid not in stays:
+                self.throttle.clear(f"foreign-owner-stays.{uid}")
+
+    def _renew_paths(self, uid: int, user: str, paths) -> None:
+        canonical = canonical_path(self.s["ccache_dir"], uid)
+        ordered = sorted(paths, key=lambda p: (p != canonical, p))
+        for path in ordered[:MAX_RENEW_PER_UID]:
+            self._maybe_renew(uid, user, path)
+        left = len(ordered) - MAX_RENEW_PER_UID
+        key = f"renew-capped.{user}"
+        if left <= 0:
+            self.throttle.clear(key)
+        elif self.throttle.should_log(key, str(left)):
+            self.log(f"KRB-SYNC-RENEW-CAPPED: {user}: {len(ordered)} ccaches, {left} not "
+                     f"renewed this tick (at most {MAX_RENEW_PER_UID} per user)",
+                     ACTION="renew-capped", USER=user)
 
     def _report_unreadable_canonical(self, uid: int, user: str) -> None:
         """A canonical ccache that does not parse (oversized, or no v4 ccache) is never
@@ -323,6 +371,8 @@ class Agent:
             self.log(f"KRB-SYNC-RENEWED: {user} ({path})", ACTION="renewed", USER=user,
                      FILE=path)
             self.throttle.clear(self._renew_key(user, path))
+            if path == canonical_path(self.s["ccache_dir"], uid):
+                self._carry_record(uid, user, found)
             return
         why = "timed out" if result.timed_out else untrusted(
             result.stderr.strip() or result.stdout)
@@ -330,11 +380,119 @@ class Agent:
             self.log(f"KRB-SYNC-RENEW-FAILED: {user} ({path}): {why}",
                      ACTION="renew-failed", USER=user, FILE=path)
 
+    def _canonical_digest(self, uid: int) -> str | None:
+        found = self._inspect(canonical_path(self.s["ccache_dir"], uid), uid)
+        return digest(found.data) if found is not None and found.state == OK else None
+
+    def _record(self, uid: int, user: str) -> tuple[bool, frozenset[str]] | None:
+        """The uid's record, or None when it cannot be read: such a record is kept as it
+        is and logged hourly, never replaced, so the gate goes on refusing the user's
+        tickets until an operator has looked (decision 58)."""
+        try:
+            return read_record(uid, self.record_dir, owner=self.record_owner)
+        except (OSError, ValueError) as exc:
+            if self.throttle.should_log(f"record-unreadable.{user}", str(exc)):
+                self.log(f"KRB-SYNC-RECORD-UNREADABLE: {user}: {exc}; kept, the login gate "
+                         "refuses the user's tickets and the user step does not run until "
+                         f"{self.record_dir}/{uid} is checked and removed",
+                         ACTION="record-unreadable", USER=user)
+            return None
+
+    def _carry_record(self, uid: int, user: str, before: Ccache) -> None:
+        """A renewed share-sourced ticket is still the share's: the renewal keeps its
+        authtime, so the record follows it to the new bytes."""
+        record = self._record(uid, user)
+        if record is None:
+            return
+        pending, digests = record
+        if digest(before.data) not in digests:
+            return
+        after = self._canonical_digest(uid)
+        if after is None:
+            return
+        try:
+            write_record(uid, pending, digests | {after}, self.record_dir)
+        except OSError as exc:
+            self.log(f"KRB-SYNC-RECORD-FAILED: {user}: {exc}", ACTION="record-failed",
+                     USER=user)
+
+    def _prune_records(self) -> None:
+        """A record whose uid has no canonical ccache at all (no krb5cc_<uid> of any type)
+        has nothing left to refuse. Never on anything else: a name that does not resolve
+        this tick, or a record that cannot be read, keeps its record."""
+        try:
+            names = self.listdir(self.record_dir)
+        except OSError:
+            return
+        for name in names:
+            if not name.isdigit():
+                continue
+            try:
+                self.lstat(canonical_path(self.s["ccache_dir"], int(name)))
+                continue
+            except FileNotFoundError:
+                pass
+            except OSError:
+                continue
+            try:
+                read_record(int(name), self.record_dir, owner=self.record_owner)
+                write_record(int(name), False, (), self.record_dir)
+            except (OSError, ValueError):
+                continue
+
+    def _recorded_step(self, uid: int, user: str, share: bool, timeout: float) -> Result | None:
+        """The step between a pending line and the digest of what it wrote into the
+        canonical ccache: the gate refuses the user's tickets while it runs and the
+        shared copy's after. Only the canonical counts, the one cache the gate reads;
+        every write into it is a step's or a renewal's but the user's own logins'. Without
+        a record the step does not run (None): an unrecorded copy is the one thing the
+        gate must never see. A pending line an earlier pass left means a step may have
+        written the canonical and died before its digest was recorded: the canonical's
+        provenance is unknown, so its digest is recorded now."""
+        record = self._record(uid, user)
+        if record is None:
+            return None
+        left_pending, digests = record
+        before = self._canonical_digest(uid)
+        if left_pending and before is not None and before not in digests:
+            digests = digests | {before}
+            self.log(f"KRB-SYNC-SHARE-SOURCED: {user}: an earlier pass died during a step; "
+                     f"{canonical_path(self.s['ccache_dir'], uid)} is taken as the share's, "
+                     "and the login gate asks for the password until a login replaces it",
+                     ACTION="share-sourced", USER=user)
+        try:
+            write_record(uid, True, digests, self.record_dir)
+        except OSError as exc:
+            if self.throttle.should_log(f"record-failed.{user}", str(exc)):
+                self.log(f"KRB-SYNC-RECORD-FAILED: {user}: {exc}; the user step does not run "
+                         "without its share record", ACTION="record-failed", USER=user)
+            return None
+        result = self._user_step(user, share, timeout)
+        after = self._canonical_digest(uid)
+        if after is not None and after != before and after not in digests:
+            digests = digests | {after}
+            self.log(f"KRB-SYNC-SHARE-SOURCED: {user}: the step wrote "
+                     f"{canonical_path(self.s['ccache_dir'], uid)}; the login gate asks for "
+                     "the password until a login replaces it", ACTION="share-sourced",
+                     USER=user)
+        kept = digests & {after} if after is not None else frozenset()
+        try:
+            write_record(uid, False, kept, self.record_dir)
+            self.throttle.clear(f"record-failed.{user}")
+        except OSError as exc:
+            if self.throttle.should_log(f"record-failed.{user}", str(exc)):
+                self.log(f"KRB-SYNC-RECORD-FAILED: {user}: {exc}; the gate refuses the "
+                         "user's tickets until a record is written", ACTION="record-failed",
+                         USER=user)
+        return result
+
     def _user_steps(self, users: dict) -> None:
         """Root looks into no home, so a hung one shows only as a step that times out. A
         step does its local sync before it opens the home, so with --share that is where it
         hung; /home is one `hard` mount of one server, and every later user would wait the
         timeout out too."""
+        if self.s["share"]:
+            self._prune_records()
         if not users:
             return
         timeout = float(self.s["share_timeout"])
@@ -342,7 +500,12 @@ class Agent:
         hung = False
         for uid in sorted(users):
             user = users[uid]
-            result = self._user_step(user, share, timeout)
+            if self.s["share"]:  # a hung tick's later steps too: a copy of the share's stays one
+                result = self._recorded_step(uid, user, share, timeout)
+                if result is None:
+                    continue
+            else:
+                result = self._user_step(user, share, timeout)
             if share and result.timed_out:
                 share, hung = False, True
                 if self.throttle.should_log("share-unreachable", "timed out"):

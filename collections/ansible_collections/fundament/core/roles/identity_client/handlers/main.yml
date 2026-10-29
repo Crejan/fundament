@@ -13,8 +13,3 @@
     name: "{{ identity_client_sshd_unit }}"
     state: reloaded
   listen: "identity_client: check and reload sshd"
-
-- name: "identity_client: restart sssd"
-  ansible.builtin.systemd_service:
-    name: sssd.service
-    state: restarted

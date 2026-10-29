@@ -5,7 +5,7 @@ bound:
   - identity_client_domain
   - identity_client_servers
   - identity_client_fqdn
-  - identity_client_join_password
+  - identity_client_join_slot
   - identity_client_ca
   - identity_client_renew_lifetime
   - identity_client_canonical_domains

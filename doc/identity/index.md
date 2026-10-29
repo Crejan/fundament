@@ -20,8 +20,8 @@ lifecycle, the bastion and the SSH server baseline.
 | `fundament.core.ticket_sync` | [ticket_sync.md](ticket_sync.md) | predicate `realm_member`, phase `service` |
 | `fundament.core.ca_trust` | [ca_trust.md](ca_trust.md) | profile `base`, predicate `realm_ca_consumer`, phase `identity` |
 
-`realm_member` holds on a directory site for a host with a class flagged
-`realm` ([../model/inventory.md#realm-members](../model/inventory.md#realm-members));
+`realm_member` holds on a directory site for a host, not parked, with a
+class flagged `realm` ([../model/inventory.md#realm-members](../model/inventory.md#realm-members));
 `realm_ca_consumer` on a directory site for a host outside the realm that
 provides a service whose type declares `realm_ca`
 ([../model/roles.md#predicates](../model/roles.md#predicates)). The class
@@ -104,6 +104,20 @@ keytab is armed with `ipa host-mod FQDN --password`; after a lost keytab,
 `ipa host-disable FQDN` first, then arm it again. The slot is minted by
 phase 0 of the first converge that targets the host.
 
+An enrolled host whose key the KDC refuses fails every converge at the
+keytab proof with these steps: disable and re-arm the entry, then, on the
+host,
+
+```
+ipa-client-install --uninstall --unattended
+```
+
+and converge again, which joins. The role never unenrols a host whose
+principal is in its keytab; an unreachable KDC and a clock skew are
+different messages and need no re-arm
+([identity_client.md#order-of-a-converge](identity_client.md#order-of-a-converge),
+step 9).
+
 ## How a person logs in
 
 On a directory site the login gate decides how a person logs in: by key
@@ -114,6 +128,16 @@ local-backend field ([../model/people.md](../model/people.md)); its
 default `key` would mean key only, and no loader rule reads it on a
 directory site. Root, the host's command accounts and the active accounts
 flagged `unattended` log in by key alone.
+
+Local accounts never depend on SSSD in the account and session phases:
+root, the automation login and cron's accounts skip `pam_sss` in both. Root's keys come
+from its own file, never from SSSD's keys command; the command accounts'
+keys still come from SSSD until their key delivery (decision 29) exists,
+and the unattended directory accounts' keys always do
+([identity_client.md#order-of-a-converge](identity_client.md#order-of-a-converge),
+steps 10, 12 and 19). One dependency remains: `group: files sss` in
+nsswitch still asks SSSD for a local account's supplementary groups
+([../decisions/2026-10-29-identity-client-fixes.md#open](../decisions/2026-10-29-identity-client-fixes.md#open)).
 
 Agent forwarding is not the product's: its one SSH client drop-in
 forwards no agent ([identity_client.md#the-ssh-client-drop-in](identity_client.md#the-ssh-client-drop-in)).
@@ -155,8 +179,9 @@ class.
   timings ([identity_client.md](identity_client.md),
   [ticket_sync.md](ticket_sync.md)).
 - For sharing a ticket across hosts: a share mounted at `/home` with `sec`
-  `krb5*` on the members' classes (storage); without one the sync stays
-  local.
+  `krb5i` or `krb5p` on the members' classes (storage); without one, and
+  over plain `krb5`, the sync stays local
+  ([ticket_sync.md#what-the-binding-emits](ticket_sync.md#what-the-binding-emits)).
 
 ### Hosts the reference enrolled
 
@@ -204,8 +229,11 @@ Shows:
 - a person logs in with key and password; a second login within the gate's
   age asks no password; `klist` shows a renewable ticket with the realm's
   window;
-- with `sssd` stopped, root and the runner still log in;
+- with `sssd` stopped, root and the runner still log in, and cron runs;
+  with an SSSD responder hung, root's key login does not wait;
 - the ccache guard reports clean; `systemctl list-timers` lists the sync;
+- with a `krb5i` or `krb5p` home, a ticket that reached a host through
+  the shared copy asks the password at that host's SSH login;
 - run three is `changed=0`; `--check` reports no change.
 
 Then an enrolled host of the first site: no join, the files converge over
@@ -214,5 +242,6 @@ the reference's, a user session survives the converge.
 Live-only behaviour no test reaches: an sshd before OpenSSH 8.9 under the
 MFA drop-in ([login_gate.md#the-lockout-paths](login_gate.md#the-lockout-paths));
 the `.pth` isolation under an interpreter with a user site; the sync on a
-hung NFS home. The record's Open list:
-[../decisions/2026-10-29-identity-client.md#open](../decisions/2026-10-29-identity-client.md#open).
+hung NFS home. The records' Open lists:
+[../decisions/2026-10-29-identity-client.md#open](../decisions/2026-10-29-identity-client.md#open),
+[../decisions/2026-10-29-identity-client-fixes.md#open](../decisions/2026-10-29-identity-client-fixes.md#open).

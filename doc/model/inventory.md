@@ -84,6 +84,8 @@ does not say whether a value exists.
 `realm_member(site, host)` is true on a directory site for a host with a
 class flagged `realm`: the product's `directory-client`, implied by the
 workstation, bastion and file-server classes, not by the hypervisor class.
+A parked host is none: no converge reaches it, so it derives no join slot
+and runs no identity row.
 It is derived from classes, never probed from a client's configuration. The
 function lives in `people` (`secret_slots` needs it, and `profile_table`
 imports `secret_slots`). The profile table selects on it

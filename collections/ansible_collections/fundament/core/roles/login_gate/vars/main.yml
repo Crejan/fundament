@@ -5,8 +5,13 @@ login_gate_login: '^[a-z_][a-z0-9_-]{0,31}\Z'
 # An IP address as the model renders one; it reaches sshd -C as addr=.
 login_gate_address: '^[0-9a-f:.]+\Z'
 login_gate_path: '^(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._+-]+)+\Z'
-# Sorts after a bastion's 00- and before the client's 50- keys drop-in (bastion 3.2).
+# Sorts after a bastion's 00-, the client's 03- and the installer's 04-, before the
+# client's 50- keys drop-in (bastion 3.2).
 login_gate_dropin: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+# Beside it, outside the *.conf glob: staged there until the whole configuration is checked.
+login_gate_staged: /etc/ssh/sshd_config.d/05-fundament-mfa.conf.pending
+# A drop-in name an Include line of the probe configuration carries unquoted.
+login_gate_dropin_name: '^[A-Za-z0-9._+-]+[.]conf\Z'
 # The second factor, and what sshd -T must report for a login outside the exemption.
 login_gate_methods: gssapi-with-mic publickey,keyboard-interactive:pam
 # A login name to evaluate Match blocks for; it need not exist and is never exempt.

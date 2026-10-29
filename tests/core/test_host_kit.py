@@ -353,26 +353,37 @@ def test_restart_stale_compares_the_process_environment(tasks, role_vars):
                             **{**common, "host_kit_unit_pid": {"stdout": "0\n"}})
 
 
-def test_sync_environment_names_the_mirror_only_when_set(tasks, render):
-    task = tasks("env", "Compute the build directory")
-    variables = {"host_kit_root": "/opt/fundament", "host_kit_env_root": "/opt/fundament",
-                 "host_kit_env_build_id": "abc", "host_kit_python_mirror": ""}
-    env = render(task["ansible.builtin.set_fact"]["host_kit_env_environment"], **variables)
-    assert env == {"UV_PROJECT_ENVIRONMENT": "/opt/fundament/builds/abc/venv",
-                   "UV_CACHE_DIR": "/opt/fundament/cache",
-                   "UV_PYTHON_INSTALL_DIR": "/opt/fundament/python",
-                   "UV_PYTHON_PREFERENCE": "only-managed", "UV_PYTHON_DOWNLOADS": "automatic",
-                   "UV_NO_PROGRESS": "1"}
-    env = render(task["ansible.builtin.set_fact"]["host_kit_env_environment"],
-                 **{**variables, "host_kit_python_mirror": "https://mirror.example.org/python"})
-    assert env["UV_PYTHON_INSTALL_MIRROR"] == "https://mirror.example.org/python"
+def test_the_sync_environment_is_a_literal_mapping_and_the_mirror_an_argument(tasks, render):
+    """Decision 58: literal names in environment:, so no name is conditional; the mirror
+    rides on the sync's argv only when set."""
+    for name in ("Sync the", "Install the wheels"):
+        env = tasks("env", name)["environment"]
+        assert list(env) == ["UV_PROJECT_ENVIRONMENT", "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR",
+                             "UV_PYTHON_PREFERENCE", "UV_PYTHON_DOWNLOADS", "UV_NO_PROGRESS"]
+        assert {k: render(v, host_kit_root="/opt/fundament",
+                          host_kit_env_venv="/opt/fundament/builds/abc/venv")
+                for k, v in env.items()} == {
+            "UV_PROJECT_ENVIRONMENT": "/opt/fundament/builds/abc/venv",
+            "UV_CACHE_DIR": "/opt/fundament/cache",
+            "UV_PYTHON_INSTALL_DIR": "/opt/fundament/python",
+            "UV_PYTHON_PREFERENCE": "only-managed", "UV_PYTHON_DOWNLOADS": "automatic",
+            "UV_NO_PROGRESS": "1"}
+    sync = tasks("env", "Sync the")
+    common = dict(host_kit_uv_bin="/usr/local/bin/uv", host_kit_python_version="3.14.9",
+                  host_kit_env_build="/opt/fundament/builds/b", host_kit_uv_extra_args=[])
+    argv = render(sync["ansible.builtin.command"]["argv"], host_kit_python_mirror="", **common)
+    assert "--python-install-mirror" not in argv
+    argv = render(sync["ansible.builtin.command"]["argv"],
+                  host_kit_python_mirror="https://mirror.example.org/python", **common)
+    assert argv[-2:] == ["--python-install-mirror", "https://mirror.example.org/python"]
 
 
 def test_sync_and_install_argv_render(tasks, render):
     sync = tasks("env", "Sync the")
     argv = render(sync["ansible.builtin.command"]["argv"], host_kit_uv_bin="/usr/local/bin/uv",
                   host_kit_python_version="3.14.9", host_kit_env_build="/opt/fundament/builds/b",
-                  host_kit_uv_extra_args=["--index-url", "https://pypi.example.org/simple"])
+                  host_kit_uv_extra_args=["--index-url", "https://pypi.example.org/simple"],
+                  host_kit_python_mirror="")
     assert argv == ["sh", "-c", 'umask 022 && exec "$0" "$@"', "/usr/local/bin/uv", "sync",
                     "--locked", "--no-dev", "--python", "3.14.9", "--project",
                     "/opt/fundament/builds/b", "--index-url", "https://pypi.example.org/simple"]

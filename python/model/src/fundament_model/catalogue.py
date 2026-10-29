@@ -135,9 +135,10 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             c.add(f"{here}: boot_files is a mapping of firmware ({', '.join(sorted(FIRMWARE))}) "
                   "to a file name")
             boot_files = None
+        units = c.names(spec, "units", here)
         out[str(name)] = ServiceType(
             name=str(name), description=str(spec["description"]), endpoints=tuple(endpoints),
-            units=c.names(spec, "units", here), monitoring=monitoring,
+            units=units, monitoring=monitoring,
             exports=c.text(spec, "exports", here, default=None, choices=SHARE_PROTOCOLS),
             leases=c.flag(spec, "leases", here), boot_files=boot_files,
             params=parse_specs(c, spec.get("params"), here),
@@ -156,7 +157,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             sso=_sso(c, spec.get("sso"), here),
             clients=_clients(c, spec.get("clients"), here),
             publish_defaults=_publish_defaults(c, spec.get("publish_defaults"), here),
-            realm_ca=_realm_ca(c, spec.get("realm_ca"), here),
+            realm_ca=_realm_ca(c, spec.get("realm_ca"), here, units),
             infopipe_readers=c.names(spec, "infopipe_readers", here, pattern=LOGIN))
     return out
 
@@ -166,15 +167,24 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
 UNIT = re.compile(r"[A-Za-z0-9@._-]+\.(service|socket|timer)")
 
 
-def _realm_ca(c: Check, raw: Any, where: str) -> tuple[str, ...] | None:
+def _realm_ca(c: Check, raw: Any, where: str, units: tuple[str, ...]
+              ) -> tuple[str, ...] | None:
     """`realm_ca: {restart: [unit]}`: a provider trusts the realm CA (ca_trust) and these
-    units restart when the trust changes."""
+    units, each one of the type's own `units`, restart when the trust changes: ca_trust
+    restarts by name, and a unit the type does not run (systemd-poweroff.service is listed
+    too) is no restart of the type's."""
     if raw is None:
         return None
     here = f"{where} realm_ca"
     if not c.mapping(raw, here, ("restart",)):
         return None
-    return c.names(raw, "restart", here, pattern=UNIT)
+    restart = c.names(raw, "restart", here, pattern=UNIT)
+    foreign = [u for u in restart if u not in units]
+    if foreign:
+        c.add(f"{here}: restart {', '.join(foreign)} is not among the type's units "
+              f"({', '.join(units) or 'none'})")
+        return None
+    return restart
 
 
 def _directory(c: Check, raw: Any, where: str) -> dict[str, Any] | None:

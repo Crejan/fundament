@@ -9,11 +9,14 @@ principals.
 
 from __future__ import annotations
 
+import errno
+import hashlib
 import os
 import re
 import stat
 from dataclasses import dataclass
 
+from ..files import atomic_write
 from . import ccache
 
 # The one settings file of the sync, its user step and its hook (decision 1): an entered
@@ -36,6 +39,17 @@ SCHEMA = {
 # Markers of the rate-limited logging and the hook's flag: the unit's RuntimeDirectory.
 MARKER_DIR = "/run/fundament/krb-sync"
 KICK_FLAG = os.path.join(MARKER_DIR, "kick")
+# The share record (decision 58): per uid, the canonical ccache contents a user step with
+# the share wrote, and a pending line while such a step runs. Root's StateDirectory, not
+# the runtime one: a /tmp that outlives a reboot keeps its copies, and so must the record.
+# The login gate refuses a ticket so recorded, so a writer of the home (the file server's
+# root, a restore) never stands in for the user's password.
+STATE_DIR = "/var/lib/fundament/krb-sync"
+SHARE_RECORD_DIR = os.path.join(STATE_DIR, "share-sourced")
+PENDING = "pending"
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+# A record holds the current canonical's digest at most, and a pending line.
+MAX_RECORD = 4096
 UNIT = "fundament-krb-sync.service"
 
 # The canonical ccache and sshd's delegated one (mkstemp's ten-character suffix), nothing
@@ -163,10 +177,10 @@ def discover(ccache_dir: str, min_uid: int, *, listdir=os.listdir, lstat=os.lsta
             st = lstat(path)
         except OSError:
             continue
-        if not stat.S_ISREG(st.st_mode):
-            continue
-        if st.st_uid != uid:
+        if st.st_uid != uid:  # whatever its type: a planted FIFO or link blocks the name too
             skipped.append((uid, path))
+            continue
+        if not stat.S_ISREG(st.st_mode):
             continue
         by_uid.setdefault(uid, []).append(path)
     return by_uid, skipped
@@ -200,3 +214,60 @@ def stale_temp_files(directory: str, pattern: re.Pattern, now: float, *, listdir
         if stat.S_ISREG(st.st_mode) and now - st.st_mtime >= SWEEP_MIN_AGE:
             out.append(path)
     return out
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def record_path(uid: int, directory: str = SHARE_RECORD_DIR) -> str:
+    return os.path.join(directory, str(uid))
+
+
+def read_record(uid: int, directory: str = SHARE_RECORD_DIR, *, owner: int = 0
+                ) -> tuple[bool, frozenset[str]]:
+    """(pending, digests) of `uid`'s share record; (False, empty) when there is none.
+    ValueError for a file that is a link, not `owner`'s, readable by another, oversized or
+    malformed; OSError other than "no such file" propagates. Both mean: trust nothing."""
+    path = record_path(uid, directory)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False, frozenset()
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise ValueError(f"{path} is a link") from None
+        raise
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != owner or st.st_mode & 0o077:
+            raise ValueError(f"{path}: not a regular file of uid {owner} with mode 0600")
+        data = os.read(fd, MAX_RECORD + 1)
+    finally:
+        os.close(fd)
+    if len(data) > MAX_RECORD:
+        raise ValueError(f"{path}: larger than {MAX_RECORD} bytes")
+    pending, digests = False, set()
+    for line in data.decode("ascii", "replace").splitlines():
+        if line == PENDING:
+            pending = True
+        elif _DIGEST.fullmatch(line):
+            digests.add(line)
+        else:
+            raise ValueError(f"{path}: a line that is neither {PENDING} nor a digest")
+    return pending, frozenset(digests)
+
+
+def write_record(uid: int, pending: bool, digests, directory: str = SHARE_RECORD_DIR) -> None:
+    """Replace `uid`'s share record whole (0600, in a 0700 directory); none at all when
+    there is nothing to record."""
+    path = record_path(uid, directory)
+    lines = ([PENDING] if pending else []) + sorted(digests)
+    if not lines:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    atomic_write(path, "".join(f"{line}\n" for line in lines), mode=0o600)

@@ -5,12 +5,15 @@ argument_specs:
     short_description: The host joins the realm and takes users, keys, sudo and tickets from it
     description:
       - Debian family only. Asserts the host's name is the model's FQDN (base writes it),
-        unenrols an enrolment under another principal or a half-failed one, joins with
-        the host's one-time join password and the realm CA as the only trusted CA, and
-        proves the join by a ticket from the new keytab; it never retries a join.
-      - Then the SSSD unit drop-in and tuning drop-in, the account stack with pam_sss
-        first, sudo through SSSD, the ccache contract with its guard, the SSH client
-        drop-in and the sshd keys-command drop-in, checked in sshd's effective
+        unenrols a half-failed enrolment or one without the model's principal, joins with
+        the host's one-time join password and the realm CA as the only trusted CA; it
+        never retries a join. Every run proves the keytab by a ticket for the host
+        principal.
+      - Then the SSSD unit drop-in and tuning drop-in, the account stack (local accounts
+        skip pam_sss), every responder socket and a lookup through it, sudo through SSSD,
+        the ccache contract with its guard, the SSH client drop-in and the sshd
+        keys-command drop-ins (none for root, whose keys admin_keys writes), checked in
+        sshd's effective
         configuration before a reload.
     options:
       identity_client_realm:
@@ -30,12 +33,12 @@ argument_specs:
         type: str
         required: true
         description: The host's FQDN, the name of its host principal. Bound.
-      identity_client_join_password:
+      identity_client_join_slot:
         type: str
         required: true
-        no_log: true
-        description: The host's one-time join password, a lazy lookup of its own slot
-          host/<host>/join-password; read only by the join. Bound.
+        description: The ref of the host's own join slot, host/<host>/join-password; the
+          one-time password is looked up from it inside the join block only, so a joined
+          host never reads it. Bound.
       identity_client_ca:
         type: list
         elements: str

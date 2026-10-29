@@ -67,7 +67,8 @@ Flags and fields: `own_auth`, `trusts_proxy`, `persons`
 ([roles.md#tiers](roles.md#tiers)), `realm_ca: {restart: [unit]}` (its
 providers outside the realm trust the realm CA and restart these units
 when the trust changes; unit names checked at load, since a site
-catalogue may declare types;
+catalogue may declare types, and each must be one of the type's own
+`units`, since `ca_trust` restarts by name;
 [../identity/ca_trust.md](../identity/ca_trust.md)) and
 `infopipe_readers: [login]` (the service's logins that read user
 attributes over SSSD's InfoPipe;

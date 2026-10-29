@@ -1,10 +1,12 @@
 #
 # /etc/pam.d/common-account - authorization settings common to all services
 #
-# Written whole by fundament identity_client. pam_sss first, so directory users resolve
-# through SSSD; user_unknown=ignore lets a local account (root, a runner) fall through to
-# pam_unix even when SSSD is down.
+# Written whole by fundament identity_client. A local account (root, the automation login,
+# cron's) skips pam_sss: a stopped or crash-looping SSSD leaves its socket file behind, and
+# pam_sss then answers an error, never user_unknown, which default=bad turns into a refusal.
+# Directory users resolve through SSSD, then pam_unix.
 #
+account [success=1 default=ignore] pam_localuser.so
 account [success=ok new_authtok_reqd=done ignore=ignore user_unknown=ignore default=bad] pam_sss.so
 account [success=1 new_authtok_reqd=done default=ignore] pam_unix.so
 account requisite pam_deny.so

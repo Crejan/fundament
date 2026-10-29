@@ -77,10 +77,18 @@ import os  # noqa: E402
 import re  # noqa: E402
 
 from ansible.module_utils.basic import AnsibleModule  # noqa: E402
+from ansible_collections.fundament.core.plugins.module_utils.krb5_host import (  # noqa: E402
+    KEYTAB,
+    skew_msg,
+    skewed,
+    unreachable,
+    unreachable_msg,
+)
+from ansible_collections.fundament.core.plugins.module_utils.krb5_host import (  # noqa: E402
+    verify_argv as host_verify_argv,
+)
 
 INSTALLER = "/usr/sbin/ipa-client-install"
-KINIT = "/usr/bin/kinit"
-KEYTAB = "/etc/krb5.keytab"
 CONFIG = "/etc/ipa/default.conf"
 LOG = "/var/log/ipaclient-install.log"
 # The model's patterns (identity_client's vars repeat them for the role guard).
@@ -122,10 +130,9 @@ def join_argv(p):
 
 
 def verify_argv(p):
-    """A ticket for the host principal from the new keytab, into a memory cache that dies
-    with kinit: the proof the join produced a working key."""
-    return [KINIT, "-k", "-t", KEYTAB, "-c", "MEMORY:fundament-join",
-            f"host/{p['fqdn']}@{p['realm']}"]
+    """A ticket for the host principal from the new keytab: the proof the join produced a
+    working key."""
+    return host_verify_argv(p["fqdn"], p["realm"])
 
 
 def masked(argv, password):
@@ -169,6 +176,14 @@ def join(p, run, exists=os.path.exists, check_mode=False):
                 "msg": f"ipa_join: ipa-client-install exited {rc} (see {LOG}): {rearm(p)}\n"
                        f"{_tail(err)}"}
     rc, _out, err = run(verify_argv(p))
+    if rc != 0 and skewed(err):
+        return {"failed": True, "argv": shown,
+                "msg": f"ipa_join: the installer reported success, but "
+                       f"{skew_msg(p['fqdn'], p['realm'], rc)}\n{_tail(err)}"}
+    if rc != 0 and unreachable(err):
+        return {"failed": True, "argv": shown,
+                "msg": f"ipa_join: the installer reported success, but "
+                       f"{unreachable_msg(p['fqdn'], p['realm'], rc)}\n{_tail(err)}"}
     if rc != 0:
         return {"failed": True, "argv": shown,
                 "msg": f"ipa_join: the installer reported success, but no ticket for "

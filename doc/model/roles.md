@@ -251,6 +251,8 @@ it:
 | `regex-anchor` | a `match`, `search` or `regex_search` literal ending in `$`, which admits a trailing newline |
 | `apt-insecure` | an apt switch that skips the signature check or the metadata's checks ([apt-insecure](#apt-insecure)), in role YAML (`!unsafe` values included), templates and `files/` |
 | `vars-file` | `include_vars` in every spelling (`action:` included), `vars_files`, `vars_from` (on `import_role`, `include_role` and a play's `roles:` entry), `vars_prompt`, and a role include whose `public` is not false, read through `args:` and `action:` too |
+| `validate` | a `validate:` of a write that is not a literal string, does not start with an absolute program, or runs a shell ([Inline programs](#inline-programs)) |
+| `environment` | a task's `environment:` that is not a literal mapping, a templated name, and, literal or not, a name the loader, libc, an interpreter, a library or a shell takes code, a search path, options or trust from (`rolesurface.ENV_REFUSED`, among them `LD_*`, `*_PRELOAD`, `PATH`, `PYTHON*`, `OPENSSL_*`, `GLIBC_TUNABLES`, `PERL5*`, `NODE_OPTIONS`, `GIT_*`, `LOCPATH`, the shells' and the CA bundles' names); values may be templated |
 | `args` | in every task, block and play of a task list: a module's or action's arguments given as a template string, a task's `args:` or `vars:` that is not a mapping, a templated key in a module's arguments, `args:` or `vars:`; `module_defaults` anywhere, roles and collection playbooks alike; in defaults, vars and meta a templated top-level key |
 
 Why `vars-file`: variables from another file, a prompt or another role's
@@ -259,6 +261,15 @@ play) outrank or join the role's own, and the names they set (`ansible_*`
 among them) are seen by no `connection` or `target` rule, which read `vars/`, `defaults/` and a
 task's `vars:`. A role's variables come from its `vars/` and `defaults/`
 only.
+
+Why `validate`: a write's `validate:` runs as root on the new file, split
+into words, so a templated part adds words as well as values; it is an
+argv in one string, and the shell rule's reading applies to its words.
+Why `environment`: the mapping reaches every program the task runs, so a
+computed mapping or name can set anything, and the refused names run what
+their value says even when literal. A role that needs an optional value
+passes it on the argv, never as a conditional name
+([../host/kit.md#the-environment-routine](../host/kit.md#the-environment-routine)).
 
 Why `args`: Ansible resolves a templated argument string or key, and a
 string `args:` or `vars:`, into names and values at run time (a

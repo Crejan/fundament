@@ -157,7 +157,10 @@ on the descriptor; the caller parses and copies the same bytes.
 canonical ccache itself (the path the client's `10-ccache-path` names)
 through the owned-file read above: no child, no `klist`, no stamp
 parsing. A cache the user does not own or another user may write
-declines, and costs a password prompt.
+declines, and costs a password prompt. So does a cache whose content the
+share record holds, every cache of the uid while the record has its
+pending line, and every cache of the uid while the record cannot be
+trusted ([The share record](#the-share-record)).
 
 The login time of the realm's ticket is the earlier of its `authtime` and,
 for a renewable ticket, `renew_till - renewable_lifetime` (the model's
@@ -171,15 +174,29 @@ what goes wrong is logged to syslog under `gate.IDENT`.
 
 One tick per timer fire, the root pass (`sync`):
 
+0. A `krb5cc_<uid>` name (canonical or delegated) in sticky `ccache_dir`
+   that the uid does not own, of any type (a FIFO or a link blocks the
+   name as well as a file), is unlinked by root and logged: SSSD writes
+   the canonical name as the user, who can neither replace nor remove
+   another owner's file in sticky `/tmp`. The owner is read again just
+   before the unlink, so a name the uid took over meanwhile stays. A name
+   that will not go (a directory) is logged, at most hourly.
 1. For every uid at or above `min_uid` owning a ccache in `ccache_dir`
    (the canonical `krb5cc_<uid>` and sshd's delegated
    `krb5cc_<uid>_<ten characters>`, no other name: a name a user chose is
    theirs), renew each ticket of the user's own principal in place
    (`kinit -R` as the user) once less than `renew_before` of its life is
-   left.
+   left; at most `sync.MAX_RENEW_PER_UID` paths per uid and tick, the
+   canonical first. Each costs a read and up to `sync.KINIT_TIMEOUT`, and
+   one user's many delegated ccaches must not push the tick past its
+   start timeout for every user after; the rest is logged, at most
+   hourly, and the user step copies the freshest ticket into them.
 2. Run the user step once per uid, as that user, with `--share` when
    sharing is on. The first step that times out is taken as the home
-   server hanging, and the rest of the tick runs without `--share`.
+   server hanging, and the rest of the tick runs without `--share`. While
+   sharing is configured, every step runs inside the share record, the
+   steps after a hang included
+   ([The share record](#the-share-record)).
 3. Sweep: a delegated ccache no live process names in `KRB5CCNAME` (read
    in a bounded child), older than `tickets.SWEEP_MIN_AGE` and expired, and
    the sync's own stale temporary files.
@@ -209,6 +226,49 @@ the whole file (authtime and renew window travel unchanged), create
 exclusive under a temporary name in the destination's directory, then a
 rename, so every `KRB5CCNAME` naming the path stays valid. Its stderr is
 read by root: one line `<tag>: <reason>` with an allow-listed tag.
+
+### The share record
+
+Whoever can write the home as the user (the file server's root, a
+restore, a writer on the path) can choose the bytes of the shared copy
+`.fundament-krb-sync/tgt`, and a user step with `--share` copies a
+fresher copy into `/tmp/krb5cc_<uid>`. The login gate must never take
+such a ticket for the user's own authentication, so the root pass
+records what the steps wrote, and the gate refuses it.
+
+- **Where**: one file per uid under `tickets.SHARE_RECORD_DIR`, in the
+  unit's state directory `/var/lib/fundament/krb-sync` (root, 0700; each
+  record 0600, replaced whole). State, not the runtime directory: `/tmp`
+  may outlive a reboot, and its copies with it, so the record must too.
+- **What**: a `pending` line while a step runs, and the sha256 of each
+  canonical ccache content a step wrote (`tickets.read_record`,
+  `tickets.write_record`). Only the canonical is tracked: it is the one
+  cache the gate reads, and every write into it is a step's, a renewal's
+  or the user's own login's.
+- **A step**: the pending line goes down, the step runs, and the digest
+  of the canonical it left, when the step changed it, joins the record;
+  a digest stays only while it is the current canonical's. A record that
+  cannot be written means the step does not run: an unrecorded copy is
+  the one thing the gate must never see.
+- **A leftover pending line** (a pass that died during a step): the
+  canonical's provenance is unknown, so the next pass records its current
+  digest as share-sourced, logged, before it clears the line.
+- **A renewal** of a recorded canonical carries the record to the
+  renewed bytes: renewal keeps `authtime`, so the ticket is still the
+  share's.
+- **Pruning**: a readable record is removed only when no `krb5cc_<uid>`
+  of any type exists; never because a name did not resolve this tick.
+  Otherwise a record shrinks only at a step, once a login replaced the
+  recorded canonical.
+- **Trust**: a record that is a link, not root's, readable by another,
+  larger than `tickets.MAX_RECORD` or malformed is kept untouched and
+  logged hourly (`KRB-SYNC-RECORD-UNREADABLE`); the gate refuses every
+  cache of the uid and the user step does not run until an operator has
+  checked and removed it.
+
+Fail closed: a password login that lands while a share step runs is
+recorded as share-sourced too, which costs that login's next SSH login a
+password prompt.
 
 ### The session hook
 

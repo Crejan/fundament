@@ -26,7 +26,7 @@ from fundament_model import (
     run_slots,
 )
 from fundament_model import bindings as bindings_module
-from fundament_model.bindings import Lookup, Refusal, _seconds
+from fundament_model.bindings import Refusal, _seconds
 from fundament_model.loader import layout_reads
 from fundament_model.profile_table import PREDICATES, binding_refusals, realm_ca_consumer
 from fundament_model.secret_slots import derive
@@ -50,7 +50,7 @@ def bound(site, host, role):
 
 def test_realm_members_run_the_three_rows_in_order(site):
     members = [h for h in sorted(site.hosts) if realm_member(site, h)]
-    assert members == ["desk1", "jump", "old1", "store"]
+    assert members == ["desk1", "jump", "store"]
     order = roles(site, "jump")
     assert order.index("fundament.core.admin_keys") < order.index(IDENTITY_ROLES[0]) \
         < order.index(IDENTITY_ROLES[1]) < order.index(IDENTITY_ROLES[2])
@@ -101,7 +101,7 @@ def test_a_realm_member_providing_the_idp_takes_the_trust_from_the_installer(sit
 def test_the_join_slot_derives_for_realm_members_only(site, second):
     refs = {d.ref for d in derive(site)[0]}
     joins = sorted(r for r in refs if r.endswith("/join-password"))
-    assert joins == [f"host/{h}/join-password" for h in ("desk1", "jump", "old1", "store")]
+    assert joins == [f"host/{h}/join-password" for h in ("desk1", "jump", "store")]
     assert not any(r.endswith("/join-password") for r in (d.ref for d in derive(second)[0]))
     assert not any(r.endswith("/join-password") for r in run_slots(second, list(second.hosts)))
 
@@ -114,9 +114,9 @@ def test_host_slots_admit_the_join_slot_for_its_host_alone(site):
     assert "host/desk1/join-password" not in run_slots(site, ["jump"])
 
 
-def test_the_join_password_is_a_lookup_of_the_hosts_own_slot(site):
-    assert bound(site, "desk1", "identity_client")["identity_client_join_password"] == \
-        Lookup("host/desk1/join-password")
+def test_the_join_slot_is_the_ref_of_the_hosts_own_slot(site):
+    slot = bound(site, "desk1", "identity_client")["identity_client_join_slot"]
+    assert slot == "host/desk1/join-password" and slot in host_slots(site, "desk1")
 
 
 def test_no_client_reads_the_directory_admin_slot(site):

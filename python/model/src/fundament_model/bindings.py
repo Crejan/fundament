@@ -72,6 +72,10 @@ AUTOMATION_PUBLIC = "public/site/automation-key.pub"
 # halves never takes it for an orphan, and top-level, beside no namespace directory.
 REALM_CA = "public/realm-ca.pem"
 JOIN_PASSWORD_KEY = "join-password"
+# The home's security flavours a shared ticket copy may travel over: plain krb5
+# authenticates the mount but not the data, so anyone on the path could plant the copy
+# (decision 58).
+SHARE_SEC = frozenset({"krb5i", "krb5p"})
 # The durations the loader admits for the realm's ticket windows (load_identity).
 _DURATION = re.compile(r"(?P<n>[0-9]+)(?P<unit>[smhdw])")
 _DURATION_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 7 * 86400}
@@ -341,7 +345,9 @@ def bind_identity_client(site: Site, host: str) -> dict[str, Any]:
         "identity_client_domain": info.domain,
         "identity_client_servers": servers,
         "identity_client_fqdn": own,
-        "identity_client_join_password": Lookup(f"host/{host}/{JOIN_PASSWORD_KEY}"),
+        # The ref, not a lookup: argument validation templates every option at role entry,
+        # so only the join block resolves it (decision 58).
+        "identity_client_join_slot": f"host/{host}/{JOIN_PASSWORD_KEY}",
         "identity_client_ca": _realm_ca_or_refusal(site, host),
         "identity_client_renew_lifetime": _seconds(info.max_renew, f"{where} max_renew"),
         "identity_client_canonical_domains": domains,
@@ -377,7 +383,7 @@ def bind_ticket_sync(site: Site, host: str) -> dict[str, Any]:
     return {
         "ticket_sync_realm": info.name,
         "ticket_sync_min_uid": info.id_range[0],
-        "ticket_sync_share": any((m.sec or "").startswith("krb5") for m in home_mounts(site, host)),
+        "ticket_sync_share": any(m.sec in SHARE_SEC for m in home_mounts(site, host)),
         "ticket_sync_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
     }
 

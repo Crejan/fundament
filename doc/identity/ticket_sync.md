@@ -22,15 +22,18 @@ earlier hook line.
 |---|---|
 | `ticket_sync_realm` | `people.realm(site)` |
 | `ticket_sync_min_uid` | `realm().id_range` first; a directory site always states it |
-| `ticket_sync_share` | true when a `query.home_mounts(site, host)` share has `sec` starting `krb5` |
+| `ticket_sync_share` | true when a `query.home_mounts(site, host)` share has `sec` in `bindings.SHARE_SEC` (`krb5i`, `krb5p`) |
 | `ticket_sync_kit_prefix` | the host's resolved `host_kit_prefix` |
 
 Sharing is on when `ticket_sync_share` and the class value
 `ticket_sync_share_enabled` (default true) both are. A shared ticket lets
 a password typed at any internal login spare the bastion's prompt, so a
 site whose internal hosts are not reached through a bastion turns it off.
-Before storage declares a `krb5` home no host mounts one, and the sync
-stays local.
+Plain `krb5` authenticates the mount but not the data, so anyone on the
+path could plant the shared copy: a home of that flavour shares no ticket.
+Before storage declares a `krb5i` or `krb5p` home no host mounts one, and
+the sync stays local. A shared ticket never skips the login gate's
+password ([login_gate.md#the-gate](login_gate.md#the-gate)).
 
 Class values with mechanism defaults: `ticket_sync_enabled` (a class
 nobody logs in on turns it off), `ticket_sync_renew`, `ticket_sync_sweep`
@@ -49,7 +52,10 @@ Enabled:
 3. The units `fundament-krb-sync.service` (oneshot, no `PrivateTmp`,
    since the ccaches are the host's `/tmp`; after SSSD, `rpc-gssd` and the
    network; runtime directory `/run/fundament/krb-sync`, kept between
-   ticks; `ExecStart` the kit's entry point) and `.timer` (after boot,
+   ticks; state directory `/var/lib/fundament/krb-sync`, 0700, for the
+   share record
+   ([../host/programs.md#the-share-record](../host/programs.md#the-share-record));
+   `ExecStart` the kit's entry point) and `.timer` (after boot,
    then every interval).
 4. Daemon reload on a changed unit; the timer enabled and started.
 5. Last, the session hook appended to `/etc/pam.d/common-session`:

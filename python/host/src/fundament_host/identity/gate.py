@@ -16,6 +16,12 @@ names, in one open that follows no link and refuses a file the user does not own
 another user may write: /tmp is world-writable, and a cache someone else planted at the
 predictable name is no ticket of the user's. No child is started and no stamp is parsed.
 
+A ticket the sync's user step copied from the shared copy in the home is never one: whoever
+can write the home as the user (the file server's root, a restore) could have chosen its
+bytes. The sync's root pass records those contents, and a pending line while such a step
+runs, in its root-only state directory; the gate refuses a cache so recorded, and an
+unreadable record refuses every cache of that user (decision 58).
+
 The time of the authentication is the ticket's authtime, which a renewal does not move. A
 renewable ticket also bounds it from its renew wall: renew_till - renewable_lifetime (the
 model's window); the earlier of the two counts, so a KDC that grants a longer renewable
@@ -35,7 +41,7 @@ import time
 
 from ..settings import SettingsError, load_settings
 from ..syslogger import syslog_journal
-from .tickets import OK, inspect
+from .tickets import OK, digest, inspect, read_record
 
 IDENT = "fundament-login-gate"
 # In the program (decision 1): the environment here is partly the caller's.
@@ -61,11 +67,12 @@ def login_time(tgt, renewable: int) -> float:
 
 
 def has_fresh_tgt(username: str, settings: dict, now: float, *, getpwnam=pwd.getpwnam,
-                  read=inspect, ccache_dir: str | None = None) -> bool:
+                  read=inspect, ccache_dir: str | None = None, share_record=read_record
+                  ) -> bool:
     """True only for a krbtgt of this realm, for this user's own principal, in a cache the
-    user owns and nobody else may write, still valid and authenticated less than
-    max_authtime_age ago. Everything else, every error included, is false, which costs a
-    password prompt."""
+    user owns and nobody else may write, not copied from the share, still valid and
+    authenticated less than max_authtime_age ago. Everything else, every error included,
+    is false, which costs a password prompt."""
     realm = settings.get("realm")
     max_age = settings.get("max_authtime_age")
     renewable = settings.get("renewable_lifetime")
@@ -87,6 +94,16 @@ def has_fresh_tgt(username: str, settings: dict, now: float, *, getpwnam=pwd.get
         log.warning("%s: %s; the password prompt stands", path, exc)
         return False
     if found.state != OK or not found.holds(f"{username}@{realm}"):
+        return False
+    try:
+        pending, shared = share_record(uid)
+    except (OSError, ValueError) as exc:
+        log.warning("the share record of uid %d: %s; the password prompt stands", uid, exc)
+        return False
+    if pending or digest(found.data) in shared:
+        log.info("%s: %s; the password prompt stands", path,
+                 "a sync step with the share is running" if pending
+                 else "the ticket came from the shared copy")
         return False
     tgt = found.tgt
     minted = login_time(tgt, renewable)

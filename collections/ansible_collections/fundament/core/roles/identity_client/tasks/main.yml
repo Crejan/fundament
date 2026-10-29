@@ -18,6 +18,7 @@
       - identity_client_ifp_uids | reject('match', identity_client_login) | list | length == 0
       - identity_client_ifp_uids | first == 'root'
       - identity_client_addresses | reject('match', identity_client_address) | list | length == 0
+      - identity_client_join_slot is match(identity_client_slot_pattern)
       - identity_client_renew_lifetime > 0
       - identity_client_cache_timeout > 0
       - identity_client_refresh_interval > 0
@@ -26,8 +27,8 @@
       identity_client runs on the Debian family only (this host is
       {{ ansible_facts['os_family'] }}; an RHEL path is not built) and takes the realm, its
       domain, the servers, the FQDN, the canonical domains (the base domain last), the CA
-      certificates and the InfoPipe logins (root first) as the model's names, and positive
-      timings
+      certificates, the InfoPipe logins (root first) and the host's own join slot as the
+      model's names, and positive timings
 
 - name: Install the directory client
   ansible.builtin.apt:
@@ -60,18 +61,33 @@
     path: "{{ identity_client_ipa_config }}"
   register: identity_client_config
 
-# Enrolled: the configuration and exactly the model's host principal. Anything else that
-# left a trace (another principal, a half-failed install) is unenrolled first: without
-# --force-join a clean join needs a clean host.
+# Enrolled: the configuration and the model's host principal among the keytab's host
+# principals. Another principal beside it is reported, never a reason to unenrol: the
+# uninstall unenrols a working host on the directory and the rejoin finds its password
+# consumed (decision 58). Anything else that left a trace (no model principal, a
+# half-failed install) is unenrolled first: without --force-join a clean join needs a
+# clean host.
 - name: Judge the enrolment
   ansible.builtin.set_fact:
     identity_client_enrolled: >-
-      {{ identity_client_config.stat.exists and identity_client_keytab.host_principals
-         == ['host/' ~ identity_client_fqdn ~ '@' ~ identity_client_realm] }}
+      {{ identity_client_config.stat.exists and 'host/' ~ identity_client_fqdn ~ '@'
+         ~ identity_client_realm in identity_client_keytab.host_principals }}
     identity_client_traces: >-
       {{ identity_client_config.stat.exists or identity_client_keytab.host_principals | length > 0 }}
+    identity_client_extra_principals: >-
+      {{ identity_client_keytab.host_principals
+         | reject('eq', 'host/' ~ identity_client_fqdn ~ '@' ~ identity_client_realm) | list }}
 
-- name: Unenrol an enrolment under another principal or a half-failed one
+- name: Report host principals the model does not name
+  ansible.builtin.debug:
+    msg: >-
+      /etc/krb5.keytab also holds {{ identity_client_extra_principals | join(', ') }}
+      beside host/{{ identity_client_fqdn }}@{{ identity_client_realm }}; the host stays
+      enrolled. An alias the site added on purpose is harmless; otherwise remove the entries
+      with ipa-rmkeytab
+  when: identity_client_extra_principals | length > 0
+
+- name: Unenrol a half-failed enrolment or one without the model's principal
   ansible.builtin.command:
     argv: [ipa-client-install, --uninstall, --unattended]
   register: identity_client_unenrol
@@ -115,6 +131,7 @@
 
     # Once, never retried: a raced or consumed password fails here and is re-armed on the
     # directory (decision 56, C-Q1). The module proves the join by a ticket from the keytab.
+    # The slot is looked up here and nowhere else: a joined host never reads it (decision 58).
     - name: Join with the host's one-time password
       fundament.core.ipa_join:
         realm: "{{ identity_client_realm }}"
@@ -122,7 +139,7 @@
         servers: "{{ identity_client_servers }}"
         fqdn: "{{ identity_client_fqdn }}"
         host: "{{ inventory_hostname }}"
-        password: "{{ identity_client_join_password }}"
+        password: "{{ lookup('fundament.core.secret', identity_client_join_slot) }}"
         ca_cert_file: "{{ identity_client_ca_file }}"
       register: identity_client_join
       failed_when: false
@@ -143,13 +160,22 @@
 - name: Refuse a keytab without the model's host principal
   ansible.builtin.assert:
     that: >-
-      identity_client_keytab_after.host_principals
-      == ['host/' ~ identity_client_fqdn ~ '@' ~ identity_client_realm]
+      'host/' ~ identity_client_fqdn ~ '@' ~ identity_client_realm
+      in identity_client_keytab_after.host_principals
     fail_msg: >-
       /etc/krb5.keytab holds {{ identity_client_keytab_after.host_principals | join(', ') or 'no host principal' }},
       not host/{{ identity_client_fqdn }}@{{ identity_client_realm }}: access rules name the
       latter
   when: not ansible_check_mode
+
+# The join proved its own key; an enrolled host proves it on every run, so a key the KDC
+# stopped accepting is found by the next converge. An unreachable KDC is its own message.
+- name: Prove the keytab by a ticket for the host principal
+  fundament.core.krb5_host_ticket:
+    realm: "{{ identity_client_realm }}"
+    fqdn: "{{ identity_client_fqdn }}"
+    host: "{{ inventory_hostname }}"
+  when: identity_client_enrolled
 
 # Homes on a share are provisioned by storage and people, and root is squashed there.
 - name: Leave home creation to the share's provisioning
@@ -158,6 +184,56 @@
     regexp: 'pam_mkhomedir[.]so'
     state: absent
   when: not identity_client_mkhomedir
+
+# The session phase as the account phase (decision 58 ruling 1): a local account (root,
+# the automation login, cron's) jumps over pam_sss, so a dead or hung SSSD socket never
+# holds its session. The file stays pam-auth-update's: one line before the sss profile's,
+# then checked, since a line already elsewhere is left where it is.
+- name: Read the session stack
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: identity_client_session_before
+
+- name: Refuse a session stack without the sss profile
+  ansible.builtin.assert:
+    that: >-
+      (identity_client_session_before.content | b64decode).splitlines() | map('split')
+      | map('join', ' ') | select('match', 'session ') | select('search', 'pam_sss[.]so')
+      | list | length > 0
+    fail_msg: >-
+      /etc/pam.d/common-session has no pam_sss line: the sss PAM profile is off; run
+      pam-auth-update --enable sss and converge again
+
+- name: Let local accounts' sessions skip pam_sss
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-session
+    regexp: '^session\s.*pam_localuser[.]so'
+    line: "{{ identity_client_localuser_session }}"
+    insertbefore: '^session\s.*pam_sss[.]so'
+    firstmatch: true
+
+- name: Read the session stack again
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: identity_client_session
+  when: not ansible_check_mode
+
+- name: Refuse a session stack where a local account reaches pam_sss
+  ansible.builtin.assert:
+    that: >-
+      identity_client_session_lines | select('search', 'pam_sss[.]so') | list | length
+      == identity_client_session_lines[:-1] | zip(identity_client_session_lines[1:])
+         | selectattr(0, 'eq', identity_client_localuser_session) | map(attribute=1)
+         | select('search', 'pam_sss[.]so') | list | length
+    fail_msg: >-
+      /etc/pam.d/common-session has a pam_sss line not directly after
+      {{ identity_client_localuser_session }}; remove the stray pam_localuser line and
+      converge again
+  vars:
+    identity_client_session_lines: >-
+      {{ (identity_client_session.content | b64decode).splitlines() | map('split')
+         | map('join', ' ') | select('match', 'session ') | list }}
+  when: not ansible_check_mode
 
 - name: Create the SSSD unit drop-in directory
   ansible.builtin.file:
@@ -187,21 +263,13 @@
     enabled: true
     state: started
 
-- name: Write the account stack with pam_sss first
+- name: Write the account stack, local accounts past pam_sss
   ansible.builtin.copy:
     src: common-account
     dest: /etc/pam.d/common-account
     owner: root
     group: root
     mode: "0644"
-
-# The socket-activated responders refuse to start beside a services line.
-- name: Remove the services line from sssd.conf
-  ansible.builtin.lineinfile:
-    path: /etc/sssd/sssd.conf
-    regexp: '^services\s*='
-    state: absent
-  notify: "identity_client: restart sssd"
 
 # files first: a local rule decides before SSSD, and the host stays administrable with the
 # directory down.
@@ -213,12 +281,6 @@
     owner: root
     group: root
     mode: "0644"
-
-- name: Run the SSSD sudo responder
-  ansible.builtin.systemd_service:
-    name: sssd-sudo.socket
-    enabled: true
-    state: started
 
 - name: Warn at login without a valid ticket
   ansible.builtin.copy:
@@ -251,9 +313,8 @@
       install is incomplete: reinstall sssd-common and converge again
   when: not ansible_check_mode
 
-# Written without a notify and checked before anything restarts SSSD: under force_handlers
-# a queued restart would otherwise read a file the check refused. A refused drop-in leaves
-# again, so SSSD keeps running on the installer's configuration.
+# Checked before anything restarts SSSD; a refused drop-in leaves again, so SSSD keeps
+# running on the installer's configuration.
 - name: Write and check the SSSD tuning drop-in
   block:
     - name: Write the SSSD tuning drop-in
@@ -283,12 +344,64 @@
           sssctl config-check refused the configuration with 50-fundament.conf; the drop-in
           is removed and SSSD was not restarted. {{ ansible_failed_result.stderr | default('') }}
 
-- name: Restart SSSD on the checked drop-in
+# The socket-activated responders refuse to start beside a services line.
+- name: Remove the services line from sssd.conf
+  ansible.builtin.lineinfile:
+    path: /etc/sssd/sssd.conf
+    regexp: '^services\s*='
+    state: absent
+  register: identity_client_services_line
+
+# Here, not in a handler: the sockets below start only once SSSD runs without the
+# services line, and the lookup probes the configuration just checked.
+- name: Restart SSSD on the checked configuration
+  ansible.builtin.systemd_service:
+    name: sssd.service
+    state: restarted
+  when: identity_client_sssd_conf is changed or identity_client_services_line is changed
+
+# Newer SSSD packages may ship no separate privileged PAM socket. Merged /usr (mandatory
+# since bookworm) puts every package's units under /usr/lib/systemd/system.
+- name: Look for SSSD's privileged PAM socket unit
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/sssd-pam-priv.socket
+  register: identity_client_pam_priv_unit
+
+- name: Note an SSSD without a privileged PAM socket
   ansible.builtin.debug:
-    msg: the SSSD drop-in changed and passed sssctl config-check
-  changed_when: true
-  when: identity_client_sssd_conf is changed
-  notify: "identity_client: restart sssd"
+    msg: >-
+      this SSSD ships no sssd-pam-priv.socket; the PAM responder's own socket serves
+      privileged callers, and the other four sockets are enabled
+  when: not identity_client_pam_priv_unit.stat.exists
+
+# Every responder a login, a key or a sudo rule reaches, enabled and started rather than
+# assumed. A socket refused because the running SSSD still has its services line (a run
+# interrupted before the restart) gets the restart now, then one more try.
+- name: Run the responder sockets
+  vars:
+    identity_client_present_sockets: >-
+      {{ identity_client_sockets if identity_client_pam_priv_unit.stat.exists
+         else identity_client_sockets | reject('eq', 'sssd-pam-priv.socket') | list }}
+  block:
+    - name: Enable and start every responder socket
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: "{{ identity_client_present_sockets }}"
+
+  rescue:
+    - name: Restart SSSD after a refused socket
+      ansible.builtin.systemd_service:
+        name: sssd.service
+        state: restarted
+
+    - name: Enable and start every responder socket again
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: "{{ identity_client_present_sockets }}"
 
 # The one responder without a socket: reached over the system bus.
 - name: Run the InfoPipe responder
@@ -296,6 +409,18 @@
     name: sssd-ifp.service
     enabled: true
     state: started
+
+# Through the nss socket alone (-s sss): an answer proves the responder, its socket and
+# the domain. Retried while a just restarted SSSD comes online.
+- name: Look up a group every realm has through SSSD
+  ansible.builtin.command:
+    argv: [/usr/bin/getent, -s, sss, group, "{{ identity_client_probe_group }}"]
+  register: identity_client_lookup
+  changed_when: false
+  retries: 5
+  delay: 6
+  until: identity_client_lookup.rc == 0
+  when: not ansible_check_mode
 
 - name: Create the krb5 drop-in directory
   ansible.builtin.file:
@@ -360,6 +485,19 @@
     group: root
     mode: "0755"
 
+# Before the installer's 04-ipa.conf, which names SSSD's command for everyone (decision 58).
+# Root alone: admin_keys writes its key file. A command account joins once its key delivery
+# writes /etc/ssh/admin_keys/<name>; an unattended directory account's keys only SSSD serves.
+- name: Take root's keys from its own file alone
+  ansible.builtin.copy:
+    src: 03-fundament-root-keys.conf
+    dest: /etc/ssh/sshd_config.d/03-fundament-root-keys.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: "identity_client: check and reload sshd"
+
 - name: Take the users' keys from SSSD
   ansible.builtin.copy:
     src: 50-fundament-keys.conf
@@ -370,9 +508,10 @@
     validate: /usr/sbin/sshd -t -f %s
   notify: "identity_client: check and reload sshd"
 
-# The installer's 04-ipa.conf names the same command and sorts first: equal values, so
-# only the effective one matters. From loopback and from each of the host's own addresses:
-# a Match Address block of another drop-in can differ by source. Check mode wrote nothing.
+# The installer's 04-ipa.conf names the same command as 50- and sorts first: equal values,
+# so only the effective one matters. From loopback and from each of the host's own
+# addresses: a Match Address block of another drop-in can differ by source. Check mode
+# wrote nothing.
 - name: Read the effective keys command
   ansible.builtin.command:
     argv: [/usr/sbin/sshd, -T, -C, "user={{ item.0 }},host=localhost,addr={{ item.1 }}"]
@@ -381,14 +520,19 @@
   changed_when: false
   when: not ansible_check_mode
 
-- name: Refuse an sshd that does not ask SSSD for keys
+- name: Refuse an sshd that asks SSSD for root's keys, or not for a login's
   ansible.builtin.assert:
-    that: >-
-      identity_client_effective.results | map(attribute='stdout')
-      | map('regex_findall', '(?m)^authorizedkeyscommand (.*)$') | map('join', ' ')
-      | reject('eq', identity_client_keys_command) | list | length == 0
+    that:
+      - >-
+        identity_client_effective.results | selectattr('item.0', 'eq', 'root')
+        | map(attribute='stdout') | map('regex_findall', '(?m)^authorizedkeyscommand (.*)$')
+        | map('join', ' ') | reject('eq', 'none') | list | length == 0
+      - >-
+        identity_client_effective.results | selectattr('item.0', 'eq', identity_client_probe_login)
+        | map(attribute='stdout') | map('regex_findall', '(?m)^authorizedkeyscommand (.*)$')
+        | map('join', ' ') | reject('eq', identity_client_keys_command) | list | length == 0
     fail_msg: >-
-      sshd's effective configuration names another keys command than
-      {{ identity_client_keys_command }} for root or a login; a drop-in sorting before
-      50-fundament-keys.conf sets one
+      sshd's effective configuration asks {{ identity_client_keys_command }} for root's keys
+      or another command for a directory login; a drop-in sorting before
+      03-fundament-root-keys.conf or 50-fundament-keys.conf sets one
   when: not ansible_check_mode

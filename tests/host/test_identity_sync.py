@@ -728,6 +728,8 @@ class Harness:
             marker_dir=str(box.root / "markers"),
             log=lambda msg, **f: self.logs.append((msg, f)),
             settings_path=SETTINGS_PATH,
+            record_dir=str(box.root / "share-sourced"),
+            record_owner=os.getuid(),
         )
         kw.update(overrides)
         self.agent = sync.Agent(box.s, **kw)
@@ -1521,5 +1523,5 @@ def test_a_user_step_stuck_past_its_kill_is_abandoned_and_the_tick_goes_on(box, 
 def test_the_unit_s_start_timeout_covers_one_hung_home_not_one_per_user():
     """Renewals come before the user steps, so a hung home never costs one."""
     source = open(sync.__file__).read()
-    body = source.split("def run_root_pass")[1].split("def _report_foreign")[0]
-    assert body.index("_maybe_renew") < body.index("_user_steps") < body.index("_sweep")
+    body = source.split("def run_root_pass")[1].split("def _remove_foreign")[0]
+    assert body.index("_renew_paths") < body.index("_user_steps") < body.index("_sweep")

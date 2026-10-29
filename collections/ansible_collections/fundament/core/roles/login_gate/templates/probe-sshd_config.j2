@@ -1,0 +1,8 @@
+# fundament login_gate: sshd's configuration as it will be with the staged 05- in its
+# place, for sshd -t and sshd -T only. The drop-ins in sshd's own order, then the main
+# file, whose glob reads them once more: sshd keeps the first value, so the second read
+# changes nothing the first set, and the staged file is no *.conf it would read.
+{% for path in login_gate_probe_includes %}
+Include {{ login_gate_staged if path == login_gate_dropin else path }}
+{% endfor %}
+Include /etc/ssh/sshd_config

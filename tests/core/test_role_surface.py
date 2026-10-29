@@ -252,7 +252,7 @@ def test_every_rule_is_described():
     assert set(RULES) == {"lex", "format-call", "format-filter", "percent", "dunder", "attr",
                           "delegate", "shell", "regex-anchor", "hostvars", "vars",
                           "target", "lookup", "computed-call", "connection", "include",
-                          "apt-insecure", "vars-file", "args"}
+                          "apt-insecure", "vars-file", "args", "validate", "environment"}
 
 
 @pytest.mark.parametrize("text", [
@@ -760,3 +760,64 @@ def test_programs_with_templated_arguments_pass(argv):
     from fundament_model.rolesurface import shell_argv
 
     assert not shell_argv(argv), argv
+
+
+# -- decision 58 ruling 12: validate: and environment: -----------------------------------
+
+COPY = "- ansible.builtin.copy:\n    src: a\n    dest: /etc/a\n    validate: {v}\n"
+RUN = ("- ansible.builtin.command:\n    argv: [/usr/bin/true]\n  environment: {e}\n")
+
+
+@pytest.mark.parametrize("validate", [
+    '"{{ r_validator }} %s"',  # a templated program
+    '"/usr/sbin/visudo -cf %s {{ r_extra }}"',  # a templated argument adds words
+    '"visudo -cf %s"',  # no absolute program
+    '"/bin/sh -c %s"',  # a shell
+])
+def test_a_validate_that_is_no_literal_argv_is_refused(tmp_path, validate):
+    root, role = _role(tmp_path, COPY.format(v=validate))
+    assert any(": validate: " in p for p in surface_problems(root, role, "ns.coll.r"))
+
+
+def test_a_literal_validate_passes(tmp_path):
+    root, role = _role(tmp_path, COPY.format(v='"/usr/sbin/sshd -t -f %s"'))
+    assert surface_problems(root, role, "ns.coll.r") == []
+
+
+@pytest.mark.parametrize("environment", [
+    '"{{ r_env }}"',  # a templated whole environment
+    '{"{{ r_name }}": x}',  # a templated name
+    '{LD_PRELOAD: /lib/x.so}',  # a loader variable, even literal
+    '{LD_LIBRARY_PATH: "{{ r_lib }}"}',
+    '{PYTHONPATH: /x}', '{BASH_ENV: /x}', '{ENV: /x}', '{BASH_FUNC_f%%: x}', '{GCONV_PATH: /x}',
+    '{NLSPATH: /x}', '{ZDOTDIR: /x}', '{SHELLOPTS: xtrace}', '{JEMALLOC_PRELOAD: /x}',
+    # the review of the fixes, finding 4: templated values under these names passed
+    '{PATH: "{{ r }}"}', '{OPENSSL_CONF: "{{ r }}"}', '{GLIBC_TUNABLES: "{{ r }}"}',
+    '{PERL5OPT: "{{ r }}"}', '{NODE_OPTIONS: "{{ r }}"}', '{RUBYOPT: "{{ r }}"}',
+    '{GIT_SSH_COMMAND: "{{ r }}"}', '{LOCPATH: "{{ r }}"}',
+])
+def test_an_environment_that_is_no_literal_safe_mapping_is_refused(tmp_path, environment):
+    root, role = _role(tmp_path, RUN.format(e=environment))
+    assert any(": environment: " in p for p in surface_problems(root, role, "ns.coll.r"))
+
+
+def test_literal_names_with_templated_values_pass(tmp_path):
+    root, role = _role(tmp_path, RUN.format(e='{UV_CACHE_DIR: "{{ r_root }}/cache", LC_ALL: C}'))
+    assert surface_problems(root, role, "ns.coll.r") == []
+
+
+def test_the_review_probe_role_is_refused_three_times(tmp_path):
+    """The review's surf/ probe role: two validates and an LD_PRELOAD, 0 problems before."""
+    tasks = ('- ansible.builtin.template: {src: a.j2, dest: /etc/a.conf, '
+             'validate: "{{ r_validator }} %s"}\n'
+             '- ansible.builtin.copy: {src: b, dest: /etc/b, '
+             'validate: "/usr/sbin/visudo -cf %s {{ r_extra }}"}\n'
+             '- ansible.builtin.command: {argv: [/usr/bin/true]}\n'
+             '  environment: {LD_PRELOAD: "{{ r_lib }}"}\n')
+    root, role = _role(tmp_path, tasks, templates__a_j2="x\n")
+    rules = [p.split(": ")[2] for p in surface_problems(root, role, "ns.coll.r")]
+    assert sorted(rules) == ["environment", "validate", "validate"]
+
+
+def test_host_kit_passes_the_environment_rule_without_an_exception():
+    assert not any(k[2] in ("environment", "validate") for k in EXCEPTIONS)

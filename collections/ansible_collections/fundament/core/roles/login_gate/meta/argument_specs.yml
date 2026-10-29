@@ -4,11 +4,12 @@ argument_specs:
   main:
     short_description: The SSH second factor, skipped while the login's ticket is fresh
     description:
-      - Writes the gate's settings, the sshd drop-in that asks a login for a key and the
-        directory password (or a delegated ticket), with a public-key-only exemption for
-        root, the host's command accounts and the unattended accounts, checks sshd's
-        effective configuration for each of them and a probe login, and reloads sshd;
-        only then puts the gate into sshd's PAM stack. The gate is a kit program that
+      - Writes the gate's settings and stages the sshd drop-in that asks a login for a
+        key and the directory password (or a delegated ticket), with a public-key-only
+        exemption for root, the host's command accounts and the unattended accounts,
+        outside sshd's include glob; checks sshd's whole effective configuration with it
+        for each of them and a probe login, renames it into place and reloads sshd; only
+        then puts the gate into sshd's PAM stack. The gate is a kit program that
         skips the password while the login's ticket comes from a recent authentication.
       - A failed effective check removes the PAM line and the drop-in before anything
         reloads sshd, and stops the role.

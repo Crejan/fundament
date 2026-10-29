@@ -103,10 +103,14 @@ def test_ansible_accepts_the_defaults_with_the_required_inputs(role):
     assert ArgumentSpecValidator(options).validate(given).error_messages == []
 
 
-def test_only_the_join_password_is_no_log():
+def test_no_option_carries_a_secret_the_join_slot_is_a_ref():
+    """Decision 58 ruling 9: the join password is no option, so argument validation never
+    templates it; the option is the slot's ref."""
     for role in ROLES:
         for name, spec in _options(role).items():
-            assert bool(spec.get("no_log")) == (name == "identity_client_join_password"), name
+            assert not spec.get("no_log"), name
+    assert "identity_client_join_password" not in _options("identity_client")
+    assert _options("identity_client")["identity_client_join_slot"]["type"] == "str"
 
 
 @pytest.mark.parametrize("role", ROLES)
@@ -185,12 +189,13 @@ def test_the_join_is_no_log_behind_the_pipelining_assert_and_never_retried():
 def test_the_client_runs_name_drift_join_and_keytab_before_any_sssd_pam_or_sshd_change():
     names = _names("identity_client")
     first_change = min(names.index(n) for n in (
-        "Leave home creation to the share's provisioning", "Write the account stack with "
-        "pam_sss first", "Take the users' keys from SSSD", "Write the SSSD tuning drop-in"))
+        "Leave home creation to the share's provisioning", "Write the account stack, local "
+        "accounts past pam_sss", "Take the users' keys from SSSD", "Write the SSSD tuning drop-in"))
     order = ["Refuse a host whose name is not its FQDN", "Read the keytab",
-             "Unenrol an enrolment under another principal or a half-failed one",
+             "Unenrol a half-failed enrolment or one without the model's principal",
              "Join with the host's one-time password",
-             "Refuse a keytab without the model's host principal"]
+             "Refuse a keytab without the model's host principal",
+             "Prove the keytab by a ticket for the host principal"]
     assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
     assert names.index(order[-1]) < first_change
     assert names.index("Take the users' keys from SSSD") > names.index(
@@ -204,7 +209,7 @@ def test_the_gate_is_reloaded_before_its_pam_line_and_leaves_pam_first():
         < enable.index("Put the gate before the password in sshd's PAM stack")
     rescue = next(t for t in _tasks("login_gate", "enable.yml") if "rescue" in t)["rescue"]
     assert [list(t)[1] for t in rescue] == ["ansible.builtin.lineinfile", "ansible.builtin.file",
-                                            "ansible.builtin.fail"]
+                                            "ansible.builtin.file", "ansible.builtin.fail"]
     assert not any("notify" in t for t in _flat(_tasks("login_gate", "enable.yml")))
     disable = _names("login_gate", "disable.yml")
     assert disable[0] == "Take the gate out of sshd's PAM stack"
@@ -391,11 +396,20 @@ def test_each_guard_passes_the_fixtures_and_refuses_a_bad_value(projected, role)
         assert not _evaluate(role, "main.yml", GUARD, {**hosts[0][2], **bad}), bad
 
 
-def _sshd_t(methods: str, keys: bool = True, extra: str = "") -> str:
+SSS = "/usr/bin/sss_ssh_authorizedkeys"
+
+
+def _sshd_t(methods: str, keys: str | None = SSS, extra: str = "") -> str:
     return (f"usepam yes\nkbdinteractiveauthentication yes\ngssapiauthentication yes\n"
             f"authenticationmethods {methods}\n"
-            + ("authorizedkeyscommand /usr/bin/sss_ssh_authorizedkeys\n" if keys else "")
+            + (f"authorizedkeyscommand {keys}\n" if keys else "")
             + extra)
+
+
+# Root as decision 58 wants it: by key, its keys never from SSSD.
+KEY_ONLY = _sshd_t("publickey", keys="none")
+# An unattended directory account: by key alone, its keys from SSSD.
+UNATTENDED = _sshd_t("publickey")
 
 
 ADDRESSES = ["127.0.0.1", "192.0.2.10", "2001:db8::10"]
@@ -416,23 +430,25 @@ MFA = "gssapi-with-mic publickey,keyboard-interactive:pam"
 
 
 def test_the_effective_check_holds_on_an_sshd_that_scopes_the_match():
-    assert _effective(["root", "svc"], {"root": _sshd_t("publickey"), "svc": _sshd_t("publickey"),
+    assert _effective(["root", "svc"], {"root": KEY_ONLY, "svc": UNATTENDED,
                                         "fundament-probe": _sshd_t(MFA)})
 
 
 @pytest.mark.parametrize("outputs", [
     # an sshd before 8.9: the Match block leaks, root needs the second factor
-    {"root": _sshd_t(MFA), "svc": _sshd_t("publickey"), "fundament-probe": _sshd_t(MFA)},
+    {"root": _sshd_t(MFA, keys="none"), "svc": UNATTENDED, "fundament-probe": _sshd_t(MFA)},
     # the Match block reaches everybody
-    {"root": _sshd_t("publickey"), "svc": _sshd_t("publickey"),
-     "fundament-probe": _sshd_t("publickey")},
+    {"root": KEY_ONLY, "svc": UNATTENDED, "fundament-probe": _sshd_t("publickey")},
     # the exemption misses an account
-    {"root": _sshd_t("publickey"), "svc": _sshd_t(MFA), "fundament-probe": _sshd_t(MFA)},
-    # the Match swallowed the keys command of 50-
-    {"root": _sshd_t("publickey", keys=False), "svc": _sshd_t("publickey"),
-     "fundament-probe": _sshd_t(MFA)},
+    {"root": KEY_ONLY, "svc": _sshd_t(MFA), "fundament-probe": _sshd_t(MFA)},
+    # root's keys come from SSSD (decision 58 ruling 5)
+    {"root": _sshd_t("publickey"), "svc": UNATTENDED, "fundament-probe": _sshd_t(MFA)},
+    # a key-only login with no keys command line at all
+    {"root": _sshd_t("publickey", keys=None), "svc": UNATTENDED, "fundament-probe": _sshd_t(MFA)},
+    # a Match swallowed the keys command of 50- for a directory login
+    {"root": KEY_ONLY, "svc": UNATTENDED, "fundament-probe": _sshd_t(MFA, keys="none")},
     # the installer's GSSAPI is not in effect
-    {"root": _sshd_t("publickey"), "svc": _sshd_t("publickey"),
+    {"root": KEY_ONLY, "svc": UNATTENDED,
      "fundament-probe": _sshd_t(MFA).replace("gssapiauthentication yes",
                                              "gssapiauthentication no")},
 ])
@@ -443,10 +459,10 @@ def test_the_effective_check_refuses_a_leaky_or_missing_exemption(outputs):
 def test_a_match_address_leak_from_the_hosts_own_address_is_seen():
     """Review finding 7: an earlier drop-in's Match Address asks root for the second factor
     from a real client address only; loopback alone would not show it."""
-    good = {"root": _sshd_t("publickey"), "svc": _sshd_t("publickey"),
-            "fundament-probe": _sshd_t(MFA)}
+    good = {"root": KEY_ONLY, "svc": UNATTENDED, "fundament-probe": _sshd_t(MFA)}
     assert _effective(["root", "svc"], good)
-    assert not _effective(["root", "svc"], good, {("root", "192.0.2.10"): _sshd_t(MFA)})
+    assert not _effective(["root", "svc"], good,
+                          {("root", "192.0.2.10"): _sshd_t(MFA, keys="none")})
     assert not _effective(["root", "svc"], good,
                           {("fundament-probe", "2001:db8::10"): _sshd_t("publickey")})
 
@@ -472,28 +488,34 @@ def test_c_q2_the_failure_names_the_likely_cause_and_removes_the_drop_in():
     assert rescue[0]["ansible.builtin.lineinfile"]["state"] == "absent"
     assert rescue[1]["ansible.builtin.file"] == {
         "path": "/etc/ssh/sshd_config.d/05-fundament-mfa.conf", "state": "absent"}
-    message = rescue[2]["ansible.builtin.fail"]["msg"]
+    assert rescue[2]["ansible.builtin.file"] == {
+        "path": "/etc/ssh/sshd_config.d/05-fundament-mfa.conf.pending", "state": "absent"}
+    message = rescue[3]["ansible.builtin.fail"]["msg"]
     assert "before OpenSSH 8.9" in message and "Match" in message and "Include" in message
     assert "removed 05-fundament-mfa.conf" in message
     drop_in = next(t for t in _flat(_tasks("login_gate", "enable.yml"))
                    if "ansible.builtin.template" in t
                    and t["ansible.builtin.template"]["src"] == "05-fundament-mfa.conf.j2")
     assert drop_in["ansible.builtin.template"]["dest"] == _yaml(
-        _role("login_gate") / "vars" / "main.yml")["login_gate_dropin"]
+        _role("login_gate") / "vars" / "main.yml")["login_gate_staged"]
     assert "notify" not in drop_in
 
 
-def test_the_client_effective_check_wants_the_keys_command_for_root_and_a_login():
+def test_the_client_effective_check_wants_no_keys_command_for_root_alone():
+    """Decision 58 ruling 5 as reviewed: root never waits on SSSD; a directory login takes
+    its keys from SSSD."""
     def check(outputs):
         return _evaluate("identity_client", "main.yml",
-                         "Refuse an sshd that does not ask SSSD for keys",
+                         "Refuse an sshd that asks SSSD for root's keys, or not for a login's",
                          {"identity_client_effective": {"results": [
                              {"item": [u, a], "stdout": o} for u, o in outputs.items()
                              for a in ADDRESSES]}})
 
-    keys = "authorizedkeyscommand /usr/bin/sss_ssh_authorizedkeys\n"
-    assert check({"root": keys, "fundament-probe": keys})
-    assert not check({"root": keys, "fundament-probe": "authorizedkeyscommand none\n"})
+    keys = f"authorizedkeyscommand {SSS}\n"
+    none = "authorizedkeyscommand none\n"
+    assert check({"root": none, "fundament-probe": keys})
+    assert not check({"root": keys, "fundament-probe": keys})
+    assert not check({"root": none, "fundament-probe": none})
 
 
 def test_the_join_failure_stops_the_role_with_the_modules_message():
@@ -813,7 +835,7 @@ CHANGED, SAME = {"changed": True}, {"changed": False}
 ])
 def test_sshd_reloads_before_the_pam_line_whenever_the_line_is_still_to_come(dropin, pam,
                                                                              reload):
-    variables = {"login_gate_dropin": dropin, "login_gate_pam_probe": pam,
+    variables = {"login_gate_dropin_written": dropin, "login_gate_pam_probe": pam,
                  "login_gate_reload_pending": {"stat": {"exists": False}}}
     for name in ("Test the sshd configuration before the reload",
                  "Reload sshd with the checked drop-in"):
@@ -836,10 +858,12 @@ def test_sssd_restarts_only_on_a_checked_drop_in():
     names = [t["name"] for t in tasks]
     write = tasks[names.index("Write the SSSD tuning drop-in")]
     assert "notify" not in write
-    restart = tasks[names.index("Restart SSSD on the checked drop-in")]
-    assert restart["notify"] == "identity_client: restart sssd"
+    assert not any("restart sssd" in str(t.get("notify", "")) for t in tasks)
+    restart = tasks[names.index("Restart SSSD on the checked configuration")]
+    assert restart["ansible.builtin.systemd_service"] == {"name": "sssd.service",
+                                                          "state": "restarted"}
     assert names.index("Check SSSD's configuration after the drop-in changed") \
-        < names.index(restart["name"])
+        < names.index("Remove the services line from sssd.conf") < names.index(restart["name"])
     block = next(t for t in _tasks("identity_client")
                  if t["name"] == "Write and check the SSSD tuning drop-in")
     assert block["rescue"][0]["ansible.builtin.file"] == {
@@ -929,13 +953,14 @@ def test_a_05_change_interrupted_before_its_reload_is_reloaded_by_the_next_run()
     tasks = _flat(_tasks("login_gate", "enable.yml"))
     names = [t["name"] for t in tasks]
     mark = names.index("Mark a reload pending before the drop-in changes")
-    write = names.index("Ask a login for a key and the password, root and the exempt by key alone")
-    probe = names.index("Look whether the second-factor drop-in would change")
-    assert probe < mark < write
+    write = names.index("Put the checked drop-in in place")
+    probe = names.index("Look whether the checked drop-in would change the live one")
+    assert names.index("Refuse an sshd that does not apply the drop-in as written") \
+        < probe < mark < write
     assert _when("login_gate", "enable.yml", names[mark],
                  {"login_gate_dropin_probe": CHANGED})
     assert not _when("login_gate", "enable.yml", names[mark], {"login_gate_dropin_probe": SAME})
-    second = {"login_gate_dropin": SAME, "login_gate_pam_probe": SAME,
+    second = {"login_gate_dropin_written": SAME, "login_gate_pam_probe": SAME,
               "login_gate_reload_pending": {"stat": {"exists": True}}}
     converged = {**second, "login_gate_reload_pending": {"stat": {"exists": False}}}
     for name in ("Test the sshd configuration before the reload",
@@ -948,9 +973,7 @@ def test_a_05_change_interrupted_before_its_reload_is_reloaded_by_the_next_run()
     marker = tasks[mark]["ansible.builtin.file"]
     assert marker["path"] == PENDING and marker["state"] == "touch"
     assert marker["modification_time"] == marker["access_time"] == "preserve"
-    real = dict(tasks[write]["ansible.builtin.template"])
-    real.pop("validate")
-    assert tasks[probe]["ansible.builtin.template"] == real
+    assert tasks[probe]["ansible.builtin.copy"] == tasks[write]["ansible.builtin.copy"]
     assert tasks[probe]["check_mode"] is True
 
 
@@ -961,7 +984,8 @@ def test_the_way_out_marks_before_it_removes_and_reloads_on_the_marker():
     assert names.index("Mark a reload pending before the drop-in leaves") \
         < names.index("Remove the second-factor drop-in") \
         < names.index("Reload sshd without the drop-in") < names.index("Clear the pending reload")
-    later = {"login_gate_dropin": SAME, "login_gate_reload_pending": {"stat": {"exists": True}}}
+    later = {"login_gate_dropin_removed": SAME,
+             "login_gate_reload_pending": {"stat": {"exists": True}}}
     assert _when("login_gate", "disable.yml", "Reload sshd without the drop-in", later)
     assert not _when("login_gate", "disable.yml", "Reload sshd without the drop-in",
                      {**later, "login_gate_reload_pending": {"stat": {"exists": False}}})

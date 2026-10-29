@@ -6,6 +6,11 @@
     regexp: "{{ login_gate_pam_regexp }}"
     state: absent
 
+- name: Remove a drop-in an interrupted run left staged
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf.pending
+    state: absent
+
 - name: Look for the second-factor drop-in
   ansible.builtin.stat:
     path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
@@ -28,7 +33,7 @@
   ansible.builtin.file:
     path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
     state: absent
-  register: login_gate_dropin
+  register: login_gate_dropin_removed
 
 - name: Look for a reload an earlier run left undone
   ansible.builtin.stat:
@@ -39,13 +44,13 @@
   ansible.builtin.command:
     argv: [/usr/sbin/sshd, -t]
   changed_when: false
-  when: login_gate_dropin is changed or login_gate_reload_pending.stat.exists
+  when: login_gate_dropin_removed is changed or login_gate_reload_pending.stat.exists
 
 - name: Reload sshd without the drop-in
   ansible.builtin.systemd_service:
     name: "{{ login_gate_sshd_unit }}"
     state: reloaded
-  when: login_gate_dropin is changed or login_gate_reload_pending.stat.exists
+  when: login_gate_dropin_removed is changed or login_gate_reload_pending.stat.exists
 
 - name: Clear the pending reload
   ansible.builtin.file:

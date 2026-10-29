@@ -141,6 +141,13 @@ Steps, in order:
    units). `--locked` refuses a lock that no longer describes its manifest.
    The manifest is `package = false`; then the wheels are installed with
    `uv pip install --no-deps --no-index`: nothing is resolved for them.
+   Both tasks give uv a literal `UV_*` mapping (environment path, cache,
+   interpreter directory, managed-only preference, downloads, no
+   progress), as the role surface requires
+   ([../model/roles.md#the-role-surface](../model/roles.md#the-role-surface),
+   rule `environment`); `host_kit_python_mirror`, when set, reaches the
+   sync as `--python-install-mirror` on the argv, so no name of the
+   mapping is conditional.
 6. Run the check argv with the new build's own binaries. A failure fails
    the converge with the old environment still live.
 7. Touch `done`. The change signal of a build is whether `done` existed

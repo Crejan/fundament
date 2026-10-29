@@ -102,10 +102,11 @@ def backend(site: Site) -> str:
 
 def realm_member(site: Site, host: str) -> bool:
     """A directory site's host with a class that carries the directory client; derived
-    from the classes, never probed from a client's configuration."""
-    require_host(site, host)
+    from the classes, never probed from a client's configuration. A parked host is none:
+    no converge reaches it, so nothing joins it and no join slot derives for it."""
+    h = require_host(site, host)
     cat = site.catalogue
-    return backend(site) == "directory" and any(
+    return backend(site) == "directory" and not h.parked and any(
         cat.classes[c].realm for c in classes_of(site, host) if c in cat.classes)
 
 

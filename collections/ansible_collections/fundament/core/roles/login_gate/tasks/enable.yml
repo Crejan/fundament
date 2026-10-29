@@ -41,52 +41,72 @@
     group: root
     mode: "0755"
 
-# A changed drop-in reaches sshd only with a reload; a run that stops in between would
-# leave the running sshd on the old one (a newly exempt account still behind the second
-# factor). The marker goes down before the drop-in changes and is cleared only after the
-# reload; while it exists every run tests and reloads.
-- name: Look whether the second-factor drop-in would change
-  ansible.builtin.template:
-    src: 05-fundament-mfa.conf.j2
-    dest: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
-    owner: root
-    group: root
-    mode: "0644"
-  check_mode: true
-  register: login_gate_dropin_probe
-
-- name: Mark a reload pending before the drop-in changes
+- name: Create the product's runtime directory
   ansible.builtin.file:
-    path: /var/lib/fundament/login-gate.reload-pending
-    state: touch
+    path: /run/fundament
+    state: directory
     owner: root
     group: root
-    mode: "0600"
-    modification_time: preserve
-    access_time: preserve
-  when: login_gate_dropin_probe is changed
+    mode: "0755"
 
-# A Match block in an included file is checked on the host's own sshd before anything
-# reloads it: an sshd that leaks the block would ask root for the second factor and lock
-# the runner out (decision 56, C-Q2). On failure the drop-in and the PAM line leave in the
-# same block, so no reload, this role's or another's, ever reads them unchecked.
+# Staged beside its place under a name outside sshd's *.conf glob, checked in the whole
+# effective configuration with it in its slot, and only then renamed into place: no
+# reload, a reboot's, a package's or another role's, ever reads an unchecked 05-, even
+# after an interrupted run (decision 58). An sshd that leaks a Match block of an included
+# file would ask root for the second factor and lock the runner out (decision 56, C-Q2).
 - name: Write and check the second-factor drop-in
   block:
-    - name: Ask a login for a key and the password, root and the exempt by key alone
+    - name: Stage the drop-in that asks a login for a key and the password
       ansible.builtin.template:
         src: 05-fundament-mfa.conf.j2
-        dest: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+        dest: /etc/ssh/sshd_config.d/05-fundament-mfa.conf.pending
         owner: root
         group: root
         mode: "0644"
         validate: /usr/sbin/sshd -t -f %s
-      register: login_gate_dropin
+
+    - name: List the drop-ins sshd reads
+      ansible.builtin.find:
+        paths: /etc/ssh/sshd_config.d
+        patterns: "*.conf"
+        file_type: any
+      register: login_gate_dropins
+
+    # The names become Include lines of the probe configuration.
+    - name: Refuse a drop-in name an Include line cannot carry
+      ansible.builtin.assert:
+        that: >-
+          login_gate_dropins.files | map(attribute='path') | map('basename')
+          | reject('match', login_gate_dropin_name) | list | length == 0
+        fail_msg: >-
+          /etc/ssh/sshd_config.d holds a drop-in whose name is not letters, digits and
+          ._+- ending in .conf:
+          {{ login_gate_dropins.files | map(attribute='path') | map('basename')
+             | reject('match', login_gate_dropin_name) | list }}
+
+    - name: Write the configuration the probes read
+      ansible.builtin.template:
+        src: probe-sshd_config.j2
+        dest: /run/fundament/login-gate-sshd_config
+        owner: root
+        group: root
+        mode: "0600"
+      vars:
+        login_gate_probe_includes: >-
+          {{ (login_gate_dropins.files | map(attribute='path') | reject('eq', login_gate_dropin)
+              | list + [login_gate_dropin]) | sort(case_sensitive=true) }}
+
+    - name: Test sshd's configuration with the staged drop-in
+      ansible.builtin.command:
+        argv: [/usr/sbin/sshd, -t, -f, /run/fundament/login-gate-sshd_config]
+      changed_when: false
+      when: not ansible_check_mode
 
     # From loopback and from each of the host's own addresses: a Match Address block of
     # an earlier drop-in (a bastion's 00-) can differ by source (review finding 7).
     - name: Read the effective configuration of every exempt login and a probe login
       ansible.builtin.command:
-        argv: [/usr/sbin/sshd, -T, -C, "user={{ item.0 }},host=localhost,addr={{ item.1 }}"]
+        argv: [/usr/sbin/sshd, -T, -f, /run/fundament/login-gate-sshd_config, -C, "user={{ item.0 }},host=localhost,addr={{ item.1 }}"]
       loop: "{{ (login_gate_pubkey_only + [login_gate_probe_login]) | product(['127.0.0.1'] + login_gate_addresses) | list }}"
       register: login_gate_effective
       changed_when: false
@@ -111,7 +131,11 @@
             | reject('eq', 'gssapiauthentication yes|kbdinteractiveauthentication yes|usepam yes')
             | list | length == 0
           - >-
-            login_gate_effective.results | selectattr('item.0', 'in', ['root', login_gate_probe_login])
+            login_gate_effective.results | selectattr('item.0', 'eq', 'root')
+            | map(attribute='stdout') | map('regex_findall', '(?m)^authorizedkeyscommand (.*)$')
+            | map('join', ' ') | reject('eq', 'none') | list | length == 0
+          - >-
+            login_gate_effective.results | selectattr('item.0', 'eq', login_gate_probe_login)
             | map(attribute='stdout') | map('regex_findall', '(?m)^authorizedkeyscommand (.*)$')
             | map('join', ' ') | reject('eq', login_gate_keys_command) | list | length == 0
         fail_msg: >-
@@ -122,6 +146,46 @@
              | list }}
       when: not ansible_check_mode
 
+    # A changed drop-in reaches sshd only with a reload; a run that stops in between would
+    # leave the running sshd on the old one (a newly exempt account still behind the
+    # second factor). The marker goes down before the drop-in changes and is cleared only
+    # after the reload; while it exists every run tests and reloads.
+    - name: Look whether the checked drop-in would change the live one
+      ansible.builtin.copy:
+        src: /etc/ssh/sshd_config.d/05-fundament-mfa.conf.pending
+        dest: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      check_mode: true
+      register: login_gate_dropin_probe
+      when: not ansible_check_mode
+
+    - name: Mark a reload pending before the drop-in changes
+      ansible.builtin.file:
+        path: /var/lib/fundament/login-gate.reload-pending
+        state: touch
+        owner: root
+        group: root
+        mode: "0600"
+        modification_time: preserve
+        access_time: preserve
+      when: login_gate_dropin_probe is changed
+
+    # copy renames a temporary file over the destination: the live drop-in is the old
+    # checked one or the new checked one, never a part of either.
+    - name: Put the checked drop-in in place
+      ansible.builtin.copy:
+        src: /etc/ssh/sshd_config.d/05-fundament-mfa.conf.pending
+        dest: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      register: login_gate_dropin_written
+      when: not ansible_check_mode
+
   rescue:
     - name: Take the gate out of the PAM stack after the failed check
       ansible.builtin.lineinfile:
@@ -129,9 +193,14 @@
         regexp: "{{ login_gate_pam_regexp }}"
         state: absent
 
-    - name: Remove the unchecked drop-in
+    - name: Remove the drop-in the check refused
       ansible.builtin.file:
         path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+        state: absent
+
+    - name: Remove the staged drop-in the check refused
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf.pending
         state: absent
 
     - name: Stop after the failed check
@@ -142,6 +211,12 @@
           The likely cause: an sshd before OpenSSH 8.9 ignores or mis-scopes a Match block
           in a file pulled in by Include, so the exemption reaches nobody or everybody;
           upgrade sshd, or turn the gate off for the class (login_gate_enabled: false)
+
+- name: Remove the staged drop-in
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf.pending
+    state: absent
+  when: not ansible_check_mode
 
 # Would the PAM line change? Asked first, in check mode, with the same arguments.
 - name: Look whether the gate's PAM line is in place
@@ -168,7 +243,7 @@
     argv: [/usr/sbin/sshd, -t]
   changed_when: false
   when: >-
-    login_gate_dropin is changed or login_gate_pam_probe is changed
+    login_gate_dropin_written is changed or login_gate_pam_probe is changed
     or login_gate_reload_pending.stat.exists
 
 - name: Reload sshd with the checked drop-in
@@ -176,7 +251,7 @@
     name: "{{ login_gate_sshd_unit }}"
     state: reloaded
   when: >-
-    login_gate_dropin is changed or login_gate_pam_probe is changed
+    login_gate_dropin_written is changed or login_gate_pam_probe is changed
     or login_gate_reload_pending.stat.exists
 
 - name: Clear the pending reload
