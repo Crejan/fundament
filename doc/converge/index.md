@@ -515,8 +515,8 @@ role-surface check refuses `delegate_to`, `local_action` and
 
 ## SSH
 
-`ssh`, `ssh-agent`, `ssh-add` and `ssh-keygen` are resolved on `PATH`
-once; the absolute paths are used and reported, a missing one refused.
+`ssh`, `ssh-agent` and `ssh-add` are resolved on `PATH`
+once (`ssh.TOOLS`); the absolute paths are used and reported, a missing one refused.
 
 ### The agent
 
@@ -585,31 +585,41 @@ is in the trust list, the first-use list and the probe too. Two files:
   rebuilt from the key `cryptography` loads from it (`ssh.strict_lines`
   over `fundament_secrets.generators.ssh_public_key`), so the seed file
   carries the library's spelling of the key and no other text of the
-  site; a line that loads no key is dropped.
+  site; a line that loads no key is dropped, and so is a line whose words
+  load as a key of another type than the line names (a certificate or
+  `sk-` line, which `cryptography` reads as a plain key).
 - **The carried file** `<state>/known_hosts`, copied into the run. It
   lives under the runner's state directory only, never in the site or
   the store, and a line in it counts only for its own alias: a model
-  host's carried lines are what `ssh-keygen -F <alias> -f <file>` finds.
-  Afterwards the model hosts' lines are merged back atomically (0600), on
-  every exit path: a copy of the carried file loses each model host's
-  lines through `ssh-keygen -R <alias> -f <copy>`, the `.old` file `-R`
-  leaves is deleted, the run's lines of those hosts are appended, and the
-  copy replaces the carried file; every other alias's lines stay as they
-  were. Lookup and removal match host patterns, which is sound because the
-  runner writes plain aliases (`HashKnownHosts no`). A first contact is compared with the
-  snapshot's half, else with the public key the gate reported minting
-  in this run, never with the worktree. It is never a source of truth.
+  host's carried lines are the lines whose first field is exactly its
+  alias, each once, in file order (`ssh._by_alias`); the runner writes
+  plain aliases (`HashKnownHosts no`). Afterwards the model hosts' lines
+  are merged back atomically (0600), on every exit path: the carried
+  file's lines whose first field is a model host are dropped, the run's
+  lines of those hosts are appended, and the result replaces the carried
+  file; every other line stays as it was, a repeated one included. A first contact is compared
+  with the snapshot's half, else with the public key the gate reported
+  minting in this run, never with the worktree. It is never a source of
+  truth.
 
-  The runner writes the carried file; ssh honours a hand-added pattern,
-  host list or `@cert-authority` line in it for any alias, so edit it
-  only with `ssh-keygen -R <host> -f <state>/known_hosts`.
+  A marker (`@revoked`, `@cert-authority`), pattern or host-list line is
+  the operator's: carried untouched and never counted as a host's key,
+  so the runner never accepts or revokes through it, while ssh honours it
+  for every alias it matches. A hashed line (`|1|` host field) names no
+  alias the runner can read, since it computes no hash of its own; while
+  the carried file holds one, a host without a half and with nothing
+  carried by name gets `hashed-line-present` instead of `first-use`, as
+  ssh may pin it through that line. The runner calls no `ssh-keygen`; the
+  manual reset after a reinstall (below) does, so it needs `ssh-keygen`
+  where the operator runs it, and it removes a host-list line naming the
+  host as well.
 
 | Host | Block | Accepted | Trust word |
 |---|---|---|---|
 | Play target with a slot value | strict, seed file only | its imported slot value | `slot` |
 | Managed host with a public half | strict, seed file then carried file | its half, or the line carried for its alias | `half`, `carried-pre-delivery`, `unprobed`, or `refused` |
 | Managed host without a half, a line carried | `accept-new`, carried file first | the carried line; a changed key is refused by the probe | `carried`, `unprobed`, or `refused` |
-| Managed host without a half, nothing carried | `accept-new`, carried file first | the first key it presents | `first-use` |
+| Managed host without a half, nothing carried | `accept-new`, carried file first | the first key it presents | `first-use`, or `hashed-line-present` while the carried file holds a hashed line |
 | Play target without a slot value | scanned, refused with exit 3 | nothing | - |
 
 The carried file comes first where `accept-new` applies because ssh
@@ -788,7 +798,7 @@ key its connections accept (`host_trust`, [Host keys](#host-keys)), the probes
 with their fingerprints and outcome (`probes`), first contacts with
 fingerprints and match, host-key scans with the import to make, the
 public files to commit, the log path, and the hosts trusted on first use
-(`first_use`), and writes `report.json` and `report.txt` into the output
+(`first_use`; a `hashed-line-present` host is not in it), and writes `report.json` and `report.txt` into the output
 directory and the text to stderr. In the text, one line per contacted
 host names the accepted key (`report.ACCEPTED`), one line per probed host says
 what its probe saw (`probes[].line`, the refusal's wording for a refused
@@ -820,7 +830,7 @@ text.
   on a site file ([The second boundary](#the-second-boundary)).
 - No commit while a run checks; commit the gate's public halves after a
   run.
-- On the controller: `ssh`, `ssh-agent`, `ssh-add`, `ssh-keygen`, `git`
+- On the controller: `ssh`, `ssh-agent`, `ssh-add`, `git`
   (and `git-crypt` for the store) resolving on `PATH`; optionally the
   settings file; a passwd home short enough for the socket directory.
 - The refresh of hubs the product does not manage, elsewhere.

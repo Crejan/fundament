@@ -18,6 +18,7 @@ ACCEPTED = {
                       "pending)",
     ssh.CARRIED: "the line carried for it from an earlier run",
     ssh.FIRST_USE: "first use",
+    ssh.HASHED: "first use, or a hashed line of the carried file ssh enforces",
     ssh.UNPROBED: "its public half or carried line, strict (the probe saw no key)",
     ssh.MISMATCH: "none: it presents neither its public half nor its carried line; "
                   "refused before the play",

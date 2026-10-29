@@ -284,6 +284,9 @@ class Store:
             self.refuse_pinned(ref)
         kind = self.kind_of(ref, kind)
         data = normalise(kind, data, ref=ref)
+        slot = self.slot(ref)
+        if slot is not None and slot.generator:
+            data = generator(slot.generator).stored(data)
         self._limits(ref, kind, len(data))
         self._collision(ref)
         return self._put_with_public(ref, data, self.public_half(ref, data), replace=replace)

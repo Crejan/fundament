@@ -186,7 +186,7 @@ wheels = [
 
 [[package]]
 name = "fundament-cli"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "python/cli" }
 dependencies = [
     { name = "ansible-core" },
@@ -231,7 +231,7 @@ requires-dist = [
 
 [[package]]
 name = "fundament-secrets"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "python/secret_store" }
 dependencies = [
     { name = "cryptography" },
@@ -282,7 +282,7 @@ dev = [
     { name = "ansible-core", specifier = ">=2.18" },
     { name = "hatchling", specifier = ">=1.25" },
     { name = "pytest", specifier = ">=8" },
-    { name = "python-debian", specifier = ">=0.1.49" },
+    { name = "python-debian", specifier = ">=0.1.43" },
     { name = "ruff", specifier = ">=0.6" },
 ]
 

@@ -134,8 +134,6 @@ def key_line(comment: str = "") -> tuple[str, str]:
     return line, ssh.key_of(line)
 
 
-KEYGEN = shutil.which("ssh-keygen")
-needs_keygen = pytest.mark.skipif(KEYGEN is None, reason="ssh-keygen is not installed")
 
 
 def test_strict_lines_take_every_key_of_the_slot_value():
@@ -146,7 +144,6 @@ def test_strict_lines_take_every_key_of_the_slot_value():
     assert [line.split()[2] for line in lines] == [a.split()[1], b.split()[1]]
 
 
-@needs_keygen
 def test_known_hosts_merge_and_first_contact(tmp_path, site):
     state, run = tmp_path / "state", tmp_path / "run"
     state.mkdir()
@@ -154,7 +151,7 @@ def test_known_hosts_merge_and_first_contact(tmp_path, site):
     old, _ = key_line()
     other, _ = key_line()
     (state / "known_hosts").write_text(f"hv1 {old}\nnot-a-model-host {other}\n")
-    kh = ssh.KnownHosts(run, state, KEYGEN)
+    kh = ssh.KnownHosts(run, state)
     kh.prepare(["robot1 ssh-ed25519 AAAA"], set(site.hosts))
     assert kh.carried == {"hv1": [f"hv1 {old}"]}
     assert (run / "known_hosts").read_text() == (state / "known_hosts").read_text()
@@ -170,15 +167,40 @@ def test_known_hosts_merge_and_first_contact(tmp_path, site):
     carried = (state / "known_hosts").read_text().splitlines()
     assert carried == [f"not-a-model-host {other}", f"hv1 {old}", f"jump {new}"]
     assert (state / "known_hosts").stat().st_mode & 0o777 == 0o600
-    assert sorted(p.name for p in state.iterdir()) == ["known_hosts"]  # no -R .old left
+    assert sorted(p.name for p in state.iterdir()) == ["known_hosts"]
 
 
-@needs_keygen
+def test_operator_lines_are_never_an_alias_s_and_stay_as_they_are(tmp_path, site):
+    """Marker, pattern and host-list lines are carried untouched and read as nobody's;
+    an alias's own line is carried once, however many runs merge it back."""
+    state, run = tmp_path / "state", tmp_path / "run"
+    state.mkdir()
+    (own, _), (revoked, revoked_key), (wild, _), (multi, _), (hashed, _) = (
+        key_line() for _ in range(5))
+    operator = [f"@revoked hv1 {revoked}", f"* {wild}", f"jump,legacy {multi}",
+                f"|1|c2FsdA==|aG1hYw== {hashed}"]
+    (state / "known_hosts").write_text("\n".join([*operator, f"hv1 {own}", ""]))
+    for i in range(3):
+        run_i = run / str(i)
+        run_i.mkdir(parents=True)
+        kh = ssh.KnownHosts(run_i, state)
+        kh.prepare([], set(site.hosts))
+        assert kh.carried == {"hv1": [f"hv1 {own}"]}
+        kh.merge_back(set(site.hosts), host_keys(site), tmp_path / "site")
+    assert (state / "known_hosts").read_text().splitlines() == [*operator, f"hv1 {own}"]
+    words = ssh.trust(host_keys(site), frozenset(), {}, kh.carried)[1]
+    assert words["hv1"] == ssh.CARRIED and words["jump"] == ssh.FIRST_USE
+    # A hashed line may pin any host; the report says so instead of first use.
+    assert ssh.trust(host_keys(site), frozenset(), {}, kh.carried, kh.hashed)[1]["jump"] == (
+        ssh.HASHED)
+    assert ssh.accepted("hv1", [ssh.fingerprint(revoked_key)], {}, kh.carried)[0] is None
+
+
 def test_a_first_contact_that_differs_from_the_public_half_says_so(tmp_path, site):
     state, run = tmp_path / "state", tmp_path / "run"
     state.mkdir()
     run.mkdir()
-    kh = ssh.KnownHosts(run, state, KEYGEN)
+    kh = ssh.KnownHosts(run, state)
     kh.prepare([], set(site.hosts))
     presented, _ = key_line()
     (run / "known_hosts").write_text(f"hv1 {presented}\n")
@@ -219,7 +241,7 @@ def test_the_scan_reports_and_deletes_the_key(tmp_path):
 
 
 def test_missing_tools_are_refused(tmp_path):
-    with pytest.raises(Refused, match="ssh, ssh-agent, ssh-add, ssh-keygen not found"):
+    with pytest.raises(Refused, match="ssh, ssh-agent, ssh-add not found"):
         ssh.resolve_tools(path=str(tmp_path))
 
 
@@ -513,7 +535,7 @@ def can_bind() -> bool:
 SSHD = next((p for p in ("/usr/sbin/sshd", "/usr/local/sbin/sshd") if os.path.exists(p)), None)
 
 
-@pytest.mark.skipif(not can_bind() or SSHD is None,
+@pytest.mark.skipif(not can_bind() or SSHD is None or not shutil.which("ssh-keygen"),
                     reason="a live probe needs an sshd on a local port, which this sandbox "
                     "refuses (can_bind) or lacks; run unsandboxed: make test")
 def test_live_an_impostor_with_a_half_is_refused_by_the_probe(short_run, tools, tmp_path):
@@ -523,7 +545,7 @@ def test_live_an_impostor_with_a_half_is_refused_by_the_probe(short_run, tools, 
     port = sock.getsockname()[1]
     sock.close()
     key = tmp_path / "host_key"
-    subprocess.run([tools["ssh-keygen"], "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
                    check=True)
     config = tmp_path / "sshd_config"
     config.write_text(LIVE_SSHD.format(port=port, key=key, dir=tmp_path))

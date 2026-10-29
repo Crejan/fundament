@@ -205,7 +205,11 @@ repeated in one deb822 stanza: the round-trip parser refuses it, where
 python3-debian's plain `Deb822` would keep the last silently, and apt
 reads one of the two, so an entry is lost either way. Without either
 library the module fails naming its package. The module runs on the
-host's system Python, so both are apt packages, not part of the kit.
+host's system Python, so both are apt packages, not part of the kit. The
+dev environment's python-debian floor is therefore the python3-debian of
+the oldest supported release (the root `pyproject.toml` names it); the
+repeated-field refusal and the reads the module relies on were checked
+on that version.
 
 The libraries come through the sources the module is about to convert.
 A host that lacks them and cannot reach its distribution's archive (the

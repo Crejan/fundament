@@ -318,6 +318,10 @@ public line only. `bits` applies to rsa only and is refused with ed25519;
 the exponent is `SshKey.RSA_E`. Use rsa only for a consumer that accepts
 nothing else.
 
+`wireguard` takes a value only in canonical base64: its 32 decoded bytes
+must re-encode to it. Trailing whitespace is allowed and leading
+whitespace refused, as `wg` reads a key.
+
 Key material is generated, derived and serialised by `cryptography`, in
 memory: no subprocess, no key temp file, no `ssh-keygen` or `wg` needed.
 The SHA256 fingerprint is the spelling `ssh-keygen -l` prints.
@@ -328,7 +332,27 @@ The SHA256 fingerprint is the spelling `ssh-keygen -l` prints.
 (`GeneratorError`): garbage, a passphrase-protected key, a key of another
 type than ed25519 or rsa, an RSA key OpenSSL's key check rejects, an
 OpenSSH file whose header key differs from its private section, a
-truncated or malformed file. On top of what the library checks, `ssh-key`
+truncated or malformed file. `ssh-key` also refuses, on every path:
+
+- anything but one armoured block: after stripping, the value begins with
+  the BEGIN line and ends with the END line, with no second marker;
+  lines are split on `\n` only, so a CRLF file is refused, as
+  `ssh-keygen -y` refuses it; the body must be valid base64
+  (`b64decode(..., validate=True)`), decoded before `cryptography` reads
+  the file, because the library finds a block anywhere in the value and
+  decodes it leniently, so text around it would be stored as the secret;
+- a key of another type than the slot's `type`;
+- an rsa key below 2048 bits or with an exponent other than
+  `SshKey.RSA_E`.
+
+An accepted import is stored as the stripped block plus one newline
+(`Generator.stored`, which `ssh-key` overrides and every other generator
+leaves as the value): `Store.put` applies it after the kind's normalise
+and before the pair check, because `ssh-keygen -y` refuses a file
+without its final newline or with blank lines before the block. The
+block, the pair check and the public half are unchanged by it.
+
+On top of what the library checks, `ssh-key`
 checks the pair against the public key the OpenSSH private file carries
 in its header (the key `ssh-keygen -y` prints), on every path (`init`,
 `put`, `put --replace`, the import):
@@ -340,8 +364,8 @@ in its header (the key `ssh-keygen -y` prints), on every path (`init`,
 
 `cryptography` builds an ed25519 key from its seed and never compares it
 with the embedded public key, and it exposes no way to read that key, so
-`generators._embedded` reads it from the file's header in a few stdlib
-lines, after `cryptography` has accepted the file. The slot's public half
+`generators._embedded` reads it from the header of the checked body in a
+few stdlib lines, after `cryptography` has accepted the file. The slot's public half
 already in the public root is compared by the store, for every pair
 generator ([Public halves](#public-halves)).
 Keys the earlier generator wrote load unchanged and derive the same public

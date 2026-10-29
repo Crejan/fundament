@@ -49,6 +49,10 @@ class Generator:
         does. A pair overrides it; GeneratorError when the value is not of its kind."""
         return Public()
 
+    def stored(self, value: bytes) -> bytes:
+        """An imported value in the form the store keeps; the value itself by default."""
+        return value
+
     def check(self, given: Mapping[str, Any] | None) -> dict[str, Any]:
         """The parameters with defaults filled in; strings coerced (they come from a CLI)."""
         given = dict(given or {})
@@ -137,11 +141,12 @@ class WireGuard(Generator):
         return secret, self.public_of(secret)
 
     def public_of(self, value, params=None):
+        # As `wg` reads it: canonical base64, trailing whitespace only.
         try:
-            private = base64.b64decode(value.strip(), validate=True)
+            private = base64.b64decode(value.rstrip(), validate=True)
         except ValueError:
             private = b""
-        if len(private) != 32:
+        if len(private) != 32 or base64.b64encode(private) != value.rstrip():
             raise GeneratorError(f"generator {self.name}: not a base64 WireGuard private key")
         key = x25519.X25519PrivateKey.from_private_bytes(private)
         half = base64.b64encode(key.public_key().public_bytes_raw())
@@ -150,14 +155,15 @@ class WireGuard(Generator):
 
 def ssh_public_key(line: str) -> SSHPublicKeyTypes | None:
     """The key of a public key line, with or without a leading host field; None when no
-    two adjacent words of it load as one."""
+    two adjacent words of it load as one, or when they load as a key of another type than
+    the line names (cryptography reads a certificate as its key, an sk key as a plain one)."""
     fields = line.split()
     for i in range(len(fields) - 1):
         try:
-            return serialization.load_ssh_public_key(
-                f"{fields[i]} {fields[i + 1]}".encode())
+            key = serialization.load_ssh_public_key(f"{fields[i]} {fields[i + 1]}".encode())
         except (ValueError, UnsupportedAlgorithm):
             continue
+        return key if ssh_line(key).split()[0] == fields[i] else None
     return None
 
 
@@ -178,11 +184,31 @@ _PROBE = b"fundament ssh-key pair check"
 _MAGIC = b"openssh-key-v1\0"
 
 
-def _embedded(value: bytes) -> SSHPublicKeyTypes:
-    """The public key an openssh-key-v1 file carries in its header, the one `ssh-keygen -y`
+_BEGIN = "-----BEGIN OPENSSH PRIVATE KEY-----"
+_END = "-----END OPENSSH PRIVATE KEY-----"
+
+
+def _body(value: bytes) -> bytes:
+    """The decoded body of a value that is one armoured block and nothing else:
+    cryptography finds a block anywhere and decodes it leniently, so text around it or
+    junk in it would be stored as the secret."""
+    try:
+        lines = value.decode("ascii").strip().split("\n")  # a CR line OpenSSH refuses
+    except UnicodeDecodeError:
+        lines = []
+    if (len(lines) < 3 or lines[0] != _BEGIN or lines[-1] != _END
+            or _BEGIN in lines[1:] or _END in lines[:-1]):
+        raise ValueError("not exactly one OpenSSH private key block and nothing else")
+    try:
+        return base64.b64decode("".join(lines[1:-1]), validate=True)
+    except ValueError:
+        raise ValueError("the key block is not base64") from None
+
+
+def _embedded(body: bytes) -> SSHPublicKeyTypes:
+    """The public key an openssh-key-v1 body carries in its header, the one `ssh-keygen -y`
     prints and OpenSSH signs as: cryptography builds the key from the private section and
     never compares an ed25519 seed with it. Called after cryptography read the file."""
-    body = base64.b64decode("".join(value.decode("ascii").strip().splitlines()[1:-1]))
     at = len(_MAGIC)
     for _ in range(3):  # cipher, kdf, kdf options
         at += 4 + int.from_bytes(body[at:at + 4], "big")
@@ -231,15 +257,21 @@ class SshKey(Generator):
                                     serialization.NoEncryption())
         return private, self.public_of(private, params)
 
+    def stored(self, value):
+        # ssh-keygen -y refuses a file without its final newline or with blank lines first.
+        return value.strip() + b"\n"
+
     def public_of(self, value, params=None):
         """The public line of an unencrypted OpenSSH private key with the comment the slot
         declares (as `generate` writes it). The pair is checked: the key derived from the
         private section must be the public key the file carries, and a signature of the
         private key must verify with that one. A slot's public half already in place is
-        the store's to compare. A passphrase-protected key, or one of another type, is
-        refused."""
+        the store's to compare. Refused: anything but one armoured block, a
+        passphrase-protected key, a key of another type than the slot's, an rsa key below
+        2048 bits or with another exponent than RSA_E."""
         p = self.check(params)
         try:
+            body = _body(value)
             key = serialization.load_ssh_private_key(value, None)
         except TypeError:
             raise GeneratorError(f"generator {self.name}: passphrase-protected; import the "
@@ -249,9 +281,17 @@ class SshKey(Generator):
         if not isinstance(key, ed25519.Ed25519PrivateKey | rsa.RSAPrivateKey):
             raise GeneratorError(f"generator {self.name}: the key is neither ssh-ed25519 "
                                  "nor ssh-rsa")
+        found = "rsa" if isinstance(key, rsa.RSAPrivateKey) else "ed25519"
+        if found != p["type"]:
+            raise GeneratorError(f"generator {self.name}: the slot takes type "
+                                 f"{p['type']}, the key is {found}")
+        if found == "rsa" and (key.key_size < 2048
+                               or key.public_key().public_numbers().e != self.RSA_E):
+            raise GeneratorError(f"generator {self.name}: an rsa key has at least 2048 "
+                                 f"bits and exponent {self.RSA_E}")
         derived = ssh_line(key.public_key())
         try:
-            half = _embedded(value)
+            half = _embedded(body)
         except (ValueError, UnsupportedAlgorithm) as exc:
             raise GeneratorError(f"generator {self.name}: {exc}") from None
         if ssh_line(half) != derived:
@@ -263,7 +303,7 @@ class SshKey(Generator):
             raise GeneratorError(f"generator {self.name}: a signature of the private key "
                                  "does not verify with the public key the file carries"
                                  ) from None
-        fields = {"type": "ed25519"} if isinstance(key, ed25519.Ed25519PrivateKey) else {
+        fields = {"type": "ed25519"} if found == "ed25519" else {
             "type": "rsa", "bits": str(key.key_size)}
         line = derived + (f" {p['comment']}" if p["comment"] else "")
         return Public({**fields, "public_key": line,

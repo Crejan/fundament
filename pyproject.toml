@@ -30,8 +30,9 @@ dev = [
     "ansible-core>=2.18",
     "pytest>=8",
     # The apt_sources module reads deb822 files with python-debian (python3-debian on a
-    # host); the tests run it on the controller.
-    "python-debian>=0.1.49",
+    # host); the tests run it on the controller. The floor is the oldest host's (Ubuntu
+    # 22.04 ships 0.1.43), which no longer imports on this environment's Python.
+    "python-debian>=0.1.43",
     "ruff>=0.6",
 ]
 

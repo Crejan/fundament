@@ -40,13 +40,16 @@ HALF = "half"  # a host with a public half that presents it (probed before the p
 PRE_DELIVERY = "carried-pre-delivery"  # a host with a half presenting its carried line
 CARRIED = "carried"  # no half: the line carried for this alias from earlier runs
 FIRST_USE = "first-use"  # no half, nothing carried: trusted on first use
+# No half, nothing carried by name, but the carried file holds hashed lines: ssh may pin
+# the host through one of them; which, the runner does not compute (no own hashing).
+HASHED = "hashed-line-present"
 UNPROBED = "unprobed"  # a half or carried line, but the probe saw no key (ssh pins it)
 MISMATCH = "refused"  # the probe saw neither the half nor the carried line
 AGENT_PID = "agent.pid"
 # How long the agent may take to create its socket, and to exit on TERM.
 AGENT_START_SEC = 5.0
 AGENT_STOP_SEC = 5.0
-TOOLS = ("ssh", "ssh-agent", "ssh-add", "ssh-keygen")
+TOOLS = ("ssh", "ssh-agent", "ssh-add")
 # Options every connection of the run takes; host blocks come first, so theirs win.
 COMMON = (
     ("IdentitiesOnly", "yes"),  # one identity offered: MaxAuthTries (trap 13)
@@ -215,10 +218,12 @@ def half_lines(site_dir: Path, host: str, ref: str) -> list[str]:
 
 
 def trust(keys: Mapping, strict: frozenset[str], halves: Mapping[str, list[str]],
-          carried: Mapping[str, list[str]]) -> tuple[dict[str, str], dict[str, str]]:
+          carried: Mapping[str, list[str]], hashed: bool = False
+          ) -> tuple[dict[str, str], dict[str, str]]:
     """(ssh_config mode, trust word) per model host with a host key, before the play:
     play targets SLOT; a host with a half HALF until its probe says which key it presents
-    (`accepted`); else CARRIED or FIRST_USE (accept-new on the carried file)."""
+    (`accepted`); else CARRIED, or FIRST_USE (accept-new on the carried file), HASHED
+    when the carried file holds hashed lines."""
     modes, words = {}, {}
     for host in sorted(set(keys) | set(strict)):
         if host in strict:
@@ -226,7 +231,8 @@ def trust(keys: Mapping, strict: frozenset[str], halves: Mapping[str, list[str]]
         elif halves.get(host):
             modes[host] = words[host] = HALF
         else:
-            words[host] = CARRIED if carried.get(host) else FIRST_USE
+            words[host] = (CARRIED if carried.get(host) else HASHED if hashed
+                           else FIRST_USE)
     return modes, words
 
 
@@ -263,59 +269,40 @@ class FirstContact:
 
 @dataclass
 class KnownHosts:
-    """The carried file of managed hosts and the seed file of every key the site holds;
-    lines are found and removed by alias with `ssh-keygen -F` and `-R` (the run writes
-    plain aliases: HashKnownHosts no)."""
+    """The carried file of managed hosts and the seed file of every key the site holds.
+    An alias's lines are those whose host field is exactly the alias (the run writes
+    plain aliases: HashKnownHosts no); a marker, pattern or host-list line is the
+    operator's and is carried untouched, never read as an alias's key."""
 
     run: Path
     state: Path
-    keygen: str
     carried: dict[str, list[str]] = field(default_factory=dict)
+    hashed: bool = False
 
     def prepare(self, seed_lines: list[str], model_hosts: set[str]) -> None:
         source = self.state / KNOWN_HOSTS
         text = source.read_text(encoding="utf-8") if source.is_file() else ""
         _write(self.run / KNOWN_HOSTS, text)
         _write(self.run / SEED_HOSTS, "".join(f"{line}\n" for line in seed_lines))
-        self.carried = self._by_alias(self.run / KNOWN_HOSTS, model_hosts)
-
-    def _find(self, alias: str, path: Path) -> list[str]:
-        """The lines of `alias` in `path`; exit 1 is none."""
-        r = subprocess.run([self.keygen, "-F", alias, "-f", str(path)], capture_output=True,
-                           text=True, check=False)
-        if r.returncode not in (0, 1):
-            raise ConvergeError(f"ssh-keygen -F {alias} -f {path}: {r.stderr.strip()}")
-        return [line.strip() for line in r.stdout.splitlines()
-                if line.strip() and not line.startswith("#")] if r.returncode == 0 else []
-
-    def _by_alias(self, path: Path, aliases: set[str]) -> dict[str, list[str]]:
-        return {a: lines for a in sorted(aliases) if (lines := self._find(a, path))}
-
-    def _remove(self, alias: str, path: Path) -> None:
-        r = subprocess.run([self.keygen, "-R", alias, "-f", str(path)], capture_output=True,
-                           text=True, check=False)
-        # -R keeps the previous contents beside the file; the carried file has one home.
-        path.with_name(path.name + ".old").unlink(missing_ok=True)
-        if r.returncode != 0:
-            raise ConvergeError(f"ssh-keygen -R {alias} -f {path}: {r.stderr.strip()}")
+        self.carried = _by_alias(text, model_hosts)
+        self.hashed = any(_host_field(line).startswith("|1|") for line in text.splitlines())
 
     def merge_back(self, model_hosts: set[str], keys: dict, site_dir: Path,
                    generated: Mapping[str, Mapping] | None = None) -> list[FirstContact]:
         """Write the model hosts' lines of the run's file into the carried file
-        (atomically; every other alias's lines stay as they were) and name each alias seen
-        for the first time, compared with its public half: the snapshot's (`site_dir`),
-        else the one the gate minted in this run (`generated`, the play report's public
-        fields), never the worktree."""
+        (atomically; every other line stays as it was) and name each alias seen for the
+        first time, compared with its public half: the snapshot's (`site_dir`), else the
+        one the gate minted in this run (`generated`, the play report's public fields),
+        never the worktree."""
         path = self.run / KNOWN_HOSTS
-        seen = self._by_alias(path, model_hosts) if path.is_file() else {}
+        seen = _by_alias(path.read_text(encoding="utf-8"), model_hosts) if path.is_file() else {}
         source = self.state / KNOWN_HOSTS
+        text = source.read_text(encoding="utf-8") if source.is_file() else ""
+        kept = [line for line in text.splitlines() if _host_field(line) not in model_hosts]
+        kept += [line for a in sorted(seen) for line in seen[a]]
         tmp = self.state / f".{KNOWN_HOSTS}.{os.getpid()}"
-        _write(tmp, source.read_text(encoding="utf-8") if source.is_file() else "")
         try:
-            for alias in sorted(model_hosts):
-                self._remove(alias, tmp)
-            with open(tmp, "a", encoding="utf-8") as handle:
-                handle.write("".join(f"{line}\n" for a in sorted(seen) for line in seen[a]))
+            _write(tmp, "".join(f"{line}\n" for line in kept))
             os.replace(tmp, source)
         finally:
             tmp.unlink(missing_ok=True)
@@ -335,6 +322,20 @@ class KnownHosts:
                 contacts.append(FirstContact(alias, fingerprint(found),
                                              None if public is None else public == found))
         return contacts
+
+
+def _host_field(line: str) -> str:
+    fields = line.split(maxsplit=1)
+    return fields[0] if fields else ""
+
+
+def _by_alias(text: str, aliases: set[str]) -> dict[str, list[str]]:
+    """Each alias's own lines, once each, in file order."""
+    out: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        if (alias := _host_field(line)) in aliases and line.strip() not in out.get(alias, []):
+            out.setdefault(alias, []).append(line.strip())
+    return out
 
 
 def _write(path: Path, text: str) -> None:

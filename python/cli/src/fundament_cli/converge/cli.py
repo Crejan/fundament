@@ -290,10 +290,10 @@ def converge(args, facts: dict[str, Any]) -> int:
             store = open_store(snap, public_root=site_dir / "public")
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
             seed, halves, empty = _seed(site, snap, store, strict, keys, chosen.hosts)
-            prepared = ssh.KnownHosts(run, settings.state, tools["ssh-keygen"])
+            prepared = ssh.KnownHosts(run, settings.state)
             prepared.prepare(seed, set(site.hosts))
             known = prepared
-            modes, words = ssh.trust(keys, strict, halves, known.carried)
+            modes, words = ssh.trust(keys, strict, halves, known.carried, known.hashed)
             reach = contacted(inv, run_hosts)
             facts["host_trust"] = {h: words[h] for h in reach if h in words}
             facts["first_use"] = [h for h, w in facts["host_trust"].items()

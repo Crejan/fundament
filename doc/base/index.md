@@ -217,9 +217,9 @@ option offers yet); the RHEL chrony `confdir` line; dnf5's
 `automatic.conf` path; `fundament.core.apt_sources` on a real Debian,
 Ubuntu and Proxmox node's sources and `apt update` reading the converted
 result (a node's own vendor repositories stay in their files), with the
-release's own python3-debian round-trip parser and python3-apt
-`SourceEntry` (the one-line tests skip on a controller without
-python3-apt);
+release's own python3-apt `SourceEntry` (the one-line tests skip on a
+controller without python3-apt) and python3-debian round-trip parser
+(checked off-host on the floor version only);
 `sshd -T` with a probe login that does not exist; clevis exit codes on a
 LUKS1 header. Locales other than `C.UTF-8` are written, not generated. The record's Open list:
 [../decisions/2026-10-28-base-roles.md#open](../decisions/2026-10-28-base-roles.md#open).

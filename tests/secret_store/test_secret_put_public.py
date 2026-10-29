@@ -24,7 +24,8 @@ def _key() -> bytes:
 
 
 def test_put_of_an_ssh_key_writes_the_gates_public_line(store):
-    store.put(REF, _key())
+    store.put(REF, b"\n\n" + _key().rstrip(b"\n"))  # stored as ssh-keygen -y reads it
+    assert store.get(REF) == _key()
     written = store.public_path(REF).read_text()
     # The derivation init uses, on the same key: one function for both paths.
     assert written == generator("ssh-key").public_of(_key()).public_half.decode() + "\n"
@@ -44,7 +45,9 @@ def test_init_and_put_derive_alike(store, make_store):
 
 @pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="no ssh-keygen on PATH")
 @pytest.mark.parametrize("args", [["-t", "ed25519"], ["-t", "rsa", "-b", "2048"]])
-def test_put_matches_ssh_keygen(store, tmp_path, args):
+def test_put_matches_ssh_keygen(make_store, tmp_path, args):
+    slot = derived(REF, "blob", "generate", generator="ssh-key", params={"type": args[1]})
+    store = make_store(slots=(slot, *SLOTS[1:]))
     key = tmp_path / "k"
     subprocess.run(["ssh-keygen", *args, "-N", "", "-C", "", "-q", "-f", str(key)],
                    check=True)
@@ -59,7 +62,11 @@ def test_put_matches_ssh_keygen(store, tmp_path, args):
     b"not a key at all\n",
     b"-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n",
     _key().replace(b"-----END", b"-----BROKEN"),
-])
+    b"Bag Attributes\n" + _key(),
+    _key() + b"# root password of the bmc: hunter2\n",
+    _key().replace(b"\n", b"\n!!!\n", 2),
+    _key().replace(b"\n", b"\r\n"),
+], ids=["text", "empty", "broken", "leading", "trailing", "in-block", "crlf"])
 def test_a_value_that_is_no_key_is_refused_naming_the_ref(store, value):
     with pytest.raises(GeneratorError, match=f"{REF}: the value is not what the slot's "
                                               "generator ssh-key makes"):

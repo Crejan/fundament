@@ -1,6 +1,6 @@
 [project]
 name = "fundament-cli"
-version = "0.3.0"
+version = "0.3.1"
 description = "The fundament command: a dispatcher over the commands packages register, and `fundament converge`."
 requires-python = ">=3.12"
 dependencies = [
@@ -13,8 +13,9 @@ dependencies = [
     # check; 0.3.5: an imported pair value writes its public half, which the model reads
     # for root's key file (the first live run imports the automation key); 0.3.6: put
     # --replace of the pinned automation key is refused (decision 53); 0.4.0: the runner
-    # reads public key lines and fingerprints through the store's cryptography exports.
-    "fundament-secrets>=0.4.0",
+    # reads public key lines and fingerprints through the store's cryptography exports;
+    # 0.4.1: a certificate or sk line holds no host key (decision 62).
+    "fundament-secrets>=0.4.1",
     # The converge runs ansible-playbook in-interpreter (`python -I -m ansible`); the
     # configuration the runner writes is enumerated against 2.21's settings.
     "ansible-core>=2.21",
