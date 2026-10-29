@@ -85,9 +85,13 @@ does not say whether a value exists.
 class flagged `realm`: the product's `directory-client`, implied by the
 workstation, bastion and file-server classes, not by the hypervisor class.
 It is derived from classes, never probed from a client's configuration. The
-profile table selects on it
-([roles.md#predicates](roles.md#predicates)) and `hubs_of` names the
-directory for it.
+function lives in `people` (`secret_slots` needs it, and `profile_table`
+imports `secret_slots`). The profile table selects on it
+([roles.md#predicates](roles.md#predicates)), the slot catalogue derives
+the host's join password for it
+([secrets.md#entity-slots](secrets.md#entity-slots)), and `hubs_of` names
+the directory for it. On a local site it is false for every host, whatever
+its classes.
 
 ## Hubs
 

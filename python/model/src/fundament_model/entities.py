@@ -246,6 +246,11 @@ class ServiceType:
     # The IdP engine's client rules: {reserved: ids, service_account_roles: roles}.
     clients: dict[str, tuple[str, ...]] | None = None
     publish_defaults: dict[str, Any] | None = None  # what every publication of it gets
+    # A provider outside the realm talks TLS to the directory: the units restarted when the
+    # realm CA's trust changes (ca_trust); None: the type reads no realm CA.
+    realm_ca: tuple[str, ...] | None = None
+    # The logins of the service that read user attributes over SSSD's InfoPipe.
+    infopipe_readers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1043,5 +1048,8 @@ class Site:
     # The automation key's public half (public/site/automation-key.pub), one key line; None
     # where the store has not written it yet. The one file of public/ the loader reads.
     automation_public: str | None = None
+    # The realm CA (public/realm-ca.pem), each certificate's DER as one base64 string; None
+    # where the site holds no such file. The bindings that need it refuse without.
+    realm_ca: tuple[str, ...] | None = None
     # Derived views, memoised per loaded site; never part of equality.
     cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)

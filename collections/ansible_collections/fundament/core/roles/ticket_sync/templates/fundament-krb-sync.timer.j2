@@ -1,0 +1,11 @@
+# fundament ticket_sync: the tick; a login starts the unit at once besides.
+[Unit]
+Description=fundament Kerberos ticket renewal and sync, periodically
+
+[Timer]
+OnBootSec=5m
+OnUnitActiveSec={{ ticket_sync_interval }}s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

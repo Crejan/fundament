@@ -38,9 +38,13 @@ def test_the_product_table(site):
     cat = product_catalogue()
     assert cat.phases == PHASES
     assert [r.role for r in cat.profiles["base"]] == [f"fundament.core.{r}" for r in (
-        "base", "host_kit", "admin_keys", "unattended_updates", "fail2ban", "auditd",
-        "disk_encryption")]
+        "base", "host_kit", "admin_keys", "ca_trust", "unattended_updates", "fail2ban",
+        "auditd", "disk_encryption")]
+    assert [r.role for r in cat.profiles["directory-client"]] == [
+        f"fundament.core.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
+    assert {r.when for r in cat.profiles["directory-client"]} == {"realm_member"}
     assert cat.classes["managed"].profiles == ("base",)
+    assert cat.classes["directory-client"].profiles == ("directory-client",)
     # The site's rows sort after the product's.
     assert min(r.position for r in site.catalogue.profiles["kiosk"]) >= len(cat.profiles["base"])
 
@@ -60,10 +64,13 @@ def test_a_host_role_list_in_phase_then_table_order(site):
     assert [e.role for e in role_list(site, "desk1")] == [
         "fundament.core.base", "fundament.core.host_kit", "example.site.journal",
         "example.site.gpu_driver", "example.site.nic_module", "fundament.core.admin_keys",
-        "example.site.dir_client", "fundament.core.unattended_updates",
-        "fundament.core.fail2ban", "fundament.core.auditd", "fundament.core.disk_encryption"]
+        # A site row on a product predicate sorts after the product rows of its phase.
+        "fundament.core.identity_client", "fundament.core.login_gate",
+        "example.site.dir_client", "fundament.core.ticket_sync",
+        "fundament.core.unattended_updates", "fundament.core.fail2ban", "fundament.core.auditd",
+        "fundament.core.disk_encryption"]
     assert role_list(site, "desk1")[3].tags == ("drivers",)
-    assert profiles(site, "desk1") == ("base", "laptop")
+    assert profiles(site, "desk1") == ("base", "directory-client", "laptop")
 
 
 def test_predicates_select_rows(site, second, copy):

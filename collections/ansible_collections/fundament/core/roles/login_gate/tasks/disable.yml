@@ -1,0 +1,54 @@
+---
+# The PAM line first: the gate must never stand for a password sshd no longer asks for.
+- name: Take the gate out of sshd's PAM stack
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/sshd
+    regexp: "{{ login_gate_pam_regexp }}"
+    state: absent
+
+- name: Look for the second-factor drop-in
+  ansible.builtin.stat:
+    path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+  register: login_gate_dropin_present
+
+# As on the way in: the marker goes down before the drop-in leaves and is cleared only
+# after the reload, so an interrupted run's reload is done by the next.
+- name: Mark a reload pending before the drop-in leaves
+  ansible.builtin.file:
+    path: /var/lib/fundament/login-gate.reload-pending
+    state: touch
+    owner: root
+    group: root
+    mode: "0600"
+    modification_time: preserve
+    access_time: preserve
+  when: login_gate_dropin_present.stat.exists
+
+- name: Remove the second-factor drop-in
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+    state: absent
+  register: login_gate_dropin
+
+- name: Look for a reload an earlier run left undone
+  ansible.builtin.stat:
+    path: /var/lib/fundament/login-gate.reload-pending
+  register: login_gate_reload_pending
+
+- name: Test the sshd configuration before the reload
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -t]
+  changed_when: false
+  when: login_gate_dropin is changed or login_gate_reload_pending.stat.exists
+
+- name: Reload sshd without the drop-in
+  ansible.builtin.systemd_service:
+    name: "{{ login_gate_sshd_unit }}"
+    state: reloaded
+  when: login_gate_dropin is changed or login_gate_reload_pending.stat.exists
+
+- name: Clear the pending reload
+  ansible.builtin.file:
+    path: /var/lib/fundament/login-gate.reload-pending
+    state: absent
+  when: login_gate_reload_pending.stat.exists

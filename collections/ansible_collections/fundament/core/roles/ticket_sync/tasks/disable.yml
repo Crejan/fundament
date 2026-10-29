@@ -1,0 +1,19 @@
+---
+# The hook first, then the timer; settings and units stay, inert.
+- name: Take the session hook out
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-session
+    regexp: "{{ ticket_sync_pam_regexp }}"
+    state: absent
+
+- name: Look for the timer
+  ansible.builtin.stat:
+    path: /etc/systemd/system/fundament-krb-sync.timer
+  register: ticket_sync_timer_present
+
+- name: Stop and disable the timer
+  ansible.builtin.systemd_service:
+    name: "{{ ticket_sync_timer }}"
+    state: stopped
+    enabled: false
+  when: ticket_sync_timer_present.stat.exists

@@ -462,6 +462,13 @@ A predicate is a model fact, never a probe of the host: `hardware_gpu`,
 diag verbs (`diag_nouns(site, host)`), `realm_member` whether it joins the
 directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
 
+- `realm_ca_consumer`: on a directory site, a host that is no realm
+  member and provides a service whose type declares `realm_ca`
+  ([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)):
+  it talks TLS to the directory from outside the realm. Structural only;
+  whether the CA file exists is the binding's to refuse
+  ([../identity/ca_trust.md](../identity/ca_trust.md)).
+
 - `encrypted_layout`: `install_layout(site, host)` is `encrypted`
   ([operations.md#install-layout](operations.md#install-layout)).
 - `kernel_audit`: the host's kind is in `operations.INSTALLED_KINDS`, so
@@ -528,9 +535,10 @@ table. `profile_table.binding_refusals(site, host)` lists the refusals as
 a malformed site value a binding reads (a window, an upstream name) is a
 load problem.
 
-The five bindings, their outputs and sources: the docstrings in
+The bindings, their outputs and sources: the docstrings in
 `bindings.py`, and per role the pages under
-[../base/index.md](../base/index.md).
+[../base/index.md](../base/index.md) and
+[../identity/index.md](../identity/index.md).
 
 ## Parameter values
 

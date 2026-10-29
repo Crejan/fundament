@@ -1,0 +1,4 @@
+# fundament identity_client: the renew window every kinit asks the KDC for, the realm's
+# (the same value as SSSD's krb5_renewable_lifetime and the login gate's window).
+[libdefaults]
+    renew_lifetime = {{ identity_client_renew_lifetime }}

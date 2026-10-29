@@ -1,15 +1,21 @@
-# Host programs of the base roles
+# Host programs
 
-Three entry points of `fundament-host` (`python/host/pyproject.toml`,
-`[project.scripts]`), in two domain namespaces exported whole like `zfs`
-and `restic` ([index.md#what-the-library-is](index.md#what-the-library-is)):
-`fundament_host.updates` (`collect`, `restart`) and `fundament_host.disks`.
+The programs of `fundament-host` (`python/host/pyproject.toml`,
+`[project.scripts]` for the entry points), in domain namespaces exported
+whole like `zfs` and `restic`
+([index.md#what-the-library-is](index.md#what-the-library-is)): the base
+roles' `fundament_host.updates` (`collect`, `restart`) and
+`fundament_host.disks`, and the identity client's
+`fundament_host.identity` ([The identity domain](#the-identity-domain)).
 They use the primitives only. They reach a host with the kit's wheel
-([kit.md](kit.md)) and run from `<prefix>/current/venv/bin/<entry>`; the
-roles that start them: [../base/index.md#the-kit-and-its-consumers](../base/index.md#the-kit-and-its-consumers).
-Arguments: each program's `--help`; behaviour and reasons: the module
-docstrings.
-
+([kit.md](kit.md)); a unit program runs from
+`<prefix>/current/venv/bin/<entry>`, an entered one as
+`<prefix>/current/venv/bin/python -I -m <module>`
+([index.md#how-a-program-uses-the-library](index.md#how-a-program-uses-the-library)).
+The roles that start them:
+[../base/index.md#the-kit-and-its-consumers](../base/index.md#the-kit-and-its-consumers),
+[../identity/index.md](../identity/index.md). Arguments: each program's
+`--help`; behaviour and reasons: the module docstrings.
 ## fundament-updates-collect
 
 The pending-update collector, one program for both families
@@ -111,3 +117,110 @@ Read as "no slot", it would bind one more keyslot on every converge.
 stdout is one line of `<device>=<state>` pairs, or `no-luks`. `--pcr-bank`
 and `--pcr-ids` out of grammar are exit 2; a failing `blkid` or slot list
 exit 1.
+
+## The identity domain
+
+`fundament_host.identity`, the identity client's programs: the login
+gate, the ticket sync with its user step, and the session hook, over two
+pure libraries, `ccache` (the FILE ccache v4 reader) and `tickets` (the
+names of a ccache, one read, the decisions over two tickets). No module
+imports TLS or HTTP: the gate and the hook run inside sshd's PAM stack. A
+test per entered program runs it under `-I` against a planted path.
+
+| Module | Started as | By |
+|---|---|---|
+| `gate` | entered, root, under `pam_exec` | `/etc/pam.d/sshd` ([../identity/login_gate.md](../identity/login_gate.md)) |
+| `sync` | entry point `fundament-krb-sync`, root | `fundament-krb-sync.service` ([../identity/ticket_sync.md](../identity/ticket_sync.md)) |
+| `step` | entered, as the user, through `setpriv` | the sync's root pass |
+| `kick` | entered, root, under `pam_exec` | `/etc/pam.d/common-session` |
+
+Settings live at fixed paths under `/etc/fundament/`, never in the
+environment, which an entered program takes nothing from (decision 1):
+`login-gate.json` (`gate.SCHEMA`) and `krb-sync.json` (`tickets.SCHEMA`,
+shared by the sync, the step and the hook). Each default is harmless: a
+missing gate file declines everything; a missing sync file renews, shares
+and sweeps nothing.
+
+Why read the ccache: `klist` prints the start time, which a renewal
+moves, and the renew-until time, never `authtime`, the time of the login
+behind a ticket, which renewal leaves alone and which decides which of two
+tickets is the fresher login. The reader refuses a link, a foreign owner,
+an oversized file and anything but version 4, and, read for a given
+uid, a file another uid owns or that is group- or world-writable: `/tmp`
+is world-writable, and a cache someone else planted at a predictable
+name is no ticket of the user's. One open that follows no link, checked
+on the descriptor; the caller parses and copies the same bytes.
+
+### The login gate
+
+`PAM_USER` must be a `LOGIN`, else decline. The gate reads the user's
+canonical ccache itself (the path the client's `10-ccache-path` names)
+through the owned-file read above: no child, no `klist`, no stamp
+parsing. A cache the user does not own or another user may write
+declines, and costs a password prompt.
+
+The login time of the realm's ticket is the earlier of its `authtime` and,
+for a renewable ticket, `renew_till - renewable_lifetime` (the model's
+window): a KDC that grants a longer renewable life than the model's never
+makes an old authentication look recent. Exit 0 only for a login time
+younger than `max_authtime_age`; a stamp in the future, any error and a
+missing or broken settings file decline. `pam_exec` discards stderr, so
+what goes wrong is logged to syslog under `gate.IDENT`.
+
+### The ticket sync
+
+One tick per timer fire, the root pass (`sync`):
+
+1. For every uid at or above `min_uid` owning a ccache in `ccache_dir`
+   (the canonical `krb5cc_<uid>` and sshd's delegated
+   `krb5cc_<uid>_<ten characters>`, no other name: a name a user chose is
+   theirs), renew each ticket of the user's own principal in place
+   (`kinit -R` as the user) once less than `renew_before` of its life is
+   left.
+2. Run the user step once per uid, as that user, with `--share` when
+   sharing is on. The first step that times out is taken as the home
+   server hanging, and the rest of the tick runs without `--share`.
+3. Sweep: a delegated ccache no live process names in `KRB5CCNAME` (read
+   in a bounded child), older than `tickets.SWEEP_MIN_AGE` and expired, and
+   the sync's own stale temporary files.
+
+Every child runs through `process.run`: a child stuck on a hung NFS home
+is killed, reaped for a bounded grace and abandoned (host-core entry 14),
+which is why the sync runs on the kit. A child run as the user (`kinit
+-R`, the user step) keeps at most `sync.USER_OUTPUT_LIMIT` bytes of each
+stream (`run(limit=)`; the rest is read and dropped), so output the user
+steers costs root no memory. The root pass never reads, writes
+or stats anything under a home: root is squashed there and every name in
+it is the user's. Logging is one line per state change; an unchanged
+failure repeats at most hourly, its markers under
+`/run/fundament/krb-sync`.
+
+The user step (`step`), with `PATH`, `LC_ALL=C` and `HOME=/`: picks the
+freshest ticket of the user's principal among the local ccaches and writes
+it into the canonical ccache and into every local ccache holding an older
+one; with `--share`, again with the shared copy
+`.fundament-krb-sync/tgt` in the passwd home taking part, publishing the
+winner there when it is fresher. Local first, so a hung home cannot keep
+two local ccaches apart. The rules (`tickets`): freshest is the highest
+`(authtime, renew_till, endtime)`; a write replaces a live ticket only
+with one that ranks higher, renews at least as far and lives past the
+next tick plus `margin`, and never crosses principals. Every write copies
+the whole file (authtime and renew window travel unchanged), create
+exclusive under a temporary name in the destination's directory, then a
+rename, so every `KRB5CCNAME` naming the path stays valid. Its stderr is
+read by root: one line `<tag>: <reason>` with an allow-listed tag.
+
+### The session hook
+
+`kick` starts the sync at a login instead of at its next tick: a password
+login mints a ticket into the canonical ccache, an `ssh -K` hop drops a
+delegated one, and either would wait up to an interval before it is
+renewed, copied and published. It skips the sessions that bring no ticket
+of their own (`kick.SKIPPED_SERVICES`: cron, su, sudo, runuser, systemd's
+user manager), a uid below `min_uid` and a uid with no ccache by name
+(canonical or delegated; nothing in `/tmp` is opened). It leaves a flag
+for a tick already running, which then runs once more (systemd merges the
+start into the running job; the reruns are bounded), and runs `systemctl
+start --no-block` with a pinned environment (`PATH`, `LC_ALL`; nothing of
+the session `pam_exec` hands it), so the sync runs off the login path. It exits 0
+always: a bug here must never refuse or delay a login.

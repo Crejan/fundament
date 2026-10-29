@@ -127,7 +127,8 @@ def test_the_catalogue_builds_the_six_roles_and_the_kit_without_an_exception():
     from fundament_model.rolesurface import EXCEPTIONS
 
     roles = collect(ROOT / "collections")
-    assert set(roles) == {f"fundament.core.{r}" for r in (*ROLES, "host_kit")}
+    assert set(roles) == {f"fundament.core.{r}" for r in (
+        *ROLES, "host_kit", "identity_client", "login_gate", "ticket_sync", "ca_trust")}
     assert {key[0] for key in EXCEPTIONS} <= {
         "fundament.core.host_kit", "ansible_collections/fundament/core/playbooks/converge.yml"}
     assert roles["fundament.core.base"]["params"]["base_mirror_debian"]["type"] == "url"

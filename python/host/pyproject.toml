@@ -1,6 +1,6 @@
 [project]
 name = "fundament-host"
-version = "0.2.1"
+version = "0.3.0"
 description = "The host core library of fundament: mechanism every host program shares, standard library only."
 # The workspace floor; the kit pins one exact patch and a test holds pin >= floor.
 requires-python = ">=3.12"
@@ -11,6 +11,7 @@ fundament-host-selftest = "fundament_host.selftest:main"
 fundament-updates-collect = "fundament_host.updates.collect:main"
 fundament-restart-pass = "fundament_host.updates.restart:main"
 fundament-disk-unseal = "fundament_host.disks:main"
+fundament-krb-sync = "fundament_host.identity.sync:main"
 
 [build-system]
 requires = ["hatchling"]

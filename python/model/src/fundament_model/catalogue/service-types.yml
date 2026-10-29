@@ -83,7 +83,7 @@ identity:
   directory: {users: "cn=users,cn=accounts", groups: "cn=groups,cn=accounts",
               roles: [read-only]}
   # The directory's admin and the LDAP directory manager (identity/directory-server.md 2);
-  # the client join and the people lifecycle read the admin slot.
+  # the people lifecycle reads the admin slot; no client does (decision 55).
   secrets:
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
     - {ns: service, key: directory-manager-password, kind: text, gate: generate,
@@ -292,6 +292,9 @@ idp:
     http: {port: 8080, proto: tcp}
     management: {port: 9000, proto: tcp}
   units: [fundament-idp.service]
+  # It reads the directory over LDAPS from outside the realm: ca_trust gives it the realm
+  # CA and restarts it when the trust changes.
+  realm_ca: {restart: [fundament-idp.service]}
   tier: identity
   own_auth: true
   trusts_proxy: true

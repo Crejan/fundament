@@ -18,7 +18,7 @@ cannot be imported):
 | metric, Metric, render_metrics, write_metrics, parse_metrics | metrics |
 | http_request, HttpResponse | http |
 | serve, Handler | server |
-| x509, zfs, restic, backup, updates, disks | (namespaces) |
+| x509, zfs, restic, backup, updates, disks, identity | (namespaces) |
 """
 
 from importlib import import_module
@@ -65,6 +65,7 @@ _EXPORTS: dict[str, str | None] = {
     "backup": None,
     "updates": None,
     "disks": None,
+    "identity": None,
 }
 __all__ = list(_EXPORTS)
 

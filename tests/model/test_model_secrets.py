@@ -29,7 +29,9 @@ EXAMPLE_REFS = {
     "site/estate/lab/node-key", "site/estate/lab/notifier",
     # revision 3 fixes: diag agent, appliance, radio, BMC, directory, alerting, install,
     # the controller's automation key, the offsite quota probe
-    "account/diag-agent/ssh-key", "host/desk1/wifi-wl0", "host/fw/api-key",
+    "account/diag-agent/ssh-key", "host/desk1/wifi-wl0",
+    # The realm members' join passwords (decision 55).
+    *(f"host/{h}/join-password" for h in ("desk1", "jump", "old1", "store")), "host/fw/api-key",
     "host/fw/api-secret", "host/fw/config-push-key", "host/fw/firmware-subscription",
     "host/fw/root-password-hash", "host/hv1/bmc-login", "service/directory/admin-password",
     "service/directory/directory-manager-password", "site/alerting/mail/smtp",

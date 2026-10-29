@@ -9,6 +9,8 @@ wiki:
     editors: {type: list}
     max_upload_mb: {type: int, default: 20}
   trusts_proxy: true
+  # Its indexer reads the editors' mail addresses from SSSD's InfoPipe.
+  infopipe_readers: [wiki]
   # The wiki logs persons in at the IdP and maps their groups to editors; it cannot be
   # told to log someone out, so the offboard revokes its sessions by mail.
   sso: {protocol: oidc, callback: /oidc/callback, groups: true, group_params: [editors],

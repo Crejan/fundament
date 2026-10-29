@@ -1,0 +1,4 @@
+# fundament identity_client: overwrites the file sssd-kcm ships, whose
+# default_ccache_name = KCM: was a second setter of the key 10-ccache-path sets. Overwritten
+# rather than deleted, because dpkg restores a removed conffile; neither the NFS GSS upcall
+# nor the display manager reads KCM.

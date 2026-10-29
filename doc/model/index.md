@@ -120,6 +120,39 @@ key a run logs in with is the key the file installs. Without it the
 binding refuses the input
 ([roles.md#bindings](roles.md#bindings)).
 
+### The realm CA's public file
+
+`Site.realm_ca` holds the realm CA's certificates from
+`<site>/public/realm-ca.pem` (`bindings.REALM_CA`), each its DER
+re-encoded as one canonical base64 string; `people.realm_ca(site)` is the
+query. `.pem`, not `.pub`, so the store's walk of public halves never
+takes it for an orphan; top-level under `public/`, so it collides with no
+namespace directory of the store. The read follows the automation key's
+rules (no link on any component, a regular file, ASCII). The file is
+checked whole:
+
+- certificate blocks and whitespace only, as a full match of the text;
+- each body strict base64;
+- each DER parsed by `fundament_host.x509.certificate`;
+- no certificate twice.
+
+A failure is a load problem naming the file and the block. Not checked:
+expiry, the CA flag, the signature; a load does not read the clock, and
+trust is the operator's commit. The DER reader is the host library's, the
+one module of it the model imports (`fundament-model` depends on
+`fundament-host`; a test holds the import set), so there is one reader.
+
+Absent is `None`, never a problem. The bindings that need it
+(`bind_identity_client`, `bind_ca_trust`) refuse the input naming the file
+and where the certificate comes from, and the pre-flight refuses every
+realm member and every realm CA consumer as a target
+([../identity/index.md](../identity/index.md)). `layout_reads` admits the
+path, so a git-ignored file is refused by the converge's ignored-file
+check rather than loading as missing. Why one string per certificate: no
+bound value may hold a control character
+([roles.md#bindings](roles.md#bindings)); the consumers wrap it at 64
+columns.
+
 ### Whole-name patterns
 
 Every pattern that checks a value (`_check.NAME`, `DOTTED`, `LOGIN`, the
@@ -154,7 +187,7 @@ when present.
 | File | Holds | Mechanism |
 |---|---|---|
 | `site.yml` | name, base domain, realm, time zone, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller), [../base/base.md](../base/base.md) |
-| `public/` | the store's public halves; the loader reads the automation key's | [The automation key's public half](#the-automation-keys-public-half) |
+| `public/` | the store's public halves, the loader reads the automation key's; the realm CA's file | [The automation key's public half](#the-automation-keys-public-half), [The realm CA's public file](#the-realm-cas-public-file) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
 | `catalogue/profiles.yml`, `cpus.yml`, `roles.yml` | the site's profiles and class values; CPU rows; its own roles' parameters, generated | [roles.md](roles.md) |
 | `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [hosts.md](hosts.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
@@ -173,7 +206,7 @@ when present.
 
 - The inventory plugin around `inventory(site)`
   ([inventory.md](inventory.md)).
-- `bind_*` functions beyond the base profile's five, the product's
+- `bind_*` functions beyond the base and directory-client profiles', the product's
   delivery, profile and observability rows for units not yet built: each
   comes with its unit.
 - Who writes the dynamic anchor record (the provider driver is named, not
@@ -189,7 +222,8 @@ when present.
   never rendered with `aclgen` ([policy.md#aerleon](policy.md#aerleon)).
 - Entitlements nothing reads and mutually exclusive entitlements are not
   checked: they need report or delivery metadata the model does not carry.
-- Beyond the base profile's bindings
-  ([../base/index.md](../base/index.md)), no renderer, converge or driver
+- Beyond the base and directory-client profiles' bindings
+  ([../base/index.md](../base/index.md),
+  [../identity/index.md](../identity/index.md)), no renderer, converge or driver
   consumes a revision 3 or 4 attribute yet; those queries are proven by
   the unit tests under `tests/model/` only.

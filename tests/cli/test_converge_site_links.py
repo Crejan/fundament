@@ -9,6 +9,7 @@ repositories, nothing under test patched; the guiding review's L3 ("ignored link
 from __future__ import annotations
 
 import os
+import shutil
 
 import pytest
 from test_converge_snapshot import commit, repository
@@ -31,6 +32,7 @@ def refused(site, rule: str) -> None:
 
 def test_l3_an_ignored_public_link_to_etc_is_refused(repo):
     top, site = repo
+    shutil.rmtree(site / "public")  # the fixture's realm CA goes with the directory
     (site / ".gitignore").write_text("public\n")
     commit(top, "ignore public")
     os.symlink("/etc", site / "public")

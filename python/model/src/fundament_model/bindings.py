@@ -19,19 +19,18 @@ from typing import Any
 from ._check import DOTTED
 from .entities import Site
 from .errors import ModelError
-from .people import root_keys
+from .people import infopipe_readers, pubkey_only, realm, realm_ca, root_keys
 from .policy import admin_sources
 from .query import (
-    classes_of,
     endpoint_segments,
     fqdn,
     fqdn_attachment,
+    home_mounts,
     providers,
     require_host,
-    shares_for_class,
 )
 from .resolve import host_addresses, site_addresses
-from .servers import time_servers
+from .servers import search_list, time_servers
 
 
 @dataclass(frozen=True)
@@ -67,8 +66,15 @@ BOUND_WINDOWS = ("refresh", "install", "jitter")
 UPDATES_ROLE = "fundament.core.unattended_updates"
 HOST_KIT = "fundament.core.host_kit"
 DISK_PASSPHRASE_KEY = "disk-passphrase"
-# The file the loader reads it from (loader.AUTOMATION_KEY under the store's public/).
+# The files the loader reads them from (loader.AUTOMATION_KEY and loader.REALM_CA).
 AUTOMATION_PUBLIC = "public/site/automation-key.pub"
+# The realm CA's public certificates (decision 55): .pem, so the store's walk of its .pub
+# halves never takes it for an orphan, and top-level, beside no namespace directory.
+REALM_CA = "public/realm-ca.pem"
+JOIN_PASSWORD_KEY = "join-password"
+# The durations the loader admits for the realm's ticket windows (load_identity).
+_DURATION = re.compile(r"(?P<n>[0-9]+)(?P<unit>[smhdw])")
+_DURATION_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 7 * 86400}
 
 
 def _hardware(site: Site, host: str) -> Any:
@@ -173,9 +179,7 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
 def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
     """Root's key file: the automation key's public half, then the break-glass persons."""
     require_host(site, host)
-    shared_home = any(m.path == "/home" or m.path.startswith("/home/")
-                      for cls in sorted(classes_of(site, host)) if cls in site.catalogue.classes
-                      for m in shares_for_class(site, cls) if m.path)
+    shared_home = bool(home_mounts(site, host))
     # Never an authorized_keys file without the key the runner logs in with (decision 51).
     key = site.automation_public or Refusal(
         f"host {host}: {AUTOMATION_PUBLIC} is missing; admin_keys writes root's key file only "
@@ -274,3 +278,120 @@ def bind_disk_encryption(site: Site, host: str) -> dict[str, Any]:
         "disk_encryption_textfile_dir": _level_value(
             site, host, f"{HOST_KIT}.host_kit_textfile_dir"),
     }
+
+
+def _seconds(value: str | None, where: str) -> int:
+    """A realm duration (`18h`, `7d`) in seconds: one conversion, so SSSD, krb5 and the
+    login gate carry one number."""
+    found = _DURATION.fullmatch(value or "")
+    if not found or int(found["n"]) == 0:
+        raise ModelError([f"{where}: {value!r} is no positive duration (<n>s|m|h|d|w)"])
+    return int(found["n"]) * _DURATION_SECONDS[found["unit"]]
+
+
+def _realm_ca_or_refusal(site: Site, host: str) -> list[str] | Refusal:
+    found = realm_ca(site)
+    if found is None:
+        return Refusal(f"host {host}: {REALM_CA} is missing; copy the realm CA certificate "
+                       "(/etc/ipa/ca.crt on a directory server) into the site's public/ and "
+                       "commit it")
+    return list(found)
+
+
+def _fqdn_or_refusal(site: Site, host: str, what: str) -> str | Refusal:
+    name = fqdn(site, host)
+    if name is None:
+        return Refusal(f"host {host}: {what} holds no attachment on a zoned segment, so it "
+                       "has no FQDN; a realm principal is never guessed")
+    return name
+
+
+def own_addresses(site: Site, host: str) -> list[str]:
+    """The host's own addresses (no BMC, none retired), IPv4 then IPv6 of each attachment,
+    each once: the sources sshd's effective configuration is checked from."""
+    out: list[str] = []
+    for rec in host_addresses(site_addresses(site), host):
+        for addr in (rec.address, rec.address6):
+            if addr and addr not in out:
+                out.append(addr)
+    return out
+
+
+def bind_identity_client(site: Site, host: str) -> dict[str, Any]:
+    """The realm, its servers, the host's FQDN and join slot, the realm CA, the renew
+    window, the canonical domains, the InfoPipe readers, and whether /home is local."""
+    require_host(site, host)
+    info = realm(site)
+    where = f"host {host} identity_client"
+    servers: list[str] | Refusal = []
+    for server in info.servers:
+        name = fqdn(site, server)
+        if name is None:
+            servers = Refusal(f"host {host}: the directory server {server} holds no attachment "
+                              "on a zoned segment, so it has no FQDN to join against")
+            break
+        if name not in servers:
+            servers.append(name)
+    own = _fqdn_or_refusal(site, host, "the host")
+    rec = fqdn_attachment(site, host)
+    domains = list(search_list(site, rec.segment)) \
+        if rec is not None and not isinstance(own, Refusal) else own
+    return {
+        "identity_client_realm": info.name,
+        "identity_client_domain": info.domain,
+        "identity_client_servers": servers,
+        "identity_client_fqdn": own,
+        "identity_client_join_password": Lookup(f"host/{host}/{JOIN_PASSWORD_KEY}"),
+        "identity_client_ca": _realm_ca_or_refusal(site, host),
+        "identity_client_renew_lifetime": _seconds(info.max_renew, f"{where} max_renew"),
+        "identity_client_canonical_domains": domains,
+        "identity_client_ifp_uids": ["root", *infopipe_readers(site, host)],
+        "identity_client_mkhomedir": not home_mounts(site, host),
+        "identity_client_addresses": own_addresses(site, host),
+    }
+
+
+def bind_login_gate(site: Site, host: str) -> dict[str, Any]:
+    """The realm, the gate's age and renew window in seconds, the logins that authenticate
+    by key alone, the kit's prefix."""
+    require_host(site, host)
+    info = realm(site)
+    where = f"host {host} login_gate"
+    return {
+        "login_gate_realm": info.name,
+        "login_gate_max_authtime_age": _seconds(info.reauth_after, f"{where} reauth_after"),
+        "login_gate_renewable_lifetime": _seconds(info.max_renew, f"{where} max_renew"),
+        "login_gate_pubkey_only": list(pubkey_only(site, host)),
+        "login_gate_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+        "login_gate_addresses": own_addresses(site, host),
+    }
+
+
+def bind_ticket_sync(site: Site, host: str) -> dict[str, Any]:
+    """The realm, the first uid of its range, whether /home is a krb5 share, the kit's
+    prefix."""
+    require_host(site, host)
+    info = realm(site)
+    if info.id_range is None:
+        raise ModelError([f"host {host} ticket_sync: the realm declares no id_range"])
+    return {
+        "ticket_sync_realm": info.name,
+        "ticket_sync_min_uid": info.id_range[0],
+        "ticket_sync_share": any((m.sec or "").startswith("krb5") for m in home_mounts(site, host)),
+        "ticket_sync_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+    }
+
+
+def bind_ca_trust(site: Site, host: str) -> dict[str, Any]:
+    """The realm CA's certificates, and the units of the host's services whose type reads
+    it, in service-table order, each once."""
+    require_host(site, host)
+    cat = site.catalogue
+    units: list[str] = []
+    for svc in site.services.values():
+        kind = cat.service_types.get(svc.type)
+        if kind is None or kind.realm_ca is None or host not in providers(site, svc.name):
+            continue
+        units += [u for u in kind.realm_ca if u not in units]
+    return {"ca_trust_certificates": _realm_ca_or_refusal(site, host),
+            "ca_trust_restart_units": units}

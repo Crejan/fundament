@@ -1,0 +1,50 @@
+---
+# Every input of login_gate; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The SSH second factor, skipped while the login's ticket is fresh
+    description:
+      - Writes the gate's settings, the sshd drop-in that asks a login for a key and the
+        directory password (or a delegated ticket), with a public-key-only exemption for
+        root, the host's command accounts and the unattended accounts, checks sshd's
+        effective configuration for each of them and a probe login, and reloads sshd;
+        only then puts the gate into sshd's PAM stack. The gate is a kit program that
+        skips the password while the login's ticket comes from a recent authentication.
+      - A failed effective check removes the PAM line and the drop-in before anything
+        reloads sshd, and stops the role.
+      - With login_gate_enabled false the PAM line leaves first, then the drop-in.
+    options:
+      login_gate_enabled:
+        type: bool
+        default: true
+        description: Run the gate; false takes it out (the join stays). A class value.
+      login_gate_realm:
+        type: str
+        required: true
+        description: The Kerberos realm whose ticket the gate reads. Bound.
+      login_gate_max_authtime_age:
+        type: int
+        required: true
+        description: How old the authentication behind a ticket may be, in seconds (the
+          realm's re-authentication age). Bound.
+      login_gate_renewable_lifetime:
+        type: int
+        required: true
+        description: The realm's renewable lifetime in seconds, which dates a renewed
+          ticket's authentication. Bound.
+      login_gate_pubkey_only:
+        type: list
+        elements: str
+        required: true
+        description: The logins that authenticate by key alone, root first. Bound.
+      login_gate_addresses:
+        type: list
+        elements: str
+        required: true
+        description: The host's own addresses; sshd's effective configuration is checked
+          from each of them as well as from loopback. Bound.
+      login_gate_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose current venv carries the gate; bound
+          from the host kit's input.

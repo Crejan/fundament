@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; the realm's windows and the exemption list are bound.
+login_gate_enabled: true

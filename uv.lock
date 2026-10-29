@@ -205,14 +205,15 @@ requires-dist = [
 
 [[package]]
 name = "fundament-host"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "python/host" }
 
 [[package]]
 name = "fundament-model"
-version = "0.7.1"
+version = "0.8.0"
 source = { editable = "python/model" }
 dependencies = [
+    { name = "fundament-host" },
     { name = "fundament-secrets" },
     { name = "jinja2" },
     { name = "pyyaml" },
@@ -220,6 +221,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fundament-host", editable = "python/host" },
     { name = "fundament-secrets", editable = "python/secret_store" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "pyyaml", specifier = ">=6" },

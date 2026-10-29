@@ -1,0 +1,394 @@
+---
+# identity_client: name, drift, join, keytab before any SSSD, PAM or sshd change; then the
+# SSSD plumbing, the ccache contract and, last, the sshd keys drop-in (keys from SSSD).
+
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - identity_client_realm is match(identity_client_realm_pattern)
+      - identity_client_domain is match(identity_client_dotted)
+      - identity_client_fqdn is match(identity_client_dotted)
+      - identity_client_servers | length > 0
+      - identity_client_servers | reject('match', identity_client_dotted) | list | length == 0
+      - identity_client_ca | length > 0
+      - identity_client_ca | reject('match', identity_client_base64) | list | length == 0
+      - identity_client_canonical_domains | reject('match', identity_client_dotted) | list | length == 0
+      - identity_client_canonical_domains | last == identity_client_domain
+      - identity_client_ifp_uids | reject('match', identity_client_login) | list | length == 0
+      - identity_client_ifp_uids | first == 'root'
+      - identity_client_addresses | reject('match', identity_client_address) | list | length == 0
+      - identity_client_renew_lifetime > 0
+      - identity_client_cache_timeout > 0
+      - identity_client_refresh_interval > 0
+      - identity_client_renew_interval > 0
+    fail_msg: >-
+      identity_client runs on the Debian family only (this host is
+      {{ ansible_facts['os_family'] }}; an RHEL path is not built) and takes the realm, its
+      domain, the servers, the FQDN, the canonical domains (the base domain last), the CA
+      certificates and the InfoPipe logins (root first) as the model's names, and positive
+      timings
+
+- name: Install the directory client
+  ansible.builtin.apt:
+    name: "{{ identity_client_packages }}"
+    state: present
+
+# base owns /etc/hosts and the static name (decisions 51 to 53); the client asserts, never
+# writes, because the installer enrols under the canonical name of gethostname().
+- name: Read the host's canonical name
+  ansible.builtin.command:
+    argv: [hostname, -f]
+  register: identity_client_name
+  changed_when: false
+  check_mode: false
+
+- name: Refuse a host whose name is not its FQDN
+  ansible.builtin.assert:
+    that: identity_client_name.stdout == identity_client_fqdn
+    fail_msg: >-
+      hostname -f answers {{ identity_client_name.stdout }}, the model says
+      {{ identity_client_fqdn }}: base's hosts line or static name is not in effect;
+      converge base first
+
+- name: Read the keytab
+  fundament.core.krb5_keytab:
+  register: identity_client_keytab
+
+- name: Look for the enrolment's configuration
+  ansible.builtin.stat:
+    path: "{{ identity_client_ipa_config }}"
+  register: identity_client_config
+
+# Enrolled: the configuration and exactly the model's host principal. Anything else that
+# left a trace (another principal, a half-failed install) is unenrolled first: without
+# --force-join a clean join needs a clean host.
+- name: Judge the enrolment
+  ansible.builtin.set_fact:
+    identity_client_enrolled: >-
+      {{ identity_client_config.stat.exists and identity_client_keytab.host_principals
+         == ['host/' ~ identity_client_fqdn ~ '@' ~ identity_client_realm] }}
+    identity_client_traces: >-
+      {{ identity_client_config.stat.exists or identity_client_keytab.host_principals | length > 0 }}
+
+- name: Unenrol an enrolment under another principal or a half-failed one
+  ansible.builtin.command:
+    argv: [ipa-client-install, --uninstall, --unattended]
+  register: identity_client_unenrol
+  changed_when: identity_client_unenrol.rc == 0
+  failed_when: identity_client_unenrol.rc not in [0, 2]
+  when:
+    - identity_client_traces
+    - not identity_client_enrolled
+
+- name: Create the product's configuration directory
+  ansible.builtin.file:
+    path: /etc/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Public certificates: root-owned, not secret. Written on an enrolled host too, so the
+# converge stays level. A literal destination (the computed-dest rule).
+- name: Write the realm CA the join trusts
+  ansible.builtin.template:
+    src: realm-ca.pem.j2
+    dest: /etc/fundament/realm-ca.pem
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Join the realm
+  when: not identity_client_enrolled
+  block:
+    # The installer reads its arguments, the one-time password among them, from the module
+    # arguments, which without pipelining Ansible writes to the host's temp directory
+    # (decision 52). The runner forces pipelining; a direct caller without it stops here.
+    - name: Refuse to pass the join password without pipelining
+      ansible.builtin.assert:
+        that: ansible_ssh_pipelining | default(false) is sameas true
+        fail_msg: >-
+          the join password reaches ipa-client-install through the module's arguments,
+          which only pipelining keeps off the host's disk; run through fundament converge
+          (ansible_ssh_pipelining: true)
+
+    # Once, never retried: a raced or consumed password fails here and is re-armed on the
+    # directory (decision 56, C-Q1). The module proves the join by a ticket from the keytab.
+    - name: Join with the host's one-time password
+      fundament.core.ipa_join:
+        realm: "{{ identity_client_realm }}"
+        domain: "{{ identity_client_domain }}"
+        servers: "{{ identity_client_servers }}"
+        fqdn: "{{ identity_client_fqdn }}"
+        host: "{{ inventory_hostname }}"
+        password: "{{ identity_client_join_password }}"
+        ca_cert_file: "{{ identity_client_ca_file }}"
+      register: identity_client_join
+      failed_when: false
+      no_log: true
+
+    # The module masks the password in what it returns; the message is shown here, outside
+    # the no_log task.
+    - name: Stop at a failed join
+      ansible.builtin.assert:
+        that: identity_client_join.msg is undefined
+        fail_msg: "{{ identity_client_join.msg | default('') }}"
+
+- name: Read the keytab after the join
+  fundament.core.krb5_keytab:
+  register: identity_client_keytab_after
+  when: not ansible_check_mode
+
+- name: Refuse a keytab without the model's host principal
+  ansible.builtin.assert:
+    that: >-
+      identity_client_keytab_after.host_principals
+      == ['host/' ~ identity_client_fqdn ~ '@' ~ identity_client_realm]
+    fail_msg: >-
+      /etc/krb5.keytab holds {{ identity_client_keytab_after.host_principals | join(', ') or 'no host principal' }},
+      not host/{{ identity_client_fqdn }}@{{ identity_client_realm }}: access rules name the
+      latter
+  when: not ansible_check_mode
+
+# Homes on a share are provisioned by storage and people, and root is squashed there.
+- name: Leave home creation to the share's provisioning
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-session
+    regexp: 'pam_mkhomedir[.]so'
+    state: absent
+  when: not identity_client_mkhomedir
+
+- name: Create the SSSD unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/sssd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Start SSSD after the network and restart it when it dies
+  ansible.builtin.copy:
+    src: sssd-override.conf
+    dest: /etc/systemd/system/sssd.service.d/fundament.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: identity_client_sssd_unit
+
+- name: Reload systemd after the SSSD drop-in changed
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: identity_client_sssd_unit is changed
+
+- name: Run SSSD
+  ansible.builtin.systemd_service:
+    name: sssd.service
+    enabled: true
+    state: started
+
+- name: Write the account stack with pam_sss first
+  ansible.builtin.copy:
+    src: common-account
+    dest: /etc/pam.d/common-account
+    owner: root
+    group: root
+    mode: "0644"
+
+# The socket-activated responders refuse to start beside a services line.
+- name: Remove the services line from sssd.conf
+  ansible.builtin.lineinfile:
+    path: /etc/sssd/sssd.conf
+    regexp: '^services\s*='
+    state: absent
+  notify: "identity_client: restart sssd"
+
+# files first: a local rule decides before SSSD, and the host stays administrable with the
+# directory down.
+- name: Route sudoers through files, then SSSD
+  ansible.builtin.lineinfile:
+    path: /etc/nsswitch.conf
+    regexp: '^sudoers:'
+    line: 'sudoers: files sss'
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Run the SSSD sudo responder
+  ansible.builtin.systemd_service:
+    name: sssd-sudo.socket
+    enabled: true
+    state: started
+
+- name: Warn at login without a valid ticket
+  ansible.builtin.copy:
+    src: fundament-kerberos.sh
+    dest: /etc/profile.d/fundament-kerberos.sh
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the SSH client drop-in
+  ansible.builtin.template:
+    src: 50-fundament-identity.conf.j2
+    dest: /etc/ssh/ssh_config.d/50-fundament-identity.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+# The package's directory, with the package's mode: never created here, so a missing one
+# is named rather than written into.
+- name: Look for SSSD's drop-in directory
+  ansible.builtin.stat:
+    path: /etc/sssd/conf.d
+  register: identity_client_sssd_dir
+
+- name: Refuse a host without SSSD's drop-in directory
+  ansible.builtin.assert:
+    that: identity_client_sssd_dir.stat.isdir | default(false)
+    fail_msg: >-
+      /etc/sssd/conf.d is missing or no directory; the sssd packages ship it, so the
+      install is incomplete: reinstall sssd-common and converge again
+  when: not ansible_check_mode
+
+# Written without a notify and checked before anything restarts SSSD: under force_handlers
+# a queued restart would otherwise read a file the check refused. A refused drop-in leaves
+# again, so SSSD keeps running on the installer's configuration.
+- name: Write and check the SSSD tuning drop-in
+  block:
+    - name: Write the SSSD tuning drop-in
+      ansible.builtin.template:
+        src: 50-fundament.conf.j2
+        dest: /etc/sssd/conf.d/50-fundament.conf
+        owner: root
+        group: root
+        mode: "0600"
+      register: identity_client_sssd_conf
+
+    - name: Check SSSD's configuration after the drop-in changed
+      ansible.builtin.command:
+        argv: [sssctl, config-check]
+      changed_when: false
+      when: identity_client_sssd_conf is changed
+
+  rescue:
+    - name: Remove the refused SSSD drop-in
+      ansible.builtin.file:
+        path: /etc/sssd/conf.d/50-fundament.conf
+        state: absent
+
+    - name: Stop after the refused SSSD configuration
+      ansible.builtin.fail:
+        msg: >-
+          sssctl config-check refused the configuration with 50-fundament.conf; the drop-in
+          is removed and SSSD was not restarted. {{ ansible_failed_result.stderr | default('') }}
+
+- name: Restart SSSD on the checked drop-in
+  ansible.builtin.debug:
+    msg: the SSSD drop-in changed and passed sssctl config-check
+  changed_when: true
+  when: identity_client_sssd_conf is changed
+  notify: "identity_client: restart sssd"
+
+# The one responder without a socket: reached over the system bus.
+- name: Run the InfoPipe responder
+  ansible.builtin.systemd_service:
+    name: sssd-ifp.service
+    enabled: true
+    state: started
+
+- name: Create the krb5 drop-in directory
+  ansible.builtin.file:
+    path: /etc/krb5.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the ccache path drop-in
+  ansible.builtin.copy:
+    src: 10-ccache-path
+    dest: /etc/krb5.conf.d/10-ccache-path
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Neutralise the KCM ccache drop-in
+  ansible.builtin.copy:
+    src: kcm_default_ccache
+    dest: /etc/krb5.conf.d/kcm_default_ccache
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the renew window every kinit asks for
+  ansible.builtin.template:
+    src: 20-renew-lifetime.j2
+    dest: /etc/krb5.conf.d/20-renew-lifetime
+    owner: root
+    group: root
+    mode: "0644"
+
+# The installer writes its own default_ccache_name into krb5.conf; the drop-in is the
+# one setter, and the guard below refuses a second.
+- name: Leave the ccache path to the drop-in
+  ansible.builtin.lineinfile:
+    path: /etc/krb5.conf
+    regexp: '^\s*default_ccache_name\s*[*]?='
+    state: absent
+
+# Check mode wrote no drop-in to judge.
+- name: Refuse a second setter of the ccache path
+  fundament.core.krb5_ccache_guard:
+    ours: "{{ identity_client_ccache_dropin }}"
+  when: not ansible_check_mode
+
+- name: Create the sshd drop-in directory
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# sshd -t fails without its privilege separation directory (bastion trap).
+- name: Create sshd's runtime directory for the validation
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Take the users' keys from SSSD
+  ansible.builtin.copy:
+    src: 50-fundament-keys.conf
+    dest: /etc/ssh/sshd_config.d/50-fundament-keys.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: "identity_client: check and reload sshd"
+
+# The installer's 04-ipa.conf names the same command and sorts first: equal values, so
+# only the effective one matters. From loopback and from each of the host's own addresses:
+# a Match Address block of another drop-in can differ by source. Check mode wrote nothing.
+- name: Read the effective keys command
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T, -C, "user={{ item.0 }},host=localhost,addr={{ item.1 }}"]
+  loop: "{{ ['root', identity_client_probe_login] | product(['127.0.0.1'] + identity_client_addresses) | list }}"
+  register: identity_client_effective
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Refuse an sshd that does not ask SSSD for keys
+  ansible.builtin.assert:
+    that: >-
+      identity_client_effective.results | map(attribute='stdout')
+      | map('regex_findall', '(?m)^authorizedkeyscommand (.*)$') | map('join', ' ')
+      | reject('eq', identity_client_keys_command) | list | length == 0
+    fail_msg: >-
+      sshd's effective configuration names another keys command than
+      {{ identity_client_keys_command }} for root or a login; a drop-in sorting before
+      50-fundament-keys.conf sets one
+  when: not ansible_check_mode

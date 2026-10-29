@@ -26,9 +26,16 @@ from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .params import check_value, lookup_problem
-from .people import backend
+from .people import backend, realm_member
 from .policy import flows_to
-from .query import classes_of, endpoints, expand_classes, require_host, ssh_service
+from .query import (
+    classes_of,
+    endpoints,
+    expand_classes,
+    providers,
+    require_host,
+    ssh_service,
+)
 from .resolve import host_addresses, site_addresses
 from .secret_slots import host_slots
 
@@ -59,13 +66,14 @@ def _cpu(site: Site, host: str) -> Cpu | None:
     return site.catalogue.cpus.get(hw.cpu or "") if hw else None
 
 
-def realm_member(site: Site, host: str) -> bool:
-    """A directory site's host with a class that carries the directory client; derived
-    from the classes, never probed from a client's configuration."""
-    require_host(site, host)
+def realm_ca_consumer(site: Site, host: str) -> bool:
+    """A directory site's host outside the realm that provides a service whose type reads
+    the realm CA (certificates 3.5): ca_trust gives it the CA. Whether the CA file exists
+    is the binding's to refuse."""
     cat = site.catalogue
-    return backend(site) == "directory" and any(
-        cat.classes[c].realm for c in classes_of(site, host) if c in cat.classes)
+    return backend(site) == "directory" and not realm_member(site, host) and any(
+        host in providers(site, s.name) and s.type in cat.service_types
+        and cat.service_types[s.type].realm_ca is not None for s in site.services.values())
 
 
 def kernel_audit(site: Site, host: str) -> bool:
@@ -113,6 +121,7 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "backups": lambda site, host: bool(backups_on(site, host)),
     "diag": lambda site, host: bool(diag_nouns(site, host)),
     "realm_member": realm_member,
+    "realm_ca_consumer": realm_ca_consumer,
     "encrypted_layout": lambda site, host: install_layout(site, host) == "encrypted",
     "kernel_audit": kernel_audit,
     "ssh_beyond_segment": ssh_beyond_segment,

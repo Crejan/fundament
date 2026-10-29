@@ -1,0 +1,196 @@
+---
+- name: Create the product's configuration directory
+  ansible.builtin.file:
+    path: /etc/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The gate reads this fixed path (decision 1); without it the gate declines every login.
+- name: Write the gate's settings
+  ansible.builtin.template:
+    src: login-gate.json.j2
+    dest: /etc/fundament/login-gate.json
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create the sshd drop-in directory
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# sshd -t fails without its privilege separation directory (bastion trap).
+- name: Create sshd's runtime directory for the validation
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the product's state directory
+  ansible.builtin.file:
+    path: /var/lib/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# A changed drop-in reaches sshd only with a reload; a run that stops in between would
+# leave the running sshd on the old one (a newly exempt account still behind the second
+# factor). The marker goes down before the drop-in changes and is cleared only after the
+# reload; while it exists every run tests and reloads.
+- name: Look whether the second-factor drop-in would change
+  ansible.builtin.template:
+    src: 05-fundament-mfa.conf.j2
+    dest: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+    owner: root
+    group: root
+    mode: "0644"
+  check_mode: true
+  register: login_gate_dropin_probe
+
+- name: Mark a reload pending before the drop-in changes
+  ansible.builtin.file:
+    path: /var/lib/fundament/login-gate.reload-pending
+    state: touch
+    owner: root
+    group: root
+    mode: "0600"
+    modification_time: preserve
+    access_time: preserve
+  when: login_gate_dropin_probe is changed
+
+# A Match block in an included file is checked on the host's own sshd before anything
+# reloads it: an sshd that leaks the block would ask root for the second factor and lock
+# the runner out (decision 56, C-Q2). On failure the drop-in and the PAM line leave in the
+# same block, so no reload, this role's or another's, ever reads them unchecked.
+- name: Write and check the second-factor drop-in
+  block:
+    - name: Ask a login for a key and the password, root and the exempt by key alone
+      ansible.builtin.template:
+        src: 05-fundament-mfa.conf.j2
+        dest: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/sbin/sshd -t -f %s
+      register: login_gate_dropin
+
+    # From loopback and from each of the host's own addresses: a Match Address block of
+    # an earlier drop-in (a bastion's 00-) can differ by source (review finding 7).
+    - name: Read the effective configuration of every exempt login and a probe login
+      ansible.builtin.command:
+        argv: [/usr/sbin/sshd, -T, -C, "user={{ item.0 }},host=localhost,addr={{ item.1 }}"]
+      loop: "{{ (login_gate_pubkey_only + [login_gate_probe_login]) | product(['127.0.0.1'] + login_gate_addresses) | list }}"
+      register: login_gate_effective
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Refuse an sshd that does not apply the drop-in as written
+      ansible.builtin.assert:
+        that:
+          - >-
+            login_gate_effective.results | selectattr('item.0', 'in', login_gate_pubkey_only)
+            | map(attribute='stdout') | map('regex_findall', '(?m)^authenticationmethods (.*)$')
+            | map('join', ' ') | reject('eq', 'publickey') | list | length == 0
+          - >-
+            login_gate_effective.results | selectattr('item.0', 'eq', login_gate_probe_login)
+            | map(attribute='stdout') | map('regex_findall', '(?m)^authenticationmethods (.*)$')
+            | map('join', ' ') | reject('eq', login_gate_methods) | list | length == 0
+          - >-
+            login_gate_effective.results | selectattr('item.0', 'eq', login_gate_probe_login)
+            | map(attribute='stdout')
+            | map('regex_findall', '(?m)^((?:kbdinteractiveauthentication|usepam|gssapiauthentication) .*)$')
+            | map('sort') | map('join', '|')
+            | reject('eq', 'gssapiauthentication yes|kbdinteractiveauthentication yes|usepam yes')
+            | list | length == 0
+          - >-
+            login_gate_effective.results | selectattr('item.0', 'in', ['root', login_gate_probe_login])
+            | map(attribute='stdout') | map('regex_findall', '(?m)^authorizedkeyscommand (.*)$')
+            | map('join', ' ') | reject('eq', login_gate_keys_command) | list | length == 0
+        fail_msg: >-
+          sshd's effective configuration does not match the drop-in:
+          {{ login_gate_effective.results | map(attribute='item')
+             | zip(login_gate_effective.results | map(attribute='stdout')
+                   | map('regex_findall', '(?m)^((?:authenticationmethods|kbdinteractiveauthentication|usepam|gssapiauthentication|authorizedkeyscommand) .*)$'))
+             | list }}
+      when: not ansible_check_mode
+
+  rescue:
+    - name: Take the gate out of the PAM stack after the failed check
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/sshd
+        regexp: "{{ login_gate_pam_regexp }}"
+        state: absent
+
+    - name: Remove the unchecked drop-in
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+        state: absent
+
+    - name: Stop after the failed check
+      ansible.builtin.fail:
+        msg: >-
+          login_gate removed 05-fundament-mfa.conf and its PAM line; the host keeps the
+          join and logs in by key, without the gate. {{ ansible_failed_result.msg | default('') }}
+          The likely cause: an sshd before OpenSSH 8.9 ignores or mis-scopes a Match block
+          in a file pulled in by Include, so the exemption reaches nobody or everybody;
+          upgrade sshd, or turn the gate off for the class (login_gate_enabled: false)
+
+# Would the PAM line change? Asked first, in check mode, with the same arguments.
+- name: Look whether the gate's PAM line is in place
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/sshd
+    regexp: "{{ login_gate_pam_regexp }}"
+    line: "auth {{ login_gate_pam_control }} pam_exec.so quiet {{ login_gate_kit_prefix }}/current/venv/bin/python -I -m fundament_host.identity.gate"
+    insertbefore: '^@include\s+common-auth'
+  check_mode: true
+  register: login_gate_pam_probe
+
+- name: Look for a reload an earlier run left undone
+  ansible.builtin.stat:
+    path: /var/lib/fundament/login-gate.reload-pending
+  register: login_gate_reload_pending
+
+# Only a checked drop-in is reloaded, and before the gate enters the PAM stack: with
+# password authentication left on, the gate's success would otherwise stand for the
+# password until the reload. Also whenever the PAM line is still to come: a run that wrote
+# the drop-in and stopped before its reload leaves a running sshd without it, and the next
+# run must not put the gate in on that (review finding 2).
+- name: Test the sshd configuration before the reload
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -t]
+  changed_when: false
+  when: >-
+    login_gate_dropin is changed or login_gate_pam_probe is changed
+    or login_gate_reload_pending.stat.exists
+
+- name: Reload sshd with the checked drop-in
+  ansible.builtin.systemd_service:
+    name: "{{ login_gate_sshd_unit }}"
+    state: reloaded
+  when: >-
+    login_gate_dropin is changed or login_gate_pam_probe is changed
+    or login_gate_reload_pending.stat.exists
+
+- name: Clear the pending reload
+  ansible.builtin.file:
+    path: /var/lib/fundament/login-gate.reload-pending
+    state: absent
+  when: login_gate_reload_pending.stat.exists
+
+# An entered program on the kit (host-core entry 13): -I keeps PAM_* and the user's site
+# directory out of root's interpreter. A missing or broken kit is an exec pam_exec cannot
+# make, which default=ignore drops: a prompt more, never a login less.
+- name: Put the gate before the password in sshd's PAM stack
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/sshd
+    regexp: "{{ login_gate_pam_regexp }}"
+    line: "auth {{ login_gate_pam_control }} pam_exec.so quiet {{ login_gate_kit_prefix }}/current/venv/bin/python -I -m fundament_host.identity.gate"
+    insertbefore: '^@include\s+common-auth'

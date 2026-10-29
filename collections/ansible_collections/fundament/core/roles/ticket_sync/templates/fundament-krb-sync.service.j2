@@ -1,0 +1,15 @@
+# fundament ticket_sync: one tick of the renewal and sync. No PrivateTmp: the ccaches it
+# renews and copies are the host's /tmp.
+[Unit]
+Description=fundament Kerberos ticket renewal and sync
+After=sssd.service rpc-gssd.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec={{ ticket_sync_start_timeout }}s
+Environment=FUNDAMENT_UNIT=%n
+RuntimeDirectory=fundament/krb-sync
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart={{ ticket_sync_kit_prefix }}/current/venv/bin/fundament-krb-sync

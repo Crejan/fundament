@@ -1,0 +1,14 @@
+---
+# Options the profile row's binding (bind_identity_client) alone sets; no level may.
+bound:
+  - identity_client_realm
+  - identity_client_domain
+  - identity_client_servers
+  - identity_client_fqdn
+  - identity_client_join_password
+  - identity_client_ca
+  - identity_client_renew_lifetime
+  - identity_client_canonical_domains
+  - identity_client_ifp_uids
+  - identity_client_mkhomedir
+  - identity_client_addresses

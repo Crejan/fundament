@@ -63,8 +63,16 @@ entry that owns a mechanism and the consumer that renders it:
 | `restore` | type | [storage.md#backups](storage.md#backups) |
 
 Flags and fields: `own_auth`, `trusts_proxy`, `persons`
-([people.md#local-users](people.md#local-users)) and `tier`
-([roles.md#tiers](roles.md#tiers)) on a type; `presence`, `encrypted`,
+([people.md#local-users](people.md#local-users)), `tier`
+([roles.md#tiers](roles.md#tiers)), `realm_ca: {restart: [unit]}` (its
+providers outside the realm trust the realm CA and restart these units
+when the trust changes; unit names checked at load, since a site
+catalogue may declare types;
+[../identity/ca_trust.md](../identity/ca_trust.md)) and
+`infopipe_readers: [login]` (the service's logins that read user
+attributes over SSSD's InfoPipe;
+[../identity/identity_client.md#what-the-binding-emits](../identity/identity_client.md#what-the-binding-emits))
+on a type; `presence`, `encrypted`,
 `realm` ([inventory.md#realm-members](inventory.md#realm-members)) and
 `profiles` ([roles.md#the-profile-table](roles.md#the-profile-table)) on a
 class. The `directory` block (the directory's user and group containers)

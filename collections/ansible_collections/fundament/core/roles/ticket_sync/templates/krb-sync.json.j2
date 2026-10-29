@@ -1,0 +1,5 @@
+{{ {'realm': ticket_sync_realm, 'min_uid': ticket_sync_min_uid,
+    'ccache_dir': ticket_sync_ccache_dir, 'renew': ticket_sync_renew,
+    'renew_before': ticket_sync_renew_before, 'interval': ticket_sync_interval,
+    'margin': ticket_sync_margin, 'share': ticket_sync_share and ticket_sync_share_enabled,
+    'share_timeout': ticket_sync_share_timeout, 'sweep': ticket_sync_sweep} | to_nice_json }}

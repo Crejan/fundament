@@ -1,0 +1,9 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+ca_trust_base64: '^[A-Za-z0-9+/]+={0,2}\Z'
+ca_trust_unit: '^[A-Za-z0-9@._-]+[.](service|socket|timer)\Z'
+# The anchor directory each family's store rebuild reads.
+ca_trust_anchors:
+  Debian: /usr/local/share/ca-certificates
+  RedHat: /etc/pki/ca-trust/source/anchors
+ca_trust_name: fundament-realm-ca

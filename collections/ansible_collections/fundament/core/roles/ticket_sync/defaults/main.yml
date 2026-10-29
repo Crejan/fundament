@@ -1,0 +1,11 @@
+---
+# Mechanism defaults only; the realm and the uid floor are bound.
+ticket_sync_enabled: true
+ticket_sync_share_enabled: true
+ticket_sync_renew: true
+ticket_sync_sweep: true
+ticket_sync_renew_before: 7200
+ticket_sync_interval: 900
+ticket_sync_margin: 300
+ticket_sync_share_timeout: 20
+ticket_sync_start_timeout: 600

@@ -1,0 +1,8 @@
+# fundament login_gate: a key and the directory password, or a delegated ticket; the
+# password is skipped while the login's ticket comes from a recent authentication.
+AuthenticationMethods {{ login_gate_methods }}
+KbdInteractiveAuthentication yes
+
+# Logins nobody types a password for: root, the command accounts, the unattended accounts.
+Match User {{ login_gate_pubkey_only | join(',') }}
+    AuthenticationMethods publickey

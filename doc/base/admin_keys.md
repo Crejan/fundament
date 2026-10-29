@@ -19,7 +19,7 @@ for the drop-in and the check), the probe login, the key-line pattern
 |---|---|
 | `admin_keys_automation_key` | `Site.automation_public` ([../model/index.md#the-automation-keys-public-half](../model/index.md#the-automation-keys-public-half)); a `Refusal` without it ([index.md#refusals](index.md#refusals)) |
 | `admin_keys_root_persons` | `people.root_keys(site)`: enabled persons with `root`, their keys |
-| `admin_keys_home_fallback` | false when a share of any of the host's classes mounts `/home` or below (`shares_for_class`), else true |
+| `admin_keys_home_fallback` | false when `query.home_mounts(site, host)` holds a share ([../model/storage.md#shares](../model/storage.md#shares)), else true |
 
 `admin_keys_home_fallback` adds `.ssh/authorized_keys` as a second source
 where logins have local homes; where `/home` is a share it stays off, as a

@@ -74,7 +74,11 @@ product defaults for an NFS share and gives none for an SMB share, so the
 defaults are derived, never stored. Both take the export directory's owner,
 group and mode, which have no model default (the renderer's). A share's
 mount on the guest's parent is a mount row
-([virt.md#mount-rows](virt.md#mount-rows)). SMB credentials are the persons'
+([virt.md#mount-rows](virt.md#mount-rows)). `query.home_mounts(site,
+host)` gives the shares a class of the host mounts at `/home` or under
+it, each once: homes that are not local, read by `admin_keys` (no home key
+fallback) and the identity client (no `mkhomedir`; a shared ticket where
+`sec` is `krb5*`). SMB credentials are the persons'
 ([people.md](people.md)).
 
 ## Backups

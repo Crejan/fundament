@@ -7,8 +7,13 @@ from __future__ import annotations
 from ._check import Check
 from .entities import ACCESS_ALL, Site
 from .params import bind, check_value, lookup_problem
-from .people import active_accounts, active_deliveries, delivery_blocks, recovery_group
-from .profile_table import realm_member
+from .people import (
+    active_accounts,
+    active_deliveries,
+    delivery_blocks,
+    realm_member,
+    recovery_group,
+)
 from .query import classes_of
 
 

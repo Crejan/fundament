@@ -481,9 +481,10 @@ def test_a_linked_public_directory_is_refused(copy, tmp_path, where):
     (elsewhere / "site").mkdir(parents=True)
     (elsewhere / "site" / "automation-key.pub").write_text(KEY + "\n")
     if where == "public":
+        (copy.root / "public" / "realm-ca.pem").rename(elsewhere / "realm-ca.pem")
+        (copy.root / "public").rmdir()
         os.symlink(elsewhere, copy.root / "public")
     else:
-        (copy.root / "public").mkdir()
         os.symlink(elsewhere / "site", copy.root / "public" / "site")
     with pytest.raises(ModelError, match="link"):
         copy.load()

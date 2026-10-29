@@ -1,0 +1,22 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+# Debian family only (decision 55, C2): the PAM files this role writes are Debian's.
+identity_client_packages: [freeipa-client, sssd-tools, sssd-dbus]
+# The model's patterns, re-checked here so a direct caller is held too.
+identity_client_realm_pattern: '^[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?([.][A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+\Z'
+identity_client_dotted: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)*\Z'
+identity_client_login: '^[a-z_][a-z0-9_-]{0,31}\Z'
+# An IP address as the model renders one; it reaches sshd -C as addr=.
+identity_client_address: '^[0-9a-f:.]+\Z'
+identity_client_base64: '^[A-Za-z0-9+/]+={0,2}\Z'
+# Where the join reads the realm CA; the template writes this literal path.
+identity_client_ca_file: /etc/fundament/realm-ca.pem
+identity_client_ipa_config: /etc/ipa/default.conf
+# The keys command SSSD serves and sshd -T must report for root and a login (bastion 3.2).
+identity_client_keys_command: /usr/bin/sss_ssh_authorizedkeys
+# A login name to evaluate Match blocks for; it need not exist.
+identity_client_probe_login: fundament-probe
+identity_client_sshd_unit: ssh
+# The ccache contract (client 3.5): constants, because the NFS GSS upcall fixes them. The
+# 10- drop-in is the only setter the guard admits.
+identity_client_ccache_dropin: /etc/krb5.conf.d/10-ccache-path

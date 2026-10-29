@@ -72,7 +72,10 @@ What a row says of the person:
   the type or a second line after the blob are refused.
 - **Login method.** `login` is `key`, `password`, `key+password` or `none`;
   it decides whether a local person has a password slot and whether the
-  person gets a shell ([Local users](#local-users)).
+  person gets a shell ([Local users](#local-users)). It is a local-backend
+  field: on a directory site the login gate decides how a person logs in,
+  and no load rule reads `login` there
+  ([../identity/index.md#how-a-person-logs-in](../identity/index.md#how-a-person-logs-in)).
 - **Profile, quotas, deliveries.** The person profile applied at onboard
   and the person's overrides of it ([Person profiles](#person-profiles)).
 - **Departure.** `left` is set exactly when `enabled` is false: a leaver
@@ -165,6 +168,21 @@ Refused at load:
   the hosts. With the built-in rule off nobody could log in on them, and
   the preflight above would pass vacuously on rules that name nothing. The
   preflight stays the live check; this is the model's.
+
+Queries the identity client binds:
+
+- `realm_member(site, host)`
+  ([inventory.md#realm-members](inventory.md#realm-members)).
+- `realm_ca(site)`: the realm CA's certificates or `None`
+  ([index.md#the-realm-cas-public-file](index.md#the-realm-cas-public-file)).
+- `pubkey_only(site, host)`: the logins that authenticate by key alone,
+  `root` first (a floor the site can only extend), then the host's
+  command accounts, then every active account flagged `unattended`, each
+  sorted, each once; a name that is no `LOGIN` raises. Nobody types a
+  second factor for them
+  ([../identity/login_gate.md](../identity/login_gate.md)).
+- `infopipe_readers(site, host)`: the `infopipe_readers` of the types of
+  the services the host provides, sorted, each once.
 
 ## Grants
 

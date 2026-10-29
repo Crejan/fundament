@@ -33,6 +33,11 @@ directory-client:
   description: Joins the realm of a site with a directory; its hosts are realm members.
   implies: [managed]
   realm: true
+  # The client's roles run only on a directory site (when: realm_member): a local site's
+  # workstation, bastion and file server converge no identity row.
+  profiles: [directory-client]
+  # The ticket sync's timer is not monitored: a class may turn the sync off.
+  observability: {units: [sssd.service]}
 
 hypervisor:
   description: Carries containers and VMs for other hosts.

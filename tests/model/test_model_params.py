@@ -255,7 +255,7 @@ def test_a_site_catalogue_without_roles_has_the_products(tmp_path):
     cat = load_catalogue(tmp_path)
     assert set(cat.roles) == {f"fundament.core.{r}" for r in (
         "host_kit", "base", "admin_keys", "fail2ban", "auditd", "unattended_updates",
-        "disk_encryption")}
+        "disk_encryption", "identity_client", "login_gate", "ticket_sync", "ca_trust")}
 
 
 def test_a_site_without_its_built_roles_gets_one_refusal_naming_the_way_out(copy):

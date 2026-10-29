@@ -1,0 +1,75 @@
+---
+# Every input of ticket_sync; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Renew Kerberos tickets and keep a login's ccaches on one ticket
+    description:
+      - A timer runs the kit's fundament-krb-sync as root. It renews every ticket of a
+        user's own principal that SSSD never saw, then, as each user, writes the freshest
+        ticket into the user's other ccaches and, where /home is a krb5 share, into the
+        shared copy other hosts pull from, and sweeps expired delegated ccaches no session
+        names. A session hook at the end of common-session starts it at every login.
+      - The units are written and systemd reloaded before the timer starts and before the
+        hook asks for the unit. With ticket_sync_enabled false the hook leaves first, then
+        the timer stops; the files stay.
+    options:
+      ticket_sync_enabled:
+        type: bool
+        default: true
+        description: Run the sync; false takes the hook out and stops the timer. A class
+          value, off on classes nobody logs in on.
+      ticket_sync_realm:
+        type: str
+        required: true
+        description: The realm; only a ticket of this realm for the user's own principal
+          is touched. Bound.
+      ticket_sync_min_uid:
+        type: int
+        required: true
+        description: The first uid of the realm's range; ccaches below it are never
+          touched. Bound.
+      ticket_sync_share:
+        type: bool
+        required: true
+        description: The host mounts /home from a krb5 share, where the shared copy lives.
+          Bound.
+      ticket_sync_share_enabled:
+        type: bool
+        default: true
+        description: Take part in the shared copy where the home share allows it; false
+          keeps the sync to the host's own ccaches. A class value.
+      ticket_sync_renew:
+        type: bool
+        default: true
+        description: Renew tickets SSSD did not acquire.
+      ticket_sync_sweep:
+        type: bool
+        default: true
+        description: Remove expired delegated ccaches no live process names.
+      ticket_sync_renew_before:
+        type: int
+        default: 7200
+        description: Renew a ticket with less than this many seconds of life left.
+      ticket_sync_interval:
+        type: int
+        default: 900
+        description: Seconds between two ticks of the timer.
+      ticket_sync_margin:
+        type: int
+        default: 300
+        description: Seconds of clock skew between hosts, and what a copy must live past
+          the next tick.
+      ticket_sync_share_timeout:
+        type: int
+        default: 20
+        description: Seconds a user step may take; the first one past it drops the shared
+          copy for the rest of the tick (a hung home).
+      ticket_sync_start_timeout:
+        type: int
+        default: 600
+        description: Seconds a tick may take before systemd stops it.
+      ticket_sync_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose current venv carries the sync and the
+          hook; bound from the host kit's input.

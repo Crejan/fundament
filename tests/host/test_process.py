@@ -6,6 +6,7 @@ import io
 import os
 import signal
 import subprocess
+import sys
 import time
 
 import pytest
@@ -185,3 +186,14 @@ def test_timeout_has_no_default_and_must_be_finite_and_positive():
     for bad in (float("inf"), float("nan"), 0, -1, "inf"):
         with pytest.raises(ValueError):
             run(["true"], timeout=bad)
+
+
+def test_run_keeps_at_most_the_limit_of_each_stream():
+    """A child writing far past the limit costs the caller no memory: the rest is read
+    and dropped (review of the identity client, finding 8)."""
+    code = "import sys; sys.stdout.write('x' * 1000000); sys.stderr.write('y' * 1000000)"
+    result = run([sys.executable, "-c", code], timeout=30, limit=1000)
+    assert result.ok
+    assert (result.stdout, result.stderr) == ("x" * 1000, "y" * 1000)
+    assert run([sys.executable, "-c", "print('short')"], timeout=30, limit=1000).stdout == \
+        "short\n"

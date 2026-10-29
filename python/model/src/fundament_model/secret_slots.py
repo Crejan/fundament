@@ -32,6 +32,7 @@ from .people import (
     command_blocks,
     converged,
     person_profile,
+    realm_member,
 )
 from .query import active_classes, active_types, hosts_with_class, providers
 from .yamlio import read_yaml
@@ -47,7 +48,7 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
-             "param", "protocol", "target")
+             "param", "protocol", "target", "realm_member")
 IFACE_ROWS = ("wireguard", "wireless")  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace", "pinned")
@@ -110,6 +111,8 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
             ok = backend(site) == value
         elif key == "managed":
             ok = converged(site, entity.name) == value
+        elif key == "realm_member":
+            ok = realm_member(site, entity.name) == value
         elif key == "become":
             ok = (entity.login or {}).get("become") == value
         elif key == "target":  # a play target: a host with its own login

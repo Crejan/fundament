@@ -1,0 +1,28 @@
+---
+# ticket_sync: settings, units, systemd reloaded, the timer, then the session hook; taken
+# out, the hook leaves first.
+
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ticket_sync_realm is match(ticket_sync_realm_pattern)
+      - ticket_sync_min_uid >= 1
+      - ticket_sync_renew_before > 0
+      - ticket_sync_interval > 0
+      - ticket_sync_margin > 0
+      - ticket_sync_share_timeout > 0
+      - ticket_sync_start_timeout > 0
+      - ticket_sync_kit_prefix is match(ticket_sync_path)
+    fail_msg: >-
+      ticket_sync runs on the Debian family only and takes the realm, a uid floor of at
+      least 1, positive timings and a canonical kit prefix; got {{ ticket_sync_realm }},
+      {{ ticket_sync_min_uid }}, {{ ticket_sync_kit_prefix }}
+
+- name: Run the sync
+  ansible.builtin.include_tasks: enable.yml
+  when: ticket_sync_enabled
+
+- name: Take the sync out
+  ansible.builtin.include_tasks: disable.yml
+  when: not ticket_sync_enabled

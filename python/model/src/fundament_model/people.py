@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Any
 
+from ._check import LOGIN, LOGIN_RULE
 from .edge import push_targets
 from .entities import (
     ACCESS_ALL,
@@ -21,9 +22,11 @@ from .errors import ModelError
 from .query import (
     active_classes,
     active_types,
+    classes_of,
     expand_classes,
     hosts_with_class,
     providers,
+    require_host,
     ssh_service,
 )
 from .sources import ref_sources
@@ -97,6 +100,15 @@ def backend(site: Site) -> str:
     return "directory" if directory_services(site) else "local"
 
 
+def realm_member(site: Site, host: str) -> bool:
+    """A directory site's host with a class that carries the directory client; derived
+    from the classes, never probed from a client's configuration."""
+    require_host(site, host)
+    cat = site.catalogue
+    return backend(site) == "directory" and any(
+        cat.classes[c].realm for c in classes_of(site, host) if c in cat.classes)
+
+
 def realm(site: Site) -> RealmInfo:
     r = site.identity.realm
     servers = tuple(h for s in directory_services(site) for h in providers(site, s))
@@ -107,6 +119,37 @@ def realm(site: Site) -> RealmInfo:
         auth_types=r.auth_types if r else (), default_shell=r.default_shell if r else None,
         cert_profiles=dict(r.cert_profiles) if r else {}, id_range=r.id_range if r else None,
         hbac=r.hbac if r else None)
+
+
+def realm_ca(site: Site) -> tuple[str, ...] | None:
+    """The realm CA's certificates (public/realm-ca.pem), each its DER as one base64
+    string; None where the site holds no such file."""
+    return site.realm_ca
+
+
+def pubkey_only(site: Site, host: str) -> tuple[str, ...]:
+    """The logins that authenticate on `host` by key alone (decisions 12, 29; model-shape
+    3.3): root first, a product floor, then the host's command accounts, then every active
+    account flagged `unattended`, each sorted, each once. Nobody types a second factor for
+    them."""
+    require_host(site, host)
+    names = ["root"]
+    names += sorted(a.name for a in command_accounts(site, host))
+    names += sorted(a.name for a in active_accounts(site).values() if a.unattended)
+    out = tuple(dict.fromkeys(names))
+    bad = [n for n in out if not LOGIN.fullmatch(n)]
+    if bad:
+        raise ModelError([f"host {host}: {', '.join(bad)} is no login name ({LOGIN_RULE})"])
+    return out
+
+
+def infopipe_readers(site: Site, host: str) -> tuple[str, ...]:
+    """The logins that read user attributes over SSSD's InfoPipe on `host`: those the
+    types of the services it provides declare, sorted, each once."""
+    cat = site.catalogue
+    return tuple(sorted({login for s in site.services.values()
+                         if host in providers(site, s.name) and s.type in cat.service_types
+                         for login in cat.service_types[s.type].infopipe_readers}))
 
 
 def hbac(site: Site) -> list[HbacRule]:

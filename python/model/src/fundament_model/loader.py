@@ -7,11 +7,14 @@ query can answer. All problems are collected and raised as one ModelError.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 import stat
 from dataclasses import replace
 from pathlib import Path
 
+from fundament_host.x509 import certificate
 from fundament_secrets.errors import RefError
 from fundament_secrets.refs import parse_ref
 from fundament_secrets.routes import parse_config
@@ -19,6 +22,7 @@ from fundament_secrets.store import PUBLIC_DIR
 
 from ._check import DOTTED, NAME, Check
 from ._parse import data_of, named, ref_of, table, tables_of
+from .bindings import REALM_CA
 from .catalogue import CATALOGUE_FILES, HARDWARE_DIR, extend, product_catalogue
 from .entities import (
     MIRROR_FAMILIES,
@@ -51,6 +55,7 @@ from .yamlio import read_yaml
 
 # The managed class's slot whose public half the runner's agent and root's key file share.
 AUTOMATION_KEY = "site/automation-key"
+
 _REALM = re.compile(r"[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?(\.[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+")
 
 
@@ -107,11 +112,9 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         controller=controller)
 
 
-def _automation_public(c: Check, site_dir: Path) -> str | None:
-    """The automation key's public half, the one file of public/ the loader reads: a
-    regular file holding one whole key line; absent is None (the store writes it on init,
-    after a first load)."""
-    rel = f"{PUBLIC_DIR}/{AUTOMATION_KEY}.pub"
+def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
+    """The ASCII text of a public file the loader reads under public/: a regular file
+    under plain directories; absent is None."""
     path = site_dir / rel
     # Every component below the site: a linked public/ or public/site would hand the
     # loader a file from elsewhere as well as a linked leaf.
@@ -120,7 +123,7 @@ def _automation_public(c: Check, site_dir: Path) -> str | None:
         folder = site_dir.joinpath(*parts[:depth])
         if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
             c.add(f"site {site_dir.name}: {'/'.join(parts[:depth])} is a link or no "
-                  "directory; a site holds the public half under plain directories")
+                  f"directory; a site holds the {what} under plain directories")
             return None
     try:
         mode = path.lstat().st_mode
@@ -131,18 +134,62 @@ def _automation_public(c: Check, site_dir: Path) -> str | None:
         return None
     if not stat.S_ISREG(mode):
         c.add(f"site {site_dir.name}: {rel} is not a regular file (a link or a directory); "
-              "a site holds the public half as a file")
+              f"a site holds the {what} as a file")
         return None
     try:
-        text = path.read_text(encoding="ascii")
+        return path.read_text(encoding="ascii")
     except (OSError, UnicodeDecodeError) as exc:
-        c.add(f"site {site_dir.name}: {rel}: not an ASCII key line ({exc})")
+        c.add(f"site {site_dir.name}: {rel}: not ASCII ({exc})")
+        return None
+
+
+def _automation_public(c: Check, site_dir: Path) -> str | None:
+    """The automation key's public half: a regular file holding one whole key line;
+    absent is None (the store writes it on init, after a first load)."""
+    rel = f"{PUBLIC_DIR}/{AUTOMATION_KEY}.pub"
+    text = _public_text(c, site_dir, rel, "public half")
+    if text is None:
         return None
     line = text[:-1] if text.endswith("\n") else text
     if not SSH_KEY.fullmatch(line):
         c.add(f"site {site_dir.name}: {rel} is not one whole SSH public key line")
         return None
     return line
+
+
+_PEM_BLOCK = re.compile(r"-----BEGIN CERTIFICATE-----([A-Za-z0-9+/=\s]*)-----END CERTIFICATE-----")
+_PEM_WHOLE = re.compile(
+    r"(?:\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]*-----END CERTIFICATE-----)+\s*")
+
+
+def _realm_ca(c: Check, site_dir: Path) -> tuple[str, ...] | None:
+    """The realm CA's certificates (REALM_CA), each its DER as one canonical base64 string;
+    absent is None, which the bindings that need it refuse. Checked whole: certificate
+    blocks and whitespace only, strict base64, DER the host library's reader takes, no
+    duplicate. Not checked: expiry, the CA flag, the signature; a load does not read the
+    clock, and trust is the operator's commit."""
+    where = f"site {site_dir.name}: {REALM_CA}"
+    text = _public_text(c, site_dir, REALM_CA, "realm CA")
+    if text is None:
+        return None
+    if not _PEM_WHOLE.fullmatch(text):
+        c.add(f"{where}: not certificate blocks alone (-----BEGIN CERTIFICATE----- ... "
+              "-----END CERTIFICATE-----, whitespace between)")
+        return None
+    out: list[str] = []
+    for n, block in enumerate(_PEM_BLOCK.finditer(text), start=1):
+        try:
+            der = base64.b64decode("".join(block.group(1).split()), validate=True)
+            certificate(der)
+        except (binascii.Error, ValueError) as exc:
+            c.add(f"{where}: block {n} is no certificate ({exc})")
+            return None
+        canonical = base64.b64encode(der).decode("ascii")
+        if canonical in out:
+            c.add(f"{where}: block {n} repeats block {out.index(canonical) + 1}")
+            return None
+        out.append(canonical)
+    return tuple(out)
 
 
 def load_site_info(site_dir: str | Path) -> SiteInfo:
@@ -201,6 +248,8 @@ def layout_reads(rel: str) -> bool:
     directory, `/`-separated): a named model file, a `*.yml` of a table or hardware
     directory, a public half. The converge refuses such a file when git ignores it."""
     folder, _, name = rel.rpartition("/")
+    if rel == REALM_CA:
+        return True
     if folder == PUBLIC_DIR or folder.startswith(f"{PUBLIC_DIR}/"):
         return name.endswith(".pub")
     if folder not in LAYOUT:
@@ -302,7 +351,8 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
         c.problems += check_inventory(site)
         c.problems += check_reach(site)
     check_storage(c, site)
-    site = replace(site, automation_public=_automation_public(c, site_dir))
+    site = replace(site, automation_public=_automation_public(c, site_dir),
+                   realm_ca=_realm_ca(c, site_dir))
     if c.problems:
         raise ModelError(c.problems)
     return replace(site, findings=check_findings(site))

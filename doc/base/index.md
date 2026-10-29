@@ -1,7 +1,7 @@
 # The base profile
 
 What every `managed` host gets: the product profile `base` in
-`python/model/src/fundament_model/catalogue/profiles.yml`, six roles of
+`python/model/src/fundament_model/catalogue/profiles.yml`, seven roles of
 `fundament.core` beside the host kit ([../host/kit.md](../host/kit.md)).
 The rows, their phases, predicates, bindings and `after` reasons live in
 that file and nowhere else; the mechanism of rows, predicates and bindings
@@ -16,6 +16,7 @@ is [../model/roles.md#the-profile-table](../model/roles.md#the-profile-table).
 | `fundament.core.fail2ban` | [fail2ban.md](fail2ban.md) | predicate `ssh_beyond_segment` |
 | `fundament.core.auditd` | [auditd.md](auditd.md) | predicate `kernel_audit` |
 | `fundament.core.disk_encryption` | [disk_encryption.md](disk_encryption.md) | predicate `encrypted_layout` |
+| `fundament.core.ca_trust` | [../identity/ca_trust.md](../identity/ca_trust.md) | predicate `realm_ca_consumer`, phase `identity` |
 
 Every role runs in its host's tier play under the runner's include loop
 ([../converge/index.md#convergeyml](../converge/index.md#convergeyml));
@@ -43,8 +44,8 @@ layout).
 
 ## Bindings and what a role still owns
 
-Five rows name a binding (`bind_base`, `bind_admin_keys`, `bind_fail2ban`,
-`bind_unattended_updates`, `bind_disk_encryption`); each role's page lists
+Six rows name a binding (`bind_base`, `bind_admin_keys`, `bind_fail2ban`,
+`bind_unattended_updates`, `bind_disk_encryption`, `bind_ca_trust`); each role's page lists
 what its binding emits. Every option a binding emits is `bound` in the
 role's `meta/fundament.yml`: no class, hardware row or host can set it
 ([../model/roles.md#bound-options](../model/roles.md#bound-options)).
@@ -69,7 +70,7 @@ another host's variables, and none adds a role-surface exception.
 
 ### Refusals
 
-Two bindings refuse an input rather than render a wrong one
+Three bindings refuse an input rather than render a wrong one
 ([../model/roles.md#bindings](../model/roles.md#bindings)); the site
 loads, the line is a finding, and the runner refuses the host as a target
 ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs)):
@@ -82,6 +83,8 @@ loads, the line is a finding, and the runner refuses the host as a target
   that holds no attachment the rule names
   ([base.md#name-and-hosts-line](base.md#name-and-hosts-line)): never a
   fallback to `127.0.1.1`.
+- `ca_trust_certificates`, when the site holds no realm CA file
+  ([../identity/ca_trust.md](../identity/ca_trust.md)).
 
 ## The kit and its consumers
 

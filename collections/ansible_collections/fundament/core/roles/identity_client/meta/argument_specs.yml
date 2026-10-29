@@ -1,0 +1,83 @@
+---
+# Every input of identity_client; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The host joins the realm and takes users, keys, sudo and tickets from it
+    description:
+      - Debian family only. Asserts the host's name is the model's FQDN (base writes it),
+        unenrols an enrolment under another principal or a half-failed one, joins with
+        the host's one-time join password and the realm CA as the only trusted CA, and
+        proves the join by a ticket from the new keytab; it never retries a join.
+      - Then the SSSD unit drop-in and tuning drop-in, the account stack with pam_sss
+        first, sudo through SSSD, the ccache contract with its guard, the SSH client
+        drop-in and the sshd keys-command drop-in, checked in sshd's effective
+        configuration before a reload.
+    options:
+      identity_client_realm:
+        type: str
+        required: true
+        description: The Kerberos realm. Bound.
+      identity_client_domain:
+        type: str
+        required: true
+        description: The realm's DNS domain, the SSSD domain section's name. Bound.
+      identity_client_servers:
+        type: list
+        elements: str
+        required: true
+        description: The directory's servers by FQDN. Bound.
+      identity_client_fqdn:
+        type: str
+        required: true
+        description: The host's FQDN, the name of its host principal. Bound.
+      identity_client_join_password:
+        type: str
+        required: true
+        no_log: true
+        description: The host's one-time join password, a lazy lookup of its own slot
+          host/<host>/join-password; read only by the join. Bound.
+      identity_client_ca:
+        type: list
+        elements: str
+        required: true
+        description: The realm CA's certificates, each its DER as one base64 string; the
+          only CA the join trusts. Bound.
+      identity_client_renew_lifetime:
+        type: int
+        required: true
+        description: The realm's renewable ticket lifetime in seconds, for SSSD and every
+          kinit. Bound.
+      identity_client_canonical_domains:
+        type: list
+        elements: str
+        required: true
+        description: The domains a short name is canonicalised in, the base domain last.
+          Bound.
+      identity_client_ifp_uids:
+        type: list
+        elements: str
+        required: true
+        description: The logins InfoPipe answers, root first. Bound.
+      identity_client_addresses:
+        type: list
+        elements: str
+        required: true
+        description: The host's own addresses; sshd's effective configuration is checked
+          from each of them as well as from loopback. Bound.
+      identity_client_mkhomedir:
+        type: bool
+        required: true
+        description: Keep pam_mkhomedir; false where /home is a share, whose homes the
+          storage and people units provision. Bound.
+      identity_client_cache_timeout:
+        type: int
+        default: 600
+        description: SSSD's entry cache timeout in seconds.
+      identity_client_refresh_interval:
+        type: int
+        default: 300
+        description: SSSD's refresh of expired entries, in seconds.
+      identity_client_renew_interval:
+        type: int
+        default: 1800
+        description: How often SSSD renews the tickets it acquired, in seconds.

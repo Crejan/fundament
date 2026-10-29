@@ -22,9 +22,9 @@ from .errors import ModelError
 from .guests import connection
 from .operations import tier_of
 from .params import SECRET_PLUGIN
-from .people import directory_services
+from .people import directory_services, realm_member
 from .policy import routed_segments
-from .profile_table import binding_refusals, params_for, profiles, realm_member, role_list
+from .profile_table import binding_refusals, params_for, profiles, role_list
 
 # Every name this module writes for a host is in PROJECTED, which no role option may take.
 from .projected import PROJECTED as PROJECTED

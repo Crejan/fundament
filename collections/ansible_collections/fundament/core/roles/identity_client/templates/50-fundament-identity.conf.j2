@@ -1,0 +1,26 @@
+# fundament identity_client: the one SSH client drop-in the product writes. GSSAPI with
+# delegation inside the realm, so a hop carries the ticket; no agent forwarding.
+# always, not yes: the installer's 04-ipa.conf sets a ProxyCommand, and yes skips
+# canonicalisation where one is set.
+CanonicalizeHostname always
+CanonicalDomains {{ identity_client_canonical_domains | join(' ') }}
+CanonicalizeFallbackLocal no
+CanonicalizeMaxDots 0
+
+Host *.{{ identity_client_domain }}
+    GSSAPIAuthentication yes
+    GSSAPIDelegateCredentials yes
+    PreferredAuthentications gssapi-with-mic,publickey
+    ControlMaster auto
+    ControlPath /run/user/%i/ssh-%C
+    ControlPersist 600
+
+# localhost by its FQDN, so GSSAPI asks for host/<fqdn>, which the keytab holds.
+Host localhost 127.0.0.1
+    HostName {{ identity_client_fqdn }}
+    GSSAPIAuthentication yes
+    GSSAPIDelegateCredentials yes
+    PreferredAuthentications gssapi-with-mic,publickey
+    ControlMaster auto
+    ControlPath /run/user/%i/ssh-%C
+    ControlPersist 600

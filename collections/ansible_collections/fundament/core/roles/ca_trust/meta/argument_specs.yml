@@ -1,0 +1,22 @@
+---
+# Every input of ca_trust; it has no defaults: both inputs are bound.
+argument_specs:
+  main:
+    short_description: Trust the realm CA on a host outside the realm that talks TLS to it
+    description:
+      - Writes the realm CA's certificates from the site's public file as trust anchors,
+        one certificate per anchor file, rebuilds the system store from scratch on a
+        change, and then restarts the units of the host's services that read it, those
+        present only. Nothing is exported from the directory at run time.
+    options:
+      ca_trust_certificates:
+        type: list
+        elements: str
+        required: true
+        description: The realm CA's certificates, each its DER as one base64 string. Bound.
+      ca_trust_restart_units:
+        type: list
+        elements: str
+        required: true
+        description: The units of the host's services whose type reads the realm CA, to
+          restart after the store changed. Bound.

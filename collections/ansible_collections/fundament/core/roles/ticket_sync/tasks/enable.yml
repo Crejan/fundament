@@ -1,0 +1,58 @@
+---
+- name: Create the product's configuration directory
+  ansible.builtin.file:
+    path: /etc/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The sync and the hook read this fixed path (decision 1); without it they renew, share
+# and delete nothing.
+- name: Write the sync's settings
+  ansible.builtin.template:
+    src: krb-sync.json.j2
+    dest: /etc/fundament/krb-sync.json
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the sync's service
+  ansible.builtin.template:
+    src: fundament-krb-sync.service.j2
+    dest: /etc/systemd/system/fundament-krb-sync.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: ticket_sync_service
+
+- name: Write the sync's timer
+  ansible.builtin.template:
+    src: fundament-krb-sync.timer.j2
+    dest: /etc/systemd/system/fundament-krb-sync.timer
+    owner: root
+    group: root
+    mode: "0644"
+  register: ticket_sync_timer_file
+
+# The unit exists for systemd before the hook below asks for it.
+- name: Reload systemd after a unit changed
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: ticket_sync_service is changed or ticket_sync_timer_file is changed
+
+- name: Run the timer
+  ansible.builtin.systemd_service:
+    name: "{{ ticket_sync_timer }}"
+    enabled: true
+    state: "{{ 'restarted' if ticket_sync_timer_file is changed else 'started' }}"
+
+# Appended after pam-auth-update's block, so a libpam upgrade keeps it; optional and a
+# hook that always exits 0, so it never refuses a login. An entered program: -I keeps
+# the session's PYTHON* variables out of root's interpreter.
+- name: Start the sync at every session open
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-session
+    regexp: "{{ ticket_sync_pam_regexp }}"
+    line: "session optional pam_exec.so quiet type=open_session {{ ticket_sync_kit_prefix }}/current/venv/bin/python -I -m fundament_host.identity.kick"
+    insertafter: EOF

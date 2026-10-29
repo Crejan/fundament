@@ -287,6 +287,16 @@ def shares_for_class(site: Site, cls: str) -> list[Mount]:
     return sorted(out, key=lambda m: m.path)
 
 
+def home_mounts(site: Site, host: str) -> list[Mount]:
+    """The shares a class of the host mounts at /home or under it: homes that are not
+    local (no mkhomedir, no home key fallback, a shared ticket copy where sec is krb5)."""
+    require_host(site, host)
+    found = {m.share: m for cls in sorted(classes_of(site, host)) if cls in site.catalogue.classes
+             for m in shares_for_class(site, cls)
+             if m.path == "/home" or m.path.startswith("/home/")}
+    return sorted(found.values(), key=lambda m: m.path)
+
+
 def exports_on(site: Site, host: str) -> list[Export]:
     """The shares the host serves, each with its clients as prefixes."""
     require_host(site, host)

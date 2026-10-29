@@ -1,0 +1,9 @@
+---
+# Options the profile row's binding (bind_login_gate) alone sets; no level may.
+bound:
+  - login_gate_realm
+  - login_gate_max_authtime_age
+  - login_gate_renewable_lifetime
+  - login_gate_pubkey_only
+  - login_gate_kit_prefix
+  - login_gate_addresses

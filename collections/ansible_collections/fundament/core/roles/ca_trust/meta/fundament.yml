@@ -1,0 +1,5 @@
+---
+# Options the profile row's binding (bind_ca_trust) alone sets; no level may.
+bound:
+  - ca_trust_certificates
+  - ca_trust_restart_units

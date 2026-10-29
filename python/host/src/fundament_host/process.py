@@ -106,6 +106,7 @@ def run(
     echo: IO[str] | None = None,
     start_new_session: bool = True,
     env: dict[str, str] | None = None,
+    limit: int | None = None,
 ) -> Result:
     """Run `argv` to completion or to the deadline.
 
@@ -115,6 +116,9 @@ def run(
     the child reads EOF. `echo=` receives stderr live on top of the capture. At the
     deadline, or on any exception, the process group is killed; a child that does not
     die within REAP_GRACE_SEC is abandoned with its pipes closed and the result says so.
+    `limit=` caps what is kept of each of stdout and stderr, in bytes: the rest is read and
+    dropped, so a child that writes without end costs the caller no memory, only the
+    deadline (a child run as another user, whose output the caller does not trust).
     """
     argv = list(argv)
     if not argv:
@@ -192,6 +196,11 @@ def run(
                     sel.unregister(key.fileobj)
                     key.fileobj.close()
                     continue
+                if limit is not None:
+                    kept = sum(len(c) for c in key.data)
+                    chunk = chunk[:max(0, limit - kept)]
+                    if not chunk:
+                        continue
                 key.data.append(chunk)
                 if echo_decoder is not None and key.data is err:
                     echo.write(echo_decoder.decode(chunk))

@@ -1,0 +1,65 @@
+# The ticket_sync role
+
+`fundament.core.ticket_sync` installs the Kerberos ticket renewal and
+cross-host sync: a timer that runs `fundament-krb-sync`, and a session
+hook that starts it at once when a login brings a fresh ticket. SSSD
+renews only the tickets it minted; a ticket delegated by an `ssh -K` hop
+or obtained by `kinit` is renewed by nothing else, and a `krb5p` home or
+an onward hop fails once it lapses. Phase `service`, predicate
+`realm_member`, after `identity_client` and `host_kit`. The program:
+[../host/programs.md#the-ticket-sync](../host/programs.md#the-ticket-sync).
+
+Inputs: `meta/argument_specs.yml`; the bound set: `meta/fundament.yml`.
+Constants (`vars/main.yml`): the patterns, the ccache directory (the
+client's contract), the unit and timer names, the regexp that finds an
+earlier hook line.
+
+## What the binding emits
+
+`bind_ticket_sync`:
+
+| Option | From |
+|---|---|
+| `ticket_sync_realm` | `people.realm(site)` |
+| `ticket_sync_min_uid` | `realm().id_range` first; a directory site always states it |
+| `ticket_sync_share` | true when a `query.home_mounts(site, host)` share has `sec` starting `krb5` |
+| `ticket_sync_kit_prefix` | the host's resolved `host_kit_prefix` |
+
+Sharing is on when `ticket_sync_share` and the class value
+`ticket_sync_share_enabled` (default true) both are. A shared ticket lets
+a password typed at any internal login spare the bastion's prompt, so a
+site whose internal hosts are not reached through a bastion turns it off.
+Before storage declares a `krb5` home no host mounts one, and the sync
+stays local.
+
+Class values with mechanism defaults: `ticket_sync_enabled` (a class
+nobody logs in on turns it off), `ticket_sync_renew`, `ticket_sync_sweep`
+and the integer-second timings `ticket_sync_renew_before`, `_interval`
+(the timer's period), `_margin`, `_share_timeout`, `_start_timeout` (the
+unit's start timeout).
+
+## Order of a converge
+
+Enabled:
+
+1. **Guard**: the realm, the uid floor, the prefix a canonical path, the
+   timings positive.
+2. Settings `/etc/fundament/krb-sync.json`: realm, uid floor, ccache
+   directory, the switches and timings, and `share` as above.
+3. The units `fundament-krb-sync.service` (oneshot, no `PrivateTmp`,
+   since the ccaches are the host's `/tmp`; after SSSD, `rpc-gssd` and the
+   network; runtime directory `/run/fundament/krb-sync`, kept between
+   ticks; `ExecStart` the kit's entry point) and `.timer` (after boot,
+   then every interval).
+4. Daemon reload on a changed unit; the timer enabled and started.
+5. Last, the session hook appended to `/etc/pam.d/common-session`:
+   `session optional pam_exec.so quiet type=open_session <prefix>/current/venv/bin/python -I -m fundament_host.identity.kick`.
+   The unit exists before the hook asks for it.
+
+Disabled: the hook out first, then the timer stopped and disabled; the
+files stay. Reversed, a login would start a unit about to go.
+
+`optional` keeps a failing hook from refusing a session; the hook itself
+exits 0 always. Appending the hook makes `common-session` locally modified
+for `pam-auth-update`
+([../decisions/2026-10-29-identity-client.md#open](../decisions/2026-10-29-identity-client.md#open)).

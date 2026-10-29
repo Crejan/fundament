@@ -1,0 +1,20 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+login_gate_realm_pattern: '^[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?([.][A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+\Z'
+login_gate_login: '^[a-z_][a-z0-9_-]{0,31}\Z'
+# An IP address as the model renders one; it reaches sshd -C as addr=.
+login_gate_address: '^[0-9a-f:.]+\Z'
+login_gate_path: '^(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._+-]+)+\Z'
+# Sorts after a bastion's 00- and before the client's 50- keys drop-in (bastion 3.2).
+login_gate_dropin: /etc/ssh/sshd_config.d/05-fundament-mfa.conf
+# The second factor, and what sshd -T must report for a login outside the exemption.
+login_gate_methods: gssapi-with-mic publickey,keyboard-interactive:pam
+# A login name to evaluate Match blocks for; it need not exist and is never exempt.
+login_gate_probe_login: fundament-probe
+login_gate_keys_command: /usr/bin/sss_ssh_authorizedkeys
+login_gate_sshd_unit: ssh
+# The PAM control: a success skips the rest of the stack, anything else (a missing
+# interpreter included) only leaves the password prompt in place.
+login_gate_pam_control: '[success=done default=ignore]'
+# Any gate line an earlier converge left, whatever its prefix.
+login_gate_pam_regexp: '^auth\s.*pam_exec[.]so.*fundament_host[.]identity[.]gate\s*$'

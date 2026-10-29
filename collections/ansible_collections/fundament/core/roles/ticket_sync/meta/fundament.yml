@@ -1,0 +1,7 @@
+---
+# Options the profile row's binding (bind_ticket_sync) alone sets; no level may.
+bound:
+  - ticket_sync_realm
+  - ticket_sync_min_uid
+  - ticket_sync_share
+  - ticket_sync_kit_prefix

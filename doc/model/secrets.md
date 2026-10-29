@@ -84,6 +84,14 @@ login. Further:
   host key (the `slots.yml` WHEN key `target`: the host has a `login`) and,
   with a `sudo-password` login, its become password, both imported
   ([inventory.md#host-keys](inventory.md#host-keys));
+- per realm member its one-time join password `host/<h>/join-password`,
+  generated (the `slots.yml` WHEN key `realm_member`, a host-row condition:
+  the classes implying `directory-client` exist on local sites, which
+  derive none). The client reads it as its own slot; the directory's read
+  is a consumer relation the server theme adds. The store keeps the value
+  after the join; the directory clears the one-time password when it
+  issues the keytab, so the stored value works only while an entry is
+  armed ([../identity/index.md#boundary-with-the-server-theme](../identity/index.md#boundary-with-the-server-theme));
 - per account of a cloud provider its credential, imported, in place of one
   token per provider; per estate the node login key and the notifier
   credential ([cloud.md](cloud.md));

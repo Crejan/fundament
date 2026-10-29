@@ -25,7 +25,7 @@ from typing import Any
 from fundament_secrets.slots import parse_slot
 
 from . import bindings, rolespecs
-from ._check import ANSIBLE_TAGS, NAME, ROLE, Check
+from ._check import ANSIBLE_TAGS, LOGIN, NAME, ROLE, Check
 from .entities import (
     BIOS_KEYS,
     CLASS_SLOT_NS,
@@ -59,7 +59,7 @@ DISK_PASSPHRASE = "disk-passphrase"
 TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params", "secrets",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
-             "publish_defaults", "clients")
+             "publish_defaults", "clients", "realm_ca", "infopipe_readers")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts")
 
@@ -155,8 +155,26 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             tier=c.text(spec, "tier", here, default=None, choices=TYPE_TIERS),
             sso=_sso(c, spec.get("sso"), here),
             clients=_clients(c, spec.get("clients"), here),
-            publish_defaults=_publish_defaults(c, spec.get("publish_defaults"), here))
+            publish_defaults=_publish_defaults(c, spec.get("publish_defaults"), here),
+            realm_ca=_realm_ca(c, spec.get("realm_ca"), here),
+            infopipe_readers=c.names(spec, "infopipe_readers", here, pattern=LOGIN))
     return out
+
+
+# A unit a type restarts: a site catalogue may declare types, and the name reaches a
+# systemd call on the host.
+UNIT = re.compile(r"[A-Za-z0-9@._-]+\.(service|socket|timer)")
+
+
+def _realm_ca(c: Check, raw: Any, where: str) -> tuple[str, ...] | None:
+    """`realm_ca: {restart: [unit]}`: a provider trusts the realm CA (ca_trust) and these
+    units restart when the trust changes."""
+    if raw is None:
+        return None
+    here = f"{where} realm_ca"
+    if not c.mapping(raw, here, ("restart",)):
+        return None
+    return c.names(raw, "restart", here, pattern=UNIT)
 
 
 def _directory(c: Check, raw: Any, where: str) -> dict[str, Any] | None:

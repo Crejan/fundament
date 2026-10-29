@@ -1,0 +1,10 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+ticket_sync_realm_pattern: '^[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?([.][A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+\Z'
+ticket_sync_path: '^(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._+-]+)+\Z'
+# Where SSSD's ccache template and sshd's delegation write (identity_client's contract).
+ticket_sync_ccache_dir: /tmp
+ticket_sync_unit: fundament-krb-sync.service
+ticket_sync_timer: fundament-krb-sync.timer
+# Any kick hook an earlier converge left, whatever its prefix.
+ticket_sync_pam_regexp: '^session\s.*pam_exec[.]so.*fundament_host[.]identity[.]kick\s*$'

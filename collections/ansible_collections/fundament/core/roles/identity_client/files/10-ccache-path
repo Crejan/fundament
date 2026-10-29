@@ -1,0 +1,6 @@
+# fundament identity_client: the one setter of the default ccache path. A FILE cache at a
+# fixed path is where SSSD's krb5_ccname_template writes, and where rpc.gssd and gssproxy
+# look for a uid's ticket for an NFS sec=krb5p home; krb5_ccache_guard refuses any second
+# file that sets the key.
+[libdefaults]
+    default_ccache_name = FILE:/tmp/krb5cc_%{uid}

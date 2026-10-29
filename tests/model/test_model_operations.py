@@ -100,7 +100,10 @@ def test_monitored_units(site):
         "pxe-server.service", "prometheus-node-exporter.service", "ssh.service",
         "homes-snapshot-hourly.service", "homes-snapshot-daily.service")
     assert "nfs-server.service" in monitored_units(site, "store")
-    assert monitored_units(site, "jump")[-1] == "wiki-index.timer"
+    assert monitored_units(site, "jump")[-2:] == ("wiki-index.timer", "sssd.service")
+    # A realm member's client: monitored there, on no other host and on no local site.
+    assert "sssd.service" in monitored_units(site, "desk1")
+    assert "sssd.service" not in monitored_units(site, "hv1")
 
 
 @pytest.mark.parametrize("rel, old, new, problem", [

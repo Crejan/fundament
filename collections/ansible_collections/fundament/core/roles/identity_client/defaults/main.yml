@@ -1,0 +1,5 @@
+---
+# Mechanism defaults only; every realm value is bound from the model.
+identity_client_cache_timeout: 600
+identity_client_refresh_interval: 300
+identity_client_renew_interval: 1800

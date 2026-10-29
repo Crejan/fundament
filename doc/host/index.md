@@ -18,9 +18,9 @@ docstring holds the export table.
   command a question), `settings`, `log`, `syslogger`, `files`, `locks`,
   `metrics`, `http`, `server`.
 - **Domain namespaces**: `x509`, `zfs`, `restic`, `backup`, `updates`,
-  `disks`, exported whole (`fundament_host.x509.certificate`, never a bare
-  `certificate`). `updates` and `disks` carry the base roles' programs
-  ([programs.md](programs.md)). No
+  `disks`, `identity`, exported whole (`fundament_host.x509.certificate`, never a bare
+  `certificate`). `updates` and `disks` carry the base roles' programs,
+  `identity` the identity client's ([programs.md](programs.md)). No
   primitive imports a domain module; a test walks the imports.
 - **Self-test**: `selftest`, the entry point `fundament-host-selftest`
   the kit runs to prove an environment ([kit.md#self-test](kit.md#self-test)).

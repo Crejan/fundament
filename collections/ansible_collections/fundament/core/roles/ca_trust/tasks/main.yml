@@ -1,0 +1,70 @@
+---
+# ca_trust: anchors, the store rebuilt on a change, then the consuming units restarted
+# inline (not a handler: the restart belongs to this change only).
+
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ca_trust_anchors
+      - ca_trust_certificates | length > 0
+      - ca_trust_certificates | reject('match', ca_trust_base64) | list | length == 0
+      - ca_trust_restart_units | reject('match', ca_trust_unit) | list | length == 0
+    fail_msg: >-
+      ca_trust takes the OS family {{ ca_trust_anchors.keys() | join(' or ') }} (this host
+      is {{ ansible_facts['os_family'] }}), at least one certificate as one base64 string
+      each and systemd unit names
+
+- name: Create the product's state directory
+  ansible.builtin.file:
+    path: /var/lib/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# One certificate per anchor file: c_rehash skips a bundle. A change leaves the pending
+# marker first, so the rebuild and the restarts below survive an interrupted run.
+- name: Write the realm CA as trust anchors
+  fundament.core.ca_anchors:
+    directory: "{{ ca_trust_anchors[ansible_facts['os_family']] }}"
+    name: "{{ ca_trust_name }}"
+    certificates: "{{ ca_trust_certificates }}"
+    pending: /var/lib/fundament/ca-trust.pending
+  register: ca_trust_written
+
+- name: Look for a rebuild an earlier run left undone
+  ansible.builtin.stat:
+    path: /var/lib/fundament/ca-trust.pending
+  register: ca_trust_pending
+
+- name: Rebuild the system store from scratch
+  ansible.builtin.command:
+    argv: [update-ca-certificates, --fresh]
+  when:
+    - ca_trust_written is changed or ca_trust_pending.stat.exists
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Rebuild the system store
+  ansible.builtin.command:
+    argv: [update-ca-trust, extract]
+  when:
+    - ca_trust_written is changed or ca_trust_pending.stat.exists
+    - ansible_facts['os_family'] == 'RedHat'
+
+- name: Read the host's units
+  ansible.builtin.service_facts:
+  when: ca_trust_written is changed or ca_trust_pending.stat.exists
+
+- name: Restart the units that read the store
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop: "{{ ca_trust_restart_units | select('in', ansible_facts['services'] | default({})) | list }}"
+  when: ca_trust_written is changed or ca_trust_pending.stat.exists
+
+# Last: only a run that rebuilt and restarted everything clears the marker.
+- name: Clear the pending rebuild
+  ansible.builtin.file:
+    path: /var/lib/fundament/ca-trust.pending
+    state: absent
+  when: ca_trust_pending.stat.exists
