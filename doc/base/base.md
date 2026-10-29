@@ -151,7 +151,11 @@ skipping the file would keep every host on a mirror the site removed.
   (x86_64, aarch64);
   the components and pockets must be names, `release` among the pockets.
   The distribution's archive keyring must exist as a regular file, or a
-  link resolving to one inside `base_keyring_dir`. The role then reads
+  link resolving to one inside `base_keyring_dir`. The role installs the
+  libraries the sources module reads with (`base_apt_sources_libraries`,
+  no cache refresh); a check-mode run that would have to install them
+  reads and renders no sources and says so, since a dry run installs
+  nothing. The role then reads
   the distribution's sources ([below](#reading-the-distributions-sources))
   and stops, naming the file and URI or the suite, when a deb822 vendor
   file names an archive besides the distribution's (move that entry to
@@ -190,13 +194,24 @@ whose entries name a country mirror or a cloud front must convert
 without a stop, and the installer's country mirror is such an entry.
 
 The core collection's module `fundament.core.apt_sources`
-(`plugins/modules/apt_sources.py`) parses in product Python, no regular
-expression over a file in a task: one-line files (`deb` and `deb-src`,
-bracketed options) and deb822 files (field names case-insensitive,
-continuation lines joined, every URI of every stanza, `Types`, `Suites`,
-`Components`, `Enabled`). A path that is a link is refused, and so is a
-field repeated in one deb822 stanza: the module fails, since apt reads one
-of the two and an entry is lost either way. A stanza without `URIs` is an
+(`plugins/modules/apt_sources.py`) reads through the distribution's own
+libraries, no regular expression over a file in a task: one-line files
+with python3-apt's `SourceEntry` (`deb` and `deb-src`; a commented-out or
+invalid line is no entry) and deb822 files with python3-debian's
+round-trip parser (every URI of every stanza, `Types`, `Suites`,
+`Components`, `Enabled`). The judgement and the conversion are the
+module's own. A path that is a link is refused, and so is a field
+repeated in one deb822 stanza: the round-trip parser refuses it, where
+python3-debian's plain `Deb822` would keep the last silently, and apt
+reads one of the two, so an entry is lost either way. Without either
+library the module fails naming its package. The module runs on the
+host's system Python, so both are apt packages, not part of the kit.
+
+The libraries come through the sources the module is about to convert.
+A host that lacks them and cannot reach its distribution's archive (the
+case a mirror works around) stops at their install, apt naming the
+package it cannot fetch, before any mirror is rendered: install
+`python3-apt` and `python3-debian` by hand there, then converge. A stanza without `URIs` is an
 entry with no URI, never the distribution's, so it is foreign and stops
 the role. `deb` and `deb-src` entries alike are judged: their suites must
 name pockets, and a pocket only a `deb-src` entry carried is rendered

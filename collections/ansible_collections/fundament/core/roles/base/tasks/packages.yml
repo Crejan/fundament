@@ -114,6 +114,30 @@
       keyring
   when: base_apt_render
 
+# The sources module reads deb822 with python3-debian and one-line files with python3-apt,
+# both from the sources it then converts: a host lacking them whose archive is unreachable
+# stops here, apt naming the package (decision 61, C-7).
+- name: Install the libraries the sources module reads with
+  ansible.builtin.apt:
+    name: "{{ base_apt_sources_libraries }}"
+    state: present
+  register: base_apt_libraries
+  when: base_apt_render
+
+# A dry run installs nothing, so a host without the libraries cannot be read in one.
+- name: Decide whether the sources can be read in this run
+  ansible.builtin.set_fact:
+    base_apt_read: >-
+      {{ base_apt_render and not (ansible_check_mode and base_apt_libraries is changed) }}
+
+- name: Report sources a dry run cannot read
+  ansible.builtin.debug:
+    msg: >-
+      {{ base_host_name }}: {{ base_apt_sources_libraries | join(' and ') }} would be
+      installed first; this check-mode run neither reads nor renders the apt sources
+  when: base_apt_render and not base_apt_read
+
+
 - name: Read the distribution's sources
   fundament.core.apt_sources:
     archives: "{{ base_apt_sources[ansible_facts['distribution']].archives }}"
@@ -123,7 +147,7 @@
     own_files: ["{{ base_apt_sources_file }}"]
     state: inspect
   register: base_vendor
-  when: base_apt_render
+  when: base_apt_read
 
 # A vendor deb822 file with another archive is never removed; a suite base cannot name
 # as a pocket would be lost in the conversion.
@@ -138,7 +162,7 @@
       entry to its own file under /etc/apt/sources.list.d{% else %}the distribution's
       sources name suites {{ base_vendor.unknown_suites | join(', ') }}, which are no
       pocket of {{ ansible_facts['distribution_release'] }}{% endif %}
-  when: base_apt_render
+  when: base_apt_read
 
 # A pocket the host used stays (review N3): the site's pockets plus the ones its
 # distribution entries carried; deb-src likewise (review O2).
@@ -147,7 +171,7 @@
     base_apt_pockets: >-
       {{ (base_apt_pockets + (base_vendor.pockets | reject('eq', 'security') | list)) | unique }}
     base_apt_types: "{{ ['deb', 'deb-src'] if base_vendor.deb_src else ['deb'] }}"
-  when: base_apt_render
+  when: base_apt_read
 
 # Only when declared, or to undo one: a mirror is a site's routing workaround, never a
 # product default (baseline trap 2).
@@ -159,7 +183,7 @@
     group: root
     mode: "0644"
   register: base_sources_written
-  when: base_apt_render
+  when: base_apt_read
 
 # Each distribution entry goes, every other line stays; the deb822 file only when every
 # URI of every stanza is the distribution's.
@@ -171,7 +195,7 @@
     deb822_files: ["{{ base_apt_sources[ansible_facts['distribution']].vendor_sources }}"]
     state: convert
   register: base_vendor_converted
-  when: base_apt_render
+  when: base_apt_read
 
 - name: Refresh the package cache after the sources changed
   ansible.builtin.apt:

@@ -1,0 +1,7 @@
+Name: fundament: local accounts' sessions skip pam_sss
+Default: yes
+Priority: 129
+Session-Type: Additional
+Session-Interactive-Only: yes
+Session:
+	[success=1 default=ignore]	pam_localuser.so

@@ -189,8 +189,9 @@ def test_the_join_is_no_log_behind_the_pipelining_assert_and_never_retried():
 def test_the_client_runs_name_drift_join_and_keytab_before_any_sssd_pam_or_sshd_change():
     names = _names("identity_client")
     first_change = min(names.index(n) for n in (
-        "Leave home creation to the share's provisioning", "Write the account stack, local "
-        "accounts past pam_sss", "Take the users' keys from SSSD", "Write the SSSD tuning drop-in"))
+        "Install the profile that lets local accounts' sessions skip pam_sss",
+        "Leave home creation to the share's provisioning", "Take the users' keys from SSSD",
+        "Write SSSD's configuration"))
     order = ["Refuse a host whose name is not its FQDN", "Read the keytab",
              "Unenrol a half-failed enrolment or one without the model's principal",
              "Join with the host's one-time password",
@@ -219,7 +220,10 @@ def test_the_sync_reloads_units_before_the_hook_and_drops_the_hook_first():
     enable = _names("ticket_sync", "enable.yml")
     assert enable.index("Reload systemd after a unit changed") < enable.index("Run the timer") \
         < enable.index("Start the sync at every session open")
-    assert _names("ticket_sync", "disable.yml")[0] == "Take the session hook out"
+    assert _names("ticket_sync", "disable.yml")[:4] == [
+        "Take out the hook an earlier converge appended",
+        "Look for the session hook's profile", "Take the session hook out",
+        "Remove the session hook's profile"]
 
 
 def _line(role: str, file: str, name: str) -> dict:
@@ -235,16 +239,17 @@ def test_every_pam_hook_is_an_entered_kit_program_with_the_right_control():
                             "{{ login_gate_kit_prefix }}/current/venv/bin/python -I -m "
                             "fundament_host.identity.gate")
     assert gate["path"] == "/etc/pam.d/sshd" and gate["insertbefore"].startswith("^@include")
-    hook = _line("ticket_sync", "enable.yml", "Start the sync at every session open")
-    assert hook["line"].startswith("session optional pam_exec.so quiet type=open_session ")
-    assert hook["line"].endswith("/current/venv/bin/python -I -m fundament_host.identity.kick")
-    assert hook["insertafter"] == "EOF"
-    for role, regexp_key, line in (("login_gate", "login_gate_pam_regexp", gate["line"]),
-                                   ("ticket_sync", "ticket_sync_pam_regexp", hook["line"])):
-        regexp = _yaml(_role(role) / "vars" / "main.yml")[regexp_key]
-        assert re.search(regexp, line.replace("{{ login_gate_pam_control }}", control)
-                         .replace("{{ login_gate_kit_prefix }}", "/opt/fundament")
-                         .replace("{{ ticket_sync_kit_prefix }}", "/opt/fundament"))
+    regexp = _yaml(_role("login_gate") / "vars" / "main.yml")["login_gate_pam_regexp"]
+    assert re.search(regexp, gate["line"].replace("{{ login_gate_pam_control }}", control)
+                     .replace("{{ login_gate_kit_prefix }}", "/opt/fundament"))
+    hook = _yaml(_role("ticket_sync") / "vars" / "main.yml")["ticket_sync_pam_line"]
+    assert hook.startswith("session optional pam_exec.so quiet type=open_session ")
+    profile = render("ticket_sync", "fundament-ticket-sync.j2",
+                     {"ticket_sync_kit_prefix": "/opt/fundament"})
+    assert profile.splitlines()[-1] == ("\toptional pam_exec.so quiet type=open_session "
+                                        "/opt/fundament/current/venv/bin/python -I -m "
+                                        "fundament_host.identity.kick")
+    assert "Session-Interactive-Only: yes" in profile
 
 
 # -- rendering from both fixtures ------------------------------------------------------
@@ -277,7 +282,7 @@ def test_the_mfa_drop_in_exempts_root_first_and_every_derived_account(projected)
 def test_the_renew_window_is_equal_in_sssd_krb5_and_the_gate(projected):
     for _, _host, hv in _hosts_with(projected, "identity_client_"):
         sssd = configparser.ConfigParser(interpolation=None)
-        sssd.read_string(render("identity_client", "50-fundament.conf.j2", hv))
+        sssd.read_string(render("identity_client", "sssd.conf.j2", hv))
         krb5 = render("identity_client", "20-renew-lifetime.j2", hv)
         gate = json.loads(render("login_gate", "login-gate.json.j2", hv))
         lifetime = hv["identity_client_renew_lifetime"]
@@ -289,16 +294,32 @@ def test_the_renew_window_is_equal_in_sssd_krb5_and_the_gate(projected):
         assert gate["max_authtime_age"] == 18 * 3600  # the fixture's max_life, no reauth_after
 
 
-def test_the_sssd_drop_in_parses_with_its_two_sections(projected):
+def test_sssd_conf_is_the_realms_without_a_services_line(projected):
     for _, _host, hv in _hosts_with(projected, "identity_client_"):
-        text = render("identity_client", "50-fundament.conf.j2", hv)
+        text = render("identity_client", "sssd.conf.j2", hv)
         parsed = configparser.ConfigParser(interpolation=None)
         parsed.read_string(text)
-        assert parsed.sections() == [f"domain/{hv['identity_client_domain']}", "ifp"]
+        assert parsed.sections() == [f"domain/{hv['identity_client_domain']}", "sssd", "nss",
+                                     "pam", "sudo", "ssh", "ifp"]
+        assert dict(parsed["sssd"]) == {"domains": hv["identity_client_domain"]}
         domain = parsed[f"domain/{hv['identity_client_domain']}"]
+        assert domain["ipa_hostname"] == hv["identity_client_fqdn"]
+        assert domain["ipa_server"].split(", ") == ["_srv_", *hv["identity_client_servers"]]
+        assert domain["krb5_realm"] == hv["identity_client_realm"]
         assert domain["krb5_ccname_template"] == "FILE:/tmp/krb5cc_%U"
         assert domain["entry_cache_timeout"] == "600"
         assert parsed["ifp"]["allowed_uids"].split(", ")[0] == "root"
+
+
+def test_sssd_conf_names_a_realm_that_is_not_the_upper_case_domain(projected):
+    """Review 2: realm and base_domain are independent model fields."""
+    _, _host, hv = next(iter(_hosts_with(projected, "identity_client_")))
+    parsed = configparser.ConfigParser(interpolation=None)
+    parsed.read_string(render("identity_client", "sssd.conf.j2",
+                              {**hv, "identity_client_realm": "CORP.EXAMPLE.NET"}))
+    domain = parsed[f"domain/{hv['identity_client_domain']}"]
+    assert domain["krb5_realm"] == "CORP.EXAMPLE.NET"
+    assert domain["ipa_domain"] == hv["identity_client_domain"] != "corp.example.net"
 
 
 def test_the_ssh_client_drop_in_canonicalises_into_the_base_domain_last(projected):
@@ -312,13 +333,10 @@ def test_the_ssh_client_drop_in_canonicalises_into_the_base_domain_last(projecte
 
 
 def test_the_ca_file_rebuilds_the_fixtures_pem(projected):
-    from fundament_host.x509 import pem_certificates
-
     original = (SITES / "example" / "public" / "realm-ca.pem").read_text()
     for _, _host, hv in _hosts_with(projected, "identity_client_"):
         text = render("identity_client", "realm-ca.pem.j2", hv)
         assert text == original
-        assert len(pem_certificates(text)) == 1
 
 
 def test_the_sync_settings_are_the_programs_schema(projected):
@@ -628,31 +646,32 @@ def test_the_join_module_and_the_role_guard_share_the_patterns():
 
 # krb5_keytab ----------------------------------------------------------------------------
 
-def _entry(principal: str, realm: str = "EXAMPLE.ORG", kvno: int = 2) -> bytes:
-    import struct
-
-    def counted(s: str) -> bytes:
-        return struct.pack(">H", len(s)) + s.encode()
-
-    parts = principal.split("/")
-    body = struct.pack(">H", len(parts)) + counted(realm) + b"".join(counted(p) for p in parts)
-    body += struct.pack(">IIB", 1, 1_800_000_000, kvno)
-    body += struct.pack(">H", 18) + struct.pack(">H", 32) + b"\x11" * 32
-    body += struct.pack(">I", kvno)
-    return struct.pack(">i", len(body)) + body
+# The table MIT klist -k prints under LC_ALL=C; the stub prints it after proving it was
+# handed the descriptor it names.
+KLIST = """#!/bin/sh
+test "$1" = -k || exit 9
+fd="${2#FILE:/dev/fd/}"
+echo "Keytab name: $2"
+echo "KVNO Principal"
+echo "---- --------------------------------------------------------------------------"
+cat "/dev/fd/$fd" || exit 8
+"""
 
 
-def _keytab(*entries: bytes) -> bytes:
-    return b"\x05\x02" + b"".join(entries)
+def _klist(tmp_path) -> str:
+    stub = tmp_path / "klist"
+    stub.write_text(KLIST)
+    stub.chmod(0o755)
+    return str(stub)
 
 
 def test_the_keytab_reader_names_the_host_principal(tmp_path):
     kt = _module("krb5_keytab")
     path = tmp_path / "krb5.keytab"
-    path.write_bytes(_keytab(_entry("host/desk1.office.example.org"),
-                             _entry("host/desk1.office.example.org", kvno=3),
-                             _entry("nfs/desk1.office.example.org")))
-    got = kt.inspect(str(path))
+    path.write_text("   2 host/desk1.office.example.org@EXAMPLE.ORG\n"
+                    "   3 host/desk1.office.example.org@EXAMPLE.ORG\n"
+                    "   2 nfs/desk1.office.example.org@EXAMPLE.ORG\n")
+    got = kt.inspect(str(path), _klist(tmp_path))
     assert got == {"exists": True,
                    "principals": ["host/desk1.office.example.org@EXAMPLE.ORG",
                                   "nfs/desk1.office.example.org@EXAMPLE.ORG"],
@@ -661,35 +680,20 @@ def test_the_keytab_reader_names_the_host_principal(tmp_path):
                                                       "host_principals": []}
 
 
-def test_the_keytab_reader_skips_holes_and_names_another_host(tmp_path):
-    import struct
-
-    kt = _module("krb5_keytab")
-    hole = struct.pack(">i", -40) + b"\x00" * 40
-    path = tmp_path / "krb5.keytab"
-    path.write_bytes(_keytab(hole, _entry("host/old.example.org"),
-                             _entry("host/desk1.office.example.org")))
-    assert kt.inspect(str(path))["host_principals"] == [
-        "host/old.example.org@EXAMPLE.ORG", "host/desk1.office.example.org@EXAMPLE.ORG"]
-
-
-@pytest.mark.parametrize("data, problem", [
-    (b"\x05\x01", "not a version 0x0502"),
-    (_keytab(_entry("host/a.example.org"))[:-10], "truncated"),
-    (b"\x05\x02" + b"\x00\x00\x00\x30" + b"\x00" * 4, "truncated"),
-])
-def test_a_malformed_keytab_fails_with_the_offset(tmp_path, data, problem):
+def test_a_keytab_klist_cannot_read_or_without_klist_fails(tmp_path):
     kt = _module("krb5_keytab")
     path = tmp_path / "krb5.keytab"
-    path.write_bytes(data)
-    with pytest.raises(kt.KeytabError, match=problem):
-        kt.inspect(str(path))
+    path.write_text("garbage\n")
+    with pytest.raises(kt.KeytabError, match="klist -k printed"):
+        kt.inspect(str(path), _klist(tmp_path))
+    with pytest.raises(kt.KeytabError, match="install krb5-user"):
+        kt.inspect(str(path), str(tmp_path / "no-klist"))
 
 
 def test_the_keytab_reader_follows_no_link_and_reads_no_giant(tmp_path):
     kt = _module("krb5_keytab")
     target = tmp_path / "real"
-    target.write_bytes(_keytab(_entry("host/a.example.org")))
+    target.write_text("   2 host/a.example.org@EXAMPLE.ORG\n")
     (tmp_path / "link").symlink_to(target)
     with pytest.raises(kt.KeytabError, match="link"):
         kt.inspect(str(tmp_path / "link"))
@@ -853,22 +857,19 @@ def test_the_pam_probe_asks_with_the_lines_own_arguments_in_check_mode():
         < names.index(probe["name"]) < names.index("Reload sshd with the checked drop-in")
 
 
-def test_sssd_restarts_only_on_a_checked_drop_in():
+def test_sssd_restarts_only_on_a_checked_configuration():
     tasks = _flat(_tasks("identity_client"))
     names = [t["name"] for t in tasks]
-    write = tasks[names.index("Write the SSSD tuning drop-in")]
-    assert "notify" not in write
+    write = tasks[names.index("Write SSSD's configuration")]
+    assert write["ansible.builtin.template"]["validate"] == "/usr/sbin/sssctl config-check -c %s"
+    assert write["ansible.builtin.template"]["mode"] == "0600"
     assert not any("restart sssd" in str(t.get("notify", "")) for t in tasks)
     restart = tasks[names.index("Restart SSSD on the checked configuration")]
     assert restart["ansible.builtin.systemd_service"] == {"name": "sssd.service",
                                                           "state": "restarted"}
-    assert names.index("Check SSSD's configuration after the drop-in changed") \
-        < names.index("Remove the services line from sssd.conf") < names.index(restart["name"])
-    block = next(t for t in _tasks("identity_client")
-                 if t["name"] == "Write and check the SSSD tuning drop-in")
-    assert block["rescue"][0]["ansible.builtin.file"] == {
-        "path": "/etc/sssd/conf.d/50-fundament.conf", "state": "absent"}
-    assert "ansible.builtin.fail" in block["rescue"][-1]
+    assert restart["when"].startswith("identity_client_sssd_conf is changed")
+    assert names.index(write["name"]) < names.index(restart["name"])
+    assert not any("lineinfile" in str(t) and "sssd.conf" in str(t) for t in tasks)
 
 
 def test_the_krb5_drop_in_directory_exists_before_the_drop_ins():
@@ -989,15 +990,3 @@ def test_the_way_out_marks_before_it_removes_and_reloads_on_the_marker():
     assert _when("login_gate", "disable.yml", "Reload sshd without the drop-in", later)
     assert not _when("login_gate", "disable.yml", "Reload sshd without the drop-in",
                      {**later, "login_gate_reload_pending": {"stat": {"exists": False}}})
-
-
-def test_the_sssd_drop_in_directory_is_asserted_never_created():
-    tasks = _flat(_tasks("identity_client"))
-    names = [t["name"] for t in tasks]
-    assert not any(t.get("ansible.builtin.file", {}).get("path") == "/etc/sssd/conf.d"
-                   for t in tasks)
-    assert names.index("Refuse a host without SSSD's drop-in directory") \
-        < names.index("Write the SSSD tuning drop-in")
-    message = tasks[names.index("Refuse a host without SSSD's drop-in directory")][
-        "ansible.builtin.assert"]["fail_msg"]
-    assert "/etc/sssd/conf.d" in message

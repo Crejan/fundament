@@ -34,6 +34,7 @@ import tempfile
 import time
 from collections.abc import Callable
 
+from ..process import Result, run
 from ..settings import SettingsError, load_settings
 from ..syslogger import syslog_journal
 from . import ccache
@@ -61,7 +62,8 @@ IDENT = "fundament-krb-sync"
 SHARE_DIR = ".fundament-krb-sync"
 SHARE_FILE = "tgt"
 NFS_FSTYPES = frozenset({"nfs", "nfs4"})
-MOUNTINFO = "/proc/self/mountinfo"
+# findmnt resolves the path, which a hung NFS server blocks.
+FINDMNT_SEC = 10.0
 SHARE_TMP_RE = re.compile(r"\.tgt\.[A-Za-z0-9-]+\.tmp\.[A-Za-z0-9_]+")
 
 EXIT_OK = 0
@@ -80,29 +82,17 @@ def _default_log(msg: str, **fields) -> None:
     log.info(msg)
 
 
-def fstype_of(path: str, mountinfo: str = MOUNTINFO) -> str:
-    """The filesystem type of the mount `path` lies on, "" when it cannot be told. The
-    longest mount point above the path wins, the later line among equals: an automounted
-    /home is listed as autofs and, once triggered, as nfs4 on top. The caller stats the
-    path first, which is what triggers it."""
-    real = os.path.realpath(path)
-    try:
-        with open(mountinfo, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().splitlines()
-    except OSError:
-        return ""
-    best, found = -1, ""
-    for line in lines:
-        head, sep, tail = line.partition(" - ")
-        fields = head.split(" ")
-        if not sep or len(fields) < 5:
-            continue
-        point = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), fields[4])
-        if point != "/" and real != point and not real.startswith(point + "/"):
-            continue
-        if len(point) >= best:
-            best, found = len(point), tail.split(" ", 1)[0]
-    return found
+def _findmnt(path: str) -> Result:
+    return run(["findmnt", "-n", "-o", "FSTYPE", "-T", path], timeout=FINDMNT_SEC)
+
+
+def fstype_of(path: str, runner: Callable[[str], Result] = _findmnt) -> str:
+    """The filesystem type of the mount `path` lies on (`findmnt -T`, the topmost of
+    stacked mounts: a triggered automount answers nfs4, not autofs), "" when it cannot be
+    told. The caller stats the path first, which is what triggers an automount."""
+    result = runner(path)
+    lines = result.stdout.split() if result.ok else []
+    return lines[0] if len(lines) == 1 else ""
 
 
 def home_refusal(home: str, *, stat_=os.stat, fstype=fstype_of) -> str | None:

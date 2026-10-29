@@ -6,5 +6,9 @@ ticket_sync_path: '^(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._+-]+)+\Z'
 ticket_sync_ccache_dir: /tmp
 ticket_sync_unit: fundament-krb-sync.service
 ticket_sync_timer: fundament-krb-sync.timer
-# Any kick hook an earlier converge left, whatever its prefix.
-ticket_sync_pam_regexp: '^session\s.*pam_exec[.]so.*fundament_host[.]identity[.]kick\s*$'
+# The hook an earlier converge appended with lineinfile, "session" and the control joined
+# by a space; pam-auth-update writes the profile's line after a tab, so its line never
+# matches.
+ticket_sync_old_hook: '^session optional pam_exec[.]so .*fundament_host[.]identity[.]kick\s*$'
+# The session hook as pam-auth-update writes the profile, words joined by one space.
+ticket_sync_pam_line: "session optional pam_exec.so quiet type=open_session {{ ticket_sync_kit_prefix }}/current/venv/bin/python -I -m fundament_host.identity.kick"

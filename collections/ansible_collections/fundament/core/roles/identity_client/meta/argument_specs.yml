@@ -9,8 +9,9 @@ argument_specs:
         the host's one-time join password and the realm CA as the only trusted CA; it
         never retries a join. Every run proves the keytab by a ticket for the host
         principal.
-      - Then the SSSD unit drop-in and tuning drop-in, the account stack (local accounts
-        skip pam_sss), every responder socket and a lookup through it, sudo through SSSD,
+      - Then the SSSD unit drop-in, sssd.conf written whole and checked before it lands,
+        a pam-auth-update profile and a check of both PAM stacks (local accounts skip
+        pam_sss), every responder socket and a lookup through it, sudo through SSSD,
         the ccache contract with its guard, the SSH client drop-in and the sshd
         keys-command drop-ins (none for root, whose keys admin_keys writes), checked in
         sshd's effective

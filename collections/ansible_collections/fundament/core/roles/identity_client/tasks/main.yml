@@ -177,18 +177,22 @@
     host: "{{ inventory_hostname }}"
   when: identity_client_enrolled
 
-# Homes on a share are provisioned by storage and people, and root is squashed there.
-- name: Leave home creation to the share's provisioning
-  ansible.builtin.lineinfile:
-    path: /etc/pam.d/common-session
-    regexp: 'pam_mkhomedir[.]so'
-    state: absent
-  when: not identity_client_mkhomedir
+# The PAM stacks stay pam-auth-update's (decision 61): the product adds a profile and
+# disables one, and checks what pam-auth-update wrote. A local account (root, the
+# automation login, cron's) never reaches pam_sss, so a dead or hung SSSD socket never
+# holds its login (decision 58 ruling 1): the stock sss profile puts pam_localuser before
+# pam_sss in the account phase, the product's profile (priority 129, between unix and sss)
+# does it in the session phase. pam-auth-update leaves a locally modified stack alone;
+# the checks then fail, naming the step.
+- name: Install the profile that lets local accounts' sessions skip pam_sss
+  ansible.builtin.copy:
+    src: fundament-localuser
+    dest: /usr/share/pam-configs/fundament-localuser
+    owner: root
+    group: root
+    mode: "0644"
+  register: identity_client_localuser_profile
 
-# The session phase as the account phase (decision 58 ruling 1): a local account (root,
-# the automation login, cron's) jumps over pam_sss, so a dead or hung SSSD socket never
-# holds its session. The file stays pam-auth-update's: one line before the sss profile's,
-# then checked, since a line already elsewhere is left where it is.
 - name: Read the session stack
   ansible.builtin.slurp:
     src: /etc/pam.d/common-session
@@ -204,35 +208,63 @@
       /etc/pam.d/common-session has no pam_sss line: the sss PAM profile is off; run
       pam-auth-update --enable sss and converge again
 
-- name: Let local accounts' sessions skip pam_sss
-  ansible.builtin.lineinfile:
-    path: /etc/pam.d/common-session
-    regexp: '^session\s.*pam_localuser[.]so'
-    line: "{{ identity_client_localuser_session }}"
-    insertbefore: '^session\s.*pam_sss[.]so'
-    firstmatch: true
+# Homes on a share are provisioned by storage and people, and root is squashed there.
+- name: Leave home creation to the share's provisioning
+  ansible.builtin.command:
+    argv: [pam-auth-update, --package, --disable, mkhomedir]
+  changed_when: true
+  when:
+    - not identity_client_mkhomedir
+    - "'pam_mkhomedir.so' in identity_client_session_before.content | b64decode"
 
-- name: Read the session stack again
+- name: Let local accounts' sessions skip pam_sss
+  ansible.builtin.command:
+    argv: [pam-auth-update, --package, --enable, fundament-localuser]
+  changed_when: true
+  when: >-
+    identity_client_localuser_profile is changed
+    or identity_client_localuser_session not in
+       (identity_client_session_before.content | b64decode).splitlines() | map('split')
+       | map('join', ' ')
+
+- name: Read the session and account stacks again
   ansible.builtin.slurp:
-    src: /etc/pam.d/common-session
-  register: identity_client_session
+    src: "/etc/pam.d/common-{{ item }}"
+  loop: [session, account]
+  register: identity_client_stacks
   when: not ansible_check_mode
 
-- name: Refuse a session stack where a local account reaches pam_sss
+- name: Refuse a PAM stack where a local account reaches pam_sss
   ansible.builtin.assert:
-    that: >-
-      identity_client_session_lines | select('search', 'pam_sss[.]so') | list | length
-      == identity_client_session_lines[:-1] | zip(identity_client_session_lines[1:])
-         | selectattr(0, 'eq', identity_client_localuser_session) | map(attribute=1)
-         | select('search', 'pam_sss[.]so') | list | length
+    that:
+      - >-
+        identity_client_session_lines | select('search', 'pam_sss[.]so') | list | length
+        == identity_client_session_lines[:-1] | zip(identity_client_session_lines[1:])
+           | selectattr(0, 'eq', identity_client_localuser_session) | map(attribute=1)
+           | select('search', 'pam_sss[.]so') | list | length
+      - >-
+        identity_client_account_lines | select('search', 'pam_sss[.]so') | list | length > 0
+      - >-
+        identity_client_account_lines | select('search', 'pam_sss[.]so') | list | length
+        == identity_client_account_lines[:-1] | zip(identity_client_account_lines[1:])
+           | selectattr(0, 'eq', identity_client_localuser_account) | map(attribute=1)
+           | select('search', 'pam_sss[.]so') | list | length
+      - >-
+        identity_client_mkhomedir
+        or identity_client_session_lines | select('search', 'pam_mkhomedir[.]so') | list
+           | length == 0
     fail_msg: >-
-      /etc/pam.d/common-session has a pam_sss line not directly after
-      {{ identity_client_localuser_session }}; remove the stray pam_localuser line and
-      converge again
+      /etc/pam.d/common-session or common-account lets a local account reach pam_sss, or
+      keeps pam_mkhomedir: every pam_sss line must directly follow a pam_localuser jump
+      ({{ identity_client_localuser_session }}; {{ identity_client_localuser_account }}). pam-auth-update leaves a locally modified stack alone: review the
+      local change, run pam-auth-update --force and converge again
   vars:
     identity_client_session_lines: >-
-      {{ (identity_client_session.content | b64decode).splitlines() | map('split')
+      {{ (identity_client_stacks.results[0].content | b64decode).splitlines() | map('split')
          | map('join', ' ') | select('match', 'session ') | list }}
+    identity_client_account_lines: >-
+      {{ (identity_client_stacks.results[1].content | b64decode).splitlines() | map('split')
+         | map('join', ' ') | select('match', 'account ') | list }}
   when: not ansible_check_mode
 
 - name: Create the SSSD unit drop-in directory
@@ -263,14 +295,6 @@
     enabled: true
     state: started
 
-- name: Write the account stack, local accounts past pam_sss
-  ansible.builtin.copy:
-    src: common-account
-    dest: /etc/pam.d/common-account
-    owner: root
-    group: root
-    mode: "0644"
-
 # files first: a local rule decides before SSSD, and the host stays administrable with the
 # directory down.
 - name: Route sudoers through files, then SSSD
@@ -298,59 +322,23 @@
     group: root
     mode: "0644"
 
-# The package's directory, with the package's mode: never created here, so a missing one
-# is named rather than written into.
-- name: Look for SSSD's drop-in directory
-  ansible.builtin.stat:
-    path: /etc/sssd/conf.d
-  register: identity_client_sssd_dir
-
-- name: Refuse a host without SSSD's drop-in directory
-  ansible.builtin.assert:
-    that: identity_client_sssd_dir.stat.isdir | default(false)
-    fail_msg: >-
-      /etc/sssd/conf.d is missing or no directory; the sssd packages ship it, so the
-      install is incomplete: reinstall sssd-common and converge again
-  when: not ansible_check_mode
-
-# Checked before anything restarts SSSD; a refused drop-in leaves again, so SSSD keeps
-# running on the installer's configuration.
-- name: Write and check the SSSD tuning drop-in
-  block:
-    - name: Write the SSSD tuning drop-in
-      ansible.builtin.template:
-        src: 50-fundament.conf.j2
-        dest: /etc/sssd/conf.d/50-fundament.conf
-        owner: root
-        group: root
-        mode: "0600"
-      register: identity_client_sssd_conf
-
-    - name: Check SSSD's configuration after the drop-in changed
-      ansible.builtin.command:
-        argv: [sssctl, config-check]
-      changed_when: false
-      when: identity_client_sssd_conf is changed
-
-  rescue:
-    - name: Remove the refused SSSD drop-in
-      ansible.builtin.file:
-        path: /etc/sssd/conf.d/50-fundament.conf
-        state: absent
-
-    - name: Stop after the refused SSSD configuration
-      ansible.builtin.fail:
-        msg: >-
-          sssctl config-check refused the configuration with 50-fundament.conf; the drop-in
-          is removed and SSSD was not restarted. {{ ansible_failed_result.stderr | default('') }}
-
-# The socket-activated responders refuse to start beside a services line.
-- name: Remove the services line from sssd.conf
-  ansible.builtin.lineinfile:
-    path: /etc/sssd/sssd.conf
-    regexp: '^services\s*='
+# The tuning drop-in an earlier converge wrote: a conf.d snippet overrides sssd.conf.
+- name: Remove the earlier SSSD tuning drop-in
+  ansible.builtin.file:
+    path: /etc/sssd/conf.d/50-fundament.conf
     state: absent
-  register: identity_client_services_line
+  register: identity_client_old_dropin
+
+# Checked before it replaces the file SSSD runs on: a refused configuration never lands.
+- name: Write SSSD's configuration
+  ansible.builtin.template:
+    src: sssd.conf.j2
+    dest: /etc/sssd/sssd.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: /usr/sbin/sssctl config-check -c %s
+  register: identity_client_sssd_conf
 
 # Here, not in a handler: the sockets below start only once SSSD runs without the
 # services line, and the lookup probes the configuration just checked.
@@ -358,7 +346,7 @@
   ansible.builtin.systemd_service:
     name: sssd.service
     state: restarted
-  when: identity_client_sssd_conf is changed or identity_client_services_line is changed
+  when: identity_client_sssd_conf is changed or identity_client_old_dropin is changed
 
 # Newer SSSD packages may ship no separate privileged PAM socket. Merged /usr (mandatory
 # since bookworm) puts every package's units under /usr/lib/systemd/system.

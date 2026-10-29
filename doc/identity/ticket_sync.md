@@ -58,14 +58,30 @@ Enabled:
    `ExecStart` the kit's entry point) and `.timer` (after boot,
    then every interval).
 4. Daemon reload on a changed unit; the timer enabled and started.
-5. Last, the session hook appended to `/etc/pam.d/common-session`:
-   `session optional pam_exec.so quiet type=open_session <prefix>/current/venv/bin/python -I -m fundament_host.identity.kick`.
-   The unit exists before the hook asks for it.
+5. Last, the session hook, `ticket_sync_pam_line`
+   (`pam_exec` of `<prefix>/current/venv/bin/python -I -m
+   fundament_host.identity.kick`), as the `pam-auth-update` profile
+   `/usr/share/pam-configs/fundament-ticket-sync` (a template, the kit
+   prefix being a role input): additional, interactive-only, priority 0,
+   so it sorts last in the session phase. First the hook an earlier
+   release appended to `common-session` is taken out
+   (`ticket_sync_old_hook`: that line joins its words with spaces, the
+   line `pam-auth-update` writes from the profile has a tab after
+   `session`, so the pattern never matches the profile's). `pam-auth-update
+   --package --enable fundament-ticket-sync` runs when the profile changed
+   or the line is missing; then (not in check mode) the profile's line must
+   be the only line of `common-session` that starts the sync, else the role
+   fails naming `pam-auth-update --force`, since `pam-auth-update` leaves a
+   locally modified stack alone. The unit exists before the hook asks for
+   it.
 
-Disabled: the hook out first, then the timer stopped and disabled; the
-files stay. Reversed, a login would start a unit about to go.
+Disabled: the hook out first (the earlier release's appended line, then
+`pam-auth-update --package --remove fundament-ticket-sync`, then the
+profile file deleted, the order Debian's package scripts use); then (not
+in check mode) no line of `common-session` may still start the sync, else
+the role fails naming `pam-auth-update --force`; then the timer stopped
+and disabled; settings and units stay. Reversed, a login would start a
+unit about to go.
 
 `optional` keeps a failing hook from refusing a session; the hook itself
-exits 0 always. Appending the hook makes `common-session` locally modified
-for `pam-auth-update`
-([../decisions/2026-10-29-identity-client.md#open](../decisions/2026-10-29-identity-client.md#open)).
+exits 0 always.

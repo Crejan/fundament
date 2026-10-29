@@ -586,39 +586,28 @@ def test_the_home_is_the_passwd_entry_s_never_the_environment_s(box, monkeypatch
             assert forbidden not in code, (module.__name__, forbidden)
 
 
-MOUNTINFO = """\
-22 1 0:21 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw
-40 22 0:35 / /nfs-homes rw,relatime shared:20 - autofs systemd-1 rw,fd=44
-310 40 0:52 / /nfs-homes rw,noatime shared:150 - nfs4 fs.example:/home rw,vers=4.2,hard,sec=krb5p
-311 310 0:53 / /nfs-homes/alice rw,noatime shared:151 - nfs4 fs.example:/home/alice rw,vers=4.2
-50 22 0:40 / /nfs-homes\\040old rw - zfs tank/old rw
-60 22 0:41 / /var/tmp rw - ext4 /dev/nvme0n1p3 rw
-garbage line
-"""
+def test_fstype_of_asks_findmnt_for_the_mount_the_path_lies_on():
+    from fundament_host.process import Result
 
+    asked = []
 
-@pytest.mark.parametrize(
-    "path,fstype",
-    [
-        ("/nfs-homes/alice", "nfs4"),  # its own submount (crossmnt)
-        ("/nfs-homes/bob", "nfs4"),  # the triggered mount over the autofs point
-        ("/nfs-homes old/x", "zfs"),  # an escaped mount point
-        ("/nfs-homesick/carol", "ext4"),  # a name prefix is not a path prefix
-        ("/var/tmp/x", "ext4"),
-    ],
-)
-def test_fstype_of_reads_the_mount_the_path_lies_on(tmp_path, path, fstype):
-    info = tmp_path / "mountinfo"
-    info.write_text(MOUNTINFO)
-    assert step.fstype_of(path, str(info)) == fstype
+    def findmnt(path):
+        asked.append(path)
+        return Result(0, "nfs4\n", "", False, True)
 
-
-def test_fstype_of_an_untriggered_automount_or_no_mountinfo_is_not_nfs(tmp_path):
-    info = tmp_path / "mountinfo"
-    info.write_text("\n".join(MOUNTINFO.splitlines()[:2]) + "\n")
-    assert step.fstype_of("/nfs-homes/alice", str(info)) == "autofs"
-    assert step.fstype_of("/nfs-homes/alice", str(tmp_path / "nope")) == ""
+    assert step.fstype_of("/nfs-homes/alice", findmnt) == "nfs4"
+    assert asked == ["/nfs-homes/alice"]
+    for result in (Result(1, "", "", False, True), Result(0, "nfs4\n", "", True, True),
+                   Result(0, "a\nb\n", "", False, True), Result(127, "", "", False, False)):
+        assert step.fstype_of("/x", lambda p, r=result: r) == ""
     assert not {"autofs", ""} & step.NFS_FSTYPES
+
+
+def test_findmnt_runs_with_a_deadline(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(step, "run", lambda argv, timeout: seen.update(argv=argv, t=timeout))
+    step._findmnt("/home/a")
+    assert seen["t"] == step.FINDMNT_SEC
 
 
 def test_an_older_local_ticket_never_overwrites_the_shared_one(box):
@@ -1429,38 +1418,26 @@ def test_l1_a_temp_file_owned_by_someone_else_is_never_unlinked(box):
     assert tmp.exists()
 
 
-def test_l3_the_pam_line_is_found_by_regexp_and_removed_when_disabled():
-    import re as _re
+def test_l3_the_hook_is_a_profile_pam_auth_update_removes_when_disabled():
     from pathlib import Path
 
     import yaml
 
-    role = (
-        Path(__file__).resolve().parents[2]
-        / "collections"
-        / "ansible_collections"
-        / "fundament"
-        / "core"
-        / "roles"
-        / "ticket_sync"
-    )
+    role = (Path(__file__).resolve().parents[2] / "collections" / "ansible_collections"
+            / "fundament" / "core" / "roles" / "ticket_sync")
     enable = yaml.safe_load((role / "tasks" / "enable.yml").read_text())
     disable = yaml.safe_load((role / "tasks" / "disable.yml").read_text())
-    regexp = yaml.safe_load((role / "vars" / "main.yml").read_text())["ticket_sync_pam_regexp"]
-    add = next(t["ansible.builtin.lineinfile"] for t in enable if "ansible.builtin.lineinfile" in t)
-    drop = next(
-        t["ansible.builtin.lineinfile"] for t in disable if "ansible.builtin.lineinfile" in t
-    )
-    assert add["regexp"] == drop["regexp"] == "{{ ticket_sync_pam_regexp }}"
-    assert drop["state"] == "absent"
-    line = add["line"].replace("{{ ticket_sync_kit_prefix }}", "/opt/fundament")
-    assert _re.search(regexp, line)
-    assert _re.search(
-        regexp,
-        "session optional pam_exec.so quiet type=open_session "
-        "/old/prefix/current/venv/bin/python -I -m "
-        "fundament_host.identity.kick",
-    )
+    line = yaml.safe_load((role / "vars" / "main.yml").read_text())["ticket_sync_pam_line"]
+    profile = next(t for t in enable if "ansible.builtin.template" in t
+                   and "pam-configs" in t["ansible.builtin.template"]["dest"])
+    name = profile["ansible.builtin.template"]["dest"].rsplit("/", 1)[1]
+    assert {"argv": ["pam-auth-update", "--package", "--enable", name]} in [
+        t.get("ansible.builtin.command") for t in enable]
+    commands = [t.get("ansible.builtin.command") for t in disable]
+    removed = commands.index({"argv": ["pam-auth-update", "--package", "--remove", name]})
+    gone = next(i for i, t in enumerate(disable) if t.get("ansible.builtin.file") == {
+        "path": profile["ansible.builtin.template"]["dest"], "state": "absent"})
+    assert removed < gone
     assert line.startswith("session optional pam_exec.so quiet type=open_session ")
     assert line.endswith("/current/venv/bin/python -I -m fundament_host.identity.kick")
 

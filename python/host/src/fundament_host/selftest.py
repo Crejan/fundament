@@ -14,12 +14,10 @@ import importlib
 import logging
 import os
 import platform
-import socket
 import stat
 import sys
 import tempfile
 from collections.abc import Callable
-from importlib import resources
 
 from . import _EXPORTS, __version__
 from .names import METRIC_PREFIX
@@ -110,55 +108,6 @@ def _case_which_and_input() -> None:
         raise Failure(f"run(input=): {result}")
 
 
-def _case_x509() -> None:
-    from .x509 import certificate, pem_certificates
-    pem = resources.files(__package__).joinpath("selftest.pem").read_bytes()
-    cert = certificate(pem_certificates(pem)[0])
-    if cert.subject.values("2.5.4.3") != ["selftest.example.org"]:
-        raise Failure(f"x509: subject {cert.subject.rfc4514()!r}")
-    if not cert.not_before < cert.not_after:
-        raise Failure("x509: validity out of order")
-
-
-def _case_http() -> None:
-    from .http import http_request
-    response = http_request("file:///etc/hostname", timeout=5)
-    if response.answered or "scheme" not in response.error:
-        raise Failure(f"http_request: file:// gave {response}")
-
-
-class _Stub:
-    pass
-
-
-def _case_server() -> None:
-    from .server import Handler, serve
-
-    class Echo(Handler):
-        def do_POST(self) -> None:
-            data = self.body()
-            if data is not None:
-                self.reply(200, data)
-
-    if not callable(serve):
-        raise Failure("serve is not callable")
-    client, peer = socket.socketpair()
-    try:
-        client.sendall(b"POST /echo HTTP/1.0\r\nContent-Length: 5\r\n\r\nhello")
-        handler = Echo(peer, ("local", 0), _Stub())
-        if handler.connection.gettimeout() is None:
-            raise Failure("Handler: no socket timeout")
-        peer.close()
-        chunks = []
-        while chunk := client.recv(4096):
-            chunks.append(chunk)
-    finally:
-        client.close()
-    answer = b"".join(chunks)
-    if not answer.startswith(b"HTTP/1.0 200") or not answer.endswith(b"\r\n\r\nhello"):
-        raise Failure(f"Handler: {answer!r}")
-
-
 def _case_syslog() -> None:
     from .syslogger import _SyslogHandler, syslog_journal
     root = logging.getLogger()
@@ -244,9 +193,6 @@ CASES: list[tuple[str, Callable[[], None]]] = [
     ("settings", _case_settings),
     ("tool", _case_tool),
     ("which_and_input", _case_which_and_input),
-    ("x509", _case_x509),
-    ("http", _case_http),
-    ("server", _case_server),
     ("syslog", _case_syslog),
     ("lock_and_ledger", _case_lock_and_ledger),
     ("metric", _case_metric),
@@ -282,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     anchors = tls_anchors()
     if anchors == 0:
         if args.require_tls_trust:
-            print("case 13 tls: no trust anchors found", file=sys.stderr)
+            print(f"case {len(CASES) + 1} tls: no trust anchors found", file=sys.stderr)
             return 1
         print("warning: no trust anchors found", file=sys.stderr)
     verdict = "checked"

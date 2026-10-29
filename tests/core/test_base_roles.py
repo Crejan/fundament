@@ -475,8 +475,8 @@ def test_each_guard_passes_the_fixtures_and_refuses_a_bad_value(projected, role)
     assert not _guard_holds(role, {**hosts[0], **BAD[role]})
 
 
-def test_the_converge_playbook_and_the_six_roles_pass_the_syntax_check(tmp_path, can_bind):
-    """Live: ansible-playbook itself. Joins the runner's skipped tests."""
+def test_the_converge_playbook_passes_the_syntax_check(can_bind):
+    """Live: ansible-playbook itself; the roles load in test_the_roles_load_as_ansible_tasks."""
     import os
     import subprocess
     import sys
@@ -484,15 +484,12 @@ def test_the_converge_playbook_and_the_six_roles_pass_the_syntax_check(tmp_path,
     if not can_bind:
         pytest.skip("ansible-playbook's RPC manager binds a local port, which this sandbox "
                     "refuses (can_bind); run unsandboxed: make test")
-    play = tmp_path / "roles.yml"
-    play.write_text(yaml.safe_dump([{"hosts": "all", "gather_facts": False,
-                                     "roles": [f"fundament.core.{r}" for r in ROLES]}]))
     env = {**os.environ, "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections")}
     playbook = Path(sys.executable).parent / "ansible-playbook"
-    for target in (COLLECTION / "playbooks" / "converge.yml", play):
-        done = subprocess.run([str(playbook), "--syntax-check", "-i", "localhost,", str(target)],
-                              capture_output=True, text=True, env=env, cwd=ROOT, check=False)
-        assert done.returncode == 0, done.stdout + done.stderr
+    done = subprocess.run([str(playbook), "--syntax-check", "-i", "localhost,",
+                           str(COLLECTION / "playbooks" / "converge.yml")],
+                          capture_output=True, text=True, env=env, cwd=ROOT, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 # -- decision 51 -----------------------------------------------------------------------
@@ -994,7 +991,7 @@ def test_r2_checked_apt_calls_and_plain_templating_are_no_hit(tmp_path, name):
     assert not [h for h in hits if h[0] == "apt-insecure"], hits
 
 
-def test_r2_a_template_splitting_a_switch_is_a_hit(tmp_path):
+def test_r2_a_switch_split_by_a_template_is_still_an_apt_insecure_hit(tmp_path):
     problems = _surface(tmp_path, "- name: t\n  ansible.builtin.debug: {msg: hi}\n",
                         {"templates/x.j2": "Acquire::Allow{{ '' }}InsecureRepositories "
                          "\"true\";\n"})
@@ -1223,6 +1220,26 @@ def _apt_render(hv: dict, own: bool) -> bool:
         task["ansible.builtin.set_fact"]["base_apt_render"])
 
 
+def test_a_dry_run_that_would_install_the_libraries_reads_no_sources():
+    """Review 7: check mode installs nothing, so the module would miss its library."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    tasks = DataLoader().load_from_file(str(_role("base") / "tasks" / "packages.yml"),
+                                        trusted_as_template=True)
+    task = next(t for t in tasks
+                if t["name"] == "Decide whether the sources can be read in this run")
+    for check, changed, render, read in ((True, True, True, False), (True, False, True, True),
+                                         (False, True, True, True), (False, False, False,
+                                                                     False)):
+        variables = {"ansible_check_mode": check, "base_apt_render": render,
+                     "base_apt_libraries": {"changed": changed}}
+        assert Templar(loader=DataLoader(), variables=variables).template(
+            task["ansible.builtin.set_fact"]["base_apt_read"]) is read
+    gated = {t["name"]: t.get("when") for t in tasks}
+    assert gated["Read the distribution's sources"] == "base_apt_read"
+
+
 def test_r6_a_removed_mirror_points_base_s_file_back_at_the_distribution(projected):
     """Review finding 6: with the mirror gone every source task was skipped and the file
     kept naming the decommissioned mirror."""
@@ -1231,7 +1248,7 @@ def test_r6_a_removed_mirror_points_base_s_file_back_at_the_distribution(project
     assert _apt_render(desk, own=False) is False
     assert _apt_render({**desk, "base_mirror_debian": "http://m.example.org/d"}, own=False)
     tasks = _yaml(_role("base") / "tasks" / "packages.yml")
-    gated = [t["name"] for t in tasks if t.get("when") == "base_apt_render"
+    gated = [t["name"] for t in tasks if t.get("when") in ("base_apt_render", "base_apt_read")
              or "base_apt_render" in (t.get("when") or [])]
     assert "Render the distribution's sources, the main archive on the site's mirror if any" \
         in gated and "Convert the distribution's own entries" in gated

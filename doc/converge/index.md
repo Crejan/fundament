@@ -47,8 +47,8 @@ In order, each step refusing before the next:
    control character (`settings.path_refusal`): what quoting cannot
    carry is refused, a space is quoted.
 2. The installed `ansible-core` at least `release.ANSIBLE_MIN`, read once
-   through `importlib.metadata`: the version the fixed configuration was
-   enumerated against.
+   through `importlib.metadata` and compared through `packaging.version`:
+   the version the fixed configuration was enumerated against.
 3. [The second boundary](#the-second-boundary) on the site checkout,
    which pins the commit the run reads (`boundary.checked_commit`), then,
    when the runner runs from a source checkout, on the
@@ -581,13 +581,22 @@ is in the trust list, the first-use list and the probe too. Two files:
   [the snapshot](#the-snapshot) (`HostKey.public`), and a play target's
   imported slot value from the store. A half that is a link or not a
   regular file, or that holds no key, is refused with exit 2: a strict
-  host's key comes only from the commit the boundary checked. A key line
-  whose type is not a key type word (`ssh.KEY_TYPE`) is dropped.
+  host's key comes only from the commit the boundary checked. Each line is
+  rebuilt from the key `cryptography` loads from it (`ssh.strict_lines`
+  over `fundament_secrets.generators.ssh_public_key`), so the seed file
+  carries the library's spelling of the key and no other text of the
+  site; a line that loads no key is dropped.
 - **The carried file** `<state>/known_hosts`, copied into the run. It
   lives under the runner's state directory only, never in the site or
-  the store, and a line in it counts only for its own alias. Afterwards
-  the model hosts' lines are merged back atomically (0600, other aliases
-  kept), on every exit path; a first contact is compared with the
+  the store, and a line in it counts only for its own alias: a model
+  host's carried lines are what `ssh-keygen -F <alias> -f <file>` finds.
+  Afterwards the model hosts' lines are merged back atomically (0600), on
+  every exit path: a copy of the carried file loses each model host's
+  lines through `ssh-keygen -R <alias> -f <copy>`, the `.old` file `-R`
+  leaves is deleted, the run's lines of those hosts are appended, and the
+  copy replaces the carried file; every other alias's lines stay as they
+  were. Lookup and removal match host patterns, which is sound because the
+  runner writes plain aliases (`HashKnownHosts no`). A first contact is compared with the
   snapshot's half, else with the public key the gate reported minting
   in this run, never with the worktree. It is never a source of truth.
 

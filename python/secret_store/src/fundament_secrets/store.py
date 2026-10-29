@@ -305,7 +305,8 @@ class Store:
     def public_half(self, ref: Ref, data: bytes) -> bytes | None:
         """The public half the slot's pair generator derives from an imported value, the
         same `public_of` `init` uses on a generated one; None for a slot without a pair.
-        A value that is not of the generator's kind refuses the put, naming the ref."""
+        A value that is not of the generator's kind refuses the put, naming the ref; one
+        whose half differs from the one in place is `_put_with_public`'s to refuse."""
         slot = self.slot(ref)
         if slot is None or not slot.generator or not generator(slot.generator).pair:
             return None

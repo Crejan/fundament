@@ -9,15 +9,17 @@ adds its own without patching this one.
 from __future__ import annotations
 
 import base64
-import hashlib
-import math
 import secrets
 import string
-import textwrap
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from typing import Any, ClassVar
+
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519, padding, rsa, x25519
+from cryptography.hazmat.primitives.serialization import SSHPublicKeyTypes
 
 from .errors import GeneratorError
 
@@ -123,73 +125,6 @@ class Token(Generator):
         return value.encode(), Public({"bytes": str(p["bytes"]), "encoding": p["encoding"]})
 
 
-# Curve25519 field arithmetic in plain Python: generation runs once per key on the
-# operator's controller, so a timing channel has no remote observer.
-_P = 2**255 - 19
-
-
-def x25519(scalar: bytes, u: bytes) -> bytes:
-    """RFC 7748 section 5: the X25519 function on 32-byte strings."""
-    k = bytearray(scalar)
-    k[0] &= 248
-    k[31] &= 127
-    k[31] |= 64
-    kn = int.from_bytes(k, "little")
-    x1 = int.from_bytes(u, "little") & ((1 << 255) - 1)
-    x2, z2, x3, z3, swap = 1, 0, x1, 1, 0
-    for t in reversed(range(255)):
-        bit = (kn >> t) & 1
-        swap ^= bit
-        if swap:
-            x2, x3, z2, z3 = x3, x2, z3, z2
-        swap = bit
-        a, b = (x2 + z2) % _P, (x2 - z2) % _P
-        aa, bb = a * a % _P, b * b % _P
-        e = (aa - bb) % _P
-        c, d = (x3 + z3) % _P, (x3 - z3) % _P
-        da, cb = d * a % _P, c * b % _P
-        x3 = (da + cb) ** 2 % _P
-        z3 = x1 * (da - cb) ** 2 % _P
-        x2 = aa * bb % _P
-        z2 = e * (aa + 121665 * e) % _P
-    if swap:
-        x2, z2 = x3, z3
-    return (x2 * pow(z2, _P - 2, _P) % _P).to_bytes(32, "little")
-
-
-_D = -121665 * pow(121666, _P - 2, _P) % _P
-_BY = 4 * pow(5, _P - 2, _P) % _P
-_BX = 15112221349535400772501151409588531511454012693041857206046113283949847762202
-_BASE = (_BX, _BY, 1, _BX * _BY % _P)
-
-
-def _ed_add(p: tuple, q: tuple) -> tuple:
-    a = (p[1] - p[0]) * (q[1] - q[0]) % _P
-    b = (p[1] + p[0]) * (q[1] + q[0]) % _P
-    c = 2 * p[3] * q[3] * _D % _P
-    d = 2 * p[2] * q[2] % _P
-    e, f, g, h = b - a, d - c, d + c, b + a
-    return (e * f % _P, g * h % _P, f * g % _P, e * h % _P)
-
-
-def ed25519_public(seed: bytes) -> bytes:
-    """RFC 8032 section 5.1.5: the public key of a 32-byte private key."""
-    h = bytearray(hashlib.sha512(seed).digest()[:32])
-    h[0] &= 248
-    h[31] &= 127
-    h[31] |= 64
-    s = int.from_bytes(h, "little")
-    point, acc = _BASE, (0, 1, 1, 0)
-    while s:
-        if s & 1:
-            acc = _ed_add(acc, point)
-        point = _ed_add(point, point)
-        s >>= 1
-    zinv = pow(acc[2], _P - 2, _P)
-    x, y = acc[0] * zinv % _P, acc[1] * zinv % _P
-    return (y | ((x & 1) << 255)).to_bytes(32, "little")
-
-
 class WireGuard(Generator):
     name = "wireguard"
     kind = "text"
@@ -197,11 +132,8 @@ class WireGuard(Generator):
 
     def generate(self, params=None):
         self.check(params)
-        private = bytearray(secrets.token_bytes(32))
-        private[0] &= 248
-        private[31] &= 127
-        private[31] |= 64
-        secret = base64.b64encode(bytes(private))
+        private = x25519.X25519PrivateKey.generate().private_bytes_raw()
+        secret = base64.b64encode(private)
         return secret, self.public_of(secret)
 
     def public_of(self, value, params=None):
@@ -211,180 +143,61 @@ class WireGuard(Generator):
             private = b""
         if len(private) != 32:
             raise GeneratorError(f"generator {self.name}: not a base64 WireGuard private key")
-        public = base64.b64encode(x25519(private, (9).to_bytes(32, "little")))
-        return Public({"public_key": public.decode()}, public)
+        key = x25519.X25519PrivateKey.from_private_bytes(private)
+        half = base64.b64encode(key.public_key().public_bytes_raw())
+        return Public({"public_key": half.decode()}, half)
 
 
-def _string(data: bytes) -> bytes:
-    return len(data).to_bytes(4, "big") + data
-
-
-def _mpint(value: int) -> bytes:
-    """An SSH mpint: big-endian two's complement, minimal, a zero byte before a set top bit."""
-    if value == 0:
-        return _string(b"")
-    raw = value.to_bytes((value.bit_length() + 8) // 8, "big")
-    return _string(raw)
-
-
-def openssh_private(key_type: str, public_blob: bytes, private_fields: bytes, comment: str,
-                    check: bytes | None = None) -> bytes:
-    """An unencrypted `openssh-key-v1` file; `check` fixed only to compare encodings in tests."""
-    check = secrets.token_bytes(4) if check is None else check
-    private = (check + check + _string(key_type.encode()) + private_fields
-               + _string(comment.encode()))
-    pad = 1
-    while len(private) % 8:
-        private += bytes([pad])
-        pad += 1
-    body = (b"openssh-key-v1\0" + _string(b"none") + _string(b"none") + _string(b"")
-            + (1).to_bytes(4, "big") + _string(public_blob) + _string(private))
-    return ("-----BEGIN OPENSSH PRIVATE KEY-----\n"
-            + "\n".join(textwrap.wrap(base64.b64encode(body).decode(), 70))
-            + "\n-----END OPENSSH PRIVATE KEY-----\n").encode()
-
-
-def public_line(public_blob: bytes, comment: str) -> tuple[str, str]:
-    """The authorized_keys line and the SHA256 fingerprint of a public key blob."""
-    key_type = public_blob[4:4 + int.from_bytes(public_blob[:4], "big")].decode()
-    line = f"{key_type} {base64.b64encode(public_blob).decode()}" + (
-        f" {comment}" if comment else "")
-    digest = base64.b64encode(hashlib.sha256(public_blob).digest()).decode().rstrip("=")
-    return line, f"SHA256:{digest}"
-
-
-def openssh_ed25519(seed: bytes, comment: str, check: bytes | None = None
-                    ) -> tuple[bytes, str, str]:
-    """The private key file, the public line and its fingerprint of an ed25519 seed."""
-    public = ed25519_public(seed)
-    blob = _string(b"ssh-ed25519") + _string(public)
-    pem = openssh_private("ssh-ed25519", blob, _string(public) + _string(seed + public),
-                          comment, check)
-    return (pem, *public_line(blob, comment))
-
-
-# Trial division by the primes below this rejects most candidates before a modexp.
-_SIEVE_LIMIT = 2000
-_SMALL_PRIMES = [n for n in range(3, _SIEVE_LIMIT, 2)
-                 if all(n % d for d in range(3, int(n ** 0.5) + 1, 2))]
-# Miller-Rabin rounds with random bases: an error bound of 4**-64 per accepted prime.
-_MR_ROUNDS = 64
-RSA_E = 65537
-
-
-def probably_prime(n: int, rounds: int = _MR_ROUNDS) -> bool:
-    if n < 2:
-        return False
-    for q in (2, *_SMALL_PRIMES):
-        if n % q == 0:
-            return n == q
-    d, r = n - 1, 0
-    while d % 2 == 0:
-        d //= 2
-        r += 1
-    for _ in range(rounds):
-        x = pow(2 + secrets.randbelow(n - 3), d, n)
-        if x in (1, n - 1):
+def ssh_public_key(line: str) -> SSHPublicKeyTypes | None:
+    """The key of a public key line, with or without a leading host field; None when no
+    two adjacent words of it load as one."""
+    fields = line.split()
+    for i in range(len(fields) - 1):
+        try:
+            return serialization.load_ssh_public_key(
+                f"{fields[i]} {fields[i + 1]}".encode())
+        except (ValueError, UnsupportedAlgorithm):
             continue
-        for _ in range(r - 1):
-            x = pow(x, 2, n)
-            if x == n - 1:
-                break
-        else:
-            return False
-    return True
+    return None
 
 
-def _rsa_prime(bits: int) -> int:
-    while True:
-        # The top two bits set make p*q exactly 2*bits long; the low bit makes it odd.
-        p = secrets.randbits(bits) | (3 << (bits - 2)) | 1
-        if math.gcd(p - 1, RSA_E) == 1 and probably_prime(p):
-            return p
+def ssh_line(key: SSHPublicKeyTypes) -> str:
+    """`<type> <base64>` of a public key, as authorized_keys and known_hosts carry it."""
+    return key.public_bytes(serialization.Encoding.OpenSSH,
+                            serialization.PublicFormat.OpenSSH).decode()
 
 
-def rsa_key(bits: int) -> tuple[int, int, int, int, int, int]:
-    """(n, e, d, iqmp, p, q) of a fresh key; d modulo lcm(p-1, q-1) as FIPS 186 asks."""
-    half = bits // 2
-    while True:
-        p, q = _rsa_prime(half), _rsa_prime(bits - half)
-        # FIPS 186-4 B.3.1: |p - q| > 2**(bits/2 - 100), so Fermat factoring cannot apply.
-        if abs(p - q) <= 1 << (half - 100):
-            continue
-        n = p * q
-        if n.bit_length() != bits:
-            continue
-        lam = (p - 1) * (q - 1) // math.gcd(p - 1, q - 1)
-        d = pow(RSA_E, -1, lam)
-        return n, RSA_E, d, pow(q, -1, p), p, q
+def ssh_fingerprint(key: SSHPublicKeyTypes) -> str:
+    """The SHA256 fingerprint as `ssh-keygen -l` prints it."""
+    digest = serialization.ssh_key_fingerprint(key, hashes.SHA256())
+    return "SHA256:" + base64.b64encode(digest).decode().rstrip("=")
 
 
-def openssh_rsa(key: tuple[int, int, int, int, int, int], comment: str,
-                check: bytes | None = None) -> tuple[bytes, str, str]:
-    n, e, d, iqmp, p, q = key
-    blob = _string(b"ssh-rsa") + _mpint(e) + _mpint(n)
-    fields = b"".join(_mpint(v) for v in (n, e, d, iqmp, p, q))
-    return (openssh_private("ssh-rsa", blob, fields, comment, check),
-            *public_line(blob, comment))
+# Signed with the private key and verified with the public half: the pair check.
+_PROBE = b"fundament ssh-key pair check"
+_MAGIC = b"openssh-key-v1\0"
 
 
-def _take(data: bytes, at: int) -> tuple[bytes, int]:
-    if at + 4 > len(data):
-        raise ValueError("truncated")
-    size = int.from_bytes(data[at:at + 4], "big")
-    if at + 4 + size > len(data):
-        raise ValueError("truncated")
-    return data[at + 4:at + 4 + size], at + 4 + size
+def _embedded(value: bytes) -> SSHPublicKeyTypes:
+    """The public key an openssh-key-v1 file carries in its header, the one `ssh-keygen -y`
+    prints and OpenSSH signs as: cryptography builds the key from the private section and
+    never compares an ed25519 seed with it. Called after cryptography read the file."""
+    body = base64.b64decode("".join(value.decode("ascii").strip().splitlines()[1:-1]))
+    at = len(_MAGIC)
+    for _ in range(3):  # cipher, kdf, kdf options
+        at += 4 + int.from_bytes(body[at:at + 4], "big")
+    at += 4  # the key count, one
+    blob = body[at + 4:at + 4 + int.from_bytes(body[at:at + 4], "big")]
+    kind = blob[4:4 + int.from_bytes(blob[:4], "big")]
+    return serialization.load_ssh_public_key(kind + b" " + base64.b64encode(blob))
 
 
-def _rsa_bits(blob: bytes) -> int:
-    _, at = _take(blob, 0)
-    _, at = _take(blob, at)  # e
-    n, _ = _take(blob, at)
-    return int.from_bytes(n, "big").bit_length()
-
-
-def openssh_public_blob(value: bytes, name: str = "ssh-key") -> bytes:
-    """The public key blob of an unencrypted ed25519 or rsa openssh-key-v1 file, checked
-    against the key its private section holds."""
-    try:
-        text = value.decode("ascii").strip()
-        head, tail = "-----BEGIN OPENSSH PRIVATE KEY-----", "-----END OPENSSH PRIVATE KEY-----"
-        if not (text.startswith(head) and text.endswith(tail)):
-            raise ValueError("not an OpenSSH private key")
-        body = base64.b64decode("".join(text[len(head):-len(tail)].split()), validate=True)
-        magic = b"openssh-key-v1\0"
-        if not body.startswith(magic):
-            raise ValueError("not openssh-key-v1")
-        cipher, at = _take(body, len(magic))
-        kdf, at = _take(body, at)
-        _, at = _take(body, at)  # kdf options
-        if cipher != b"none" or kdf != b"none":
-            raise ValueError("passphrase-protected; import the key without a passphrase")
-        if int.from_bytes(body[at:at + 4], "big") != 1:
-            raise ValueError("not exactly one key")
-        blob, at = _take(body, at + 4)
-        private, _ = _take(body, at)
-        if private[:4] != private[4:8]:
-            raise ValueError("check bytes differ")
-        key_type, inner = _take(private, 8)
-        if key_type == b"ssh-ed25519":
-            public, inner = _take(private, inner)
-            pair, _ = _take(private, inner)
-            if blob != _string(b"ssh-ed25519") + _string(public) or len(pair) != 64 \
-                    or ed25519_public(pair[:32]) != public or pair[32:] != public:
-                raise ValueError("the private key does not match its public key")
-        elif key_type == b"ssh-rsa":
-            n, inner = _take(private, inner)
-            e, inner = _take(private, inner)
-            if blob != _string(b"ssh-rsa") + _string(e) + _string(n):
-                raise ValueError("the private key does not match its public key")
-        else:
-            raise ValueError(f"key type {key_type.decode(errors='replace')} is neither "
-                             "ssh-ed25519 nor ssh-rsa")
-        return blob
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise GeneratorError(f"generator {name}: {exc}") from None
+def _verify(private, public) -> None:
+    if isinstance(private, rsa.RSAPrivateKey):
+        signature = private.sign(_PROBE, padding.PKCS1v15(), hashes.SHA256())
+        public.verify(signature, _PROBE, padding.PKCS1v15(), hashes.SHA256())
+    else:
+        public.verify(private.sign(_PROBE), _PROBE)
 
 
 class SshKey(Generator):
@@ -394,6 +207,8 @@ class SshKey(Generator):
     # rsa for an appliance that accepts nothing else; ed25519 everywhere it can.
     params = {"type": (str, "ed25519", ("ed25519", "rsa")), "bits": (int, 3072, None),
               "comment": (str, "", None)}
+    # OpenSSH's choice and the only exponent every consumer takes.
+    RSA_E = 65537
 
     def check(self, given):
         if (given or {}).get("type", "ed25519") == "ed25519" and "bits" in (given or {}):
@@ -409,21 +224,47 @@ class SshKey(Generator):
 
     def generate(self, params=None):
         p = self.check(params)
-        if p["type"] == "rsa":
-            private = openssh_rsa(rsa_key(p["bits"]), p["comment"])[0]
-        else:
-            private = openssh_ed25519(secrets.token_bytes(32), p["comment"])[0]
+        key = (rsa.generate_private_key(self.RSA_E, p["bits"]) if p["type"] == "rsa"
+               else ed25519.Ed25519PrivateKey.generate())
+        private = key.private_bytes(serialization.Encoding.PEM,
+                                    serialization.PrivateFormat.OpenSSH,
+                                    serialization.NoEncryption())
         return private, self.public_of(private, params)
 
     def public_of(self, value, params=None):
-        """The public line of an unencrypted openssh-key-v1 file, the comment the slot
-        declares (as `generate` writes it); a key whose private part does not hold the
-        public key of its header, or a passphrase-protected one, is refused."""
+        """The public line of an unencrypted OpenSSH private key with the comment the slot
+        declares (as `generate` writes it). The pair is checked: the key derived from the
+        private section must be the public key the file carries, and a signature of the
+        private key must verify with that one. A slot's public half already in place is
+        the store's to compare. A passphrase-protected key, or one of another type, is
+        refused."""
         p = self.check(params)
-        blob = openssh_public_blob(value, self.name)
-        key_type = blob[4:4 + int.from_bytes(blob[:4], "big")].decode()
-        fields = {"type": "ed25519"} if key_type == "ssh-ed25519" else {
-            "type": "rsa", "bits": str(_rsa_bits(blob))}
-        line, fingerprint = public_line(blob, p["comment"])
-        return Public({**fields, "public_key": line, "fingerprint": fingerprint},
-                      line.encode())
+        try:
+            key = serialization.load_ssh_private_key(value, None)
+        except TypeError:
+            raise GeneratorError(f"generator {self.name}: passphrase-protected; import the "
+                                 "key without a passphrase") from None
+        except (ValueError, UnsupportedAlgorithm) as exc:
+            raise GeneratorError(f"generator {self.name}: {exc}") from None
+        if not isinstance(key, ed25519.Ed25519PrivateKey | rsa.RSAPrivateKey):
+            raise GeneratorError(f"generator {self.name}: the key is neither ssh-ed25519 "
+                                 "nor ssh-rsa")
+        derived = ssh_line(key.public_key())
+        try:
+            half = _embedded(value)
+        except (ValueError, UnsupportedAlgorithm) as exc:
+            raise GeneratorError(f"generator {self.name}: {exc}") from None
+        if ssh_line(half) != derived:
+            raise GeneratorError(f"generator {self.name}: the private key does not match "
+                                 "the public key the file carries")
+        try:
+            _verify(key, half)
+        except (InvalidSignature, TypeError):
+            raise GeneratorError(f"generator {self.name}: a signature of the private key "
+                                 "does not verify with the public key the file carries"
+                                 ) from None
+        fields = {"type": "ed25519"} if isinstance(key, ed25519.Ed25519PrivateKey) else {
+            "type": "rsa", "bits": str(key.key_size)}
+        line = derived + (f" {p['comment']}" if p["comment"] else "")
+        return Public({**fields, "public_key": line,
+                       "fingerprint": ssh_fingerprint(key.public_key())}, line.encode())

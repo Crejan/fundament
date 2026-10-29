@@ -20,6 +20,7 @@ COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
 CLIENT = COLLECTION / "roles" / "identity_client"
 GATE = COLLECTION / "roles" / "login_gate"
+SYNC = COLLECTION / "roles" / "ticket_sync"
 
 
 def _yaml(path: Path):
@@ -82,10 +83,19 @@ def _module(name: str):
 SUCCESS, UNAVAIL, UNKNOWN, FAIL = "success", "authinfo_unavail", "user_unknown", "default"
 
 
-def _account(results: dict) -> bool:
-    """Linux-PAM's jump semantics over common-account for the given module results."""
-    lines = [line.split() for line in (CLIENT / "files" / "common-account").read_text()
-             .splitlines() if line.startswith("account ")]
+# Debian's account stack as pam-auth-update writes it with the unix and sss profiles on
+# (bookworm, trixie; the sss profile's Account block).
+ACCOUNT = """account\t[success=1 new_authtok_reqd=done default=ignore]\tpam_unix.so
+account\trequisite\t\t\tpam_deny.so
+account\trequired\t\t\tpam_permit.so
+account\tsufficient\t\t\tpam_localuser.so
+account\t[default=bad success=ok user_unknown=ignore]\tpam_sss.so
+"""
+
+
+def _account(results: dict, text: str = ACCOUNT) -> bool:
+    """Linux-PAM's jump semantics over an account stack for the given module results."""
+    lines = [line.split() for line in text.splitlines() if line.startswith("account")]
     i, ok, bad = 0, False, False
     while i < len(lines):
         words = lines[i]
@@ -105,6 +115,8 @@ def _account(results: dict) -> bool:
                 ok = ok or got == SUCCESS
                 i += int(action) + 1
                 continue
+        elif control == "sufficient" and got == SUCCESS and not bad:
+            return True
         elif control == "requisite" and got != SUCCESS:
             return False
         elif control == "required":
@@ -115,10 +127,6 @@ def _account(results: dict) -> bool:
 
 
 def test_a_local_account_never_reaches_pam_sss():
-    lines = [line for line in (CLIENT / "files" / "common-account").read_text().splitlines()
-             if line.startswith("account ")]
-    assert lines[0] == "account [success=1 default=ignore] pam_localuser.so"
-    assert lines[1].endswith(" pam_sss.so")
     # root, the automation login, cron: local, with SSSD's socket dead (an error, never
     # user_unknown)
     assert _account({"pam_localuser.so": SUCCESS, "pam_sss.so": UNAVAIL})
@@ -126,47 +134,54 @@ def test_a_local_account_never_reaches_pam_sss():
     assert _account({"pam_localuser.so": FAIL, "pam_sss.so": SUCCESS})
     assert not _account({"pam_localuser.so": FAIL, "pam_sss.so": FAIL})
     assert not _account({"pam_localuser.so": FAIL, "pam_sss.so": UNAVAIL})
+    without = ACCOUNT.replace("account\tsufficient\t\t\tpam_localuser.so\n", "")
+    assert not _account({"pam_localuser.so": SUCCESS, "pam_sss.so": UNAVAIL}, without)
 
 
-# Debian's common-session as pam-auth-update writes it with the sss profile on.
-SESSION = """# here are the per-package modules (the "Primary" block)
-session\t[default=1]\t\t\tpam_permit.so
+# Debian's stock session profiles: (priority, interactive only, the Session line), with
+# the Primary block pam-auth-update writes before every Additional line.
+PRIMARY = """session\t[default=1]\t\t\tpam_permit.so
 session\trequisite\t\t\tpam_deny.so
 session\trequired\t\t\tpam_permit.so
-session\trequired\tpam_unix.so
-session\toptional\t\t\tpam_sss.so
-session\toptional\tpam_systemd.so
 """
+STOCK = [(256, False, "required\tpam_unix.so"), (128, True, "optional\t\t\tpam_sss.so"),
+         (0, False, "optional\tpam_systemd.so")]
 
 
-def _lineinfile(tmp_path, text: str) -> str:
-    """The role's lineinfile task as Ansible runs the module, on a copy of the file."""
+def _profile(path: Path) -> tuple[int, bool, str]:
+    fields, session = {}, None
+    for line in path.read_text().splitlines():
+        if session is not None:
+            session = line.strip()
+            break
+        key, _, value = line.partition(":")
+        if key == "Session":
+            session = ""
+        fields[key] = value.strip()
+    return int(fields["Priority"]), fields["Session-Interactive-Only"] == "yes", session
+
+
+def _stack(*profiles: tuple[int, bool, str], interactive: bool = True) -> str:
+    """common-session (or -noninteractive) as pam-auth-update orders Additional lines:
+    by priority, highest first."""
     import base64
-    import json
-    import subprocess
-    import sys
 
-    path = tmp_path / "common-session"
-    path.write_text(text)
-    task = _task(CLIENT, "Let local accounts' sessions skip pam_sss")["ansible.builtin.lineinfile"]
-    line = _yaml(CLIENT / "vars" / "main.yml")["identity_client_localuser_session"]
-    args = {**task, "path": str(path), "line": line,
-            "_ansible_tmpdir": str(tmp_path), "_ansible_remote_tmp": str(tmp_path)}
-    spec = tmp_path / "args.json"
-    spec.write_text(json.dumps({"ANSIBLE_MODULE_ARGS": args}))
-    done = subprocess.run([sys.executable, "-m", "ansible.modules.lineinfile", str(spec)],
-                          capture_output=True, text=True, check=False)
-    assert json.loads(done.stdout).get("failed") is not True, done.stdout
-    return base64.b64encode(path.read_bytes()).decode()
+    lines = [f"session\t{text}" for prio, only, text in sorted(
+        profiles, key=lambda p: -p[0]) if interactive or not only]
+    return base64.b64encode((PRIMARY + "\n".join(lines) + "\n").encode()).decode()
 
 
-def _session_checked(content: str) -> bool:
-    task = _loaded(CLIENT, "Refuse a session stack where a local account reaches pam_sss")
-    templar = _templar(CLIENT, {"identity_client_session": {"content": content}})
-    lines = templar.template(task["vars"]["identity_client_session_lines"])
-    templar.available_variables = {**templar.available_variables,
-                                   "identity_client_session_lines": lines}
-    return templar.evaluate_conditional(task["ansible.builtin.assert"]["that"])
+def _checked(session: str, account: str = ACCOUNT, mkhomedir: bool = False) -> bool:
+    import base64
+
+    task = _loaded(CLIENT, "Refuse a PAM stack where a local account reaches pam_sss")
+    templar = _templar(CLIENT, {"identity_client_mkhomedir": mkhomedir,
+                                "identity_client_stacks": {"results": [
+                                    {"content": session},
+                                    {"content": base64.b64encode(account.encode()).decode()}]}})
+    variables = {k: templar.template(v) for k, v in task["vars"].items()}
+    templar.available_variables = {**templar.available_variables, **variables}
+    return all(templar.evaluate_conditional(c) for c in task["ansible.builtin.assert"]["that"])
 
 
 def _reached(text: str, local: bool) -> list[str]:
@@ -194,37 +209,82 @@ def _reached(text: str, local: bool) -> list[str]:
     return reached
 
 
-def test_a_local_accounts_session_never_reaches_pam_sss(tmp_path):
-    content = _lineinfile(tmp_path, SESSION)
-    assert _session_checked(content)
+def test_a_local_accounts_session_never_reaches_pam_sss():
+    ours = _profile(CLIENT / "files" / "fundament-localuser")
+    content = _stack(*STOCK, ours)
+    assert _checked(content)
     assert "pam_sss.so" not in _reached(content, local=True)
     assert "pam_sss.so" in _reached(content, local=False)
     assert "pam_systemd.so" in _reached(content, local=True)
-    again = _lineinfile(tmp_path, __import__("base64").b64decode(content).decode())
-    assert again == content  # idempotent
+    # interactive only, as sss: the noninteractive stack has no pam_sss to jump over, and
+    # a jump there would skip pam_systemd for every local account
+    quiet = _stack(*STOCK, ours, interactive=False)
+    assert "pam_systemd.so" in _reached(quiet, local=True)
 
 
-def test_a_stray_localuser_line_elsewhere_is_refused(tmp_path):
-    stray = SESSION.replace("session\trequired\tpam_unix.so",
-                            "session [success=1 default=ignore] pam_localuser.so\n"
-                            "session\trequired\tpam_unix.so")
-    content = _lineinfile(tmp_path, stray)
-    assert not _session_checked(content)
+def test_a_stack_without_the_jump_a_stray_jump_or_the_account_line_is_refused():
+    ours = _profile(CLIENT / "files" / "fundament-localuser")
+    assert not _checked(_stack(*STOCK))  # pam-auth-update skipped a locally modified file
+    stray = (300, True, "[success=1 default=ignore]\tpam_localuser.so")
+    assert not _checked(_stack(*STOCK, stray))
+    assert not _checked(_stack(*STOCK, ours),
+                        ACCOUNT.replace("account\tsufficient\t\t\tpam_localuser.so\n", ""))
+    assert not _checked(_stack(*STOCK, ours, (0, False, "optional\tpam_mkhomedir.so")))
+    assert _checked(_stack(*STOCK, ours, (0, False, "optional\tpam_mkhomedir.so")),
+                    mkhomedir=True)
 
 
 def test_a_session_stack_without_the_sss_profile_is_refused():
     import base64
 
     task = _loaded(CLIENT, "Refuse a session stack without the sss profile")
-    for text, ok in ((SESSION, True), (SESSION.replace("pam_sss.so", "pam_foo.so"), False)):
+    stack = base64.b64decode(_stack(*STOCK)).decode()
+    for text, ok in ((stack, True), (stack.replace("pam_sss.so", "pam_foo.so"), False)):
         templar = _templar(CLIENT, {"identity_client_session_before": {
             "content": base64.b64encode(text.encode()).decode()}})
         assert templar.evaluate_conditional(task["ansible.builtin.assert"]["that"]) is ok
 
 
-def test_the_comment_no_longer_claims_user_unknown_with_sssd_down():
-    text = (CLIENT / "files" / "common-account").read_text()
-    assert "even when SSSD is down" not in text and "skips pam_sss" in text
+# -- review round: what 5a024e9 left on its hosts ----------------------------------------
+
+def test_the_earlier_hook_line_goes_on_enable_and_disable_and_none_may_stay():
+    import base64
+    import re
+
+    old = _yaml(SYNC / "vars" / "main.yml")["ticket_sync_old_hook"]
+    kick = "/opt/fundament/current/venv/bin/python -I -m fundament_host.identity.kick"
+    assert re.search(old, f"session optional pam_exec.so quiet type=open_session {kick}")
+    assert not re.search(old, f"session\toptional pam_exec.so quiet type=open_session {kick}")
+    for file, profile in (("enable.yml", "Install the session hook's profile"),
+                          ("disable.yml", "Take the session hook out")):
+        names = _names(SYNC, file)
+        assert names.index("Take out the hook an earlier converge appended") \
+            < names.index(profile)
+    # The vars file loads untrusted here: the line as the play renders it.
+    prefix = {"ticket_sync_pam_line": f"session optional pam_exec.so quiet type=open_session "
+                                      f"{kick}"}
+    ours = f"session\toptional pam_exec.so quiet type=open_session {kick}\n"
+    stray = f"session optional pam_exec.so quiet type=open_session /old{kick[14:]}\n"
+    for file, name, cases in (
+            ("enable.yml", "Refuse a session stack without the hook",
+             ((ours, True), (ours + stray, False), ("", False))),
+            ("disable.yml", "Refuse a session stack that still starts the sync",
+             (("", True), (ours, False), (stray, False)))):
+        task = _loaded(SYNC, name, file)
+        for text, ok in cases:
+            templar = _templar(SYNC, {**prefix, "ticket_sync_session": {
+                "content": base64.b64encode(text.encode()).decode()}})
+            assert templar.evaluate_conditional(task["ansible.builtin.assert"]["that"]) is ok
+
+
+def test_the_earlier_sssd_drop_in_goes_before_sssd_conf_and_restarts_sssd():
+    names = _names(CLIENT)
+    drop = _task(CLIENT, "Remove the earlier SSSD tuning drop-in")
+    assert drop["ansible.builtin.file"] == {"path": "/etc/sssd/conf.d/50-fundament.conf",
+                                            "state": "absent"}
+    assert names.index(drop["name"]) < names.index("Write SSSD's configuration")
+    assert "identity_client_old_dropin is changed" in _task(
+        CLIENT, "Restart SSSD on the checked configuration")["when"]
 
 
 # -- ruling 4 ---------------------------------------------------------------------------
@@ -374,7 +434,7 @@ def test_every_responder_socket_is_enabled_and_started_then_a_lookup_answers():
     lookup = _task(CLIENT, "Look up a group every realm has through SSSD")
     assert lookup["ansible.builtin.command"]["argv"][:3] == ["/usr/bin/getent", "-s", "sss"]
     assert lookup["until"] == "identity_client_lookup.rc == 0"
-    assert names.index("Remove the services line from sssd.conf") \
+    assert names.index("Write SSSD's configuration") \
         < names.index("Restart SSSD on the checked configuration") \
         < names.index("Enable and start every responder socket") < names.index(lookup["name"])
     assert "Run the SSSD sudo responder" not in names
@@ -448,8 +508,8 @@ def test_an_enrolled_host_proves_its_keytab_every_run():
     assert _templar(CLIENT, {"identity_client_enrolled": True}).evaluate_conditional(
         prove["when"])
     assert names.index("Refuse a keytab without the model's host principal") \
-        < names.index(prove["name"]) < names.index("Write the account stack, local accounts "
-                                                   "past pam_sss")
+        < names.index(prove["name"]) < names.index(
+            "Install the profile that lets local accounts' sessions skip pam_sss")
 
 
 def _prove(rc: int, err: str = "") -> dict:

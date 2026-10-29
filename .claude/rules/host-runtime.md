@@ -37,11 +37,11 @@ upgrade must not change what a program imports.
   version as a metric, so a host left behind is visible before it matters.
 - **The core library** holds mechanism without domain: run a child with a
   timeout, load settings, log to the journal, write a metric file
-  atomically with the right mode, take a lock, HTTP client and server,
-  x509 parsing. Domain modules (zfs, restic, backup) sit on top of the
-  primitives and no primitive imports one. A helper enters the library
-  when a second caller exists or when it codifies a trap that already
-  cost something; the trap is one of its tests.
+  atomically with the right mode, take a lock. Domain modules (zfs,
+  restic, backup) sit on top of the primitives and no primitive imports
+  one. A helper enters the library when a second caller exists or when
+  it codifies a trap that already cost something; the trap is one of its
+  tests.
 - **One settings contract per program.** A program reads one settings
   file whose schema lives with the program; the role renders it from the
   role's inputs. The schema is the contract between role and program and

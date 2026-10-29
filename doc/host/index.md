@@ -10,16 +10,20 @@ is the host kit: [kit.md](kit.md).
 `python/host` is the distribution `fundament-host`, import name
 `fundament_host`: mechanism without domain, standard library only. No
 runtime dependency means no upgrade or CVE obligation on the hosts that
-carry it and no compiler or distribution package there. The API, with the
+carry it and no compiler or distribution package there. Where the host
+already has a system tool for a job, a program asks it through `process`
+instead of reimplementing it (`findmnt`, `linux-version`); where a library
+would be heavier than the code it replaces, the code stays ours
+([../decisions/2026-10-29-established-tools.md](../decisions/2026-10-29-established-tools.md)). The API, with the
 reason for each helper, lives in the module docstrings; the package
 docstring holds the export table.
 
 - **Primitives**: `process` (start a child with a deadline), `query` (ask a
   command a question), `settings`, `log`, `syslogger`, `files`, `locks`,
-  `metrics`, `http`, `server`.
-- **Domain namespaces**: `x509`, `zfs`, `restic`, `backup`, `updates`,
-  `disks`, `identity`, exported whole (`fundament_host.x509.certificate`, never a bare
-  `certificate`). `updates` and `disks` carry the base roles' programs,
+  `metrics`.
+- **Domain namespaces**: `zfs`, `restic`, `backup`, `updates`, `disks`,
+  `identity`, exported whole (`fundament_host.backup.ledger`, never a bare
+  `ledger`). `updates` and `disks` carry the base roles' programs,
   `identity` the identity client's ([programs.md](programs.md)). No
   primitive imports a domain module; a test walks the imports.
 - **Self-test**: `selftest`, the entry point `fundament-host-selftest`
@@ -27,7 +31,7 @@ docstring holds the export table.
 
 Names resolve lazily: importing the package loads no submodule, asking for
 `run` loads `process` only. A login hook asks for `run`, `load_settings`
-and `syslog_journal`; it must neither load TLS and `http.server` nor fail
+and `syslog_journal`; it must neither load TLS nor fail
 because an unrelated module cannot be imported. The cost: `import
 fundament_host` proves nothing, which is why the self-test imports every
 module first.
@@ -103,16 +107,6 @@ misread another.
 - **A lock is had or refused.** `lock` names its holder in the lock file;
   an uncaught `LockBusy` ends the program non-zero and a program exits
   `locks.EXIT_BUSY`. There is no way to spell "skip".
-- **HTTP returns every outcome.** `http_request` has a whole-exchange
-  deadline, follows no redirect unless asked, takes no proxy from the
-  environment, speaks http and https only, and never sends credentials
-  (`Authorization`, `Cookie`) across a redirect that leaves the origin.
-  `server` has a whole-connection deadline, a connection cap and a body
-  cap; a chunked request body is answered 411.
-- **X.509 is read, not validated.** `x509` is a strict DER reader so no
-  host carries a second OpenSSL and no check parses `openssl x509 -text`.
-  It decides no trust. `Name.rfc4514()` spells a name as the
-  `cryptography` package does, so a label rendered by either is the same.
 - **Secrets stay off argv.** The library passes a secret only as a file
   path or as `input=` to a child.
 

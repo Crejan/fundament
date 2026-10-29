@@ -8,13 +8,14 @@ query can answer. All problems are collected and raised as one ModelError.
 from __future__ import annotations
 
 import base64
-import binascii
 import re
 import stat
 from dataclasses import replace
 from pathlib import Path
 
-from fundament_host.x509 import certificate
+from cryptography import x509
+from cryptography.hazmat.primitives.serialization import Encoding
+
 from fundament_secrets.errors import RefError
 from fundament_secrets.refs import parse_ref
 from fundament_secrets.routes import parse_config
@@ -157,7 +158,6 @@ def _automation_public(c: Check, site_dir: Path) -> str | None:
     return line
 
 
-_PEM_BLOCK = re.compile(r"-----BEGIN CERTIFICATE-----([A-Za-z0-9+/=\s]*)-----END CERTIFICATE-----")
 _PEM_WHOLE = re.compile(
     r"(?:\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]*-----END CERTIFICATE-----)+\s*")
 
@@ -165,9 +165,9 @@ _PEM_WHOLE = re.compile(
 def _realm_ca(c: Check, site_dir: Path) -> tuple[str, ...] | None:
     """The realm CA's certificates (REALM_CA), each its DER as one canonical base64 string;
     absent is None, which the bindings that need it refuse. Checked whole: certificate
-    blocks and whitespace only, strict base64, DER the host library's reader takes, no
-    duplicate. Not checked: expiry, the CA flag, the signature; a load does not read the
-    clock, and trust is the operator's commit."""
+    blocks and whitespace only (cryptography's reader skips other text), certificates
+    cryptography reads, no duplicate. Not checked: expiry, the CA flag, the signature; a
+    load does not read the clock, and trust is the operator's commit."""
     where = f"site {site_dir.name}: {REALM_CA}"
     text = _public_text(c, site_dir, REALM_CA, "realm CA")
     if text is None:
@@ -176,15 +176,15 @@ def _realm_ca(c: Check, site_dir: Path) -> tuple[str, ...] | None:
         c.add(f"{where}: not certificate blocks alone (-----BEGIN CERTIFICATE----- ... "
               "-----END CERTIFICATE-----, whitespace between)")
         return None
+    try:
+        certificates = x509.load_pem_x509_certificates(text.encode("ascii"))
+    except ValueError as exc:
+        c.add(f"{where}: a block is no certificate ({exc})")
+        return None
     out: list[str] = []
-    for n, block in enumerate(_PEM_BLOCK.finditer(text), start=1):
-        try:
-            der = base64.b64decode("".join(block.group(1).split()), validate=True)
-            certificate(der)
-        except (binascii.Error, ValueError) as exc:
-            c.add(f"{where}: block {n} is no certificate ({exc})")
-            return None
-        canonical = base64.b64encode(der).decode("ascii")
+    for n, cert in enumerate(certificates, start=1):
+        # The DER as it was read: the strings bound to roles do not depend on a re-encoding.
+        canonical = base64.b64encode(cert.public_bytes(Encoding.DER)).decode("ascii")
         if canonical in out:
             c.add(f"{where}: block {n} repeats block {out.index(canonical) + 1}")
             return None

@@ -16,9 +16,7 @@ cannot be imported):
 | atomic_write | files |
 | lock, Lock, LockBusy, EXIT_BUSY | locks |
 | metric, Metric, render_metrics, write_metrics, parse_metrics | metrics |
-| http_request, HttpResponse | http |
-| serve, Handler | server |
-| x509, zfs, restic, backup, updates, disks, identity | (namespaces) |
+| zfs, restic, backup, updates, disks, identity | (namespaces) |
 """
 
 from importlib import import_module
@@ -55,11 +53,6 @@ _EXPORTS: dict[str, str | None] = {
     "render_metrics": "metrics",
     "write_metrics": "metrics",
     "parse_metrics": "metrics",
-    "http_request": "http",
-    "HttpResponse": "http",
-    "serve": "server",
-    "Handler": "server",
-    "x509": None,
     "zfs": None,
     "restic": None,
     "backup": None,

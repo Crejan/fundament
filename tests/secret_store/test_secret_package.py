@@ -41,8 +41,8 @@ def test_importing_the_package_loads_no_submodule():
     assert out == "[]"
 
 
-def test_stdlib_only_and_no_model_import():
-    allowed = set(sys.stdlib_module_names) | {"fundament_secrets"}
+def test_imports_are_the_stdlib_and_cryptography_and_no_model():
+    allowed = set(sys.stdlib_module_names) | {"fundament_secrets", "cryptography"}
     for path in SRC.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):

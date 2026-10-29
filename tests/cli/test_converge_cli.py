@@ -455,7 +455,7 @@ def presenting(monkeypatch, line: str) -> list:
 
     def scan(run, tools, host, address):
         calls.append(host)
-        return [ssh.fingerprint(ssh.key_of(line)[1])]
+        return [ssh.fingerprint(ssh.key_of(line))]
 
     monkeypatch.setattr(ssh, "scan", scan)
     return calls

@@ -9,6 +9,8 @@ from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from packaging.version import Version
+
 from fundament_model.profile_table import ROLE
 
 PACKAGE = Path(__file__).resolve().parents[1]  # .../fundament_cli
@@ -84,14 +86,6 @@ def role_refusals(roles: Iterable[str], root: Path) -> list[str]:
     return out
 
 
-def _parse(text: str) -> tuple[int, ...]:
-    out = []
-    for part in text.split(".")[:2]:
-        digits = "".join(c for c in part if c.isdigit()) if part else ""
-        out.append(int(digits or 0))
-    return tuple(out)
-
-
 def ansible_refusal() -> str | None:
     """Why the installed ansible-core cannot run the configuration, or None (B5)."""
     want = ".".join(map(str, ANSIBLE_MIN))
@@ -99,7 +93,7 @@ def ansible_refusal() -> str | None:
         found = version("ansible-core")
     except PackageNotFoundError:
         return f"ansible-core is not installed; the converge needs {want} or later"
-    if _parse(found) < ANSIBLE_MIN:
+    if Version(found).release[:2] < ANSIBLE_MIN:
         return (f"ansible-core {found} is installed; the converge's configuration is "
                 f"enumerated against {want} and needs {want} or later")
     return None

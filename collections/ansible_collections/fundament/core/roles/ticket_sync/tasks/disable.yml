@@ -1,10 +1,45 @@
 ---
-# The hook first, then the timer; settings and units stay, inert.
-- name: Take the session hook out
+# The hook first, then the timer; settings and units stay, inert. Debian's prerm order:
+# the profile is removed from the stack, then its file goes.
+- name: Take out the hook an earlier converge appended
   ansible.builtin.lineinfile:
     path: /etc/pam.d/common-session
-    regexp: "{{ ticket_sync_pam_regexp }}"
+    regexp: "{{ ticket_sync_old_hook }}"
     state: absent
+
+- name: Look for the session hook's profile
+  ansible.builtin.stat:
+    path: /usr/share/pam-configs/fundament-ticket-sync
+  register: ticket_sync_profile_present
+
+- name: Take the session hook out
+  ansible.builtin.command:
+    argv: [pam-auth-update, --package, --remove, fundament-ticket-sync]
+  changed_when: true
+  when: ticket_sync_profile_present.stat.exists
+
+- name: Remove the session hook's profile
+  ansible.builtin.file:
+    path: /usr/share/pam-configs/fundament-ticket-sync
+    state: absent
+
+- name: Read the session stack
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: ticket_sync_session
+  when: not ansible_check_mode
+
+- name: Refuse a session stack that still starts the sync
+  ansible.builtin.assert:
+    that: >-
+      (ticket_sync_session.content | b64decode).splitlines() | map('split')
+      | map('join', ' ') | select('search', 'fundament_host[.]identity[.]kick') | list
+      | length == 0
+    fail_msg: >-
+      /etc/pam.d/common-session still starts the ticket sync: pam-auth-update leaves a
+      locally modified stack alone; review the local change, run pam-auth-update --force
+      and converge again
+  when: not ansible_check_mode
 
 - name: Look for the timer
   ansible.builtin.stat:

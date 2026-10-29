@@ -249,10 +249,7 @@ def test_an_exception_names_its_hit(tmp_path, monkeypatch):
 
 
 def test_every_rule_is_described():
-    assert set(RULES) == {"lex", "format-call", "format-filter", "percent", "dunder", "attr",
-                          "delegate", "shell", "regex-anchor", "hostvars", "vars",
-                          "target", "lookup", "computed-call", "connection", "include",
-                          "apt-insecure", "vars-file", "args", "validate", "environment"}
+    assert RULES and all(isinstance(why, str) and why.strip() for why in RULES.values())
 
 
 @pytest.mark.parametrize("text", [

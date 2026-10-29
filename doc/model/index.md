@@ -123,24 +123,24 @@ binding refuses the input
 ### The realm CA's public file
 
 `Site.realm_ca` holds the realm CA's certificates from
-`<site>/public/realm-ca.pem` (`bindings.REALM_CA`), each its DER
-re-encoded as one canonical base64 string; `people.realm_ca(site)` is the
+`<site>/public/realm-ca.pem` (`bindings.REALM_CA`), each its DER as
+read, one canonical base64 string; `people.realm_ca(site)` is the
 query. `.pem`, not `.pub`, so the store's walk of public halves never
 takes it for an orphan; top-level under `public/`, so it collides with no
 namespace directory of the store. The read follows the automation key's
 rules (no link on any component, a regular file, ASCII). The file is
 checked whole:
 
-- certificate blocks and whitespace only, as a full match of the text;
-- each body strict base64;
-- each DER parsed by `fundament_host.x509.certificate`;
-- no certificate twice.
+- certificate blocks and whitespace only, as a full match of the text:
+  the reader skips text outside blocks, so this policy is the model's;
+- every block a certificate `cryptography.x509.load_pem_x509_certificates`
+  reads;
+- no certificate twice, compared on the DER.
 
-A failure is a load problem naming the file and the block. Not checked:
-expiry, the CA flag, the signature; a load does not read the clock, and
-trust is the operator's commit. The DER reader is the host library's, the
-one module of it the model imports (`fundament-model` depends on
-`fundament-host`; a test holds the import set), so there is one reader.
+A failure is a load problem naming the file; a repeated certificate names
+both blocks. Not checked: expiry, the CA flag, the signature; a load does
+not read the clock, and trust is the operator's commit. The model takes
+`cryptography` for this and depends on no host package.
 
 Absent is `None`, never a problem. The bindings that need it
 (`bind_identity_client`, `bind_ca_trust`) refuse the input naming the file

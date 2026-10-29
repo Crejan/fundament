@@ -47,12 +47,52 @@
     enabled: true
     state: "{{ 'restarted' if ticket_sync_timer_file is changed else 'started' }}"
 
-# Appended after pam-auth-update's block, so a libpam upgrade keeps it; optional and a
-# hook that always exits 0, so it never refuses a login. An entered program: -I keeps
-# the session's PYTHON* variables out of root's interpreter.
-- name: Start the sync at every session open
+# A pam-auth-update profile, so a libpam upgrade keeps the hook; optional and a hook that
+# always exits 0, so it never refuses a login. An entered program: -I keeps the session's
+# PYTHON* variables out of root's interpreter.
+- name: Take out the hook an earlier converge appended
   ansible.builtin.lineinfile:
     path: /etc/pam.d/common-session
-    regexp: "{{ ticket_sync_pam_regexp }}"
-    line: "session optional pam_exec.so quiet type=open_session {{ ticket_sync_kit_prefix }}/current/venv/bin/python -I -m fundament_host.identity.kick"
-    insertafter: EOF
+    regexp: "{{ ticket_sync_old_hook }}"
+    state: absent
+
+- name: Install the session hook's profile
+  ansible.builtin.template:
+    src: fundament-ticket-sync.j2
+    dest: /usr/share/pam-configs/fundament-ticket-sync
+    owner: root
+    group: root
+    mode: "0644"
+  register: ticket_sync_profile
+
+- name: Read the session stack
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: ticket_sync_session_before
+
+- name: Start the sync at every session open
+  ansible.builtin.command:
+    argv: [pam-auth-update, --package, --enable, fundament-ticket-sync]
+  changed_when: true
+  when: >-
+    ticket_sync_profile is changed
+    or ticket_sync_pam_line not in (ticket_sync_session_before.content | b64decode)
+       .splitlines() | map('split') | map('join', ' ')
+
+- name: Read the session stack again
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: ticket_sync_session
+  when: not ansible_check_mode
+
+- name: Refuse a session stack without the hook
+  ansible.builtin.assert:
+    that: >-
+      (ticket_sync_session.content | b64decode).splitlines() | map('split')
+      | map('join', ' ') | select('search', 'fundament_host[.]identity[.]kick') | list
+      == [ticket_sync_pam_line]
+    fail_msg: >-
+      /etc/pam.d/common-session does not hold {{ ticket_sync_pam_line }} as its one sync
+      hook: pam-auth-update leaves a locally modified stack alone; review the local
+      change, run pam-auth-update --force and converge again
+  when: not ansible_check_mode

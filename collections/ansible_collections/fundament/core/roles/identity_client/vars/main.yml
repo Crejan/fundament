@@ -1,7 +1,8 @@
 ---
 # Product constants, not inputs (role vars outrank host vars).
 # Debian family only (decision 55, C2): the PAM files this role writes are Debian's.
-identity_client_packages: [freeipa-client, sssd-tools, sssd-dbus]
+# krb5-user: klist, which the keytab module reads the keytab with.
+identity_client_packages: [freeipa-client, sssd-tools, sssd-dbus, krb5-user]
 # The model's patterns, re-checked here so a direct caller is held too.
 identity_client_realm_pattern: '^[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?([.][A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+\Z'
 identity_client_dotted: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)*\Z'
@@ -27,5 +28,9 @@ identity_client_sshd_unit: ssh
 # The ccache contract (client 3.5): constants, because the NFS GSS upcall fixes them. The
 # 10- drop-in is the only setter the guard admits.
 identity_client_ccache_dropin: /etc/krb5.conf.d/10-ccache-path
-# The jump over pam_sss a local account takes in the session phase (decision 58 ruling 1).
+# The jump over pam_sss a local account takes in the session phase (decision 58 ruling 1),
+# as pam-auth-update writes the product's profile (files/fundament-localuser).
 identity_client_localuser_session: session [success=1 default=ignore] pam_localuser.so
+# The line of the stock sss profile that keeps a local account off pam_sss in the account
+# phase (bookworm, trixie, jammy, noble).
+identity_client_localuser_account: account sufficient pam_localuser.so

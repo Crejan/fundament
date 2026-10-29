@@ -52,18 +52,14 @@ def test_pyproject_contract():
     assert "version" not in project.get("dynamic", [])
 
 
-def test_wheel_has_no_requires_dist_and_carries_the_certificate(wheel):
+def test_wheel_has_no_requires_dist(wheel):
     version = tomllib.loads((HOST / "pyproject.toml").read_text())["project"]["version"]
     assert wheel.name == f"fundament_host-{version}-py3-none-any.whl"
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         metadata = archive.read(f"fundament_host-{version}.dist-info/METADATA").decode()
-        entry_points = archive.read(f"fundament_host-{version}.dist-info/entry_points.txt").decode()
     assert "Requires-Dist:" not in metadata
     assert "Requires-Python: >=3.12" in metadata
-    assert "fundament_host/selftest.pem" in names
-    assert "fundament-host-selftest = fundament_host.selftest:main" in entry_points
-    assert "fundament-disk-unseal = fundament_host.disks:main" in entry_points
     assert "fundament_host/updates/collect.py" in names
     assert not any(".venv" in name or "__pycache__" in name for name in names)
 

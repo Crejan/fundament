@@ -53,6 +53,7 @@ base_apt_sources:
     vendor_list: /etc/apt/sources.list
     vendor_sources: /etc/apt/sources.list.d/ubuntu.sources
 base_apt_sources_file: /etc/apt/sources.list.d/fundament.sources
+base_apt_sources_libraries: [python3-apt, python3-debian]
 # A pocket's suite suffix: the role's inputs name pockets, never a suite template.
 base_apt_pocket_suffix: {release: "", updates: -updates, backports: -backports}
 # The keyring directory a keyring link may resolve into.

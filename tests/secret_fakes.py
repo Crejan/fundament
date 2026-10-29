@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from fundament_secrets import (
     DerivedSlot,
@@ -123,3 +126,15 @@ def build_store(site_dir: Path, slots=SLOTS, routes=(), entities=None, shared=No
     for _p, t in routes:
         providers[t] = MemoryProvider(type_=t)
     return Store(view, providers)
+
+
+@functools.cache
+def ssh_key(seed: bytes) -> tuple[bytes, str]:
+    """An unencrypted OpenSSH ed25519 private key of a fixed 32-byte seed and its public line;
+    one value per seed (the serialisation's check bytes are random)."""
+    key = ed25519.Ed25519PrivateKey.from_private_bytes(seed)
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
+                            serialization.NoEncryption())
+    line = key.public_key().public_bytes(serialization.Encoding.OpenSSH,
+                                         serialization.PublicFormat.OpenSSH).decode()
+    return pem, line

@@ -5,12 +5,12 @@ fixtures; the second proves a directory is optional for every class."""
 from __future__ import annotations
 
 import base64
+import datetime
 import os
-import subprocess
-import sys
 from dataclasses import replace
 
 import pytest
+from cryptography.hazmat.primitives.serialization import Encoding
 
 from fundament_model import (
     ModelError,
@@ -250,31 +250,43 @@ def _pem(der: bytes) -> str:
 
 
 def test_the_ca_file_loads_as_one_base64_string_per_certificate(site, sites_dir):
-    from fundament_host.x509 import certificate, pem_certificates
+    from cryptography import x509
 
-    ders = pem_certificates((sites_dir / "example" / CA).read_bytes())
-    assert site.realm_ca == tuple(base64.b64encode(d).decode() for d in ders)
-    assert certificate(ders[0]).subject.rfc4514() == "CN=Certificate Authority,O=EXAMPLE.ORG"
+    [cert] = x509.load_pem_x509_certificates((sites_dir / "example" / CA).read_bytes())
+    assert site.realm_ca == (base64.b64encode(cert.public_bytes(Encoding.DER)).decode(),)
     assert all("\n" not in c for c in site.realm_ca)
     assert layout_reads(CA) and not layout_reads("public/other.pem")
 
 
-def test_two_certificates_load_in_file_order(copy):
-    from fundament_host import selftest
+def _self_signed() -> bytes:
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
 
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, "second")])
+    now = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(1).not_valid_before(now)
+            .not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
+    return cert.public_bytes(Encoding.DER)
+
+
+def test_two_certificates_load_in_file_order(copy):
     first = (copy.root / CA).read_text()
-    second = open(os.path.join(os.path.dirname(selftest.__file__), "selftest.pem")).read()
-    (copy.root / CA).write_text(first + "\n" + second)
-    assert len(copy.load().realm_ca) == 2
+    second = _self_signed()
+    (copy.root / CA).write_text(first + "\n" + _pem(second))
+    realm_ca = copy.load().realm_ca
+    assert len(realm_ca) == 2 and realm_ca[1] == base64.b64encode(second).decode()
 
 
 @pytest.mark.parametrize("mutate, problem", [
     (lambda t: "comment\n" + t, "not certificate blocks alone"),
     (lambda t: t + "trailing text\n", "not certificate blocks alone"),
     (lambda t: t.replace("MIIB", "MII*", 1), "not certificate blocks alone"),
-    (lambda t: t.replace("MIIB", "MI=B", 1), "block 1 is no certificate"),
+    (lambda t: t.replace("MIIB", "MI=B", 1), "a block is no certificate"),
     (lambda t: t + t, "block 2 repeats block 1"),
-    (lambda t: _pem(b"\x30\x03\x02\x01\x00"), "block 1 is no certificate"),
+    (lambda t: _pem(b"\x30\x03\x02\x01\x00"), "a block is no certificate"),
 ])
 def test_a_ca_file_that_is_not_certificates_alone_is_refused(copy, mutate, problem):
     path = copy.root / CA
@@ -294,17 +306,6 @@ def test_a_linked_ca_file_is_refused(copy, tmp_path):
 def test_a_missing_ca_file_on_a_local_site_is_nothing(second):
     assert second.realm_ca is None
     assert not any("realm-ca" in f for f in second.findings)
-
-
-def test_d5_the_model_imports_x509_and_nothing_else_of_the_host_library():
-    """Decision 56: in a fresh interpreter, loading the model pulls fundament_host and
-    fundament_host.x509 of that package, nothing else."""
-    code = ("import sys, fundament_model; "
-            "print(' '.join(sorted(m for m in sys.modules "
-            "if m == 'fundament_host' or m.startswith('fundament_host.'))))")
-    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True,
-                          check=True)
-    assert done.stdout.split() == ["fundament_host", "fundament_host.x509"]
 
 
 def test_the_realm_values_have_one_home(site):

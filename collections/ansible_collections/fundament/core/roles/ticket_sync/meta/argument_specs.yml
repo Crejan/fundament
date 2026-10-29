@@ -8,7 +8,7 @@ argument_specs:
         user's own principal that SSSD never saw, then, as each user, writes the freshest
         ticket into the user's other ccaches and, where /home is a krb5 share, into the
         shared copy other hosts pull from, and sweeps expired delegated ccaches no session
-        names. A session hook at the end of common-session starts it at every login.
+        names. A session hook, a pam-auth-update profile, starts it at every login.
       - The units are written and systemd reloaded before the timer starts and before the
         hook asks for the unit. With ticket_sync_enabled false the hook leaves first, then
         the timer stops; the files stay.

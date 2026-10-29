@@ -74,61 +74,79 @@ integer seconds) are mechanism defaults a class may set.
    answering (the key was not put to the test), and a clock skew past the
    KDC's limit (`krb5_host.SKEW`; the key was refused for the time, never
    judged: fix the host's time source, then converge).
-10. **The session stack**: `pam_mkhomedir` out of `common-session` when
-    `/home` is a share; left as the distribution set it otherwise. Then
-    the same jump as the account phase (step 12): the file stays
-    `pam-auth-update`'s, so the role refuses a stack without the sss
-    profile's `pam_sss` line (the message names `pam-auth-update --enable
-    sss`), inserts `identity_client_localuser_session` directly before the
-    first `pam_sss` line, and checks (not in check mode) that every
-    `pam_sss` session line follows it directly. An insert leaves a
-    `pam_localuser` line already elsewhere where it is, so the check is
-    what refuses one.
+10. **The PAM stacks**, both left to `pam-auth-update`:
+    - the profile `/usr/share/pam-configs/fundament-localuser` (a file)
+      puts `identity_client_localuser_session` into the session phase.
+      Its priority sorts it between the unix profile and the sss profile,
+      so the jump lands directly before the sss profile's `pam_sss` line;
+      interactive-only like the sss profile, because in
+      `common-session-noninteractive` no `pam_sss` follows and the jump
+      would skip the next module for every local account;
+    - a stack without the sss profile's `pam_sss` session line is refused
+      (the message names `pam-auth-update --enable sss`);
+    - `pam-auth-update --package --disable mkhomedir` when `/home` is a
+      share and the session stack carries `pam_mkhomedir`; left as the
+      distribution set it otherwise;
+    - `pam-auth-update --package --enable fundament-localuser` when the
+      profile changed or its line is missing from `common-session`;
+    - the account phase needs no profile: the stock sss profile already
+      puts `identity_client_localuser_account` directly before its
+      `pam_sss` line;
+    - then the check (not in check mode), over both files read again:
+      every session `pam_sss` line directly follows the session jump,
+      `common-account` has a `pam_sss` line and every one directly follows
+      the account line, and no `pam_mkhomedir` where `/home` is a share.
+      `pam-auth-update` leaves a locally modified stack alone, so a local
+      edit shows here: the failure names `pam-auth-update --force`, run
+      after reviewing the local change.
+
+    The jumps keep local accounts (root, the automation login, cron's) off
+    SSSD: a stopped or crash-looping SSSD leaves its socket file behind,
+    and `pam_sss` then answers an error, never `user_unknown`.
 11. SSSD's unit drop-in (after the network, restart on failure), daemon
     reload on change, enabled and started.
-12. `common-account` written whole: `pam_localuser` first, which jumps a
-    local account (root, the automation login, cron's) past `pam_sss`;
-    then `pam_sss` with `user_unknown=ignore` for directory users, then
-    `pam_unix`. The jump is what keeps local accounts off SSSD:
-    a stopped or crash-looping SSSD leaves its socket file behind, and
-    `pam_sss` then answers an error, never `user_unknown`, which
-    `default=bad` turns into a refusal.
-13. `sudoers: files sss` in nsswitch: a local rule decides first. Sudo
+12. `sudoers: files sss` in nsswitch: a local rule decides first. Sudo
     rules come from the directory.
-14. A login banner in `profile.d`, silent with a valid ticket.
-15. The SSH client drop-in ([below](#the-ssh-client-drop-in)).
-16. The SSSD drop-in `/etc/sssd/conf.d/50-fundament.conf`, mode 0600, the
-    one writer of the tuning beside the installer's `sssd.conf`; its
-    section is `domain/<domain>`, which the join wrote. Written and, on a
-    change, checked with `sssctl config-check` in one `block`; a refused
-    drop-in is removed in the `rescue` and the role fails, so SSSD keeps
-    running on the installer's configuration. `/etc/sssd/conf.d` is the
-    package's, with the package's mode: the role never creates it, and a
-    missing one fails the role by name (an incomplete sssd install; not
-    in check mode).
-17. **SSSD restarted inline**, not by a handler: any `services =` line is
-    removed from `sssd.conf` (the socket-activated responders refuse to
-    start beside one), and SSSD restarts when that line or the checked
-    drop-in changed. Then every responder socket a login, a key or a sudo
+13. A login banner in `profile.d`, silent with a valid ticket.
+14. The SSH client drop-in ([below](#the-ssh-client-drop-in)).
+15. **`/etc/sssd/sssd.conf` written whole** from `templates/sssd.conf.j2`,
+    mode 0600, after the tuning drop-in an earlier release wrote
+    (`/etc/sssd/conf.d/50-fundament.conf`) is removed, since a `conf.d`
+    snippet overrides the file: the settings the installer writes for the
+    realm, `krb5_realm` always from `identity_client_realm` (the model lets
+    the realm differ from the upper-case domain, and the ipa provider
+    would otherwise take it from `ipa_domain`), the product's tuning (the SSSD timings, the renewable lifetime, the ccache
+    template, InfoPipe's readers and attributes) and no `services` line,
+    beside which the socket-activated responders refuse to start. Each
+    write is checked first with `sssctl config-check -c` on the staged
+    file, so a refused configuration never lands and SSSD keeps running on
+    the one before. The file is the product's: a local edit is overwritten
+    on the next converge. Whether the template still matches what the
+    installer writes is checked per distribution release by the operator
+    ([What the operator still verifies](index.md#what-the-operator-still-verifies)).
+16. **SSSD restarted inline**, not by a handler, when the file changed
+    or the old drop-in went.
+    Then every responder socket a login, a key or a sudo
     rule reaches (`identity_client_sockets`: nss, pam, pam-priv, ssh,
     sudo) is enabled and started. `sssd-pam-priv.socket` is skipped, with
     a note, when its unit is not under `/usr/lib/systemd/system` (newer
     SSSD packages ship none; the pam responder's own socket then serves
-    privileged callers); the other four are required. A refusal, a running SSSD that still has
-    its services line after an interrupted run, restarts SSSD once and
-    tries again. `sssd-ifp.service`, the one responder without a socket,
-    enabled. Last a lookup through the nss responder alone, `getent -s sss
-    group` of `identity_client_probe_group` (a group every realm has),
-    retried while SSSD comes online (not in check mode): an answer proves
-    the responder, its socket and the domain.
-18. **The ccache contract**: `/etc/krb5.conf.d` created (0755 root), then
+    privileged callers); the other four are required. A refusal (an SSSD
+    still running an earlier configuration after an interrupted run)
+    restarts SSSD once and tries again. `sssd-ifp.service`, the one
+    responder without a socket, enabled. Last a lookup through the nss
+    responder alone, `getent -s sss group` of
+    `identity_client_probe_group` (a group every realm has), retried while
+    SSSD comes online (not in check mode): an answer proves the responder,
+    its socket and the domain.
+17. **The ccache contract**: `/etc/krb5.conf.d` created (0755 root), then
     `10-ccache-path` sets `default_ccache_name`
     to the product's FILE path; the KCM drop-in sssd ships is overwritten
     with an inert body (a removed conffile comes back); `20-renew-lifetime`
     the window; the installer's `default_ccache_name` stripped from
     `/etc/krb5.conf`. Then `krb5_ccache_guard` with `10-ccache-path` as
     the one admitted setter (not in check mode).
-19. **The keys drop-ins**, after the join, since the keys come from SSSD;
+18. **The keys drop-ins**, after the join, since the keys come from SSSD;
     `/run/sshd` ensured first, each validated with `sshd -t -f`.
     `03-fundament-root-keys.conf` (a file, not a template): `Match User
     root`, `AuthorizedKeysCommand none`, so root's keys come from the file
@@ -203,10 +221,13 @@ No `ForwardAgent`, no host-key exception
 Collection modules of `fundament.core`, stdlib, check-mode safe, no link
 followed; arguments and returns in each module's `DOCUMENTATION`.
 
-- **`krb5_keytab`**, read-only: parses the keytab's binary format itself
-  and returns its principals and host principals, never key material. No
-  `klist`, no locale, testable on fixture bytes. A malformed file fails
-  with the byte offset.
+- **`krb5_keytab`**, read-only: opens the keytab once itself, following
+  no link, a regular file within its size cap (the trust boundary), and
+  hands that descriptor to `klist -k FILE:/dev/fd/<n>` under `LC_ALL=C`,
+  so `klist` reads exactly the file that was checked. It returns the
+  principals and host principals of the `KVNO Principal` table, never key
+  material. `klist` comes from `krb5-user`, among the role's packages
+  (step 2); a missing `klist` fails naming the package.
 - **`krb5_host_ticket`**, read-only: step 9 of
   [Order of a converge](#order-of-a-converge); returns `unreachable`.
   The `kinit -k` argv, the texts that mean no KDC answered

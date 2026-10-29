@@ -175,8 +175,9 @@ or the store; whether `PATH` joins this obligation is open
 ## The package
 
 `python/secret_store` is the distribution `fundament-secrets`, import name
-`fundament_secrets`, standard library only; the one optional dependency is
-the `import` extra (PyYAML), loaded inside the migration command only. The
+`fundament_secrets`. Its one dependency is `cryptography`, for the key
+generators ([Generators](#generators)); the one optional dependency is the
+`import` extra (PyYAML), loaded inside the migration command only. The
 export table is the package docstring; names resolve lazily, so importing
 the package loads no provider.
 
@@ -302,13 +303,7 @@ and defaults of each are its `params` in
 `fundament_secrets.generators`. `pair` marks a key pair, whose public half
 is a site file `check` expects beside the ref ([Public halves](#public-halves)).
 A pair generator's `generate` returns `public_of` of what it made, so a
-generated and an imported value derive their half the same way:
-`ssh-key` reads the public blob of an unencrypted `openssh-key-v1` file,
-checked against its private section, and gives the line with the slot's
-comment (`generators.openssh_public_blob`); `wireguard` computes X25519
-of the private key. A value that is not of the generator's kind (garbage,
-a passphrase-protected key, a private part that does not match its
-header) raises `GeneratorError`.
+generated and an imported value derive their half the same way.
 
 | Generator | Kind | Public part |
 |---|---|---|
@@ -317,16 +312,40 @@ header) raises `GeneratorError`.
 | `wireguard` | text | the public key |
 | `ssh-key` | blob | the OpenSSH public line, type, bits (rsa), SHA256 fingerprint |
 
-`ssh-key` writes an unencrypted `openssh-key-v1` private key of `type`
-`ed25519` (the default) or `rsa`; `bits` applies to rsa only and is refused
-with ed25519. Use rsa only for a consumer that accepts nothing else.
+`ssh-key` writes an unencrypted OpenSSH private key of `type` `ed25519`
+(the default) or `rsa`, without a comment; the slot's `comment` goes on the
+public line only. `bits` applies to rsa only and is refused with ed25519;
+the exponent is `SshKey.RSA_E`. Use rsa only for a consumer that accepts
+nothing else.
 
-All key material is computed in Python: X25519 (RFC 7748), the ed25519
-public key (RFC 8032), RSA primes by a small-prime sieve and Miller-Rabin,
-`e = 65537`, `d` modulo `lcm(p-1, q-1)`. No subprocess, no key temp file.
-The arithmetic is not constant time: it runs once per key on the operator's
-controller, where an rsa key takes seconds, not milliseconds. The tests hold the output against the RFC vectors and against `ssh-keygen`
-where it is installed.
+Key material is generated, derived and serialised by `cryptography`, in
+memory: no subprocess, no key temp file, no `ssh-keygen` or `wg` needed.
+The SHA256 fingerprint is the spelling `ssh-keygen -l` prints.
+
+### The pair check
+
+`public_of` refuses a value that is not of the generator's kind
+(`GeneratorError`): garbage, a passphrase-protected key, a key of another
+type than ed25519 or rsa, an RSA key OpenSSL's key check rejects, an
+OpenSSH file whose header key differs from its private section, a
+truncated or malformed file. On top of what the library checks, `ssh-key`
+checks the pair against the public key the OpenSSH private file carries
+in its header (the key `ssh-keygen -y` prints), on every path (`init`,
+`put`, `put --replace`, the import):
+
+- the public key derived from the private section must equal the
+  embedded one;
+- a signature made with the private key must verify with the embedded
+  key, for ed25519 and rsa.
+
+`cryptography` builds an ed25519 key from its seed and never compares it
+with the embedded public key, and it exposes no way to read that key, so
+`generators._embedded` reads it from the file's header in a few stdlib
+lines, after `cryptography` has accepted the file. The slot's public half
+already in the public root is compared by the store, for every pair
+generator ([Public halves](#public-halves)).
+Keys the earlier generator wrote load unchanged and derive the same public
+halves and fingerprints; the tests carry such keys as fixtures.
 
 ## Store operations
 
@@ -482,9 +501,10 @@ present without its private ref makes `init` refuse (remove it, or import
 the private half), and `check` reports it.
 
 For `put`, the value must be what the slot's generator makes, else the put
-is refused naming the ref and nothing is stored. A half already in place
-and equal stays; a different one stops the put unless `--replace`, which
-swaps both. The old half is read, removed and the new one written through
+is refused naming the ref and nothing is stored
+([The pair check](#the-pair-check)). A half already in place and equal
+stays; a different one refuses the put (`SecretExists`, naming `put
+--replace`), and `--replace` swaps both. The old half is read, removed and the new one written through
 descriptors walked from `/` (`open_dir`, `O_NOFOLLOW`; the leaf is opened
 `O_NONBLOCK` and refused unless a regular file, so a FIFO planted as the
 half neither hangs the put nor is read or removed), inside the put's error handling. When anything

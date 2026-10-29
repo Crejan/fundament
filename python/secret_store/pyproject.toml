@@ -1,9 +1,13 @@
 [project]
 name = "fundament-secrets"
-version = "0.3.6"
-description = "The secret store of fundament: refs, kinds, generators and providers behind one interface, standard library only."
+version = "0.4.0"
+description = "The secret store of fundament: refs, kinds, generators and providers behind one interface."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    # Key generation, public derivation, the pair check and OpenSSH serialisation; 45.0.1:
+    # the first usable release with ssh_key_fingerprint.
+    "cryptography>=45.0.1",
+]
 
 [project.optional-dependencies]
 # Only the one-off migration reads the old store's YAML files.

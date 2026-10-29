@@ -29,6 +29,9 @@ dev = [
     # expressions through its Jinja environment and run the role in check mode.
     "ansible-core>=2.18",
     "pytest>=8",
+    # The apt_sources module reads deb822 files with python-debian (python3-debian on a
+    # host); the tests run it on the controller.
+    "python-debian>=0.1.49",
     "ruff>=0.6",
 ]
 

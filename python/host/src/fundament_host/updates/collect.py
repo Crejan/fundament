@@ -91,17 +91,28 @@ def parse_dnf(result: Result) -> int:
     return count if count else UNKNOWN  # rc 100 with nothing parsed: a shape we missed
 
 
-def _version_key(name: str) -> list[tuple[int, int | str]]:
-    return [(0, int(p)) if p.isdigit() else (1, p) for p in re.split(r"([0-9]+)", name) if p]
+def _sort(versions: list[str]) -> Result:
+    return run(["linux-version", "sort"], input="".join(f"{v}\n" for v in versions),
+               timeout=TIMEOUT_SEC)
 
 
-def newer_kernel(running: str, boot: Path) -> bool:
-    """Whether the newest installed kernel under `boot` is not the running one; a host
-    without kernels of its own (a container) has none newer (updates trap 21)."""
+def newer_kernel(running: str, boot: Path,
+                 sort: Callable[[list[str]], Result] = _sort) -> bool | None:
+    """Whether the newest installed kernel under `boot` is not the running one, ordered by
+    `linux-version sort` (linux-base, which every kernel package depends on); a host
+    without kernels of its own (a container) has none newer (updates trap 21); None when
+    the order cannot be told."""
     installed = [p.name.removeprefix("vmlinuz-") for p in boot.glob("vmlinuz-*")]
     if not installed:
         return False
-    return max(installed, key=_version_key) != running
+    result = sort(installed)
+    ordered = result.stdout.split() if result.ok else []
+    if sorted(ordered) != sorted(installed):
+        print("cannot order the installed kernels: linux-version sort "
+              f"{'is missing (install linux-base)' if not result.started else 'failed'}",
+              file=sys.stderr)
+        return None
+    return ordered[-1] != running
 
 
 def _mtime(paths: tuple[str, ...]) -> float:
@@ -123,8 +134,8 @@ def collect_apt(runner: Runner = _run, *, apt_check: str = APT_CHECK, apt_get: s
         pending, security = parse_apt_simulation(runner(
             [apt_get, "-s", "-o", "Debug::NoLocking=true", "-o", "APT::Get::Show-Versions=0",
              "dist-upgrade"]))
-    reboot = 1 if os.path.exists(reboot_flag) or newer_kernel(
-        running or os.uname().release, boot) else 0
+    newer = os.path.exists(reboot_flag) or newer_kernel(running or os.uname().release, boot)
+    reboot = UNKNOWN if newer is None else int(newer)
     return {PENDING: pending, SECURITY: security, REBOOT: reboot, LAST: _mtime(stamps)}
 
 

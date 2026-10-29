@@ -1,4 +1,4 @@
-"""The secret store of fundament: one interface over the site's providers, stdlib only.
+"""The secret store of fundament: one interface over the site's providers.
 
     store = open_store("sites/<site>")
     store.init("host/h1/ssh-host-key")      # the slot's generator; returns the public half

@@ -245,8 +245,7 @@ def test_a_pam_user_that_is_no_login_name_declines_unread(user):
 def test_the_gate_starts_no_child_and_imports_no_tls_or_http():
     code = ("import sys, fundament_host.identity.gate; "
             "print(' '.join(sorted(m for m in sys.modules if m.split('.')[0] in "
-            "('ssl', 'http', '_ssl', 'subprocess') or m.startswith('fundament_host.http') "
-            "or m == 'fundament_host.process')))")
+            "('ssl', 'http', '_ssl', 'subprocess') or m == 'fundament_host.process')))")
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True,
                           check=True)
     assert done.stdout.strip() == ""

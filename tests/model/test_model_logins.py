@@ -9,7 +9,6 @@ from __future__ import annotations
 import re
 
 import pytest
-import yaml
 
 from fundament_model import ModelError
 from fundament_model._check import LOGIN
@@ -107,9 +106,3 @@ def test_the_product_system_accounts_are_logins():
     accounts = system_accounts()
     assert accounts.logins and all(LOGIN.fullmatch(n) for n in accounts.logins), FILE
     assert all(LOGIN.fullmatch(n) for n in accounts.groups)
-
-
-def test_the_payloads_are_valid_yaml_strings(tmp_path):
-    """The refusal is the model's, not the YAML parser's: each payload loads as a string."""
-    for user in PAYLOADS:
-        assert yaml.safe_load(yaml.safe_dump({"u": user}))["u"] == user

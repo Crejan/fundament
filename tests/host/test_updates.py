@@ -64,12 +64,28 @@ def test_dnf_rc_100_lists_and_the_obsoletes_section_stops_the_count():
     assert collect.parse_dnf(NOT_RUN) == -1
 
 
-def test_debian_compares_the_running_and_the_newest_kernel(tmp_path):
+def test_the_newest_kernel_is_linux_versions_last(tmp_path):
     for name in ("vmlinuz-6.1.0-9-amd64", "vmlinuz-6.1.0-10-amd64"):
         (tmp_path / name).write_text("")
-    assert collect.newer_kernel("6.1.0-9-amd64", tmp_path)  # 10 > 9 numerically
-    assert not collect.newer_kernel("6.1.0-10-amd64", tmp_path)
-    assert not collect.newer_kernel("6.1.0-9-amd64", tmp_path / "none")  # a container
+    asked = []
+
+    def sort(versions):
+        asked.append(sorted(versions))
+        return Result(0, "6.1.0-9-amd64\n6.1.0-10-amd64\n", "", False, True)
+
+    assert collect.newer_kernel("6.1.0-9-amd64", tmp_path, sort) is True
+    assert collect.newer_kernel("6.1.0-10-amd64", tmp_path, sort) is False
+    assert asked[0] == ["6.1.0-10-amd64", "6.1.0-9-amd64"]
+    assert collect.newer_kernel("x", tmp_path / "none", sort) is False  # trap 21: a container
+    missing = Result(127, "", "", False, False)
+    assert collect.newer_kernel("x", tmp_path, lambda v: missing) is None
+
+
+def test_an_unordered_kernel_set_is_an_unknown_reboot(tmp_path, monkeypatch):
+    monkeypatch.setattr(collect, "newer_kernel", lambda running, boot: None)
+    values = collect.collect_apt(lambda argv: ok(""), apt_check=str(tmp_path / "absent"),
+                                 reboot_flag=str(tmp_path / "flag"), running="x", stamps=())
+    assert values[collect.REBOOT] == collect.UNKNOWN
 
 
 def test_collect_apt_falls_back_to_the_simulation_without_the_lock(tmp_path):

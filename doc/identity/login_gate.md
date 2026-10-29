@@ -153,5 +153,5 @@ ticket is not validated against the host keytab
 | An interrupted run left `05-` on disk but unread by sshd | [The reload marker](#the-reload-marker) and the PAM condition of step 6. |
 | The gate's interpreter missing or broken | The PAM control: a prompt is added, nothing refused. |
 | A `.pth` planted through the caller's environment runs as root | `python -I -m`; the gate starts no child. |
-| SSSD down in the account phase, or a hung responder at key lookup | Local accounts skip `pam_sss` in the client's `common-account`; root takes no keys command ([identity_client.md#order-of-a-converge](identity_client.md#order-of-a-converge)). |
+| SSSD down in the account phase, or a hung responder at key lookup | Local accounts skip `pam_sss` in the account and session phases; root takes no keys command ([identity_client.md#order-of-a-converge](identity_client.md#order-of-a-converge)). |
 | `sshd -t` fails for lack of `/run/sshd` | Ensured before every validation. |

@@ -11,8 +11,6 @@ runs; trust on first use only where neither exists, reported per host (C3, as re
 
 from __future__ import annotations
 
-import base64
-import binascii
 import ipaddress
 import os
 import re
@@ -27,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fundament_model._check import NAME
-from fundament_secrets.generators import public_line
+from fundament_secrets.generators import ssh_fingerprint, ssh_line, ssh_public_key
 
 from .ansible_cfg import AGENT, SSH_CONFIG, tool_env
 from .errors import ConvergeError, Refused
@@ -70,8 +68,6 @@ COMMON = (
 # address, never empty, whitespace, a control character, `%` (ssh tokens), `$` (ssh's ${ENV}
 # in path options), a quote, shell or Host-pattern syntax, `@` or a leading `-` or `.`.
 WORD = re.compile(r"[A-Za-z0-9_:][A-Za-z0-9_.:-]{0,254}")
-# A public key type as the seed file writes it.
-KEY_TYPE = re.compile(r"[a-z0-9@.-]+")
 
 
 def config_word(value: str, what: str) -> str:
@@ -180,25 +176,19 @@ def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str
 # -- keys and fingerprints ----------------------------------------------------------------
 
 
-def key_of(line: str) -> tuple[str, bytes] | None:
-    """(type, blob) of a public key line, with or without a leading host field."""
-    fields = line.split()
-    for i in range(len(fields) - 1):
-        try:
-            blob = base64.b64decode(fields[i + 1], validate=True)
-        except (binascii.Error, ValueError):
-            continue
-        if len(blob) > 4 and blob[4:4 + int.from_bytes(blob[:4], "big")] == \
-                fields[i].encode():
-            return fields[i], blob
-    return None
+def key_of(line: str) -> str | None:
+    """`<type> <base64>` of the key a public key line holds, with or without a leading
+    host field; None when it holds none."""
+    key = ssh_public_key(line)
+    return None if key is None else ssh_line(key)
 
 
-def fingerprint(blob: bytes) -> str:
-    return public_line(blob, "")[1]
+def fingerprint(key: str) -> str:
+    """The SHA256 fingerprint of a `key_of` key."""
+    return ssh_fingerprint(ssh_public_key(key))
 
 
-def _public(site_dir: Path, ref: str) -> tuple[str, bytes] | None:
+def _public(site_dir: Path, ref: str) -> str | None:
     path = site_dir / "public" / f"{ref}.pub"
     try:
         return key_of(path.read_text(encoding="utf-8"))
@@ -241,7 +231,7 @@ def trust(keys: Mapping, strict: frozenset[str], halves: Mapping[str, list[str]]
 
 
 def _prints(lines) -> list[str]:
-    return sorted({fingerprint(k[1]) for line in lines if (k := key_of(line))})
+    return sorted({fingerprint(k) for line in lines if (k := key_of(line))})
 
 
 def accepted(host: str, presented: list[str], halves: Mapping[str, list[str]],
@@ -273,37 +263,64 @@ class FirstContact:
 
 @dataclass
 class KnownHosts:
-    """The carried file of managed hosts and the seed file of every key the site holds."""
+    """The carried file of managed hosts and the seed file of every key the site holds;
+    lines are found and removed by alias with `ssh-keygen -F` and `-R` (the run writes
+    plain aliases: HashKnownHosts no)."""
 
     run: Path
     state: Path
+    keygen: str
     carried: dict[str, list[str]] = field(default_factory=dict)
 
-    def prepare(self, seed_lines: list[str]) -> None:
+    def prepare(self, seed_lines: list[str], model_hosts: set[str]) -> None:
         source = self.state / KNOWN_HOSTS
         text = source.read_text(encoding="utf-8") if source.is_file() else ""
-        self.carried = _by_alias(text)
         _write(self.run / KNOWN_HOSTS, text)
         _write(self.run / SEED_HOSTS, "".join(f"{line}\n" for line in seed_lines))
+        self.carried = self._by_alias(self.run / KNOWN_HOSTS, model_hosts)
+
+    def _find(self, alias: str, path: Path) -> list[str]:
+        """The lines of `alias` in `path`; exit 1 is none."""
+        r = subprocess.run([self.keygen, "-F", alias, "-f", str(path)], capture_output=True,
+                           text=True, check=False)
+        if r.returncode not in (0, 1):
+            raise ConvergeError(f"ssh-keygen -F {alias} -f {path}: {r.stderr.strip()}")
+        return [line.strip() for line in r.stdout.splitlines()
+                if line.strip() and not line.startswith("#")] if r.returncode == 0 else []
+
+    def _by_alias(self, path: Path, aliases: set[str]) -> dict[str, list[str]]:
+        return {a: lines for a in sorted(aliases) if (lines := self._find(a, path))}
+
+    def _remove(self, alias: str, path: Path) -> None:
+        r = subprocess.run([self.keygen, "-R", alias, "-f", str(path)], capture_output=True,
+                           text=True, check=False)
+        # -R keeps the previous contents beside the file; the carried file has one home.
+        path.with_name(path.name + ".old").unlink(missing_ok=True)
+        if r.returncode != 0:
+            raise ConvergeError(f"ssh-keygen -R {alias} -f {path}: {r.stderr.strip()}")
 
     def merge_back(self, model_hosts: set[str], keys: dict, site_dir: Path,
                    generated: Mapping[str, Mapping] | None = None) -> list[FirstContact]:
         """Write the model hosts' lines of the run's file into the carried file
-        (atomically) and name each alias seen for the first time, compared with its public
-        half: the snapshot's (`site_dir`), else the one the gate minted in this run
-        (`generated`, the play report's public fields), never the worktree."""
+        (atomically; every other alias's lines stay as they were) and name each alias seen
+        for the first time, compared with its public half: the snapshot's (`site_dir`),
+        else the one the gate minted in this run (`generated`, the play report's public
+        fields), never the worktree."""
         path = self.run / KNOWN_HOSTS
-        seen = _by_alias(path.read_text(encoding="utf-8")) if path.is_file() else {}
-        merged = {a: lines for a, lines in self.carried.items() if a not in model_hosts}
-        merged.update({a: lines for a, lines in seen.items() if a in model_hosts})
-        target = self.state / KNOWN_HOSTS
-        tmp = target.with_name(f".{KNOWN_HOSTS}.{os.getpid()}")
-        _write(tmp, "".join(f"{line}\n" for a in sorted(merged) for line in merged[a]))
-        os.replace(tmp, target)
+        seen = self._by_alias(path, model_hosts) if path.is_file() else {}
+        source = self.state / KNOWN_HOSTS
+        tmp = self.state / f".{KNOWN_HOSTS}.{os.getpid()}"
+        _write(tmp, source.read_text(encoding="utf-8") if source.is_file() else "")
+        try:
+            for alias in sorted(model_hosts):
+                self._remove(alias, tmp)
+            with open(tmp, "a", encoding="utf-8") as handle:
+                handle.write("".join(f"{line}\n" for a in sorted(seen) for line in seen[a]))
+            os.replace(tmp, source)
+        finally:
+            tmp.unlink(missing_ok=True)
         contacts = []
         for alias in sorted(set(seen) - set(self.carried)):
-            if alias not in model_hosts:
-                continue
             for line in seen[alias]:
                 found = key_of(line)
                 if found is None:
@@ -315,17 +332,9 @@ class KnownHosts:
                     if public is None:
                         minted = ((generated or {}).get(key.ref) or {}).get("public_key")
                         public = key_of(minted) if isinstance(minted, str) else None
-                contacts.append(FirstContact(alias, fingerprint(found[1]),
+                contacts.append(FirstContact(alias, fingerprint(found),
                                              None if public is None else public == found))
         return contacts
-
-
-def _by_alias(text: str) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {}
-    for line in text.splitlines():
-        if line.strip() and not line.startswith("#"):
-            out.setdefault(line.split()[0], []).append(line.strip())
-    return out
 
 
 def _write(path: Path, text: str) -> None:
@@ -341,8 +350,8 @@ def strict_lines(host: str, value: bytes | str) -> list[str]:
     out = []
     for line in text.splitlines():
         found = key_of(line)
-        if found is not None and KEY_TYPE.fullmatch(found[0]):
-            out.append(f"{host} {found[0]} {base64.b64encode(found[1]).decode()}")
+        if found is not None:  # cryptography's spelling: no site text reaches the file
+            out.append(f"{host} {found}")
     return out
 
 
@@ -365,7 +374,7 @@ def scan(run: Path, tools: dict[str, str], host: str, address: str,
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
                        env=tool_env(os.environ, socket_dir(run) / AGENT), check=False)
         text = file.read_text(encoding="utf-8") if file.is_file() else ""
-        return [fingerprint(k[1]) for line in text.splitlines() if (k := key_of(line))]
+        return [fingerprint(k) for line in text.splitlines() if (k := key_of(line))]
     except subprocess.TimeoutExpired:
         return []
     finally:

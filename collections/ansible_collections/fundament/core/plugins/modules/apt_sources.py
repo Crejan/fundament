@@ -5,10 +5,10 @@ module: apt_sources
 author: fundament
 short_description: Read and convert the distribution's own apt source entries
 description:
-  - Parses one-line sources files (C(deb) and C(deb-src), bracketed options) and deb822
-    files (field names case-insensitive, continuation lines joined, every URI of every
-    stanza, Types, Suites, Components, Enabled) and judges each entry against
-    C(archives), the distribution's own archive URIs.
+  - Reads one-line sources files with python3-apt's C(SourceEntry) and deb822 files with
+    python3-debian's round-trip parser (every URI of every stanza, Types, Suites,
+    Components, Enabled) and judges each entry against C(archives), the distribution's
+    own archive URIs. Without either package the module fails naming it.
   - C(state=inspect) changes nothing. It returns every entry, the pockets the enabled
     distribution entries carry, the suites it cannot name as a pocket, and each deb822
     file with a URI that is not the distribution's or a stanza without URIs (the file and
@@ -92,67 +92,48 @@ deb_src:
 import os  # noqa: E402
 import re  # noqa: E402
 
-from ansible.module_utils.basic import AnsibleModule  # noqa: E402
+from ansible.module_utils.basic import AnsibleModule, missing_required_lib  # noqa: E402
+
+try:
+    from debian._deb822_repro import Deb822ParagraphElement, parse_deb822_file
+except ImportError:
+    parse_deb822_file = None
+try:
+    from aptsources.sourceslist import SourceEntry
+except ImportError:
+    SourceEntry = None
 
 POCKETS = {"": "release", "-updates": "updates", "-backports": "backports",
            "-security": "security"}
-_OPTIONS = re.compile(r"\[[^\]]*\]")
-
-
-def parse_deb822(text):
-    """The stanzas of a deb822 file: lowercased field names, continuation lines joined,
-    comment lines dropped."""
-    stanzas, current, field = [], {}, None
-    for raw in text.splitlines():
-        if raw.startswith("#"):
-            continue
-        if not raw.strip():
-            if current:
-                stanzas.append(current)
-            current, field = {}, None
-            continue
-        if raw[0] in " \t":
-            if field is None:
-                raise ValueError(f"a continuation line without a field: {raw.strip()!r}")
-            current[field] = (current[field] + " " + raw.strip()).strip()
-            continue
-        name, sep, value = raw.partition(":")
-        if not sep:
-            raise ValueError(f"not a field: {raw!r}")
-        field = name.strip().lower()
-        if field in current:  # apt reads one of the two; either way an entry is lost
-            raise ValueError(f"the field {name.strip()!r} repeats in one stanza")
-        current[field] = value.strip()
-    if current:
-        stanzas.append(current)
-    return stanzas
+LIBRARIES = {"python3-debian": lambda: parse_deb822_file, "python3-apt": lambda: SourceEntry}
 
 
 def deb822_entries(text):
     """Every URI of every stanza as an entry; a stanza without URIs gives one entry with
-    the URI "", which is never the distribution's."""
+    the URI "", which is never the distribution's. The round-trip parser refuses a field
+    repeated in one stanza (apt reads one of the two; an entry is lost either way); the
+    plain Deb822 class would keep the last silently."""
     out = []
-    for stanza in parse_deb822(text):
-        enabled = stanza.get("enabled", "yes").lower() not in ("no", "false", "0")
-        for uri in stanza.get("uris", "").split() or [""]:
+    for stanza in parse_deb822_file(text.splitlines(keepends=True)).iter_parts_of_type(
+            Deb822ParagraphElement):
+        enabled = stanza.get("Enabled", "yes").strip().lower() not in ("no", "false", "0")
+        for uri in stanza.get("URIs", "").split() or [""]:
             out.append({"kind": "deb822", "uri": uri,
-                        "types": stanza.get("types", "").split(),
-                        "suites": stanza.get("suites", "").split(),
-                        "components": stanza.get("components", "").split(),
+                        "types": stanza.get("Types", "").split(),
+                        "suites": stanza.get("Suites", "").split(),
+                        "components": stanza.get("Components", "").split(),
                         "enabled": enabled})
     return out
 
 
 def line_entry(line):
-    """The entry a one-line sources line holds, or None (a comment, a blank line)."""
-    text = line.split("#", 1)[0].strip()
-    if not text:
+    """The entry a one-line sources line holds, or None (a comment, a blank line, a
+    commented-out entry)."""
+    entry = SourceEntry(line)
+    if entry.invalid or entry.disabled or entry.type not in ("deb", "deb-src"):
         return None
-    words = _OPTIONS.sub(" ", text, count=1).split()
-    if not words or words[0] not in ("deb", "deb-src") or len(words) < 3:
-        return None
-    return {"kind": "line", "uri": words[1], "types": [words[0]], "suites": [words[2]],
-            "components": words[3:], "enabled": True}
+    return {"kind": "line", "uri": entry.uri, "types": [entry.type], "suites": [entry.dist],
+            "components": list(entry.comps), "enabled": True}
 
 
 def ours(uri, archives):
@@ -233,6 +214,9 @@ def main():
         "own_files": {"type": "list", "elements": "path", "default": []},
         "state": {"type": "str", "choices": ["inspect", "convert"], "default": "inspect"},
     }, supports_check_mode=True)
+    for package, loaded in LIBRARIES.items():
+        if loaded() is None:
+            module.fail_json(msg=missing_required_lib(package))
     p = module.params
     try:
         found = inspect(p["archives"], p["release"], p["list_files"], p["deb822_files"],

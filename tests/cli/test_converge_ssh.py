@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import os
 import shlex
+import shutil
 import signal
 import socket
 import subprocess
@@ -127,10 +128,14 @@ def test_two_ssh_hosts_sharing_an_address_are_refused(tmp_path):
         ssh.ssh_config(tmp_path, inv, EXAMPLE, "/usr/bin/ssh", {})
 
 
-def key_line(comment: str = "") -> tuple[str, bytes]:
+def key_line(comment: str = "") -> tuple[str, str]:
     _private, public = SshKey().generate({"comment": comment})
     line = public.fields["public_key"]
-    return line, ssh.key_of(line)[1]
+    return line, ssh.key_of(line)
+
+
+KEYGEN = shutil.which("ssh-keygen")
+needs_keygen = pytest.mark.skipif(KEYGEN is None, reason="ssh-keygen is not installed")
 
 
 def test_strict_lines_take_every_key_of_the_slot_value():
@@ -141,6 +146,7 @@ def test_strict_lines_take_every_key_of_the_slot_value():
     assert [line.split()[2] for line in lines] == [a.split()[1], b.split()[1]]
 
 
+@needs_keygen
 def test_known_hosts_merge_and_first_contact(tmp_path, site):
     state, run = tmp_path / "state", tmp_path / "run"
     state.mkdir()
@@ -148,8 +154,9 @@ def test_known_hosts_merge_and_first_contact(tmp_path, site):
     old, _ = key_line()
     other, _ = key_line()
     (state / "known_hosts").write_text(f"hv1 {old}\nnot-a-model-host {other}\n")
-    kh = ssh.KnownHosts(run, state)
-    kh.prepare(["robot1 ssh-ed25519 AAAA"])
+    kh = ssh.KnownHosts(run, state, KEYGEN)
+    kh.prepare(["robot1 ssh-ed25519 AAAA"], set(site.hosts))
+    assert kh.carried == {"hv1": [f"hv1 {old}"]}
     assert (run / "known_hosts").read_text() == (state / "known_hosts").read_text()
     assert (run / "known_hosts.seed").read_text() == "robot1 ssh-ed25519 AAAA\n"
     new, blob = key_line()
@@ -161,16 +168,18 @@ def test_known_hosts_merge_and_first_contact(tmp_path, site):
     contacts = kh.merge_back(set(site.hosts), host_keys(site), site_dir)
     assert contacts == [ssh.FirstContact("jump", ssh.fingerprint(blob), True)]
     carried = (state / "known_hosts").read_text().splitlines()
-    assert carried == [f"hv1 {old}", f"jump {new}", f"not-a-model-host {other}"]
+    assert carried == [f"not-a-model-host {other}", f"hv1 {old}", f"jump {new}"]
     assert (state / "known_hosts").stat().st_mode & 0o777 == 0o600
+    assert sorted(p.name for p in state.iterdir()) == ["known_hosts"]  # no -R .old left
 
 
+@needs_keygen
 def test_a_first_contact_that_differs_from_the_public_half_says_so(tmp_path, site):
     state, run = tmp_path / "state", tmp_path / "run"
     state.mkdir()
     run.mkdir()
-    kh = ssh.KnownHosts(run, state)
-    kh.prepare([])
+    kh = ssh.KnownHosts(run, state, KEYGEN)
+    kh.prepare([], set(site.hosts))
     presented, _ = key_line()
     (run / "known_hosts").write_text(f"hv1 {presented}\n")
     site_dir = tmp_path / "site"
@@ -390,10 +399,9 @@ def write_half(site_dir: Path, host: str, text: str) -> Path:
 
 def test_the_seed_lines_of_a_half(tmp_path):
     site_dir = tmp_path.resolve() / "site"
-    line, blob = key_line("hv1 key")
+    line, key = key_line("hv1 key")
     write_half(site_dir, "hv1", line + "\n")
-    assert ssh.half_lines(site_dir, "hv1", "host/hv1/ssh-host-key") == [
-        f"hv1 ssh-ed25519 {base64.b64encode(blob).decode()}"]
+    assert ssh.half_lines(site_dir, "hv1", "host/hv1/ssh-host-key") == [f"hv1 {key}"]
     assert ssh.half_lines(site_dir, "store", "host/store/ssh-host-key") == []
 
 
@@ -526,7 +534,7 @@ def test_live_an_impostor_with_a_half_is_refused_by_the_probe(short_run, tools, 
             f"Host 127.0.0.1\n  HostKeyAlias hv1\n  Port {port}\n  BatchMode yes\n")
         prints = ssh.scan(short_run, tools, "hv1", "127.0.0.1", timeout=10)
         presented = (key.with_suffix(".pub")).read_text()
-        assert prints == [ssh.fingerprint(ssh.key_of(presented)[1])]
+        assert prints == [ssh.fingerprint(ssh.key_of(presented))]
         half, _ = key_line()
         assert ssh.accepted("hv1", prints, {"hv1": [f"hv1 {half}"]}, {})[0] is None
         assert ssh.accepted("hv1", prints, {"hv1": [f"hv1 {presented.strip()}"]},

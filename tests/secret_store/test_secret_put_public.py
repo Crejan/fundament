@@ -10,17 +10,17 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from secret_fakes import SLOTS, build_store, derived
+from secret_fakes import SLOTS, build_store, derived, ssh_key
 
 from fundament_secrets import GeneratorError, SecretExists
-from fundament_secrets.generators import generator, openssh_ed25519
+from fundament_secrets.generators import generator
 
 REF = "host/h1/ssh-host-key"
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _key(comment: str = "imported") -> bytes:
-    return openssh_ed25519(bytes(range(32)), comment)[0]
+def _key() -> bytes:
+    return ssh_key(bytes(range(32)))[0]
 
 
 def test_put_of_an_ssh_key_writes_the_gates_public_line(store):
@@ -28,7 +28,7 @@ def test_put_of_an_ssh_key_writes_the_gates_public_line(store):
     written = store.public_path(REF).read_text()
     # The derivation init uses, on the same key: one function for both paths.
     assert written == generator("ssh-key").public_of(_key()).public_half.decode() + "\n"
-    assert written == openssh_ed25519(bytes(range(32)), "")[1] + "\n"  # the slot's comment
+    assert written == ssh_key(bytes(range(32)))[1] + "\n"  # the slot's comment
     assert oct(store.public_path(REF).stat().st_mode & 0o777) == "0o644"
 
 
@@ -69,7 +69,7 @@ def test_a_value_that_is_no_key_is_refused_naming_the_ref(store, value):
 
 def test_a_key_whose_private_part_does_not_match_its_header_is_refused(store):
     good = _key()
-    other = openssh_ed25519(bytes(range(1, 33)), "imported")[0]
+    other = ssh_key(bytes(range(1, 33)))[0]
     body = lambda pem: base64.b64decode("".join(pem.decode().splitlines()[1:-1]))  # noqa: E731
     a, b = body(good), body(other)
     # The header (public blob) of one key with the private section of the other.
@@ -77,14 +77,14 @@ def test_a_key_whose_private_part_does_not_match_its_header_is_refused(store):
     mixed = a[:head] + b[head:]
     pem = (b"-----BEGIN OPENSSH PRIVATE KEY-----\n" + base64.b64encode(mixed)
            + b"\n-----END OPENSSH PRIVATE KEY-----\n")
-    with pytest.raises(GeneratorError, match="does not match its public key"):
+    with pytest.raises(GeneratorError, match="the value is not what the slot's generator"):
         store.put(REF, pem)
 
 
 def test_a_different_public_file_stops_the_put_and_replace_swaps_both(store):
     store.public_path(REF).parent.mkdir(parents=True, exist_ok=True)
     store.public_path(REF).write_text("ssh-ed25519 AAAAother x\n")
-    with pytest.raises(SecretExists, match="holds another public key"):
+    with pytest.raises(SecretExists, match="holds another public key.*put --replace"):
         store.put(REF, _key())
     assert not store.exists(REF)
     store.put(REF, _key(), replace=True)
@@ -92,11 +92,36 @@ def test_a_different_public_file_stops_the_put_and_replace_swaps_both(store):
     assert "AAAAother" not in store.public_path(REF).read_text()
 
 
+KEYS = Path(__file__).with_name("keys")
+
+
+def test_c4_a_mismatched_file_is_refused_on_put_and_replace_without_a_half(make_store):
+    """Review 1: no public/<ref>.pub on either path; the file's own key decides."""
+    ref = "host/h1/bmc-key"
+    store = make_store(slots=(*SLOTS, derived(ref, "blob", "generate", generator="ssh-key")))
+    with pytest.raises(GeneratorError, match="does not match the public key the file carries"):
+        store.put(ref, (KEYS / "ed25519-mismatch").read_bytes())
+    assert not store.exists(ref) and not store.public_path(ref).exists()
+    good = (KEYS / "ed25519").read_bytes()
+    store.put(ref, good)
+    store.public_path(ref).unlink()
+    with pytest.raises(GeneratorError, match="does not match the public key the file carries"):
+        store.put(ref, (KEYS / "ed25519-mismatch").read_bytes(), replace=True)
+    assert store.get(ref) == good
+
+
+def test_a_same_key_with_another_comment_in_the_public_file_still_stops_the_put(store):
+    store.public_path(REF).parent.mkdir(parents=True, exist_ok=True)
+    store.public_path(REF).write_text(ssh_key(bytes(range(32)))[1] + " other\n")
+    with pytest.raises(SecretExists, match="holds another public key"):
+        store.put(REF, _key())
+
+
 def test_a_failed_put_leaves_no_public_file(store):
     store.put(REF, _key())
     store.public_path(REF).unlink()
     with pytest.raises(SecretExists):
-        store.put(REF, _key())  # create-only: the value exists
+        store.put(REF, ssh_key(bytes(range(1, 33)))[0])  # create-only: a value exists
     assert not store.public_path(REF).exists()
 
 
@@ -141,7 +166,7 @@ def test_the_cli_names_the_public_file_to_commit():
 
 # -- review N4: put --replace through descriptors only -----------------------------------
 
-OTHER = openssh_ed25519(bytes(range(1, 33)), "imported", check=b"\x01\x02\x03\x04")[0]
+OTHER = ssh_key(bytes(range(1, 33)))[0]
 
 
 def test_n4_a_linked_parent_is_refused_without_deleting_at_its_target(store, tmp_path):

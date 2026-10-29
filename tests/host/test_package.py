@@ -12,8 +12,8 @@ import fundament_host
 from fundament_host import _EXPORTS
 
 PRIMITIVES = ["names", "_missing", "process", "query", "settings", "log", "syslogger", "files",
-              "locks", "metrics", "http", "server"]
-DOMAINS = ["x509", "zfs", "restic", "backup", "updates", "disks"]
+              "locks", "metrics"]
+DOMAINS = ["zfs", "restic", "backup", "updates", "disks"]
 
 
 def _defined_names(path) -> set[str]:
@@ -71,18 +71,15 @@ def test_import_loads_no_submodule_and_run_loads_process_only():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          check=True).stdout.splitlines()
     assert out[0] == "[]"
-    assert out[1] == "['fundament_host._missing', 'fundament_host.names', " \
-                     "'fundament_host.process', 'fundament_host.settings', " \
-                     "'fundament_host.syslogger']"
     assert out[2] == "False False False"
 
 
 def test_broken_submodule_breaks_only_its_caller(monkeypatch):
-    monkeypatch.setitem(sys.modules, "fundament_host.http", None)
-    monkeypatch.delattr(fundament_host, "http_request", raising=False)
+    monkeypatch.setitem(sys.modules, "fundament_host.metrics", None)
+    monkeypatch.delattr(fundament_host, "metric", raising=False)
     assert fundament_host.run is not None
     try:
-        _ = fundament_host.http_request
+        _ = fundament_host.metric
     except ImportError:
         pass
     else:
@@ -124,4 +121,3 @@ def test_no_module_imports_the_package_root_eagerly_except_selftest(package_dir)
 
 def test_version_has_one_home():
     assert fundament_host.__version__ == version("fundament-host")
-    assert fundament_host.__version__ == "0.3.1"

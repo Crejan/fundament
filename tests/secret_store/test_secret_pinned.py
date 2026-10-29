@@ -8,11 +8,10 @@ import io
 from pathlib import Path
 
 import pytest
-from secret_fakes import SLOTS, build_store, derived
+from secret_fakes import SLOTS, build_store, derived, ssh_key
 
 from fundament_secrets import cli
 from fundament_secrets.errors import SlotPinned
-from fundament_secrets.generators import openssh_ed25519
 from fundament_secrets.slots import parse_slot
 
 REF = "site/automation-key"
@@ -20,7 +19,7 @@ SITES = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites"
 
 
 def _key(seed: int) -> bytes:
-    return openssh_ed25519(bytes([seed]) * 32, "auto")[0]
+    return ssh_key(bytes([seed]) * 32)[0]
 
 
 @pytest.fixture

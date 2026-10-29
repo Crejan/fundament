@@ -135,7 +135,7 @@ from its own file, never from SSSD's keys command; the command accounts'
 keys still come from SSSD until their key delivery (decision 29) exists,
 and the unattended directory accounts' keys always do
 ([identity_client.md#order-of-a-converge](identity_client.md#order-of-a-converge),
-steps 10, 12 and 19). One dependency remains: `group: files sss` in
+steps 10 and 18). One dependency remains: `group: files sss` in
 nsswitch still asks SSSD for a local account's supplementary groups
 ([../decisions/2026-10-29-identity-client-fixes.md#open](../decisions/2026-10-29-identity-client-fixes.md#open)).
 
@@ -232,6 +232,23 @@ Shows:
 - with `sssd` stopped, root and the runner still log in, and cron runs;
   with an SSSD responder hung, root's key login does not wait;
 - the ccache guard reports clean; `systemctl list-timers` lists the sync;
+- on a host an earlier release converged, the first converge fails once
+  naming `pam-auth-update --force` (that release's line edits left the
+  stack locally modified); after it, the old session hook and
+  `/etc/sssd/conf.d/50-fundament.conf` are gone;
+- the tab after `session` in the line `pam-auth-update` writes from the
+  ticket sync's profile, on which `ticket_sync_old_hook` relies;
+- `pam-auth-update` placed the session jump directly before `pam_sss` in
+  `common-session` and not in `common-session-noninteractive`, the ticket
+  sync's hook last, `pam_mkhomedir` gone where `/home` is a share; after a
+  local edit of `common-session` the converge fails naming
+  `pam-auth-update --force`, and disabling the sync removes its hook;
+- `/etc/sssd/sssd.conf` as the product writes it holds what
+  `ipa-client-install` wrote for the realm on that distribution release
+  (compare the installer's file before the first converge), and
+  `sssctl config-check -c` accepted it as Ansible's `validate`;
+- the keytab module's `klist -k FILE:/dev/fd/<n>` lists the host
+  principal on MIT krb5;
 - with a `krb5i` or `krb5p` home, a ticket that reached a host through
   the shared copy asks the password at that host's SSH login;
 - run three is `changed=0`; `--check` reports no change.
@@ -242,6 +259,6 @@ the reference's, a user session survives the converge.
 Live-only behaviour no test reaches: an sshd before OpenSSH 8.9 under the
 MFA drop-in ([login_gate.md#the-lockout-paths](login_gate.md#the-lockout-paths));
 the `.pth` isolation under an interpreter with a user site; the sync on a
-hung NFS home. The records' Open lists:
+hung NFS home, and `findmnt -T` on a home automounted over NFS. The records' Open lists:
 [../decisions/2026-10-29-identity-client.md#open](../decisions/2026-10-29-identity-client.md#open),
 [../decisions/2026-10-29-identity-client-fixes.md#open](../decisions/2026-10-29-identity-client-fixes.md#open).

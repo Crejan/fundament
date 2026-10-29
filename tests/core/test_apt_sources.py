@@ -1,5 +1,7 @@
-"""The apt_sources module: deb822 and one-line sources parsed, the distribution's own
-entries judged against base's archive set, converted entry by entry (review N1-N3)."""
+"""The apt_sources module: deb822 (python-debian) and one-line (python3-apt) sources read,
+the distribution's own entries judged against base's archive set, converted entry by entry
+(review N1-N3). python3-apt exists only as a distribution package: the one-line cases run
+where it is installed (a Debian controller), and skip elsewhere."""
 
 from __future__ import annotations
 
@@ -10,6 +12,13 @@ from pathlib import Path
 
 import pytest
 import yaml
+
+try:
+    import aptsources.sourceslist  # noqa: F401
+except ImportError:
+    needs_apt = pytest.mark.skip(reason="python3-apt is a distribution package; not here")
+else:
+    needs_apt = pytest.mark.usefixtures()
 
 ROOT = Path(__file__).resolve().parents[2]
 VARS = ROOT / "collections" / "ansible_collections" / "fundament" / "core" / "roles" / "base" \
@@ -141,23 +150,7 @@ def test_n2_a_disabled_stanza_is_still_judged_but_carries_no_pocket(mod, tmp_pat
     assert _inspect(mod, tmp_path, "Debian", "bookworm", theirs_off)["foreign"]
 
 
-def test_one_line_entries_with_options_and_deb_src(mod, tmp_path):
-    lines = ("# deb http://deb.debian.org/debian bookworm main\n"
-             "deb [arch=amd64 signed-by=/usr/share/keyrings/x.gpg] http://ftp.de.debian.org/"
-             "debian/ bookworm main contrib\n"
-             "deb-src http://ftp.de.debian.org/debian bookworm main\n"
-             "deb http://deb.debian.org/debian bookworm-backports main\n"
-             "deb https://download.vendor.example/debian bookworm main\n")
-    found = _inspect(mod, tmp_path, "Debian", "bookworm", lines=lines)
-    ours = [e for e in found["entries"] if e["ours"]]
-    assert len(ours) == 3 and ours[0]["components"] == ["main", "contrib"]
-    assert "backports" in found["pockets"]  # n3: the pocket the host used
-    assert found["foreign"] == []  # a one-line foreign entry stays where it is
-    kept = mod.converted_lines(lines, ARCHIVES["Debian"])
-    assert kept == ("# deb http://deb.debian.org/debian bookworm main\n"
-                    "deb https://download.vendor.example/debian bookworm main\n")
-
-
+@needs_apt
 def test_a_suite_that_is_no_pocket_is_named(mod, tmp_path):
     found = _inspect(mod, tmp_path, "Debian", "bookworm",
                      lines="deb http://deb.debian.org/debian stable main\n")
@@ -176,6 +169,7 @@ def _module(args: dict) -> dict:
     return json.loads(done.stdout)
 
 
+@needs_apt
 def test_convert_removes_only_the_distributions_entries(tmp_path):
     lst, d822 = tmp_path / "sources.list", tmp_path / "debian.sources"
     lst.write_text("deb http://ftp.de.debian.org/debian bookworm main\n"
@@ -189,6 +183,7 @@ def test_convert_removes_only_the_distributions_entries(tmp_path):
     assert _module(args)["changed"] is False  # idempotent
 
 
+@needs_apt
 def test_convert_keeps_a_mixed_file_and_names_it(tmp_path):
     d822 = tmp_path / "debian.sources"
     d822.write_text(DEBIAN_CDN + "\nTypes: deb\nURIs: https://download.vendor.example/pve\n"
@@ -221,6 +216,7 @@ def test_the_role_reads_and_converts_through_the_module():
                    for t in tasks)
 
 
+@needs_apt
 def test_o2_deb_src_is_kept_and_sticky(mod, tmp_path):
     lines = "deb http://deb.debian.org/debian bookworm main\n" \
             "deb-src http://deb.debian.org/debian bookworm main\n"
@@ -241,12 +237,13 @@ def test_r7_a_repeated_field_is_refused(mod, tmp_path):
     the file judged the distribution's."""
     text = ("Types: deb\nURIs: http://vendor.example.org/repo\n"
             "URIs: http://deb.debian.org/debian\nSuites: bookworm\nComponents: main\n")
-    with pytest.raises(ValueError, match="repeats"):
+    with pytest.raises(ValueError, match="Duplicate field"):
         _inspect(mod, tmp_path, "Debian", "bookworm", text)
-    with pytest.raises(ValueError, match="repeats"):
-        mod.parse_deb822("Types: deb\nuris: a\nURIs: b\n")
+    with pytest.raises(ValueError, match="Duplicate field"):
+        mod.deb822_entries("Types: deb\nuris: a\nURIs: b\n")
 
 
+@needs_apt
 def test_r7_deb_src_suites_are_judged(mod, tmp_path):
     found = _inspect(mod, tmp_path, "Debian", "bookworm",
                      lines="deb http://deb.debian.org/debian bookworm main\n"
@@ -268,3 +265,14 @@ def test_r7_the_role_stops_on_a_foreign_file():
     tasks = yaml.safe_load((VARS.parent.parent / "tasks" / "packages.yml").read_text())
     guard = next(t for t in tasks if t["name"] == "Refuse sources the conversion would lose")
     assert "base_vendor.foreign | length == 0" in guard["ansible.builtin.assert"]["that"]
+
+
+def test_c7_without_python3_apt_the_module_fails_naming_it(tmp_path):
+    try:
+        import aptsources.sourceslist  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        pytest.skip("python3-apt is installed here")
+    result = _module({"archives": ARCHIVES["Debian"], "release": "bookworm"})
+    assert result["failed"] and "python3-apt" in result["msg"]

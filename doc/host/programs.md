@@ -28,7 +28,7 @@ is exit 2 naming them. It writes four gauges atomically to `--out`, mode
 |---|---|
 | `fundament_updates_pending` | upgradable packages |
 | `fundament_security_updates_pending` | of those, from a security origin |
-| `fundament_reboot_required` | apt: the distribution's reboot flag, or a newest installed kernel that is not the running one (none on a host without kernels of its own); dnf: `needs-restarting -r` |
+| `fundament_reboot_required` | apt: the distribution's reboot flag, or a newest installed kernel that is not the running one ([below](#the-newest-kernel)); dnf: `needs-restarting -r` |
 | `fundament_last_package_transaction_timestamp` | the last package transaction |
 
 Rules:
@@ -42,6 +42,17 @@ Rules:
 - **Security by origin field only.** An apt `Inst` line counts as security
   when its origin field names a security archive, never because a package
   name contains the word.
+
+### The newest kernel
+
+`collect.newer_kernel` lists the kernels under `/boot` (`vmlinuz-*`): none
+means none newer, so a host without kernels of its own (a container)
+reads `0` (updates trap 21). The listed versions are ordered by
+`linux-version sort` from `linux-base`, which every Debian and Ubuntu
+kernel package depends on, and the last is compared with the running
+release. When the tool is missing or its answer is not the listed set,
+the gauge is `-1` and stderr names `linux-base`. `needrestart` is not
+asked: base does not guarantee it on every family.
 
 The last line is `wrote|unchanged pending=<n> security=<n> reboot=<n>`.
 No unit runs it yet: it is the `managed` class's collector contribution
@@ -132,7 +143,7 @@ test per entered program runs it under `-I` against a planted path.
 | `gate` | entered, root, under `pam_exec` | `/etc/pam.d/sshd` ([../identity/login_gate.md](../identity/login_gate.md)) |
 | `sync` | entry point `fundament-krb-sync`, root | `fundament-krb-sync.service` ([../identity/ticket_sync.md](../identity/ticket_sync.md)) |
 | `step` | entered, as the user, through `setpriv` | the sync's root pass |
-| `kick` | entered, root, under `pam_exec` | `/etc/pam.d/common-session` |
+| `kick` | entered, root, under `pam_exec` | `/etc/pam.d/common-session`, through the ticket sync's `pam-auth-update` profile |
 
 Settings live at fixed paths under `/etc/fundament/`, never in the
 environment, which an entered program takes nothing from (decision 1):
@@ -144,7 +155,11 @@ and sweeps nothing.
 Why read the ccache: `klist` prints the start time, which a renewal
 moves, and the renew-until time, never `authtime`, the time of the login
 behind a ticket, which renewal leaves alone and which decides which of two
-tickets is the fresher login. The reader refuses a link, a foreign owner,
+tickets is the fresher login. The reader is the product's own, a recorded exception to decision 60:
+no Linux wheel of the MIT bindings exists for the kit, and no tool prints
+`authtime`
+([../decisions/2026-10-29-established-tools.md#decisions](../decisions/2026-10-29-established-tools.md#decisions)).
+It refuses a link, a foreign owner,
 an oversized file and anything but version 4, and, read for a given
 uid, a file another uid owns or that is group- or world-writable: `/tmp`
 is world-writable, and a cache someone else planted at a predictable
@@ -226,6 +241,15 @@ the whole file (authtime and renew window travel unchanged), create
 exclusive under a temporary name in the destination's directory, then a
 rename, so every `KRB5CCNAME` naming the path stays valid. Its stderr is
 read by root: one line `<tag>: <reason>` with an allow-listed tag.
+
+The shared copy is used only in a home directory on NFS
+(`step.home_refusal`): a local home is shared with no other host. The
+step stats the home first, which triggers an automount, then asks
+`findmnt -n -o FSTYPE -T <home>` through `process.run` with a deadline
+(`step.FINDMNT_SEC`; resolving the path blocks on a hung server).
+`findmnt` answers the topmost of stacked mounts, so a triggered automount
+reads as `nfs4`, not `autofs`; no answer, or more than one word, is an
+unknown filesystem and refused.
 
 ### The share record
 

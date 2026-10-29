@@ -1,0 +1,41 @@
+# Written whole by fundament identity_client over the file the join wrote: the installer's
+# settings for this realm, the product's tuning, and no services line (the responders are
+# socket-activated and refuse to start beside one).
+[domain/{{ identity_client_domain }}]
+id_provider = ipa
+auth_provider = ipa
+chpass_provider = ipa
+access_provider = ipa
+ipa_domain = {{ identity_client_domain }}
+# Always: the model lets the realm differ from the upper-case domain, and the ipa provider
+# would otherwise take the realm from ipa_domain.
+krb5_realm = {{ identity_client_realm }}
+ipa_hostname = {{ identity_client_fqdn }}
+# DNS discovery first, the model's servers after it, as the installer writes --server.
+ipa_server = _srv_, {{ identity_client_servers | join(', ') }}
+ldap_tls_cacert = /etc/ipa/ca.crt
+cache_credentials = True
+krb5_store_password_if_offline = True
+entry_cache_timeout = {{ identity_client_cache_timeout }}
+refresh_expired_interval = {{ identity_client_refresh_interval }}
+krb5_ccname_template = FILE:/tmp/krb5cc_%U
+krb5_renewable_lifetime = {{ identity_client_renew_lifetime }}
+krb5_renew_interval = {{ identity_client_renew_interval }}
+# mail is no NSS field: InfoPipe is how a local service reads it.
+ldap_user_extra_attrs = mail:mail
+
+[sssd]
+domains = {{ identity_client_domain }}
+
+[nss]
+homedir_substring = /home
+
+[pam]
+
+[sudo]
+
+[ssh]
+
+[ifp]
+user_attributes = +mail
+allowed_uids = {{ identity_client_ifp_uids | join(', ') }}
