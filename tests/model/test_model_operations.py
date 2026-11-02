@@ -82,7 +82,6 @@ def test_contributions_are_the_active_blocks(site, copy):
                        "wiki": {"max_latency_ms": 500}}
     assert c.dashboards == ("nfs-per-client", "node", "wiki")
     assert set(map(tuple, (sorted(x.items()) for x in c.collectors))) == {
-        (("entry", "fundament-nfsd-exporter"), ("name", "nfsd"), ("tier", "slow")),
         (("entry", "fundament-updates-collect"), ("name", "updates"), ("tier", "slow"))}
     assert c.sources["updates"] == ("class managed",)
     assert c.sources["wiki"] == ("service type wiki",)

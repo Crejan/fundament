@@ -158,6 +158,39 @@ churning port, so labels use the bare address. The file goes when nfsd is not lo
 absence. Never `echo expire` into a client's `ctl` while its callback is down: the task pins the
 container's PID namespace and the hypervisor needs a reset.
 
+## The collector runner
+
+`fundament.observability.node_exporter` owns the runner; these roles register scripts with it. The
+paths, agreed with that collection and unchanged from the source:
+
+- `/etc/node_exporter/collectors/{fast,slow}`, one executable or symlink per collector;
+- `/usr/local/bin/node-exporter-run-collectors`;
+- `/etc/systemd/system/node-exporter-collectors@.service` and
+  `node-exporter-collectors-{fast,slow}.timer`.
+
+Registered in `slow`: `nfsd` (`nfsd_exporter`), `zfs-status` and `restore-test` (`backup`), each a
+symlink to a script under `/usr/local/bin`. The `nfs` service type declares no collector, or two
+roles would overwrite `slow/nfsd`. `node_exporter` runs in phase `observe`: `backup`, in `storage`,
+creates the directory and asserts nothing; `nfsd_exporter`, in `observe`, asserts the runner and so
+needs `after: [fundament.observability.node_exporter]` on its row, added when both are on one
+branch, because the load refuses an `after` naming an unknown role. The textfile directory is
+`host_kit_textfile_dir`, bound.
+
+## Metric names
+
+Renamed from the source, and what the `zfs-backup` rule pack and dashboard read:
+
+| Source | Here |
+|---|---|
+| The provider-named `*_account_present`, `*_account_used_bytes`, `*_account_quota_bytes` | `offsite_account_present`, `offsite_account_used_bytes`, `offsite_account_quota_bytes` |
+| The provider-named `*_total_used_bytes`, `*_total_available_bytes` | `offsite_total_used_bytes`, `offsite_total_available_bytes` |
+| The provider-named `*_quota_last_run`, `*_quota_last_success` | `offsite_quota_last_run`, `offsite_quota_last_success` |
+| The product-prefixed backup, check and job families | `fundament_backup_*`, `fundament_backup_check_*`, `fundament_job_*` |
+| The product-prefixed restore-test families | `fundament_restore_test_last_success_timestamp`, `_entries`, `_malformed_lines` |
+
+Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. A pair's `target` label is `<kind>:<name>`
+(`restic:<repository>`, `zpool_class:<class>`). The quota unit is `fundament-offsite-quota.service`.
+
 ## What a site provides
 
 | Where | What | Needed for |
