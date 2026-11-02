@@ -21,7 +21,7 @@ release missing this collection fails per role, by name.
 | `host_kit` | `doc/linux.md#host_kit` |
 | `identity_client`, `login_gate`, `ticket_sync`, `ca_trust` | `doc/linux.md` |
 | `site_role` | `doc/linux.md#site_role` |
-| `ssh_server`, `ufw_base`, `monitored_job`, `app_updates`, `udev_rules`, `performance`, `dkms_signing`, `convenience` | the role's `README.md` |
+| `ssh_server`, `ufw_base`, `monitored_job`, `app_updates`, `udev_rules`, `performance`, `dkms_signing` | the role's `README.md` |
 
 | Playbook | What it does |
 |---|---|

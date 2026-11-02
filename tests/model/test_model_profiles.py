@@ -65,8 +65,8 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.linux.auditd", "harden", ()))  # no encrypted class: no disk role
     assert [e.role for e in role_list(site, "desk1")] == [
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.udev_rules",
-        "fundament.linux.performance", "fundament.linux.convenience",
-        "fundament.linux.dkms_signing", "example.site.journal",
+        "fundament.linux.performance", "fundament.linux.dkms_signing",
+        "example.site.journal",
         "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.admin_keys",
         # A site row on a product predicate sorts after the product rows of its phase.
         "fundament.linux.identity_client", "fundament.linux.login_gate",
@@ -74,7 +74,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.linux.unattended_updates", "fundament.linux.ufw_base",
         "fundament.linux.ssh_server", "fundament.linux.fail2ban", "fundament.linux.auditd",
         "fundament.linux.disk_encryption"]
-    assert role_list(site, "desk1")[7].tags == ("drivers",)
+    assert role_list(site, "desk1")[6].tags == ("drivers",)
     assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "laptop")
 
 
@@ -84,8 +84,8 @@ def test_predicates_select_rows(site, second, copy):
     # The second site's board has no GPU: the kiosk row stays out.
     assert [e.role for e in role_list(second, "desk1")] == [
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.udev_rules",
-        "fundament.linux.performance", "fundament.linux.convenience",
-        "fundament.linux.dkms_signing", "example.site.journal", "fundament.linux.admin_keys",
+        "fundament.linux.performance", "fundament.linux.dkms_signing",
+        "example.site.journal", "fundament.linux.admin_keys",
         "fundament.linux.app_updates", "fundament.linux.unattended_updates",
         "fundament.linux.ufw_base", "fundament.linux.ssh_server", "fundament.linux.auditd"]
     copy.replace("catalogue/hardware/generic-desktop.yml",

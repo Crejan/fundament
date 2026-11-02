@@ -50,7 +50,6 @@ profiles:
   # fundament.linux: what a user's machine gets beside its directory client.
   workstation:
     - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu]}
-    - {role: fundament.linux.convenience, phase: os}
     # Before the driver roles of phase os, whose modules DKMS signs on build.
     - {role: fundament.linux.dkms_signing, phase: os, os: [debian, ubuntu], bind: dkms_signing}
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,

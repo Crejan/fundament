@@ -1,3 +1,0 @@
----
-# Mechanism defaults only; meta/argument_specs.yml describes each input.
-convenience_sudo_logins: []
