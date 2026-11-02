@@ -1,0 +1,85 @@
+---
+- name: Generate the private key
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - genrsa
+      - -out
+      - "{{ ipa_cert_workdir }}/key.pem"
+      - "{{ ipa_cert_key_size }}"
+    creates: "{{ ipa_cert_workdir }}/key.pem"
+
+# `ipa cert-request` rejects an rfc822Name SAN that differs from the user's mail, so the value
+# is read rather than composed; a client binds the certificate to that identity.
+- name: Generate the request
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -new
+      - -key
+      - "{{ ipa_cert_workdir }}/key.pem"
+      - -out
+      - "{{ ipa_cert_workdir }}/request.csr"
+      - -subj
+      - "/CN={{ ipa_cert_cn }}"
+      - -addext
+      - >-
+        subjectAltName={{ 'DNS:' ~ ipa_cert_cn if ipa_cert_type == 'server'
+        else 'email:' ~ (ipa_cert_user.stdout | regex_search('(?m)^\s*mail:\s*(\S+)', '\1') | first) }}
+    creates: "{{ ipa_cert_workdir }}/request.csr"
+
+- name: Submit the request to the CA
+  ansible.builtin.command:
+    argv:
+      - ipa
+      - cert-request
+      - "{{ ipa_cert_workdir }}/request.csr"
+      - "--principal={{ ipa_cert_principal }}"
+      - "--profile-id={{ ipa_cert_profile }}"
+      - "--certificate-out={{ ipa_cert_workdir }}/certificate.pem"
+    creates: "{{ ipa_cert_workdir }}/certificate.pem"
+  environment:
+    KRB5CCNAME: "FILE:{{ ipa_cert_ccache }}"
+
+- name: Verify a user certificate against its derived profile
+  fundament.identity.ipa_cert_verify:
+    path: "{{ ipa_cert_workdir }}/certificate.pem"
+    eku: "{{ ipa_cert_user_eku }}"
+  register: ipa_cert_verified
+  when:
+    - ipa_cert_type == 'user'
+    - ipa_cert_user_eku | length > 0
+
+- name: Report a certificate that could not be verified
+  ansible.builtin.debug:
+    msg: "The certificate of {{ ipa_cert_cn }} was NOT checked: {{ ipa_cert_verified.results | join('; ') }}"
+  when:
+    - ipa_cert_verified is not skipped
+    - not ipa_cert_verified.checked
+
+- name: Read the parts
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop:
+    - "{{ ipa_cert_workdir }}/key.pem"
+    - "{{ ipa_cert_workdir }}/certificate.pem"
+    - /etc/ipa/ca.crt
+  register: ipa_cert_parts
+  no_log: true
+
+- name: Write the record
+  ansible.builtin.copy:
+    content: >-
+      {{ {'key': ipa_cert_parts.results[0].content | b64decode,
+          'certificate': ipa_cert_parts.results[1].content | b64decode,
+          'ca': ipa_cert_parts.results[2].content | b64decode} | to_json(sort_keys=true) }}
+    dest: "{{ ipa_cert_workdir }}/record.json"
+    mode: "0600"
+  no_log: true
+
+- name: Write it into the store
+  fundament.core.secret_put:
+    ref: "{{ ipa_cert_ref }}"
+    src: "{{ ipa_cert_workdir }}/record.json"
+    replace: "{{ ipa_cert_force_issue }}"

@@ -1,0 +1,122 @@
+---
+# One certificate from the directory's CA, into the store as a record of key, certificate and
+# ca. Takes ipa_cert_cn (a user's login or a host's FQDN), ipa_cert_type and ipa_cert_ref.
+#   user   - principal <cn>, SAN the user's mail, the realm's user profile
+#   server - principal host/<cn>, SAN DNS:<cn>, the service profile, host entry ensured
+# Idempotent: a stored certificate that is neither expiring nor revoked is kept, unless
+# ipa_cert_force_issue, which only a rotation sets.
+
+- name: Issue or reuse the certificate
+  vars:
+    ipa_cert_ccache: "/root/.fundament-ipa-cert.ccache"
+    ipa_cert_workdir: "/root/.fundament-ipa-cert/{{ ipa_cert_cn }}"
+    ipa_cert_profile: "{{ ipa_cert_server_profile if ipa_cert_type == 'server' else ipa_cert_user_profile }}"
+    ipa_cert_principal: "{{ 'host/' ~ ipa_cert_cn if ipa_cert_type == 'server' else ipa_cert_cn }}"
+    ipa_cert_stored: "{{ lookup('fundament.core.secret', ipa_cert_ref, exists=true) }}"
+  block:
+    - name: Refuse a certificate type the role does not know
+      ansible.builtin.assert:
+        that: ipa_cert_type in ['user', 'server']
+        fail_msg: "ipa_cert_type is user or server, got {{ ipa_cert_type }}"
+
+    - name: Cache an admin ticket
+      ansible.builtin.command:
+        argv: [kinit, -c, "{{ ipa_cert_ccache }}", admin]
+        stdin: "{{ ipa_cert_admin_password }}"
+        stdin_add_newline: true
+      no_log: true
+      changed_when: false
+
+    # --all: without it --raw prints only what are CLI parameters, and memberof is not one.
+    - name: Read the user
+      ansible.builtin.command:
+        argv: [ipa, user-show, "{{ ipa_cert_cn }}", --all, --raw]
+      environment:
+        KRB5CCNAME: "FILE:{{ ipa_cert_ccache }}"
+      register: ipa_cert_user
+      changed_when: false
+      when: ipa_cert_type == 'user'
+
+    # Where the certificate alone authenticates, this is where the group is enforced. Direct
+    # membership only: --raw lists it as memberof, nested as memberofindirect.
+    - name: Refuse a user outside the required group
+      ansible.builtin.fail:
+        msg: >-
+          {{ ipa_cert_cn }} is not a direct member of {{ ipa_cert_required_group }}, so they get
+          no certificate. Add them with
+          `ipa group-add-member {{ ipa_cert_required_group }} --users={{ ipa_cert_cn }}`.
+      when:
+        - ipa_cert_type == 'user'
+        - ipa_cert_required_group | length > 0
+        - >-
+          ipa_cert_user.stdout is not
+          search('(?mi)^\s*memberof:\s*cn=' ~ (ipa_cert_required_group | regex_escape) ~ ',cn=groups,cn=accounts,')
+
+    - name: Ensure the host entry exists
+      ansible.builtin.command:
+        argv: [ipa, host-add, "{{ ipa_cert_cn }}", --force]
+      environment:
+        KRB5CCNAME: "FILE:{{ ipa_cert_ccache }}"
+      register: ipa_cert_host_add
+      changed_when: "'Added host' in ipa_cert_host_add.stdout"
+      failed_when:
+        - ipa_cert_host_add.rc != 0
+        - "'already exists' not in ipa_cert_host_add.stderr"
+      when: ipa_cert_type == 'server'
+
+    # A failed run leaves artefacts a later run must not trust.
+    - name: Start from a clean workdir
+      ansible.builtin.file:
+        path: "{{ ipa_cert_workdir }}"
+        state: absent
+
+    - name: Create the workdir
+      ansible.builtin.file:
+        path: "{{ ipa_cert_workdir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Read the reuse decision
+      ansible.builtin.include_tasks: reuse.yml
+      when:
+        - ipa_cert_stored
+        - not ipa_cert_force_issue
+
+    # No stored certificate but live ones in the CA: issuing would stack an orphan. A rotation
+    # revokes those first and sets the force.
+    - name: Read the user's live certificates
+      ansible.builtin.command:
+        argv: [ipa, cert-find, "--user={{ ipa_cert_cn }}", --sizelimit=0]
+      environment:
+        KRB5CCNAME: "FILE:{{ ipa_cert_ccache }}"
+      register: ipa_cert_found
+      changed_when: false
+      failed_when: false
+      when:
+        - not ipa_cert_force_issue
+        - ipa_cert_type == 'user'
+        - not ipa_cert_stored
+
+    - name: Refuse to stack a certificate on orphans
+      ansible.builtin.fail:
+        msg: >-
+          {{ ipa_cert_cn }} has live certificates in the CA, but the store holds none. Recover
+          it, or rotate explicitly with the playbook fundament.identity.rotate_certificate,
+          which revokes them first.
+      when:
+        - ipa_cert_found is not skipped
+        - ipa_cert_found.stdout is search('(?m)^\s*Revoked:\s*False')
+
+    - name: Issue the certificate
+      ansible.builtin.include_tasks: sign.yml
+      when: ipa_cert_force_issue or not (ipa_cert_reuse | default(false) | bool)
+  always:
+    - name: Remove the admin ticket
+      ansible.builtin.file:
+        path: "{{ ipa_cert_ccache }}"
+        state: absent
+
+    - name: Remove the workdir
+      ansible.builtin.file:
+        path: "{{ ipa_cert_workdir }}"
+        state: absent

@@ -1,0 +1,5 @@
+---
+ipa_cert_server_profile: caIPAserviceCert
+ipa_cert_key_size: 2048
+ipa_cert_force_issue: false
+ipa_cert_renew_window_days: 30

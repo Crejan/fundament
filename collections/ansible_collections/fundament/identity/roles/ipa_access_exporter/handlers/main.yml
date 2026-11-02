@@ -1,0 +1,6 @@
+---
+- name: Restart the exporter
+  ansible.builtin.systemd_service:
+    name: fundament-ipa-access-exporter
+    state: restarted
+    daemon_reload: true

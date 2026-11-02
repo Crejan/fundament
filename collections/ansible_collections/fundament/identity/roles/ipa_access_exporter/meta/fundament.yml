@@ -1,0 +1,9 @@
+---
+bound:
+- ipa_access_exporter_hostname
+- ipa_access_exporter_base_dn
+- ipa_access_exporter_bind_dn
+- ipa_access_exporter_bind_slot
+- ipa_access_exporter_groups
+- ipa_access_exporter_allow_from
+- ipa_access_exporter_kit_prefix

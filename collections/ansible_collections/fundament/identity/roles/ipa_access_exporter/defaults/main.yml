@@ -1,0 +1,9 @@
+---
+ipa_access_exporter_port: 9105
+ipa_access_exporter_listen_address: 0.0.0.0
+ipa_access_exporter_ldap_timeout: 10
+ipa_access_exporter_config_dir: /etc/fundament-ipa-access-exporter
+ipa_access_exporter_crl_path: /var/lib/ipa/pki-ca/publish/MasterCRL.bin
+ipa_access_exporter_ca_cert_path: /etc/ipa/ca.crt
+ipa_access_exporter_ca_probe_timeout: 5
+ipa_access_exporter_ca_probe_interval: 60

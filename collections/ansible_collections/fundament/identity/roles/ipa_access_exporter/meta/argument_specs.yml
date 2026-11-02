@@ -1,0 +1,67 @@
+---
+argument_specs:
+  main:
+    short_description: Prometheus exporter of the directory's access state
+    options:
+      ipa_access_exporter_hostname:
+        type: str
+        required: true
+        description: The directory server's FQDN.
+      ipa_access_exporter_base_dn:
+        type: str
+        required: true
+        description: The directory's base DN.
+      ipa_access_exporter_bind_dn:
+        type: str
+        required: true
+        description: The read-only bind; widening it widens what a scrape reads.
+      ipa_access_exporter_bind_slot:
+        type: str
+        required: true
+        description: The bind's password slot; the store delivers it.
+      ipa_access_exporter_groups:
+        type: list
+        required: true
+        elements: str
+        description: 'The watched groups: membership the drift rules see.'
+      ipa_access_exporter_allow_from:
+        type: list
+        required: true
+        elements: str
+        description: The prefixes that may scrape.
+      ipa_access_exporter_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose current venv runs the exporter.
+      ipa_access_exporter_port:
+        type: int
+        default: 9105
+        description: The port it listens on.
+      ipa_access_exporter_listen_address:
+        type: str
+        default: 0.0.0.0
+        description: firewalld decides reach.
+      ipa_access_exporter_ldap_timeout:
+        type: int
+        default: 10
+        description: 'Seconds; a scrape budget, not a retry budget: slow is up=0.'
+      ipa_access_exporter_config_dir:
+        type: path
+        default: /etc/fundament-ipa-access-exporter
+        description: Holds the bind password.
+      ipa_access_exporter_crl_path:
+        type: path
+        default: /var/lib/ipa/pki-ca/publish/MasterCRL.bin
+        description: The published CRL.
+      ipa_access_exporter_ca_cert_path:
+        type: path
+        default: /etc/ipa/ca.crt
+        description: The CA bundle, also what LDAPS verifies against.
+      ipa_access_exporter_ca_probe_timeout:
+        type: int
+        default: 5
+        description: Seconds; shares the scrape budget, a slow CA is a down CA.
+      ipa_access_exporter_ca_probe_interval:
+        type: int
+        default: 60
+        description: Seconds between probes, whatever the scrape rate.

@@ -1,0 +1,83 @@
+---
+# Live exporter, no textfile: it answers /metrics from LDAP at scrape time, so the exported state
+# and the directory never disagree. It asks through ldapsearch and reads certificates with
+# openssl, because the kit's interpreter sees no distribution package.
+
+- name: Install the LDAP client
+  ansible.builtin.dnf:
+    name: openldap-clients
+    state: present
+
+- name: Create the exporter's user
+  ansible.builtin.user:
+    name: "{{ ipa_access_exporter_user }}"
+    system: true
+    shell: /sbin/nologin
+    create_home: false
+
+- name: Create the config directory
+  ansible.builtin.file:
+    path: "{{ ipa_access_exporter_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ ipa_access_exporter_user }}"
+    mode: "0750"
+
+- name: Deploy the bind password
+  fundament.core.secret_file:
+    ref: "{{ ipa_access_exporter_bind_slot }}"
+    dest: "{{ ipa_access_exporter_config_dir }}/bind.password"
+    owner: root
+    group: "{{ ipa_access_exporter_user }}"
+    mode: "0640"
+  notify: Restart the exporter
+
+- name: Deploy the program
+  ansible.builtin.copy:
+    src: fundament-ipa-access-exporter.py
+    dest: "{{ ipa_access_exporter_program }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the exporter
+
+# The build in the unit: a new kit build changes the unit, and the handler restarts the process.
+- name: Read the kit's live build
+  ansible.builtin.stat:
+    path: "{{ ipa_access_exporter_kit_prefix }}/current"
+  register: ipa_access_exporter_kit
+
+- name: Deploy the unit
+  ansible.builtin.template:
+    src: fundament-ipa-access-exporter.service.j2
+    dest: /etc/systemd/system/fundament-ipa-access-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the exporter
+
+- name: Probe the firewalld state
+  ansible.builtin.service_facts:
+
+# The default zone is the one freeipa_server binds the interfaces to. No firewalld (no LDAPS flow
+# pinned it): the port is open, and the appliance decides reach.
+- name: Allow the scrape sources
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="{{ 'ipv6' if ':' in item else 'ipv4' }}" source address="{{ item }}"
+      port port="{{ ipa_access_exporter_port }}" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ ipa_access_exporter_allow_from }}"
+  when: (ansible_facts['services']['firewalld.service']['state'] | default('stopped')) == 'running'
+
+- name: Enable and start the exporter
+  ansible.builtin.systemd_service:
+    name: fundament-ipa-access-exporter
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply a pending restart now
+  ansible.builtin.meta: flush_handlers

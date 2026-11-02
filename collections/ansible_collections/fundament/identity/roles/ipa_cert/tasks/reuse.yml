@@ -1,0 +1,48 @@
+---
+# Whether the stored certificate stands: not inside the renewal window, not revoked. A CA that
+# cannot be asked stops the run: guessing either way is the wrong certificate in someone's hand.
+
+- name: Read its serial
+  ansible.builtin.command:
+    argv: [openssl, x509, -noout, -serial]
+    stdin: "{{ lookup('fundament.core.secret', ipa_cert_ref, kind='record').certificate }}"
+  register: ipa_cert_serial
+  changed_when: false
+
+- name: Check it is outside the renewal window
+  ansible.builtin.command:
+    argv: [openssl, x509, -noout, -checkend, "{{ ipa_cert_renew_window_days * 86400 }}"]
+    stdin: "{{ lookup('fundament.core.secret', ipa_cert_ref, kind='record').certificate }}"
+  register: ipa_cert_checkend
+  changed_when: false
+  failed_when: false
+
+- name: Ask the CA about it
+  ansible.builtin.command:
+    argv:
+      - ipa
+      - cert-show
+      - "{{ ipa_cert_serial.stdout.split('=')[1] | int(base=16) }}"
+      - --raw
+  environment:
+    KRB5CCNAME: "FILE:{{ ipa_cert_ccache }}"
+  register: ipa_cert_show
+  changed_when: false
+  failed_when: false
+
+- name: Read the revocation state
+  ansible.builtin.set_fact:
+    ipa_cert_revocation: >-
+      {{ 'unknown' if ipa_cert_show.rc != 0 else (ipa_cert_show.stdout
+         | fundament.identity.ipa_cert_revocation(ipa_cert_serial.stdout.split('=')[1] | int(base=16))) }}
+
+- name: Stop when the CA could not be asked
+  ansible.builtin.fail:
+    msg: >-
+      The CA could not be asked whether the stored certificate of {{ ipa_cert_cn }} is revoked
+      (rc {{ ipa_cert_show.rc }}: {{ ipa_cert_show.stderr | trim }}). Fix that and run again.
+  when: ipa_cert_revocation == 'unknown'
+
+- name: Decide
+  ansible.builtin.set_fact:
+    ipa_cert_reuse: "{{ ipa_cert_checkend.rc == 0 and ipa_cert_revocation == 'not_revoked' }}"

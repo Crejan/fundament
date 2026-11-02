@@ -1,0 +1,41 @@
+---
+argument_specs:
+  main:
+    short_description: Issue certificates from the directory's CA into the store
+    options:
+      ipa_cert_admin_password:
+        type: str
+        required: true
+        description: The directory admin's password; a lazy lookup.
+      ipa_cert_user_profile:
+        type: str
+        required: true
+        description: The realm's user certificate profile.
+      ipa_cert_user_eku:
+        type: str
+        required: true
+        description: 'The OIDs a user certificate must carry alone; empty: not checked.'
+      ipa_cert_required_group:
+        type: str
+        required: true
+        description: 'A user outside this group gets no certificate; empty: anyone.'
+      ipa_cert_certificates:
+        type: dict
+        required: true
+        description: Declared server certificate to {cn, ref}.
+      ipa_cert_server_profile:
+        type: str
+        default: caIPAserviceCert
+        description: FreeIPA's own service profile.
+      ipa_cert_key_size:
+        type: int
+        default: 2048
+        description: RSA key bits; the profile's key constraint bounds it.
+      ipa_cert_force_issue:
+        type: bool
+        default: false
+        description: Issue whatever is stored; a rotation sets it after revoking.
+      ipa_cert_renew_window_days:
+        type: int
+        default: 30
+        description: A certificate closer than this to its end is reissued.

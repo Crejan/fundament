@@ -1,0 +1,6 @@
+---
+bound:
+- ipa_group_pubkeys_realm
+- ipa_group_pubkeys_domain
+- ipa_group_pubkeys_admin_password
+- ipa_group_pubkeys_accounts

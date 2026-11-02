@@ -1,0 +1,14 @@
+---
+# Every declared server certificate. A person's comes through the playbook issue_certificate,
+# which runs issue.yml alone.
+
+- name: Issue each declared server certificate
+  ansible.builtin.include_tasks: issue.yml
+  loop: "{{ ipa_cert_certificates | dict2items }}"
+  loop_control:
+    loop_var: ipa_cert_item
+    label: "{{ ipa_cert_item.key }}"
+  vars:
+    ipa_cert_cn: "{{ ipa_cert_item.value.cn }}"
+    ipa_cert_ref: "{{ ipa_cert_item.value.ref }}"
+    ipa_cert_type: server

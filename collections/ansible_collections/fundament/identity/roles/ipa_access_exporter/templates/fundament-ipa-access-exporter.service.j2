@@ -1,0 +1,40 @@
+[Unit]
+Description=FreeIPA access-state exporter
+After=network-online.target ipa.service
+Wants=network-online.target
+
+[Service]
+User={{ ipa_access_exporter_user }}
+Group={{ ipa_access_exporter_user }}
+Type=simple
+Environment=IPA_EXPORTER_LISTEN_ADDR={{ ipa_access_exporter_listen_address }}
+Environment=IPA_EXPORTER_LISTEN_PORT={{ ipa_access_exporter_port }}
+Environment=IPA_EXPORTER_LDAP_URI=ldaps://{{ ipa_access_exporter_hostname }}:636
+Environment=IPA_EXPORTER_BASE_DN={{ ipa_access_exporter_base_dn }}
+Environment=IPA_EXPORTER_BIND_DN={{ ipa_access_exporter_bind_dn }}
+Environment=IPA_EXPORTER_BIND_PASSWORD_FILE={{ ipa_access_exporter_config_dir }}/bind.password
+Environment=IPA_EXPORTER_LDAP_CA_CERT={{ ipa_access_exporter_ca_cert_path }}
+Environment=IPA_EXPORTER_LDAP_TIMEOUT_SEC={{ ipa_access_exporter_ldap_timeout }}
+Environment=IPA_EXPORTER_CRL_PATH={{ ipa_access_exporter_crl_path }}
+Environment=IPA_EXPORTER_CA_CERT_PATH={{ ipa_access_exporter_ca_cert_path }}
+Environment=IPA_EXPORTER_GROUPS={{ ipa_access_exporter_groups | join(',') }}
+Environment=IPA_EXPORTER_CA_PROBE_URL=https://{{ ipa_access_exporter_hostname }}/ca/rest/account/login
+Environment=IPA_EXPORTER_CA_PROBE_TIMEOUT_SEC={{ ipa_access_exporter_ca_probe_timeout }}
+Environment=IPA_EXPORTER_CA_PROBE_INTERVAL_SEC={{ ipa_access_exporter_ca_probe_interval }}
+SyslogIdentifier=fundament-ipa-access-exporter
+Environment=FUNDAMENT_HOST_KIT_BUILD={{ ipa_access_exporter_kit.stat.lnk_source | default('') | basename }}
+ExecStart={{ ipa_access_exporter_kit_prefix }}/current/venv/bin/python -I {{ ipa_access_exporter_program }}
+Restart=always
+RestartSec=10s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+# AF_UNIX stays: nss_sss resolves through /var/lib/sss/pipes.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

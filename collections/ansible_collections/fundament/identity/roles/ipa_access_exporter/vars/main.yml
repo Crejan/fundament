@@ -1,0 +1,3 @@
+---
+ipa_access_exporter_user: fundament-ipa-exporter
+ipa_access_exporter_program: /usr/local/libexec/fundament-ipa-access-exporter.py
