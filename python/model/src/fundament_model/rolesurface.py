@@ -97,14 +97,6 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
      '"{{ host_kit_textfile_dir }}/{{ host_kit_metric_file }}"]'):
         "a templated program: the kit's own entry point under host_kit_root, a canonical "
         "absolute path at load and in the role's guard",
-    ("fundament.linux.ufw_base", "tasks/main.yml", "shell", "Apply the host's rules",
-     "3edd2594de210a6f",
-     "{{ ['ufw', item.0.rule | default('allow')] + (['in', 'on', item.0.interface] if "
-     "item.0.interface is defined else []) + ([] if item.0.proto | default('tcp') == 'any' "
-     "else ['proto', item.0.proto | default('tcp')]) + ['from', item.1, 'to', 'any'] + "
-     "(['port', item.0.port | string] if item.0.port is defined else []) }}"):
-        "a computed argv with a literal program: ufw's rule grammar drops the words of an "
-        "unset interface, protocol or port, and no shell parses the list",
     **{(_CONVERGE, "converge.yml", "include", "Apply the roles of the host", digest,
         "ansible.builtin.include_role name '{{ item.run }}'"):
         "the runner's fundament_run rows, each a collection role name of the release "

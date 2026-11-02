@@ -280,3 +280,9 @@ def test_the_load_check_reads_the_one_predicate_vocabulary(copy, monkeypatch):
     copy.replace("catalogue/profiles.yml", "{role: example.site.kiosk, phase: service}",
                  "{role: example.site.kiosk, phase: service, when: kiosk_screen}")
     assert copy.load().catalogue.profiles["kiosk"][0].when == "kiosk_screen"
+
+
+def test_a_guest_container_has_no_firewall_row_its_node_writes_it(site):
+    """lxc_container is the sole writer of a container's rules; a node's are its manager's."""
+    assert "fundament.linux.ufw_base" not in [e.role for e in role_list(site, "store")]
+    assert "fundament.linux.ufw_base" not in [e.role for e in role_list(site, "hv1")]
