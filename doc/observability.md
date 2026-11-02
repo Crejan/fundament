@@ -61,8 +61,8 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 - `nut`'s halt decision reads `psu_ac_ok`, `psu_present`, `psu_collector_success` and
   `psu_collector_last_run_seconds` from `psu_exporter`'s `psu.prom`; renaming one changes when a
   hypervisor halts. `nut` also checks the live cadence of `node_exporter`'s fast timer.
-- A registering role in a phase before `observe` cannot assert that the runner exists on a first
-  converge: it creates its tier directory, or runs in `observe` after `node_exporter`.
+- A role that registers a script in a phase before `observe` cannot assert that the runner exists
+  on a first converge: it creates its tier directory.
 - The textfile directory and the kit prefix are `host_kit`'s, bound. The bridges, `topology_exporter`,
   `nut` and `log_pull` run on the kit's interpreter; a rebuilt kit changes the daemons' unit files
   through the build id they carry, and the handler restarts them.
@@ -79,10 +79,10 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 - **Runner paths.** `/etc/node_exporter/collectors/{fast,slow}`,
   `/usr/local/bin/node-exporter-run-collectors`, `node-exporter-collectors@.service`,
   `node-exporter-collectors-{fast,slow}.timer`. The textfile directory is the kit's.
-- **Registration.** Storage registers `slow/nfsd`, `slow/zfs-status` and `slow/restore-test` as
-  its own scripts, so the `nfs` type declares no collector. `nfsd_exporter` asserts the runner and
-  names `node_exporter` in its row's `after`; the backup role, in phase `storage`, creates the
-  tier directory and asserts nothing.
+- **Registration.** The `nfs` type declares the collector `nfsd`, a kit program taking `--out`, so
+  `node_exporter` writes the wrapper at `slow/nfsd`. The backup role registers `slow/zfs-status`
+  and `slow/restore-test` as its own scripts; it runs in phase `storage`, so it creates the tier
+  directory and asserts nothing about the runner.
 - **Failed units.** Backup units reach the alert through `operations.monitored_units`, which both
   `prometheus_watched_units` and `node_exporter_systemd_units` read.
 
