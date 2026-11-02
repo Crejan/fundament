@@ -159,4 +159,3 @@ carry the thin role that installs its released package.
 | A host of class `cloud-node`, the builder: `placement` with `location: auto`, `spot: true`, an `image` by name, a large OS volume; an attachment on a tunnel segment | host | Bake target; instance type is ignored under autoselect; class values for its roles |
 | `public/site/automation-key.pub`, `public/site/estate/<estate>/node-key.pub`, committed | file | Root's keys on every clone: `fundament secret init` writes them |
 | An estate with `node_class: cloud-node` | field | Whose group and node key the image takes |
-| Rows of the workstation collection on the `cloud-node` profile | profile rows | The desktop, DCV and tools of the user layer; until they exist the list skips them |

@@ -152,6 +152,17 @@ profiles:
     - {role: fundament.cloud.cloud_node_image, phase: os, os: [ubuntu], bind: cloud_node_image}
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
        after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+    # fundament.workstation: the seat of the user layer. No nvidia_desktop: the driver comes with
+    # the provider's base image; no dcv_exporter or user_proxy: a node runs neither.
+    - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu],
+       after: [fundament.cloud.cloud_node_image], why: "the netplan pin precedes NetworkManager"}
+    - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
+       after: [fundament.workstation.gnome_desktop, fundament.linux.host_kit],
+       why: "gdm's files and the verifier's interpreter exist first"}
+    - {role: fundament.workstation.desktop_kiosk, phase: service, os: [ubuntu],
+       after: [fundament.workstation.gnome_desktop], why: "dconf comes with the desktop"}
+    - {role: fundament.workstation.developer, phase: service, os: [ubuntu]}
+    - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
   # fundament.workstation: a machine with a seat: the desktop, the GPU, DCV.
   desktop:
     - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu]}
@@ -189,3 +200,14 @@ classes:
       fundament.linux.base.base_journal_cap: 8G
       fundament.linux.base.base_set_hostname: false
       fundament.linux.base.base_hosts_loopback: false
+  # fundament.workstation: a booked node's seat: lean, reached over a public path, whose users have
+  # no password, so no lock they could not open and a local sudo rule.
+  cloud-node:
+    params:
+      fundament.workstation.gnome_desktop.gnome_desktop_profile: minimal
+      fundament.workstation.desktop_kiosk.desktop_kiosk_lock_idle_seconds: 0
+      fundament.workstation.dcv_server.dcv_server_token_ttl: 86400
+      fundament.workstation.dcv_server.dcv_server_host_mode: public_ip
+      fundament.workstation.dcv_server.dcv_server_disable_quic: true
+      fundament.workstation.dcv_server.dcv_server_seat_sudoers: true
+      fundament.workstation.dcv_server.dcv_server_install_xfce: false

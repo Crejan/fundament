@@ -142,6 +142,35 @@ converge. It only touches peers its own file has listed. Runs after `wg0` exists
 | `license_peers_management_public_key` (str, required) | host | Its WireGuard public key | A public file |
 | `license_peers_management_address` (str, required) | host | Its address inside the tunnel | A scalar |
 
+## Cloud nodes
+
+The class `cloud-node` (`fundament.cloud`) runs `gnome_desktop`, `dcv_server`, `desktop_kiosk`, `developer` and
+`workstation_tools`, the source image's list, with product class values: the minimal desktop, no idle lock, a day's
+token, the public address, TCP only, the local sudo rule, no XFCE. It is no realm member, so the login mode derives as
+`gdm_autologin`. A site sets `dcv_server_seat_group`. No `nvidia_desktop` (the driver comes with the provider's image),
+`dcv_exporter` or `user_proxy`, as in the source.
+
+## Known gaps
+
+- **RLM host id:** the source's playbooks asserted after the role that `rlmutil rlmhostid` reports the licensed MAC.
+  Not ported: a wrong MAC shows only as refused checkouts.
+- **IOMMU tokens** are not derived, since a CPU row names no vendor: a hypervisor with passthrough states them with
+  `cmdline.add`. `fundament.virt.proxmox`'s `tasks/passthrough.yml` still writes its own line, so `boot` is not yet the
+  only writer. They coexist: the drop-in appends to `GRUB_CMDLINE_LINUX`, and the merge into `/etc/kernel/cmdline` removes
+  only recorded keys.
+- **A newer kernel of another flavour stops the host:** the source rebooted into the realtime kernel and purged the
+  generic ones; `boot` does neither. Where an installer left a newer HWE or generic kernel beside the wanted flavour, the
+  host fails naming it until someone purges it by hand. Expect this on a fresh machine.
+- **`dcv.conf` written whole** rests on the vendor's file holding only comments for what this leaves unset, not checked
+  against an installed package. Compare on the first host.
+- **A `dcv.conf` change drops sessions,** and no seat gate stands before it or before a driver change.
+- **The verifier is not restarted on a new host kit build:** it stays on the old environment until its next restart.
+- **A cloud node's license endpoint** is the provider's FQDN. The source named an address inside the tunnel, which the
+  binding cannot yet produce.
+- **Satellite, later:** `dcv_manager`, `seat_probe`, the manager's account, keys and sudoers (the source's
+  `dcv_exporter` carried them), and, if the protocol moves with them, `files/seat/`, the verifier and its tests. Until
+  then `dcv_server_manager_account` is empty and the server helpers refuse.
+
 ## Not run on a host
 
 No role here has run against a real host from the agent sandbox. Verification is the acceptance site.

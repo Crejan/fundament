@@ -26,8 +26,8 @@ from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
 from .idp import idp_service
-from .netboot import bmc_redfish, provided
 from .machine import isolated_flavour
+from .netboot import bmc_redfish, provided
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .params import check_value, lookup_problem
 from .people import backend, converged, directory_services, realm_member
