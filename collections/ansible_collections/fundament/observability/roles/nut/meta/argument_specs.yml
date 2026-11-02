@@ -78,10 +78,6 @@ argument_specs:
         type: path
         description: Both programs.
         default: /usr/local/lib/fundament-nut
-      nut_settings_file:
-        type: path
-        description: What both programs read.
-        default: /etc/nut/fundament-nut.json
       nut_decide_interval:
         type: int
         description: The whole reaction time the host adds.

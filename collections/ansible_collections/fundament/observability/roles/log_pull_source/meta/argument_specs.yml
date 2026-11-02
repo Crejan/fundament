@@ -3,10 +3,6 @@ argument_specs:
   main:
     short_description: 'The serving half of the log mirror: one forced-command key'
     options:
-      log_pull_source_user:
-        type: str
-        description: The account, the model's command account. Bound.
-        default: log-pull
       log_pull_source_home:
         type: path
         description: Root-owned.

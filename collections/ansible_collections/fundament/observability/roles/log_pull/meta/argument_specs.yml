@@ -23,14 +23,6 @@ argument_specs:
         type: path
         description: The program.
         default: /usr/local/lib/fundament-log-pull/fundament-log-pull
-      log_pull_settings_file:
-        type: path
-        description: What it reads.
-        default: /etc/fundament/log-pull.json
-      log_pull_key_dest:
-        type: path
-        description: Its own key, not the automation key.
-        default: /root/.ssh/id_log_pull
       log_pull_known_hosts:
         type: path
         description: BatchMode refuses an unknown host key.

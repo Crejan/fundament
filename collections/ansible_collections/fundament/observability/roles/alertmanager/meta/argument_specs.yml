@@ -115,10 +115,6 @@ argument_specs:
         type: int
         description: The issue bridge's loopback port.
         default: 9094
-      alertmanager_github_token_file:
-        type: path
-        description: GH_TOKEN, root 0600; outside every diag read prefix.
-        default: /etc/alert-github-webhook.env
       alertmanager_zulip_stream:
         type: str
         description: The channel of the chat bridge; empty leaves it off. Bound.
@@ -144,14 +140,6 @@ argument_specs:
         type: int
         description: Seconds per chat call.
         default: 10
-      alertmanager_zulip_config_file:
-        type: path
-        description: The bridge's settings; no secret.
-        default: /etc/alertmanager/zulip-webhook.json
-      alertmanager_zulip_rc_file:
-        type: path
-        description: The bot credential, alertmanager's alone.
-        default: /etc/alertmanager/zuliprc
       alertmanager_zulip_reconcile_interval:
         type: int
         description: Repairs a topic whose resolve never arrived.
