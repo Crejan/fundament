@@ -28,13 +28,13 @@ on, auth and listen address, and the type's `publish_defaults` laid under
 the publication (locations, rate-limited paths, root redirect, paths kept
 off a public publication; the publication wins,
 [idp.md#publish-defaults](idp.md#publish-defaults)). An `auth: oidc`
-publication gates through the IdP's gate client
+publication needs a type flagged `oidc_gate`: the gate runs on the serving host and the proxy
+stays generic; it is that service's client of the IdP
 ([idp.md#derived-clients](idp.md#derived-clients)). A type flagged
 `trusts_proxy` reads the forwarded headers. A proxy's `redirects` and a static site's `sites` are
 typed parameters of their types. The `map` type checks only that
 `redirects` is a mapping; what its keys and targets must be is the
 README's ([model/README.md#servicesyml](../../model/README.md#servicesyml)).
-A redirect into a name the proxy does not serve is refused at load.
 
 ## What a publication contributes
 
@@ -57,7 +57,7 @@ consumer by a derived delivery:
 
 - `share` for a guest of the issuer's node: the issuer's store dataset (the
   `acme-issuer` parameter `store`, a typed parameter with a product default
-  path) is mounted read-only into the consumer by a derived mount row
+  path) is mounted read-only into the consumer, its own directory only, at `/etc/ssl/acme`, by a derived mount row
   ([virt.md#mount-rows](virt.md#mount-rows)); a share delivery without such a
   dataset is refused;
 - `push` everywhere else: the receiving half is a command account `at:

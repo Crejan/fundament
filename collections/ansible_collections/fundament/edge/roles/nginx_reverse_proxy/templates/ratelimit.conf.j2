@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# A zone costs its shared memory and
+# nothing else until a location names it in `rate_limit`.
+{% for name, limit in nginx_reverse_proxy_rate_limits.items() %}
+limit_req_zone $binary_remote_addr zone={{ name }}:{{ nginx_reverse_proxy_rate_limit_zone_size }} rate={{ limit.rate }};
+{% endfor %}
+limit_req_status {{ nginx_reverse_proxy_rate_limit_status }};

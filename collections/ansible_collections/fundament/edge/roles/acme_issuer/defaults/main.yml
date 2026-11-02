@@ -1,0 +1,9 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+acme_issuer_key_length: ec-256
+acme_issuer_contact: ""
+acme_issuer_power_off: true
+acme_issuer_renew_days: 30
+acme_issuer_client_repo: https://github.com/acmesh-official/acme.sh.git
+# A release tag, not the default branch: a rebuilt issuer gets the client this collection ran with.
+acme_issuer_client_version: "3.1.1"

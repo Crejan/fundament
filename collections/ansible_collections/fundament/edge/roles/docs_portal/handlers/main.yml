@@ -1,0 +1,23 @@
+---
+- name: "docs_portal: reload systemd"
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# nginx -t first (handlers fire in definition order), so a bad render aborts before the reload.
+- name: "docs_portal: validate nginx"
+  ansible.builtin.command:
+    argv: [nginx, -t]
+  changed_when: false
+  listen: "docs_portal: reload nginx"
+
+- name: "docs_portal: reload nginx service"
+  ansible.builtin.systemd:
+    name: nginx.service
+    state: reloaded
+  listen: "docs_portal: reload nginx"
+
+- name: "docs_portal: restart oauth2-proxy"
+  ansible.builtin.systemd:
+    name: oauth2-proxy-docs.service
+    state: restarted
+    daemon_reload: true

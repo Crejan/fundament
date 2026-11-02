@@ -1,0 +1,152 @@
+# fundament.edge
+
+What faces users over HTTP: the TLS front, the central ACME issuer and its consumers, a static
+site portal. The model side (publications, TLS modes, deliveries, providers, public records) is
+[model/edge.md](model/edge.md). Public DNS records are `fundament.cloud`'s. Rows, phases and `after`
+reasons live in `python/model/src/fundament_model/catalogue/profiles.yml`; options of each role in
+`meta/argument_specs.yml`, `ansible-doc -t role`; bound and per-host options in `meta/fundament.yml`.
+
+| Role | Row | Runs where |
+|---|---|---|
+| `acme_run_timer` | `base`, predicate `acme_issuer_node`, `service`, Debian | The Proxmox node carrying the issuer's container |
+| `acme_issuer` | `base`, predicate `acme_issuer`, `service` | The provider of the `acme-issuer` service |
+| `acme_cert` | `base`, predicate `acme_share_consumer`, `service` | A host whose certificate arrives by `share` |
+| `nginx_reverse_proxy` | `base`, predicate `reverse_proxy`, `service`, after `acme_cert` | The provider of a `reverse-proxy` service |
+| `docs_portal` | `base`, predicate `static_site`, `service` | The provider of a `static-site` service with a site of its own |
+
+The rows follow the service rows: a host gets no edge class, only a service. Their host needs
+`managed` for its `base` profile, and an apt family: another family is refused by name.
+
+| Playbook | Variables | What it does |
+|---|---|---|
+| `publish_docs` | `host`, `docs_publish_site`, `docs_publish_tree`, `docs_publish_revision` (optional) | Packs a built tree on the controller, unpacks it into `<root>/incoming`, calls the promote program |
+
+The CLI does not wire the playbook yet: `ansible-playbook fundament.edge.publish_docs` with the
+site's inventory. Order on a new site: IdP client and secrets, issuer, proxy (certificate, names),
+portal host, public record, first publish.
+
+## nginx_reverse_proxy
+
+Inputs bound by `bind_nginx_reverse_proxy` from `edge.publications` and the proxy's `redirects`:
+
+- A publication without `path`: one server per name, then a hidden `301` server per alias. Locations
+  in order: the type's root redirect (`= /`), the `{path, return}` rows, the type's rate-limited
+  paths, the root with the publication's `rate_limit`. A publication with `path`: a subpath on the
+  default server (`location = /p` 302, `location /p/` proxied).
+- A redirect: a hidden `301` server, its name on the certificate.
+- `auth`: `none` adds nothing; `network` renders `allow` per segment prefix and `deny all` in every
+  location; `oidc` is the upstream's gate (a type flagged `oidc_gate`; refused at load otherwise);
+  `basic` is refused by the binding, since no renderer exists.
+- `listen`: the server binds the proxy's address on that segment. `default`: the root and every
+  unmatched Host answer 302 to the canonical name instead of the landing page.
+- Port 80 listens where a flow admits it on the proxy's host, and the redirect file is removed
+  otherwise. Certificate directory and key name follow the delivery: `/etc/ssl/acme`, `server.key`
+  for `share`; `/etc/nginx/ssl/<primary>`, `key.pem` for `push`. Any other: a refusal.
+- More than one provider behind one publication is refused: the proxy renders one upstream.
+
+Traps:
+
+- The default server is `server_name _`, never a real name: nginx keeps the first of two blocks with
+  one name and silently breaks the second.
+- `merge_slashes on` stays: a `/admin` 404 depends on it, and off, `//admin` reaches the console.
+- `X-Forwarded-*` are replaced, never appended: a client's chain would poison rate limiting and
+  brute-force detection upstream.
+- `fullchain.pem`, never the leaf: strict clients fail without the intermediate.
+- Rate limiting is volumetric, 429 and not nginx's 503, which reads as origin down.
+- The landing page is `no-store`; a stale captive-portal 302 otherwise sticks in the browser.
+- A new name needs its SAN first: the issuer runs before the proxy's reload. The issuer's daily
+  sweep does not add a SAN; only its converge does.
+- `ssl_stapling` is the source's; a CA without OCSP responders leaves it a logged no-op.
+- An alias is a 301, never a second origin: that doubles the IdP client's URIs and splits the
+  session cookie.
+- Publishing adds no authentication. An unauthenticated read-only API is not read-only: do not
+  publish a service that authenticates nothing with `auth: none`, even if its type allows it.
+
+## acme_issuer, acme_run_timer, acme_cert
+
+One issuer holds the DNS credential. `acme_run_timer` on its node starts the container daily (02:30
+plus up to an hour, persistent), waits up to 60 s for systemd and triggers `acme-run.service`, which
+sweeps renewals with `acme.sh --cron` and powers the container off. A converge of the issuer issues
+what is missing, forces a reissue when the SAN set differs from the existing certificate's, and
+registers the install step for each.
+
+Files: `<store>/<primary>/{server.key,server.crt,fullchain.pem}`, key `0640`. A share consumer's
+container mounts only its own directory read-only at `/etc/ssl/acme` (`edge.CERT_MOUNT`,
+`guests.guest_mounts`, `subdir`); its source directory is created on the node before the container
+starts. `acme_cert` fails when the certificate is missing and installs a path unit that runs
+`reload-or-restart` on the certificate's units.
+
+Traps:
+
+- A public host never holds the credential. It writes the whole zone.
+- The client renews by age only; only the SAN comparison reissues on a changed list.
+- Exit code 2 is "still fresh"; `changed` is read from the output.
+- The install step runs every converge: it is what refreshes the share.
+- First converge: the issuer before its consumers, or `acme_cert` stops the consumer, naming both
+  causes. An empty mount directory is a legitimate state until then.
+- The issuer is off most of the day: `presence: ephemeral` on its host, and its firewall set applied
+  at create, or stale rules lock the controller out of the run that would fix them.
+- A rebuild reissues, it does not restore; a rebuild loop runs into the CA's duplicate limit.
+- `3.1.1` of acme.sh is pinned by tag, and was not verified against a CA in the sandbox.
+
+Not built: the `push` delivery's issuer half (a certificate is issued and stays in the store; the
+receiver is a site role until the driver exists), the `wildcard` field of the provider, `http-01`
+(refused by the binding), an issuer outside a container (refused).
+
+## docs_portal
+
+nginx serves `<root>/current/<site>` over plain HTTP on the service's `http` endpoint, with HSTS,
+`nosniff`, `X-Frame-Options`, `Referrer-Policy`, `no-cache` and a same-origin CSP. With a publication
+`auth: oidc`, an oauth2-proxy on loopback answers `auth_request`; the binary is pinned by version and
+checksum and fetched at converge. `fundament-docs-promote` is the only writer of `releases/`,
+`current/` and `manifest.json`: it validates the staged tree (`index.html`, no symlink, no special
+file, no root dotfile, the extension allowlist, the three caps), keys the release on a content
+fingerprint, swaps by renaming a temporary symlink, and prunes excluding the current release by
+resolved path. An unchanged tree is a no-op that burns no retention slot.
+
+The binding takes the one site of the service without a `target`; two are refused, since a built
+`site_url` assumes the root. A site with a `target` is the `web-hosting` driver's, not this role's.
+The gate's client id is the service's name, its redirect URI `https://<name>/oauth2/callback`
+([model/idp.md](model/idp.md#derived-clients)).
+
+Traps:
+
+- A rebuilt portal serves 404 until the next publish: no release is in a backup. Publish is the last
+  step of every rebuild.
+- The gate needs outbound HTTPS at converge. Without it nginx still starts and every request answers
+  500 from the subrequest.
+- 401 redirects to sign-in, 403 shows as it is; redirecting a 403 loops on `/oauth2/start`.
+- The gate requires an email claim: a user without a mail attribute cannot log in.
+- `scope` is written out: the gate adds `groups` implicitly and the IdP rejects a scope the client
+  does not carry. The claim comes from the client's mapper.
+- `auth_request` copies one `Set-Cookie`: `session_cookie_minimal`.
+- The gate's scheme and host are pinned to the canonical name; the listener is plain HTTP.
+- `absolute_redirect off`, or nginx absolutises a redirect with its own port. `open_file_cache off`:
+  promote swaps a symlink under the root.
+- A location that sets a header drops the server's set; `error_page` in a location replaces the
+  inherited one.
+- The CSP is the control against injected script: no CDN host ever. Vendor a diagram library.
+- The endpoint admits the proxy's segment and nothing wider: it has no TLS and no perimeter.
+
+## What a site provides
+
+| Input | Set in | What it is | In the source |
+|---|---|---|---|
+| `reverse-proxy` service: `provided_by`, `segments`, `tls: acme`, `exposure` | `services.yml` | The proxy host, on the segments it reaches upstreams and clients on | A dual-homed container on the client and the backend segment |
+| `redirects` (map, default empty) | proxy service `params` | Retired name to the name it redirects to, both relative to the base domain | One retired host name, redirected to the captive portal; one alias is an `aliases` entry |
+| `publish` on each service: `names`, `via`, `auth`; `aliases`, `path`, `endpoint`, `upstream_tls`, `rate_limit`, `locations`, `listen`, `hidden`, `default` | `services.yml` | What the proxy renders, certifies and names | A literal vhost list in the proxy's play |
+| A flow admitting 80 on the proxy | `policy.yml` | `nginx_reverse_proxy_http_redirect` derives from it (bound); none, no listener on 80 | 80 and 443 from anywhere on the proxy, 80 closed on the cloud VM |
+| `nginx_reverse_proxy_index_logout_url` (str, default empty) | host `params` | The landing page's logout link | The captive portal's logout URL |
+| `nginx_reverse_proxy_rate_limits` (dict, default general 30r/s, auth 5r/s) | class | Rate classes; the model's `general` and `auth` must stay keys | The defaults |
+| An IdP service with a public publication | `services.yml` | The landing page's account link (bound); the gate's issuer | The IdP's URL and realm |
+| `acme` provider: `directory`, `dns`, `dns_hook`; `contact`, `key_type` | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` | The public CA by short name, one DNS hook, no contact |
+| `acme-issuer` service: `provided_by`; `store` (str, default `/srv/certificates`) | `services.yml` | A container on a Proxmox node; where it keeps certificates | The issuer container; a directory shared from the node |
+| A dataset mounted on the issuer at `store` | `storage.yml` | The share a consumer's directory is mounted from; refused at load without one | A plain directory on the node |
+| `presence: ephemeral`, `classes: [managed]` on the issuer's host | `hosts/<name>.yml` | Not expected up between runs; the row needs the class | `onboot: false`, a monitoring marker |
+| `service/<issuer>/dns-env` (record, gate stop) | secret store | The hook's environment, variable name to value: `fundament secret put service/<issuer>/dns-env --from-file F --kind record` | A prefix and a secret, written to an env file on the node and mounted in |
+| `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.1`) | class | The renewal window; the client's tag | 30; the client's default branch |
+| `acme_run_timer_on_calendar`, `acme_run_timer_randomized_delay` | class | The daily schedule, default 02:30 plus an hour | The same |
+| `static-site` service: `provided_by`, `segments`, `endpoints.http` (default 8080), `sites` (one name without `target`, `keep_releases` default 3), `publish` | `services.yml` | The portal, on a backend segment; the site name is the publish entry's | Port 8445; the repository's name as the served root; 3 releases |
+| `auth: {oidc: {groups: [...]}}` on the publication | `services.yml` | Identity groups the gate admits; none of it, no gate | One entitlement group |
+| `service/<service>/oidc-client-secret`, `service/<service>/cookie-secret` (generated) | secret store | The gate's two secrets; `fundament secret init` fills them, the IdP reads the first by pointer | Two files under the secrets directory |
+| `docs_portal_cookie_name` (str, default `_fundament_docs`), `docs_portal_cookie_expire` (str, default 8h), `docs_portal_oauth2_version`, `_sha256` | class | Session cookie and gate binary | A prefixed cookie name, the same lifetime, the same binary |

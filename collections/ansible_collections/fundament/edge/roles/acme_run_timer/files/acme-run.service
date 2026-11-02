@@ -1,0 +1,6 @@
+[Unit]
+Description=Start the ACME issuer container and trigger renewal
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/acme-run.sh

@@ -1,0 +1,4 @@
+---
+- name: "acme_cert: reload systemd"
+  ansible.builtin.systemd:
+    daemon_reload: true

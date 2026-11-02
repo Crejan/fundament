@@ -1,0 +1,71 @@
+---
+# nginx serving a built site over plain HTTP behind the proxy's TLS, the oauth2-proxy gate, and
+# the publish tree.
+
+# --- nginx ------------------------------------------------------------------
+- name: Install nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+# The distribution default site listens on 80 and would answer any probe that
+# reaches the container; the portal is the only thing served here.
+- name: Remove the default nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: "docs_portal: reload nginx"
+
+# --- publish tree -----------------------------------------------------------
+# Immutable releases + a current/<site> symlink per site, all mutated only by
+# the promote script under its lock. The staged input arrives in incoming/ and
+# never becomes servable without a promote.
+- name: Create the publish tree
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ docs_portal_root }}"
+    - "{{ docs_portal_releases_dir }}"
+    - "{{ docs_portal_current_dir }}"
+    - "{{ docs_portal_incoming_dir }}"
+    - "{{ docs_portal_state_dir }}"
+
+- name: Install the promote program
+  ansible.builtin.template:
+    src: fundament-docs-promote.j2
+    dest: /usr/local/sbin/fundament-docs-promote
+    owner: root
+    group: root
+    mode: "0755"
+
+# --- gate -------------------------------------------------------------------
+- name: OIDC gate (oauth2-proxy)
+  ansible.builtin.include_tasks: oauth2_proxy.yml
+  when: docs_portal_allowed_groups | length > 0
+
+# --- vhost ------------------------------------------------------------------
+- name: Deploy the portal vhost
+  ansible.builtin.template:
+    src: docs-portal.conf.j2
+    dest: /etc/nginx/sites-available/docs-portal.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "docs_portal: reload nginx"
+
+- name: Enable the portal vhost
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/docs-portal.conf
+    dest: /etc/nginx/sites-enabled/docs-portal.conf
+    state: link
+  notify: "docs_portal: reload nginx"
+
+- name: Enable and start nginx
+  ansible.builtin.systemd:
+    name: nginx.service
+    enabled: true
+    state: started

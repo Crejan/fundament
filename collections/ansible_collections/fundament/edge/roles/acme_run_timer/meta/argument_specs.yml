@@ -1,0 +1,22 @@
+---
+# Every input of acme_run_timer; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The daily timer on the node that starts the ephemeral ACME issuer
+    description:
+      - Installs a wrapper, a oneshot unit and a persistent daily timer on the Proxmox node
+        carrying the issuer container; the wrapper starts it and triggers its renewal unit, which
+        powers the container off again.
+    options:
+      acme_run_timer_vmid:
+        type: int
+        required: true
+        description: The guest id of the issuer's container. Bound.
+      acme_run_timer_on_calendar:
+        type: str
+        default: "*-*-* 02:30:00"
+        description: The timer's OnCalendar.
+      acme_run_timer_randomized_delay:
+        type: int
+        default: 3600
+        description: RandomizedDelaySec, so sites do not hit the CA at one moment.

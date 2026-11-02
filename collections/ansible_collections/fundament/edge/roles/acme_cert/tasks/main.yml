@@ -1,0 +1,51 @@
+---
+# The files arrive by a read-only mount of the issuer's directory for this host; this role only
+# checks it and reloads the consumers when the certificate changes.
+
+- name: Ensure cert directory exists
+  ansible.builtin.file:
+    path: "{{ acme_cert_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Verify cert file is present
+  ansible.builtin.stat:
+    path: "{{ acme_cert_file }}"
+  register: acme_cert_stat
+
+- name: Fail if cert is missing (mount or issuer not done)
+  ansible.builtin.fail:
+    msg: >-
+      {{ acme_cert_file }} is missing. Check that the issuer's directory for this host is mounted
+      at {{ acme_cert_dir }} and that the issuer has run: converge the issuer first.
+  when: not acme_cert_stat.stat.exists
+
+- name: Deploy acme-cert-reload service
+  ansible.builtin.template:
+    dest: /etc/systemd/system/acme-cert-reload.service
+    owner: root
+    group: root
+    mode: "0644"
+    src: acme-cert-reload.service.j2
+  when: acme_cert_reload_units | length > 0
+  notify: "acme_cert: reload systemd"
+
+- name: Deploy acme-cert-reload path watcher
+  ansible.builtin.template:
+    dest: /etc/systemd/system/acme-cert-reload.path
+    owner: root
+    group: root
+    mode: "0644"
+    src: acme-cert-reload.path.j2
+  when: acme_cert_reload_units | length > 0
+  notify: "acme_cert: reload systemd"
+
+- name: Enable and start path watcher
+  ansible.builtin.systemd:
+    name: acme-cert-reload.path
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: acme_cert_reload_units | length > 0

@@ -1,0 +1,85 @@
+---
+# Publish a built static site: pack on the controller, unpack into the portal's incoming tree,
+# call the promote program, which is what every other publisher must use too.
+# ansible-playbook fundament.edge.publish_docs -e host=<portal> -e docs_publish_site=<site>
+#   -e docs_publish_tree=<absolute directory> [-e docs_publish_revision=<revision>]
+- name: Pack the built site on the controller
+  hosts: localhost
+  gather_facts: false
+  vars:
+    docs_publish_tarball: "{{ docs_publish_tree }}.tar.gz"
+  tasks:
+    - name: Check the built site exists
+      ansible.builtin.stat:
+        path: "{{ docs_publish_tree }}/index.html"
+      check_mode: false
+      register: docs_publish_built
+
+    - name: Fail when the site has not been built
+      ansible.builtin.fail:
+        msg: "{{ docs_publish_tree }}/index.html is missing; build the site first."
+      when: not docs_publish_built.stat.exists
+
+    - name: Pack the built site
+      ansible.builtin.command:
+        argv: [tar, -czf, "{{ docs_publish_tarball }}", -C, "{{ docs_publish_tree }}", .]
+      environment:
+        COPYFILE_DISABLE: "1"  # macOS bsdtar: no ._* AppleDouble entries
+      changed_when: true
+
+- name: Publish the site to the portal
+  hosts: "{{ host }}"
+  become: true
+  gather_facts: false
+  vars:
+    docs_publish_tarball: "{{ docs_publish_tree }}.tar.gz"
+    # The projection gives the host its docs_portal_root; the promote program owns the rest.
+    docs_publish_staging: "{{ docs_portal_root }}/incoming/{{ docs_publish_site }}.manual"
+  tasks:
+    - name: Wipe any stale staging tree
+      ansible.builtin.file:
+        path: "{{ docs_publish_staging }}"
+        state: absent
+
+    - name: Create the staging tree
+      ansible.builtin.file:
+        path: "{{ docs_publish_staging }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Ship the site into staging
+      ansible.builtin.unarchive:
+        src: "{{ docs_publish_tarball }}"
+        dest: "{{ docs_publish_staging }}"
+        owner: root
+        group: root
+
+    - name: Promote the staged tree
+      ansible.builtin.command:
+        argv:
+          - /usr/local/sbin/fundament-docs-promote
+          - "{{ docs_publish_site }}"
+          - "{{ docs_publish_staging }}"
+          - "{{ docs_publish_revision | default('unknown') }}"
+      register: docs_publish_promote
+      changed_when: "'promoted' in docs_publish_promote.stdout"
+
+    - name: Report the promote result
+      ansible.builtin.debug:
+        msg: "{{ docs_publish_promote.stdout }}"
+
+    - name: Remove the staging tree
+      ansible.builtin.file:
+        path: "{{ docs_publish_staging }}"
+        state: absent
+
+- name: Clean up on the controller
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Remove the local tarball
+      ansible.builtin.file:
+        path: "{{ docs_publish_tree }}.tar.gz"
+        state: absent

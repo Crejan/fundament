@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{{ nginx_reverse_proxy_server_name }}</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 600px; margin: 80px auto; padding: 0 20px; color: #333; }
+  h1 { font-size: 1.4em; margin-bottom: 0.5em; }
+  p { color: #666; margin-bottom: 2em; }
+  a { display: block; padding: 12px 16px; margin: 8px 0; background: #f5f5f5; border-radius: 6px; color: #1a73e8; text-decoration: none; }
+  a:hover { background: #e8f0fe; }
+  span { color: #999; font-size: 0.9em; float: right; }
+  nav.topnav { position: fixed; top: 20px; right: 20px; display: flex; gap: 8px; }
+  nav.topnav a { display: inline-block; padding: 6px 12px; margin: 0; background: transparent; color: #888; font-size: 0.9em; border: 1px solid #ddd; border-radius: 6px; text-decoration: none; }
+  nav.topnav a:hover { background: #f5f5f5; color: #333; }
+  nav.topnav a.logout:hover { background: #fff5f5; color: #c33; border-color: #f88; }
+</style>
+</head>
+<body>
+{% if nginx_reverse_proxy_index_account_url or nginx_reverse_proxy_index_logout_url %}
+  <nav class="topnav">
+{% if nginx_reverse_proxy_index_account_url %}
+    <a href="{{ nginx_reverse_proxy_index_account_url }}">Account</a>
+{% endif %}
+{% if nginx_reverse_proxy_index_logout_url %}
+    <a href="{{ nginx_reverse_proxy_index_logout_url }}" class="logout">Logout</a>
+{% endif %}
+  </nav>
+{% endif %}
+  <h1>{{ nginx_reverse_proxy_server_name }}</h1>
+  <p>Services</p>
+{% for vhost in nginx_reverse_proxy_vhosts if not vhost.hidden | default(false) %}
+  <a href="https://{{ vhost.server_name }}/">{{ vhost.name | default(vhost.server_name.split('.')[0] | capitalize) }}<span>{{ vhost.server_name }}</span></a>
+{% endfor %}
+{% for proxy in nginx_reverse_proxy_proxies if not proxy.hidden | default(false) %}
+  <a href="/{{ proxy.path }}/">{{ proxy.name | default(proxy.path | capitalize) }}<span>/{{ proxy.path }}/</span></a>
+{% endfor %}
+</body>
+</html>

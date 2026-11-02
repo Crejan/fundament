@@ -1,0 +1,124 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Promote a staged documentation tree into the served releases.
+#
+#   fundament-docs-promote <site> <staged-dir> [revision]
+#
+# The ONLY writer of releases/, current/ and the manifest. Every publisher must
+# call this program so one lock serialises them all. Release
+# directories are keyed on a content fingerprint, so promoting identical
+# content is a no-op and a rebuilt-but-unchanged site burns no retention slot.
+set -euo pipefail
+
+RELEASES={{ docs_portal_releases_dir }}
+CURRENT={{ docs_portal_current_dir }}
+MANIFEST={{ docs_portal_root }}/manifest.json
+LOCK={{ docs_portal_state_dir }}/publish.lock
+KEEP={{ docs_portal_releases_keep }}
+
+# Validation caps. A documentation site is megabytes; anything near
+# these numbers is a broken or hostile build.
+MAX_FILES=20000
+MAX_FILE_BYTES=$((64 * 1024 * 1024))
+MAX_TOTAL_BYTES=$((512 * 1024 * 1024))
+# The extension allowlist, with what a real build emits: .inv (object
+# inventory), .ico, and the extensionless LICENSE a theme ships beside its bundle.
+ALLOWED_EXT='html|css|js|json|svg|png|jpg|jpeg|webp|woff2|txt|xml|map|inv|ico'
+
+die() { echo "fundament-docs-promote: $*" >&2; exit 1; }
+
+[ "$#" -ge 2 ] || die "usage: fundament-docs-promote <site> <staged-dir> [revision]"
+site=$1
+sha=${3:-unknown}
+[[ "$site" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "invalid site name: $site"
+staged=$(cd "$2" 2>/dev/null && pwd) || die "staged dir not found: $2"
+
+mkdir -p "$RELEASES/$site" "$CURRENT" "$(dirname "$LOCK")"
+
+# One lock over validate + materialise + swap + manifest. Bounded wait; a
+# timeout is a loud failure, never a silent skip.
+exec 9>"$LOCK"
+flock -w 300 9 || die "could not take $LOCK within 300s"
+
+# --- validate the staged tree (trust boundary) -------------------------
+[ -f "$staged/index.html" ] || die "no index.html at the staged root"
+
+bad=$(find "$staged" -type l -print -quit)
+[ -z "$bad" ] || die "symlink in staged tree: $bad"
+
+bad=$(find "$staged" ! -type f ! -type d -print -quit)
+[ -z "$bad" ] || die "special file in staged tree: $bad"
+
+bad=$(find "$staged" -mindepth 1 -maxdepth 1 -name '.*' -print -quit)
+[ -z "$bad" ] || die "dotfile at the staged root: $bad"
+
+bad=$(find "$staged" -type f ! -name LICENSE | grep -Ev "\.(${ALLOWED_EXT})$" | head -n 1 || true)
+[ -z "$bad" ] || die "disallowed file type: $bad"
+
+files=$(find "$staged" -type f | wc -l)
+[ "$files" -le "$MAX_FILES" ] || die "too many files: $files > $MAX_FILES"
+
+bad=$(find "$staged" -type f -size +$((MAX_FILE_BYTES / 1024))k -print -quit)
+[ -z "$bad" ] || die "file exceeds $MAX_FILE_BYTES bytes: $bad"
+
+total=$(du -sb "$staged" | cut -f1)
+[ "$total" -le "$MAX_TOTAL_BYTES" ] || die "tree exceeds $MAX_TOTAL_BYTES bytes: $total"
+
+# --- fingerprint (sorted path+checksum pairs) -------------------------------
+fp=$(cd "$staged" && find . -type f -print0 | LC_ALL=C sort -z \
+     | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+
+rel="$RELEASES/$site/$fp"
+cur="$CURRENT/$site"
+
+if [ -f "$rel/index.html" ] && [ "$(readlink -f "$cur" 2>/dev/null)" = "$(readlink -f "$rel")" ]; then
+    echo "fundament-docs-promote: $site unchanged ($fp) - no-op"
+    exit 0
+fi
+
+# --- materialise (fresh tree under a temp name, then rename) ----------
+if [ ! -d "$rel" ]; then
+    tmp="$RELEASES/$site/.tmp.$$"
+    trap 'rm -rf "$tmp"' EXIT
+    rm -rf "$tmp"
+    mkdir -p "$tmp"
+    cp -a "$staged"/. "$tmp"/
+    chmod -R u=rwX,go=rX "$tmp"
+    mv -T "$tmp" "$rel"
+fi
+
+# --- swap current atomically (rename of a temp symlink, never rm+ln) --------
+tmplink="$CURRENT/.$site.$$"
+ln -sfn "$rel" "$tmplink"
+mv -T "$tmplink" "$cur"
+
+# --- manifest (atomic replace) ----------------------------------------------
+python3 - "$MANIFEST" "$site" "$fp" "$sha" <<'PY'
+import json, os, sys, tempfile, time
+manifest, site, fp, sha = sys.argv[1:5]
+data = {}
+if os.path.exists(manifest):
+    with open(manifest) as f:
+        data = json.load(f)
+data[site] = {"fingerprint": fp, "sha": sha, "promoted_at": int(time.time())}
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(manifest))
+with os.fdopen(fd, "w") as f:
+    json.dump(data, f, indent=2, sort_keys=True)
+    f.write("\n")
+os.chmod(tmp, 0o644)
+os.replace(tmp, manifest)
+PY
+
+# --- prune: keep the newest KEEP releases, current excluded BY PATH ---
+python3 - "$RELEASES/$site" "$(readlink -f "$cur")" "$KEEP" <<'PY'
+import os, shutil, sys
+releases, cur, keep = sys.argv[1], sys.argv[2], int(sys.argv[3])
+dirs = [os.path.join(releases, d) for d in os.listdir(releases)
+        if not d.startswith(".") and os.path.isdir(os.path.join(releases, d))]
+dirs = [d for d in dirs if os.path.realpath(d) != cur]
+dirs.sort(key=os.path.getmtime, reverse=True)
+for d in dirs[keep - 1:]:
+    shutil.rmtree(d)
+PY
+
+echo "fundament-docs-promote: $site promoted ($fp, sha $sha)"

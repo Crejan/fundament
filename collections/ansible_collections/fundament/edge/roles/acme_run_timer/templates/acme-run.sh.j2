@@ -1,0 +1,11 @@
+#!/bin/bash
+# Start the issuer container, wait for it to be ready, trigger renewal
+# (the service powers the container off when done).
+set -e
+/usr/sbin/pct start {{ acme_run_timer_vmid | int }} || true
+for i in $(seq 1 30); do
+    /usr/sbin/pct exec {{ acme_run_timer_vmid | int }} -- systemctl is-system-running --wait 2>/dev/null \
+        | grep -qE '^(running|degraded)$' && break
+    sleep 2
+done
+/usr/sbin/pct exec {{ acme_run_timer_vmid | int }} -- systemctl start --no-block acme-run.service

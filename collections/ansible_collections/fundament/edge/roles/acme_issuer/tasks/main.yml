@@ -1,0 +1,153 @@
+---
+# Install acme.sh, issue and install every certificate. Runs as root inside the issuer container;
+# the container itself is the security boundary.
+
+- name: Fail if no certificate is wanted
+  ansible.builtin.fail:
+    msg: No service derives a certificate; a service with tls acme and a publication does.
+  when: acme_issuer_certificates | length == 0
+
+- name: Install acme.sh dependencies
+  ansible.builtin.apt:
+    name:
+      - curl
+      - socat
+      - git
+      - openssl
+    state: present
+    update_cache: true
+
+- name: Check if acme.sh is installed
+  ansible.builtin.stat:
+    path: /root/.acme.sh/acme.sh
+  register: acme_issuer_installed
+
+- name: Clone acme.sh
+  ansible.builtin.git:
+    repo: "{{ acme_issuer_client_repo }}"
+    dest: /tmp/acme.sh-src
+    depth: 1
+    version: "{{ acme_issuer_client_version }}"
+  when: not acme_issuer_installed.stat.exists
+
+- name: Run the acme.sh installer
+  ansible.builtin.command:
+    argv: "{{ ['./acme.sh', '--install', '--home', '/root/.acme.sh', '--nocron'] + (['--accountemail', acme_issuer_contact] if acme_issuer_contact else []) }}"
+    chdir: /tmp/acme.sh-src
+  changed_when: true
+  when: not acme_issuer_installed.stat.exists
+
+- name: Remove the acme.sh source tree
+  ansible.builtin.file:
+    path: /tmp/acme.sh-src
+    state: absent
+
+- name: Create the credential directory
+  ansible.builtin.file:
+    path: /etc/acme
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write the DNS hook's environment
+  ansible.builtin.template:
+    src: dns.env.j2
+    dest: /etc/acme/dns.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Install the issue wrapper
+  ansible.builtin.copy:
+    src: fundament-acme
+    dest: /usr/local/sbin/fundament-acme
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Set the default CA
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-acme, --set-default-ca, --server, "{{ acme_issuer_server }}"]
+  changed_when: false
+
+# One directory per certificate, however many SANs it covers; a consumer mounts its own.
+- name: Ensure per-cert share directories exist
+  ansible.builtin.file:
+    path: "{{ acme_issuer_share_dir }}/{{ item.primary }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ acme_issuer_certificates }}"
+  loop_control:
+    label: "{{ item.primary }}"
+
+- name: Read the SANs of the existing certificates
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - x509
+      - -in
+      - "/root/.acme.sh/{{ item.primary }}_ecc/{{ item.primary }}.cer"
+      - -noout
+      - -ext
+      - subjectAltName
+  register: acme_issuer_current
+  changed_when: false
+  failed_when: false
+  loop: "{{ acme_issuer_certificates }}"
+  loop_control:
+    label: "{{ item.primary }}"
+
+# The client renews by age only: a changed SAN set forces a reissue. Exit 2 means still fresh.
+- name: Issue or renew each certificate
+  ansible.builtin.command:
+    argv: "{{ ['/usr/local/sbin/fundament-acme', '--issue', '--dns', acme_issuer_dns_hook, '--keylength', acme_issuer_key_length, '--days', acme_issuer_renew_days | string] + (['-d'] | product([item.item.primary] + item.item.sans) | list | flatten) + (['--force'] if item.rc == 0 and (item.stdout | regex_findall('DNS:([^,\\s]+)') | sort) != (([item.item.primary] + item.item.sans) | sort) else []) }}"
+  register: acme_issuer_issue
+  changed_when: "'Cert success' in acme_issuer_issue.stdout"
+  failed_when: acme_issuer_issue.rc not in [0, 2]
+  loop: "{{ acme_issuer_current.results }}"
+  loop_control:
+    label: "{{ item.item.primary }} (+{{ item.item.sans | length }} SANs)"
+
+# Every run: it is idempotent and the only step that refreshes the share after a renewal.
+- name: Register the install location of each certificate
+  ansible.builtin.command:
+    argv:
+      - /usr/local/sbin/fundament-acme
+      - --install-cert
+      - -d
+      - "{{ item.primary }}"
+      - --ecc
+      - --key-file
+      - "{{ acme_issuer_share_dir }}/{{ item.primary }}/server.key"
+      - --cert-file
+      - "{{ acme_issuer_share_dir }}/{{ item.primary }}/server.crt"
+      - --fullchain-file
+      - "{{ acme_issuer_share_dir }}/{{ item.primary }}/fullchain.pem"
+  register: acme_issuer_install
+  changed_when: "'Installing' in acme_issuer_install.stdout"
+  loop: "{{ acme_issuer_certificates }}"
+  loop_control:
+    label: "{{ item.primary }}"
+
+- name: Lock down key file permissions on the share
+  ansible.builtin.file:
+    path: "{{ acme_issuer_share_dir }}/{{ item.primary }}/server.key"
+    owner: root
+    group: root
+    mode: "0640"
+  loop: "{{ acme_issuer_certificates }}"
+  loop_control:
+    label: "{{ item.primary }}"
+
+- name: Deploy acme-run oneshot service
+  ansible.builtin.template:
+    src: acme-run.service.j2
+    dest: /etc/systemd/system/acme-run.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "acme_issuer: reload systemd"

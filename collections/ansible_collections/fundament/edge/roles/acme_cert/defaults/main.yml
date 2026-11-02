@@ -1,0 +1,4 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+acme_cert_dir: /etc/ssl/acme
+acme_cert_reload_units: []

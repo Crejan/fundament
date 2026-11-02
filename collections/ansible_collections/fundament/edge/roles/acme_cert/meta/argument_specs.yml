@@ -1,0 +1,18 @@
+---
+# Every input of acme_cert; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The consumer side of the central ACME issuer
+    description:
+      - Checks that the mounted certificate is present and installs a path watcher that reloads
+        the consuming units when it changes.
+    options:
+      acme_cert_dir:
+        type: path
+        default: /etc/ssl/acme
+        description: Where the issuer's directory for this host is mounted. Bound.
+      acme_cert_reload_units:
+        type: list
+        elements: str
+        default: []
+        description: The units to reload on a new certificate; empty, no watcher. Bound.

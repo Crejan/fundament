@@ -1,0 +1,3 @@
+---
+# The file the issuer's install step writes under the mounted directory.
+acme_cert_file: "{{ acme_cert_dir }}/server.crt"

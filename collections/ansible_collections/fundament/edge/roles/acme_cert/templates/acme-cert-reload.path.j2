@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch {{ acme_cert_file }} and reload {{ acme_cert_reload_units | join(' ') }}
+
+[Path]
+PathChanged={{ acme_cert_file }}
+Unit=acme-cert-reload.service
+
+[Install]
+WantedBy=multi-user.target

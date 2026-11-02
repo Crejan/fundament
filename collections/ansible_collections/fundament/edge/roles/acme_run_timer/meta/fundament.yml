@@ -1,0 +1,4 @@
+---
+# Options the profile row's binding (bind_acme_run_timer) alone sets; no level may.
+bound:
+  - acme_run_timer_vmid

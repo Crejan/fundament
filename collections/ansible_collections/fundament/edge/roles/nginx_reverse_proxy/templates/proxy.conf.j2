@@ -1,0 +1,118 @@
+{% macro common_ssl(cert_dir=nginx_reverse_proxy_cert_dir) -%}
+    # Pin slash normalization ON: a location's 404 guard relies on
+    # nginx collapsing duplicate slashes, so a future `merge_slashes off` cannot
+    # silently re-expose a guarded path via //path.
+    merge_slashes on;
+    # fullchain.pem includes the intermediate; strict TLS clients
+    # (python httpx, Java with its own CA list) need the chain served.
+    ssl_certificate {{ cert_dir }}/fullchain.pem;
+    ssl_certificate_key {{ cert_dir }}/{{ nginx_reverse_proxy_cert_key_file }};
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_stapling on;
+    ssl_stapling_verify on;
+{%- endmacro %}
+
+{% macro proxy_headers() -%}
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        # Replace, don't append, X-Forwarded-* so client-supplied chains can't
+        # poison rate-limit / brute-force tracking on upstreams that key on the
+        # first IP (an IdP behind forwarded headers).
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 30s;
+{%- endmacro %}
+
+# --- Default host (subpath proxies + index page) ---
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    # Catch-all sentinel: this block must never claim a real hostname, or it
+    # could shadow a per-FQDN vhost below when the names coincide (e.g. the VM
+    # FQDN == a vhost's public hostname, in which case nginx keeps the first
+    # block and silently breaks the second). `_` never matches a Host header,
+    # so named requests fall through to their vhost; everything unmatched lands
+    # here via default_server. nginx_reverse_proxy_server_name is the index page label.
+    server_name _;
+
+    {{ common_ssl() }}
+
+{% for proxy in nginx_reverse_proxy_proxies %}
+    location = /{{ proxy.path }} {
+        return 302 /{{ proxy.path }}/;
+    }
+    location /{{ proxy.path }}/ {
+        proxy_pass {{ proxy.upstream }};
+        {{ proxy_headers() }}
+    }
+{% endfor %}
+
+{% if nginx_reverse_proxy_index_redirect | length > 0 %}
+    # Single-purpose host: no landing page. Redirect the root (and any
+    # unmatched Host that lands on this default_server, e.g. the raw IP) to the
+    # configured target instead of serving the service index.
+    location / {
+        return 302 {{ nginx_reverse_proxy_index_redirect }};
+    }
+{% else %}
+    # Index serves the post-login landing page; never cache it. Stale
+    # captive-portal 302s from earlier visits otherwise stick around in
+    # browsers and re-redirect users into the CP after they're already in.
+    location = / {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
+        add_header Expires "0" always;
+        root /var/www/html;
+        try_files /index.html =404;
+    }
+
+    location / {
+        root /var/www/html;
+        try_files $uri $uri/ /index.html;
+    }
+{% endif %}
+}
+
+# --- Per-FQDN virtual hosts (subdomain routing) ---
+{% for vhost in nginx_reverse_proxy_vhosts %}
+{% set vport = vhost.listen_port | default(443) %}
+server {
+{% if vhost.listen_ip is defined %}
+    listen {{ vhost.listen_ip }}:{{ vport }} ssl;
+{% else %}
+    listen {{ vport }} ssl;
+    listen [::]:{{ vport }} ssl;
+{% endif %}
+    server_name {{ vhost.server_name }};
+
+    {{ common_ssl(vhost.cert_dir | default(nginx_reverse_proxy_cert_dir)) }}
+
+{% set locs = vhost.locations | default([{'path': '/', 'upstream': vhost.upstream}]) %}
+{% for loc in locs %}
+    location {{ loc.path }} {
+{% for prefix in vhost.allow | default([]) %}
+        allow {{ prefix }};
+{% endfor %}
+{% if vhost.allow is defined %}
+        deny all;
+{% endif %}
+{% if loc.rate_limit is defined %}
+        limit_req zone={{ loc.rate_limit }} burst={{ nginx_reverse_proxy_rate_limits[loc.rate_limit].burst }} nodelay;
+{% endif %}
+{% if loc.return is defined %}
+        return {{ loc.return }};
+{% else %}
+        proxy_pass {{ loc.upstream }};
+        {{ proxy_headers() }}
+{% endif %}
+    }
+{% endfor %}
+}
+
+{% endfor %}

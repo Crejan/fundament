@@ -1,0 +1,91 @@
+---
+# The certificate is never this role's: it reads a directory another unit fills. The firewall
+# rules are the host firewall's, from the flows.
+
+- name: Install nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Deploy WebSocket upgrade map
+  ansible.builtin.copy:
+    src: websocket.conf
+    dest: /etc/nginx/conf.d/websocket.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "nginx_reverse_proxy: reload"
+
+# conf.d is inside the http block, which is where limit_req_zone has to live.
+- name: Declare the rate-limit zones
+  ansible.builtin.template:
+    src: ratelimit.conf.j2
+    dest: /etc/nginx/conf.d/ratelimit.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "nginx_reverse_proxy: reload"
+
+- name: Remove default site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: "nginx_reverse_proxy: reload"
+
+- name: Deploy reverse proxy config
+  ansible.builtin.template:
+    src: proxy.conf.j2
+    dest: /etc/nginx/sites-available/reverse-proxy.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "nginx_reverse_proxy: reload"
+
+- name: Enable reverse proxy site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/reverse-proxy.conf
+    dest: /etc/nginx/sites-enabled/reverse-proxy.conf
+    state: link
+  notify: "nginx_reverse_proxy: reload"
+
+- name: Deploy HTTP-to-HTTPS redirect
+  ansible.builtin.copy:
+    src: redirect-https.conf
+    dest: /etc/nginx/sites-available/redirect-https.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_reverse_proxy_http_redirect | bool
+  notify: "nginx_reverse_proxy: reload"
+
+- name: Enable HTTPS redirect
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/redirect-https.conf
+    dest: /etc/nginx/sites-enabled/redirect-https.conf
+    state: link
+  when: nginx_reverse_proxy_http_redirect | bool
+  notify: "nginx_reverse_proxy: reload"
+
+# When 80 is firewalled, nginx must not listen on it at all.
+- name: Disable HTTP-to-HTTPS redirect (port 80 closed)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nginx/sites-enabled/redirect-https.conf
+    - /etc/nginx/sites-available/redirect-https.conf
+  when: not (nginx_reverse_proxy_http_redirect | bool)
+  notify: "nginx_reverse_proxy: reload"
+
+- name: Deploy index page
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: /var/www/html/index.html
+    mode: "0644"
+  notify: "nginx_reverse_proxy: reload"
+
+- name: Enable and start nginx
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started

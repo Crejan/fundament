@@ -1,0 +1,13 @@
+---
+# Options the profile row's binding (bind_nginx_reverse_proxy) alone sets; no level may.
+bound:
+  - nginx_reverse_proxy_cert_dir
+  - nginx_reverse_proxy_cert_key_file
+  - nginx_reverse_proxy_server_name
+  - nginx_reverse_proxy_proxies
+  - nginx_reverse_proxy_vhosts
+  - nginx_reverse_proxy_http_redirect
+  - nginx_reverse_proxy_index_account_url
+  - nginx_reverse_proxy_index_redirect
+per_host:
+  - nginx_reverse_proxy_index_logout_url

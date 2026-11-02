@@ -1,0 +1,12 @@
+[Unit]
+Description=Run acme.sh renewal check and shut down
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/acme/dns.env
+ExecStart=/root/.acme.sh/acme.sh --cron --home /root/.acme.sh
+{% if acme_issuer_power_off %}
+ExecStopPost=/bin/systemctl poweroff
+{% endif %}

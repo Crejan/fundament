@@ -1,0 +1,31 @@
+---
+- name: Deploy acme-run wrapper
+  ansible.builtin.template:
+    src: acme-run.sh.j2
+    dest: /usr/local/sbin/acme-run.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy acme-run service unit
+  ansible.builtin.copy:
+    src: acme-run.service
+    dest: /etc/systemd/system/acme-run.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy acme-run timer
+  ansible.builtin.template:
+    src: acme-run.timer.j2
+    dest: /etc/systemd/system/acme-run.timer
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable and start acme-run timer
+  ansible.builtin.systemd:
+    name: acme-run.timer
+    enabled: true
+    state: started
+    daemon_reload: true

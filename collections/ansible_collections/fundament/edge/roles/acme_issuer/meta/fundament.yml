@@ -1,0 +1,10 @@
+---
+# Options the profile row's binding (bind_acme_issuer) alone sets; no level may.
+bound:
+  - acme_issuer_certificates
+  - acme_issuer_share_dir
+  - acme_issuer_server
+  - acme_issuer_dns_hook
+  - acme_issuer_dns_env
+  - acme_issuer_key_length
+  - acme_issuer_contact

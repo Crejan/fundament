@@ -1,0 +1,12 @@
+---
+# Options the profile row's binding (bind_docs_portal) alone sets; no level may.
+bound:
+  - docs_portal_server_name
+  - docs_portal_site
+  - docs_portal_http_port
+  - docs_portal_releases_keep
+  - docs_portal_oidc_issuer
+  - docs_portal_client_id
+  - docs_portal_client_secret
+  - docs_portal_cookie_secret
+  - docs_portal_allowed_groups

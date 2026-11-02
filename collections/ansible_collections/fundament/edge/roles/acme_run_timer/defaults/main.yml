@@ -1,0 +1,4 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+acme_run_timer_on_calendar: "*-*-* 02:30:00"
+acme_run_timer_randomized_delay: 3600

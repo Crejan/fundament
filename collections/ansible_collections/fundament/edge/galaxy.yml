@@ -1,0 +1,14 @@
+---
+namespace: fundament
+name: edge
+version: 0.1.0
+readme: README.md
+authors:
+  - fundament
+description: The HTTP edge of a site, reverse proxy, ACME issuer and consumer, static site portal.
+license:
+  - MIT
+tags:
+  - infrastructure
+dependencies:
+  fundament.core: ">=0.11.0,<0.12.0"

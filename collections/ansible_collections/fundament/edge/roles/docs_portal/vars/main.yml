@@ -1,0 +1,7 @@
+---
+# The publish tree under its root; the promote program and the publish playbook read these.
+docs_portal_releases_dir: "{{ docs_portal_root }}/releases"
+docs_portal_current_dir: "{{ docs_portal_root }}/current"
+docs_portal_incoming_dir: "{{ docs_portal_root }}/incoming"
+# One site at the root: a built site_url assumes the root, so a prefix breaks its canonical URLs.
+docs_portal_web_root: "{{ docs_portal_current_dir }}/{{ docs_portal_site }}"

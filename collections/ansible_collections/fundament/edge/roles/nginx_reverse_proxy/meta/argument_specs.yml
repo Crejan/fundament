@@ -1,0 +1,68 @@
+---
+# Every input of nginx_reverse_proxy; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The TLS-terminating nginx front of the services published through it
+    description:
+      - Renders one sentinel default server, one server per published name, the rate-limit
+        zones, the WebSocket map, the plain-HTTP redirect and the landing page. It adds no
+        authentication of its own but a network allow list; it never issues a certificate.
+    options:
+      nginx_reverse_proxy_cert_dir:
+        type: path
+        default: /etc/ssl/acme
+        description: Directory holding C(fullchain.pem) and the key. Bound from the delivery.
+      nginx_reverse_proxy_cert_key_file:
+        type: str
+        default: server.key
+        description: The key's file name in that directory, which follows the delivery. Bound.
+      nginx_reverse_proxy_server_name:
+        type: str
+        required: true
+        description: The landing page's label; never a server_name. Bound, the host's FQDN.
+      nginx_reverse_proxy_proxies:
+        type: list
+        elements: dict
+        default: []
+        description: Subpath publications on the default server, each C(path) (no slashes),
+          C(upstream), optional C(name), C(hidden). Bound.
+      nginx_reverse_proxy_vhosts:
+        type: list
+        elements: dict
+        default: []
+        description: One row per published name, C(server_name), C(locations) (each C(path) and
+          C(return) or C(upstream), optional C(rate_limit)), optional C(name), C(hidden),
+          C(listen_ip), C(listen_port), C(allow) (source prefixes). Bound.
+      nginx_reverse_proxy_rate_limits:
+        type: dict
+        default:
+          general: {rate: 30r/s, burst: 60}
+          auth: {rate: 5r/s, burst: 20}
+        description: Rate class to C(rate) and C(burst), keyed on the client address.
+      nginx_reverse_proxy_rate_limit_zone_size:
+        type: str
+        default: 10m
+        description: Shared memory of each rate zone.
+      nginx_reverse_proxy_rate_limit_status:
+        type: int
+        default: 429
+        description: The status a limited request gets.
+      nginx_reverse_proxy_http_redirect:
+        type: bool
+        default: true
+        description: Listen on 80 and redirect to HTTPS; false removes the listener. Bound, true
+          where a flow admits the proxy's port 80.
+      nginx_reverse_proxy_index_account_url:
+        type: str
+        default: ""
+        description: The landing page's account link. Bound, the IdP's account URL.
+      nginx_reverse_proxy_index_logout_url:
+        type: str
+        default: ""
+        description: The landing page's logout link, a captive portal's logout where the site
+          has one.
+      nginx_reverse_proxy_index_redirect:
+        type: str
+        default: ""
+        description: On a single-purpose host, where the root and every unmatched Host get a
+          302 instead of the landing page. Bound, the publication flagged C(default).

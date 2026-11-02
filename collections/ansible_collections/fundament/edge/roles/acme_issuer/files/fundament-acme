@@ -1,0 +1,6 @@
+#!/bin/sh
+# acme.sh with the DNS hook's environment, for a converge; the renewal unit reads the same file.
+set -a
+. /etc/acme/dns.env
+set +a
+exec /root/.acme.sh/acme.sh --home /root/.acme.sh "$@"

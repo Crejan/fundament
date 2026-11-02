@@ -1,0 +1,19 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+nginx_reverse_proxy_cert_dir: /etc/ssl/acme
+nginx_reverse_proxy_cert_key_file: server.key
+nginx_reverse_proxy_server_name: ""
+nginx_reverse_proxy_proxies: []
+nginx_reverse_proxy_vhosts: []
+# Sized for a browser: a login is a handful of requests inside a second, so a person never
+# reaches these. A volumetric guard only; credential stuffing is the application's to detect.
+nginx_reverse_proxy_rate_limits:
+  general: {rate: 30r/s, burst: 60}
+  auth: {rate: 5r/s, burst: 20}
+nginx_reverse_proxy_rate_limit_zone_size: 10m
+# Not nginx's 503, which reads as "origin is down".
+nginx_reverse_proxy_rate_limit_status: 429
+nginx_reverse_proxy_http_redirect: true
+nginx_reverse_proxy_index_account_url: ""
+nginx_reverse_proxy_index_logout_url: ""
+nginx_reverse_proxy_index_redirect: ""

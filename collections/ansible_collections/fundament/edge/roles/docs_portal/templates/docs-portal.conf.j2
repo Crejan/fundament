@@ -1,0 +1,84 @@
+# {{ ansible_managed }}
+# A static site, published by the promote program into {{ docs_portal_web_root }}.
+
+server {
+    # Plain HTTP on the backend NIC only; proxy terminates TLS. default_server
+    # so a probe by address lands here too, gated the same way.
+    listen {{ docs_portal_http_port }} default_server;
+    server_name {{ docs_portal_server_name }};
+
+    # Forwarded verbatim by proxy, which sets none of these itself. nginx
+    # add_header inheritance gotcha: a location block that sets ANY add_header
+    # of its own drops all of these - repeat the set or keep locations bare.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "same-origin" always;
+    # Revalidate on every use (304 via ETag), so a publish is visible on the
+    # next click, not after the browser's heuristic freshness window.
+    add_header Cache-Control "no-cache" always;
+
+    # CSP: same-origin only, no CDN host ever: a theme bundle carries dormant third-party loaders;
+    # vendor a diagram library into the build, never widen script-src. unsafe-inline, because a
+    # theme's inline bootstrap scripts change every release and hashes would break silently.
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+
+    root {{ docs_portal_web_root }};
+    index index.html;
+
+    # The promote step swaps symlinks under the served root; a per-worker fd
+    # cache would pin old inodes past the swap.
+    open_file_cache off;
+
+    # Keep `return 302 /path` relative. nginx would otherwise absolutise it
+    # with this listener's own scheme and port (http://host:8445/...), and
+    # proxy passes that Location through untouched.
+    absolute_redirect off;
+
+{% if docs_portal_allowed_groups %}
+    # The gate: oauth2-proxy on loopback is only an oracle (upstream
+    # static://202); nginx serves the files itself. Scheme and host are pinned
+    # rather than taken from $scheme/$host - this listener is plain HTTP, and
+    # the callback URL must match the browser-visible origin.
+    location {{ docs_portal_oauth2_prefix }}/ {
+        proxy_pass http://127.0.0.1:{{ docs_portal_oauth2_port }};
+        proxy_set_header Host              {{ docs_portal_server_name }};
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host  {{ docs_portal_server_name }};
+        proxy_set_header X-Forwarded-Uri   $request_uri;
+    }
+
+    location = {{ docs_portal_oauth2_prefix }}/auth {
+        internal;
+        proxy_pass http://127.0.0.1:{{ docs_portal_oauth2_port }};
+        proxy_set_header Host              {{ docs_portal_server_name }};
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host  {{ docs_portal_server_name }};
+        proxy_set_header X-Forwarded-Uri   $request_uri;
+        # auth_request forwards headers but no body.
+        proxy_set_header Content-Length "";
+        proxy_pass_request_body off;
+    }
+
+    location @signin {
+        return 302 {{ docs_portal_oauth2_prefix }}/start?rd=https://{{ docs_portal_server_name }}$request_uri;
+    }
+
+{% endif %}
+    # 401 (no session) redirects to sign-in; 403 (authenticated, not in
+    # the allowed groups) is shown as-is - redirecting a 403 would loop forever.
+    # error_page at location level replaces
+    # the inherited set entirely, so the 404 page is declared here too.
+    location / {
+{% if docs_portal_allowed_groups %}
+        auth_request {{ docs_portal_oauth2_prefix }}/auth;
+        error_page 401 = @signin;
+{% endif %}
+        error_page 404 /404.html;
+        try_files $uri $uri/ =404;
+    }
+}

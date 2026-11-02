@@ -1,0 +1,7 @@
+[Unit]
+Description=Reload {{ acme_cert_reload_units | join(' ') }} after TLS cert change
+After={{ acme_cert_reload_units | join(' ') }}
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl reload-or-restart {{ acme_cert_reload_units | join(' ') }}

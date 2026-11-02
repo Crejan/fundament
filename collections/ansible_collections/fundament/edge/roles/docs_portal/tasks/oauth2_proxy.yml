@@ -1,0 +1,98 @@
+---
+# The gate: one oauth2-proxy instance on loopback, gating on the allowed groups.
+# nginx serves the documents; the instance is only an auth_request oracle.
+
+- name: Read the installed oauth2-proxy version
+  ansible.builtin.command:
+    argv: [/usr/local/bin/oauth2-proxy, --version]
+  register: docs_portal_o2p_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Download oauth2-proxy
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/oauth2-proxy/oauth2-proxy/releases/download/v{{ docs_portal_oauth2_version }}/oauth2-proxy-v{{
+      docs_portal_oauth2_version }}.linux-amd64.tar.gz
+    dest: /root/oauth2-proxy.tar.gz
+    checksum: "sha256:{{ docs_portal_oauth2_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: docs_portal_oauth2_version not in docs_portal_o2p_installed.stdout
+
+# Skip in check mode: the download above is a no-op under --check, so the
+# tarball does not exist and unarchive would fail.
+- name: Extract oauth2-proxy
+  ansible.builtin.unarchive:
+    src: /root/oauth2-proxy.tar.gz
+    dest: /root
+    remote_src: true
+  when:
+    - docs_portal_oauth2_version not in docs_portal_o2p_installed.stdout
+    - not ansible_check_mode
+
+- name: Install the oauth2-proxy binary
+  ansible.builtin.copy:
+    src: "/root/oauth2-proxy-v{{ docs_portal_oauth2_version }}.linux-amd64/oauth2-proxy"
+    dest: /usr/local/bin/oauth2-proxy
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - docs_portal_oauth2_version not in docs_portal_o2p_installed.stdout
+    - not ansible_check_mode
+  notify: "docs_portal: restart oauth2-proxy"
+
+- name: Remove the oauth2-proxy download
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /root/oauth2-proxy.tar.gz
+    - "/root/oauth2-proxy-v{{ docs_portal_oauth2_version }}.linux-amd64"
+
+- name: Create the oauth2-proxy service user
+  ansible.builtin.user:
+    name: "{{ docs_portal_oauth2_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Create the oauth2-proxy config directory
+  ansible.builtin.file:
+    path: "/etc/oauth2-proxy"
+    state: directory
+    owner: root
+    group: "{{ docs_portal_oauth2_user }}"
+    mode: "0750"
+
+- name: Deploy the oauth2-proxy config
+  ansible.builtin.template:
+    src: oauth2-proxy.cfg.j2
+    dest: "/etc/oauth2-proxy/docs.cfg"
+    owner: root
+    group: "{{ docs_portal_oauth2_user }}"
+    mode: "0640"
+  no_log: true
+  notify: "docs_portal: restart oauth2-proxy"
+
+- name: Deploy the oauth2-proxy unit
+  ansible.builtin.template:
+    src: oauth2-proxy-docs.service.j2
+    dest: /etc/systemd/system/oauth2-proxy-docs.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - "docs_portal: reload systemd"
+    - "docs_portal: restart oauth2-proxy"
+
+- name: Enable and start oauth2-proxy
+  ansible.builtin.systemd:
+    name: oauth2-proxy-docs.service
+    enabled: true
+    state: started
+    daemon_reload: true

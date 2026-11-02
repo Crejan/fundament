@@ -1,0 +1,85 @@
+---
+# Every input of docs_portal; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: A built static site with atomic publish and an optional OIDC gate
+    description:
+      - Serves one site with nginx over plain HTTP behind the reverse proxy, with a strict header
+        set, the promote program as the only writer of releases, and, with allowed groups, an
+        oauth2-proxy gate on loopback.
+    options:
+      docs_portal_server_name:
+        type: str
+        required: true
+        description: The canonical name, the service's publication. Bound.
+      docs_portal_site:
+        type: str
+        required: true
+        description: The site served at the root; the publish entry's name. Bound.
+      docs_portal_http_port:
+        type: int
+        default: 8080
+        description: The plain-HTTP port, the service's endpoint. Bound.
+      docs_portal_root:
+        type: path
+        default: /srv/docs
+        description: The publish tree.
+      docs_portal_state_dir:
+        type: path
+        default: /var/lib/docs-portal
+        description: Where the promote lock lives.
+      docs_portal_releases_keep:
+        type: int
+        default: 3
+        description: Releases kept, the current one excluded by resolved path. Bound.
+      docs_portal_oidc_issuer:
+        type: str
+        default: ""
+        description: The IdP's issuer URL. Bound; empty without a gate.
+      docs_portal_client_id:
+        type: str
+        default: ""
+        description: The gate's client id, the service's name. Bound; empty without a gate.
+      docs_portal_client_secret:
+        type: str
+        default: ""
+        no_log: true
+        description: The client's secret, slot service/<service>/oidc-client-secret. Bound.
+      docs_portal_cookie_secret:
+        type: str
+        default: ""
+        no_log: true
+        description: The gate's cookie secret, slot service/<service>/cookie-secret. Bound.
+      docs_portal_allowed_groups:
+        type: list
+        elements: str
+        default: []
+        description: The groups the gate admits; empty, no gate. Bound, C(auth oidc groups).
+      docs_portal_oauth2_version:
+        type: str
+        default: "7.15.3"
+        description: The gate binary's release.
+      docs_portal_oauth2_sha256:
+        type: str
+        default: "0ae5a43adde4d6c5081ba018e70a76041f496377b12a173da36b419082dd1ab6"
+        description: The checksum of that release's linux-amd64 archive.
+      docs_portal_oauth2_user:
+        type: str
+        default: oauth2-proxy
+        description: The gate's system user.
+      docs_portal_oauth2_port:
+        type: int
+        default: 4180
+        description: The gate's loopback port.
+      docs_portal_oauth2_prefix:
+        type: path
+        default: /oauth2
+        description: The gate's path prefix; the IdP client's callback is under it.
+      docs_portal_cookie_name:
+        type: str
+        default: _fundament_docs
+        description: The session cookie's name.
+      docs_portal_cookie_expire:
+        type: str
+        default: 8h
+        description: The session cookie's lifetime, below the IdP's SSO maximum.

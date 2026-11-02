@@ -1,0 +1,59 @@
+---
+# Every input of acme_issuer; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The central ACME issuer, sole holder of the DNS credential
+    description:
+      - Installs a pinned acme.sh, issues every certificate of the site with DNS-01, reissues when
+        the SAN set changed, installs the files under one directory per certificate, and leaves a
+        oneshot renewal unit that powers the container off.
+    options:
+      acme_issuer_certificates:
+        type: list
+        elements: dict
+        required: true
+        description: Each C(primary) and C(sans) (a list). Bound, from every consumer's names.
+      acme_issuer_share_dir:
+        type: path
+        required: true
+        description: The store; one subdirectory per primary name. Bound, the service's C(store).
+      acme_issuer_server:
+        type: str
+        required: true
+        description: The CA's ACME directory URL. Bound, the acme provider's C(directory).
+      acme_issuer_dns_hook:
+        type: str
+        required: true
+        description: The acme.sh DNS hook, for example C(dns_nsupdate). Bound, the provider's
+          C(dns_hook).
+      acme_issuer_dns_env:
+        type: dict
+        required: true
+        no_log: true
+        description: What the hook reads, variable name to value. Bound to the record slot
+          service/<issuer>/dns-env.
+      acme_issuer_key_length:
+        type: str
+        default: ec-256
+        choices: [ec-256, ec-384]
+        description: The key type. Bound, the provider's C(key_type).
+      acme_issuer_contact:
+        type: str
+        default: ""
+        description: The CA account's contact address, a role address. Bound.
+      acme_issuer_power_off:
+        type: bool
+        default: true
+        description: The renewal unit powers the container off when it is done.
+      acme_issuer_renew_days:
+        type: int
+        default: 30
+        description: The days before expiry a certificate renews.
+      acme_issuer_client_repo:
+        type: str
+        default: https://github.com/acmesh-official/acme.sh.git
+        description: Where the client is cloned from at first install.
+      acme_issuer_client_version:
+        type: str
+        default: "3.1.1"
+        description: The client's release tag.

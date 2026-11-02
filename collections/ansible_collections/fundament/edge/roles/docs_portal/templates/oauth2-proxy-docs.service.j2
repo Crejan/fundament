@@ -1,0 +1,31 @@
+# {{ ansible_managed }}
+[Unit]
+Description=oauth2-proxy (documentation portal gate)
+Documentation=https://oauth2-proxy.github.io/oauth2-proxy/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User={{ docs_portal_oauth2_user }}
+Group={{ docs_portal_oauth2_user }}
+ExecStart=/usr/local/bin/oauth2-proxy --config=/etc/oauth2-proxy/docs.cfg
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

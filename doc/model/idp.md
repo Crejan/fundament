@@ -63,7 +63,7 @@ when a type needs one.
 An `sso` type or a portal `sso` on a site without an IdP is inert, not
 refused: a type ships its block to every site, and only a site with an IdP
 turns it on. An `auth: oidc` publication on a site without an IdP is
-refused, since its proxy would gate on an issuer that does not exist.
+refused, since its service would gate on an issuer that does not exist.
 
 ## Derived clients
 
@@ -72,7 +72,7 @@ none of them:
 
 | Client | One per | Redirects |
 |---|---|---|
-| gate | proxy with an `auth: oidc` publication (id: the proxy service) | every gated name's gate callback (`idp.GATE_CALLBACK`) |
+| gate | service with an `auth: oidc` publication (id: the service) | every gated name's gate callback (`idp.GATE_CALLBACK`) |
 | service | service of a type with `sso` | its first publication's canonical name and path with the type's callback, or a wildcard where the type allows one |
 | portal | segment whose portal has `sso` (`portal-<segment>`) | the portal's origin |
 | relying party | `identity.yml` `relying_parties` entry | the party's own |
@@ -85,7 +85,7 @@ engine's built-in clients (the `idp` type's `clients.reserved`, product
 data): the converge would stamp the built-in as its own and delete it once
 the row goes. Without an IdP no client derives.
 
-One gate client per proxy, not per name: the gate is the proxy's, and one
+One gate client per service, not per name: the gate is the serving host's, and one
 client with every gated name's callback is one secret on one host.
 
 ## Relying parties

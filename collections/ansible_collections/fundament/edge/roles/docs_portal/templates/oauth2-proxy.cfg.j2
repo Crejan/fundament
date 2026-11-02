@@ -1,0 +1,42 @@
+## {{ ansible_managed }} - OIDC gate of {{ docs_portal_server_name }}
+
+provider = "oidc"
+oidc_issuer_url = "{{ docs_portal_oidc_issuer }}"
+client_id = "{{ docs_portal_client_id }}"
+client_secret = "{{ docs_portal_client_secret }}"
+code_challenge_method = "S256"
+
+# Explicit, because oauth2-proxy appends the scope `groups` implicitly when
+# allowed_groups is set on the generic OIDC provider, and the IdP rejects a
+# scope the client does not carry. The group claim comes from the client's own
+# group-membership mapper, not from a scope.
+scope = "openid email profile"
+oidc_groups_claim = "groups"
+allowed_groups = {{ docs_portal_allowed_groups | to_json }}
+email_domains = ["*"]
+
+http_address = "127.0.0.1:{{ docs_portal_oauth2_port }}"
+proxy_prefix = "{{ docs_portal_oauth2_prefix }}"
+redirect_url = "https://{{ docs_portal_server_name }}{{ docs_portal_oauth2_prefix }}/callback"
+whitelist_domains = ["{{ docs_portal_server_name }}"]
+# Trust the X-Forwarded-* the local nginx pins; without it oauth2-proxy would
+# log and compare against the plain-HTTP hop instead of the browser's origin.
+reverse_proxy = true
+skip_provider_button = true
+
+# Only the /auth oracle and the sign-in endpoints are used; nginx serves the
+# documents itself.
+upstreams = ["static://202"]
+
+cookie_name = "{{ docs_portal_cookie_name }}"
+cookie_secret = "{{ docs_portal_cookie_secret }}"
+cookie_secure = true
+cookie_httponly = true
+cookie_samesite = "lax"
+cookie_expire = "{{ docs_portal_cookie_expire }}"
+# Keep the session cookie a single cookie: nginx auth_request copies only the
+# first Set-Cookie of a subrequest, so a split multi-part session would be
+# silently truncated on refresh. Nothing downstream reads the tokens.
+session_cookie_minimal = true
+
+silence_ping_logging = true

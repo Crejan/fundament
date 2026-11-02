@@ -1,0 +1,15 @@
+---
+# A reload keeps live connections and the running master on the old config if the new one fails
+# to parse. The nginx -t gate runs first (handlers fire in definition order), so a bad render
+# aborts the converge before any reload.
+- name: "nginx_reverse_proxy: validate"
+  ansible.builtin.command:
+    argv: [nginx, -t]
+  changed_when: false
+  listen: "nginx_reverse_proxy: reload"
+
+- name: "nginx_reverse_proxy: reload nginx"
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded
+  listen: "nginx_reverse_proxy: reload"
