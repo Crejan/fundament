@@ -1149,7 +1149,8 @@ function of the site: sorted hosts, groups and keys.
   as the secret lookup expression, the one non-plain value. Then
   `fundament_host`, `fundament_kind`, `fundament_classes` (implied, sorted),
   `fundament_profiles`, `fundament_tier`, `fundament_roles` (`[{role, phase,
-  tags}]`), `fundament_hardware`, `fundament_parent`, `fundament_params`
+  tags}]`), `fundament_hardware`, `fundament_parent`, `fundament_os` (`{name, family,
+  release, distributions}`, managed hosts), `fundament_params`
   (`<role>.<option>` -> `{value, level}`) and every resolved value again under
   the role's own option name, the role input itself. A parked host carries
   `fundament_host` and `fundament_kind` only.
