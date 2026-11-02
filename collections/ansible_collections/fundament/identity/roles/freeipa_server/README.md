@@ -1,0 +1,11 @@
+# freeipa_server
+
+The directory server: FreeIPA with its KDC, LDAP directory and CA, and everything converged on it.
+
+## Inputs
+
+Realm and server facts, policy tables, restored copy flag; all bound from `identity.yml` and the `identity` service. Options: `meta/argument_specs.yml`.
+
+## Traps
+
+Bootstrap on a restored copy invents a second realm, so it fails instead. A full backup stops IPA: the wrapper's trap restarts it. A grant or HBAC rule naming an account needs the account first. The CA's restored serial range collides: a copy issues nothing. HBAC enforcement is an action, with a preflight.

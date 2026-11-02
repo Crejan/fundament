@@ -1,0 +1,24 @@
+---
+# The CA ACLs that decide who may request which profile, plus the profiles. Each profile and
+# its user ACL are in place before the service ACL is narrowed, so a failure in between
+# leaves issuance working rather than broken.
+
+- name: Converge each user certificate profile
+  ansible.builtin.include_tasks: cert_profile.yml
+  loop: "{{ freeipa_server_cert_profiles | dict2items }}"
+  loop_control:
+    loop_var: freeipa_server_profile
+    label: "{{ freeipa_server_profile.key }}"
+
+- name: Narrow the service certificate CA ACL to hosts and services
+  # An empty value deletes the attribute, and it stays deleted on re-runs.
+  ansible.builtin.command:
+    argv: [ipa, caacl-mod, "{{ freeipa_server_service_caacl }}", --usercat=]
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  register: freeipa_server_caacl_service
+  changed_when: "'Modified' in freeipa_server_caacl_service.stdout"
+  failed_when:
+    - freeipa_server_caacl_service.rc != 0
+    - "'no modifications to be performed' not in (freeipa_server_caacl_service.stderr | default(''))"
+  when: freeipa_server_cert_profiles | length > 0

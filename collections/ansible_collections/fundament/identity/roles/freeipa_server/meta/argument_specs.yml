@@ -1,0 +1,136 @@
+---
+argument_specs:
+  main:
+    short_description: 'The directory server: the realm, its policies, accounts, HBAC and CA'
+    options:
+      freeipa_server_realm:
+        type: str
+        required: true
+        description: The Kerberos realm.
+      freeipa_server_domain:
+        type: str
+        required: true
+        description: The realm's DNS domain.
+      freeipa_server_hostname:
+        type: str
+        required: true
+        description: This server's FQDN.
+      freeipa_server_admin_password:
+        type: str
+        required: true
+        description: The directory admin's password; a lazy lookup.
+      freeipa_server_dirman_password:
+        type: str
+        required: true
+        description: The Directory Manager's password; a lazy lookup.
+      freeipa_server_ticket_maxlife:
+        type: int
+        required: true
+        description: Ticket lifetime, seconds.
+      freeipa_server_ticket_maxrenew:
+        type: int
+        required: true
+        description: Renewable lifetime, seconds.
+      freeipa_server_auth_types:
+        type: list
+        required: true
+        elements: str
+        description: The global user auth types.
+      freeipa_server_default_shell:
+        type: str
+        required: true
+        description: The global default shell.
+      freeipa_server_restored_copy:
+        type: bool
+        required: true
+        description: 'This server carries a restored realm: no bootstrap, no backup, no issuance,
+          no HBAC converge.'
+      freeipa_server_hbac_enforced:
+        type: bool
+        required: true
+        description: The model says allow_all is off; a difference is reported, the action enforces.
+      freeipa_server_acme_cert:
+        type: bool
+        required: true
+        description: 'The directory service has tls acme: install the issued certificate as the web
+          certificate.'
+      freeipa_server_ldaps_sources:
+        type: list
+        required: true
+        elements: str
+        description: 'The prefixes admitted to LDAPS, the server''s own included; empty: no pin, no
+          firewall.'
+      freeipa_server_groups:
+        type: dict
+        required: true
+        description: Group name to description; builtin groups are not in it.
+      freeipa_server_cert_profiles:
+        type: dict
+        required: true
+        description: Profile id to {description, display_name, eku, acl}.
+      freeipa_server_members:
+        type: dict
+        required: true
+        description: A realm member's FQDN to its join-password slot.
+      freeipa_server_hostgroups:
+        type: dict
+        required: true
+        description: Hostgroup to {description, hosts}.
+      freeipa_server_hbac_rules:
+        type: dict
+        required: true
+        description: HBAC rule to {description, groups, hostgroup}; an empty hostgroup is every host.
+      freeipa_server_grants:
+        type: dict
+        required: true
+        description: Sudo rule to {description, commands, group, account, runas, options, hostgroups}.
+      freeipa_server_rbac_roles:
+        type: list
+        required: true
+        elements: str
+        description: The directory roles an account may hold.
+      freeipa_server_accounts:
+        type: dict
+        required: true
+        description: Account to {first, last, description, shell, groups, rbac_role, pubkey, password_ref,
+          keytab_ref}.
+      freeipa_server_backup_dir:
+        type: path
+        default: /var/lib/ipa/backup
+        description: Where archives land; the storage behind it is a dataset mounted here.
+      freeipa_server_backup_retention_days:
+        type: int
+        default: 30
+        description: Age at which archives are pruned; ipa-backup does not.
+      freeipa_server_firewall_zone:
+        type: str
+        default: public
+        description: The firewalld zone.
+      freeipa_server_firewall_services:
+        type: list
+        default:
+        - ssh
+        - freeipa-ldap
+        - https
+        elements: str
+        description: Services the zone opens; no 636 among them.
+      freeipa_server_ldaps_port:
+        type: int
+        default: 636
+        description: The port FreeIPA serves LDAPS on.
+      freeipa_server_cert_mount:
+        type: path
+        default: /etc/ssl/acme
+        description: Where the ACME service's output is mounted.
+      freeipa_server_restore_archive:
+        type: str
+        default: ''
+        description: The archive directory the restore action restores.
+      freeipa_server_restore_marker:
+        type: path
+        default: /var/lib/fundament/ipa-restored-from.json
+        description: Written after a restore, outside every path ipa-restore writes.
+      freeipa_server_restore_resolv:
+        type: str
+        default: ''
+        description: What the restore action writes to /etc/resolv.conf; ipa-restore brings the source's.

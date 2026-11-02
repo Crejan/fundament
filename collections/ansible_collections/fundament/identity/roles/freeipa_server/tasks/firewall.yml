@@ -1,0 +1,138 @@
+---
+# Host firewalld with 636 opened only by source-scoped accepts. IPA was installed without a
+# firewall, so a partial ruleset closes its ports: a first stand-up pre-stages everything
+# offline and loads it atomically.
+
+- name: Install firewalld
+  ansible.builtin.dnf:
+    name:
+      - firewalld
+      - python3-firewall
+    state: present
+
+- name: Probe the firewalld state
+  ansible.builtin.service_facts:
+
+- name: Pre-stage the ruleset offline on the first stand-up
+  when: (ansible_facts['services']['firewalld.service']['state'] | default('stopped')) != 'running'
+  block:
+    - name: Ensure firewalld is stopped
+      ansible.builtin.systemd_service:
+        name: firewalld
+        state: stopped
+
+    - name: Offline - set the default zone
+      ansible.builtin.command:
+        argv: [firewall-offline-cmd, "--set-default-zone={{ freeipa_server_firewall_zone }}"]
+      register: freeipa_server_offline_zone
+      changed_when: freeipa_server_offline_zone.rc == 0
+      failed_when:
+        - freeipa_server_offline_zone.rc != 0
+        - "'ZONE_ALREADY_SET' not in freeipa_server_offline_zone.stderr"
+
+    - name: Offline - bind the interfaces
+      ansible.builtin.command:
+        argv:
+          - firewall-offline-cmd
+          - "--zone={{ freeipa_server_firewall_zone }}"
+          - "--change-interface={{ item }}"
+      loop: "{{ freeipa_server_interfaces }}"
+      register: freeipa_server_offline_iface
+      changed_when: freeipa_server_offline_iface.rc == 0
+      failed_when:
+        - freeipa_server_offline_iface.rc != 0
+        - "'ALREADY_ENABLED' not in freeipa_server_offline_iface.stderr"
+        - "'ZONE_ALREADY_SET' not in freeipa_server_offline_iface.stderr"
+
+    - name: Offline - open the base services, 636 not among them
+      ansible.builtin.command:
+        argv:
+          - firewall-offline-cmd
+          - "--zone={{ freeipa_server_firewall_zone }}"
+          - "--add-service={{ item }}"
+      loop: "{{ freeipa_server_firewall_services }}"
+      register: freeipa_server_offline_service
+      changed_when: freeipa_server_offline_service.rc == 0
+      failed_when:
+        - freeipa_server_offline_service.rc != 0
+        - "'ALREADY_ENABLED' not in freeipa_server_offline_service.stderr"
+
+    - name: Offline - accept 636 from the sources (priority -20)
+      ansible.builtin.command:
+        argv:
+          - firewall-offline-cmd
+          - "--zone={{ freeipa_server_firewall_zone }}"
+          - >-
+            --add-rich-rule=rule priority="-20"
+            family="{{ 'ipv6' if ':' in item else 'ipv4' }}"
+            source address="{{ item }}"
+            port port="{{ freeipa_server_ldaps_port }}" protocol="tcp" accept
+      loop: "{{ freeipa_server_ldaps_sources }}"
+      register: freeipa_server_offline_accept
+      changed_when: freeipa_server_offline_accept.rc == 0
+      failed_when:
+        - freeipa_server_offline_accept.rc != 0
+        - "'ALREADY_ENABLED' not in freeipa_server_offline_accept.stderr"
+
+    - name: Offline - drop all other 636 (priority -10)
+      ansible.builtin.command:
+        argv:
+          - firewall-offline-cmd
+          - "--zone={{ freeipa_server_firewall_zone }}"
+          - >-
+            --add-rich-rule=rule priority="-10" family="{{ item }}"
+            port port="{{ freeipa_server_ldaps_port }}" protocol="tcp" drop
+      loop: [ipv4, ipv6]
+      register: freeipa_server_offline_drop
+      changed_when: freeipa_server_offline_drop.rc == 0
+      failed_when:
+        - freeipa_server_offline_drop.rc != 0
+        - "'ALREADY_ENABLED' not in freeipa_server_offline_drop.stderr"
+
+    - name: Enable and start firewalld, loading the ruleset whole
+      ansible.builtin.systemd_service:
+        name: firewalld
+        enabled: true
+        state: started
+
+- name: Bind the interfaces to the zone
+  ansible.posix.firewalld:
+    zone: "{{ freeipa_server_firewall_zone }}"
+    interface: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ freeipa_server_interfaces }}"
+
+- name: Open the base services
+  ansible.posix.firewalld:
+    zone: "{{ freeipa_server_firewall_zone }}"
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ freeipa_server_firewall_services }}"
+
+# Own addresses are among the sources: IPA talks LDAPS to its own directory.
+- name: Accept 636 from the sources
+  ansible.posix.firewalld:
+    zone: "{{ freeipa_server_firewall_zone }}"
+    rich_rule: >-
+      rule priority="-20" family="{{ 'ipv6' if ':' in item else 'ipv4' }}"
+      source address="{{ item }}" port port="{{ freeipa_server_ldaps_port }}"
+      protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ freeipa_server_ldaps_sources }}"
+
+- name: Drop all other 636
+  ansible.posix.firewalld:
+    zone: "{{ freeipa_server_firewall_zone }}"
+    rich_rule: >-
+      rule priority="-10" family="{{ item }}"
+      port port="{{ freeipa_server_ldaps_port }}" protocol="tcp" drop
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: [ipv4, ipv6]

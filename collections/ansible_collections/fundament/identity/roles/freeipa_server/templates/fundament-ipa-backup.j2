@@ -1,0 +1,88 @@
+#!/bin/bash
+# FreeIPA backup wrapper, two modes:
+#   data - `ipa-backup --data --online`, LDAP backends only, IPA stays up.
+#   full - `ipa-backup`, LDAP plus /etc/pki with the CA signing key, /etc/ipa, dirsrv and the
+#          KDC stash. ipa-backup stops IPA for the duration of the run.
+set -euo pipefail
+
+# A scheduler's PATH lacks /usr/sbin; under `set -e` a missing ipa-backup is exit 127, so every
+# run would end before it backed anything up, and the trap could not restart IPA either.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+MODE="${1:-data}"
+BACKUP_DIR="{{ freeipa_server_backup_dir }}"
+LOG="$BACKUP_DIR/backup.log"
+
+mkdir -p "$BACKUP_DIR"
+
+log() {
+    echo "$(date -Iseconds) $*" >>"$LOG"
+}
+
+# A full backup that dies halfway leaves IPA stopped, which is worse than no backup.
+ensure_ipa_running() {
+    if ipactl status >>"$LOG" 2>&1; then
+        return
+    fi
+    log "IPA not fully running after full backup - starting"
+    if ! ipactl start >>"$LOG" 2>&1; then
+        log "ipactl start FAILED - directory is down, intervene now"
+    fi
+}
+
+# Certificate inventory beside the archives: a lost CA leaves a checklist instead of a guess.
+# Only in data mode, IPA must be up. Never fails the backup; a failed step leaves the last one.
+# The host's own ticket: no new secret to hold.
+write_cert_inventory() {
+    local ccache tmp
+    ccache="/root/.cert-inventory.ccache"
+    tmp="$BACKUP_DIR/cert-inventory.txt.tmp"
+    if ! KRB5CCNAME="$ccache" kinit -k "host/{{ freeipa_server_hostname }}" >>"$LOG" 2>&1; then
+        log "cert inventory: kinit failed, skipping"
+    elif ! KRB5CCNAME="$ccache" ipa cert-find --all --sizelimit=0 >"$tmp" 2>>"$LOG"; then
+        log "cert inventory: ipa cert-find failed, skipping"
+        rm -f "$tmp"
+    else
+        mv "$tmp" "$BACKUP_DIR/cert-inventory.txt"
+        log "cert inventory: written"
+    fi
+    kdestroy -c "$ccache" >/dev/null 2>&1 || true
+    rm -f "$ccache"
+}
+
+case "$MODE" in
+    data)
+        log "start data"
+        ipa-backup --data --online >>"$LOG" 2>&1
+        write_cert_inventory
+        ;;
+    full)
+        log "start full"
+        trap ensure_ipa_running EXIT
+        ipa-backup >>"$LOG" 2>&1
+        # ipa-restore refuses a backup of a different IPA version and the package is unpinned,
+        # so the version travels with the archive. idm-pki-ca, not pki-ca: RHEL 9 renamed
+        # Dogtag's CA subsystem, and pki-ca is the instance name.
+        archive=""
+        for candidate in "$BACKUP_DIR"/ipa-full-*; do
+            if [ -d "$candidate" ]; then
+                archive="$candidate"
+            fi
+        done
+        if [ -n "$archive" ]; then
+            rpm -q ipa-server 389-ds-base idm-pki-ca >"$archive.versions" 2>&1 || true
+        else
+            log "no ipa-full-* archive found - version file not written"
+        fi
+        ;;
+    *)
+        log "unknown mode '$MODE'"
+        exit 2
+        ;;
+esac
+
+# ipa-backup does not prune. A .versions file expires with the archive it describes.
+find "$BACKUP_DIR" -maxdepth 1 \
+     \( -type d -name 'ipa-*' -o -type f -name 'ipa-*.versions' \) \
+     -mtime +{{ freeipa_server_backup_retention_days }} -exec rm -rf {} + 2>>"$LOG"
+log "done $MODE"

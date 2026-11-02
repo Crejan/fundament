@@ -1,0 +1,147 @@
+---
+# One user profile, derived on the live CA: FreeIPA ships no user profile `ipa cert-request`
+# can drive, and building from this CA's service profile brings the subject base, the OCSP
+# AIA and the CRL points by construction. Imported when IPA does not know it, updated only
+# when a derived key differs: certprofile-mod disables the profile while it runs.
+
+- name: Converge the profile
+  vars:
+    freeipa_server_profile_id: "{{ freeipa_server_profile.key }}"
+    freeipa_server_profile_file: "{{ freeipa_server_workdir }}/{{ freeipa_server_profile.key }}.cfg"
+  block:
+    - name: Create the profile workdir
+      ansible.builtin.file:
+        path: "{{ freeipa_server_workdir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Export the registered profile
+      ansible.builtin.command:
+        argv:
+          - ipa
+          - certprofile-show
+          - "{{ freeipa_server_profile_id }}"
+          - "--out={{ freeipa_server_workdir }}/registered.cfg"
+      environment:
+        KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+      register: freeipa_server_profile_shown
+      changed_when: false
+      failed_when: >-
+        freeipa_server_profile_shown.rc != 0
+        and not ((freeipa_server_profile_shown.stderr ~ freeipa_server_profile_shown.stdout)
+                 is search(freeipa_server_profile_missing))
+
+    - name: Compare the registered profile with the derived keys
+      fundament.identity.ipa_cert_profile:
+        mode: check
+        source: "{{ freeipa_server_workdir }}/registered.cfg"
+        profile_id: "{{ freeipa_server_profile_id }}"
+        description: "{{ freeipa_server_profile.value.description }}"
+        display_name: "{{ freeipa_server_profile.value.display_name }}"
+        eku: "{{ freeipa_server_profile.value.eku }}"
+      register: freeipa_server_profile_check
+      when: freeipa_server_profile_shown.rc == 0
+
+    - name: Decide what the profile needs
+      ansible.builtin.set_fact:
+        freeipa_server_profile_action: >-
+          {{ 'import' if freeipa_server_profile_shown.rc != 0
+             else ('none' if freeipa_server_profile_check.match else 'mod') }}
+
+    - name: Export the service profile from the live CA
+      ansible.builtin.command:
+        argv:
+          - ipa
+          - certprofile-show
+          - "{{ freeipa_server_service_profile }}"
+          - "--out={{ freeipa_server_workdir }}/service.cfg"
+      environment:
+        KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+      changed_when: false
+      when: freeipa_server_profile_action != 'none'
+
+    - name: Derive the profile from it
+      fundament.identity.ipa_cert_profile:
+        mode: derive
+        source: "{{ freeipa_server_workdir }}/service.cfg"
+        dest: "{{ freeipa_server_profile_file }}"
+        profile_id: "{{ freeipa_server_profile_id }}"
+        description: "{{ freeipa_server_profile.value.description }}"
+        display_name: "{{ freeipa_server_profile.value.display_name }}"
+        eku: "{{ freeipa_server_profile.value.eku }}"
+      when: freeipa_server_profile_action != 'none'
+
+    # --store=TRUE writes issued certificates back onto the user entry, which cert-find,
+    # rotation, offboarding and the access exporter read.
+    - name: Register the profile
+      ansible.builtin.command:
+        argv:
+          - ipa
+          - certprofile-import
+          - "{{ freeipa_server_profile_id }}"
+          - "--file={{ freeipa_server_profile_file }}"
+          - "--desc={{ freeipa_server_profile.value.description }}"
+          - --store=TRUE
+      environment:
+        KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+      when: freeipa_server_profile_action == 'import'
+
+    - name: Rebuild the registered profile
+      ansible.builtin.command:
+        argv:
+          - ipa
+          - certprofile-mod
+          - "{{ freeipa_server_profile_id }}"
+          - "--file={{ freeipa_server_profile_file }}"
+      environment:
+        KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+      when: freeipa_server_profile_action == 'mod'
+  always:
+    - name: Remove the profile workdir
+      ansible.builtin.file:
+        path: "{{ freeipa_server_workdir }}"
+        state: absent
+
+- name: Ensure the profile's CA ACL exists
+  ansible.builtin.command:
+    argv:
+      - ipa
+      - caacl-add
+      - "{{ freeipa_server_profile.value.acl }}"
+      - --usercat=all
+      - "--desc=Users may request their own {{ freeipa_server_profile.key }} certificate"
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  register: freeipa_server_caacl_add
+  changed_when: "'Added CA ACL' in freeipa_server_caacl_add.stdout"
+  failed_when:
+    - freeipa_server_caacl_add.rc != 0
+    - "'already exists' not in freeipa_server_caacl_add.stderr"
+
+- name: Ensure the ACL covers every user
+  ansible.builtin.command:
+    argv: [ipa, caacl-mod, "{{ freeipa_server_profile.value.acl }}", --usercat=all]
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  register: freeipa_server_caacl_mod
+  changed_when: "'Modified' in freeipa_server_caacl_mod.stdout"
+  failed_when:
+    - freeipa_server_caacl_mod.rc != 0
+    - "'no modifications to be performed' not in freeipa_server_caacl_mod.stderr"
+
+- name: Bind the profile to its ACL
+  ansible.builtin.command:
+    argv:
+      - ipa
+      - caacl-add-profile
+      - "{{ freeipa_server_profile.value.acl }}"
+      - "--certprofiles={{ freeipa_server_profile.key }}"
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  register: freeipa_server_caacl_bind
+  changed_when: "'Number of members added 1' in freeipa_server_caacl_bind.stdout"
+  failed_when:
+    - freeipa_server_caacl_bind.rc != 0
+    - "'already a member' not in (freeipa_server_caacl_bind.stdout ~ freeipa_server_caacl_bind.stderr)"

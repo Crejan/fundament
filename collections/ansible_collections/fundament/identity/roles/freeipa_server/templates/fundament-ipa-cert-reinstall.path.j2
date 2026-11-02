@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch the issued ACME chain
+
+[Path]
+PathModified={{ freeipa_server_cert_mount }}/fullchain.pem
+Unit={{ freeipa_server_cert_unit }}.service
+
+[Install]
+WantedBy=multi-user.target

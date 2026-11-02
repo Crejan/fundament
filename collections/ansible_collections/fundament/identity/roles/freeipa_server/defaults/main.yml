@@ -1,0 +1,13 @@
+---
+freeipa_server_backup_dir: /var/lib/ipa/backup
+freeipa_server_backup_retention_days: 30
+freeipa_server_firewall_zone: public
+freeipa_server_firewall_services:
+- ssh
+- freeipa-ldap
+- https
+freeipa_server_ldaps_port: 636
+freeipa_server_cert_mount: /etc/ssl/acme
+freeipa_server_restore_archive: ''
+freeipa_server_restore_marker: /var/lib/fundament/ipa-restored-from.json
+freeipa_server_restore_resolv: ''

@@ -1,0 +1,99 @@
+---
+# Sudo rules from the model's grants. `action: member` on the binds keeps manual additions.
+# Every rule without classes covers every host: it grants nothing where the command is absent.
+
+- name: Ensure the commands
+  freeipa.ansible_freeipa.ipasudocmd:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.1 }}"
+    description: "{{ item.0.value.description }}"
+    state: present
+  loop: "{{ freeipa_server_grants | dict2items | subelements('value.commands') }}"
+  loop_control:
+    label: "{{ item.1 }}"
+
+- name: Ensure the rules
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    description: "{{ item.value.description }}"
+    hostcategory: "{{ omit if item.value.hostgroups else 'all' }}"
+    runasusercategory: "{{ 'all' if item.value.runas == 'any' else omit }}"
+    state: present
+  loop: "{{ freeipa_server_grants | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Bind the commands
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    allow_sudocmd: "{{ item.value.commands }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_grants | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Bind the groups
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    group:
+      - "{{ item.value.group }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_grants | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.group | length > 0
+
+- name: Bind the accounts
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    user:
+      - "{{ item.value.account }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_grants | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.account | length > 0
+
+- name: Bind the run-as user
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    runasuser:
+      - "{{ item.value.runas }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_grants | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.runas != 'any'
+
+- name: Bind the options
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    sudooption: "{{ item.value.options }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_grants | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.options | length > 0
+
+- name: Bind the hostgroups
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    hostgroup: "{{ item.value.hostgroups }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_grants | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.hostgroups | length > 0

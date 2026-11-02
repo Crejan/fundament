@@ -1,0 +1,56 @@
+---
+# Creates each realm member's entry and arms it with its one-time join password: the client
+# never binds itself and never reads the admin's password. An entry with a keytab is joined
+# and left alone; arming it again would void nothing but serve nothing.
+
+- name: Read the members' entries
+  ansible.builtin.command:
+    argv: [ipa, host-show, "{{ item.key }}"]
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  loop: "{{ freeipa_server_members | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: freeipa_server_member_entries
+  changed_when: false
+  failed_when:
+    - freeipa_server_member_entries.rc != 0
+    - "'host not found' not in freeipa_server_member_entries.stderr"
+
+- name: Create the missing entries, armed
+  ansible.builtin.command:
+    argv:
+      - ipa
+      - host-add
+      - "{{ item.item.key }}"
+      - --force
+      - "--password={{ lookup('fundament.core.secret', item.item.value) }}"
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  loop: "{{ freeipa_server_member_entries.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: item.rc != 0
+  no_log: true  # the password is in argv
+
+- name: Arm the entries that hold no keytab
+  ansible.builtin.command:
+    argv:
+      - ipa
+      - host-mod
+      - "{{ item.item.key }}"
+      - "--password={{ lookup('fundament.core.secret', item.item.value) }}"
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  loop: "{{ freeipa_server_member_entries.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when:
+    - item.rc == 0
+    - item.stdout is search('(?m)^\s*Keytab:\s*False')
+  register: freeipa_server_member_armed
+  changed_when: freeipa_server_member_armed.rc == 0
+  failed_when:
+    - freeipa_server_member_armed.rc != 0
+    - "'no modifications to be performed' not in freeipa_server_member_armed.stderr"
+  no_log: true  # the password is in argv

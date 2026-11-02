@@ -1,0 +1,74 @@
+---
+# Disables allow_all, turning scoped rules from decoration into enforcement; a mistake locks
+# every person out of every host. Run only by the playbook hbac_enforce. Disabled, never
+# deleted: `ipa hbacrule-enable allow_all` is the break-glass. Run `ipa hbactest` by hand first.
+
+- name: Disable allow_all once the scoped rules are proven
+  block:
+    - name: Cache an admin ticket
+      ansible.builtin.command:
+        argv: [kinit, -c, "{{ freeipa_server_ccache }}", admin]
+        stdin: "{{ freeipa_server_admin_password }}"
+        stdin_add_newline: true
+      no_log: true
+      changed_when: false
+
+    - name: Read each scoped rule
+      ansible.builtin.command:
+        argv: [ipa, hbacrule-show, "{{ item }}", --raw]
+      environment:
+        KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+      register: freeipa_server_hbac_precheck
+      changed_when: false
+      failed_when: false
+      loop: "{{ freeipa_server_hbac_rules.keys() | list }}"
+
+    - name: Refuse unless every scoped rule is present and enabled
+      ansible.builtin.assert:
+        that:
+          - item.rc == 0
+          - "'ipaenabledflag: TRUE' in item.stdout"
+        fail_msg: >-
+          HBAC rule {{ item.item }} is missing or disabled. Converge the directory first,
+          verify with `ipa hbactest`, then run this again.
+      loop: "{{ freeipa_server_hbac_precheck.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    # An empty bound group denies everyone it would authorize on every host it covers.
+    - name: Read each bound group
+      ansible.builtin.command:
+        argv: [ipa, group-show, "{{ item }}", --raw]
+      environment:
+        KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+      register: freeipa_server_hbac_groups
+      changed_when: false
+      failed_when: false
+      loop: >-
+        {{ freeipa_server_hbac_rules | dict2items | map(attribute='value.groups')
+           | flatten | unique | list }}
+
+    - name: Refuse unless every bound group has members
+      ansible.builtin.assert:
+        that:
+          - item.rc == 0
+          - item.stdout_lines | select('search', '^ *member:') | list | length > 0
+        fail_msg: >-
+          HBAC-bound group {{ item.item }} is missing or has no members. Disabling allow_all
+          now would lock out everyone it authorizes. Add them
+          (ipa group-add-member {{ item.item }} --users=USER), verify with `ipa hbactest`,
+          then run this again.
+      loop: "{{ freeipa_server_hbac_groups.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Disable the built-in allow_all rule
+      freeipa.ansible_freeipa.ipahbacrule:
+        ipaadmin_password: "{{ freeipa_server_admin_password }}"
+        name: allow_all
+        state: disabled
+  always:
+    - name: Remove the cached admin ticket
+      ansible.builtin.file:
+        path: "{{ freeipa_server_ccache }}"
+        state: absent

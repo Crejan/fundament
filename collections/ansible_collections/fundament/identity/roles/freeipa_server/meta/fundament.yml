@@ -1,0 +1,23 @@
+---
+bound:
+- freeipa_server_realm
+- freeipa_server_domain
+- freeipa_server_hostname
+- freeipa_server_admin_password
+- freeipa_server_dirman_password
+- freeipa_server_ticket_maxlife
+- freeipa_server_ticket_maxrenew
+- freeipa_server_auth_types
+- freeipa_server_default_shell
+- freeipa_server_restored_copy
+- freeipa_server_hbac_enforced
+- freeipa_server_acme_cert
+- freeipa_server_ldaps_sources
+- freeipa_server_groups
+- freeipa_server_cert_profiles
+- freeipa_server_members
+- freeipa_server_hostgroups
+- freeipa_server_hbac_rules
+- freeipa_server_grants
+- freeipa_server_rbac_roles
+- freeipa_server_accounts

@@ -1,0 +1,17 @@
+---
+# Product constants of freeipa_server; vars outrank host variables, so no site value replaces them.
+freeipa_server_ccache: /root/.fundament-ipa.ccache
+freeipa_server_workdir: /root/.fundament-ipa-work
+freeipa_server_backup_program: /usr/local/sbin/fundament-ipa-backup
+freeipa_server_cert_program: /usr/local/sbin/fundament-ipa-cert-reinstall
+freeipa_server_cert_unit: fundament-ipa-cert-reinstall
+freeipa_server_cert_marker: /etc/ipa/.acme-cert-fingerprint
+# FreeIPA's own service profile and its default ACL, also the source of a derived user profile.
+freeipa_server_service_profile: caIPAserviceCert
+freeipa_server_service_caacl: hosts_services_caIPAserviceCert
+# Only the CA's own answer means missing: a 404 from an undeployed webapp, a connection error
+# or a dead ticket also fail certprofile-show, and re-importing on those misdiagnoses a
+# profile registered for months.
+freeipa_server_profile_missing: '(?i)certificate profile not found'
+# firewalld owns every interface the host has; lo stays out of a zone.
+freeipa_server_interfaces: "{{ ansible_facts['interfaces'] | reject('equalto', 'lo') | list }}"

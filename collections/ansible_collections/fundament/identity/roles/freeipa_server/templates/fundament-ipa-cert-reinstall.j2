@@ -1,0 +1,59 @@
+#!/bin/bash
+# Installs the issued ACME certificate as IPA's web certificate when its fingerprint changed:
+# at converge, and when the issuer writes a new chain, through the path unit.
+set -euo pipefail
+
+FULLCHAIN="{{ freeipa_server_cert_mount }}/fullchain.pem"
+LEAF="{{ freeipa_server_cert_mount }}/server.crt"
+KEY="{{ freeipa_server_cert_mount }}/server.key"
+ROOT=/etc/ipa/acme-root.pem
+MARKER="{{ freeipa_server_cert_marker }}"
+CHAINDIR=/etc/ipa/acme-chain.d
+
+current=$(openssl x509 -in "$LEAF" -noout -fingerprint -sha256)
+if [ -r "$MARKER" ] && [ "$(cat "$MARKER")" = "$current" ]; then
+    exit 0
+fi
+logger -t fundament-ipa-cert "installing $current"
+
+# IPA's own clients verify against /etc/ipa/ca.crt and fail once this certificate is live if
+# they cannot build a chain. Depth-agnostic, ACME CAs rotate hierarchies: skip the leaf, install
+# the rest root-most first, so each issuer is trusted before its child.
+trust() {
+    local out
+    if ! out=$(ipa-cacert-manage install "$1" 2>&1); then
+        if ! echo "$out" | grep -qi 'already exists\|already installed'; then
+            echo "$out" >&2
+            exit 1
+        fi
+    fi
+}
+trust "$ROOT"
+mkdir -p "$CHAINDIR"
+chmod 700 "$CHAINDIR"
+rm -f "$CHAINDIR"/cert-*.pem
+awk -v dir="$CHAINDIR" '
+  /BEGIN CERT/ { n++ }
+  n > 1 { print > (sprintf("%s/cert-%02d.pem", dir, n)) }
+' "$FULLCHAIN"
+installed=$(ipa-cacert-manage list 2>/dev/null | awk '{print $NF}')
+for f in $(ls -r "$CHAINDIR"/cert-*.pem 2>/dev/null); do
+    hex=$(openssl x509 -in "$f" -noout -serial | cut -d= -f2)
+    dec=$(python3 -c "print(int('$hex', 16))")
+    if echo "$installed" | grep -qx "$dec"; then
+        continue
+    fi
+    trust "$f"
+done
+
+install -o root -g root -m 600 "$FULLCHAIN" /var/lib/ipa/certs/httpd.crt
+install -o root -g root -m 600 "$KEY" /var/lib/ipa/private/httpd.key
+
+# The reload first: ipa-certupdate talks to the new certificate.
+systemctl reload httpd
+ipa-certupdate
+
+echo "$current" >"$MARKER"
+chmod 600 "$MARKER"
+logger -t fundament-ipa-cert "done"
+echo installed

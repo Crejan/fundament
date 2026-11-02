@@ -1,0 +1,137 @@
+---
+# freeipa_server: the realm, then everything converged on it. A restored copy holds a realm
+# it received: no bootstrap, no backup, no issuance, no HBAC converge, by one attribute.
+
+- name: Ensure the hostname is the server's FQDN
+  ansible.builtin.hostname:
+    name: "{{ freeipa_server_hostname }}"
+
+# ipa-server-install resolves its own name.
+- name: Ensure the hostname resolves locally
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: "^[0-9.]+\\s+{{ freeipa_server_hostname | regex_escape }}"
+    line: >-
+      {{ ansible_facts['default_ipv4']['address'] | default('127.0.1.1') }}
+      {{ freeipa_server_hostname }} {{ freeipa_server_hostname.split('.')[0] }}
+
+- name: Install the FreeIPA server packages
+  ansible.builtin.dnf:
+    name:
+      - ipa-server
+      - ipa-server-dns
+      - ansible-freeipa
+    state: present
+
+- name: Check whether IPA is configured
+  ansible.builtin.stat:
+    path: /etc/ipa/default.conf
+  register: freeipa_server_configured
+
+- name: Ensure the backup directory exists
+  ansible.builtin.file:
+    path: "{{ freeipa_server_backup_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Bootstrap the realm
+  ansible.builtin.command:
+    argv:
+      - ipa-server-install
+      - --unattended
+      - "--realm={{ freeipa_server_realm }}"
+      - "--domain={{ freeipa_server_domain }}"
+      - "--hostname={{ freeipa_server_hostname }}"
+      - "--ds-password={{ freeipa_server_dirman_password }}"
+      - "--admin-password={{ freeipa_server_admin_password }}"
+      - --no-ntp
+      - --no-dns-sshfp
+  when:
+    - not freeipa_server_restored_copy
+    - not freeipa_server_configured.stat.exists
+  no_log: true  # the passwords are in argv
+
+# Failing is the point: a copy that bootstrapped would hold a realm and a CA no travelling
+# host trusts, and other UIDs, which makes received homes unreadable.
+- name: Require a restored realm on a restored copy
+  ansible.builtin.fail:
+    msg: >-
+      This host is a restored copy and /etc/ipa/default.conf is absent: it has no realm.
+      Restore one from a full ipa-backup archive in {{ freeipa_server_backup_dir }}, its
+      .versions file included (playbook fundament.identity.restore_directory), then run
+      this again.
+  when:
+    - freeipa_server_restored_copy
+    - not freeipa_server_configured.stat.exists
+
+# Two lineages of one realm's archives would be worse than none: no wrapper on a copy, so a
+# job a site left on it fails loudly. The schedules are the site's jobs.yml.
+- name: Deploy the backup wrapper
+  ansible.builtin.template:
+    src: fundament-ipa-backup.j2
+    dest: "{{ freeipa_server_backup_program }}"
+    owner: root
+    group: root
+    mode: "0750"
+  when: not freeipa_server_restored_copy
+
+- name: Remove the backup wrapper from a restored copy
+  ansible.builtin.file:
+    path: "{{ freeipa_server_backup_program }}"
+    state: absent
+  when: freeipa_server_restored_copy
+
+- name: Ensure IPA is enabled and started
+  ansible.builtin.systemd_service:
+    name: ipa
+    enabled: true
+    state: started
+
+- name: Pin LDAPS to the flows' sources
+  ansible.builtin.include_tasks: firewall.yml
+  when: freeipa_server_ldaps_sources | length > 0
+
+- name: Install the ACME certificate as IPA's web certificate
+  ansible.builtin.include_tasks: acme_cert.yml
+  when: freeipa_server_acme_cert
+
+- name: Converge the policies inside one admin ticket
+  block:
+    - name: Cache an admin ticket
+      ansible.builtin.command:
+        argv: [kinit, -c, "{{ freeipa_server_ccache }}", admin]
+        stdin: "{{ freeipa_server_admin_password }}"
+        stdin_add_newline: true
+      no_log: true
+      changed_when: false
+
+    - name: Converge the policies
+      ansible.builtin.include_tasks: policies.yml
+
+    - name: Converge the RBAC scaffold
+      ansible.builtin.include_tasks: rbac.yml
+
+    - name: Converge the identity accounts
+      ansible.builtin.include_tasks: service_accounts.yml
+
+    # After the accounts: a grant may name one, which fails for a user IPA does not hold.
+    - name: Converge the grants
+      ansible.builtin.include_tasks: grants.yml
+
+    - name: Create and arm the members' host entries
+      ansible.builtin.include_tasks: members.yml
+      when: not freeipa_server_restored_copy
+
+    # A copy's realm already holds the source's rules, naming hosts this site may not know.
+    - name: Converge HBAC
+      ansible.builtin.include_tasks: hbac.yml
+      when: not freeipa_server_restored_copy
+  always:
+    # An admin TGT left behind is valid for the ticket life, exactly in the run someone
+    # then inspects by hand.
+    - name: Remove the cached admin ticket
+      ansible.builtin.file:
+        path: "{{ freeipa_server_ccache }}"
+        state: absent

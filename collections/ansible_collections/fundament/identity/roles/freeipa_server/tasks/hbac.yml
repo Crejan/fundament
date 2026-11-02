@@ -1,0 +1,89 @@
+---
+# Who may log in where. Local accounts never reach HBAC: SSSD declines them and pam_unix
+# answers, so automation keeps working if HBAC goes wrong. allow_all stays until the action
+# hbac_enforce disables it. `action: member` keeps manual additions.
+
+- name: Ensure the hostgroups
+  freeipa.ansible_freeipa.ipahostgroup:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    description: "{{ item.value.description }}"
+    state: present
+  loop: "{{ freeipa_server_hostgroups | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Bind the members into the hostgroups
+  freeipa.ansible_freeipa.ipahostgroup:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    host: "{{ item.value.hosts }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_hostgroups | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.hosts | length > 0
+
+- name: Ensure the rules
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    description: "{{ item.value.description }}"
+    hostcategory: "{{ omit if item.value.hostgroup else 'all' }}"
+    servicecategory: all
+    state: present
+  loop: "{{ freeipa_server_hbac_rules | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Bind the hostgroups into the rules
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    hostgroup:
+      - "{{ item.value.hostgroup }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_hbac_rules | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.hostgroup | length > 0
+
+- name: Bind the groups into the rules
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    group: "{{ item.value.groups }}"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_hbac_rules | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Enable the rules
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ freeipa_server_hbac_rules.keys() | list }}"
+    state: enabled
+  when: freeipa_server_hbac_rules | length > 0
+
+- name: Read the built-in allow_all rule
+  ansible.builtin.command:
+    argv: [ipa, hbacrule-show, allow_all, --raw]
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  register: freeipa_server_allow_all
+  changed_when: false
+  failed_when: false
+
+# The model says what should hold; disabling is the action's, never a converge's.
+- name: Report a realm whose allow_all disagrees with the model
+  ansible.builtin.debug:
+    msg: >-
+      The model says hbac {{ 'enforced' if freeipa_server_hbac_enforced else 'allow-all' }},
+      but allow_all is {{ 'enabled' if 'ipaenabledflag: TRUE' in freeipa_server_allow_all.stdout
+      else 'disabled' }}. Enforcing is the playbook fundament.identity.hbac_enforce;
+      the break-glass is `ipa hbacrule-enable allow_all`.
+  when: >-
+    freeipa_server_hbac_enforced == ('ipaenabledflag: TRUE' in freeipa_server_allow_all.stdout)

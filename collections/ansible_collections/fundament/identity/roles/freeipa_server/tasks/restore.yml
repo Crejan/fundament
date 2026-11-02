@@ -1,0 +1,109 @@
+---
+# Restores a full archive already on this host's backup storage onto this server, and repairs
+# what ipa-restore brings from the source. Run only by the playbook restore_directory. The
+# transfer belongs to the site: which host holds the archive and how it travels is the site's.
+
+- name: Read the archive's version file
+  ansible.builtin.slurp:
+    src: "{{ freeipa_server_backup_dir }}/{{ freeipa_server_restore_archive }}.versions"
+  register: freeipa_server_restore_versions
+  failed_when: false
+
+- name: Read this host's versions
+  ansible.builtin.command:
+    argv: [rpm, -q, ipa-server, 389-ds-base, idm-pki-ca]
+  register: freeipa_server_restore_own
+  changed_when: false
+  failed_when: false
+
+# Three outcomes: a side that could not be read leaves the boundary to ipa-restore, a package
+# absent on both sides is none, and only two read versions that differ refuse.
+- name: Refuse across a version boundary
+  ansible.builtin.assert:
+    that: >-
+      'content' not in freeipa_server_restore_versions
+      or (freeipa_server_restore_versions.content | b64decode | split('\n')
+          | map('trim') | reject('equalto', '') | sort | list)
+         == (freeipa_server_restore_own.stdout_lines | map('trim') | sort | list)
+    fail_msg: >-
+      {{ freeipa_server_restore_archive }} was written by other package versions than this
+      host holds; ipa-restore refuses that. Bring the packages level first.
+
+# Both flags or no restore: without --unattended it waits on a terminal nobody has.
+- name: Read the options ipa-restore takes
+  ansible.builtin.command:
+    argv: [ipa-restore, --help]
+  register: freeipa_server_restore_help
+  changed_when: false
+
+- name: Assert it runs unattended with the password given
+  ansible.builtin.assert:
+    that:
+      - "'--unattended' in freeipa_server_restore_help.stdout"
+      - "'--password' in freeipa_server_restore_help.stdout"
+    fail_msg: ipa-restore lists no --unattended and --password; nothing was restored.
+
+# Gone first, so a restore that dies halfway is retried rather than taken for done.
+- name: Remove the marker of the previous restore
+  ansible.builtin.file:
+    path: "{{ freeipa_server_restore_marker }}"
+    state: absent
+
+# The installer creates it and ipa-restore does not: without it mod_auth_gssapi cannot write
+# its session key and every Kerberos login to the API fails.
+- name: Create the directory httpd keeps its session key in
+  ansible.builtin.file:
+    path: /etc/httpd/alias
+    state: directory
+    mode: "0755"
+
+- name: Run ipa-restore
+  ansible.builtin.command:
+    argv:
+      - ipa-restore
+      - --unattended
+      - --password
+      - "{{ freeipa_server_dirman_password }}"
+      - "{{ freeipa_server_backup_dir }}/{{ freeipa_server_restore_archive }}"
+  no_log: true  # the Directory Manager password is in argv
+
+# ipa-restore writes back the source's /etc/hosts: the copy looks for its CA under the source
+# address and pki-tomcatd's start-post times out. The resolver is the site's network to set.
+- name: Point this host's name back at itself
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: "^\\S+\\s+{{ freeipa_server_hostname | regex_escape }}(\\s|\\Z)"
+    line: >-
+      {{ ansible_facts['default_ipv4']['address'] }} {{ freeipa_server_hostname }}
+      {{ freeipa_server_hostname.split('.')[0] }}
+
+- name: Write the resolver back
+  ansible.builtin.template:
+    src: resolv.conf.j2
+    dest: /etc/resolv.conf
+    mode: "0644"
+  when: freeipa_server_restore_resolv | length > 0
+
+# gssproxy still runs the config from before the restore, so httpd gets no server credentials
+# ("SPNEGO cannot find mechanisms").
+- name: Enable and restart gssproxy
+  ansible.builtin.systemd_service:
+    name: gssproxy
+    enabled: true
+    state: restarted
+
+- name: Restart IPA against the restored files
+  ansible.builtin.command:
+    argv: [ipactl, restart]
+
+- name: Assert IPA runs
+  ansible.builtin.command:
+    argv: [ipactl, status]
+  changed_when: false
+
+- name: Mark this host as holding the archive
+  ansible.builtin.lineinfile:
+    path: "{{ freeipa_server_restore_marker }}"
+    line: "archive={{ freeipa_server_restore_archive }}"
+    create: true
+    mode: "0600"

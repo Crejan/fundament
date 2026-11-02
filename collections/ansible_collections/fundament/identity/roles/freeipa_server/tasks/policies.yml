@@ -1,0 +1,42 @@
+---
+# Ticket policy, global config, certificate issuance, groups. Inside main.yml's admin ticket.
+
+- name: Set the ticket policy
+  ansible.builtin.command:
+    argv:
+      - ipa
+      - krbtpolicy-mod
+      - "--maxlife={{ freeipa_server_ticket_maxlife }}"
+      - "--maxrenew={{ freeipa_server_ticket_maxrenew }}"
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  register: freeipa_server_krbpolicy
+  changed_when: "'Modified' in freeipa_server_krbpolicy.stdout"
+  failed_when:
+    - freeipa_server_krbpolicy.rc != 0
+    - "'no modifications to be performed' not in (freeipa_server_krbpolicy.stderr | default(''))"
+
+- name: Set the global config
+  freeipa.ansible_freeipa.ipaconfig:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    user_auth_type: "{{ freeipa_server_auth_types }}"
+    defaultshell: "{{ freeipa_server_default_shell }}"
+
+- name: Converge certificate issuance
+  ansible.builtin.include_tasks: ca_acls.yml
+  when: not freeipa_server_restored_copy
+
+- name: Take issuance away from a restored copy
+  ansible.builtin.include_tasks: ca_issuance_off.yml
+  when: freeipa_server_restored_copy
+
+# Membership is the directory's, never set here. A builtin group is not in the table.
+- name: Ensure the groups exist
+  freeipa.ansible_freeipa.ipagroup:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    description: "{{ item.value }}"
+    state: present
+  loop: "{{ freeipa_server_groups | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

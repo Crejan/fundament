@@ -1,0 +1,63 @@
+---
+# The ACME certificate as IPA's web certificate. Not ipa-server-certinstall: it installs only
+# the leaf, httpd then serves a broken chain and IPA cannot verify its own API calls, and
+# certmonger cannot renew an ACME certificate anyway. One program does the install, for this
+# run and, through the path unit, for every renewal without a converge.
+
+- name: Check the issued certificate is present
+  ansible.builtin.stat:
+    path: "{{ freeipa_server_cert_mount }}/fullchain.pem"
+  register: freeipa_server_fullchain
+
+- name: Say why nothing is installed
+  ansible.builtin.debug:
+    msg: >-
+      No issued certificate at {{ freeipa_server_cert_mount }}: skipped. The storage layer
+      mounts the ACME service's output there.
+  when: not freeipa_server_fullchain.stat.exists
+
+- name: Ship the ACME CA's root
+  ansible.builtin.copy:
+    src: isrgrootx1.pem
+    dest: /etc/ipa/acme-root.pem
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the install program
+  ansible.builtin.template:
+    src: fundament-ipa-cert-reinstall.j2
+    dest: "{{ freeipa_server_cert_program }}"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the certificate when its fingerprint changed
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-ipa-cert-reinstall]
+  register: freeipa_server_cert_install
+  changed_when: "'installed' in freeipa_server_cert_install.stdout"
+  when: freeipa_server_fullchain.stat.exists
+
+- name: Deploy the renewal service
+  ansible.builtin.template:
+    src: fundament-ipa-cert-reinstall.service.j2
+    dest: "/etc/systemd/system/{{ freeipa_server_cert_unit }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the renewal path watcher
+  ansible.builtin.template:
+    src: fundament-ipa-cert-reinstall.path.j2
+    dest: "/etc/systemd/system/{{ freeipa_server_cert_unit }}.path"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable the renewal path watcher
+  ansible.builtin.systemd_service:
+    name: "{{ freeipa_server_cert_unit }}.path"
+    enabled: true
+    state: started
+    daemon_reload: true

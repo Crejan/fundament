@@ -889,7 +889,8 @@ class _Scan:
                 self.hit("lookup", f"{key}: {plugin}")
         if key in ACTIONS and action_module(arg) in SHELLS | COMMANDS:
             self.hit("shell", f"{key}: {action_module(arg)}")
-        if key in SHELLS:
+        # `shell` beside create_home is the user module's login shell, no command (identity).
+        if key in SHELLS and "create_home" not in mapping:
             self.hit("shell", str(key))
         elif key in COMMANDS and not (isinstance(arg, dict) and "argv" in arg) and not (
                 isinstance(mapping.get("args"), dict) and "argv" in mapping["args"]):

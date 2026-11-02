@@ -1,0 +1,6 @@
+[Unit]
+Description=Install a renewed ACME certificate into IPA
+
+[Service]
+Type=oneshot
+ExecStart={{ freeipa_server_cert_program }}

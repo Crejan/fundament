@@ -1,0 +1,40 @@
+---
+# ipa-getkeytab mints a new key on every call and voids the old keytab, so the store's slot is
+# the gate. Rotation: remove the slot's value and converge.
+
+- name: Mint and store one keytab
+  when: not lookup('fundament.core.secret', freeipa_server_keytab.value.keytab_ref, exists=true)
+  vars:
+    freeipa_server_keytab_file: "{{ freeipa_server_workdir }}/{{ freeipa_server_keytab.key }}.keytab"
+  block:
+    - name: Create the workdir
+      ansible.builtin.file:
+        path: "{{ freeipa_server_workdir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Extract a fresh keytab
+      ansible.builtin.command:
+        argv:
+          - ipa-getkeytab
+          - -s
+          - "{{ freeipa_server_hostname }}"
+          - -p
+          - "{{ freeipa_server_keytab.key }}"
+          - -k
+          - "{{ freeipa_server_keytab_file }}"
+      environment:
+        KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+      no_log: true
+
+    - name: Write it into the store
+      fundament.core.secret_put:
+        ref: "{{ freeipa_server_keytab.value.keytab_ref }}"
+        src: "{{ freeipa_server_keytab_file }}"
+  always:
+    - name: Remove the workdir
+      ansible.builtin.file:
+        path: "{{ freeipa_server_workdir }}"
+        state: absent

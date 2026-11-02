@@ -1,0 +1,30 @@
+---
+# A privilege and a role per directory role an account may hold. Empty scaffolds: a read-only
+# bind needs no write privilege, and its membership stays explicit. `action: member` keeps
+# manual additions.
+
+- name: Ensure the privileges
+  freeipa.ansible_freeipa.ipaprivilege:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item }} privilege"
+    description: "Scaffold of the {{ item }} directory role; holds no permission."
+    state: present
+  loop: "{{ freeipa_server_rbac_roles }}"
+
+- name: Ensure the roles
+  freeipa.ansible_freeipa.iparole:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item }}"
+    description: "The {{ item }} directory role of bind accounts."
+    state: present
+  loop: "{{ freeipa_server_rbac_roles }}"
+
+- name: Bind each privilege into its role
+  freeipa.ansible_freeipa.iparole:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item }}"
+    privilege:
+      - "{{ item }} privilege"
+    action: member
+    state: present
+  loop: "{{ freeipa_server_rbac_roles }}"
