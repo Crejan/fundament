@@ -22,9 +22,8 @@ site's file server is a container, another's the pool host.
 |---|---|---|
 | `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; not yet a CLI verb |
 
-The hermetic converge loads only the product's collections, so these roles use builtin modules
-only: `nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands, not `ini_file`,
-`ansible.posix.mount`, `sysctl` or `modprobe`.
+These roles use builtin modules only (`nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands):
+they were ported before the release vendored `community.general` and `ansible.posix`, and need neither.
 
 ## zfs_pool
 
