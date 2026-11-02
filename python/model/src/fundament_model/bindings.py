@@ -17,15 +17,16 @@ from dataclasses import dataclass
 from typing import Any
 
 from ._check import DOTTED
-from .entities import Site
+from .entities import SSH_FORWARDING_CLOSED, SSH_FORWARDING_OPEN, Site
 from .errors import ModelError
 from .people import infopipe_readers, pubkey_only, realm, realm_ca, root_keys
-from .policy import admin_sources
+from .policy import admin_sources, flows_to, group_prefixes
 from .query import (
     endpoint_segments,
     fqdn,
     fqdn_attachment,
     home_mounts,
+    hosts_with_class,
     providers,
     require_host,
 )
@@ -401,3 +402,85 @@ def bind_ca_trust(site: Site, host: str) -> dict[str, Any]:
         units += [u for u in kind.realm_ca if u not in units]
     return {"ca_trust_certificates": _realm_ca_or_refusal(site, host),
             "ca_trust_restart_units": units}
+
+
+# fundament.linux: sshd policy, host firewall, jobs, app updates, DKMS signing.
+BASTION_CLASS = "bastion"
+DKMS_KEY = "dkms-mok-key"
+DKMS_CERT = "dkms-mok-cert"
+_ICMP = frozenset({"icmp", "icmpv6"})
+
+
+def bind_ssh_server(site: Site, host: str) -> dict[str, Any]:
+    """The jump hosts' addresses, pinned to one session because every session through one
+    carries its address, and negated out of the sources that keep remote forwarding."""
+    require_host(site, host)
+    jump = list(dict.fromkeys(a for b in hosts_with_class(site, BASTION_CLASS)
+                              for a in own_addresses(site, b)))
+    return {
+        "ssh_server_boundary_sources": jump,
+        "ssh_server_forwarding_open_sources": group_prefixes(site, SSH_FORWARDING_OPEN),
+        "ssh_server_forwarding_open_excludes": list(dict.fromkeys(
+            jump + group_prefixes(site, SSH_FORWARDING_CLOSED))),
+    }
+
+
+def bind_ufw_base(site: Site, host: str) -> dict[str, Any]:
+    """The host's flows as ufw rows. ICMP stays with ufw's own before.rules, which no rule
+    command reaches; a rule holds on every address of the host, as ufw_base's rules do."""
+    require_host(site, host)
+    rows: list[dict[str, Any]] = []
+    for rule in flows_to(site, host):
+        if rule.proto in _ICMP:
+            continue
+        row: dict[str, Any] = {"rule": rule.action, "proto": rule.proto,
+                               "from": list(rule.sources)}
+        if rule.ports is not None:
+            first, last = rule.ports.first, rule.ports.last
+            row["port"] = str(first) if first == last else f"{first}:{last}"
+        if rule.interface is not None:
+            row["interface"] = rule.interface
+        rows.append(row)
+    return {"ufw_base_rules": rows}
+
+
+def _job_row(job: Any) -> dict[str, Any]:
+    """A job as monitored_job reads it; an unset optional field stays absent."""
+    def schedule(s: Any) -> dict[str, Any]:
+        out = {"on_calendar": s.on_calendar}
+        if s.timeout is not None:
+            out["timeout"] = s.timeout
+        if s.mode is not None:
+            out["mode"] = s.mode
+        return out
+    row = {"name": job.name, "description": job.description, "command": job.command,
+           "schedules": [schedule(s) for s in job.schedules], "after": list(job.after),
+           "idle": job.idle}
+    if job.stop_timeout is not None:
+        row["stop_timeout"] = job.stop_timeout
+    return row
+
+
+def bind_monitored_job(site: Site, host: str) -> dict[str, Any]:
+    """The host's jobs of jobs.yml, the kit's prefix and textfile directory."""
+    require_host(site, host)
+    return {
+        "monitored_job_jobs": [_job_row(j) for j in site.jobs.values() if j.host == host],
+        "monitored_job_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+        "monitored_job_textfile_dir": _level_value(
+            site, host, f"{HOST_KIT}.host_kit_textfile_dir"),
+    }
+
+
+def bind_app_updates(site: Site, host: str) -> dict[str, Any]:
+    """The kit's textfile directory, for the last-run metric."""
+    require_host(site, host)
+    return {"app_updates_textfile_dir": _level_value(
+        site, host, f"{HOST_KIT}.host_kit_textfile_dir")}
+
+
+def bind_dkms_signing(site: Site, host: str) -> dict[str, Any]:
+    """The host's own MOK slots; a site points them at one key with shared_slots."""
+    require_host(site, host)
+    return {"dkms_signing_key": Lookup(f"host/{host}/{DKMS_KEY}"),
+            "dkms_signing_certificate": Lookup(f"host/{host}/{DKMS_CERT}")}

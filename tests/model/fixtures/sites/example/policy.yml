@@ -3,6 +3,9 @@ groups:
   operators: {segments: [admin, remote]}
   staff: {segments: [office], groups: [operators]}
   visitors: {segments: [guest]}
+  # Sessions from the management segment keep remote forwarding, the remote pool does not.
+  ssh-forwarding-open: {segments: [admin]}
+  ssh-forwarding-closed: {segments: [remote]}
 # Who may call the forced-command accounts the site's active entries declare `from: site`:
 # the diag agent from the management segment only, the wiki export from the operators.
 command_callers:

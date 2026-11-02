@@ -6,7 +6,8 @@ families:
     like: rhel
     distributions: [DuskOS]
     also_runs: [fundament.linux.identity_client, fundament.linux.login_gate,
-                fundament.linux.ticket_sync]
+                fundament.linux.ticket_sync, fundament.linux.performance,
+                fundament.linux.dkms_signing, fundament.linux.app_updates]
   nimbus: {distributions: [NimbusBSD]}
 definitions:
   sundial-22: {family: sundial, release: "22"}

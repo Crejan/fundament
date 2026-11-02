@@ -73,6 +73,9 @@ INTERNET = "internet"  # the reserved flow target: every address outside the sit
 # The reserved source group the product reads for trusted admin sources (the jail's ignore
 # list, the connection projection); its members are site data.
 ADMIN_SOURCES = "admin-sources"
+# fundament.linux: the reserved groups of sshd's remote forwarding: who keeps it, who never.
+SSH_FORWARDING_OPEN = "ssh-forwarding-open"
+SSH_FORWARDING_CLOSED = "ssh-forwarding-closed"
 ACTIONS = frozenset({"allow", "deny", "reject"})  # deny drops silently, reject answers
 ORDERS = ("early", "normal", "late")  # rule order classes, in rendering order
 TLS_MODES = frozenset({"none", "acme", "internal-ca", "provider"})
@@ -118,7 +121,7 @@ SITE_CALLERS = "site"
 # an https URL or empty (params.url_problem), `path` a canonical absolute path
 # (params.path_problem).
 PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map", "record", "url",
-                         "path"})
+                         "path", "rows"})
 # The namespaces a catalogue slot may derive in, per kind of entry: a type's
 # slot lives per provider host, per service or once per site; a class's per
 # member host or once per site.

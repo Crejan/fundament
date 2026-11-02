@@ -91,6 +91,12 @@ networks:
     values:
     - name: segment-admin
     - name: segment-remote
+  group-ssh-forwarding-closed:
+    values:
+    - name: segment-remote
+  group-ssh-forwarding-open:
+    values:
+    - name: segment-admin
   group-staff:
     values:
     - name: segment-office

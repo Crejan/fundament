@@ -11,11 +11,20 @@ profiles:
     # First: everything after it may need curl, the name and the time.
     - {role: fundament.linux.base, phase: os, bind: base}
     - {role: fundament.linux.host_kit, phase: os}
+    # A slot for the site's rule files; no file by default.
+    - {role: fundament.linux.udev_rules, phase: os}
     - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
     # A host outside the realm whose service talks TLS to the directory (certificates 3.5).
     - {role: fundament.linux.ca_trust, phase: identity, when: realm_ca_consumer, bind: ca_trust}
     - {role: fundament.linux.unattended_updates, phase: harden, bind: unattended_updates,
        after: [fundament.linux.host_kit], why: "the restart pass is a kit program"}
+    # The scheduled jobs of jobs.yml; after the service phase, whose roles ship the scripts.
+    - {role: fundament.linux.monitored_job, phase: observe, when: host_jobs, bind: monitored_job,
+       after: [fundament.linux.host_kit], why: "the job metric is a kit program"}
+    # The firewall and the sshd policy before the jail: all three act on the management path.
+    - {role: fundament.linux.ufw_base, phase: harden, when: host_firewall, bind: ufw_base}
+    - {role: fundament.linux.ssh_server, phase: harden, when: sshd_policy, bind: ssh_server,
+       after: [fundament.linux.admin_keys], why: "root's key source is final before sshd restarts"}
     # Phase harden: a jail installed before the management path is final bans the
     # operator (baseline trap 17).
     - {role: fundament.linux.fail2ban, phase: harden, when: ssh_beyond_segment, bind: fail2ban}
@@ -38,6 +47,14 @@ profiles:
        os: [debian, ubuntu], bind: ticket_sync,
        after: [fundament.linux.identity_client, fundament.linux.host_kit],
        why: "needs the join and the kit, and, for sharing, the home mount, which phase storage places first"}
+  # fundament.linux: what a user's machine gets beside its directory client.
+  workstation:
+    - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu]}
+    - {role: fundament.linux.convenience, phase: os}
+    # Before the driver roles of phase os, whose modules DKMS signs on build.
+    - {role: fundament.linux.dkms_signing, phase: os, os: [debian, ubuntu], bind: dkms_signing}
+    - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
+       after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
 classes:
   # A cluster node keeps its short installer name, maps it to the node's address and
   # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).

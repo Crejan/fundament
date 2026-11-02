@@ -84,6 +84,25 @@ def kernel_audit(site: Site, host: str) -> bool:
     return require_host(site, host).kind in INSTALLED_KINDS
 
 
+def _carries_guests(site: Site, host: str) -> bool:
+    return any(spec.guests for cls in classes_of(site, host)
+               if (spec := site.catalogue.classes.get(cls)) is not None)
+
+
+def sshd_policy(site: Site, host: str) -> bool:
+    """The product owns the host's sshd: never an appliance's or a device's, nor a
+    hypervisor's, whose cluster tooling depends on its own."""
+    return require_host(site, host).kind not in ("appliance", "device") \
+        and not _carries_guests(site, host)
+
+
+def host_firewall(site: Site, host: str) -> bool:
+    """The host sets its own firewall: installed, on the apt family (ufw), no hypervisor,
+    whose firewall is its cluster manager's. A container's is set from its hypervisor."""
+    return kernel_audit(site, host) and not _carries_guests(site, host) \
+        and os_like(site, host) in ("debian", "ubuntu")
+
+
 def _covers(rule: Any, port: int) -> bool:
     return rule.proto in ("tcp", "any") and (
         rule.ports is None or rule.ports.first <= port <= rule.ports.last)
@@ -127,6 +146,10 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "encrypted_layout": lambda site, host: install_layout(site, host) == "encrypted",
     "kernel_audit": kernel_audit,
     "ssh_beyond_segment": ssh_beyond_segment,
+    # fundament.linux
+    "sshd_policy": sshd_policy,
+    "host_firewall": host_firewall,
+    "host_jobs": lambda site, host: any(j.host == host for j in site.jobs.values()),
 }
 
 

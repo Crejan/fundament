@@ -30,6 +30,8 @@ EXAMPLE_REFS = {
     # revision 3 fixes: diag agent, appliance, radio, BMC, directory, alerting, install,
     # the controller's automation key, the offsite quota probe
     "account/diag-agent/ssh-key", "host/desk1/wifi-wl0",
+    # the class workstation's MOK pair and enrolment password
+    "host/desk1/dkms-mok-key", "host/desk1/dkms-mok-cert", "host/desk1/mok-enroll-password",
     # The realm members' join passwords.
     *(f"host/{h}/join-password" for h in ("desk1", "jump", "store")), "host/fw/api-key",
     "host/fw/api-secret", "host/fw/config-push-key", "host/fw/firmware-subscription",

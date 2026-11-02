@@ -31,7 +31,8 @@ def test_the_example_site_loads_every_entity(site):
                                      "node-metrics", "pages", "proxy", "resolver", "sshd",
                                      "time", "wiki"]
     assert site.services["bastion"].exposure.segment == "uplink"
-    assert sorted(site.groups) == ["admin-sources", "operators", "staff", "visitors"]
+    assert sorted(site.groups) == ["admin-sources", "operators", "ssh-forwarding-closed",
+                                   "ssh-forwarding-open", "staff", "visitors"]
     assert [f.name for f in site.flows][:5] == ["manage", "visitors-to-bastion",
                                                 "staff-to-files", "scrape", "visitors-not-admin"]
     assert site.flows[0].description == "Operators reach everything on the management segment."

@@ -51,6 +51,14 @@ workstation:
   implies: [directory-client]
   # Switched off at night and on leave: a missing scrape is no incident.
   presence: on-demand
+  profiles: [workstation]
+  # fundament.linux: the MOK pair per host, which a site points at one key with shared_slots,
+  # and the password MokManager asks for at the import (enroll 3.10). No generator: the
+  # certificate must be the key's.
+  secrets:
+    - {ns: host, key: dkms-mok-key, kind: blob, gate: stop}
+    - {ns: host, key: dkms-mok-cert, kind: blob, gate: stop}
+    - {ns: host, key: mok-enroll-password, kind: text, gate: generate, generator: password}
 
 bastion:
   description: The SSH jump host.

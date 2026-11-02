@@ -24,6 +24,7 @@ from fundament_model.catalogue import _validate_os
 from fundament_model.entities import OsFamily
 
 IDENTITY = [f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
+WORKSTATION = [f"fundament.linux.{r}" for r in ("performance", "dkms_signing", "app_updates")]
 RHEL_CT = ("  rhel-ct: {kind: template, os: rhel-9, arch: amd64, "
            "source: http://images.example.org/r.tar.zst, cloud_init: none}\n")
 
@@ -243,5 +244,5 @@ def test_also_runs_and_like_admit_an_identity_row_leaving_when_and_bind(site, co
 
 def test_also_runs_on_a_product_family_lifts_the_row(copy):
     host_os(copy, "desk1", "rhel-9")
-    os_file(copy, {"rhel": {"also_runs": IDENTITY}})
+    os_file(copy, {"rhel": {"also_runs": IDENTITY + WORKSTATION}})
     assert set(IDENTITY) <= set(roles(copy.load(), "desk1"))

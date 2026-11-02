@@ -228,10 +228,14 @@ def nat(site: Site, host: str) -> list[Nat]:
     return out
 
 
-def admin_sources(site: Site) -> list[str]:
-    """The prefixes of the reserved group `admin-sources`; none where the site has not
-    declared it."""
-    if ADMIN_SOURCES not in site.groups:
+def group_prefixes(site: Site, group: str) -> list[str]:
+    """The prefixes of a reserved group; none where the site has not declared it."""
+    if group not in site.groups:
         return []
-    nets = {s.network for s in ref_sources(site, Ref("group", ADMIN_SOURCES))}
+    nets = {s.network for s in ref_sources(site, Ref("group", group))}
     return [str(n) for n in sorted(nets, key=lambda n: (n.version, n))]
+
+
+def admin_sources(site: Site) -> list[str]:
+    """The prefixes of the reserved group `admin-sources`."""
+    return group_prefixes(site, ADMIN_SOURCES)
