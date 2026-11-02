@@ -328,6 +328,24 @@ Mount a dataset at `freeipa_server_backup_dir`, so a lost server leaves its arch
   `keycloak_federation_force_bind_push` for the IdP's bind.
 - **A recovery window** is an authorization decision: authenticate the person out of band before opening one.
 
+## Gaps
+
+- **Restore, the host side only.** `restore_directory` restores an archive already on the server. Selecting
+  the archive, moving it with its `.versions` file, the digest over both ends and the pointer file are left to
+  the site, with the unlock of the storage it lands on.
+- **`fundament-idp-dump`, `fundament-idp-stop`, `fundament-idp-load`.** The catalogue names them as the `idp`
+  type's `restore`; only the site's IdP role can ship them today, and until one does a restore of the IdP has
+  nothing to call.
+- **One user profile issues.** See [ipa_cert](#ipa_cert).
+- **The PKCS#12 bundle** and the offboarding's revocation belong to the people lifecycle.
+- **Bind rotation** is the operator's flag, not the spec's fingerprint.
+- **HBAC only adds:** a rule or member the model drops stays in the directory.
+- **The engine's digest** was computed from the downloaded tarball; upstream publishes only a `.sha1`, so it is
+  not checked against an upstream sha256.
+- **Tests.** The filter's contract moved with it (`tests/core/test_ipa_revocation.py`) and the loader's refusal
+  for a certificate is tested. The source's role behaviour tests did not move, and the exporter's openssl readers
+  have no committed test: the certificate reader ran once by hand, the CRL reader and the server have not run.
+
 ## What a controller needs
 
 `freeipa.ansible_freeipa` (the `ipa*` modules), `community.general` from 12.5.0 (`keycloak_*`, the
