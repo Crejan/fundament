@@ -238,7 +238,7 @@ groups:
         # Slow tier runs every 15min; >1h means four missed runs. Carries
         # instance from the series; a failed scrape makes the series stale
         # rather than old, so this cannot fire on an unreachable host.
-        expr: time() - node_textfile_mtime_seconds{file=~".*nfsd_clients.prom"} > 3600
+        expr: time() - node_textfile_mtime_seconds{file=~".*/nfsd[.]prom"} > 3600
         for: 15m
         labels:
           severity: warning
