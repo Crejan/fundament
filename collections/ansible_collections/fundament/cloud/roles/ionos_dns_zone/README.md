@@ -1,0 +1,12 @@
+# ionos_dns_zone
+
+Reconciles one IONOS Hosting DNS zone against the declared record list, on the controller: adds what
+is missing, updates what differs, deletes only what `ionos_dns_zone_remove` names. The playbook
+`fundament.cloud.sync_public_dns` binds it from `public_records`.
+
+Inputs: `meta/argument_specs.yml`. Required: `ionos_dns_zone_token`, `ionos_dns_zone_name`.
+
+Traps: A, AAAA and CNAME match on name and type and update in place; TXT, MX, CAA, SRV and NS match on
+content too, since several values at a name are ordinary DNS (`mode` overrides per record). A record
+that vanishes from the model stays in the zone until `remove` lists it. A bucket is never called
+`update`: Jinja resolves `plan.update` to the dict method and the loop iterates nothing.

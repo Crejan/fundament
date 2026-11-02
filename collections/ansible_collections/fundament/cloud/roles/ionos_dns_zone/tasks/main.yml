@@ -1,0 +1,86 @@
+---
+- name: "Assert a record set for {{ ionos_dns_zone_name }}"
+  ansible.builtin.assert:
+    that:
+      - ionos_dns_zone_name | length > 0
+      - ionos_dns_zone_records | length > 0
+    fail_msg: ionos_dns_zone needs a zone and a non-empty record list.
+
+- name: "List IONOS zones"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_zone_api_base }}/zones"
+    headers: { X-API-Key: "{{ ionos_dns_zone_token }}" }
+    timeout: "{{ ionos_dns_zone_timeout }}"
+  register: ionos_dns_zones
+  until: ionos_dns_zones is success
+  retries: "{{ ionos_dns_zone_retries }}"
+  delay: "{{ ionos_dns_zone_retry_delay }}"
+  no_log: true
+
+- name: "Resolve the zone id for {{ ionos_dns_zone_name }}"
+  ansible.builtin.set_fact:
+    _ionos_dns_zone_id: "{{ (ionos_dns_zones.json | selectattr('name', 'equalto', ionos_dns_zone_name) | first).id }}"
+
+# One snapshot for the whole set: the plan is computed against it rather than
+# with a GET per declared record.
+- name: "Fetch every record in {{ ionos_dns_zone_name }}"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_zone_api_base }}/zones/{{ _ionos_dns_zone_id }}"
+    headers: { X-API-Key: "{{ ionos_dns_zone_token }}" }
+    timeout: "{{ ionos_dns_zone_timeout }}"
+  register: ionos_dns_snapshot
+  until: ionos_dns_snapshot is success
+  retries: "{{ ionos_dns_zone_retries }}"
+  delay: "{{ ionos_dns_zone_retry_delay }}"
+  no_log: true
+
+- name: "Plan the reconcile against {{ ionos_dns_zone_name }}"
+  ansible.builtin.set_fact:
+    ionos_dns_plan_result: "{{ ionos_dns_zone_records | fundament.cloud.ionos_dns_plan(ionos_dns_snapshot.json.records | default([]), ionos_dns_zone_name, ionos_dns_zone_default_ttl, ionos_dns_zone_remove) }}"
+
+- name: "Report names a single-value declaration cannot disambiguate"
+  ansible.builtin.debug:
+    msg: "{{ ionos_dns_plan_result.warnings }}"
+  when: ionos_dns_plan_result.warnings | length > 0
+
+- name: "Add the {{ ionos_dns_plan_result.to_add | length }} missing records"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_zone_api_base }}/zones/{{ _ionos_dns_zone_id }}/records"
+    method: POST
+    headers: { X-API-Key: "{{ ionos_dns_zone_token }}" }
+    body_format: json
+    body: "{{ ionos_dns_plan_result.to_add }}"
+    status_code: [200, 201]
+    timeout: "{{ ionos_dns_zone_timeout }}"
+  when: ionos_dns_plan_result.to_add | length > 0
+  no_log: true
+
+- name: "Update the {{ ionos_dns_plan_result.to_change | length }} records that differ"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_zone_api_base }}/zones/{{ _ionos_dns_zone_id }}/records/{{ item.id }}"
+    method: PUT
+    headers: { X-API-Key: "{{ ionos_dns_zone_token }}" }
+    body_format: json
+    body: "{{ item.body }}"
+    status_code: [200]
+    timeout: "{{ ionos_dns_zone_timeout }}"
+  loop: "{{ ionos_dns_plan_result.to_change }}"
+  no_log: true
+
+- name: "Delete the {{ ionos_dns_plan_result.to_remove | length }} withdrawn records"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_zone_api_base }}/zones/{{ ionos_dns_zone_id }}/records/{{ item }}"
+    method: DELETE
+    headers: { X-API-Key: "{{ ionos_dns_zone_token }}" }
+    status_code: [200]
+    timeout: "{{ ionos_dns_zone_timeout }}"
+  loop: "{{ ionos_dns_plan_result.to_remove }}"
+  no_log: true
+
+- name: "Zone result"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ionos_dns_zone_name }}: {{ ionos_dns_plan_result.to_add | length }} added,
+      {{ ionos_dns_plan_result.to_change | length }} updated,
+      {{ ionos_dns_plan_result.unchanged | length }} already correct,
+      {{ ionos_dns_plan_result.to_remove | length }} deleted.

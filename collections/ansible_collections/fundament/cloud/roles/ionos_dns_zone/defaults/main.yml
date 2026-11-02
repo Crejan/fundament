@@ -1,0 +1,11 @@
+---
+# Every option of ionos_dns_zone, equal to meta/argument_specs.yml.
+ionos_dns_zone_records: []
+ionos_dns_zone_remove: []
+# A hand-edited zone moves rarely: a long TTL, cheap resolvers.
+ionos_dns_zone_default_ttl: 3600
+ionos_dns_zone_api_base: https://api.hosting.ionos.com/dns/v1
+ionos_dns_zone_timeout: 30
+# A slow or blipped API: the idempotent reads retry.
+ionos_dns_zone_retries: 4
+ionos_dns_zone_retry_delay: 5

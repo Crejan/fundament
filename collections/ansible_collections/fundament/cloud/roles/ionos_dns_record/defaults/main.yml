@@ -1,0 +1,10 @@
+---
+# Every option of ionos_dns_record, equal to meta/argument_specs.yml.
+ionos_dns_record_type: A
+# A record a rebuild changes: short, so a new address propagates.
+ionos_dns_record_ttl: 300
+ionos_dns_record_api_base: https://api.hosting.ionos.com/dns/v1
+ionos_dns_record_timeout: 30
+# A slow or blipped API: the idempotent reads retry.
+ionos_dns_record_retries: 4
+ionos_dns_record_retry_delay: 5

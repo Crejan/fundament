@@ -1,0 +1,72 @@
+---
+# Upsert {{ ionos_dns_record_fqdn }} {{ ionos_dns_record_type }} -> {{ ionos_dns_record_content }}.
+- name: "Assert inputs for {{ ionos_dns_record_fqdn }}"
+  ansible.builtin.assert:
+    that:
+      - ionos_dns_record_fqdn | default('') | length > 0
+      - ionos_dns_record_content | default('') | length > 0
+    fail_msg: "ionos_dns_record_record needs ionos_dns_record_fqdn + ionos_dns_record_content."
+
+- name: "List IONOS zones"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_record_api_base }}/zones"
+    headers: { X-API-Key: "{{ ionos_dns_record_record_token }}" }
+    timeout: "{{ ionos_dns_record_timeout }}"
+  register: ionos_dns_zones
+  until: ionos_dns_zones is success
+  retries: "{{ ionos_dns_record_retries }}"
+  delay: "{{ ionos_dns_record_retry_delay }}"
+  no_log: true
+
+- name: "Resolve the zone id for {{ ionos_dns_record_zone }}"
+  ansible.builtin.set_fact:
+    ionos_dns_zone_id: "{{ (ionos_dns_zones.json | selectattr('name', 'equalto', ionos_dns_record_zone) | first).id }}"
+
+- name: "Fetch existing {{ ionos_dns_record_type }} record for {{ ionos_dns_record_fqdn }}"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_record_api_base }}/zones/{{ ionos_dns_zone_id }}?recordName={{ ionos_dns_record_fqdn }}&recordType={{ ionos_dns_record_type }}"
+    headers: { X-API-Key: "{{ ionos_dns_record_record_token }}" }
+    timeout: "{{ ionos_dns_record_timeout }}"
+  register: ionos_dns_snapshot
+  until: ionos_dns_snapshot is success
+  retries: "{{ ionos_dns_record_retries }}"
+  delay: "{{ ionos_dns_record_retry_delay }}"
+  no_log: true
+
+- name: "Note the existing record id"
+  ansible.builtin.set_fact:
+    ionos_dns_record_id: "{{ (ionos_dns_snapshot.json.records | default([]) | selectattr('type', 'equalto', ionos_dns_record_type) | map(attribute='id') | first) | default('') }}"
+
+- name: "Create {{ ionos_dns_record_fqdn }} {{ ionos_dns_record_type }} -> {{ ionos_dns_record_content }}"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_record_api_base }}/zones/{{ ionos_dns_zone_id }}/records"
+    method: POST
+    headers: { X-API-Key: "{{ ionos_dns_record_record_token }}" }
+    body_format: json
+    body:
+      - name: "{{ ionos_dns_record_fqdn }}"
+        type: "{{ ionos_dns_record_type }}"
+        content: "{{ ionos_dns_record_content }}"
+        ttl: "{{ ionos_dns_record_ttl }}"
+        prio: 0
+        disabled: false
+    status_code: [200, 201]
+    timeout: "{{ ionos_dns_record_timeout }}"
+  when: ionos_dns_record_id | length == 0
+  no_log: true
+
+- name: "Update {{ ionos_dns_record_fqdn }} {{ ionos_dns_record_type }} -> {{ ionos_dns_record_content }}"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_record_api_base }}/zones/{{ ionos_dns_zone_id }}/records/{{ ionos_dns_record_id }}"
+    method: PUT
+    headers: { X-API-Key: "{{ ionos_dns_record_record_token }}" }
+    body_format: json
+    body: { disabled: false, content: "{{ ionos_dns_record_content }}", ttl: "{{ ionos_dns_record_ttl }}", prio: 0 }
+    status_code: [200]
+    timeout: "{{ ionos_dns_record_timeout }}"
+  when: ionos_dns_record_id | length > 0
+  no_log: true
+
+- name: "DNS result"
+  ansible.builtin.debug:
+    msg: "{{ ionos_dns_record_fqdn }} {{ ionos_dns_record_type }} -> {{ ionos_dns_record_content }} ({{ 'updated' if ionos_dns_record_id | length > 0 else 'created' }})"

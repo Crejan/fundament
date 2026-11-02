@@ -1,0 +1,50 @@
+---
+# Every input of ionos_dns_zone; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Reconcile one IONOS DNS zone against a declared record list
+    description:
+      - Adds what is missing and updates what differs, against one snapshot of the zone. Deletes
+        only what the remove list names. Runs in a controller play.
+    options:
+      ionos_dns_zone_token:
+        type: str
+        required: true
+        no_log: true
+        description: The API key, C(<prefix>.<secret>), the provider's token slot.
+      ionos_dns_zone_name:
+        type: str
+        required: true
+        description: The zone.
+      ionos_dns_zone_records:
+        type: list
+        elements: dict
+        default: []
+        description: The declared records, each C(name), C(type), C(content), optional C(ttl),
+          C(prio) and C(mode) (single, multi).
+      ionos_dns_zone_remove:
+        type: list
+        elements: dict
+        default: []
+        description: Records to withdraw, each C(name) and C(type); empty unless the provider sets
+          deletes.
+      ionos_dns_zone_default_ttl:
+        type: int
+        default: 3600
+        description: The TTL of a record that states none.
+      ionos_dns_zone_api_base:
+        type: str
+        default: https://api.hosting.ionos.com/dns/v1
+        description: The API base.
+      ionos_dns_zone_timeout:
+        type: int
+        default: 30
+        description: Seconds per request.
+      ionos_dns_zone_retries:
+        type: int
+        default: 4
+        description: Tries of an idempotent read.
+      ionos_dns_zone_retry_delay:
+        type: int
+        default: 5
+        description: Seconds between tries.
