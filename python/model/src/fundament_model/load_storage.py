@@ -191,7 +191,7 @@ def storage_of(c: Check, data: Any) -> Storage:
     for name, raw in table(c, data, "volumes", "storage.yml"):
         where = f"volume {name}"
         if named(c, name, where) and c.mapping(raw, where, ("host", "mount", "size"),
-                                                ("device", "type")):
+                                                ("device", "type", "mounts")):
             mount = c.text(raw, "mount", where) or ""
             if mount and not mount.startswith("/"):
                 c.add(f"{where}: mount {mount} is not absolute")
@@ -199,7 +199,8 @@ def storage_of(c: Check, data: Any) -> Storage:
             if size:
                 volumes[name] = Volume(name, c.text(raw, "host", where, pattern=NAME) or "",
                                        mount, size, c.text(raw, "device", where, default=None),
-                                       c.text(raw, "type", where, default=None))
+                                       c.text(raw, "type", where, default=None),
+                                       mount_rows(c, raw.get("mounts"), f"{where} mounts"))
     return out
 
 
@@ -341,6 +342,11 @@ def check_storage(c: Check, site: Site) -> None:
     for vol in storage.volumes.values():
         if vol.host not in site.hosts:
             c.add(f"volume {vol.name}: no such host {vol.host}")
+        for row in vol.mounts:
+            guest = site.hosts.get(row.host)
+            if guest is None or guest.placement is None or guest.placement.parent != vol.host:
+                c.add(f"volume {vol.name}: mount on {row.host}, which is no guest of its host "
+                      f"{vol.host}")
     for share in storage.shares.values():
         where = f"share {share.name}"
         check_ref(c, site, share.clients, f"{where} clients")

@@ -523,10 +523,11 @@ def validate_hosts(c: Check, site: Site) -> None:
             parent = site.hosts.get(host.placement.parent)
             if parent is None:
                 c.add(f"{where}: placement parent {host.placement.parent} is no host")
-            elif parent.kind != "machine" or not any(
+            elif parent.kind not in ("machine", "cloud_vm") or not any(
                     cat.classes[cls].guests for cls in expand_classes(cat, parent.classes)
                     if cls in cat.classes):
-                c.add(f"{where}: parent {parent.name} is no machine of a class that carries guests")
+                c.add(f"{where}: parent {parent.name} is no machine or cloud VM of a class that "
+                      "carries guests")
             other = vmids.setdefault(host.placement.vmid, host.name)
             if other != host.name:
                 c.add(f"{where}: vmid {host.placement.vmid} is {other}'s already")

@@ -842,6 +842,7 @@ class Volume:
     size: int  # GiB
     device: str | None  # the disk, where the host's first data disk is not it
     type: str | None = None  # a cloud host's data volume type, the provider's name
+    mounts: tuple[MountRow, ...] = ()  # directories of it handed to the host's guests
 
 
 @dataclass(frozen=True)

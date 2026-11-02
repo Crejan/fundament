@@ -159,6 +159,8 @@ def guest_mounts(site: Site, host: str) -> list[GuestMount]:
         for row in share.binds:
             if row.host == host:
                 rows.append((f"share {share.name}", share.mount_path, row))
+    for vol in site.storage.volumes.values():
+        rows += [(f"volume {vol.name}", vol.mount, r) for r in vol.mounts if r.host == host]
     share = certificate_share(site, host)
     if share is not None:
         dataset, store = share
@@ -330,6 +332,9 @@ def connection(site: Site, host: str) -> Connection:
         return Connection("ssh", address, None)
     if h.kind == "container" and h.placement is not None:
         node = h.placement.parent
+        # An Incus guest has no `pct`: its host is the ssh hop to the host-only bridge.
+        if "incus-host" in site.hosts[node].classes and own:
+            return Connection("ssh", own[0].address, node)
         try:
             parent = connection(site, node)
         except ModelError as exc:  # say why the container is unreachable: its node

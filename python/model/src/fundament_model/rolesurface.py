@@ -723,6 +723,20 @@ def _outside_apt(dest: Any) -> bool:
                    for d in APT_DIRS)
 
 
+# A computed argv whose program is a literal first word of a literal list: the arguments vary,
+# the program does not, and no shell reparses them.
+_LITERAL_HEAD = re.compile(r"\s*\{\{\s*\[\s*['\"]([\w./-]+)['\"]\s*,")
+
+
+def _literal_program(arg: Any) -> bool:
+    found = _LITERAL_HEAD.match(arg) if isinstance(arg, str) else None
+    if found is None or arg.count("{{") != 1:
+        return False
+    name = os.path.basename(found[1])
+    return not (name in SHELL_BINS or name in SHELL_LAUNCHERS or name in WRAPPERS
+                or name in ("find", "uv", "uvx") or INTERPRETER.fullmatch(name))
+
+
 def _templated(value: str) -> bool:
     return "{{" in value or "{%" in value
 
@@ -890,7 +904,8 @@ class _Scan:
             self.hit("shell", f"{key} without argv")
         if key == "argv":
             if not isinstance(arg, list):  # computed: a variable, a vars file, a Jinja list
-                self.hit("shell", form(arg))
+                if not _literal_program(arg):
+                    self.hit("shell", form(arg))
             elif shell_argv(arg):
                 self.hit("shell", form(arg))
         if key in CONNECTION_KEYS:

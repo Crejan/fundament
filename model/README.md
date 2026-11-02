@@ -379,7 +379,7 @@ container or VM `placement`, and:
 - `os`: an OS definition's key; required on a host with `managed`, optional on
   any other, where it is checked and no gate reads it.
 - `placement`: `{parent, vmid, chassis?, storage?, efi_storage?, image?,
-  ...}`; the parent is a machine of a class with `guests` and holds an
+  ...}`; the parent is a machine or a cloud VM of a class with `guests` and holds an
   attachment on every segment the guest is on (the bridge); vmids are
   unique per site. `chassis` keys are whole numbers in fixed units:
   `memory` and `swap` in MiB, `disk` in GiB, `vcpus` a count; `onboot` is
@@ -852,10 +852,11 @@ override, a site renames.
 - `snapshots`: name -> `{hourly, daily, monthly, yearly, offset?}`; a
   dataset takes its own policy, else the nearest ancestor's, else its
   pool's (`snapshot_policy`).
-- `volumes`: name -> `{host, mount, size, device?, type?}`: a LUKS volume
-  (size in GiB) the host unlocks; a host with one carries the
+- `volumes`: name -> `{host, mount, size, device?, type?, mounts?}`: a LUKS
+  volume (size in GiB) the host unlocks; a host with one carries the
   encrypted-volume marker (`volumes_on`). `type` is a cloud data volume's
-  type, the provider's name, on a `cloud_vm` only.
+  type, the provider's name, on a `cloud_vm` only. `mounts` are mount rows
+  handing directories of it to guests of its host.
 - `shares`: name -> `{service, export, clients, dataset?, mount?, binds?,
   ...}`. The protocol is the service type's `exports` (`nfs` or `smb`); the
   service has one host provider, the dataset is mounted at `export` on it,

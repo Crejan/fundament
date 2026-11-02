@@ -172,7 +172,8 @@ def test_class_for_another_kind(copy):
 
 def test_guest_on_a_host_that_carries_none(copy):
     copy.replace("hosts/store.yml", "parent: hv1", "parent: desk1")
-    fails(copy, "container store: parent desk1 is no machine of a class that carries guests")
+    fails(copy, "container store: parent desk1 is no machine or cloud VM of a class that "
+          "carries guests")
 
 
 def test_overlapping_segments(copy):
@@ -195,3 +196,10 @@ def test_every_problem_is_reported_at_once(copy):
     copy.append("attachments/office.yml", "31: {owner: ghost}\n")
     error = fails(copy, "2 problem(s)")
     assert len(error.problems) == 2
+
+
+def test_a_volume_mount_on_a_host_that_is_no_guest_of_its_host(copy):
+    copy.replace("storage.yml", "data: {host: spoke1, mount: /srv/data, size: 100, type: ssd}",
+                 "data: {host: spoke1, mount: /srv/data, size: 100, type: ssd, "
+                 "mounts: [{host: store, path: /data}]}")
+    fails(copy, "volume data: mount on store, which is no guest of its host spoke1")

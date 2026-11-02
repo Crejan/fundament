@@ -218,3 +218,12 @@ def test_the_reserve_stays_free(copy):
                 "65536 MiB and keeps 8192 MiB for the host")
 
 
+
+
+def test_a_volume_hands_a_directory_to_a_guest_of_its_host(copy):
+    copy.replace("storage.yml", "data: {host: spoke1, mount: /srv/data, size: 100, type: ssd}",
+                 "data: {host: spoke1, mount: /srv/data, size: 100, type: ssd}\n"
+                 "  chat: {host: hv1, mount: /srv/chat, size: 10, "
+                 "mounts: [{host: store, path: /chat, subdir: state, shift: true}]}")
+    assert GuestMount(0, "volume chat", "/srv/chat", "/chat", False, "state", True) \
+        in guest_mounts(copy.load(), "store")
