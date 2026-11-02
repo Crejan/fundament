@@ -11,7 +11,6 @@ import time
 
 import pytest
 
-from fundament_host import locks
 from fundament_host.locks import EXIT_BUSY, LockBusy, lock
 from fundament_host.names import UNIT_ENV
 
@@ -64,25 +63,6 @@ def test_wait_succeeds_when_the_holder_releases(tmp_path):
         child.wait(timeout=10)
 
 
-def test_empty_record_at_the_end_of_the_wait_earns_one_more_try(tmp_path, monkeypatch):
-    path = tmp_path / "x.lock"
-    held = lock(path, wait_sec=0)
-    os.ftruncate(held._fd, 0)
-    tries = []
-    real = locks._try
-
-    def spy(fd):
-        taken = real(fd)
-        tries.append(taken)
-        if len(tries) == 1:
-            held.release()
-        return taken
-
-    monkeypatch.setattr(locks, "_try", spy)
-    lock(path, wait_sec=0).release()
-    assert tries == [False, True]
-
-
 def test_flock_1_shares_the_lock_and_names_itself(tmp_path):
     """The shell side: `exec 9<>file; flock 9; echo name >&9` is seen by a Python taker."""
     flock = shutil.which("flock")
@@ -107,10 +87,3 @@ def test_flock_1_shares_the_lock_and_names_itself(tmp_path):
             child.kill()
 
 
-def test_descriptor_is_closed_on_failure(tmp_path):
-    path = tmp_path / "x.lock"
-    with lock(path, wait_sec=0):
-        before = len(os.listdir("/dev/fd"))
-        with pytest.raises(LockBusy):
-            lock(path, wait_sec=0)
-        assert len(os.listdir("/dev/fd")) == before

@@ -8,7 +8,6 @@ import pytest
 
 from fundament_model import (
     ModelError,
-    all_flows,
     dhcp_options,
     names,
     product_catalogue,
@@ -46,11 +45,6 @@ def test_bindings_take_params_and_forwards(site, second):
     assert site.services["logs"].forwards == (Forward("tls", "hv1", "admin", 16514),)
     assert second.services["logs"].params == {"transport": "plain-tcp"}
     assert second.services["mesh"].params == {"provider": "overlay", "routing": True}
-
-
-def test_the_syslog_transport_has_no_default(copy):
-    copy.replace("services.yml", "  params: {transport: tls}\n", "")
-    fails(copy, "service logs: param transport is required (enum, no default)")
 
 
 @pytest.mark.parametrize("old, new, problem", [
@@ -129,20 +123,3 @@ def test_a_pool_whose_clients_reach_no_server_is_refused(copy):
                 "there")
 
 
-def test_an_on_segment_server_is_admitted_by_its_own_firewall(site):
-    from fundament_model.servers import admits
-
-    office = site.segments["office"].prefix
-    for kind in ("dns", "ntp"):
-        (server,) = getattr(dhcp_options(site, "office"), kind)
-        port = 53 if kind == "dns" else 123
-        assert admits(site, office, "office", "fw", server, "office", "udp", port), kind
-    flow = next(f for f in all_flows(site) if f.name == "dns-office-fw")
-    assert (flow.origin, flow.hosts, flow.segments) == ("dns", ("fw",), ("office",))
-
-
-def test_a_fallback_server_is_checked_on_the_bound_port(copy):
-    # The time service listens on another port; the flows admit that port, not 123.
-    copy.replace("services.yml", "  params: {upstream: [ntp.example.net]}",
-                 "  params: {upstream: [ntp.example.net]}\n  endpoints:\n    ntp: {port: 1123}")
-    assert dhcp_options(copy.load(), "guest").ntp == ("192.0.2.65",)

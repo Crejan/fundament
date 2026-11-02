@@ -244,7 +244,7 @@ def test_tiers(site, second):
 
 
 def test_a_scraper_host_lands_in_hub(copy):
-    # Review 5 finding 9: the client agents every managed host runs ranked a hub as a
+    # the client agents every managed host runs ranked a hub as a
     # client; they count only when the host provides nothing else.
     data = copy.data("services.yml")
     data["metrics"]["provided_by"] = {"host": "desk1"}

@@ -1,4 +1,4 @@
-"""The inventory plugin fundament.core.site under the runner's configuration (design note 5).
+"""The inventory plugin fundament.core.site under the runner's configuration.
 
 `ansible-inventory --list` reads no play and binds no port, so it runs here.
 """

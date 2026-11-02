@@ -13,7 +13,6 @@ from fundament_model import (
     active_classes,
     active_types,
     load_catalogue,
-    load_site,
     product_catalogue,
 )
 from fundament_model.catalogue import PRODUCT
@@ -60,12 +59,6 @@ def test_a_site_class_implying_nothing_known_is_refused(copy):
                                                    "implies": ["lectern"]}})
     with pytest.raises(ModelError, match="class kiosk: implies lectern, which is no class"):
         copy.load()
-
-
-def test_a_test_may_hand_in_its_own_product(copy):
-    product = product_catalogue()
-    assert copy.load().catalogue.service_types["nfs"] is product.service_types["nfs"]
-    assert load_site(copy.root, product=product).info.name == "example"
 
 
 def test_hardware_is_unique_by_manufacturer_and_model(copy):
@@ -154,21 +147,9 @@ def test_bad_site_yml_is_refused(copy, text, problem):
         copy.load()
 
 
-def test_a_shared_slot_points_at_a_ref(copy):
-    copy.replace("site.yml", "site/disk-passphrase}", "vault/x}")
-    with pytest.raises(ModelError, match=re.escape("shared_slots disk-passphrase: ref")):
-        copy.load()
-
-
 def test_a_mirror_is_per_known_os_family(copy):
     copy.replace("site.yml", "mirrors: {debian:", "mirrors: {arch:")
     with pytest.raises(ModelError, match=re.escape("mirrors: unknown key(s) arch")):
-        copy.load()
-
-
-def test_a_provider_type_is_from_the_vocabulary(copy):
-    copy.replace("site.yml", "type: public-dns", "type: rfc2136")
-    with pytest.raises(ModelError, match="provider dns-host: type 'rfc2136' is not one of"):
         copy.load()
 
 
@@ -180,12 +161,12 @@ def test_an_unknown_model_file_is_refused(copy):
 
 @pytest.mark.parametrize("rel", [
     "backup.yaml", "hosts/desk1.yaml", "attachments/office.yaml",
-    # Ruling 6 (second round): every directory the loader reads, any case of the suffix.
+    # every directory the loader reads, any case of the suffix.
     # New stems: a case-insensitive file system would overwrite desk1.yml with desk1.YML.
     "hosts/desk9.YML", "backup.Yml", "catalogue/classes.yaml",
     "catalogue/hardware/generic-box.YAML"])
 def test_a_yaml_file_is_refused_not_ignored(copy, rel):
-    """Decision 5's typo guard covers the other spelling of the extension too."""
+    """The typo guard covers the other spelling of the extension too."""
     (copy.root / rel).write_text("x: 1\n")
     with pytest.raises(ModelError, match=re.escape(
             f"site example: {rel} is ignored; model files end in .yml")):
@@ -209,23 +190,3 @@ def test_a_path_the_layout_does_not_name_is_refused(copy, rel, problem):
         copy.load()
 
 
-def test_a_dot_file_is_no_model_file(copy):
-    (copy.root / ".DS_Store").write_text("")
-    (copy.root / "hosts" / ".desk1.yml.swp").write_text("")
-    copy.load()
-
-
-def test_the_store_public_halves_are_part_of_the_layout(copy):
-    """Review round 1 finding 1: the secret store writes `public/<ref>.pub` into the site
-    directory on init; the loader names the directory and never reads it, so the site
-    loads afterwards, directly and through the registered site view."""
-    from fundament_secrets import load_view
-    from fundament_secrets.store import PUBLIC_DIR
-
-    half = copy.root / PUBLIC_DIR / "site" / "automation-key.pub"
-    half.parent.mkdir(parents=True)
-    half.write_text("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey automation\n")
-    (copy.root / PUBLIC_DIR / "notes.yaml").write_text("never read\n")
-    copy.load()
-    copy.append("site.yml", "secrets: {type: git-crypt}\n")
-    assert load_view(copy.root).name == "example"

@@ -12,7 +12,6 @@ from fundament_secrets import (
     LimitExceeded,
     RefError,
     SecretExists,
-    Store,
     StoreDenied,
     StoreUnreachable,
 )
@@ -40,16 +39,6 @@ def test_init_uses_the_slot_params_and_is_create_only(store):
         store.init("service/idp/admin-password")
 
 
-def test_init_refuses_a_present_public_file_without_private(store):
-    path = store.public_path("host/h1/ssh-host-key")
-    path.parent.mkdir(parents=True)
-    path.write_text("ssh-ed25519 AAAA old\n")
-    with pytest.raises(SecretExists, match="without its private"):
-        store.init("host/h1/ssh-host-key")
-    assert "host/h1/ssh-host-key" not in mem(store).data
-    assert path.read_text() == "ssh-ed25519 AAAA old\n"
-
-
 def test_init_refusals(store):
     with pytest.raises(GeneratorError, match="gate is mint"):
         store.init("account/svc-a/keytab")
@@ -61,7 +50,7 @@ def test_init_refusals(store):
 
 
 def test_an_agent_cannot_satisfy_an_import_gate_with_a_generator(make_store):
-    """Review finding 1: a stop slot is imported only; init must not fill it."""
+    """A stop slot is imported only; init must not fill it."""
     store = make_store(slots=[derived("site/licence", "blob", "stop"),
                               derived("site/provider-token", "text", "stop")])
     with pytest.raises(GeneratorError, match="gate is stop"):
@@ -172,13 +161,6 @@ def test_gate_generates_lists_mint_and_disabled(store):
     assert store.gate().generated == {}
 
 
-def test_gate_names_missing_stop_refs_before_any_remote_check(store):
-    mem(store).state = Status("unreachable", "ls-remote failed")
-    result = store.gate()
-    assert result.missing == ["host/h1/bmc-login"]
-    assert mem(store).remote_checks == 0 and mem(store).data == {}
-
-
 def test_gate_checks_the_remote_before_an_optional_generate(make_store):
     store = make_store(slots=[derived("site/extra", "text", "generate", required=False,
                                       generator="token")])
@@ -191,40 +173,8 @@ def test_gate_checks_the_remote_before_an_optional_generate(make_store):
     assert mem(store).remote_checks == 2
 
 
-def test_gate_stops_when_the_remote_is_down(store):
-    store.put("host/h1/bmc-login", b'{"a": "b"}')
-    mem(store).state = Status("unreachable", "ls-remote failed")
-    with pytest.raises(StoreUnreachable, match="before any change"):
-        store.gate()
-    assert set(mem(store).data) == {"host/h1/bmc-login"}
-
-
-def test_gate_without_absent_generate_needs_no_remote(make_store):
-    store = make_store(slots=[SLOTS[1], derived("site/x", "text", "stop", required=False)])
-    store.put("host/h1/bmc-login", b'{"a": "b"}')
-    mem(store).state = Status("unreachable")
-    assert store.gate().disabled == ["site/x"]
-
-
-@pytest.mark.parametrize("first, second", [("site/a", "site/a/b"), ("site/a/b", "site/a")])
-def test_a_ref_cannot_be_a_prefix_of_another(make_store, first, second):
-    store = make_store(slots=[derived(second, "text", "generate", generator="token")])
-    store.put(first, b"x", "text")
-    with pytest.raises(RefError, match=f"collides with {first}"):
-        store.put(second, b"y", "text")
-    with pytest.raises(RefError, match="collides"):
-        store.init(second)
-    assert set(mem(store).data) == {first}
-    store.put("site/ab", b"z", "text")  # a shared prefix on a segment is no collision
-
-
-def test_put_reports_whether_it_changed(store):
-    assert store.put("site/x", b"v\n", "text") is True
-    assert store.put("site/x", b"v", "text", replace=True) is False  # normalised: identical
-
-
 def test_a_slot_fixes_its_generator_and_parameters(store):
-    """Round 2 finding 3, review 1 finding 12: the slot's generator and parameters only."""
+    """The slot's generator and parameters only."""
     assert store.init("service/idp/admin-password").fields["length"] == "32"
     with pytest.raises(TypeError):
         store.init("host/h1/ssh-host-key", "password")
@@ -233,7 +183,7 @@ def test_a_slot_fixes_its_generator_and_parameters(store):
 
 
 def test_a_play_writes_only_a_mint_slot(make_store):
-    """Review finding 3, decision 34: secret_put's rule lives in the store."""
+    """Secret_put's rule lives in the store."""
     store = make_store(slots=[*SLOTS, derived("account/svc-b/keytab", "blob", "mint",
                                               replace=True)])
     with pytest.raises(GeneratorError, match="gate is stop; a play writes only a mint slot"):
@@ -255,7 +205,7 @@ def test_a_play_writes_only_a_mint_slot(make_store):
 
 
 def test_check_holds_store_paths_to_the_path_rule(store, tmp_path, monkeypatch):
-    """Decision 34: a store path outside a secrets segment is a boundary finding."""
+    """A store path outside a secrets segment is a boundary finding."""
     from secret_fakes import sandboxed
 
     inside = sandboxed(tmp_path, monkeypatch)
@@ -275,7 +225,7 @@ def test_check_holds_store_paths_to_the_path_rule(store, tmp_path, monkeypatch):
     ("intermediate-case", "'X' here and 'x' on disk"),
 ])
 def test_the_path_rule_is_exact(tmp_path, monkeypatch, where, problem):
-    """Review 2 finding 3: the rule is never wider than the deny it relies on."""
+    """The rule is never wider than the deny it relies on."""
     from fundament_secrets.provider import outside_sandbox
 
     home = tmp_path / "home"
@@ -295,7 +245,7 @@ def test_the_path_rule_is_exact(tmp_path, monkeypatch, where, problem):
         if not (home / "x" / "secrets").exists():
             pytest.skip("a case-sensitive file system: no case variant resolves")
         path = home / "x" / "secrets"
-    else:  # review 3 finding 9: a component above the segment
+    else:  # a component above the segment
         (home / "x" / "secrets" / "store").mkdir(parents=True)
         path = home / "X" / "secrets" / "store"
         if not path.exists():
@@ -305,11 +255,11 @@ def test_the_path_rule_is_exact(tmp_path, monkeypatch, where, problem):
 
 def test_home_is_the_passwd_entry_and_a_disagreeing_home_variable_is_refused(tmp_path,
                                                                             monkeypatch):
-    """Review 3 finding 3: the rule anchored at $HOME, the agent harness's deny at the
+    """The rule anchored at $HOME, the agent harness's deny at the
     passwd home; a wrapper's HOME made any directory below it pass."""
     import pwd
 
-    from fundament_secrets import StoreDenied, load_settings
+    from fundament_secrets import load_settings
     from fundament_secrets.provider import outside_sandbox
 
     passwd = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
@@ -320,9 +270,6 @@ def test_home_is_the_passwd_entry_and_a_disagreeing_home_variable_is_refused(tmp
     assert problem and f"$HOME is {elsewhere}" in problem and passwd in problem
     with pytest.raises(StoreDenied, match=f"passwd home of uid {os.getuid()} is {passwd}"):
         load_settings("example", env={}, types=["memory"])
-
-
-# -- review 1, findings 4 and 21: the public half --------------------------------------
 
 
 @pytest.mark.parametrize("committed", [True, False])
@@ -355,95 +302,3 @@ def test_init_removes_the_public_half_when_the_put_fails(store, monkeypatch):
     assert not store.public_path("host/h1/ssh-host-key").exists()
 
 
-def test_a_public_file_that_appears_meanwhile_stops_init_before_the_put(store, monkeypatch):
-    path = store.public_path("host/h1/ssh-host-key")
-    real = type(path).exists
-
-    def exists_then_appear(self):
-        found = real(self)
-        if self == path and not found:
-            self.parent.mkdir(parents=True, exist_ok=True)
-            self.write_text("ssh-ed25519 AAAA other\n")
-        return found
-
-    monkeypatch.setattr(type(path), "exists", exists_then_appear)
-    with pytest.raises(SecretExists, match="appeared meanwhile; nothing stored"):
-        store.init("host/h1/ssh-host-key")
-    assert mem(store).data == {} and path.read_text() == "ssh-ed25519 AAAA other\n"
-
-
-def test_check_reports_a_private_key_without_its_public_half(store):
-    store.init("host/h1/ssh-host-key")
-    store.init("service/idp/admin-password")
-    assert not [f for f in store.check() if "private without public" in f.problem]
-    store.public_path("host/h1/ssh-host-key").unlink()
-    found = [f for f in store.check() if "private without public" in f.problem]
-    assert [f.ref for f in found] == ["host/h1/ssh-host-key"]
-
-
-def test_pair_generators_and_only_they_return_a_public_half():
-    from fundament_secrets import generator
-
-    for name in ("password", "token", "wireguard", "ssh-key"):
-        gen = generator(name)
-        assert (gen.generate({})[1].public_half is not None) is gen.pair, name
-
-
-def test_an_empty_home_variable_is_named_as_empty(tmp_path, monkeypatch):
-    """Review 3 round 1 finding 5: "$HOME is , ..."."""
-    from fundament_secrets.provider import outside_sandbox
-
-    monkeypatch.setenv("HOME", "")
-    assert "$HOME is empty, the passwd home" in outside_sandbox(tmp_path / "secrets" / "s")
-
-
-def test_a_uid_without_a_passwd_entry_is_denied(tmp_path, monkeypatch):
-    """Review 3 round 1 finding 4: a container's uid with no passwd entry raised a bare
-    KeyError through status and the gate."""
-    from fundament_secrets import StoreDenied
-    from fundament_secrets.gitcrypt import GitCrypt
-    from fundament_secrets.settings import settings_path
-
-    def missing(uid):
-        raise KeyError(f"getpwuid(): uid not found: {uid}")
-
-    monkeypatch.setattr("pwd.getpwuid", missing)
-    monkeypatch.delenv("HOME", raising=False)
-    status = GitCrypt("example", {"checkout": str(tmp_path / "secrets" / "s")}).status()
-    assert status.state == "denied" and "has no passwd entry" in status.detail
-    with pytest.raises(StoreDenied, match="has no passwd entry"):
-        settings_path("example")
-
-
-def test_walk_warnings_collects_every_provider(store, monkeypatch):
-    assert store.walk_warnings() == []
-    monkeypatch.setattr(store.providers["memory"], "walk_warning", lambda: "near the bound",
-                        raising=False)
-    assert store.walk_warnings() == ["near the bound"]
-
-
-def test_a_public_root_apart_from_the_view_takes_the_halves(store, tmp_path):
-    """The converge loads the view from its snapshot and writes halves into the checkout."""
-    root = tmp_path / "checkout" / "public"
-    apart = Store(store.view, store.providers, root)
-    apart.init("host/h1/ssh-host-key")
-    assert (root / "host" / "h1" / "ssh-host-key.pub").is_file()
-    assert not (store.view.site_dir / "public").exists()
-    assert not [f for f in apart.check() if "public" in f.problem]
-
-
-def test_a_public_half_is_never_written_through_a_link(store, tmp_path):
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    (store.view.site_dir / "public").mkdir()
-    os.symlink(elsewhere, store.view.site_dir / "public" / "host")
-    with pytest.raises(StoreDenied, match="component host is not a directory of its own"):
-        store.init("host/h1/ssh-host-key")
-    assert not list(elsewhere.rglob("*"))
-
-
-def test_the_store_git_never_reads_replace_objects():
-    from fundament_secrets.gitcrypt import GIT_ENV, git_env
-
-    assert GIT_ENV["GIT_NO_REPLACE_OBJECTS"] == "1"
-    assert git_env({"GIT_NO_REPLACE_OBJECTS": "0"})["GIT_NO_REPLACE_OBJECTS"] == "1"

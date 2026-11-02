@@ -78,9 +78,9 @@ def home_at(monkeypatch, path: Path) -> None:
 
 
 def sandboxed(tmp_path: Path, monkeypatch, name: str = "store") -> Path:
-    """A directory under a `secrets` segment below the caller's home (the store's path rule,
-    decision 40): home is the test's temp directory, since the product tree may hold no
-    directory of that name (decision 13) and a real home is not the test's to write."""
+    """A directory under a `secrets` segment below the caller's home (the store's path rule):
+    home is the test's temp directory, since the product tree may hold no
+    directory of that name and a real home is not the test's to write."""
     home_at(monkeypatch, tmp_path)
     path = tmp_path / "secrets" / name
     try:

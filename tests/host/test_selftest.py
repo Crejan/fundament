@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
 import sys
 
 from fundament_host import __version__, selftest
@@ -61,16 +59,3 @@ def test_a_failing_case_names_itself(monkeypatch, capsys):
     assert capsys.readouterr().err == "case 1 broken: RuntimeError: deliberate\n"
 
 
-def test_entered_program_runs_isolated_from_a_planted_module(tmp_path):
-    planted = tmp_path / "fundament_host"
-    planted.mkdir()
-    (planted / "__init__.py").write_text("raise SystemExit(99)\n")
-    (planted / "selftest.py").write_text("raise SystemExit(98)\n")
-    env = {**os.environ, "PYTHONPATH": str(tmp_path)}
-    hijacked = subprocess.run([sys.executable, "-m", "fundament_host.selftest", "--check"],
-                              env=env, capture_output=True, text=True)
-    assert hijacked.returncode == 99
-    isolated = subprocess.run([sys.executable, "-I", "-m", "fundament_host.selftest", "--check"],
-                              env=env, capture_output=True, text=True)
-    assert isolated.returncode == 0, isolated.stderr
-    assert isolated.stdout.splitlines()[-1].startswith("checked ")

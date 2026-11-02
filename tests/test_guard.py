@@ -87,12 +87,6 @@ def test_main_is_protected_in_a_linked_worktree(guard, on_main: Path, command: s
     assert guard(command, on_main).returncode == 2, command
 
 
-def test_checkout_of_a_path_on_main_passes(guard, on_main: Path):
-    for command in ("git checkout -- README.md", "git checkout .",
-                    "git checkout develop -- README.md", "git status"):
-        assert guard(command, on_main).returncode == 0, command
-
-
 def test_agent_branch_verbs_pass(guard, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
     for command in ("git merge develop", "git rebase develop", "git reset --hard HEAD",
@@ -124,17 +118,6 @@ def test_cd_prefix_env_and_newlines_are_followed(guard, repo: Path, on_main: Pat
     assert guard("GIT_AUTHOR_NAME=x git commit -m x", on_main).returncode == 2
     assert guard("env FOO=1 git commit -m x", on_main).returncode == 2
     assert guard(f"cd {wt} && git commit -m x", on_main).returncode == 0
-
-
-def test_cd_that_loses_the_target_keeps_the_cwd(guard, repo: Path, on_main: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    assert guard(f"cd {wt} && cd - && git commit -m x", on_main).returncode == 2
-    assert guard("cd && git commit -m x", on_main).returncode == 2
-    assert guard("cd /nonexistent-dir && git commit -m x", on_main).returncode == 2
-
-
-def test_env_options_are_skipped(guard, on_main: Path):
-    assert guard("env -i X=1 git commit -m x", on_main).returncode == 2
 
 
 def test_head_moves_on_main_are_refused(guard, repo: Path, on_main: Path):

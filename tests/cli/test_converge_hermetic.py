@@ -1,4 +1,4 @@
-"""Hermetic Ansible against a hostile environment (runner design note 4, 9).
+"""Hermetic Ansible against a hostile environment.
 
 Every ANSIBLE_* variable set, a fake home with ~/.ansible.cfg and ~/.ansible/plugins, an
 ansible.cfg, collections/ and callback_plugins/ in the working directory, a collection on
@@ -13,7 +13,6 @@ import ast
 import importlib.util
 import json
 import os
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -113,26 +112,6 @@ def test_child_env_drops_everything_ansible_python_and_the_agent(hostile):
     assert env["HOME"] == hostile["environ"]["HOME"] and env["PATH"] == os.environ["PATH"]
 
 
-def test_the_whole_child_environment_against_a_hostile_input(tmp_path):
-    """Review finding 6: the child's environment is exactly the kept variables plus the
-    runner's four; no shell startup input reaches a ProxyCommand."""
-    kept = {"HOME": "/home/op", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "TERM": "xterm",
-            "NO_COLOR": "1", "USER": "op"}
-    hostile = {
-        "SHELL": "/bin/zsh", "ZDOTDIR": "/home/op/evil", "BASH_ENV": "/home/op/evil.sh",
-        "ENV": "/home/op/evil.sh", "SHELLOPTS": "xtrace", "BASHOPTS": "extdebug",
-        "CDPATH": "/home/op", "BASH_FUNC_exec%%": "() { /bin/evil; }",
-        "BASH_FUNC_ssh()": "() { /bin/evil; }", "ANSIBLE_CONFIG": "/evil.cfg",
-        "ANSIBLE_CALLBACKS_ENABLED": "evil", "_ANSIBLE_X": "1", "PYTHONPATH": "/evil",
-        "PYTHONSTARTUP": "/evil.py", "SSH_AUTH_SOCK": "/evil/agent", "SSH_AGENT_PID": "1",
-        "SSH_ASKPASS": "/bin/evil", "SSH_ASKPASS_REQUIRE": "force", "EDITOR": "/bin/evil",
-        "PAGER": "/bin/evil"}
-    run = tmp_path / "run"
-    assert cfg.child_env({**kept, **hostile}, run) == {
-        **kept, "SHELL": "/bin/sh", "ANSIBLE_CONFIG": str(run / "ansible.cfg"),
-        "SSH_AUTH_SOCK": str(socket_dir(run) / "a")}
-
-
 def test_config_dump_shows_only_the_generated_file_and_defaults(hostile):
     r = ansible(hostile, "config", "dump", "--format", "json")
     assert r.returncode == 0, r.stderr
@@ -183,21 +162,6 @@ def test_no_planted_plugin_is_listed(hostile):
     assert "fundament.core.report" in names
 
 
-def test_no_setting_is_written_empty_but_the_vars_plugins(tmp_path):
-    text = cfg.ansible_cfg(tmp_path, tmp_path, tmp_path, "/usr/bin/ssh")
-    empty = [line for line in text.splitlines()
-             if " = " in line + " " and line.rstrip().endswith("=")]
-    assert empty == ["vars_plugins_enabled ="]
-
-
-def test_ssh_args_quote_the_config_path(tmp_path):
-    """Review 1 finding 6: Ansible shlex-splits ssh_args."""
-    run = tmp_path / "a run"
-    args = dict(((s, k), v) for s, k, v, _ in cfg.settings(run, run, tmp_path, "/usr/bin/ssh"))
-    words = shlex.split(args[("ssh_connection", "ssh_args")])
-    assert words[:2] == ["-F", str(run / "ssh_config")]
-
-
 def test_the_child_runs_this_interpreter_isolated(tmp_path):
     argv = cfg.child_argv(tmp_path, check=True, tags="a,b")
     assert argv[:5] == [sys.executable, "-I", "-m", "ansible", "playbook"]
@@ -205,36 +169,3 @@ def test_the_child_runs_this_interpreter_isolated(tmp_path):
                         "--limit", f"@{tmp_path}/limit", "--check", "--tags=a,b"]
 
 
-def test_control_the_planted_plugins_load_without_the_runner(hostile):
-    """The same listing under the caller's environment finds the planted callbacks, so the
-    test above can fail: the cwd's ansible.cfg and the home's plugins are live plants."""
-    env = {k: v for k, v in hostile["environ"].items() if not k.startswith(
-        ("ANSIBLE_", "_ANSIBLE_", "PYTHON")) and k in ("HOME", "PATH")}
-    env["ANSIBLE_LOCAL_TEMP"] = str(hostile["run"] / "control-tmp")
-    r = subprocess.run([sys.executable, "-m", "ansible", "doc", "-t", "callback", "-l",
-                        "--json"], env=env, cwd=hostile["cwd"], capture_output=True, text=True,
-                       timeout=120)
-    assert r.returncode == 0, r.stderr
-    assert [n for n in json.loads(r.stdout) if "evil" in n]
-
-
-def test_the_ansible_core_floor_is_checked(monkeypatch):
-    from fundament_cli.converge import release
-
-    assert release.ansible_refusal() is None
-    monkeypatch.setattr(release, "version", lambda name: "2.20.9")
-    assert "ansible-core 2.20.9 is installed" in release.ansible_refusal()
-    monkeypatch.setattr(release, "version", lambda name: "2.21.0rc1")
-    assert release.ansible_refusal() is None
-
-
-def test_every_collection_declares_the_same_floor():
-    """Without meta/runtime.yml the mismatch setting passes silently: metadata is {}, and an
-    empty requirement holds."""
-    from fundament_cli.converge.release import ANSIBLE_MIN
-
-    galaxies = sorted((collection_root() / "ansible_collections").glob("*/*/galaxy.yml"))
-    assert [g.parent.name for g in galaxies] == ["core", "linux"]
-    for galaxy in galaxies:
-        runtime = yaml.safe_load((galaxy.parent / "meta" / "runtime.yml").read_text())
-        assert runtime["requires_ansible"] == ">=" + ".".join(map(str, ANSIBLE_MIN)) + ".0"

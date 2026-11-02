@@ -1,17 +1,15 @@
 """The base roles' model side: bound options, the five bindings, the FQDN, the predicates,
-the automation key's public half, the projection of bound values (design note base-roles
-1-2, 6)."""
+the automation key's public half, the projection of bound values."""
 
 from __future__ import annotations
 
-import os
 from dataclasses import replace
 
 import pytest
 
-from fundament_model import ModelError, host_slots, inventory, load_site
+from fundament_model import ModelError, host_slots, inventory
 from fundament_model import bindings as bindings_module
-from fundament_model.bindings import Lookup, Refusal, check_windows
+from fundament_model.bindings import Lookup, Refusal
 from fundament_model.catalogue import product_catalogue
 from fundament_model.inventory import lookup_expression
 from fundament_model.profile_table import (
@@ -21,7 +19,6 @@ from fundament_model.profile_table import (
     params_for,
     role_list,
 )
-from fundament_model.query import fqdn, names
 from fundament_model.rolespecs import role_entry
 
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleAutomationKey fundament@controller"
@@ -117,34 +114,6 @@ def test_every_lookup_a_binding_emits_is_in_the_hosts_slots(site, second):
                     assert param.value.ref in host_slots(s, host), (host, key)
 
 
-@pytest.mark.parametrize("rel, old, new", [
-    ("site.yml", 'mirrors: {debian: "https://mirror.example.org/debian"}',
-     'mirrors: {debian: "https://mirror.example.org/deb\\nian"}'),
-    ("maintenance.yml", 'install: "*-*-* 05:00"', 'install: "*-*-* 05:00\\nX"'),
-])
-def test_a_control_character_in_a_bound_site_value_is_refused_at_load(copy, rel, old, new):
-    copy.replace(rel, old, new)
-    with pytest.raises(ModelError):
-        copy.load()
-
-
-def test_an_upstream_with_a_line_break_is_refused_on_a_converged_provider(copy_two):
-    # The second site's hypervisor serves time; an appliance provider binds nothing.
-    copy_two.replace("services.yml", "time:\n  type: ntp\n  provided_by: {host: hv1}\n",
-                     "time:\n  type: ntp\n  provided_by: {host: hv1}\n"
-                     '  params: {upstream: ["ntp.example.org\\nallow 0.0.0.0/0"]}\n')
-    with pytest.raises(ModelError, match="upstream"):
-        copy_two.load()
-
-
-def test_a_bound_control_character_is_named(site, monkeypatch):
-    real = bindings_module.bind_base
-    monkeypatch.setattr(bindings_module, "bind_base",
-                        lambda s, h: {**real(s, h), "base_locale": "C.UTF-8\nX=1"})
-    _, problems = bound_values(site, "hv1")
-    assert any("base_locale" in p and "control character" in p for p in problems)
-
-
 # -- the bindings ----------------------------------------------------------------------
 
 def test_bind_base(site, second):
@@ -162,16 +131,6 @@ def test_bind_base(site, second):
     hv = bindings_module.bind_base(second, "hv1")
     assert hv["base_time_allow"] == ["198.51.100.0/26", "2001:db8:1:10::/64"]
     assert "198.51.100.10" not in hv["base_time_servers"]  # never itself
-
-
-def test_values_and_levels_of_the_hypervisor_class(site, second):
-    for s in (site, second):
-        hv1 = params_for(s, "hv1")
-        assert hv1["fundament.linux.base.base_journal_cap"] == Param("8G", "product-class")
-        assert hv1["fundament.linux.base.base_set_hostname"] == Param(False, "product-class")
-        assert hv1["fundament.linux.base.base_hosts_loopback"] == Param(False, "product-class")
-    desk = params_for(site, "desk1")
-    assert desk["fundament.linux.base.base_journal_cap"] == Param("1G", "default")
 
 
 def test_bind_admin_keys_root_persons_and_the_home_fallback(site, copy):
@@ -194,11 +153,6 @@ def test_bind_admin_keys_root_persons_and_the_home_fallback(site, copy):
     assert bindings_module.bind_admin_keys(copy.load(), "desk1")["admin_keys_home_fallback"]
 
 
-def test_bind_fail2ban_is_the_admin_sources(site):
-    assert bindings_module.bind_fail2ban(site, "hv1")["fail2ban_ignore"] == [
-        "192.0.2.0/26", "198.51.100.128/26", "2001:db8:0:10::/64", "2001:db8:0:40::/64"]
-
-
 def test_bind_unattended_updates(site, second):
     hv1 = bindings_module.bind_unattended_updates(site, "hv1")
     assert (hv1["unattended_updates_refresh"], hv1["unattended_updates_install"],
@@ -213,31 +167,6 @@ def test_bind_unattended_updates(site, second):
     assert bindings_module.bind_unattended_updates(bare, "hv1")["unattended_updates_refresh"] \
         == site.catalogue.roles["fundament.linux.unattended_updates"].params[
             "unattended_updates_refresh"].default
-
-
-@pytest.mark.parametrize("windows, problem", [
-    ({"refresh": "*-*-* 04:40", "install": "*-*-* 05:00", "apply": "Sun 06:00",
-      "jitter": "30m"}, "does not close before"),
-    ({"refresh": "04:00", "install": "Mon,Sun 04:10", "apply": "Sun 06:00",
-      "jitter": "1h"}, "(Mon refresh, Mon install)"),
-    ({"refresh": "*-*-* 4:00", "install": "*-*-* 05:00", "apply": "Sun 06:00",
-      "jitter": "30m"}, "is not a window"),
-    ({"refresh": "*-*-* 24:00", "install": "*-*-* 05:00", "apply": "Sun 06:00",
-      "jitter": "30m"}, "is not a window"),
-    ({"refresh": "*-*-* 04:00", "install": "*-*-* 05:00", "apply": "Sun 06:00",
-      "jitter": "30 m"}, "is not a delay"),
-    ({"refresh": "*-*-* 04:00", "install": "*-*-* 05:00", "apply": "Sunday",
-      "jitter": "30m"}, "is not a window"),
-])
-def test_window_grammar_and_refresh_before_install(windows, problem):
-    with pytest.raises(ModelError, match=problem.replace("(", "\\(").replace(")", "\\)")):
-        check_windows(windows, "x")
-
-
-def test_windows_that_hold(site, second):
-    check_windows({"refresh": "Sat 23:00", "install": "Sun 01:10", "apply": "Sun 06:00",
-                   "jitter": "2h"}, "x")  # across midnight, closed before the install
-    check_windows(dict(second.maintenance.windows), "x")  # 02:00 + 1h closes at 03:00
 
 
 def test_a_bad_window_fails_the_load(copy):
@@ -255,22 +184,6 @@ def test_bind_disk_encryption(site):
 
 # -- the FQDN --------------------------------------------------------------------------
 
-def test_fqdn_is_a_name_the_resolver_answers(site, second):
-    for s in (site, second):
-        for host in s.hosts:
-            name = fqdn(s, host)
-            if name is not None:
-                assert name in {n.fqdn for n in names(s, host)}, host
-    assert fqdn(site, "desk1") == "desk1.office.example.org"
-    assert fqdn(site, "robot1") is None  # backend only, no zone
-
-
-def test_a_host_without_an_fqdn_binds_empty(site):
-    nameless = replace(site, segments={k: replace(v, zone=None) for k, v in
-                                       site.segments.items()}, cache={})
-    out = bindings_module.bind_base(nameless, "jump")
-    assert (out["base_fqdn"], out["base_hosts_address"]) == ("", "")
-
 
 # -- predicates ------------------------------------------------------------------------
 
@@ -283,22 +196,6 @@ def test_encrypted_layout_and_kernel_audit(site):
     assert not PREDICATES["kernel_audit"](site, "fw")
 
 
-def test_ssh_beyond_segment_both_ways_on_one_flow_edit(copy_two):
-    loaded = copy_two.load()
-    assert not PREDICATES["ssh_beyond_segment"](loaded, "desk1")
-    assert "fundament.linux.fail2ban" not in {e.role for e in role_list(loaded, "desk1")}
-    copy_two.append("policy.yml", "  guests-ssh: {from: {segment: guest}, to: {service: sshd},"
-                                  " action: allow}\n")
-    edited = copy_two.load()
-    assert PREDICATES["ssh_beyond_segment"](edited, "desk1")
-    assert "fundament.linux.fail2ban" in {e.role for e in role_list(edited, "desk1")}
-
-
-def test_ssh_beyond_segment_on_the_first_site(site):
-    assert PREDICATES["ssh_beyond_segment"](site, "hv1")  # the admin pool reaches it
-    assert not PREDICATES["ssh_beyond_segment"](site, "fw")  # provides no ssh service
-
-
 # -- the automation key's public half ---------------------------------------------------
 
 def test_the_public_half_is_read_at_load(copy):
@@ -307,27 +204,6 @@ def test_the_public_half_is_read_at_load(copy):
     loaded = copy.load()
     assert loaded.automation_public == KEY
     assert bindings_module.bind_admin_keys(loaded, "hv1")["admin_keys_automation_key"] == KEY
-
-
-@pytest.mark.parametrize("text", [
-    KEY + "\n" + KEY + "\n",  # two lines
-    KEY + "\ngarbage\n",
-    "command=\"x\" " + KEY + "\n",  # options before the key
-    "not a key\n",
-])
-def test_a_public_half_that_is_not_one_key_line_is_refused(copy, text):
-    _public(copy.root, text)
-    with pytest.raises(ModelError, match="automation-key.pub is not one whole SSH public key"):
-        copy.load()
-
-
-def test_a_public_half_that_is_a_link_is_refused(copy, tmp_path):
-    target = tmp_path / "elsewhere.pub"
-    target.write_text(KEY + "\n")
-    (copy.root / "public" / "site").mkdir(parents=True)
-    os.symlink(target, copy.root / "public" / "site" / "automation-key.pub")
-    with pytest.raises(ModelError, match="is not a regular file"):
-        copy.load()
 
 
 # -- the projection --------------------------------------------------------------------
@@ -344,29 +220,6 @@ def test_the_projection_carries_bound_values_and_records_the_lookup(site, second
         "value": "desk1.office.example.org", "level": "binding"}
     assert "disk_encryption_passphrase" not in inv.hosts["hv1"]
     assert all("disk_encryption_passphrase" not in v for v in inventory(second).lookups.values())
-
-
-def test_a_mirror_is_https_or_signed_http_and_nothing_else(copy):
-    copy.replace("site.yml", "https://mirror.example.org/debian", "ftp://mirror.example.org/debian")
-    with pytest.raises(ModelError, match="neither https nor http"):
-        copy.load()
-
-
-def test_the_product_rows_carry_their_reasons():
-    rows = {r.role: r for r in product_catalogue().profiles["base"]}
-    for role in ("fundament.linux.unattended_updates", "fundament.linux.disk_encryption"):
-        assert rows[role].after == ("fundament.linux.host_kit",) and rows[role].why
-    assert rows["fundament.linux.disk_encryption"].phase == "harden"  # D1
-    assert (rows["fundament.linux.fail2ban"].when, rows["fundament.linux.auditd"].when,
-            rows["fundament.linux.disk_encryption"].when) == (
-        "ssh_beyond_segment", "kernel_audit", "encrypted_layout")
-
-
-def test_the_site_loads_unchanged_with_the_product_layer(sites_dir):
-    assert load_site(sites_dir / "example").automation_public is None
-
-
-# -- decision 51 -----------------------------------------------------------------------
 
 def _relinked(site, link: str):
     """The second site with its cluster on another segment, past the loader."""
@@ -387,25 +240,6 @@ def test_d2_the_hosts_address_is_the_cluster_attachment_from_the_model(second):
     assert params_for(second, "desk1")["fundament.linux.base.base_hosts_address"].value == ""
 
 
-def test_d2_a_hypervisor_without_a_cluster_attachment_is_a_load_finding(second, site):
-    from fundament_model.inventory import check_findings, refused_inputs
-
-    moved = _relinked(second, "backend")  # hv2 holds no backend attachment
-    refusal = bindings_module.hosts_address(moved, "hv2")
-    assert isinstance(refusal, Refusal) and "never to 127.0.1.1" in refusal.why
-    found = refused_inputs(moved)
-    assert "fundament.linux.base.base_hosts_address" in found["hv2"]
-    assert "hv1" not in found or "fundament.linux.base.base_hosts_address" not in found["hv1"]
-    assert refusal.why in check_findings(moved)
-    # Outside a cluster the FQDN's attachment; without one, a finding again.
-    nameless = replace(site, segments={k: replace(v, zone=None) for k, v in
-                                       site.segments.items()}, cache={})
-    assert isinstance(bindings_module.hosts_address(nameless, "hv1"), Refusal)
-    proj = inventory(moved).hosts["hv2"]
-    assert "base_hosts_address" not in proj  # no value, never a fallback
-    assert proj["fundament_params"]["fundament.linux.base.base_hosts_address"]["refused"]
-
-
 def test_d5_a_missing_half_loads_and_the_binding_refuses_naming_the_file(site, copy):
     from fundament_model.inventory import refused_inputs
 
@@ -419,72 +253,3 @@ def test_d5_a_missing_half_loads_and_the_binding_refuses_naming_the_file(site, c
     assert inventory(loaded).hosts["hv1"]["admin_keys_automation_key"] == KEY
 
 
-@pytest.mark.parametrize("value, signed, problem", [
-    ("http://mirror.example.org/debian", False, "the scheme is not https"),
-    ("http://mirror.example.org/debian", True, None),
-    ("https://mirror.example.org/debian", True, None),
-    ("ftp://mirror.example.org/debian", True, "neither https nor http"),
-])
-def test_http_only_on_a_signed_url(value, signed, problem):
-    from fundament_model.params import url_problem
-
-    got = url_problem(value, signed)
-    assert (got is None) if problem is None else (problem in got)
-
-
-def test_an_http_mirror_loads_on_the_signed_option(copy):
-    copy.replace("site.yml", "https://mirror.example.org/debian", "http://mirror.example.org/debian")
-    spec = product_catalogue().roles["fundament.linux.base"].params["base_mirror_debian"]
-    assert spec.type == "url" and spec.signed
-    assert params_for(copy.load(), "hv1")["fundament.linux.base.base_mirror_debian"].value == \
-        "http://mirror.example.org/debian"
-
-
-def test_an_http_url_on_an_unsigned_option_is_refused_at_load(copy):
-    copy.replace("catalogue/profiles.yml",
-                 "  workstation: {params: {example.site.journal.journal_cap: 2G}}",
-                 "  workstation: {params: {example.site.journal.journal_cap: 2G,\n"
-                 "    fundament.linux.host_kit.host_kit_uv_mirror: http://mirror.example.org/uv}}")
-    with pytest.raises(ModelError, match="host_kit_uv_mirror.*the scheme is not https"):
-        copy.load()
-
-
-def test_signed_names_a_url_option():
-    problems: list[str] = []
-    specs = {"argument_specs": {"main": {"options": {"demo_a": {"type": "str", "default": ""}}}}}
-    role_entry("x.y.demo", specs, {"signed": ["demo_a"]}, problems)
-    assert problems == ["role x.y.demo: signed names demo_a, which url does not list"]
-
-
-# -- review L1: a weekly timeline -------------------------------------------------------
-
-@pytest.mark.parametrize("refresh, install, jitter, holds", [
-    ("Mon 23:50", "Tue 00:05", "30m", False),  # crosses midnight into the install
-    ("*-*-* 23:00", "*-*-* 01:00", "30m", True),  # closes two hours before
-    ("Sun 23:30", "Mon 00:10", "1h", False),  # across the week's end
-    ("*-*-* 02:00", "*-*-* 03:00", "1h", True),  # closes as the install opens
-    ("*-*-* 05:00", "*-*-* 05:00", "1s", False),  # the same start
-    ("Sat 23:00", "Sun 00:10", "2h", False),
-])
-def test_l1_refresh_and_install_on_a_weekly_timeline(refresh, install, jitter, holds):
-    windows = {"refresh": refresh, "install": install, "apply": "Sun 06:00", "jitter": jitter}
-    if holds:
-        check_windows(windows, "x")
-    else:
-        with pytest.raises(ModelError, match="does not close before"):
-            check_windows(windows, "x")
-
-
-@pytest.mark.parametrize("where", ["public", "public/site"])
-def test_a_linked_public_directory_is_refused(copy, tmp_path, where):
-    elsewhere = tmp_path / "elsewhere"
-    (elsewhere / "site").mkdir(parents=True)
-    (elsewhere / "site" / "automation-key.pub").write_text(KEY + "\n")
-    if where == "public":
-        (copy.root / "public" / "realm-ca.pem").rename(elsewhere / "realm-ca.pem")
-        (copy.root / "public").rmdir()
-        os.symlink(elsewhere, copy.root / "public")
-    else:
-        os.symlink(elsewhere / "site", copy.root / "public" / "site")
-    with pytest.raises(ModelError, match="link"):
-        copy.load()

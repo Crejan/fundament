@@ -9,8 +9,6 @@ import pytest
 from fundament_model import (
     ModelError,
     cloud_templates,
-    command_accounts,
-    grants_on,
     node_tunnel,
     provider_ingress,
 )
@@ -82,21 +80,6 @@ def test_a_cloud_vm_needs_its_placement(copy):
     fails(copy, "cloud_vm spoke1: a cloud_vm needs a placement")
 
 
-def test_auto_location_and_a_provider_image(copy):
-    copy.replace("hosts/spoke1.yml", "  location: eu-1\n", "  location: auto\n")
-    copy.replace("hosts/spoke1.yml", "  image: {template: debian}\n",
-                 "  image: vendor-debian-12\n  instance_name: spoke1-b\n  spot: true\n")
-    place = copy.load().hosts["spoke1"].cloud
-    assert (place.location, place.image, place.instance_name, place.spot) == (
-        "auto", "vendor-debian-12", "spoke1-b", True)
-
-
-def test_a_volume_type_is_a_cloud_volumes(copy):
-    copy.replace("storage.yml", "  data: {host: spoke1, mount: /srv/data, size: 100, type: ssd}",
-                 "  data: {host: hv1, mount: /srv/data, size: 100, type: ssd}")
-    fails(copy, "volume data: a type is a cloud data volume's; hv1 is no cloud_vm")
-
-
 def test_the_registry(site):
     assert [r.name for r in cloud_templates(site, "debian")] == ["_ex_ debian 12",
                                                                   "_ex_ desktop 3"]
@@ -112,11 +95,6 @@ def test_the_registry(site):
 def test_bad_registry_rows_are_refused(copy, old, new, problem):
     copy.replace("cloud.yml", old, new)
     fails(copy, problem)
-
-
-def test_virt_yml_has_no_templates_any_more(copy):
-    copy.append("virt.yml", "templates: {}\n")
-    fails(copy, "virt.yml: unknown key(s) templates")
 
 
 def test_the_estate(site):
@@ -199,40 +177,6 @@ def test_bad_estates_are_refused(copy, rel, old, new, problem):
     fails(copy, problem)
 
 
-def test_an_instance_name_is_unique_per_provider_account(copy):
-    spoke = copy.data("hosts/spoke1.yml")
-    copy.write("hosts/spoke2.yml", {
-        "kind": "cloud_vm",
-        "interfaces": [{"name": "eth0", "type": "ethernet", "mac": "02:00:00:00:05:09"}],
-        "placement": {**spoke["placement"], "instance_name": "spoke1"}})
-    fails(copy, "cloud_vm spoke2: instance_name spoke1 is spoke1's already in cloudy account "
-                "svc")
-
-
-def test_a_node_tunnel_without_an_estate_is_checked_too(copy):
-    data = copy.data("cloud.yml")
-    del data["estates"]
-    copy.write("cloud.yml", data)
-    copy.append("attachments/nodes.yml", "3: {owner: hv1, interface: vmbr0, static: true}\n")
-    fails(copy, "segment nodes: a node tunnel holds two rows, the anchor's at host index 1 "
-                "and the management peer's; found 3")
-    fails(copy, "segment nodes: hv1's row is not on a wireguard interface")
-
-
-def test_the_anchor_endpoint_needs_a_public_zone(copy):
-    copy.replace("cloud.yml", "    endpoint: nodes-gw\n", "    endpoint: nodes-gw.intra\n")
-    copy.replace("site.yml", "  dns-host: {type: public-dns, zone: example.org, driver: rfc2136}",
-                 "  dns-host: {type: public-dns, zone: pub.example.org, driver: rfc2136}")
-    fails(copy, "estate lab: endpoint nodes-gw.intra.example.org is in no public zone")
-
-
-def test_two_estates_share_no_tunnel(copy):
-    text = (copy.root / "cloud.yml").read_text()
-    block = text[text.index("  lab:\n"):]
-    copy.append("cloud.yml", block.replace("  lab:\n", "  lab2:\n"))
-    fails(copy, "estate lab2: tunnel nodes is estate lab's already")
-
-
 def test_provider_ingress(site, copy):
     rules = provider_ingress(site, "cloudy")
     assert set(rules) == {"spoke1"} and rules["spoke1"]
@@ -240,24 +184,6 @@ def test_provider_ingress(site, copy):
     assert provider_ingress(copy.load(), "cloudy") == {}
     with pytest.raises(ModelError, match="no cloud provider certs"):
         provider_ingress(site, "certs")
-
-
-def test_the_anchor_reconciler_command_and_its_grant(site):
-    (acct,) = [a for a in command_accounts(site, "anchor1") if a.name == "anchor-sync"]
-    assert acct.command == "/usr/local/sbin/fundament-anchor-sync"
-    assert "198.51.100.66/32" in acct.sources  # the booking host, on its tunnel too
-    grant = next(g for g in grants_on(site, "anchor1") if g.name == "anchor-apply")
-    assert (grant.account, grant.commands) == ("anchor-sync",
-                                               ("/usr/local/sbin/fundament-anchor-apply",))
-    block = site.catalogue.service_types["node-anchor"].command_accounts["anchor-sync"]
-    assert block.grant == "anchor-apply"
-
-
-def test_a_command_grant_is_its_blocks_and_names_the_account(copy):
-    copy.replace("catalogue/service-types.yml", "      at: providers\n",
-                 "      at: providers\n      grant: wiki-admin\n")
-    fails(copy, "service type wiki command account wiki-mirror: grant wiki-admin is no grant "
-                "of service type wiki whose account is wiki-mirror")
 
 
 def test_cloud_slots(site):

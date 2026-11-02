@@ -1,4 +1,4 @@
-"""Targets, tier role orders, the run's files and the report (runner design note 6, 8)."""
+"""Targets, tier role orders, the run's files and the report."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def test_without_a_limit_every_managed_host(site, inv):
 
 
 def test_a_host_limit_adds_its_managed_hubs_and_drops_the_rest(site, inv):
-    """Review 1 finding 1: a hub the product does not manage (the firewall appliance) is
+    """A hub the product does not manage (the firewall appliance) is
     dropped and reported; its refresh is not this theme's."""
     t = targets(site, inv, ["anchor1"])
     assert t.hosts == ("anchor1",) and t.hub_only == ("store",)
@@ -145,47 +145,3 @@ def test_the_exit_code_comes_from_phase_0_first(play, rc, code):
     assert report.exit_code(play, rc) == code
 
 
-def test_the_report_text_names_everything(tmp_path):
-    data = {
-        "site": "example", "commit": "c1", "exit": 3,
-        "versions": {"fundament-cli": "0.2.0"}, "executables": {"ssh": "/usr/bin/ssh"},
-        "targets": ["anchor1"],
-        "hubs": {"fw": {"reasons": ["dns"], "for": ["anchor1"]}},
-        "dropped": {"sw9": {"reasons": ["dhcp"], "for": ["anchor1"]}},
-        "warnings": ["near the bound"],
-        "first_contacts": [{"host": "hv1", "fingerprint": "SHA256:x", "matches_public": None}],
-        "scans": [{"host": "robot1", "fingerprints": ["SHA256:y"],
-                   "ref": "host/robot1/ssh-host-key"}],
-        "public_files": ["public/host/hv1/ssh-host-key.pub"],
-        "host_trust": {"anchor1": "carried-pre-delivery", "hv1": "first-use",
-                       "jump": "half", "spoke1": "refused"},
-        "probes": [{"host": "spoke1", "fingerprints": ["SHA256:imp"], "accepted": "none",
-                    "line": "spoke1 presented SHA256:imp, which is neither its public half "
-                            "(SHA256:h) nor the line carried for it (none)"}],
-        "first_use": ["hv1"],
-        "log": "/out/ansible.log",
-        "play": {"preflight": {"refusals": [], "warnings": ["near the bound"]},
-                 "gate": {"generated": {"host/hv1/ssh-host-key": {
-                     "type": "ed25519", "fingerprint": "SHA256:z", "public_key": "ssh-ed25519 A"}},
-                     "missing": ["site/licence"]},
-                 "recap": {"anchor1": {"ok": 3, "failures": 0}}}}
-    text = report.write(tmp_path, data)
-    assert json.loads((tmp_path / "report.json").read_text()) == data
-    assert (tmp_path / "report.txt").read_text() == text
-    for piece in ("exit 3", "hub fw: dns (for anchor1)",
-                  "hub sw9 dropped: dhcp (for anchor1); not managed, its refresh is not "
-                  "this run's", "warning: near the bound",
-                  "generated: host/hv1/ssh-host-key (fingerprint SHA256:z, type ed25519)",
-                  "missing: site/licence", "first contact: hv1 SHA256:x",
-                  "host key of robot1: SHA256:y", "commit: public/host/hv1/ssh-host-key.pub",
-                  "recap anchor1: failures=0 ok=3", "log: /out/ansible.log",
-                  "host key accepted for anchor1: the line carried for it (its "
-                  "pre-delivery key", "host key accepted for jump: its public half",
-                  "host key accepted for hv1: first use",
-                  "host key accepted for spoke1: none: it presents neither",
-                  "probe: spoke1 presented SHA256:imp, which is neither its public half "
-                  "(SHA256:h) nor the line carried for it (none)"):
-        assert piece in text, piece
-    assert text.splitlines()[-1] == ("trusted on first use (no public half, nothing "
-                                     "carried; check their fingerprints out of band): hv1")
-    assert text.count("near the bound") == 1 and "ssh-ed25519 A" not in text

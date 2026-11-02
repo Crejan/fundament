@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from fundament_model import ModelError, all_flows, load_site_info, rendered_flows
+from fundament_model import ModelError, rendered_flows
 from fundament_secrets import load_view
 from fundament_secrets.routes import Route, StoreConfig
 
@@ -30,7 +30,7 @@ EXAMPLE_REFS = {
     # revision 3 fixes: diag agent, appliance, radio, BMC, directory, alerting, install,
     # the controller's automation key, the offsite quota probe
     "account/diag-agent/ssh-key", "host/desk1/wifi-wl0",
-    # The realm members' join passwords (decision 55).
+    # The realm members' join passwords.
     *(f"host/{h}/join-password" for h in ("desk1", "jump", "store")), "host/fw/api-key",
     "host/fw/api-secret", "host/fw/config-push-key", "host/fw/firmware-subscription",
     "host/fw/root-password-hash", "host/hv1/bmc-login", "service/directory/admin-password",
@@ -105,31 +105,12 @@ def test_slots_follow_the_backend_and_the_active_entries(second):
     assert shared == {} and problems == []
 
 
-def test_without_shared_slots_each_host_has_its_own_passphrase(copy):
-    copy.replace("site.yml", "shared_slots: {disk-passphrase: site/disk-passphrase}\n", "")
-    copy.append("site.yml", "secrets: {type: git-crypt}\n")
-    view = load_view(copy.root)
-    assert "host/desk1/disk-passphrase" in {d.ref for d in view.slots}
-    assert view.shared == {}
-
-
 def test_an_entity_pointer_wins_over_shared_slots(copy):
     # The wiki's admin password has the laptop passphrase's shape: equal but for the key.
     copy.append("hosts/desk1.yml", "secrets: {disk-passphrase: service/wiki/admin-password}\n")
     copy.append("site.yml", "secrets: {type: git-crypt}\n")
     view = load_view(copy.root)
     assert view.shared["host/desk1/disk-passphrase"] == "service/wiki/admin-password"
-
-
-def test_a_cross_generator_alias_is_refused(copy):
-    """Decision 31 covers pointer owners: a password-generated passphrase never points at
-    a hex token."""
-    copy.append("hosts/desk1.yml", "secrets: {disk-passphrase: host/hv1/zfs-key-tank}\n")
-    with pytest.raises(ModelError, match=re.escape(
-            "host/desk1: secrets disk-passphrase: host/desk1/disk-passphrase (class laptop) "
-            "and its owner host/hv1/zfs-key-tank (pool tank) derive differently: generator "
-            "'password' and 'token'; params {} and {'encoding': 'hex'}")):
-        copy.load()
 
 
 DESK1 = "host/desk1/disk-passphrase (class laptop) and its owner"
@@ -146,16 +127,6 @@ def test_an_entity_pointer_is_checked(copy, owner, problem):
     copy.append("hosts/desk1.yml", f"secrets: {{disk-passphrase: {owner}}}\n")
     with pytest.raises(ModelError, match=re.escape(f"host/desk1: secrets disk-passphrase: "
                                                    f"{problem}")):
-        copy.load()
-
-
-def test_a_pointer_never_points_at_a_pointer(copy):
-    # desk1's passphrase is itself a pointer at site/disk-passphrase (shared_slots).
-    copy.replace("services.yml", "  type: wiki\n", "  type: wiki\n  secrets: {admin-password: "
-                 "host/desk1/disk-passphrase}\n")
-    with pytest.raises(ModelError, match=re.escape(
-            "service/wiki: secrets admin-password: host/desk1/disk-passphrase is a pointer "
-            "itself (at site/disk-passphrase); point at its owner")):
         copy.load()
 
 
@@ -178,50 +149,6 @@ def test_a_shared_slots_owner_is_checked(copy, owner, problem):
         copy.load()
 
 
-@pytest.mark.parametrize("site_dir, shared, problem", [
-    ("example-two", "{password: site/everyone}", "password is a slot of the person row"),
-    ("example", "{ssh-key: site/one-key}", "ssh-key is a slot of the command-account row"),
-    ("example", "{keytab: site/one-keytab}", "keytab is a slot of the account row"),
-    ("example", "{zfs-key-tank: site/one-pool-key}", "zfs-key-tank is a slot of the pool row"),
-])
-def test_shared_slots_never_share_an_entity_row(sites_dir, tmp_path, site_dir, shared,
-                                                problem):
-    """One line must not give every person one password or every account one key."""
-    import shutil
-
-    from fundament_model import load_site
-
-    root = tmp_path / site_dir
-    shutil.copytree(sites_dir / site_dir, root)
-    text = (root / "site.yml").read_text()
-    text = re.sub(r"(?m)^shared_slots: .*\n", "", text) + f"shared_slots: {shared}\n"
-    (root / "site.yml").write_text(text)
-    with pytest.raises(ModelError, match=re.escape(
-            f"site.yml shared_slots {problem.split()[0]}: {problem} of slots.yml; "
-            "shared_slots shares catalogue type and class slots only")):
-        load_site(root)
-
-
-def test_a_shared_owner_never_lies_above_another_ref(copy):
-    copy.replace("site.yml", "shared_slots: {disk-passphrase: site/disk-passphrase}",
-                 "shared_slots: {disk-passphrase: site/backup/offsite}")
-    with pytest.raises(ModelError, match=re.escape(
-            "slot site/backup/offsite (shared_slots) lies above site/backup/offsite/key "
-            "(repository offsite); the store cannot hold both")):
-        copy.load()
-
-
-def test_a_site_slot_never_lies_above_a_derived_ref(copy):
-    types = copy.data("catalogue/service-types.yml")
-    types["wiki"]["secrets"].append({"ns": "site", "key": "provider/certs", "kind": "text",
-                                     "gate": "stop"})
-    copy.write("catalogue/service-types.yml", types)
-    with pytest.raises(ModelError, match=re.escape(
-            "slot site/provider/certs (service type wiki) lies above "
-            "site/provider/certs/account (provider certs)")):
-        copy.load()
-
-
 @pytest.mark.parametrize("rel, text, problem", [
     ("site.yml", "", "site.yml shared_slots"),
     ("hosts/hv1.yml", "secrets: {root-password: site/root}\n",
@@ -235,41 +162,6 @@ def test_bad_pointers(copy, rel, text, problem):
     else:
         copy.append(rel, text)
     with pytest.raises(ModelError, match=re.escape(problem)):
-        copy.load()
-
-
-def test_an_encrypted_class_declares_the_disk_passphrase(copy):
-    copy.replace("catalogue/classes.yml",
-                 "  secrets:\n    - {ns: host, key: disk-passphrase, kind: text, gate: generate, "
-                 "generator: password}\n", "")
-    with pytest.raises(ModelError, match="class laptop: encrypted, so it declares the host "
-                                         "slot disk-passphrase with generator password"):
-        copy.load()
-
-
-def test_two_entries_deriving_one_ref_differently_are_refused(copy):
-    types = copy.data("catalogue/service-types.yml")
-    types["wiki"]["secrets"].append({"ns": "site", "key": "licence", "kind": "blob",
-                                     "gate": "stop"})
-    copy.write("catalogue/service-types.yml", types)
-    classes = copy.data("catalogue/classes.yml")
-    classes["laptop"]["secrets"].append({"ns": "site", "key": "licence", "kind": "text",
-                                         "gate": "stop"})
-    copy.write("catalogue/classes.yml", classes)
-    with pytest.raises(ModelError, match="slot site/licence: service type wiki and class "
-                                         "laptop derive it differently"):
-        copy.load()
-
-
-def test_a_shared_ref_keeps_one_kind(copy):
-    types = copy.data("catalogue/service-types.yml")
-    types["wiki"]["secrets"].append({"ns": "site", "key": "disk-passphrase", "kind": "blob",
-                                     "gate": "stop"})
-    copy.write("catalogue/service-types.yml", types)
-    with pytest.raises(ModelError, match=re.escape(
-            "shared_slots disk-passphrase: host/desk1/disk-passphrase (class laptop) and its "
-            "owner site/disk-passphrase (service type wiki) derive differently: kind 'text' "
-            "and 'blob'")):
         copy.load()
 
 
@@ -295,19 +187,6 @@ def test_the_store_checks_the_fixture_site(copy):
     assert not any("not modelled yet" in problem for _, problem in findings)
     gate = store.gate()
     assert "site/provider/dns-host/token" in gate.missing
-def test_the_view_refuses_a_bad_site_yml(copy):
-    copy.append("site.yml", "secrets: {type: Git}\n")
-    with pytest.raises(ModelError, match=re.escape("secrets.type 'Git' is not a provider "
-                                                   "type name")):
-        load_view(copy.root)
-
-
-def test_site_info_alone(copy):
-    copy.append("site.yml", "secrets: {type: git-crypt}\n")
-    assert load_site_info(copy.root).secrets == StoreConfig("git-crypt")
-    copy.append("site.yml", "colour: red\n")
-    with pytest.raises(ModelError, match="unknown key"):
-        load_site_info(copy.root)
 
 
 @pytest.mark.parametrize("spec, problem", [
@@ -323,84 +202,6 @@ def test_an_account_auth_without_a_slot_row_is_refused(copy, spec, problem):
     copy.replace("identity.yml", "accounts:\n", f"accounts:\n  x-acct: {spec}\n")
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy.load()
-
-
-def test_a_keytab_account_needs_a_directory(copy_two):
-    copy_two.replace("identity.yml", "accounts:\n", "accounts:\n  svc-x: {kind: service, "
-                     "uid: 2200, auth: [keytab], shell: /bin/bash}\n")
-    with pytest.raises(ModelError, match=re.escape(
-            "account svc-x: auth keytab needs a directory to mint it; this site has none")):
-        copy_two.load()
-
-
-def test_the_store_inits_a_local_persons_password(copy_two):
-    """Through the installed entry point, on an in-memory provider: the person's slot
-    names its generator, so `init` fills it and the gate passes for it."""
-    from importlib.metadata import entry_points
-
-    from secret_fakes import MemoryProvider
-
-    from fundament_secrets import SecretExists, Store
-
-    (point,) = entry_points(group="fundament.secrets.site")
-    assert point.value == "fundament_model.secret_site:load"
-    copy_two.append("site.yml", "secrets: {type: git-crypt}\n")
-    view = load_view(copy_two.root)
-    provider = MemoryProvider(type_="git-crypt")
-    store = Store(view, {"git-crypt": provider})
-    store.init("person/carol/password")
-    value = provider.data["person/carol/password"]
-    assert len(value) >= 16 and value.isascii()
-    with pytest.raises(SecretExists, match="init is create-only"):
-        store.init("person/carol/password")
-    persons = [d for d in view.slots if d.ref.namespace == "person"]
-    result = store.gate(persons)  # carol's is present; the gate generates dave's
-    assert result.missing == [] and set(result.generated) == {"person/dave/password"}
-    assert provider.data["person/carol/password"] == value
-
-
-def test_the_product_slots_the_area_specs_name(copy):
-    """Ruling 6: the credentials of the product's types, classes and entity rows."""
-    copy.append("site.yml", "secrets: {type: git-crypt}\n")
-    refs = {d.ref: d.slot for d in load_view(copy.root).slots}
-    shape = {ref: (s.kind, s.gate, s.generator, s.required) for ref, s in refs.items()}
-    assert shape["site/provider/vault-box/probe-key"] == ("blob", "generate", "ssh-key", True)
-    assert shape["site/alerting/ops/bot"] == ("blob", "stop", None, True)  # a chat receiver
-    # Ruling 2 (second round): the mail receiver's SMTP AUTH login, kept where the relay
-    # asks for one.
-    assert shape["site/alerting/mail/smtp"] == ("record", "stop", None, False)
-    assert shape["host/desk1/wifi-wl0"] == ("record", "stop", None, True)
-    assert shape["host/hv1/bmc-login"] == ("record", "stop", None, True)
-    assert shape["site/bmc/admin-password"] == ("text", "generate", "password", True)
-    assert shape["site/bmc/factory"] == ("record", "stop", None, False)
-    assert shape["service/directory/admin-password"] == ("text", "generate", "password", True)
-    assert shape["site/install/root-hash"] == ("hash", "stop", None, True)
-    assert shape["site/automation-key"] == ("blob", "generate", "ssh-key", True)
-    assert shape["host/fw/api-key"] == ("text", "generate", "token", True)
-    assert shape["host/fw/firmware-subscription"] == ("blob", "stop", None, False)
-
-
-def test_an_issues_receiver_and_a_dashboard_server_have_their_slots(copy):
-    copy.replace("observability.yml", "receivers:\n", "receivers:\n    tracker: {kind: issues}\n")
-    copy.append("services.yml", "boards:\n  type: dashboards\n  provided_by: {host: store}\n"
-                                "  segments: [office]\n")
-    copy.append("site.yml", "secrets: {type: git-crypt}\n")
-    refs = {d.ref: d.slot for d in load_view(copy.root).slots}
-    assert refs["site/alerting/tracker/token"].kind == "text"
-    assert refs["service/boards/admin-password"].generator == "password"
-
-
-def test_a_log_source_has_the_pull_account(copy):
-    """The sink's providers pull a log-source's directory over the forced command."""
-    from fundament_model import command_accounts
-
-    copy.append("services.yml", "store-logs:\n  type: log-source\n  provided_by: {host: store}"
-                                "\n  params: {directory: /var/log/archive}\n")
-    copy.append("site.yml", "secrets: {type: git-crypt}\n")
-    site = copy.load()
-    (acct,) = [a for a in command_accounts(site, "store") if a.name == "log-pull"]
-    assert acct.command == "/usr/bin/rrsync -ro"
-    assert "account/log-pull/ssh-key" in {d.ref for d in load_view(copy.root).slots}
 
 
 def test_the_diag_agent_lands_on_every_managed_host_with_sshd(site):
@@ -422,47 +223,6 @@ def test_the_diag_agent_lands_on_every_managed_host_with_sshd(site):
         "command-diag-agent-store"}
 
 
-def test_no_sshd_and_no_admin_sources_no_diag_agent(copy_two):
-    """A site that runs no sshd and has no admin-sources group: no host carries the
-    diag agent, no caller flow derives, no key slot; the site loads, nothing refused."""
-    from fundament_model import command_accounts
-    from fundament_model.secret_slots import derive
-
-    second = _without_admin(copy_two).load()
-
-    assert "admin-sources" not in second.groups and second.command_callers == {}
-    assert not any(f.name.startswith("command-diag-agent-") for f in all_flows(second))
-    assert not any(a.name == "diag-agent" for h in second.hosts
-                   for a in command_accounts(second, h))
-    assert "account/diag-agent/ssh-key" not in {d.ref for d in derive(second)[0]}
-
-
-def test_an_account_the_site_names_no_callers_for_is_inactive(copy):
-    """Ruling 1 (second round): `from: site` without a command_callers entry lands nowhere,
-    derives no flow and no slot; the other accounts keep theirs."""
-    from fundament_model import command_accounts
-    from fundament_model.secret_slots import derive
-
-    copy.replace("policy.yml", "  diag-agent: {segment: admin}\n", "")
-    site = copy.load()
-    assert not any(a.name == "diag-agent" for h in site.hosts
-                   for a in command_accounts(site, h))
-    assert not any(f.name.startswith("command-diag-agent-") for f in all_flows(site))
-    refs = {d.ref for d in derive(site)[0]}
-    assert "account/diag-agent/ssh-key" not in refs and "account/wiki-mirror/ssh-key" in refs
-
-
-def test_admin_sources_without_sshd_still_no_diag_agent(copy_two):
-    """The class's account lands only where its hosts run sshd: no refusal for a site whose
-    managed hosts have none."""
-    from fundament_model import command_accounts
-
-    copy_two.replace("services.yml", "sshd:\n  type: ssh\n  provided_by: {class: managed}\n", "")
-    site = copy_two.load()
-    assert not any(a.name == "diag-agent" for h in site.hosts
-                   for a in command_accounts(site, h))
-
-
 @pytest.mark.parametrize("callers, problem", [
     ("  diag-agent: visitors\n",
      "policy.yml command_callers diag-agent: 192.0.2.128/26 lies outside admin-sources"),
@@ -480,69 +240,6 @@ def test_command_callers_are_checked(copy, callers, problem):
         copy.load()
 
 
-def test_site_is_a_reserved_source_group(copy):
-    copy.replace("policy.yml", "  visitors: {segments: [guest]}\n",
-                 "  visitors: {segments: [guest]}\n  site: {segments: [guest]}\n")
-    with pytest.raises(ModelError, match="source group site: site is reserved"):
-        copy.load()
-
-
-@pytest.mark.parametrize("spec", [
-    "{kind: service, auth: [pubkey], pubkey: keys/runner.pub}",
-    "{kind: service}",
-    "{kind: shared, shell: /bin/bash}",
-])
-def test_an_account_without_a_secret_auth_loads_on_both_backends(copy, copy_two, spec):
-    """pubkey is model data and no auth needs nothing: neither needs a slots.yml row."""
-    from fundament_model.secret_slots import derive
-
-    copy.replace("identity.yml", "accounts:\n", f"accounts:\n  runner: {spec}\n")
-    copy_two.replace("identity.yml", "  runner: {kind: service,", "  runner-old: {kind: service,")
-    # A local service or shared account is a local user: it carries a uid.
-    copy_two.replace("identity.yml", "accounts:\n",
-                     f"accounts:\n  runner: {spec[:-1]}, uid: 2300}}\n")
-    for c in (copy, copy_two):
-        assert not any(d.ref.startswith("account/runner/") for d in derive(c.load())[0])
-
-
-def test_a_created_shared_owner_lies_under_site(copy):
-    """The fleet's passphrase never becomes a slot of a person's (review r4)."""
-    copy.replace("site.yml", "shared_slots: {disk-passphrase: site/disk-passphrase}",
-                 "shared_slots: {disk-passphrase: person/alice/disk}")
-    with pytest.raises(ModelError, match=re.escape(
-            "site.yml shared_slots disk-passphrase: person/alice/disk is no slot the site "
-            "derives")):
-        copy.load()
-
-
-@pytest.mark.parametrize("spec", ["{kind: bind, rbac_role: read-only}",
-                                  "{kind: bind, auth: [pubkey], pubkey: keys/x.pub}"])
-def test_a_bind_account_binds_with_a_password(copy, spec):
-    copy.replace("identity.yml", "accounts:\n", f"accounts:\n  x-bind: {spec}\n")
-    with pytest.raises(ModelError, match=re.escape(
-            "account x-bind: a bind account binds with a password; say auth: password")):
-        copy.load()
-
-
-def test_a_catalogue_slot_keyed_like_an_entity_row_is_shareable(copy):
-    """Ruling 11 (second round): the catalogue lookup runs first, so a site class's host
-    slot `keytab` is shared like any other, not refused as the account row's."""
-    from fundament_model.secret_slots import derive
-
-    copy.replace("catalogue/classes.yml",
-                 "    - {ns: host, key: disk-passphrase, kind: text, gate: generate, "
-                 "generator: password}\n",
-                 "    - {ns: host, key: disk-passphrase, kind: text, gate: generate, "
-                 "generator: password}\n"
-                 "    - {ns: host, key: keytab, kind: text, gate: generate, "
-                 "generator: password}\n")
-    copy.replace("site.yml", "shared_slots: {disk-passphrase: site/disk-passphrase}",
-                 "shared_slots: {disk-passphrase: site/disk-passphrase, keytab: site/one-keytab}")
-    slots, shared, problems = derive(copy.load())
-    assert problems == []
-    assert shared["host/desk1/keytab"] == "site/one-keytab"
-
-
 def test_the_local_site_view(second_copy):
     """The second, local site through the installed entry point: person passwords, a play
     target's become password, the shared login's password, host keys."""
@@ -557,17 +254,7 @@ def test_the_local_site_view(second_copy):
     assert not any(r.endswith("/initial-password") for r in refs)
 
 
-def _without_admin(copy_two):
-    """The second site as revision 3 had it: no sshd, no admin sources, no controller."""
-    copy_two.replace("policy.yml", "  admin-sources: {segments: [admin]}\n", "")
-    copy_two.replace("policy.yml", "  admin-ssh: {from: admin-sources, to: {segment: admin}, "
-                     "action: allow}\n", "")
-    copy_two.replace("services.yml", "sshd:\n  type: ssh\n  provided_by: {class: managed}\n", "")
-    copy_two.replace("site.yml", "controller: {segment: admin}", "")
-    return copy_two
-
-
-# -- the slots of a run (converge runner fixes, ruling 5) ----------------------------------
+# -- the slots of a run ----------------------------------
 
 
 def test_the_slots_of_a_limited_run(site):

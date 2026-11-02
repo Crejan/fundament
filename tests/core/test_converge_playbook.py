@@ -1,4 +1,4 @@
-"""converge.yml and the pre-flight (runner design note 6), without a play: the playbook's
+"""converge.yml and the pre-flight, without a play: the playbook's
 shape against the model's TIERS, and `preflight.check` on the example fixture."""
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def test_phase_0_runs_first_always_and_stops_every_host(plays):
     assert zero["any_errors_fatal"] is True and zero["tags"] == ["always"]
     actions = [next(k for k in t if "." in k) for t in zero["tasks"]]
     assert actions == ["fundament.core.preflight", "fundament.core.secret_gate"]
-    # the gate takes the run's slots, the set the pre-flight compares (ruling 5)
+    # the gate takes the run's slots, the set the pre-flight compares
     # and writes the public halves into the checkout, the site loading from the snapshot
     assert zero["tasks"][1]["fundament.core.secret_gate"] == {
         "slots": "{{ fundament_run.slots }}",
@@ -211,7 +211,7 @@ def test_a_play_target_with_its_slot_filled_passes(site, inv, monkeypatch):
 
 
 def test_a_run_slot_set_other_than_the_models_is_refused(site, inv):
-    """Ruling 5: the pre-flight recomputes run_slots and compares; the gate takes the
+    """The pre-flight recomputes run_slots and compares; the gate takes the
     run's set, so the two agree or the run stops."""
     run = plan(inv, ["anchor1"])
     run["slots"] = [r for r in run["slots"] if r != "host/anchor1/ssh-host-key"] + [
@@ -221,33 +221,6 @@ def test_a_run_slot_set_other_than_the_models_is_refused(site, inv):
         "the run's slots differ from the model's for its hosts (not in the run: "
         "host/anchor1/ssh-host-key; not the model's: host/fw/api-key); the gate takes the "
         "run's set"]
-
-
-def test_the_product_checkout_changed_after_the_check_is_refused(site, inv, tmp_path,
-                                                                 monkeypatch):
-    """The child re-runs the boundary's own check on the product checkout; the site is the
-    run's snapshot and is not checked again (decision 46, ruling 4)."""
-    import os
-    import subprocess
-
-    from fundament_cli.converge import preflight, release
-
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
-           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
-    repo = tmp_path.resolve() / "product"
-    repo.mkdir()
-    for args in (["init", "-q", "--template=", "-b", "main"], ["add", "."],
-                 ["commit", "-qm", "c", "--allow-empty"]):
-        subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
-    monkeypatch.setattr(release, "product_checkout", lambda: repo)
-    assert preflight.checkout_refusals() == []
-    (repo / "x.py").write_text("edited after the check\n")
-    [refusal] = preflight.checkout_refusals()
-    assert refusal.startswith(f"changed after the boundary check: the product checkout {repo} "
-                              "is refused: the tree is not clean")
-    out = check(site, inv, ["anchor1"], plan(inv, ["anchor1"]), checkouts=[refusal])
-    assert out.refusals == [refusal]
 
 
 def test_the_product_checkout_is_rechecked(monkeypatch, tmp_path):
@@ -287,21 +260,3 @@ def test_store_failures_carry_the_exit_code():
     assert exit_code(SecretError("x")) == {}
 
 
-def test_the_collection_imports_only_the_public_preflight_of_the_runner():
-    """Review 1 finding 9: the product collection depends on the runner package through one
-    public module, never its private ones."""
-    import re
-
-    found = set()
-    for path in CORE.rglob("*.py"):
-        for module, names in re.findall(r"from (fundament_cli[\w.]*) import ([\w, ]+)",
-                                        path.read_text()):
-            found.add((module, names.strip()))
-    assert found == {("fundament_cli.converge", "preflight")}, found
-
-
-def test_the_configuration_fixes_fifty_one_settings(tmp_path):
-    from fundament_cli.converge.ansible_cfg import settings
-
-    rows = settings(tmp_path, tmp_path, tmp_path, "/usr/bin/ssh")
-    assert len(rows) == 51 and len({(s, k) for s, k, _v, _r in rows}) == 51

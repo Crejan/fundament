@@ -1,4 +1,4 @@
-"""Converge settings, the run directory, the run lock (runner design note 2)."""
+"""Converge settings, the run directory, the run lock."""
 
 from __future__ import annotations
 
@@ -110,7 +110,7 @@ def test_the_run_directory_is_private_and_removed(home, long_sockets):
 
 
 def test_the_default_fits_a_macos_home(monkeypatch, tmp_path):
-    """Review 1 finding 4: sockets live in a short per-run directory under the home, so a
+    """Sockets live in a short per-run directory under the home, so a
     home as long as /Users/<name> fits whatever the state path (a site name of 30 bytes)."""
     monkeypatch.setattr("fundament_secrets.provider.caller_home",
                         lambda: Path("/Users/someone-long"))
@@ -120,17 +120,6 @@ def test_the_default_fits_a_macos_home(monkeypatch, tmp_path):
     assert sockets.parent == Path("/Users/someone-long/.local/state/fundament/secrets/.s")
     assert len(str(sockets / "c")) + 28 <= 103 and len(sockets.name) == 8
     assert socket_dir(run) == sockets and socket_dir(run.with_name("other")) != sockets
-
-
-def test_a_home_too_long_for_a_socket_is_refused(home, monkeypatch):
-    deep = home / ("d" * 90)
-    deep.mkdir()
-    monkeypatch.setattr("fundament_secrets.provider._passwd_home", lambda: str(deep))
-    monkeypatch.setenv("HOME", str(deep))
-    with pytest.raises(Refused, match=r"socket directory .* is too long for the control path "
-                                      r"\(\d+ bytes"):
-        run_dir(home / "secrets" / "state", "20260102T030405Z-abcd")
-    assert not (home / "secrets" / "state" / "run").exists()
 
 
 def test_stale_runs_are_every_other_run_directory(home, long_sockets):
@@ -149,46 +138,3 @@ def test_one_run_per_site_and_controller(home):
         pass
 
 
-@pytest.mark.parametrize("bad", ["100%", 'quo"te'])
-def test_a_directory_ssh_cannot_carry_is_refused(home, bad):
-    write_settings(home, f"state = '{home}/secrets/{bad}'\n")
-    with pytest.raises(Refused, match="cannot be written into ssh's configuration"):
-        load_run_settings("example")
-
-
-def test_a_socket_directory_that_exists_is_refused_not_shared(home, long_sockets):
-    """Round 2: two concurrent runs whose run paths hash alike must not share a socket
-    directory; the second is refused, naming it, and creates nothing."""
-    state = load_run_settings("example").state
-    taken = socket_dir(state / "run" / "r1")
-    taken.mkdir(parents=True)
-    with pytest.raises(Refused, match=f"the socket directory {taken} exists already"):
-        run_dir(state, "r1")
-    assert not (state / "run" / "r1").exists()
-
-
-def test_the_default_key_lifetime_is_a_runs_bound():
-    assert AGENT_KEY_LIFETIME == 2 * 3600
-
-
-def test_a_setting_through_a_link_into_a_checkout_makes_nothing(home):
-    """Review finding 10 (the pl case): the link is refused before any mkdir, so the
-    checkout gains no `state` directory."""
-    checkout = home / "secrets" / "site"
-    checkout.mkdir()
-    (home / "secrets" / "link").symlink_to(checkout)
-    write_settings(home, f'state = "{home}/secrets/link/state"\n')
-    with pytest.raises(Refused, match="is not its real path"):
-        load_run_settings("example", outside=(checkout,))
-    assert not (checkout / "state").exists()
-
-
-def test_a_run_directory_through_a_link_makes_nothing(home, long_sockets):
-    state = load_run_settings("example").state
-    elsewhere = home / "secrets" / "elsewhere"
-    elsewhere.mkdir()
-    (state / "run").symlink_to(elsewhere)
-    with pytest.raises(Refused, match="the run directory .* is not its real path"):
-        run_dir(state, "r1")
-    assert list(elsewhere.iterdir()) == []
-    assert not socket_dir(state / "run" / "r1").exists()

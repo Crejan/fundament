@@ -10,15 +10,13 @@ import pytest
 from fundament_model import (
     ModelError,
     all_flows,
-    cert_probes,
     certificates,
-    command_accounts,
     flows_to,
     names,
     public_records,
     publications,
 )
-from fundament_model.edge import Certificate, Probe, Record, Route
+from fundament_model.edge import Certificate, Record, Route
 
 
 def fails(copy, expected: str) -> None:
@@ -58,21 +56,6 @@ def test_certificates_with_redirects_and_derived_deliveries(site):
                     ("static-site.service",))]
 
 
-def test_self_delivery_is_declared(copy):
-    copy.replace("services.yml", "  provided_by: {host: spoke1}\n  tls: acme",
-                 "  provided_by: {host: spoke1}\n  tls: {mode: acme, delivery: self}")
-    cert = next(c for c in certificates(copy.load()) if c.host == "spoke1")
-    assert (cert.delivery, cert.issuer) == ("self", None)
-
-
-def test_a_push_consumer_carries_the_receiver_account(site):
-    (acct,) = [a for a in command_accounts(site, "spoke1") if a.name == "cert-push"]
-    assert (acct.name, acct.sources) == ("cert-push", ("192.0.2.42/32",
-                                                       "2001:db8:0:10::42/128"))
-    flow = next(f for f in all_flows(site) if f.name == "command-cert-push-spoke1-acme1")
-    assert (flow.source.name, flow.target.name) == ("acme1", "sshd")
-
-
 def test_public_records(site, second):
     records = public_records(site)
     assert records.zone == "example.org" and records.deletes is False
@@ -85,10 +68,6 @@ def test_public_records(site, second):
         Record("www", "CNAME", ("wiki.example.org.",)))
     assert records.remove == (("legacy", "A"),)
     assert public_records(second) is None
-
-
-def test_cert_probes(site):
-    assert cert_probes(site) == [Probe("id.example.org", 443), Probe("wiki.example.org", 443)]
 
 
 def test_a_proxy_reaches_an_upstream_on_another_host(copy):

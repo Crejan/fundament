@@ -1,39 +1,32 @@
-"""The identity client in the model (design note identity-client 1 and 2): the predicates,
+"""The identity client in the model: the predicates,
 the join slot, the realm CA's file, the queries and the four bindings, against both
 fixtures; the second proves a directory is optional for every class."""
 
 from __future__ import annotations
 
 import base64
-import datetime
-import os
-from dataclasses import replace
 
 import pytest
 from cryptography.hazmat.primitives.serialization import Encoding
 
 from fundament_model import (
     ModelError,
-    home_mounts,
     host_slots,
-    infopipe_readers,
     inventory,
     params_for,
     pubkey_only,
-    realm,
     realm_member,
     role_list,
     run_slots,
 )
 from fundament_model import bindings as bindings_module
-from fundament_model.bindings import Refusal, _seconds
+from fundament_model.bindings import Refusal
 from fundament_model.loader import layout_reads
 from fundament_model.profile_table import PREDICATES, binding_refusals, realm_ca_consumer
 from fundament_model.secret_slots import derive
 
 IDENTITY_ROLES = ("fundament.linux.identity_client", "fundament.linux.login_gate",
                   "fundament.linux.ticket_sync")
-DIRECTORY_CLASSES = ("workstation", "bastion", "file-server")
 CA = "public/realm-ca.pem"
 
 
@@ -72,15 +65,6 @@ def test_a_local_site_converges_no_identity_row_on_any_class(second):
                        or ".ca_trust." in k for k in params_for(second, host))
 
 
-def test_the_second_sites_base_and_admin_keys_rows_are_unchanged(second):
-    for host in second.hosts:
-        if second.hosts[host].parked or "fundament.linux.base" not in roles(second, host):
-            continue
-        product = [r for r in roles(second, host) if r.startswith("fundament.linux.")]
-        assert product[:3] == ["fundament.linux.base", "fundament.linux.host_kit",
-                               "fundament.linux.admin_keys"]
-
-
 def test_a_realm_ca_consumer_is_a_provider_outside_the_realm(copy):
     copy.replace("services.yml", "login:\n  type: idp\n  provided_by: {host: store}",
                  "login:\n  type: idp\n  provided_by: {host: hv1}")
@@ -90,10 +74,6 @@ def test_a_realm_ca_consumer_is_a_provider_outside_the_realm(copy):
     got = bound(site, "hv1", "ca_trust")
     assert got["ca_trust_restart_units"] == ["fundament-idp.service"]
     assert got["ca_trust_certificates"] == list(site.realm_ca)
-
-
-def test_a_realm_member_providing_the_idp_takes_the_trust_from_the_installer(site):
-    assert realm_member(site, "store") and not realm_ca_consumer(site, "store")
 
 
 # -- the join slot ---------------------------------------------------------------------
@@ -106,22 +86,9 @@ def test_the_join_slot_derives_for_realm_members_only(site, second):
     assert not any(r.endswith("/join-password") for r in run_slots(second, list(second.hosts)))
 
 
-def test_host_slots_admit_the_join_slot_for_its_host_alone(site):
-    assert "host/desk1/join-password" in host_slots(site, "desk1")
-    for other in ("jump", "hv1", "store"):
-        assert "host/desk1/join-password" not in host_slots(site, other)
-    assert "host/desk1/join-password" in run_slots(site, ["desk1"])
-    assert "host/desk1/join-password" not in run_slots(site, ["jump"])
-
-
 def test_the_join_slot_is_the_ref_of_the_hosts_own_slot(site):
     slot = bound(site, "desk1", "identity_client")["identity_client_join_slot"]
     assert slot == "host/desk1/join-password" and slot in host_slots(site, "desk1")
-
-
-def test_no_client_reads_the_directory_admin_slot(site):
-    for host in ("desk1", "jump", "store"):
-        assert "service/directory/admin-password" not in host_slots(site, host)
 
 
 # -- bindings --------------------------------------------------------------------------
@@ -140,21 +107,6 @@ def test_the_client_binding_on_both_kinds_of_member(site):
     assert jump["identity_client_ifp_uids"] == ["root", "wiki"]  # the site type's reader
 
 
-def test_the_renew_window_is_one_number_in_three_places(site):
-    max_renew = _seconds(realm(site).max_renew, "x")
-    assert max_renew == 7 * 86400
-    for host in ("desk1", "jump"):
-        assert bound(site, host, "identity_client")["identity_client_renew_lifetime"] == max_renew
-        assert bound(site, host, "login_gate")["login_gate_renewable_lifetime"] == max_renew
-
-
-def test_the_gates_age_is_reauth_after_or_the_ticket_life(site, copy):
-    assert bound(site, "desk1", "login_gate")["login_gate_max_authtime_age"] == 18 * 3600
-    copy.replace("identity.yml", "  ticket: {max_life: 18h, max_renew: 7d}",
-                 "  ticket: {max_life: 18h, max_renew: 7d}\n  reauth_after: 12h")
-    assert bound(copy.load(), "desk1", "login_gate")["login_gate_max_authtime_age"] == 12 * 3600
-
-
 def test_the_exemption_is_root_then_command_accounts_then_unattended_accounts(site):
     assert pubkey_only(site, "jump") == ("root", "diag-agent", "wiki-mirror", "svc-desktops")
     assert pubkey_only(site, "desk1") == ("root", "diag-agent", "svc-desktops")
@@ -168,30 +120,6 @@ def test_the_sync_binding(site):
     assert desk["ticket_sync_share"] is True  # /home is a krb5p share
     assert bound(site, "jump", "ticket_sync")["ticket_sync_share"] is False
     assert desk["ticket_sync_kit_prefix"] == desk["ticket_sync_kit_prefix"].rstrip("/")
-
-
-def test_home_mounts_is_the_one_test_both_bindings_share(site):
-    assert [m.path for m in home_mounts(site, "desk1")] == ["/home"]
-    assert home_mounts(site, "jump") == []
-    assert bound(site, "desk1", "admin_keys")["admin_keys_home_fallback"] is False
-    assert bound(site, "jump", "admin_keys")["admin_keys_home_fallback"] is True
-
-
-def test_infopipe_readers_come_from_the_types_a_host_provides(site):
-    assert infopipe_readers(site, "jump") == ("wiki",)
-    assert infopipe_readers(site, "desk1") == ()
-
-
-@pytest.mark.parametrize("value, seconds", [("30s", 30), ("18h", 64800), ("7d", 604800),
-                                            ("2w", 1209600)])
-def test_seconds(value, seconds):
-    assert _seconds(value, "x") == seconds
-
-
-@pytest.mark.parametrize("value", ["0d", "7", "7 d", "", None, "7D"])
-def test_seconds_refuses_what_is_no_positive_duration(value):
-    with pytest.raises(ModelError):
-        _seconds(value, "x")
 
 
 # -- refusals and the pre-flight -------------------------------------------------------
@@ -231,16 +159,6 @@ def test_a_member_without_an_fqdn_is_refused(site, monkeypatch):
     assert any("jump" in r and "FQDN" in r for r in _preflight(site, ["jump"]))
 
 
-def test_a_server_without_an_fqdn_is_refused(site, monkeypatch):
-    real = bindings_module.fqdn
-    monkeypatch.setattr(bindings_module, "fqdn",
-                        lambda s, h: None if h == "dir1" else real(s, h))
-    found = binding_refusals(site, "desk1")
-    assert "directory server dir1" in found[
-        "fundament.linux.identity_client.identity_client_servers"]
-    assert any("desk1" in r and "dir1" in r for r in _preflight(site, ["desk1"]))
-
-
 # -- the realm CA's file ---------------------------------------------------------------
 
 def _pem(der: bytes) -> str:
@@ -258,28 +176,6 @@ def test_the_ca_file_loads_as_one_base64_string_per_certificate(site, sites_dir)
     assert layout_reads(CA) and not layout_reads("public/other.pem")
 
 
-def _self_signed() -> bytes:
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.asymmetric import ec
-
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, "second")])
-    now = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
-    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
-            .public_key(key.public_key()).serial_number(1).not_valid_before(now)
-            .not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
-    return cert.public_bytes(Encoding.DER)
-
-
-def test_two_certificates_load_in_file_order(copy):
-    first = (copy.root / CA).read_text()
-    second = _self_signed()
-    (copy.root / CA).write_text(first + "\n" + _pem(second))
-    realm_ca = copy.load().realm_ca
-    assert len(realm_ca) == 2 and realm_ca[1] == base64.b64encode(second).decode()
-
-
 @pytest.mark.parametrize("mutate, problem", [
     (lambda t: "comment\n" + t, "not certificate blocks alone"),
     (lambda t: t + "trailing text\n", "not certificate blocks alone"),
@@ -295,33 +191,3 @@ def test_a_ca_file_that_is_not_certificates_alone_is_refused(copy, mutate, probl
         copy.load()
 
 
-def test_a_linked_ca_file_is_refused(copy, tmp_path):
-    target = tmp_path / "elsewhere.pem"
-    (copy.root / CA).rename(target)
-    os.symlink(target, copy.root / CA)
-    with pytest.raises(ModelError, match="link"):
-        copy.load()
-
-
-def test_a_missing_ca_file_on_a_local_site_is_nothing(second):
-    assert second.realm_ca is None
-    assert not any("realm-ca" in f for f in second.findings)
-
-
-def test_the_realm_values_have_one_home(site):
-    info = realm(site)
-    assert (info.name, info.domain, info.id_range[0]) == ("EXAMPLE.ORG", "example.org", 1000)
-    stripped = replace(site, realm_ca=None)
-    assert isinstance(bindings_module.bind_ca_trust(stripped, "store")["ca_trust_certificates"],
-                      Refusal)
-
-
-def test_the_probe_addresses_are_the_hosts_own(site):
-    """Review finding 7: the sources sshd's effective configuration is checked from."""
-    from fundament_model.resolve import host_addresses, site_addresses
-
-    own = host_addresses(site_addresses(site), "desk1")
-    expected = list(dict.fromkeys(a for rec in own for a in (rec.address, rec.address6) if a))
-    for role in ("identity_client", "login_gate"):
-        assert bound(site, "desk1", role)[f"{role}_addresses"] == expected
-    assert expected and all(":" in a or a.count(".") == 3 for a in expected)

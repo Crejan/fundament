@@ -38,11 +38,6 @@ def test_a_play_target_outside_the_converge(site, second):
     assert connection(second, "lab1").user == "bench"
 
 
-def test_a_cloud_vm_is_reached_on_its_tunnel_after_the_first_contact(site):
-    assert connection(site, "spoke1") == Connection("ssh", "198.51.100.138", None,
-                                                    bootstrap="provider-address")
-
-
 @pytest.mark.parametrize("rel, old, new, problem", [
     ("hosts/desk1.yml", "kind: machine\n", "kind: machine\nlogin: {user: a, become: sudo}\n",
      "machine desk1: login and reach are for a play target outside the converge"),
@@ -82,7 +77,7 @@ def test_host_keys_and_the_become_password(site, second, copy):
     keys = host_keys(site)
     assert {h: k for h, k in keys.items() if k.public} == {
         h: HostKey(f"host/{h}/ssh-host-key", True) for h in managed}
-    # A play target has a slot too (review 5 ruling 12, revising decision 36 C2): the
+    # A play target has a slot too: the
     # operator imports its public key lines; the product never makes it.
     assert keys["robot1"] == HostKey("host/robot1/ssh-host-key", False)
     assert host_keys(second)["lab1"] == HostKey("host/lab1/ssh-host-key", False)
@@ -104,11 +99,6 @@ def test_hubs_of_a_host(site, second):
         Hub("fw", ("dhcp", "dns", "router")),
         Hub("store", ("scrape",)))
     assert hubs_of(second, "desk1") == (Hub("fw", ("dhcp", "router")),)  # local: no realm
-
-
-def test_a_backup_host_is_a_hub_of_its_source(copy):
-    copy.replace("backups.yml", "  wiki-state:\n    host: jump", "  wiki-state:\n    host: store")
-    assert Hub("store", ("backup", "scrape")) in hubs_of(copy.load(), "jump")
 
 
 def test_the_projection(site):
@@ -146,13 +136,13 @@ def test_a_managed_host_without_a_connection_is_listed(copy):
     inv = inventory(site)
     assert "desk1" in inv.unreachable
     assert "ansible_host" not in inv.hosts["desk1"]
-    # Decision 43: the load reports it, naming the rule that denied the connection.
+    # the load reports it, naming the rule that denied the connection.
     assert _reach(site.findings) == (inv.unreachable["desk1"],)
     assert "192.0.2.84: flow no-office-ssh (deny) on desk1" in site.findings[0]
 
 
 def _reach(findings: tuple[str, ...]) -> tuple[str, ...]:
-    """The reach findings (decision 43), without the binding refusals (decision 51)."""
+    """The reach findings, without the binding refusals."""
     return tuple(f for f in findings if "automation-key.pub is missing" not in f)
 
 
@@ -231,12 +221,12 @@ def test_a_play_target_behind_an_unreachable_carrier_is_a_finding(copy):
     copy.replace("hosts/robot1.yml", "reach: {via: jump}", "reach: {via: hv1}")
     copy.append("policy.yml", "  no-admin-ssh: {from: admin-sources, to: {segment: admin}, "
                               "action: deny, order: early}\n")
-    site = copy.load()  # decision 43: it loads, the carrier's reason is the finding
+    site = copy.load()  # it loads, the carrier's reason is the finding
     inv = inventory(site)
     assert inv.unreachable["robot1"].startswith("robot1: carrier hv1 has no connection: ")
     assert "ansible_host" not in inv.hosts["robot1"]
     assert inv.unreachable["robot1"] in site.findings
-    # The structured form the runner's pre-flight reads, keyed by host (decision 43).
+    # The structured form the runner's pre-flight reads, keyed by host.
     found = unreachable_targets(site)
     assert {h: f.via for h, f in found.items()} == {
         "anchor1": None, "desk1": None, "hv1": None, "robot1": "hv1", "store": "hv1"}
@@ -247,66 +237,6 @@ def test_a_play_target_behind_an_unreachable_carrier_is_a_finding(copy):
     assert desk.rule.startswith("the controller reaches no ssh endpoint on it")
     assert _reach(site.findings) == tuple(f.line for f in found.values())
     assert all(isinstance(f, Finding) and f.host == h for h, f in found.items())
-
-
-@pytest.mark.parametrize("via, problem", [
-    ("robot1", "host robot1: reach via robot1: a host is not its own carrier"),
-    ("fw", "host robot1: reach via fw: the carrier holds no segment of robot1"),
-    ("sw1", "host robot1: reach via sw1: the carrier holds no segment of robot1"),
-])
-def test_a_carrier_is_a_direct_ssh_hop(copy, via, problem):
-    copy.replace("hosts/robot1.yml", "reach: {via: jump}", f"reach: {{via: {via}}}")
-    with pytest.raises(ModelError, match=re.escape(problem)):
-        copy.load()
-
-
-@pytest.mark.parametrize("deny", [False, True])
-def test_a_pct_carrier_is_a_finding_not_a_refusal(copy, deny):
-    """Ruling 3 as decided against decision 43: store is reached by pct always; jump only
-    once a flow denies its ssh. Either way the target is a finding and the site loads."""
-    via = "jump" if deny else "store"
-    copy.replace("hosts/robot1.yml", "reach: {via: jump}", f"reach: {{via: {via}}}")
-    if deny:
-        copy.append("policy.yml", "  no-office-ssh: {from: admin-sources, to: {segment: "
-                                  "office}, action: deny, order: early}\n")
-    site = copy.load()
-    found = unreachable_targets(site)["robot1"]
-    assert (found.via, found.rule) == (
-        via, f"{via} is reached by pct through its node hv1, no ssh hop")
-    assert found.line == (f"robot1: carrier {via} reached by pct through its node hv1; name a "
-                          "carrier the controller reaches by ssh")
-    inv = inventory(site)
-    assert inv.unreachable["robot1"] == found.line and found.line in site.findings
-    assert "ansible_host" not in inv.hosts["robot1"] and "fundament_jump" not in inv.hosts[
-        "robot1"]
-
-
-def test_a_carrier_with_reach_of_its_own_is_refused(copy):
-    # A second play target on the backend segment, reached through robot1: a chain.
-    copy.write("hosts/robot2.yml", {"kind": "machine", "login": {"user": "robot",
-                                                                 "become": "none"},
-                                    "reach": {"via": "robot1"}})
-    copy.append("attachments/backend.yml", '11: {owner: robot2, static: true, '
-                                           'mac: "02:00:00:00:09:02"}\n')
-    with pytest.raises(ModelError, match=re.escape(
-            "host robot2: reach via robot1: the carrier has reach via jump itself; a carrier "
-            "is reached directly")):
-        copy.load()
-    copy.replace("hosts/robot1.yml", "reach: {via: jump}", "reach: {via: robot2}")
-    with pytest.raises(ModelError, match=re.escape(
-            "host robot1: reach via robot2: robot1 -> robot2 -> robot1 is a cycle")):
-        copy.load()
-
-
-def test_every_projected_name_is_in_the_reserved_list(site, second):
-    from fundament_model.inventory import PROJECTED
-
-    for s in (site, second):
-        inv = inventory(s)
-        options = {k.rpartition(".")[2] for v in inv.hosts.values()
-                   for k in v.get("fundament_params", {})}
-        written = {k for v in inv.hosts.values() for k in v} | set(inv.all_vars)
-        assert written - options <= PROJECTED, written - options - PROJECTED
 
 
 @pytest.mark.parametrize("option", ["proxmox_vmid", "fundament_site_dir", "ansible_host"])

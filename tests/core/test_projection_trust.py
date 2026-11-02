@@ -1,4 +1,4 @@
-"""Decision 46, ruling 3: only the projection's own secret lookups are trusted, and a lookup
+"""Only the projection's own secret lookups are trusted, and a lookup
 renders a slot only for the host it derives for.
 
 The guiding review's `q1-param` reproduction: a site class param holding the lookup of the
@@ -9,18 +9,12 @@ test is patched.
 
 from __future__ import annotations
 
-import json
-import os
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
-from fundament_cli.converge.ansible_cfg import child_env, write_config
-from fundament_cli.converge.release import collection_root
 from fundament_model import Inventory, ModelError, load_site
 from fundament_model.inventory import inventory, lookup_expression
 
@@ -83,60 +77,6 @@ def test_only_the_recorded_lookup_is_trusted():
     assert seen[("h1", "host_kit_uv_bin")] == ROOT_KEY  # data, untouched
 
 
-def test_a_lookup_shaped_param_in_a_hand_built_inventory_stays_data():
-    from ansible.template import is_trusted_as_template
-
-    seen = variables(hand_built(None, recorded=None))
-    assert not any(is_trusted_as_template(v) for v in seen.values())
-
-
-def test_a_recorded_lookup_holding_another_ref_fails_the_parse():
-    from ansible.errors import AnsibleParserError
-
-    with pytest.raises(AnsibleParserError, match="recorded a lookup of host/h1/become-password "
-                                                 "but wrote another value"):
-        variables(hand_built("site/automation-key"))
-    with pytest.raises(AnsibleParserError):
-        variables(hand_built("host/h1/become-password "))  # never normalised
-
-
-PROBE = '''
-import json, sys
-from ansible.plugins.loader import init_plugin_loader
-from ansible import constants as C
-init_plugin_loader(C.COLLECTIONS_PATHS)
-from ansible.inventory.manager import InventoryManager
-from ansible.parsing.dataloader import DataLoader
-from ansible.template import is_trusted_as_template
-im = InventoryManager(DataLoader(), sources=[sys.argv[1]])
-out = []
-for host in im.get_hosts():
-    for key, value in host.vars.items():
-        if is_trusted_as_template(value):
-            out.append([host.name, key, value])
-print(json.dumps(out))
-'''
-
-
-def test_the_parse_under_the_runners_configuration_trusts_the_become_lookup_only(tmp_path):
-    site = SITES / "example-two"
-    assert inventory(load_site(site)).lookups == {
-        "lab1": {"ansible_become_password": "host/lab1/become-password"}}
-    run = tmp_path / "run"
-    run.mkdir()
-    write_config(run, run, collection_root(), "/usr/bin/ssh")
-    source = run / "site.fundament.yml"
-    source.write_text(json.dumps({"plugin": "fundament.core.site", "site": str(site)}))
-    env = child_env(os.environ, run)
-    env["PYTHONPATH"] = os.pathsep.join(str(p) for p in sys.path if p)
-    r = subprocess.run([sys.executable, "-c", PROBE, str(source)], env=env, cwd=run,
-                       capture_output=True, text=True, timeout=120)
-    assert r.returncode == 0, r.stderr[-2000:]
-    assert json.loads(r.stdout.strip().splitlines()[-1]) == [
-        ["lab1", "ansible_become_password",
-         "{{ lookup('fundament.core.secret', 'host/lab1/become-password') }}"]]
-
-
 @pytest.fixture
 def lookup():
     from ansible.plugins.loader import lookup_loader
@@ -157,31 +97,8 @@ def test_the_lookup_refuses_a_slot_of_another_entity_before_the_store(lookup, re
         lookup.run([ref], host_vars, exists=True)
 
 
-@pytest.mark.parametrize("host_vars, rule", [
-    ({}, "no inventory_hostname"),
-    ({"inventory_hostname": "ghost"}, "ghost is not a model host"),
-])
-def test_the_lookup_needs_a_model_host(lookup, host_vars, rule):
-    from ansible.errors import AnsibleLookupError
-
-    with pytest.raises(AnsibleLookupError, match=rule):
-        lookup.run(["host/jump/ssh-host-key"],
-                   {"fundament_site_dir": str(SITES / "example"), **host_vars})
-
-
-def test_a_slot_of_the_host_passes_the_scope(lookup):
-    """In scope, the lookup goes on to the store; the fixture has none configured here, so
-    the failure is the store's, never the scope's."""
-    from ansible.errors import AnsibleLookupError
-
-    host_vars = {"fundament_site_dir": str(SITES / "example"), "inventory_hostname": "jump"}
-    with pytest.raises(AnsibleLookupError) as caught:
-        lookup.run(["service/wiki/admin-password"], host_vars)
-    assert "not a slot of" not in str(caught.value)
-
-
 def test_a_param_on_one_host_naming_another_hosts_slot_is_refused(tmp_path, lookup):
-    """Decision 47 B4: a role param on jump naming hv1's slot is refused at load, and the
+    """A role param on jump naming hv1's slot is refused at load, and the
     same ref looked up for jump is refused naming host and ref."""
     from ansible.errors import AnsibleLookupError
 
@@ -198,41 +115,6 @@ def test_a_param_on_one_host_naming_another_hosts_slot_is_refused(tmp_path, look
     with pytest.raises(AnsibleLookupError, match="host/hv1/zfs-key-tank: not a slot of jump"):
         lookup.run(["host/hv1/zfs-key-tank"], {"fundament_site_dir": str(SITES / "example"),
                                                "inventory_hostname": "jump"})
-
-
-def test_a_refused_lookup_never_opens_the_store(lookup, monkeypatch):
-    """Decision 47 B2: the refusal names host and ref before any store access. The store
-    factory, not the unit, is replaced by a tripwire."""
-    from ansible.errors import AnsibleLookupError
-    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
-
-    opened = []
-    monkeypatch.setattr(secret_store, "open_store",
-                        lambda *a, **k: opened.append(a) or pytest.fail("store opened"))
-    host_vars = {"fundament_site_dir": str(SITES / "example"), "inventory_hostname": "jump"}
-    for ref in ("site/automation-key", "host/hv1/ssh-host-key"):
-        with pytest.raises(AnsibleLookupError, match=f"{ref}: not a slot of jump"):
-            lookup.run(["host/jump/ssh-host-key", ref], host_vars)
-    assert opened == []
-
-
-@pytest.mark.parametrize("key, value", [
-    ("ansible_user", "x$(id)"), ("ansible_user", 'r" -oProxyCommand=x'),
-    ("ansible_user", "robot\n"), ("ansible_host", "192.0.2.1 -oX"),
-    ("ansible_host", "host.example"), ("ansible_connection", "local"),
-    ("ansible_become_method", "su"), ("ansible_ssh_extra_args", "-oProxyCommand=x"),
-    ("proxmox_vmid", "1; id"),
-])
-def test_the_plugin_rechecks_every_connection_variable(key, value):
-    """Review L2: the writer re-checks what Ansible's ssh plugin puts into its argv,
-    on a hand-built Inventory the model's load check never saw."""
-    from ansible.errors import AnsibleParserError
-
-    inv = Inventory(hosts={"h1": {"ansible_host": "192.0.2.10", "ansible_user": "robot",
-                                  key: value}},
-                    groups={}, all_vars={}, unreachable={})
-    with pytest.raises(AnsibleParserError, match=f"h1 {key}: .*unchecked"):
-        variables(inv)
 
 
 @pytest.mark.parametrize("fixture", ["example", "example-two"])

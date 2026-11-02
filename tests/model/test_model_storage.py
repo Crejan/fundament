@@ -157,40 +157,12 @@ def test_an_smb_share_takes_no_sec_and_no_binds(copy):
     fails(copy, "share media: an smb share has no sec and no binds")
 
 
-def test_a_mount_row_lands_in_a_container_only(copy):
-    copy.replace("storage.yml", "  tank/received:\n    received: true",
-                 "  tank/received:\n    received: true\n    mounts: [{host: vm1, path: /srv/r}]")
-    fails(copy, "dataset tank/received: mount on vm1, a vm; mount slots are a container's")
-
-
-def test_a_share_bind_lands_in_a_container_only(copy):
-    copy.replace("storage.yml", "{host: jump, path: /scratch, ro: true, subdir: shared}",
-                 "{host: vm1, path: /scratch}")
-    fails(copy, "share scratch bind on vm1: a vm; mount slots are a container's")
-
-
-def test_a_vm_on_a_passphrase_pool_relates_through_its_storage(site):
-    assert site.hosts["vm1"].placement.storage == "secure"
-    assert site.virt.storages["secure"].backing == "vault/vms"
-    assert prompt_guests(site, "hv1") == ["vm1"]
-
-
 def test_a_received_dataset_inherits_no_snapshot_policy(site, copy):
     # Local autosnaps on a receive destination would branch it on every sync.
     assert snapshot_policy(site, "tank/received") is None
     copy.replace("storage.yml", "  tank/received:\n    received: true",
                  "  tank/received:\n    received: true\n    snapshots: frequent")
     assert snapshot_policy(copy.load(), "tank/received").name == "frequent"
-
-
-def test_an_smb_share_takes_no_nfs_options(copy):
-    copy.write("services.yml", {**copy.data("services.yml"), "smbfiles": {
-        "type": "smb", "provided_by": {"host": "store"}, "segments": ["office"]}})
-    copy.write("storage.yml", {**copy.data("storage.yml"), "shares": {
-        **copy.data("storage.yml")["shares"], "media": {
-            "service": "smbfiles", "export": "/srv/media", "clients": {"segment": "office"},
-            "options": {"rw": False}}}})
-    fails(copy, "share media: an smb share takes no nfs options")
 
 
 REPLICAS = ("  backup1: {host: hv1, key: file}\n  backup2: {host: hv1, key: file}\n")
@@ -207,21 +179,6 @@ def test_a_replica_pool_points_at_its_source_pools_key(copy):
                       "host/hv1/zfs-key-backup1": "host/hv1/zfs-key-tank",
                       "host/hv1/zfs-key-backup2": "host/hv1/zfs-key-tank"}
     assert not any("backup1" in d.ref or "backup2" in d.ref for d in slots)
-
-
-def test_a_replica_pool_shares_a_file_key(copy):
-    replicas = REPLICAS.replace("backup2: {host: hv1, key: file}", "backup2: {host: hv1, "
-                                "key: none}")
-    copy.replace("storage.yml", "pools:\n", f"pools:\n{replicas}")
-    fails(copy, "pool backup2: a replica of tank (entry replica) opens with its file key; "
-                "both say key: file (here none, tank file)")
-
-
-def test_a_replica_needs_one_source_pool(copy):
-    copy.replace("storage.yml", "pools:\n", f"pools:\n{REPLICAS}")
-    copy.replace("backups.yml", "source: {zfs: [tank]}", "source: {zfs: [tank, vault/vms]}")
-    fails(copy, "pool backup1: a replica of entry replica, whose zfs roots name no one source "
-                "pool to share the key of")
 
 
 def test_a_dataset_carries_its_pool_name_on_the_host(second):

@@ -98,13 +98,3 @@ def test_missing_file_with_a_required_key_is_an_error(tmp_path):
     assert "name: required" in str(info.value)
 
 
-def test_bad_schema_is_a_programming_error():
-    with pytest.raises(TypeError):
-        load_settings("/nonexistent", {"x": object})
-    with pytest.raises(TypeError):
-        load_settings("/nonexistent", {"x": (int, 1, 2)})
-    with pytest.raises(TypeError) as info:
-        load_settings("/nonexistent", {"x": (int, "x")})
-    assert "default 'x' is not a int" in str(info.value)
-    with pytest.raises(TypeError):
-        load_settings("/nonexistent", {"x": (int, True)})

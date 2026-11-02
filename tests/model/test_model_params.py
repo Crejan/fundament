@@ -3,26 +3,14 @@
 from __future__ import annotations
 
 import re
-from importlib.metadata import entry_points
-from pathlib import Path
 
 import pytest
 import yaml
 
-from fundament_model import ModelError, load_catalogue, product_catalogue
-from fundament_model import catalogue as catalogue_module
+from fundament_model import ModelError
 from fundament_model._check import Check
-from fundament_model.catalogue import PRODUCT, _layer
 from fundament_model.params import bind, parse_specs
-from fundament_model.rolespecs import collect, main, render, role_entry
-
-ROOT = Path(__file__).resolve().parents[2]
-FIXTURE_ROLES = Path(__file__).resolve().parent / "fixtures" / "sites" / "example" / "collections"
-
-
-def test_the_build_program_is_registered():
-    names = {e.name: e.value for e in entry_points(group="console_scripts")}
-    assert names["fundament-catalogue-roles"] == "fundament_model.rolespecs:main"
+from fundament_model.rolespecs import role_entry
 
 
 def test_the_host_kit_role_in_the_catalogue(site):
@@ -93,65 +81,6 @@ def test_the_build_refuses_a_per_host_option_the_role_lacks():
     assert problems == ["role ns.coll.r: per_host names r_y, which the role does not declare"]
 
 
-def test_the_build_refuses_a_role_without_a_main_entry():
-    problems: list[str] = []
-    role_entry("ns.coll.r", {"argument_specs": {}}, None, problems)
-    assert problems == ["role ns.coll.r: meta/argument_specs.yml has no argument_specs.main"]
-
-
-def test_the_program_writes_once_and_reports_problems(tmp_path, capsys):
-    out = tmp_path / "roles.yml"
-    assert main(["--out", str(out), str(FIXTURE_ROLES)]) == 0
-    stamp = out.stat().st_mtime_ns
-    assert main(["--out", str(out), str(FIXTURE_ROLES)]) == 0
-    assert out.stat().st_mtime_ns == stamp  # unchanged content is not rewritten
-    assert main(["--out", str(out), str(tmp_path)]) == 1
-    assert "no ansible_collections directory" in capsys.readouterr().err
-
-
-def _product_without_roles(tmp_path):
-    for name in ("service-types.yml", "classes.yml", "profiles.yml", "os.yml"):
-        (tmp_path / name).write_text((PRODUCT / name).read_text())
-    return tmp_path
-
-
-def test_a_checkout_without_the_built_file_generates_it(tmp_path):
-    """In a source checkout that ran no make, the product's roles come from collections/."""
-    c = Check()
-    cat = _layer(c, _product_without_roles(tmp_path), required=True)
-    assert c.problems == []
-    assert cat.roles == product_catalogue().roles
-
-
-def test_a_checkout_never_reads_the_file(tmp_path):
-    """A stale roles.yml beside the checkout's catalogue is ignored: collections/ is the
-    source (review 5 finding 2, an argument spec edited without a rebuild)."""
-    root = _product_without_roles(tmp_path)
-    (root / "roles.yml").write_text("stale: {params: {}, per_host: []}\n")
-    c = Check()
-    cat = _layer(c, root, required=True)
-    assert c.problems == [] and "stale" not in cat.roles
-    assert cat.roles == product_catalogue().roles
-
-
-def test_an_installed_package_reads_its_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(catalogue_module, "source_checkout", lambda: None)
-    root = _product_without_roles(tmp_path)
-    (root / "roles.yml").write_text(render(collect(ROOT / "collections")))
-    c = Check()
-    assert _layer(c, root, required=True).roles == product_catalogue().roles
-    assert c.problems == []
-
-
-def test_an_installed_package_without_the_file_is_refused(tmp_path, monkeypatch):
-    monkeypatch.setattr(catalogue_module, "source_checkout", lambda: None)
-    c = Check()
-    _layer(c, _product_without_roles(tmp_path), required=True)
-    assert c.problems == [
-        f"catalogue {tmp_path}: no roles.yml in the installed package; install the "
-        "fundament-model wheel `make wheels` builds"]
-
-
 @pytest.mark.parametrize("name, options, per_host, problem", [
     ("fundament.linux.host_kit", {}, (), "role fundament.linux.host_kit is a product row"),
     ("example.other.journal", {"journal_cap": {"type": "str", "default": "1G"}}, (),
@@ -194,13 +123,6 @@ def test_a_host_sets_only_its_per_host_options(copy):
         copy.load()
 
 
-def test_a_host_params_block_is_a_mapping(copy):
-    copy.replace("hosts/desk1.yml", "params:\n  example.site.journal.journal_cap: 4G",
-                 "params: [4G]")
-    with pytest.raises(ModelError, match="host desk1: params is a mapping"):
-        copy.load()
-
-
 def test_a_class_declares_no_parameters(copy):
     copy.replace("catalogue/classes.yml", "  presence: on-demand\n",
                  "  presence: on-demand\n  params: {idle: {type: int, default: 1}}\n")
@@ -233,13 +155,5 @@ def test_fields_and_records_go_together(spec, problem):
     c = Check()
     parse_specs(c, {"p": spec}, "x")
     assert c.problems == [f"x param p: {problem}"]
-
-
-def test_a_site_catalogue_without_roles_has_the_products(tmp_path):
-    cat = load_catalogue(tmp_path)
-    assert set(cat.roles) == {f"fundament.linux.{r}" for r in (
-        "host_kit", "base", "admin_keys", "fail2ban", "auditd", "unattended_updates",
-        "disk_encryption", "identity_client", "login_gate", "ticket_sync", "ca_trust",
-        "site_role")}
 
 

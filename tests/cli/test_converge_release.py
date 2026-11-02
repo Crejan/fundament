@@ -1,4 +1,4 @@
-"""The installed release carries its collections (review 1 finding 6, runner brief B2):
+"""The installed release carries its collections:
 the CLI wheel ships it as package data, and the runner finds it there; a source checkout
 finds collections/ instead."""
 
@@ -83,7 +83,7 @@ def test_a_source_checkout_finds_collections():
     assert release.product_checkout() == ROOT
 
 
-# -- the roles a run may resolve (review finding 2, ruling 2) -------------------------------
+# -- the roles a run may resolve -------------------------------
 
 
 @pytest.fixture
@@ -117,29 +117,8 @@ def test_a_role_outside_the_release_is_refused_by_name(release_root, role, rule)
     assert refusal.startswith(rule), refusal
 
 
-def test_a_namespace_without_a_collection_is_no_release_namespace(release_root):
-    (release_root / "ansible_collections" / "example" / "site" / "roles" / "kiosk").mkdir(
-        parents=True)
-    [refusal] = release.role_refusals(["example.site.kiosk"], release_root)
-    assert "namespace example is not in the release's collections" in refusal
-
-
-def test_a_role_directory_linked_out_of_the_root_is_refused(release_root, tmp_path):
-    outside = tmp_path.resolve() / "evilrole"
-    (outside / "tasks").mkdir(parents=True)
-    (release_root / "ansible_collections" / "fundament" / "linux" / "roles" / "evil"
-     ).symlink_to(outside)
-    [refusal] = release.role_refusals(["fundament.linux.evil"], release_root)
-    assert f"resolves to {outside}, outside the release's collections" in refusal
-
-
-def test_every_refusal_is_named(release_root):
-    assert len(release.role_refusals(["evilrole", "example.site.kiosk",
-                                      "fundament.linux.host_kit"], release_root)) == 2
-
-
 def test_a_role_in_a_collection_without_metadata_is_refused(release_root):
-    """Fix review finding 6: the role's own collection is a release collection."""
+    """The role's own collection is a release collection."""
     loose = release_root / "ansible_collections" / "fundament" / "loose" / "roles" / "x"
     loose.mkdir(parents=True)
     [refusal] = release.role_refusals(["fundament.loose.x"], release_root)

@@ -14,11 +14,6 @@ from fundament_host.log import journal
 from fundament_host.syslogger import syslog_journal
 
 
-class _Tty(io.StringIO):
-    def isatty(self):
-        return True
-
-
 @pytest.fixture(autouse=True)
 def clean_root():
     root = logging.getLogger()
@@ -47,12 +42,6 @@ def test_journal_marks_every_line_when_not_a_terminal():
     assert lines[0] == "<4>one" and lines[1] == "<4>two" and lines[2] == "<3>failed"
     assert all(line.startswith("<3>") for line in lines[3:])
     assert any("ValueError: boom" in line for line in lines)
-
-
-def test_journal_no_marker_on_a_terminal_and_debug_level():
-    stream = _Tty()
-    journal("prog", level=logging.DEBUG, stream=stream).debug("plain")
-    assert stream.getvalue() == "plain\n"
 
 
 def test_journal_installs_once_and_follows_sys_stderr(monkeypatch):

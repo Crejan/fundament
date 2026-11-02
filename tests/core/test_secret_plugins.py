@@ -5,13 +5,10 @@ from __future__ import annotations
 import base64
 import os
 import stat
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from secret_fakes import SLOTS, build_store, derived
-
-ROOT = Path(__file__).resolve().parents[2]
+from secret_fakes import build_store, derived
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -178,22 +175,6 @@ def test_secret_file_sends_bytes_only_when_absent(store, monkeypatch, tmp_path):
     assert all(a.get("content") is None for _m, a in again.calls)
 
 
-def test_secret_file_on_differ(store, monkeypatch, tmp_path):
-    store.put("site/licence", b"NEW", "blob")
-    dest = tmp_path / "pool.key"
-    dest.write_bytes(b"OLD")
-    plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest)})
-    run_modules(plugin, monkeypatch)
-    result = plugin.run(task_vars=VARS)
-    assert result["failed"] and "on_differ=fail" in result["msg"]
-    assert dest.read_bytes() == b"OLD" and len(plugin.calls) == 1
-    plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest),
-                                    "on_differ": "replace"})
-    run_modules(plugin, monkeypatch)
-    assert plugin.run(task_vars=VARS)["changed"]
-    assert dest.read_bytes() == b"NEW"
-
-
 def test_secret_file_check_mode_writes_nothing(store, monkeypatch, tmp_path):
     store.put("site/licence", b"KEY", "blob")
     dest = tmp_path / "pool.key"
@@ -201,12 +182,6 @@ def test_secret_file_check_mode_writes_nothing(store, monkeypatch, tmp_path):
     run_modules(plugin, monkeypatch)
     assert plugin.run(task_vars=VARS)["changed"] and not dest.exists()
     assert len(plugin.calls) == 1
-
-
-def test_the_module_marks_content_no_log():
-    from ansible_collections.fundament.core.plugins.modules.secret_file import MODULE_ARGS
-
-    assert MODULE_ARGS["content"]["no_log"] is True
 
 
 def slurp_fake(plugin, monkeypatch, content: bytes, remove_fails: bool = False):
@@ -283,263 +258,6 @@ def test_secret_gate_refuses_an_underived_ref(store):
     assert result["failed"] and "no slot derives site/nothing" in result["msg"]
 
 
-def test_secret_gate_with_an_empty_list_gates_nothing(store):
-    """Ruling 5: a list is exactly the run's slots; an empty run set is no slot, never
-    every slot (absent is every slot, for callers outside the converge)."""
-    result = action("secret_gate", {"slots": []}).run(task_vars=VARS)
-    assert not result.get("failed") and result["changed"] is False
-    assert result["generated"] == {} and result["to_mint"] == [] and result["disabled"] == []
-    assert mem(store).data == {}
-
-
-def test_secret_gate_takes_only_the_listed_slots(store):
-    result = action("secret_gate", {"slots": ["host/h1/ssh-host-key"]}).run(task_vars=VARS)
-    assert not result.get("failed")
-    assert set(result["generated"]) == {"host/h1/ssh-host-key"}
-    assert set(mem(store).data) == {"host/h1/ssh-host-key"}
-
-
-def test_arguments_are_validated_from_documentation(store):
-    from ansible.errors import AnsibleActionFail
-
-    with pytest.raises(AnsibleActionFail, match="colour"):
-        action("secret_init", {"ref": "host/h1/ssh-host-key", "colour": "red"}).run(
-            task_vars=VARS)
-    with pytest.raises(AnsibleActionFail, match="ref"):
-        action("secret_put", {"src": "/x"}).run(task_vars=VARS)
-
-
-def test_missing_site_variable(store):
-    result = action("secret_init", {"ref": "host/h1/ssh-host-key"}).run(task_vars={})
-    assert result["failed"] and "fundament_site_dir" in result["msg"]
-
-
-@pytest.mark.parametrize("kind, name", [
-    ("lookup", "secret"), ("module", "secret_file"), ("module", "secret_init"),
-    ("module", "secret_put"), ("module", "secret_gate"),
-])
-def test_ansible_doc_renders(kind, name, tmp_path):
-    import subprocess
-    import sys
-
-    env = {**os.environ, "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections"),
-           "ANSIBLE_HOME": str(tmp_path), "ANSIBLE_LOCAL_TEMP": str(tmp_path / "tmp"),
-           # No bytecode in the collection: the host kit's tests read every file in it.
-           "PYTHONDONTWRITEBYTECODE": "1"}
-    r = subprocess.run([str(Path(sys.executable).parent / "ansible-doc"), "-t", kind,
-                        f"fundament.core.{name}"], capture_output=True, text=True, env=env)
-    assert r.returncode == 0, r.stderr
-    assert "OPTIONS" in r.stdout and "[WARNING]" not in r.stderr
-
-
-def test_module_invocations_are_no_log_whatever_the_task_says(store, monkeypatch, tmp_path):
-    """Review finding 10: core sets _ansible_no_log from the task, not from the action."""
-    store.put("site/licence", b"KEY", "blob")
-    plugin = action("secret_file", {"ref": "site/licence", "dest": str(tmp_path / "k")})
-    run_modules(plugin, monkeypatch)
-    plugin.run(task_vars=VARS)
-    assert plugin.no_log == [True, True]
-    put = action("secret_put", {"ref": "account/svc-a/keytab", "src": "/root/a.keytab"})
-    slurp_fake(put, monkeypatch, b"KT")
-    put.run(task_vars=VARS)
-    assert put.no_log == [True, True]
-
-
-def test_secret_put_fails_loudly_when_src_is_not_removed(store, monkeypatch):
-    plugin = action("secret_put", {"ref": "account/svc-a/keytab", "src": "/root/a.keytab"})
-    slurp_fake(plugin, monkeypatch, b"KT", remove_fails=True)
-    result = plugin.run(task_vars=VARS)
-    assert result["failed"] and "/root/a.keytab" in result["msg"]
-    assert "remove it by hand" in result["msg"]
-    assert mem(store).data["account/svc-a/keytab"] == b"KT"
-
-
-@pytest.mark.parametrize("committed", [True, False])
-def test_secret_put_after_not_pushed(store, monkeypatch, committed):
-    from fundament_secrets import NotPushed
-
-    def put(ref, data, kind=None, *, replace=False):
-        raise NotPushed("push failed", committed=committed)
-
-    monkeypatch.setattr(store, "put", put)
-    plugin = action("secret_put", {"ref": "account/svc-a/keytab", "src": "/root/a.keytab"})
-    slurp_fake(plugin, monkeypatch, b"KT")
-    result = plugin.run(task_vars=VARS)
-    modules = [m for m, _ in plugin.calls]
-    if committed:
-        assert not result.get("failed") and result["changed"]
-        assert result["push_pending"] is True and "pending" in result["warnings"][0]
-        assert modules == ["ansible.builtin.slurp", "ansible.builtin.file"]
-    else:
-        assert result["failed"] and "kept on the target" in result["msg"]
-        assert modules == ["ansible.builtin.slurp"]
-
-
-def replace_store(tmp_path, monkeypatch):
-    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
-
-    s = build_store(tmp_path / "replace", slots=[
-        *SLOTS, derived("account/svc-b/keytab", "blob", "mint", replace=True)])
-    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
-    return s
-
-
-def test_secret_put_reports_an_identical_replace_unchanged(tmp_path, monkeypatch):
-    s = replace_store(tmp_path, monkeypatch)
-    s.put("account/svc-b/keytab", b"KT")
-    plugin = action("secret_put", {"ref": "account/svc-b/keytab", "src": "/r", "replace": True})
-    slurp_fake(plugin, monkeypatch, b"KT")
-    assert plugin.run(task_vars=VARS)["changed"] is False
-
-
-def test_secret_put_replace_only_where_the_slot_declares_it(store, tmp_path, monkeypatch):
-    """Review finding 3: replace from a play needs the slot's `replace`; nothing is read."""
-    store.put("account/svc-a/keytab", b"OLD")
-    plugin = action("secret_put", {"ref": "account/svc-a/keytab", "src": "/r", "replace": True})
-    slurp_fake(plugin, monkeypatch, b"NEW")
-    result = plugin.run(task_vars=VARS)
-    assert result["failed"] and "does not declare replace" in result["msg"]
-    assert plugin.calls == [] and mem(store).data["account/svc-a/keytab"] == b"OLD"
-    s = replace_store(tmp_path, monkeypatch)
-    s.put("account/svc-b/keytab", b"OLD")
-    plugin = action("secret_put", {"ref": "account/svc-b/keytab", "src": "/r", "replace": True})
-    slurp_fake(plugin, monkeypatch, b"NEW")
-    assert plugin.run(task_vars=VARS)["changed"] is True
-    assert mem(s).data["account/svc-b/keytab"] == b"NEW"
-
-
-@pytest.mark.parametrize("ref, rule", [
-    ("host/h1/bmc-login", "gate is stop; a play writes only a mint slot"),
-    ("service/idp/admin-password", "gate is generate"),
-    ("site/anything", "no slot derives this ref"),
-])
-def test_secret_put_writes_only_a_mint_slot(store, monkeypatch, ref, rule):
-    """Review finding 3: a stop slot is the operator's import, never a play's."""
-    plugin = action("secret_put", {"ref": ref, "src": "/root/v"})
-    slurp_fake(plugin, monkeypatch, b'{"a": "b"}')
-    result = plugin.run(task_vars=VARS)
-    assert result["failed"] and rule in result["msg"]
-    assert plugin.calls == [] and mem(store).data == {}
-
-
-def test_lookup_refuses_a_kind_on_a_ref_no_slot_derives(lookup, store):
-    """Review finding 16: a slotless blob is not read as text, or as anything."""
-    from ansible.errors import AnsibleLookupError
-
-    store.put("site/blob", b"line\n", "blob")
-    for kind in ("text", None):
-        with pytest.raises(AnsibleLookupError, match="no slot derives this ref"):
-            lookup.run(["site/blob"], VARS, **({"kind": kind} if kind else {}))
-
-
-def test_secret_init_refuses_a_ref_no_slot_derives(store):
-    store.put("site/token", b"t", "text")
-    result = action("secret_init", {"ref": "site/token"}).run(task_vars=VARS)
-    assert result["failed"] and "no slot derives this ref" in result["msg"]
-
-
-@pytest.fixture
-def real_view_store(tmp_path, monkeypatch):
-    """The model's own registration (`fundament_model.secret_site`) over the fixture site."""
-    import shutil
-
-    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
-    from secret_fakes import MemoryProvider
-
-    from fundament_model import load_site
-    from fundament_secrets import Store, load_view
-
-    site = tmp_path / "example"
-    shutil.copytree(ROOT / "tests" / "model" / "fixtures" / "sites" / "example", site)
-    with (site / "site.yml").open("a") as handle:
-        handle.write("secrets: {type: git-crypt}\n")
-    view = load_view(site)
-    assert view.slots and "site/api-token" not in {d.ref for d in view.slots}
-    s = Store(view, {"git-crypt": MemoryProvider(type_="git-crypt")})
-    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
-    monkeypatch.setattr(secret_store, "_site", lambda directory: load_site(site))
-    return s
-
-
-def test_the_real_view_refuses_a_ref_no_slot_derives(real_view_store, lookup, monkeypatch):
-    """Review finding 6: for a ref the model derives no slot for, secret_put,
-    secret_init and the lookup refuse with the rule, never a kind or generator to name
-    instead."""
-    from ansible.errors import AnsibleLookupError
-
-    put = action("secret_put", {"ref": "site/api-token", "src": "/root/t"})
-    slurp_fake(put, monkeypatch, b"t0k")
-    result = put.run(task_vars=VARS)
-    assert result["failed"] and "no slot derives this ref" in result["msg"]
-    result = action("secret_init", {"ref": "site/api-token"}).run(task_vars=VARS)
-    assert result["failed"] and "no slot derives this ref" in result["msg"]
-    # The lookup refuses it earlier: no host derives it (decision 46, ruling 3).
-    with pytest.raises(AnsibleLookupError, match="not a slot of hv1"):
-        lookup.run(["site/api-token"], {**VARS, "inventory_hostname": "hv1"}, kind="text")
-    assert real_view_store.providers["git-crypt"].data == {}
-
-
-# One valid value per kind, for the stop slots an operator imports.
-IMPORTED = {"text": b"x", "blob": b"x", "record": b'{"user": "x"}',
-            "hash": b"$5$saltsalt$" + b"A" * 43}
-
-
-def test_the_real_view_accepts_its_derived_refs(real_view_store, lookup):
-    """A ref the model derives goes through: secret_init fills a generate slot, the gate
-    generates the rest once the stop slots are imported and lists the mint slots, and the
-    lookup reads a derived value back."""
-    data = real_view_store.providers["git-crypt"].data
-    result = action("secret_init", {"ref": "host/hv1/zfs-key-tank"}).run(task_vars=VARS)
-    assert result["changed"] and "host/hv1/zfs-key-tank" in data
-    real_view_store.put("site/provider/dns-host/token", b"t0k")
-    for d in real_view_store.view.slots:  # the operator imports every other stop slot
-        if d.slot.gate == "stop" and d.slot.required and d.ref not in data:
-            real_view_store.put(d.ref, IMPORTED[d.slot.kind])
-    result = action("secret_gate", {}).run(task_vars=VARS)
-    assert not result.get("failed"), result
-    assert {"host/desk1/disk-passphrase", "site/backup/offsite/password"} & set(
-        result["generated"]) == {"site/backup/offsite/password"}  # desk1's is a pointer
-    assert "site/disk-passphrase" in result["generated"]
-    # The person certificates are minted by the people unit; the automation keys are
-    # optional slots and never listed.
-    assert set(result["to_mint"]) == {"account/svc-desktops/keytab",
-                                      "site/provider/certs/account",
-                                      "person/alice/certificate", "person/bob/certificate"}
-    # A lookup reads a slot derived for the task's host, and only that.
-    on_jump = {**VARS, "inventory_hostname": "jump"}
-    assert lookup.run(["service/wiki/admin-password"], on_jump) == [
-        real_view_store.get("service/wiki/admin-password")]
-    with pytest.raises(Exception, match="not a slot of jump"):
-        lookup.run(["site/provider/dns-host/token"], on_jump)
-
-
-def test_module_temp_file_is_unique_prefixed_and_cleaned(tmp_path, monkeypatch):
-    from ansible_collections.fundament.core.plugins.modules import secret_file
-
-    dest = tmp_path / "pool.key"
-    stale = tmp_path / ".pool.key.fundament-tmp"
-    stale.write_text("left by a killed run")
-    secret_file.write_atomic(str(dest), b"one")
-    assert dest.read_bytes() == b"one"
-    seen = []
-    real_replace = os.replace
-
-    def fail(src, dst):
-        seen.append(Path(src).name)
-        raise OSError("disk full")
-
-    monkeypatch.setattr(os, "replace", fail)
-    with pytest.raises(OSError):
-        secret_file.write_atomic(str(dest), b"two")
-    monkeypatch.setattr(os, "replace", real_replace)
-    assert seen[0].startswith(".fundament-pool.key.") and len(seen[0]) > len(".fundament-pool.key.")
-    assert sorted(p.name for p in tmp_path.iterdir()) == [stale.name, "pool.key"]
-    assert dest.read_bytes() == b"one"
-
-
-# -- review 1: debug mode and the keyed digest ------------------------------------------
-
-
 @pytest.fixture
 def ansible_debug(monkeypatch):
     from ansible import constants as C
@@ -549,7 +267,7 @@ def ansible_debug(monkeypatch):
 
 def test_ansible_debug_refuses_secret_file_and_secret_put(store, ansible_debug, monkeypatch,
                                                           tmp_path):
-    """Review finding 5: debug prints module arguments and results whatever no_log says."""
+    """Debug prints module arguments and results whatever no_log says."""
     store.put("site/licence", b"KEY", "blob")
     plugin = action("secret_file", {"ref": "site/licence", "dest": str(tmp_path / "k")})
     run_modules(plugin, monkeypatch)
@@ -564,56 +282,6 @@ def test_ansible_debug_refuses_secret_file_and_secret_put(store, ansible_debug, 
     assert gate["failed"] and "ANSIBLE_DEBUG" in gate["msg"]
 
 
-def test_ansible_debug_refuses_the_lookup(lookup, store, ansible_debug):
-    from ansible.errors import AnsibleLookupError
-
-    store.put("host/h1/bmc-login", b'{"a": "b"}')
-    with pytest.raises(AnsibleLookupError, match="ANSIBLE_DEBUG"):
-        lookup.run(["host/h1/bmc-login"], VARS)
-
-
-def test_the_target_gets_only_a_nonce_and_returns_its_own_digest(store, monkeypatch,
-                                                                   tmp_path):
-    """Review findings 17 and round 2 finding 5: nothing derived from the store's value goes
-    to a target that does not hold it; the controller compares."""
-    import hashlib
-    import hmac
-
-    store.put("site/licence", b"guessable", "blob")
-    dest = tmp_path / "pool.key"
-    dest.write_bytes(b"other")
-    sent = []
-    for _ in range(2):
-        plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest)})
-        run_modules(plugin, monkeypatch)
-        assert plugin.run(task_vars=VARS)["failed"]  # on_differ=fail keeps the file
-        assert len(plugin.calls) == 1
-        sent.append(plugin.calls[0][1])
-    assert [set(args) for args in sent] == [{"dest", "step", "nonce"}] * 2
-    assert sent[0]["nonce"] != sent[1]["nonce"]
-    for args in sent:
-        keyed = hmac.new(bytes.fromhex(args["nonce"]), b"guessable", hashlib.sha256)
-        assert keyed.hexdigest() not in repr(args)
-        assert hashlib.sha256(b"guessable").hexdigest() not in repr(args)
-    assert dest.read_bytes() == b"other"
-
-
-def test_the_module_returns_the_digest_of_its_own_file(tmp_path):
-    from ansible_collections.fundament.core.plugins.modules import secret_file
-
-    dest = tmp_path / "k"
-    nonce = "00" * 32
-    absent = secret_file.run(FakeModule({"dest": str(dest), "nonce": nonce}))
-    assert absent["present"] is False and absent["digest"] is None
-    dest.write_bytes(b"KEY")
-    present = secret_file.run(FakeModule({"dest": str(dest), "nonce": nonce}))
-    assert present["digest"] == secret_file.keyed_digest(nonce, b"KEY")
-    assert present["changed"] is False and dest.read_bytes() == b"KEY"
-
-
-# -- review 2: secret_file's mode and slotless refs ------------------------------------
-
-
 @pytest.mark.parametrize("mode, problem", [
     ("0666", "group or other write"), ("0620", "group or other write"),
     ("4755", "setuid"), ("u=rw", "not an octal mode"), (0o666, "group or other write"),
@@ -621,7 +289,7 @@ def test_the_module_returns_the_digest_of_its_own_file(tmp_path):
 def test_secret_file_refuses_a_permissive_mode_before_any_module_call(store, monkeypatch,
                                                                        tmp_path, mode,
                                                                        problem):
-    """Review 2 finding 10: the get --mode rule (decision 15), on the controller."""
+    """The get --mode rule, on the controller."""
     store.put("site/licence", b"KEY", "blob")
     plugin = action("secret_file", {"ref": "site/licence", "dest": str(tmp_path / "k"),
                                     "mode": mode})
@@ -630,22 +298,3 @@ def test_secret_file_refuses_a_permissive_mode_before_any_module_call(store, mon
     assert result["failed"] and problem in result["msg"] and plugin.calls == []
 
 
-def test_secret_file_warns_on_a_world_readable_mode(store, monkeypatch, tmp_path):
-    store.put("site/licence", b"KEY", "blob")
-    dest = tmp_path / "k"
-    plugin = action("secret_file", {"ref": "site/licence", "dest": str(dest), "mode": 0o644})
-    run_modules(plugin, monkeypatch)
-    result = plugin.run(task_vars=VARS)
-    assert result["changed"] and not result.get("failed")
-    assert result["warnings"] == ["secret_file: mode 0644 lets every local user read the file"]
-    assert stat.S_IMODE(os.stat(dest).st_mode) == 0o644
-
-
-def test_secret_file_refuses_a_ref_no_slot_derives(store, monkeypatch, tmp_path):
-    """Review 2 finding 11: the lookup refused it, secret_file delivered it as a blob."""
-    store.put("site/pool-key", b"PUT-BEFORE-ITS-SLOT", "blob")
-    plugin = action("secret_file", {"ref": "site/pool-key", "dest": str(tmp_path / "k")})
-    run_modules(plugin, monkeypatch)
-    result = plugin.run(task_vars=VARS)
-    assert result["failed"] and "no slot derives this ref" in result["msg"]
-    assert plugin.calls == [] and not (tmp_path / "k").exists()

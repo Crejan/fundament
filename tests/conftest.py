@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -41,13 +40,6 @@ def run_tool():
 @pytest.fixture
 def git():
     return _git
-
-
-@pytest.fixture
-def hook_payload():
-    def make(**tool_input) -> str:
-        return json.dumps({"tool_input": tool_input, "cwd": str(ROOT)})
-    return make
 
 
 @pytest.fixture

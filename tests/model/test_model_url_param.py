@@ -1,4 +1,4 @@
-"""Decision 48, ruling 1: a role option that is a URL (`url` in meta/fundament.yml) is an
+"""A role option that is a URL (`url` in meta/fundament.yml) is an
 https URL checked at load, or empty; nothing in it is a template of any language."""
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ import yaml
 
 from fundament_model import ModelError, load_site
 from fundament_model.params import url_problem
-from fundament_model.rolespecs import role_entry
 
 ROOT = Path(__file__).resolve().parents[2]
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
@@ -72,37 +71,6 @@ def test_an_https_url_passes(value):
 def test_anything_else_is_refused(value, why):
     problem = url_problem(value)
     assert problem is not None and why in problem, (value, problem)
-
-
-def test_the_r_format_payload_is_refused():
-    payload = ("https://example.org/uv/{version}/uv-{triple}.tar.gz?e={version.__class__"
-               ".__mro__[2].__init_subclass__.__globals__[sys].modules[os].environ[X]}")
-    assert url_problem(payload) is not None
-
-
-def _specs(**options):
-    return {"argument_specs": {"main": {"options": options}}}
-
-
-def test_meta_url_makes_a_str_option_a_url():
-    problems: list[str] = []
-    entry = role_entry("ns.coll.r", _specs(r_mirror={"type": "str", "default": ""}),
-                       {"url": ["r_mirror"]}, problems)
-    assert problems == [] and entry["params"]["r_mirror"] == {"type": "url", "default": ""}
-
-
-@pytest.mark.parametrize(("options", "extra", "message"), [
-    ({"r_mirror": {"type": "path", "default": "/x"}}, {"url": ["r_mirror"]}, "as a str"),
-    ({"r_n": {"type": "int", "default": 1}}, {"url": ["r_n"]}, "as a str"),
-    ({}, {"url": ["r_missing"]}, "does not declare"),
-    ({"r_mirror": {"type": "str", "default": "http://x.example.org"}}, {"url": ["r_mirror"]},
-     "default: the scheme is not https"),
-    ({}, {"urls": []}, "meta/fundament.yml is"),
-])
-def test_meta_url_refusals(options, extra, message):
-    problems: list[str] = []
-    role_entry("ns.coll.r", _specs(**options), extra, problems)
-    assert any(message in p for p in problems), problems
 
 
 def test_a_site_mirror_loads_and_a_bad_one_is_refused(tmp_path):

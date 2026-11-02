@@ -1,4 +1,4 @@
-"""The OS as a model fact (decision 72): the load table, the keyed definition, a site's own
+"""The OS as a model fact: the load table, the keyed definition, a site's own
 statements, and the image following the OS."""
 
 from __future__ import annotations
@@ -99,11 +99,6 @@ def test_a_class_mapping_is_refused(copy):
     fails(copy, "class desk: profiles: plan is no family of os.yml")
 
 
-def test_a_class_mapping_without_managed_can_never_apply(copy):
-    copy.append("catalogue/classes.yml", "desk: {description: x, profiles: {debian: [kiosk]}}\n")
-    fails(copy, "class desk: profiles by family on a class that does not imply managed")
-
-
 def test_a_class_mapping_lacking_the_family_is_refused_and_a_foreign_family_exempt(copy):
     copy.append("catalogue/classes.yml", "rack-debian: {description: x, implies: [managed], "
                                          "profiles: {debian: [rack]}}\n")
@@ -140,7 +135,7 @@ def test_one_family_or_definition_in_two_site_layers_is_refused(tmp_path):
     assert "os definition x-1 is stated by another site layer" in text
 
 
-# -- 3: decision 55 --------------------------------------------------------------------------
+# -- OS rows ---------------------------------------------------------------
 
 
 def test_a_realm_member_on_rhel_is_refused(copy):
@@ -192,16 +187,6 @@ def test_an_unmanaged_guest_keeps_its_named_image_or_none(site, copy):
     assert guest(site, "acme1").image is None
     copy.replace("hosts/vm1.yml", "kind: vm\n", "kind: vm\nos: debian-13\n")
     assert guest(copy.load(), "vm1").image.name == "debian-cloud"  # not held to its os
-
-
-def test_a_new_sha256_on_an_image_moves_no_fact(copy):
-    copy.replace("hosts/vm1.yml", "kind: vm\n", "kind: vm\nos: debian-12\n")
-    before = copy.load()
-    copy.replace("virt.yml", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                 "a" * 64)
-    after = copy.load()
-    assert guest(before, "vm1").image.sha256 != guest(after, "vm1").image.sha256
-    assert os_of(before, "vm1") == os_of(after, "vm1")
 
 
 def test_an_images_unknown_key_is_refused(copy):

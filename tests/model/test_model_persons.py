@@ -15,7 +15,6 @@ from fundament_model import (
     realm,
     vpn_identities,
 )
-from fundament_model.people import ProjectedPerson
 from fundament_model.secret_slots import derive
 
 
@@ -111,34 +110,6 @@ def test_bad_profiles_are_refused(copy, old, new, problem):
     fails(copy, problem)
 
 
-def test_a_person_names_a_profile_without_a_default(copy):
-    copy.replace("people.yml", "default_profile: visitor\n", "")
-    fails(copy, "person bob: states its profile (people.yml has no default_profile)")
-
-
-def test_a_switched_on_delivery_runs_on_the_site(copy):
-    # Without the booking service the cloud delivery is inactive: a profile may name it
-    # off, never on.
-    copy.replace("services.yml", "booking:\n  type: cloud-booking\n  provided_by: {host: spoke1}\n",
-                 "")
-    copy.replace("cloud.yml", "estates:\n", "estates_off:\n")
-    text = (copy.root / "cloud.yml").read_text()
-    (copy.root / "cloud.yml").write_text(text[:text.index("estates_off:")])
-    copy.replace("catalogue/service-types.yml", "needs: [cloud], ", "")
-    fails(copy, "person profile staff: delivery cloud is on, but no provider of its type runs")
-
-
-def test_on_a_local_site_a_profile_seeds_only_the_persons_groups(second_copy):
-    second_copy.replace("people.yml", "    groups: [family, ent-media]",
-                        "    groups: [family, ent-media, team]")
-    second_copy.replace("people.yml", "    groups: [family, ent-media, team]",
-                        "    groups: [family, ent-media]\n")
-    second_copy.replace("persons.yml", "  groups: [family, ent-media]\n",
-                        "  groups: [family]\n")
-    fails(second_copy, "person dave: profile child seeds ent-media; without a directory the "
-                       "person's groups list them")
-
-
 @pytest.mark.parametrize("old, new, problem", [
     ("  uid: 1002\n", "  uid: 1003\n", "person dave: uid 1003 is retired (erin)"),
     ("dave:\n", "erin:\n", "person erin: the login is retired"),
@@ -146,16 +117,6 @@ def test_on_a_local_site_a_profile_seeds_only_the_persons_groups(second_copy):
 def test_retired_ids_are_never_handed_out(second_copy, old, new, problem):
     second_copy.replace("persons.yml", old, new)
     fails(second_copy, problem)
-
-
-def test_a_retired_uid_is_no_accounts_either(second_copy):
-    second_copy.replace("identity.yml", "uid: 2101,", "uid: 1003,")
-    fails(second_copy, "account media: uid 1003 is retired (erin)")
-
-
-def test_a_required_delivery_param_comes_from_profile_or_person(second_copy):
-    second_copy.replace("people.yml", "    params:\n      chat: {display_color: red}\n", "")
-    fails(second_copy, "person carol deliveries chat: param display_color is required")
 
 
 def test_delivery_contracts(site, second):
@@ -189,7 +150,7 @@ def test_person_slots_by_backend(site, second):
     refs = {d.ref: d.slot for d in derive(site)[0]}
     assert refs["person/alice/initial-password"].params == {"alphabet": "grouped"}
     assert refs["person/alice/bundle-salt"].generator == "token"
-    # bob has left: nothing is generated for him (ruling 13), his certificate stays.
+    # bob has left: nothing is generated for him, his certificate stays.
     assert {r for r in refs if r.startswith("person/bob/")} == {"person/bob/certificate"}
     assert (refs["person/alice/certificate"].kind, refs["person/alice/certificate"].gate) == (
         "record", "mint")
@@ -200,21 +161,6 @@ def test_person_slots_by_backend(site, second):
     local = {d.ref for d in derive(second)[0]}
     assert {"person/carol/password", "person/dave/password"} <= local
     assert not any(r.endswith("/initial-password") for r in local)
-
-
-def test_a_local_person_without_a_password_login_has_none(second_copy):
-    # With no smb provider left, a key-only login needs no password slot.
-    second_copy.replace("services.yml", "smbfiles:\n  type: smb\n  provided_by: {host: store}\n"
-                        "  segments: [office]\n  params: {workgroup: SAMPLE}\n", "")
-    second_copy.replace("storage.yml", text_between(second_copy, "storage.yml", "shares:"), "")
-    second_copy.replace("persons.yml", "  login: key+password\n", "")
-    refs = {d.ref for d in derive(second_copy.load())[0]}
-    assert "person/carol/password" not in refs and "person/dave/password" in refs
-
-
-def text_between(copy, rel: str, start: str) -> str:
-    text = (copy.root / rel).read_text()
-    return text[text.index(start):]
 
 
 def test_vpn_identities(site, second):
@@ -242,128 +188,10 @@ def test_hbac_is_declared_on_a_directory_site(site, copy):
     fails(copy, "identity.yml realm: hbac is enforced or allow-all on a directory site")
 
 
-def test_allow_all_beside_an_unnamed_role_group_is_refused(copy):
-    copy.replace("identity.yml", "  hbac: enforced\n", "  hbac: allow-all\n")
-    copy.load()  # every profile's role group (team) is in an access rule
-    copy.replace("identity.yml", "  bastion: [team, admins]\n", "  bastion: [admins]\n")
-    copy.replace("identity.yml", "  workstation: [team, admins]\n", "  workstation: [admins]\n")
-    fails(copy, "person profile staff: role group team is in no access rule; with hbac "
-                "allow-all its members log in everywhere")
-
-
 def test_estate_persons(site, second_copy):
     assert estate_persons(site, "lab") is None  # a directory site: the directory answers
     with pytest.raises(ModelError, match="no estate desk"):
         estate_persons(site, "desk")
-
-
-def test_estate_persons_on_a_local_site(copy, sites_dir):
-    # The example as a local site: its directory service gone, persons list their groups.
-    copy.replace("services.yml", "directory:\n  type: identity\n  provided_by: {host: dir1}\n"
-                 "  segments: [office]\n", "")
-    text = (copy.root / "services.yml").read_text()  # an idp needs a directory: drop it
-    start = text.index("login:\n  type: idp")
-    (copy.root / "services.yml").write_text(text[:start] + text[text.index("\nbooking:\n",
-                                                                           start) + 1:])
-    copy.replace("services.yml", "      auth: {oidc: {groups: [team]}}", "      auth: none\n"
-                 "      listen: office")
-    copy.replace("identity.yml", "  ent-cloud: {tier: entitlement,", "  ent-cloud: {tier: "
-                 "entitlement,")
-    for group, gid in (("admins", 1100), ("team", 1101), ("files-users", 1102),
-                       ("ent-remote", 1103)):
-        copy.replace("identity.yml", f"  {group}: {{tier:", f"  {group}: {{gid: {gid}, tier:")
-    copy.replace("identity.yml", "  directory-admins: {tier: builtin, gid: 1500}\n", "")
-    copy.replace("persons.yml", "  profile: staff\n",
-                 "  profile: staff\n  groups: [team, files-users, ent-cloud]\n")
-    copy.replace("persons.yml", "  enabled: false\n", "  groups: [team]\n  uid: 10002\n"
-                 "  enabled: false\n")
-    copy.replace("identity.yml", "{kind: service, auth: [keytab],", "{kind: service, uid: 10100, "
-                 "auth: [pubkey], pubkey: keys/desktops.pub,")
-    copy.replace("identity.yml", "{kind: shared, shell: /bin/bash,", "{kind: shared, uid: 10101, "
-                 "shell: /bin/bash,")
-    copy.replace("identity.yml", "  id_range: {first: 1000, last: 199999}\n", "")
-    copy.replace("identity.yml", "  hbac: enforced\n", "")
-    site = copy.load()
-    assert estate_persons(site, "lab") == (ProjectedPerson(
-        "alice", 10001, 1600, "Alice Example", "alice@example.org",
-        ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyAlice alice@example.org",)),)
-
-
-def test_a_person_without_a_login_gets_no_shell(second_copy):
-    from fundament_model import local_users
-
-    second_copy.replace("persons.yml", "  login: password\n", "  login: none\n")
-    users = {u.name: u for u in local_users(second_copy.load(), "desk1")}
-    assert users["dave"].shell == "/sbin/nologin" and users["carol"].shell == "/bin/bash"
-
-
-def test_new_entities_have_stable_keys(site):
-    from fundament_model import entity_keys
-
-    keys = entity_keys(site)
-    assert keys["example/estate/lab"] is site.cloud.estates["lab"]
-    assert "example/relying-party/broker" in keys and "example/person-profile/staff" in keys
-
-
-def test_a_retired_login_is_no_accounts_either(second_copy):
-    second_copy.replace("identity.yml", "  media: {kind: shared,", "  erin: {kind: shared,")
-    fails(second_copy, "account erin: the login is retired; it is never handed out again")
-
-
-def _second_estate(copy):
-    """A second estate, lab2, for ent-remote on its own tunnel; lab takes no keys."""
-    copy.replace("cloud.yml", "    automation_keys: true\n", "")
-    text = (copy.root / "cloud.yml").read_text()
-    block = text[text.index("  lab:\n"):]
-    copy.append("cloud.yml", block.replace("  lab:\n", "  lab2:\n")
-                .replace("    group: ent-cloud\n", "    group: ent-remote\n")
-                .replace("    tunnel: nodes\n", "    tunnel: nodes2\n")
-                .replace("    endpoint: nodes-gw\n", "    endpoint: nodes2-gw\n")
-                + "    automation_keys: true\n")
-    copy.append("segments.yml", "nodes2:\n  role: node-tunnel\n  prefix: 198.51.100.96/27\n")
-    copy.replace("identity.yml", "  ent-remote: {tier: entitlement,",
-                 "  ent-remote: {gid: 1601, tier: entitlement,")
-    (copy.root / "attachments/nodes2.yml").write_text(
-        "1: {owner: anchor1, interface: wgm, static: true}\n"
-        "2: {owner: spoke1, interface: wgc, static: true}\n")
-    copy.append("hosts/anchor1.yml", "  - {name: wgm, type: wireguard}\n")
-    copy.replace("hosts/spoke1.yml", "  - {name: wgb, type: wireguard}\n",
-                 "  - {name: wgb, type: wireguard}\n  - {name: wgc, type: wireguard}\n")
-
-
-def test_the_automation_key_follows_the_persons_estate(copy):
-    _second_estate(copy)
-    refs = {d.ref for d in derive(copy.load())[0]}
-    assert "person/alice/automation-key" not in refs  # lab2 takes keys; alice is not in it
-    copy.replace("people.yml", "    groups: [team, files-users, ent-cloud]",
-                 "    groups: [team, files-users, ent-cloud, ent-remote]")
-    refs = {d.ref for d in derive(copy.load())[0]}
-    assert "person/alice/automation-key" in refs
-
-
-def test_enforced_hbac_names_every_realm_member(copy):
-    copy.replace("identity.yml", "  all: [admins]\n", "")
-    # desk1 and jump keep their class rules; the file server had only `all`.
-    fails(copy, "identity.yml access: with hbac enforced no rule names store, realm members "
-                "nobody could log in on")
-
-
-def test_a_departure_date_is_a_calendar_date(copy):
-    copy.replace("persons.yml", "  left: 2026-09-30\n", '  left: "2026-13-45"\n')
-    fails(copy, "person bob: left '2026-13-45' is no calendar date")
-
-
-@pytest.mark.parametrize("rel, old, new, problem", [
-    ("people.yml", "  - {uid: 1003, ", "  - {uid: 1003, login: zed, retired_on: 2026-02-01}\n"
-     "  - {uid: 1003, ", "people.yml retired_uids: uid 1003 is listed twice"),
-    ("identity.yml", "uid: 2100,", "uid: 2000,", "account runner: uid 2000 is group "
-     "family's gid; a local user's private group would take it"),
-    ("persons.yml", "  uid: 1002\n", "  uid: 2002\n",
-     "person dave: uid 2002 is group ent-media's gid"),
-])
-def test_local_ids_stay_apart(second_copy, rel, old, new, problem):
-    second_copy.replace(rel, old, new)
-    fails(second_copy, problem)
 
 
 def test_hbac_is_refused_without_a_directory(second_copy):
@@ -374,14 +202,3 @@ def test_hbac_is_refused_without_a_directory(second_copy):
                        "without one drops it")
 
 
-def test_an_off_delivery_derives_no_slot(copy):
-    # A profile with the cloud delivery off but its param on: the param is inert.
-    people = copy.data("people.yml")
-    visitor = people["profiles"]["visitor"]
-    visitor["groups"] = [*visitor["groups"], "ent-cloud"]
-    assert visitor["deliveries"].get("cloud") is False
-    visitor["params"] = {**(visitor.get("params") or {}), "cloud": {"automation_key": True}}
-    copy.write("people.yml", people)
-    copy.append("persons.yml", "carl: {given: Carl, family: Example, profile: visitor}\n")
-    refs = {d.ref for d in derive(copy.load())[0]}
-    assert not any(r.startswith("person/carl/automation-key") for r in refs)

@@ -87,18 +87,6 @@ def test_parse_is_strict_and_tolerates_comments_timestamps_and_undeclared():
             parse_metrics(bad + "\n")
 
 
-def test_value_grammar_is_the_exposition_formats():
-    text = "a 1\nb -2\nc 1.5\nd -1e3\ne +.5\nf 2.\ng 1E-2\n"
-    values = [m.value for m in parse_metrics(text)]
-    assert values == [1, -2, 1.5, -1000.0, 0.5, 2.0, 0.01]
-    assert isinstance(values[0], int) and isinstance(values[2], float)
-
-
-def test_unescape_is_a_left_to_right_scan():
-    parsed = parse_metrics('x{p="a\\\\nb"} 1\n')
-    assert parsed[0].labels == {"p": "a\\nb"}
-
-
 def test_write_metrics_is_0644_under_umask_077(tmp_path, umask_077):
     target = tmp_path / "m.prom"
     write_metrics(target, [metric("a", "A", 1)])

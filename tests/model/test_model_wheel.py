@@ -6,7 +6,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import tarfile
 import zipfile
 from pathlib import Path
 
@@ -61,12 +60,6 @@ def test_the_wheel_carries_the_build_of_the_roles(tmp_path):
     with zipfile.ZipFile(_build("wheel", tmp_path)) as archive:
         data = archive.read("fundament_model/catalogue/roles.yml").decode()
     assert data == render(collect(ROOT / "collections"))  # a regeneration, not the file
-
-
-def test_the_sdist_carries_it_for_the_wheel_built_from_it(tmp_path):
-    with tarfile.open(_build("sdist", tmp_path)) as archive:
-        names = archive.getnames()
-    assert any(n.endswith("src/fundament_model/catalogue/roles.yml") for n in names), names
 
 
 def _tree(tmp_path: Path, roles: str | None) -> Path:

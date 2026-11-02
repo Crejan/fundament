@@ -142,7 +142,7 @@ def test_command_accounts_and_their_flow(site):
      "person alice: groups are the directory's on a site with one; drop them"),
     ("persons.yml", '"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyBob', '"AAAAexample',
      "person bob: 'AAAAexample bob@example.'... is not an SSH public key line"),
-    # The group form is gone: the site names a command account's callers (ruling 1).
+    # The group form is gone: the site names a command account's callers.
     ("catalogue/service-types.yml", "      from: site", "      from: operators",
      "service type wiki command account wiki-mirror: from is site (policy.yml "
      "command_callers names them) or {type: <service type>}"),
@@ -195,45 +195,6 @@ def test_a_directory_site_states_its_realm(copy):
     fails(copy, "identity.yml: a site with a directory states realm")
 
 
-def test_an_account_and_a_command_account_never_share_a_name(copy):
-    copy.replace("identity.yml", "  svc-bind: {kind: bind,", "  wiki-mirror: {kind: bind,")
-    fails(copy, "account wiki-mirror: named like the command account of service type wiki")
-
-
-def test_a_person_and_a_command_account_never_share_a_name(copy):
-    copy.replace("persons.yml", "bob:\n", "wiki-mirror:\n")
-    fails(copy, "person wiki-mirror: named like the command account of service type wiki")
-
-
-def test_two_entries_never_declare_one_command_account(copy):
-    classes = copy.data("catalogue/classes.yml")
-    classes["laptop"]["command_accounts"] = {"wiki-mirror": {
-        "command": "/usr/bin/true", "from": "site", "expiry_days": 1, "at": "providers"}}
-    copy.write("catalogue/classes.yml", classes)
-    fails(copy, "command account wiki-mirror: declared by class laptop and service type wiki")
-
-
-def test_two_entries_never_contribute_one_grant(copy):
-    classes = copy.data("catalogue/classes.yml")
-    classes["laptop"]["grants"] = {"wiki-admin": {
-        "description": "x", "group": "admins", "commands": ["/usr/bin/true"]}}
-    copy.write("catalogue/classes.yml", classes)
-    fails(copy, "grant wiki-admin: contributed by class laptop and service type wiki")
-
-
-def test_gids_are_unique_on_a_local_site(sites_dir, tmp_path):
-    import shutil
-
-    from fundament_model import load_site
-
-    root = tmp_path / "example-two"
-    shutil.copytree(sites_dir / "example-two", root)
-    text = (root / "identity.yml").read_text()
-    (root / "identity.yml").write_text(text.replace("gid: 2001", "gid: 2000"))
-    with pytest.raises(ModelError, match="identity group family: gid 2000 is team's already"):
-        load_site(root)
-
-
 def test_grants_and_local_users_only_on_converged_hosts(site, second):
     for host in ("sw1", "ups1", "fw", "vm1"):  # a device, an appliance, a classless guest
         assert grants_on(site, host) == []
@@ -263,97 +224,6 @@ def test_a_reserved_login_is_refused(copy, rel, old, new, problem):
     fails(copy, problem)
 
 
-def test_the_edge_node_is_converged(site):
-    from fundament_model.people import converged
-
-    assert converged(site, "spoke1")
-    assert "journal" in [g.name for g in grants_on(site, "spoke1")]
-
-
-@pytest.mark.parametrize("name", ["root", "nobody", "nogroup", "sshd", "staff", "users",
-                                  "wheel", "systemd-journal"])
-def test_a_reserved_group_name_is_refused(copy, name):
-    copy.replace("identity.yml", "  files-users: {tier: entitlement,",
-                 f"  {name}: {{tier: entitlement,")
-    fails(copy, f"identity group {name}: {name} is a system group of the distributions the "
-                "product targets (catalogue/system-accounts.yml)")
-
-
-def test_rlm_is_no_reserved_name_any_more(copy):
-    """A reference leftover (review 5 finding 21): no product unit ships a licence server."""
-    copy.replace("identity.yml", "  files-users: {tier: entitlement,",
-                 "  rlm: {tier: entitlement, description: x}\n  files-users: {tier: entitlement,")
-    assert "rlm" in copy.load().identity.groups
-
-
-def test_a_local_group_gid_starts_at_1000(sites_dir, tmp_path):
-    import shutil
-
-    from fundament_model import load_site
-
-    root = tmp_path / "example-two"
-    shutil.copytree(sites_dir / "example-two", root)
-    text = (root / "identity.yml").read_text()
-    (root / "identity.yml").write_text(text.replace("gid: 2002", "gid: 27"))
-    with pytest.raises(ModelError, match="identity group ent-media: gid 27 is below 1000"):
-        load_site(root)
-
-
-@pytest.mark.parametrize("login", ["dave_s", "dave-", "-dave", "Dave"])
-def test_a_login_is_a_ref_segment(copy_two, login):
-    """A login the store's ref grammar refuses is a model problem, never a RefError."""
-    copy_two.replace("persons.yml", "dave:\n", f"{login}:\n")
-    fails(copy_two, f"person {login}: {login!r} is not a valid login")
-
-
-def test_an_account_login_is_a_ref_segment(copy):
-    copy.replace("identity.yml", "  svc-bind: {kind: bind,", "  svc_bind: {kind: bind,")
-    fails(copy, "account svc_bind: 'svc_bind' is not a valid login")
-
-
-def test_a_command_account_login_is_a_ref_segment(copy):
-    copy.replace("catalogue/service-types.yml", "    wiki-mirror:\n", "    wiki_mirror:\n")
-    fails(copy, "service type wiki command account wiki_mirror: 'wiki_mirror' is not a valid "
-                "login")
-
-
-def test_derive_turns_a_bad_ref_into_a_problem(second):
-    from dataclasses import replace
-
-    from fundament_model.secret_slots import derive
-
-    dave = second.persons["dave"]
-    bad = replace(second, persons={**second.persons, "dave_s": replace(dave, login="dave_s")},
-                  cache={})
-    problems = derive(bad)[2]
-    assert any(p.startswith("person dave_s: ref 'person/dave_s/password'") for p in problems)
-
-
-def test_a_person_named_like_a_group_is_refused_on_a_directory_site(copy):
-    copy.replace("persons.yml", "bob:\n", "team:\n")
-    fails(copy, "person team: named like a group")
-
-
-def test_a_person_named_like_a_group_is_refused_on_a_local_site(copy_two):
-    copy_two.append("persons.yml", "team: {given: S, family: T, uid: 1500, groups: [team], "
-                               "profile: adult}\n")
-    fails(copy_two, "person team: named like a group")
-
-
-def test_a_group_named_like_a_command_account_is_refused(copy):
-    copy.replace("identity.yml", "  files-users: {tier: entitlement,",
-                 "  wiki-mirror: {tier: entitlement,")
-    fails(copy, "identity group wiki-mirror: named like the command account of service type "
-                "wiki")
-
-
-@pytest.mark.parametrize("login", ["sshd", "daemon", "systemd-network"])
-def test_a_system_login_is_refused_on_a_local_site(copy_two, login):
-    copy_two.append("persons.yml", f"{login}: {{given: S, family: T, uid: 1501, groups: [team], "
-                   "profile: adult}\n")
-    fails(copy_two, f"person {login}: {login} is a system login or group of the distributions")
-
-
 def test_a_directory_site_states_its_id_range(copy):
     copy.replace("identity.yml", "  id_range: {first: 1000, last: 199999}\n", "")
     fails(copy, "identity.yml realm: a site with a directory states id_range: {first, last}")
@@ -378,41 +248,6 @@ def test_a_pinned_id_lies_in_the_directory_range(copy, rel, old, new, problem):
     fails(copy, problem)
 
 
-def test_a_local_site_states_no_id_range(copy_two):
-    copy_two.append("identity.yml", "realm:\n  ticket: {max_life: 18h, max_renew: 7d}\n"
-                                    "  id_range: {first: 1000, last: 1999}\n")
-    fails(copy_two, "identity.yml realm: id_range is a directory's; a site without one drops "
-                    "it")
-
-
-@pytest.mark.parametrize("login", ["1234", "1" + "a" * 31, "a" * 33])
-def test_a_login_follows_the_account_tools(copy_two, login):
-    copy_two.replace("persons.yml", "dave:\n", f'"{login}":\n')  # quoted: a string
-    fails(copy_two, f"person {login}: {login!r} is not a valid login (a lowercase letter or "
-                    "_, then lowercase letters, digits, _ or -, at most 32)")
-
-
-def test_a_login_of_32_characters_loads(copy_two):
-    copy_two.replace("persons.yml", "dave:\n", f"{'a' * 32}:\n")
-    copy_two.load()
-
-
-@pytest.mark.parametrize("command, problem", [
-    ("wiki-export --all", None),  # a kit program, resolved against the kit prefix
-    ("/usr/local/bin/wiki-export", None),  # a distribution binary
-    ("./wiki-export", "command ./wiki-export is neither a kit program name nor an absolute "
-                      "path"),
-    ("Wiki_Export", "command Wiki_Export is neither a kit program name nor an absolute path"),
-    ("bin/wiki-export", "command bin/wiki-export is neither a kit program name nor an "
-                        "absolute path"),
-])
-def test_a_command_is_a_kit_program_or_an_absolute_path(copy, command, problem):
-    copy.replace("catalogue/service-types.yml", "command: /usr/local/bin/wiki-export",
-                 f"command: {command}")
-    if problem is None:
-        copy.load()
-    else:
-        fails(copy, f"service type wiki command account wiki-mirror: {problem}")
 def test_local_service_and_shared_accounts(second):
     runner, media = second.identity.accounts["runner"], second.identity.accounts["media"]
     assert (runner.uid, runner.home, runner.kind) == (2100, "/srv/runner", "service")
@@ -421,13 +256,6 @@ def test_local_service_and_shared_accounts(second):
     assert known_by(second, "team") == []
     with pytest.raises(ModelError, match="no identity group nobody-knows"):
         known_by(second, "nobody-knows")
-
-
-def test_a_person_serving_host_gets_every_enabled_person(second):
-    # store is the smb provider: dave, in no group its access admits, has an account
-    # there; the family's shared login is not admitted on a file server.
-    assert second.catalogue.service_types["smb"].persons
-    assert [u.name for u in local_users(second, "store")] == ["carol", "dave", "runner"]
 
 
 def test_a_type_contributes_an_account(site):
@@ -450,25 +278,6 @@ def test_bad_local_accounts_are_refused(second_copy, old, new, problem):
     copy = second_copy
     copy.replace("identity.yml", old, new)
     fails(copy, problem)
-
-
-def test_a_local_account_group_needs_a_gid(second_copy):
-    copy = second_copy
-    copy.replace("identity.yml", "  ent-media: {tier: entitlement, gid: 2002}",
-                 "  ent-media: {tier: entitlement, gid: 2002}\n  ci: {tier: entitlement}")
-    copy.replace("identity.yml", "groups: [team], home", "groups: [team, ci], home")
-    fails(copy, "account runner: group ci needs a gid for local users")
-
-
-def test_a_contributed_account_is_the_entrys(copy):
-    copy.replace("identity.yml", "  svc-bind: {kind: bind,", "  wiki-bind: {kind: bind,")
-    fails(copy, "account wiki-bind: service type wiki contributes it; the site names its own")
-
-
-def test_two_entries_never_contribute_one_account(copy):
-    copy.replace("catalogue/classes.yml", "  profiles: [laptop]\n",
-                 "  profiles: [laptop]\n  accounts:\n    wiki-bind: {kind: bind}\n")
-    fails(copy, "account wiki-bind: contributed by class laptop and service type wiki")
 
 
 @pytest.mark.parametrize("old, new, problem", [

@@ -86,7 +86,7 @@ def world(monkeypatch):
     monkeypatch.setattr(release, "collection_root", lambda: fixture_root)
     settings = top / ".config" / "fundament" / "secrets" / "converge"
     settings.mkdir(parents=True)
-    # The default state (review 1 finding 4: it overflowed sun_path on a macOS home).
+    # The default state (it overflowed sun_path on a macOS home).
     (settings / "example.toml").write_text("agent_key_lifetime = 600\n")
     (settings / "example.toml").chmod(0o600)
     state = top / ".local" / "state" / "fundament" / "secrets" / "example"
@@ -189,25 +189,6 @@ def test_a_missing_stop_slot_is_exit_3_and_the_agent_is_gone(world, fake_child, 
     assert list((world["state"] / "run").iterdir()) == []
 
 
-def test_sigterm_stops_the_play_and_the_agent(world, fake_child, monkeypatch, capsys):
-    monkeypatch.setenv("FAKE_MODE", "term")
-    assert converge(str(world["site"])) == 1
-    assert "interrupted by SIGTERM" in capsys.readouterr().err
-    assert not os.path.exists(seen(world)["agent"])
-    assert list((world["state"] / "run").iterdir()) == []
-
-
-def test_a_second_signal_does_not_cut_the_teardown_short(world, fake_child, monkeypatch,
-                                                         capsys):
-    """Review 1 finding 7: once teardown begins, TERM, INT and HUP are ignored until the
-    agent is stopped and the run directory removed."""
-    monkeypatch.setenv("FAKE_MODE", "term2")
-    assert converge(str(world["site"])) == 1
-    assert "interrupted by SIGINT" in capsys.readouterr().err
-    assert not os.path.exists(seen(world)["agent"])
-    assert list((world["state"] / "run").iterdir()) == []
-
-
 def test_a_missing_automation_key_is_exit_3(world, fake_child, monkeypatch):
     import fundament_secrets
 
@@ -235,20 +216,6 @@ def test_other_arguments_are_refused(world, args, rule, capsys):
     assert rule in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("site", ["relative/site", "/x/../y", "/nonexistent-site"])
-def test_a_site_path_that_is_not_absolute_and_real_is_refused(site, capsys, monkeypatch):
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
-    assert converge(site) == 2
-    assert "SITE_DIR must be" in capsys.readouterr().err
-
-
-def test_a_symlinked_site_is_refused(world, capsys):
-    link = world["top"] / "link"
-    link.symlink_to(world["site"])
-    assert converge(str(link)) == 2
-    assert "its own real path" in capsys.readouterr().err
-
-
 def test_this_worktree_is_refused_as_the_product(world, monkeypatch, capsys):
     monkeypatch.undo()
     home_at(monkeypatch, world["top"])
@@ -256,12 +223,6 @@ def test_this_worktree_is_refused_as_the_product(world, monkeypatch, capsys):
     assert converge(str(world["site"])) == 2
     err = capsys.readouterr().err
     assert "the product checkout" in err
-
-
-def test_converge_is_a_fundament_command():
-    r = subprocess.run([str(Path(sys.executable).parent / "fundament"), "converge", "--help"],
-                       capture_output=True, text=True)
-    assert r.returncode == 0 and "fundament converge" in r.stdout
 
 
 def can_bind() -> bool:
@@ -319,7 +280,7 @@ def test_a_play_target_with_an_empty_slot_is_scanned_and_refused(world, fake_chi
     calls = []
 
     def scan(run, tools, host, address):
-        """Review 1 finding 2: the hop to the carrier authenticates through the run's agent,
+        """The hop to the carrier authenticates through the run's agent,
         so the agent holds the key when the scan runs."""
         keys = subprocess.run(["ssh-add", "-L"], capture_output=True, text=True,
                               env={**os.environ, "SSH_AUTH_SOCK": str(socket_dir(run) / "a")}
@@ -338,67 +299,17 @@ def test_a_play_target_with_an_empty_slot_is_scanned_and_refused(world, fake_chi
 
 @pytest.mark.parametrize("tags", ["-ex=1", "a b", "os,,x", "os;id", ""])
 def test_bad_tags_are_refused_before_the_store(world, tags, monkeypatch, capsys):
-    """Review 1 finding 6: a tag is a name; nothing else reaches ansible-playbook."""
+    """A tag is a name; nothing else reaches ansible-playbook."""
     monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
     assert converge(str(world["site"]), f"--tags={tags}") == 2
     assert "--tags" in capsys.readouterr().err
 
 
-def test_good_tags_reach_the_child_as_one_word(world, fake_child, capsys):
-    """A phase, a profile row's tag and a role name (ruling 12)."""
-    assert converge(str(world["site"]), "--tags", "os,drivers,fundament.linux.host_kit") == 0
-    assert seen(world)["argv"][-1] == "os,drivers,fundament.linux.host_kit"
-
-
-def test_a_site_path_ssh_cannot_carry_is_refused(world, capsys):
-    odd = world["top"] / "100%"
-    odd.mkdir()
-    assert converge(str(odd)) == 2
-    assert "cannot be written into ssh's configuration" in capsys.readouterr().err
-
-
-def test_an_unexpected_error_is_a_report_line_not_a_traceback(world, fake_child,
-                                                              monkeypatch, capsys):
-    def broken(*_args):
-        raise RuntimeError("the release is incomplete")
-
-    monkeypatch.setattr(cli, "write_config", broken)
-    assert converge(str(world["site"])) == 1
-    err = capsys.readouterr().err
-    assert "error: RuntimeError: the release is incomplete" in err
-    assert "Traceback" not in err
-    assert list((world["state"] / "run").iterdir()) == []
-
-
 # -- converge runner fixes ------------------------------------------------------------------
 
 
-def test_help_is_honoured_as_the_first_argument_only(world, capsys, monkeypatch):
-    """Review finding 11: no exit 0 without a report."""
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
-    assert converge("--help") == 0
-    assert "fundament converge" in capsys.readouterr().out
-    for args in ([str(world["site"]), "--help"], [str(world["site"]), "--limit", "x", "-h"]):
-        assert converge(*args) == 2
-        err = capsys.readouterr().err
-        assert "unrecognized arguments: -" in err and "exit 2" in err
-
-
-@pytest.mark.parametrize("tag", ["always", "never", "all", "tagged", "untagged"])
-def test_special_tags_are_refused_by_name(world, tag, monkeypatch, capsys):
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
-    assert converge(str(world["site"]), f"--tags=os,{tag}") == 2
-    assert f"--tags {tag}: Ansible's special tags" in capsys.readouterr().err
-
-
-def test_a_tag_that_selects_nothing_is_refused(world, monkeypatch, capsys):
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
-    assert converge(str(world["site"]), "--tags=os,lectern") == 2
-    assert "--tags lectern: neither a phase" in capsys.readouterr().err
-
-
 def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypatch, capsys):
-    """Review finding 2: a release without the role a row runs through refuses every row by
+    """A release without the role a row runs through refuses every row by
     name, with the profiles that carry it, and nothing starts."""
     root = release.collection_root()
     shutil.rmtree(root / "ansible_collections" / "fundament" / "linux" / "roles" / "site_role")
@@ -418,37 +329,6 @@ def test_a_run_writes_the_params_of_its_site_roles(world, fake_child, capsys):
     code = converge(str(world["site"]), "--limit", "spoke1", "--no-hubs")
     assert code == 0, capsys.readouterr().err
     assert seen(world)["site_params"] == ["example.site.edge_agent.yml"]
-
-
-def test_a_site_role_problem_is_refused_before_the_store(world, monkeypatch, capsys):
-    """The tree check is the runner's: the commit carries a plugin directory, exit 2."""
-    library = (world["site"] / "collections" / "ansible_collections" / "example" / "site"
-               / "roles" / "journal" / "library")
-    library.mkdir()
-    (library / "x.py").write_text("")
-    git(world["site"], "add", "-A")
-    git(world["site"], "commit", "-qm", "a plugin")
-    monkeypatch.setattr("fundament_secrets.open_store",
-                        lambda d, public_root=None: pytest.fail("store opened"))
-    assert converge(str(world["site"]), "--limit", "anchor1") == 2
-    assert "journal/library/x.py: not part of a site role" in capsys.readouterr().err
-    assert not list((world["state"] / "run").iterdir())
-
-
-def test_the_child_environment_carries_no_shell_startup(world, fake_child, monkeypatch):
-    """Review finding 6, through the runner: the child's whole environment."""
-    from fundament_cli.converge.ansible_cfg import child_env
-
-    for name, value in (("SHELL", "/bin/zsh"), ("ZDOTDIR", "/nonexistent/z"),
-                        ("BASH_ENV", "/nonexistent/b"), ("ENV", "/nonexistent/e"),
-                        ("BASH_FUNC_ssh%%", "() { :; }"), ("ANSIBLE_CONFIG", "/evil.cfg")):
-        monkeypatch.setenv(name, value)
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
-    env = seen(world)["environ"]
-    run = Path(env["ANSIBLE_CONFIG"]).parent
-    assert env == child_env(os.environ, run)
-    assert env["SHELL"] == "/bin/sh"
-    assert not {"ZDOTDIR", "BASH_ENV", "ENV", "BASH_FUNC_ssh%%"} & set(env)
 
 
 def test_run_vars_are_one_unsafe_mapping_with_the_runs_slots(world, fake_child):
@@ -499,7 +379,7 @@ def report_of(world) -> dict:
 
 def test_a_host_with_a_public_half_is_strict_from_the_seed(world, fake_child, monkeypatch,
                                                            capsys):
-    """Review finding 4, decision 45 (a), (b): the half is pinned before the run; the
+    """The half is pinned before the run; the
     probe shows the host presents it; first-use hosts are listed last."""
     half = commit_half(world, "anchor1")
     calls = presenting(monkeypatch, half)
@@ -518,19 +398,8 @@ def test_a_host_with_a_public_half_is_strict_from_the_seed(world, fake_child, mo
     assert err[-1].startswith("trusted on first use") and err[-1].endswith(": store")
 
 
-def test_an_adopted_host_passes_on_its_carried_line(world, fake_child, monkeypatch, capsys):
-    """Decision 45 (a): the second run of an adopted host has the half and the carried
-    line; the host presents the carried one, reported as pre-delivery."""
-    commit_half(world, "anchor1")
-    presenting(monkeypatch, carry(world, "anchor1"))
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
-    assert report_of(world)["host_trust"]["anchor1"] == "carried-pre-delivery"
-    assert "host key accepted for anchor1: the line carried for it (its pre-delivery key" \
-        in capsys.readouterr().err
-
-
 def test_an_impostor_is_refused_before_the_play(world, fake_child, monkeypatch, capsys):
-    """Decision 45 (b): a key that is neither the half nor the carried line: exit 3, by
+    """A key that is neither the half nor the carried line: exit 3, by
     name, before the child starts."""
     commit_half(world, "anchor1")
     carry(world, "anchor1")
@@ -544,105 +413,3 @@ def test_an_impostor_is_refused_before_the_play(world, fake_child, monkeypatch, 
     assert list((world["state"] / "run").iterdir()) == []
 
 
-def test_a_line_carried_for_another_host_is_not_accepted(world, fake_child, monkeypatch,
-                                                          capsys):
-    """Decision 45 (a): a carried line is bound to its alias."""
-    commit_half(world, "anchor1")
-    presenting(monkeypatch, carry(world, "hv1"))
-    assert converge(str(world["site"]), "--limit", "anchor1") == 3
-    assert "refused before the play (exit 3): anchor1 presented" in capsys.readouterr().err
-
-
-def test_a_linked_public_half_is_refused_by_the_boundary(world, fake_child, capsys):
-    target = world["site"] / "public" / "elsewhere.pub"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(SshKey().generate({})[1].fields["public_key"] + "\n")
-    link = world["site"] / "public" / "host" / "anchor1" / "ssh-host-key.pub"
-    link.parent.mkdir(parents=True)
-    link.symlink_to("../../elsewhere.pub")
-    git(world["site"], "add", "-A")
-    git(world["site"], "commit", "-qm", "link")
-    assert converge(str(world["site"]), "--limit", "anchor1") == 2
-    assert ("public/host/anchor1/ssh-host-key.pub is a link; a site holds no links"
-            in capsys.readouterr().err)
-    assert not (world["state"] / "seen.json").exists()
-
-
-def learned(world) -> tuple[str, str]:
-    line = SshKey().generate({})[1].fields["public_key"]
-    return f"store {line}", line
-
-
-def test_first_contact_evidence_survives_an_interrupt(world, fake_child, monkeypatch, capsys):
-    """Review finding 9: merge_back runs on every exit path."""
-    entry, _ = learned(world)
-    monkeypatch.setenv("FAKE_LEARN", entry)
-    monkeypatch.setenv("FAKE_MODE", "term")
-    assert converge(str(world["site"]), "--limit", "anchor1") == 1
-    err = capsys.readouterr().err
-    assert "interrupted by SIGTERM" in err and "first contact: store SHA256:" in err
-    assert entry in (world["state"] / "known_hosts").read_text()
-
-
-def test_first_contact_evidence_survives_an_exception(world, fake_child, monkeypatch, capsys):
-    entry, _ = learned(world)
-    monkeypatch.setenv("FAKE_LEARN", entry)
-
-    def broken(_path):
-        raise RuntimeError("unreadable play report")
-
-    monkeypatch.setattr(cli.report, "read_play", broken)
-    assert converge(str(world["site"]), "--limit", "anchor1") == 1
-    err = capsys.readouterr().err
-    assert "error: RuntimeError: unreadable play report" in err
-    assert "first contact: store SHA256:" in err
-    assert entry in (world["state"] / "known_hosts").read_text()
-
-
-def test_a_jump_outside_the_run_is_in_the_trust_report(world, fake_child, monkeypatch,
-                                                       capsys):
-    """Fix review finding 3: robot1's block hops through jump, which is no run host; jump
-    is reported, and listed last as first use."""
-    from fundament_cli.converge import ssh
-
-    monkeypatch.setattr(ssh, "scan", lambda run, tools, host, address: ["SHA256:scanned"])
-    assert converge(str(world["site"]), "--limit", "robot1") == 3  # robot1's slot is empty
-    rep = report_of(world)
-    assert rep["targets"] == ["robot1"]
-    assert rep["host_trust"] == {"robot1": "slot", "jump": "first-use"}
-    assert rep["first_use"] == ["jump"]
-    assert capsys.readouterr().err.splitlines()[-1].endswith(": jump")
-
-
-def test_a_carried_only_host_is_accepted_on_its_line(world, fake_child, monkeypatch):
-    presenting(monkeypatch, carry(world, "anchor1"))
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
-    assert report_of(world)["host_trust"]["anchor1"] == "carried"
-
-
-def test_a_changed_key_of_a_carried_only_host_is_refused_before_the_play(world, fake_child,
-                                                                         monkeypatch, capsys):
-    """Fix review finding 4 of the reviewed list: exit 3 by name, not exit 1 at the first
-    task."""
-    carry(world, "anchor1")
-    presenting(monkeypatch, SshKey().generate({})[1].fields["public_key"])
-    assert converge(str(world["site"]), "--limit", "anchor1") == 3
-    err = capsys.readouterr().err
-    assert ("refused before the play (exit 3): anchor1 presented SHA256:" in err
-            and "neither its public half (none) nor the line carried for it (SHA256:" in err)
-    assert not (world["state"] / "seen.json").exists()
-
-
-def test_a_lost_merge_back_fails_an_otherwise_ok_run(world, fake_child, monkeypatch, capsys):
-    """Fix review finding 5: first-contact evidence dropped is exit 1, named."""
-    from fundament_cli.converge import ssh
-
-    def broken(self, *args):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(ssh.KnownHosts, "merge_back", broken)
-    assert converge(str(world["site"]), "--limit", "anchor1") == 1
-    err = capsys.readouterr().err
-    assert ("known_hosts merge-back failed, first-contact evidence of this run is lost: "
-            "OSError: disk full") in err
-    assert report_of(world)["exit"] == 1

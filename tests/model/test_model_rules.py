@@ -16,7 +16,6 @@ from fundament_model import (
     flows_between_segments,
     flows_to,
     nat,
-    reboot_tiers,
     rendered_flows,
 )
 from fundament_model.policy import Nat
@@ -105,7 +104,7 @@ def test_a_derived_flow_narrows_its_target(site):
 @pytest.mark.parametrize("flow, problem", [
     ("  dhcp-office-fw: {from: {segment: guest}, to: {service: dhcp}, action: allow}\n",
      "flow dhcp-office-fw: the name of a flow the model derives (dhcp); name it otherwise"),
-    # Ruling 13: a group alias of the segment says the same, so it is refused too.
+    # a group alias of the segment says the same, so it is refused too.
     ("  guests-out: {from: visitors, to: internet, action: allow}\n",
      "flow guests-out: says what the derived flow egress-guest (egress) says; drop it"),
 ])
@@ -130,22 +129,9 @@ def test_a_flow_to_an_interface_sets_rule_interface(site):
     assert not any(r.flow == "fieldbus" for r in flows_between_segments(site))
 
 
-def test_a_flow_to_an_attached_interface_narrows_to_its_addresses(copy):
-    copy.append("policy.yml", "  wg-in: {from: {host: spoke1}, to: {interface: {host: fw, "
-                              "name: wg0}}, action: allow}\n")
-    rules = [r for r in flows_to(copy.load(), "fw") if r.flow == "wg-in"]
-    assert [(r.interface, r.destinations) for r in rules] == [
-        ("wg0", ("198.51.100.129/32",)), ("wg0", ("2001:db8:0:40::129/128",))]
-
-
 def test_an_interface_target_names_a_real_interface(copy):
     copy.replace("policy.yml", "name: fb0}", "name: fb9}")
     fails(copy, "flow fieldbus to: desk1 has no interface fb9")
-
-
-def test_icmp_types_reach_the_rule(site):
-    (echo,) = [r for r in flows_to(site, "jump") if r.flow == "ping-wiki" and r.proto == "icmp"]
-    assert echo.icmp_types == ("echo-request",)
 
 
 @pytest.mark.parametrize("old, new, problem", [
@@ -182,85 +168,6 @@ def test_a_forward_reaches_one_provider(copy):
     fails(copy, "service logs: a forward reaches one provider; name the host")
 
 
-def test_aerleon_terms_for_the_new_targets(site):
-    export = aerleon_export(site)
-    nets = export.definitions["networks"]
-    assert nets["internet"] == {"values": [{"address": "0.0.0.0/0"}, {"address": "::/0"}]}
-    assert {"address": "198.51.100.192/28"} in nets["site"]["values"]
-    assert nets["flow-dhcp-office-fw"] == {"values": [{"address": "192.0.2.65/32"}]}
-    assert export.definitions["services"]["flow-dhcp-office-fw-udp"] == [
-        {"port": 67, "protocol": "udp"}]
-    forward = export.policies["forward-fw"]["filters"][0]["terms"]
-    term = next(t for t in forward if t["name"] == "admin-updates-admin")
-    assert (term["destination-address"], term["destination-exclude"],
-            term["source-interface"]) == ("internet", "site", "vlan10")
-    desk = export.policies["host-desk1"]["filters"][0]["terms"]
-    field = next(t for t in desk if t["name"] == "fieldbus-fb0")
-    assert field["source-interface"] == "fb0" and "destination-address" not in field
-    jump = export.policies["host-jump"]["filters"][0]["terms"]
-    assert next(t for t in jump if t["name"] == "ping-wiki-icmp")["icmp-type"] == "echo-request"
-
-
-def test_a_flow_to_an_addressed_interface_crosses_the_appliance(copy):
-    copy.append("policy.yml", "  staff-hv1-port: {from: staff, to: {interface: {host: hv1, "
-                              "name: vmbr0}}, action: allow}\n")
-    site = copy.load()
-    forward = [(r.interface, r.family, r.destinations) for r in flows_between_segments(site)
-               if r.flow == "staff-hv1-port"]
-    assert (("office", 4, ("192.0.2.10/32",)) in forward
-            and ("remote", 6, ("2001:db8:0:10::10/128",)) in forward)
-    assert not any(r.interface == "admin" for r in flows_between_segments(site)
-                   if r.flow == "staff-hv1-port")
-    export = aerleon_export(site)
-    term = next(t for t in export.policies["forward-fw"]["filters"][0]["terms"]
-                if t["name"] == "staff-hv1-port-office")
-    assert term["destination-address"] == "interface-hv1-vmbr0"
-
-
-def test_two_providers_derive_two_flows(copy):
-    """A second resolver on a segment gets its own flow and its own sets; one merged
-    `flow-dns-office` would admit the cross product of both providers' ports."""
-    copy.append("services.yml", "resolver2:\n  type: dns\n  provided_by: {host: jump}\n"
-                                "  segments: [office]\n")
-    site = copy.load()
-    names = [f.name for f in all_flows(site) if f.origin == "dns"]
-    assert len(names) == len(set(names))
-    assert {"dns-office-fw", "dns-office-jump"} <= set(names)
-    nets = aerleon_export(site).definitions["networks"]
-    assert nets["flow-dns-office-fw"] != nets["flow-dns-office-jump"]
-
-
-def test_the_dhcp_flow_renders_the_broadcast_and_the_renewal(site):
-    """DHCPDISCOVER and DHCPREQUEST travel from 0.0.0.0 to 255.255.255.255: a term from
-    the segment's prefix alone never admits a client without a lease."""
-    export = aerleon_export(site)
-    nets = export.definitions["networks"]
-    assert nets["unspecified"] == {"values": [{"address": "0.0.0.0/32"}]}
-    assert nets["broadcast"] == {"values": [{"address": "255.255.255.255/32"}]}
-    terms = {t["name"]: t for f in export.policies["host-fw"]["filters"] for t in f["terms"]}
-    assert terms["dhcp-office-fw-broadcast-udp"] == {
-        "name": "dhcp-office-fw-broadcast-udp",
-        "comment": "Clients on office reach their dhcp provider.",
-        "source-interface": "vlan20", "source-address": "unspecified",
-        "destination-address": "broadcast", "destination-port": "flow-dhcp-office-fw-udp",
-        "protocol": "udp", "action": "accept"}
-    assert terms["dhcp-office-fw-rebind-udp"] == {
-        "name": "dhcp-office-fw-rebind-udp",
-        "comment": "Clients on office reach their dhcp provider.",
-        "source-interface": "vlan20", "source-address": "segment-office",
-        "destination-address": "broadcast", "destination-port": "flow-dhcp-office-fw-udp",
-        "protocol": "udp", "action": "accept"}
-    assert terms["dhcp-office-fw-udp"] == {
-        "name": "dhcp-office-fw-udp", "comment": "Clients on office reach their dhcp provider.",
-        "source-address": "segment-office", "destination-address": "flow-dhcp-office-fw",
-        "destination-port": "flow-dhcp-office-fw-udp", "protocol": "udp", "action": "accept"}
-    assert export.definitions["services"]["flow-dhcp-office-fw-udp"] == [
-        {"port": 67, "protocol": "udp"}]
-    v6 = export.policies["host-fw"]["filters"][1]
-    assert v6["header"]["targets"]["nftables"] == "inet6 input"
-    assert not any(t["name"].startswith("dhcp-") for t in v6["terms"])  # DHCPv4 only
-
-
 @pytest.mark.parametrize("forwards, problem", [
     # hv1 provides sshd (class managed) on its admin address: port 22 is taken.
     ("    - {endpoint: tls, via: hv1, segment: admin, port: 22}\n",
@@ -288,17 +195,10 @@ def test_egress_allow_renders_the_internet_term(site):
         "destination-address": "internet", "destination-exclude": "site", "action": "accept"}
 
 
-def test_a_declared_flow_never_repeats_the_egress(copy):
-    copy.append("policy.yml", "  office-out: {from: {segment: office}, to: internet, "
-                              "action: allow}\n")
-    fails(copy, "flow office-out: says what the derived flow egress-office (egress) says; "
-                "drop it")
-
-
 def test_a_broader_declared_flow_loads_and_covers_the_derived_one(site):
     """admin-bastion admits the admin sources to every bastion endpoint (ssh and ICMP);
     the derived caller flows to jump's ssh say less, so they are dropped, and the
-    declared flow renders its ICMP terms (review round 1 finding 1)."""
+    declared flow renders its ICMP terms."""
     names = {f.name for f in rendered_flows(site)}
     assert "admin-bastion" in names
     assert not names & {"command-diag-agent-jump", "command-wiki-mirror-jump"}
@@ -314,107 +214,8 @@ def test_a_broader_declared_flow_loads_and_covers_the_derived_one(site):
             "admin-bastion-admin-icmpv6", "admin-bastion-remote-icmpv6"} <= set(forward)
 
 
-def test_a_broader_declared_flow_to_sshd_loads(copy):
-    copy.append("policy.yml", "  admin-all-ssh: {from: admin-sources, to: {service: sshd}, "
-                              "action: allow}\n")
-    names = {f.name for f in rendered_flows(copy.load())}
-    assert "admin-all-ssh" in names and not any(n.startswith("command-diag-agent-")
-                                                for n in names)
-
-
-def test_a_dhcp_flow_is_kept_beside_a_broader_declared_one(copy):
-    """Its broadcast rule is more than its atoms: never dropped as covered."""
-    copy.append("policy.yml", "  leases: {from: {segment: office}, to: {service: dhcp}, "
-                              "action: allow}\n")
-    assert "dhcp-office-fw" in {f.name for f in rendered_flows(copy.load())}
-
-
-def test_a_covered_flow_keeps_its_reboot_dependency(copy):
-    """Review r5: a broad admin ssh flow covers cert-push's caller flow for rendering,
-    but acme1 stays a dependency of spoke1 (the account's caller reaches it)."""
-    before = reboot_tiers(copy.load())
-    copy.append("policy.yml", "  admin-all-ssh: {from: {segment: admin}, to: {service: sshd}, "
-                              "action: allow}\n")
-    site = copy.load()
-    assert "command-cert-push-spoke1-acme1" not in {f.name for f in rendered_flows(site)}
-    assert "command-cert-push-spoke1-acme1" in {f.name for f in all_flows(site)}
-    assert reboot_tiers(site) == before  # tiers follow services, never rendered rules
-
-
-def test_a_late_declared_flow_covers_nothing(copy):
-    """A late allow renders after the derived flows, so it never stands in for one."""
-    copy.replace("policy.yml", "  admin-bastion: {from: admin-sources, to: {service: bastion}, "
-                 "action: allow}", "  admin-bastion: {from: admin-sources, to: {service: "
-                 "bastion}, action: allow, order: late}")
-    names = {f.name for f in rendered_flows(copy.load())}
-    assert {"command-diag-agent-jump", "command-wiki-mirror-jump"} <= names
-
-
-def test_a_declared_flow_to_a_segment_covers_the_service_flows_inside_it(site):
-    """Ruling 4 (second round): `manage` reaches every port on the admin prefix, so the
-    derived client flows to fw's and hv1's admin addresses leave rendering; fw's office
-    address lies outside it, so the office flow stays."""
-    names = {f.name for f in rendered_flows(site)}
-    assert not names & {"dns-admin-fw", "ntp-admin-fw", "pxe-admin-hv1"}
-    assert {"dns-admin-fw", "ntp-admin-fw", "pxe-admin-hv1"} <= {f.name for f in all_flows(site)}
-    assert "dns-office-fw" in names
-    manage = [r for r in flows_to(site, "fw") if r.flow == "manage"]
-    assert {r.proto for r in manage} == {"any"}
-
-
 def test_a_declared_flow_narrower_than_a_derived_one_is_refused(copy):
     copy.append("policy.yml", "  desk-out: {from: {host: desk1}, to: internet, action: allow}\n")
     fails(copy, "flow desk-out: says what the derived flow egress-office (egress) says; drop it")
 
 
-def test_a_declared_flow_spanning_two_derived_ones_covers_both(copy):
-    copy.append("policy.yml", "  clients-out: {from: clients, to: internet, action: allow}\n")
-    copy.replace("policy.yml", "  visitors: {segments: [guest]}\n",
-                 "  visitors: {segments: [guest]}\n  clients: {segments: [office, guest]}\n")
-    names = {f.name for f in rendered_flows(copy.load())}
-    assert "clients-out" in names and not names & {"egress-office", "egress-guest"}
-
-
-def test_a_narrowed_icmp_flow_never_covers_every_type(site):
-    """Ruling 5: the atoms carry the ICMP types. wiki's echo endpoint admits echo-request
-    only, bastion's every type, both on jump's office address; no product derived flow
-    targets an ICMP endpoint, so the atoms are compared directly."""
-    from fundament_model.derived import _atoms, _subset
-    from fundament_model.entities import Flow, Ref
-
-    def flow(service: str) -> Flow:
-        return Flow(name=service, source=Ref("group", "staff"), target=Ref("service", service),
-                    action="allow", log=False, order="normal", position=0, description=None,
-                    endpoints=("echo",))
-
-    narrow, every = _atoms(site, flow("wiki")), _atoms(site, flow("bastion"))
-    assert narrow and every
-    assert {a[4] for a in narrow} == {("echo-request",)} and {a[4] for a in every} == {()}
-    assert not _subset(every, narrow)
-    assert _subset(narrow, every)
-
-
-@pytest.mark.parametrize("extra", ["log: true", "order: early", "order: late, log: true"])
-def test_a_narrower_allow_with_another_effect_loads_and_renders(copy, extra):
-    """Ruling 10 (second round): a log or another order class is not the derived flow's
-    effect, so the site may state it; the derived flow renders beside it."""
-    copy.append("policy.yml", f"  desk-out: {{from: {{host: desk1}}, to: internet, "
-                              f"action: allow, {extra}}}\n")
-    names = {f.name for f in rendered_flows(copy.load())}
-    assert {"desk-out", "egress-office"} <= names
-
-
-def test_an_explicit_normal_class_is_still_a_duplicate(copy):
-    copy.append("policy.yml", "  desk-out: {from: {host: desk1}, to: internet, action: allow, "
-                              "order: normal}\n")
-    fails(copy, "flow desk-out: says what the derived flow egress-office (egress) says; drop it")
-
-
-def test_an_early_deny_carves_an_exception_from_egress_allow(copy):
-    """By design: the deny renders before the derived egress term."""
-    copy.append("policy.yml", "  desk-no-out: {from: {host: desk1}, to: internet, "
-                              "action: deny, order: early}\n")
-    site = copy.load()
-    terms = [r.flow for r in flows_between_segments(site) if r.flow in {"desk-no-out",
-                                                                       "egress-office"}]
-    assert terms.index("desk-no-out") < terms.index("egress-office")

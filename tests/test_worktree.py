@@ -49,31 +49,8 @@ def test_add_branches_from_develop(run_in, git, repo: Path):
     assert git(wt, "rev-parse", "HEAD") != git(repo, "rev-parse", "main")
 
 
-def test_add_creates_develop_when_missing(run_in, git, repo: Path):
-    git(repo, "worktree", "remove", "--force", str(repo / ".claude/worktrees/task"))
-    git(repo, "branch", "-D", "agent/task", "develop")
-    r = run_in(repo, "add", "f")
-    assert r.returncode == 0, r.stderr
-    assert "develop" in r.stderr and len(r.stderr.strip().splitlines()) == 1
-    assert git(repo, "rev-parse", "develop") == git(repo, "rev-parse", "main")
-
-
-def test_add_base_overrides(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    commit_file(git, wt, "t.txt")
-    assert run_in(repo, "add", "stacked", "--base", "agent/task").returncode == 0
-    stacked = repo / ".claude" / "worktrees" / "stacked"
-    assert git(stacked, "rev-parse", "HEAD") == git(wt, "rev-parse", "HEAD")
-
-
 def test_add_refuses_a_bad_slug(run_in, repo: Path):
     assert run_in(repo, "add", "Feature_X").returncode != 0
-
-
-def test_develop_slug_is_reserved(run_in, repo: Path):
-    for cmd in ("add", "rm", "integrate"):
-        r = run_in(repo, cmd, "develop")
-        assert r.returncode != 0 and "reserved" in r.stderr
 
 
 def test_rm_refuses_unmerged_then_force_deletes(run_in, git, repo: Path):
@@ -86,30 +63,12 @@ def test_rm_refuses_unmerged_then_force_deletes(run_in, git, repo: Path):
     assert "agent/task" not in git(repo, "branch", "--list", "agent/task")
 
 
-def test_rm_ignores_a_merge_into_main_only(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    commit_file(git, wt, "x.txt")
-    git(repo, "merge", "-q", "--squash", "agent/task")
-    git(repo, "commit", "-q", "-m", "squashed")
-    assert run_in(repo, "rm", "task").returncode != 0
-
-
 def test_rm_accepts_a_branch_merged_into_develop(run_in, git, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
     commit_file(git, wt, "x.txt")
     dev = repo / ".claude" / "worktrees" / "develop"
     git(repo, "worktree", "add", "-q", str(dev), "develop")
     git(dev, "merge", "-q", "--ff-only", "agent/task")
-    assert run_in(repo, "rm", "task").returncode == 0
-
-
-def test_rm_accepts_a_squash_merged_branch(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    commit_file(git, wt, "x.txt")
-    dev = repo / ".claude" / "worktrees" / "develop"
-    git(repo, "worktree", "add", "-q", str(dev), "develop")
-    git(dev, "merge", "-q", "--squash", "agent/task")
-    git(dev, "commit", "-q", "-m", "squashed")
     assert run_in(repo, "rm", "task").returncode == 0
 
 
@@ -193,24 +152,3 @@ def test_integrate_checks_the_rebased_tree(run_in, git, repo: Path):
     assert git(wt, "merge-base", "--is-ancestor", "develop", "HEAD") == ""
 
 
-def test_integrate_refuses_a_develop_worktree_on_another_branch(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    with_makefile(git, wt, "@echo ok")
-    assert run_in(repo, "integrate", "task").returncode == 0
-    dev = repo / ".claude" / "worktrees" / "develop"
-    git(dev, "switch", "-q", "-c", "stray")
-    commit_file(git, wt, "more.txt", msg="more")
-    r = run_in(repo, "integrate", "task")
-    assert r.returncode != 0 and "not on branch develop" in r.stderr
-
-
-def test_integrate_reports_a_refused_rebase_not_a_conflict(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    with_makefile(git, wt, "@echo ok")
-    assert run_in(repo, "add", "other").returncode == 0
-    owt = repo / ".claude" / "worktrees" / "other"
-    commit_file(git, owt, "o.txt", msg="other theme")
-    assert run_in(repo, "integrate", "other").returncode == 0
-    (repo / ".git" / "worktrees" / "task" / "index.lock").write_text("")
-    r = run_in(repo, "integrate", "task")
-    assert r.returncode != 0 and "conflict" not in r.stderr

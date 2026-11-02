@@ -1,4 +1,4 @@
-"""The report callback fed in-process (runner design note 8): phase 0 fields, refs and
+"""The report callback fed in-process: phase 0 fields, refs and
 public fields only, the exit code a phase 0 failure sets, the recap."""
 
 from __future__ import annotations
