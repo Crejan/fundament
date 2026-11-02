@@ -233,6 +233,12 @@ families (`os`). Every name a row uses is checked at load: the role in
 `roles.yml` and its shape ([Role names](#role-names)), the phase, the
 predicate, the binding, the families.
 
+### Action rows
+
+`action: true` makes a row an action's: its role is on no host's role list, so the converge never
+runs it, while its binding and levels project the inputs as for any row. The role's playbook
+includes it. `bmc_setup` is the first: a host's Redfish setup runs before the host has an OS.
+
 A row's `tags` are names (`_check.NAME`), never a template, and never one
 of Ansible's special tags (`profile_table.ANSIBLE_TAGS`), which change what
 a run selects; either is refused at load by name. The converge tags each

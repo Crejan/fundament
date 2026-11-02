@@ -148,7 +148,8 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
   ([../converge/index.md#the-inventory-plugin](../converge/index.md#the-inventory-plugin)).
   A param under a projected name raises, behind the catalogue's own
   refusal.
-- Every axis group (`kind_`, `class_`, `profile_`, `hw_`, `parent_`,
+- Every axis group (`kind_`, `class_`, `profile_`, `hw_`, `parent_`, `type_` (a service
+  type's providers, what a lifecycle playbook targets),
   `managed`, `parked`) is created even when empty, so a play targeting it
   matches nothing rather than failing on a missing group. Two names mapping
   to one group after character replacement are refused at load

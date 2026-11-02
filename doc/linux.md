@@ -286,7 +286,10 @@ that unseals, reports the state as a gauge.
 
 Inputs bound by `bind_disk_encryption`: `disk_encryption_passphrase` (a lookup of
 `host/<host>/disk-passphrase`, `no_log`), `disk_encryption_tpm` (the hardware row),
-`disk_encryption_kit_prefix`, `disk_encryption_textfile_dir`. Per host:
+`disk_encryption_kit_prefix`, `disk_encryption_textfile_dir`,
+`disk_encryption_install_passphrase` (the boot service's, on a machine). The `enroll` action
+sets `disk_encryption_replace_install`, which changes the install passphrase to the host's
+unless the host's already opens. Per host:
 `disk_encryption_force` binds a new slot, proves it, unbinds every old one and reports
 the PCR values, the path after a firmware or Secure Boot change; it rebinds every run
 while set, so remove it after one.

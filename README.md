@@ -29,6 +29,8 @@ separate repository holding the model data, pinned to a fundament release.
   KVM guests, Incus.
 - [doc/identity.md](doc/identity.md) - the collection `fundament.identity`: the directory
   server, its certificates, the access exporter, the identity provider.
+- [doc/enroll.md](doc/enroll.md) - the collection `fundament.enroll`: network boot, the
+  autoinstall and its image builder, enrolment, first BMC setup, the AMT console.
 
 ## Using it
 

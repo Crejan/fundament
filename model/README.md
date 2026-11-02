@@ -1100,7 +1100,8 @@ An `encrypted` class declares the host slot `disk-passphrase` with the
 generator `password` (one passphrase per host). The product
 types and classes declare the credentials the area specifications name:
 `identity` its admin and directory-manager passwords, `dashboards` its
-admin password, `pxe` the installer passphrase and root hash (site),
+admin password, `pxe` the installer passphrase and root hash (per service; a machine holds
+the passphrase in its own scope, it was handed it at install),
 `managed` the automation key (site), `firewall` the appliance's API pair,
 root hash, config push key and optional firmware subscription. Two command
 accounts carry a product default expiry of a year: `managed` contributes
