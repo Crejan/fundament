@@ -41,7 +41,7 @@ def test_hardware_and_host_values(site):
 
 @pytest.mark.parametrize("option, problem", [
     ({"type": "float", "default": 1.5}, "type float has no model type"),
-    ({"type": "list", "elements": "dict", "default": []}, "a list of dict"),
+    ({"type": "list", "elements": "int", "default": []}, "a list of int"),
     ({"type": "str"}, "neither a default nor required: true"),
     ({"type": "bool", "choices": [True, False], "default": True}, "choices on a bool"),
     ({"type": "raw", "default": 1}, "type raw has no model type"),

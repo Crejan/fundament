@@ -223,6 +223,9 @@ def _value(spec: ParamSpec, value: Any) -> tuple[bool, Any]:
     if kind == "map":
         return (isinstance(value, dict) and all(isinstance(k, str) for k in value)
                 and _foreign(value) is None), value
+    if kind == "rows":  # a list of mappings, a role's own schema (a list of str is `list`)
+        return (isinstance(value, list) and all(isinstance(v, dict) for v in value)
+                and _foreign(value) is None), value
     if kind == "record":
         fields = spec.fields or {}
         if not isinstance(value, dict) or not set(value) <= set(fields):

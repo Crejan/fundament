@@ -33,7 +33,7 @@ from .site_roles import tree_problems
 from .yamlio import MAX_META_BYTES, read_yaml
 
 # Ansible's option types and the model's: a dict with sub-options is a record, one
-# without a table of names; a float, a raw value or a list of mappings has no model type.
+# without a table of names, a list of dicts rows; a float or a raw value has no model type.
 # A path option is checked canonical at load: it reaches argv and file paths, where a
 # leading - is an option and .. or // another file (review of fixes 3, S1).
 SCALARS = {"str": "str", "path": "path", "int": "int", "bool": "bool"}
@@ -76,10 +76,12 @@ def _option(name: str, opt: Any, where: str, problems: list[str]) -> dict[str, A
         out = {"type": "enum", "choices": list(opt["choices"])}
     elif kind in SCALARS:
         out = {"type": SCALARS[kind]}
+    elif kind == "list" and opt.get("elements") == "dict":
+        out = {"type": "rows"}
     elif kind == "list":
         if opt.get("elements", "str") not in ("str", "path"):
             problems.append(f"{here}: a list of {opt['elements']}; the model's list holds "
-                            "strings")
+                            "strings or mappings")
             return None
         out = {"type": "list"}
     elif kind == "dict" and opt.get("options") is not None:
