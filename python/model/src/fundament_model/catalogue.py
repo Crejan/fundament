@@ -66,7 +66,7 @@ DISK_PASSPHRASE = "disk-passphrase"
 TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params", "secrets",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
-             "publish_defaults", "clients", "realm_ca", "infopipe_readers")
+             "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts", "kernel")
 
@@ -166,7 +166,8 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             clients=_clients(c, spec.get("clients"), here),
             publish_defaults=_publish_defaults(c, spec.get("publish_defaults"), here),
             realm_ca=_realm_ca(c, spec.get("realm_ca"), here, units),
-            infopipe_readers=c.names(spec, "infopipe_readers", here, pattern=LOGIN))
+            infopipe_readers=c.names(spec, "infopipe_readers", here, pattern=LOGIN),
+            proxy=c.flag(spec, "proxy", here))
     return out
 
 
@@ -426,6 +427,11 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
                 if tag in ANSIBLE_TAGS:
                     c.add(f"{at}: tag {tag} is one of Ansible's special tags "
                           f"({', '.join(ANSIBLE_TAGS)}), which change what a run selects")
+            # home-fix-a: one binding as text, or a list of them.
+            if isinstance(row.get("bind"), str):
+                bind = (c.text(row, "bind", at, pattern=BINDING) or "",)
+            else:
+                bind = c.names(row, "bind", at, pattern=BINDING)
             if bool(after) != (why is not None):
                 c.add(f"{at}: after names the roles it follows and why the reason, both or "
                       "neither")
@@ -434,7 +440,7 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
                 phase=c.text(row, "phase", at) or "",
                 tags=tuple(t for t in tags if t not in ANSIBLE_TAGS),
                 when=c.text(row, "when", at, default=None),
-                after=after, why=why, bind=c.text(row, "bind", at, default=None, pattern=BINDING),
+                after=after, why=why, bind=tuple(b for b in bind if b),
                 position=position, os=c.names(row, "os", at, pattern=NAME),
                 action=c.flag(row, "action", at)))
             position += 1
@@ -698,8 +704,9 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
         spec = cat.roles.get(role)
         if len(binds) > 1:
             c.add(f"role {role}: its rows name different bindings "
-                  f"({', '.join(sorted(str(b) for b in binds))}); one role, one binding")
-        elif spec is not None and spec.bound and binds == {None}:
+                  f"({'; '.join(sorted(' '.join(b) or 'none' for b in binds))}); one role, "
+                  "one bind list")
+        elif spec is not None and spec.bound and binds == {()}:
             c.add(f"role {role}: declares bound options ({', '.join(sorted(spec.bound))}) "
                   "and no row names a binding")
     for row in rows:
@@ -712,9 +719,9 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
             c.add(f"{at}: phase {row.phase} is not one of {', '.join(cat.phases)}")
         if row.when is not None and row.when not in predicates:
             c.add(f"{at}: when {row.when} is not one of {', '.join(sorted(predicates))}")
-        if row.bind is not None and not callable(getattr(bindings, f"bind_{row.bind}", None)):
-            c.add(f"{at}: bind {row.bind}: no binding bind_{row.bind} in "
-                  "fundament_model.bindings")
+        for name in row.bind:
+            if not callable(getattr(bindings, f"bind_{name}", None)):
+                c.add(f"{at}: bind {name}: no binding bind_{name} in fundament_model.bindings")
         for before in row.after:
             if before not in cat.roles:
                 c.add(f"{at}: after {before}: no such role in the catalogue")

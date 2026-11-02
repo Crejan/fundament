@@ -195,6 +195,20 @@ def realm_name(site: Site, host: str) -> str | None:
     return fqdn(site, host)
 
 
+def live_names(site: Site) -> list[Name]:
+    """Every name a resolver answers: the site's names less the retired ones, one row per
+    FQDN (home-fix-a). The product's resolver renderer and the `site_names` binding read
+    this and nothing else."""
+    seen: set[str] = set()
+    out = []
+    for name in site_names(site):
+        if name.retired or name.fqdn in seen:
+            continue
+        seen.add(name.fqdn)
+        out.append(name)
+    return out
+
+
 def names(site: Site, host: str) -> list[Name]:
     """Every name that resolves to the host or its BMC, sorted by fqdn."""
     require_host(site, host)

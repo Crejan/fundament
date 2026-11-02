@@ -32,7 +32,7 @@ from .datasets import (
     shares_on,
     zfs_dataset,
 )
-from .edge import CERT_MOUNT, certificates, publications
+from .edge import CERT_MOUNT, certificates, is_proxy, publications
 from .entities import (
     ACCESS_ALL,
     BIND_KIND,
@@ -55,6 +55,7 @@ from .people import (
     directory_services,
     hbac,
     infopipe_readers,
+    local_users,
     pubkey_only,
     realm,
     realm_ca,
@@ -72,13 +73,14 @@ from .query import (
     gateway,
     home_mounts,
     hosts_with_class,
+    live_names,
     os_like,
     providers,
     realm_name,
     require_host,
     shares_for_class,
 )
-from .resolve import host_addresses, site_addresses
+from .resolve import host_addresses, site_addresses, site_names
 from .servers import resolvers, search_list, time_servers
 
 
@@ -1349,14 +1351,32 @@ def _export_options(site: Site, share: Any) -> str:
     return ",".join([*words, f"sec={share.sec}"])
 
 
+def share_rows(site: Site, host: str) -> dict[str, dict[str, Any]]:
+    """Every share the host serves, by name, as a file service renders it (home-fix-a): the
+    one source of the product's nfs_server inputs and of the `site_shares` binding. An NFS
+    share carries its export options as the exports line's words, an SMB share its `smb`
+    block; both the clients' prefixes, the export directory's owner, group and mode."""
+    prefixes = {e.share: e.clients for e in exports_on(site, host)}
+    out: dict[str, dict[str, Any]] = {}
+    for protocol in ("nfs", "smb"):
+        for s in shares_on(site, host, protocol):
+            out[s.name] = {
+                "protocol": protocol, "service": s.service, "export": s.export,
+                "dataset": s.dataset or "", "clients": list(prefixes[s.name]),
+                "owner": s.owner or "nobody", "group": s.group or "nogroup",
+                "mode": s.mode or "0755", "sec": s.sec or "",
+                "options": _export_options(site, s) if protocol == "nfs" else "",
+                "smb": dict(s.smb) if protocol == "smb" else {}}
+    return out
+
+
 def bind_nfs_server(site: Site, host: str) -> dict[str, Any]:
     """The exports with their owners, whether a share asks for Kerberos, and the home root
     the snapshot primer walks."""
     shares = shares_on(site, host, "nfs")
-    prefixes = {e.share: e.clients for e in exports_on(site, host)}
-    exports = {s.export: {"owner": s.owner or "nobody", "group": s.group or "nogroup",
-                          "mode": s.mode or "0755", "options": _export_options(site, s),
-                          "clients": list(prefixes[s.name])} for s in shares}
+    rows = share_rows(site, host)
+    exports = {s.export: {k: rows[s.name][k] for k in ("owner", "group", "mode", "options",
+                                                        "clients")} for s in shares}
     homes = [s.export for s in shares if s.dataset
              and site.storage.datasets[s.dataset].homes is not None]
     krb5 = any(s.sec in KERBEROS_SEC for s in shares)
@@ -2196,3 +2216,68 @@ def bind_diag(site: Site, host: str) -> dict[str, Any]:
         "diag_from": ",".join(acct.sources) if acct else "",
         "diag_expiry_days": acct.expiry_days if acct else 365,
     }
+
+
+# home-fix-a: the model's entity sets for a site role (doc/model/site-roles.md). Each reads the
+# query the product's own role of that job reads, so a site role and a product role never see
+# two tables: `live_names` (the appliance's Unbound overrides), `share_rows` (nfs_server),
+# `local_users` (the local accounts), `edge.publications` (nginx_reverse_proxy). A product
+# role declares none of these keys; a site row binds them by name (`bind: [site_names, ...]`).
+def bind_site_names(site: Site, host: str) -> dict[str, Any]:
+    """Every live name of the site by FQDN with its owner, segment and addresses (a suffix
+    name carries its suffix), the retired names, and the `dns` suffixes."""
+    require_host(site, host)
+    names = {n.fqdn: {"owner": n.owner, "segment": n.segment, "address": n.address,
+                      "address6": n.address6 or "", "suffix": n.suffix or ""}
+             for n in live_names(site)}
+    retired = sorted({n.fqdn for n in site_names(site) if n.retired})
+    suffixes = sorted({n.suffix for n in live_names(site) if n.suffix})
+    return {"names": names, "retired_names": retired, "name_suffixes": suffixes}
+
+
+def bind_site_shares(site: Site, host: str) -> dict[str, Any]:
+    """The shares the host serves, SMB and NFS, by name (`share_rows`)."""
+    require_host(site, host)
+    return {"shares": share_rows(site, host)}
+
+
+def bind_site_persons(site: Site, host: str) -> dict[str, Any]:
+    """The local accounts the host renders (`local_users`): the persons by login, the service
+    and shared accounts by name, each with uid, groups, keys, shell and home; and every
+    identity group with a gid. Empty on a directory site, whose accounts the directory holds."""
+    require_host(site, host)
+    users = local_users(site, host)
+
+    def row(u: Any) -> dict[str, Any]:
+        return {"kind": u.kind, "uid": u.uid, "groups": [g for g, _ in u.groups],
+                "keys": list(u.keys), "shell": u.shell, "home": u.home or ""}
+
+    groups = {g.name: g.gid for g in site.identity.groups.values() if g.gid is not None}
+    return {"persons": {u.name: row(u) for u in users if u.kind == "person"},
+            "accounts": {u.name: row(u) for u in users if u.kind != "person"},
+            "groups": groups}
+
+
+def bind_site_publications(site: Site, host: str) -> dict[str, Any]:
+    """The publications through every proxy service the host provides, by canonical FQDN:
+    what `edge.publications` hands the product's proxy, as plain rows."""
+    require_host(site, host)
+    out: dict[str, dict[str, Any]] = {}
+    for proxy in site.services.values():
+        if not is_proxy(site, proxy) or host not in providers(site, proxy.name):
+            continue
+        for pub in publications(site, proxy.name):
+            kind, detail = pub.auth
+            out[pub.names[0]] = {
+                "proxy": proxy.name, "service": pub.service, "names": list(pub.names),
+                "aliases": list(pub.aliases), "path": pub.routes[0].path if pub.routes else "/",
+                "upstreams": [r.upstream for r in pub.routes],
+                "tls": proxy.tls, "auth": kind,
+                "auth_groups": list(detail) if kind == "oidc" else [],
+                "auth_segments": list(detail) if kind == "network" else [],
+                "listen": pub.listen or "", "hidden": pub.hidden, "default": pub.default,
+                "trusts_proxy": pub.trusts_proxy,
+                "locations": [dict(loc) for loc in pub.locations],
+                "rate_limit": pub.routes[0].rate_limit or "" if pub.routes else "",
+                "root_redirect": pub.root_redirect or ""}
+    return {"publications": out}

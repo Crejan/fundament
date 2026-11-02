@@ -40,7 +40,7 @@ def test_the_product_ships_the_types_the_areas_name():
 
 
 def test_bindings_take_params_and_forwards(site, second):
-    assert site.services["resolver"].params == {"suffixes": ["intra.example"]}
+    assert site.services["resolver"].params == {"suffixes": ["intra.example"], "upstreams": []}
     assert site.services["dhcp"].params == {"reservations": True, "owns_subnets": True}
     assert site.services["logs"].forwards == (
         Forward("tls", "hv1", "admin", 16514, Ref("segment", "office")),)
@@ -92,7 +92,9 @@ def test_names_flag_retired_and_public_and_answer_under_the_suffixes(site, secon
     desk = {n.fqdn: n for n in names(site, "desk1")}
     assert desk["old-desk.example.org"].retired
     assert "old-desk.intra.example" not in desk
-    assert desk["desk1.office.intra.example"].suffix == "intra.example"
+    # home-fix-a: the FQDN's label under the suffix, not the zoned name.
+    assert desk["desk1.intra.example"].suffix == "intra.example"
+    assert "desk1.office.intra.example" not in desk
     fw = {n.fqdn: n for n in names(site, "fw")}
     assert fw["vpn.example.org"].public and fw["vpn.example.org"].address == "198.51.100.194"
     assert not any(n.suffix for n in names(second, "fw"))

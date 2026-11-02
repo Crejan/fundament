@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ._check import DOTTED, NAME, Check
-from .edge import certificate_share, certificates
+from .edge import certificate_share, certificates, is_proxy
 from .entities import (
     AUTH_KINDS,
     RATE_CLASSES,
@@ -209,8 +209,9 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                 proxy_host = svc.provider_host
             else:
                 proxy = site.services.get(pub.via)
-                if proxy is None or proxy.type != "reverse-proxy":
-                    problems.append(f"{here}: via {pub.via} is no reverse-proxy service")
+                if proxy is None or not is_proxy(site, proxy):
+                    problems.append(f"{here}: via {pub.via} is no proxy service (a type with "
+                                    "proxy: true)")
                     continue
                 if proxy.provider_host is None:
                     problems.append(f"{here}: proxy {pub.via} is provided by a class; a "

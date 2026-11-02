@@ -40,7 +40,7 @@ def test_publications_of_a_proxy(site):
     assert (idp.service, idp.locations, idp.rate_paths) == (
         "login", ({"path": "/admin", "return": 404},), (("/realms", "auth"),))
     assert idp.routes[0].upstream == "http://198.51.100.2:8080"  # plain on the backend
-    with pytest.raises(ModelError, match="no reverse-proxy service wiki"):
+    with pytest.raises(ModelError, match="no proxy service wiki"):
         publications(site, "wiki")
 
 
@@ -111,7 +111,7 @@ def test_a_plain_upstream_runs_on_a_backend_segment_or_loopback(copy):
      "auth oidc needs a type that gates on its serving host"),
     ("services.yml", "groups: [team]}}", "groups: [crew]}}", "oidc group crew is no identity"),
     ("services.yml", "      via: proxy\n", "      via: files\n",
-     "via files is no reverse-proxy service"),
+     "via files is no proxy service (a type with proxy: true)"),
     ("services.yml", "      endpoint: https\n", "      endpoint: smtp\n",
      "endpoint smtp is no port endpoint of the service"),
     ("services.yml", "listen: remote}", "listen: guest}",

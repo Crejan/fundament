@@ -78,10 +78,22 @@ def _fqdn(site: Site, name: str) -> str:
     return f"{name}.{site.info.base_domain}"
 
 
+def is_proxy(site: Site, service: Service) -> bool:
+    """The service fronts publications: its type says `proxy` (home-fix-a), the product's
+    reverse-proxy or a site's own proxy type."""
+    stype = site.catalogue.service_types.get(service.type)
+    return stype is not None and stype.proxy
+
+
+def proxies(site: Site) -> list[Service]:
+    return [s for s in site.services.values() if is_proxy(site, s)]
+
+
 def _proxy(site: Site, proxy: str) -> Service:
     svc = site.services.get(proxy)
-    if svc is None or svc.type != "reverse-proxy":
-        raise ModelError([f"no reverse-proxy service {proxy} in site {site.info.name}"])
+    if svc is None or not is_proxy(site, svc):
+        raise ModelError([f"no proxy service {proxy} in site {site.info.name} (a service of "
+                          "a type with proxy: true)"])
     return svc
 
 
@@ -172,7 +184,7 @@ def certificates(site: Site) -> list[Certificate]:
         if svc.tls != "acme":
             continue
         names: list[str] = []
-        if svc.type == "reverse-proxy":
+        if is_proxy(site, svc):
             for other in site.services.values():
                 for pub in other.publish:
                     if pub.via == svc.name:

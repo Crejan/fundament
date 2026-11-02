@@ -181,8 +181,12 @@ dns:
     dns-tcp: {port: 53, proto: tcp}
   units: [unbound.service]
   params:
-    # Extra domains every internal name answers under besides the base domain.
+    # Extra domains every internal name answers under besides the base domain: a zoned
+    # attachment name as <host>.<suffix>, every other name with its relative part.
     suffixes: {type: list, default: []}
+    # home-fix-a: the resolvers this service forwards to; a provider host asks these and never
+    # itself (servers.resolvers).
+    upstreams: {type: list, default: []}
 
 ntp:
   description: Time for the site; hosts and DHCP clients are pointed at its providers.
@@ -216,6 +220,10 @@ reverse-proxy:
     http: {port: 80, proto: tcp}
     https: {port: 443, proto: tcp}
   units: [nginx.service]
+  # A publication's `via` names a service of a type with this flag (home-fix-a): the product's
+  # proxy role answers this type; a site's own proxy type sets the flag and its role reads the
+  # same publications through the site_publications binding.
+  proxy: true
   params:
     # Retired or short names -> the name they redirect to; each joins the certificate.
     redirects: {type: map, default: {}}

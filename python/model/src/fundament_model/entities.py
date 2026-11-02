@@ -274,6 +274,9 @@ class ServiceType:
     realm_ca: tuple[str, ...] | None = None
     # The logins of the service that read user attributes over SSSD's InfoPipe.
     infopipe_readers: tuple[str, ...] = ()
+    # home-fix-a: fronts publications: a publication's `via` names a service of this type.
+    # The product's reverse-proxy and a site's own proxy type alike.
+    proxy: bool = False
 
 
 @dataclass(frozen=True)
@@ -350,7 +353,9 @@ class ProfileRow:
     when: str | None  # a predicate; None: always
     after: tuple[str, ...]  # roles this row follows on the same host
     why: str | None  # the reason for `after`
-    bind: str | None  # the binding (bind_<name>) that supplies its model-derived inputs
+    # home-fix-a: the bindings (bind_<name>) that supply its model-derived inputs; a site
+    # role's row may list several, each key from exactly one of them.
+    bind: tuple[str, ...]
     position: int  # product rows in file order, then site rows
     os: tuple[str, ...] = ()  # the families it runs on, refused elsewhere; empty: any
     # A lifecycle action's inputs: projected like a row's, run by its playbook, never by the

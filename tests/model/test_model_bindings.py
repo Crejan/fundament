@@ -40,7 +40,7 @@ def test_every_bound_row_names_its_binding_and_the_keys_equal_the_bound_set(site
     cat = product_catalogue()
     rows = {r.role: r.bind for r in cat.profiles["base"]}
     for name, role in BINDINGS.items():
-        assert rows[role] == name
+        assert rows[role] == (name,)
         assert cat.roles[role].bound, role
     for s in (site, second):
         for host in s.hosts:

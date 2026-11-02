@@ -139,8 +139,14 @@ def _host_sources(site: Site, host: str) -> list[tuple[Network, str]]:
 
 def resolvers(site: Site, host: str) -> tuple[str, ...]:
     """The `dns` providers the host asks: on its own segments, else the ones the flows
-    admit, nearest first."""
+    admit, nearest first. A host that provides a `dns` service asks that service's
+    `upstreams` and never itself (home-fix-a): a resolver that needs itself at boot has
+    nothing to ask."""
     require_host(site, host)
+    own = [s for s in site.services.values() if s.type == "dns"
+           and host in providers(site, s.name)]
+    if own:
+        return tuple(dict.fromkeys(str(u) for s in own for u in s.params.get("upstreams", [])))
     sources = _host_sources(site, host)
     return _servers(site, "dns", list(dict.fromkeys(s for _, s in sources)), sources)
 

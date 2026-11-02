@@ -180,12 +180,17 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
         out.append(Name(fqdn, rec.owner, rec.segment, rec.address, rec.address6, retired,
                         public))
 
+    zoned: set[str] = set()  # every attachment name on a zoned segment
+    fqdns: dict[str, str] = {}  # a label's first zoned name (the host's FQDN) -> the label
     for rec in addresses:
         zone = site.segments[rec.segment].zone
         if rec.retired or zone is None:
             continue
         source = f"{rec.kind} {rec.owner} on {rec.segment}"
         add(f"{rec.label}.{zone}.{base}", rec, source)
+        zoned.add(f"{rec.label}.{zone}.{base}")
+        if rec.label not in fqdns.values():
+            fqdns[f"{rec.label}.{zone}.{base}"] = rec.label
         if rec.plain:
             add(f"{rec.label}.{base}", rec, source + " (plain)")
 
@@ -231,12 +236,28 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
             for name in svc.params.get("redirects", {}):
                 if own and isinstance(name, str) and DOTTED.fullmatch(name):
                     add(f"{name}.{base}", own[0], f"service {svc.name} redirect {name}")
+    # home-fix-a: under a suffix a host's FQDN is its label alone (`<host>.<suffix>`, not
+    # `<host>.<zone>.<suffix>`); its names on further zoned segments derive nothing there, and
+    # every other name under the base keeps its relative part. Two names that meet under a
+    # suffix at one owner and address are one; at two, the suffix cannot answer.
     for suffix in _suffixes(site):
+        short: dict[str, Name] = {}
         for name in list(out):
-            if name.suffix is None and not name.retired and name.fqdn.endswith("." + base):
-                rel = name.fqdn[:-len(base) - 1]
-                out.append(Name(f"{rel}.{suffix}", name.owner, name.segment, name.address,
-                                name.address6, suffix=suffix))
+            if name.suffix is not None or name.retired or not name.fqdn.endswith("." + base):
+                continue
+            if name.fqdn in zoned and name.fqdn not in fqdns:
+                continue  # the label's FQDN is on another segment
+            rel = fqdns.get(name.fqdn) or name.fqdn[:-len(base) - 1]
+            fqdn = f"{rel}.{suffix}"
+            other = short.get(fqdn.lower())
+            if other is not None:
+                if (other.owner, other.address) != (name.owner, name.address):
+                    problems.append(f"duplicate name {fqdn}: {other.fqdn} and {name.fqdn} both "
+                                    f"answer under suffix {suffix}")
+                continue
+            short[fqdn.lower()] = Name(fqdn, name.owner, name.segment, name.address,
+                                      name.address6, suffix=suffix)
+        out += short.values()
     out.sort(key=lambda n: n.fqdn)
     return out, problems
 

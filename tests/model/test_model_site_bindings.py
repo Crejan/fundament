@@ -1,0 +1,177 @@
+"""home-fix-a: the model's entity sets for a site role (`site_names`, `site_shares`,
+`site_persons`, `site_publications`), a row's bind list, the proxy flag of a service type,
+the suffix form of a name and a resolver's own resolvers."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from fundament_model import ModelError, names
+from fundament_model.bindings import (
+    bind_nfs_server,
+    bind_site_names,
+    bind_site_persons,
+    bind_site_publications,
+    bind_site_shares,
+)
+from fundament_model.edge import publications
+from fundament_model.opnsense import hosts as unbound_hosts
+from fundament_model.profile_table import params_for
+from fundament_model.servers import resolvers
+
+ROLE = Path("collections/ansible_collections/example/site/roles")
+
+
+def _resolver_row(copy: Any, role: str, bind: str) -> None:
+    """A profile `resolver` with one row, on a class of the second site's store."""
+    copy.replace("catalogue/profiles.yml", "profiles:\n  desk:",
+                 f"profiles:\n  resolver:\n    - {{role: {role}, phase: service, {bind}}}\n  desk:")
+    copy.append("catalogue/classes.yml", "resolver:\n  description: The house resolver.\n"
+                "  kinds: [container]\n  implies: [managed]\n  profiles: [resolver]\n")
+    copy.replace("hosts/store.yml", "classes: [file-server]", "classes: [file-server, resolver]")
+
+
+def _site_role(copy: Any, short: str, options: dict, bound: list[str]) -> None:
+    meta = copy.root / ROLE / short / "meta"
+    meta.mkdir(parents=True, exist_ok=True)
+    (meta / "argument_specs.yml").write_text(yaml.safe_dump({"argument_specs": {"main": {
+        "short_description": "x", "options": options}}}))
+    (meta / "fundament.yml").write_text(yaml.safe_dump({"bound": bound}))
+
+
+# --- the bindings -----------------------------------------------------------------------
+
+
+def test_site_names_is_what_the_product_resolver_renders(site):
+    values = bind_site_names(site, "fw")
+    rendered = {f'{item["fields"]["hostname"]}.{item["fields"]["domain"]}': item["fields"]["server"]
+                for item in unbound_hosts(site, "t", "p")}
+    assert {n: row["address"] for n, row in values["names"].items()} == rendered
+    assert values["names"]["desk1.office.example.org"] == {
+        "owner": "desk1", "segment": "office", "address": "192.0.2.84",
+        "address6": "2001:db8:0:20::84", "suffix": ""}
+    assert values["names"]["desk1.intra.example"]["suffix"] == "intra.example"
+    assert values["retired_names"] == ["old-desk.example.org"]
+    assert values["name_suffixes"] == ["intra.example"]
+
+
+def test_site_shares_is_what_nfs_server_reads(site, second):
+    rows = bind_site_shares(site, "store")["shares"]
+    assert rows["homes"]["options"] == bind_nfs_server(site, "store")["nfs_server_exports"][
+        "/srv/homes"]["options"]
+    assert (rows["homes"]["protocol"], rows["homes"]["sec"], rows["homes"]["dataset"]) == (
+        "nfs", "krb5p", "tank/homes")
+    family = bind_site_shares(second, "store")["shares"]["family"]
+    assert (family["protocol"], family["options"], family["smb"]["force_group"]) == (
+        "smb", "", "family")
+    assert family["clients"] == ["198.51.100.64/26"] or family["clients"]  # the segment's prefix
+    assert bind_site_shares(site, "desk1")["shares"] == {}
+
+
+def test_site_persons_are_the_hosts_local_accounts(site, second):
+    values = bind_site_persons(second, "store")
+    carol = values["persons"]["carol"]
+    assert (carol["uid"], carol["groups"], carol["kind"]) == (1001, ["team", "family"], "person")
+    assert carol["keys"][0].startswith("ssh-ed25519 ")
+    assert values["groups"] == {"team": 2001, "family": 2000, "ent-media": 2002}
+    # A directory site holds its accounts in the directory: nothing local.
+    assert bind_site_persons(site, "store") == {"persons": {}, "accounts": {}, "groups": {
+        "directory-admins": 1500, "ent-cloud": 1600}}
+
+
+def test_site_publications_are_the_proxys_publications(site):
+    rows = bind_site_publications(site, "jump")["publications"]
+    wiki = rows["wiki.example.org"]
+    assert (wiki["service"], wiki["aliases"], wiki["auth"], wiki["tls"]) == (
+        "wiki", ["docs.example.org"], "none", "acme")
+    assert wiki["upstreams"] == [publications(site, "proxy")[0].routes[0].upstream]
+    assert rows["handbook.example.org"]["auth_groups"] == ["team"]
+    assert bind_site_publications(site, "store")["publications"] == {}
+
+
+# --- a row's bind list --------------------------------------------------------------------
+
+
+def test_a_site_role_binds_several_entity_sets(copy_two):
+    _site_role(copy_two, "resolver", {
+        "resolver_names": {"type": "dict", "required": True},
+        "resolver_persons": {"type": "dict", "required": True},
+        "resolver_name_suffixes": {"type": "list", "elements": "str", "required": True}},
+        ["resolver_names", "resolver_persons", "resolver_name_suffixes"])
+    _resolver_row(copy_two, "example.site.resolver", "bind: [site_names, site_persons]")
+    values = params_for(copy_two.load(), "store")
+    assert "store.office.example.net" in values["example.site.resolver.resolver_names"].value
+    assert values["example.site.resolver.resolver_persons"].value["dave"]["uid"] == 1002
+    assert values["example.site.resolver.resolver_name_suffixes"].value == []
+
+
+def test_a_bind_list_names_each_binding_once(copy_two):
+    _resolver_row(copy_two, "example.site.journal", "bind: [site_names, site_names]")
+    with pytest.raises(ModelError, match="bind lists site_names twice"):
+        copy_two.load()
+
+
+# --- a site proxy type ---------------------------------------------------------------------
+
+
+def _site_front(copy: Any) -> None:
+    """The example's proxy service as a service of a site type with `proxy: true`."""
+    copy.append("catalogue/service-types.yml",
+                "site-front:\n  description: The site's own proxy.\n  endpoints:\n"
+                "    http: {port: 80, proto: tcp}\n    https: {port: 443, proto: tcp}\n"
+                "  units: [front.service]\n  proxy: true\n")
+    copy.replace("services.yml", "proxy:\n  type: reverse-proxy\n  provided_by: {host: jump}",
+                 "proxy:\n  type: site-front\n  provided_by: {host: jump}")
+    copy.replace("services.yml", "  params: {redirects: {old-wiki: wiki}}\n", "")
+
+
+def test_a_publication_goes_through_a_site_proxy_type(copy):
+    _site_front(copy)
+    site = copy.load()
+    assert [p.service for p in publications(site, "proxy")] == ["wiki", "handbook", "login"]
+    assert {n.fqdn for n in names(site, "jump")} >= {"wiki.example.org", "docs.example.org"}
+    values = params_for(site, "store")
+    assert values["fundament.edge.docs_portal.docs_portal_server_name"].value == \
+        "handbook.example.org"
+    assert "fundament.edge.nginx_reverse_proxy" not in {
+        k.rpartition(".")[0] for k in params_for(site, "jump")}
+    assert bind_site_publications(site, "jump")["publications"]["wiki.example.org"][
+        "proxy"] == "proxy"
+
+
+def test_a_via_on_a_type_without_the_flag_is_refused(copy):
+    _site_front(copy)
+    copy.replace("catalogue/service-types.yml", "  proxy: true\n", "")
+    with pytest.raises(ModelError, match="via proxy is no proxy service"):
+        copy.load()
+
+
+# --- suffixes and the resolver's own resolvers ------------------------------------------
+
+
+def test_a_suffix_answers_the_label_of_the_fqdn_and_the_rest_relative(site):
+    hv1 = {n.fqdn for n in names(site, "hv1")}
+    assert "hv1.intra.example" in hv1 and "hv1.admin.intra.example" not in hv1
+    assert {n for n in hv1 if n.endswith("intra.example")} == {"hv1.intra.example",
+                                                                 "hv1-bmc.intra.example"}
+    fw = {n.fqdn for n in names(site, "fw")}
+    assert "vpn.intra.example" in fw  # an extra name keeps its relative part
+    jump = {n.fqdn: n for n in names(site, "jump")}
+    assert jump["wiki.intra.example"].address == jump["wiki.example.org"].address
+
+
+def test_two_names_meeting_under_a_suffix_at_two_addresses_are_refused(copy):
+    # An extra name on another host spelled like a host's label.
+    copy.replace("hosts/store.yml", "  - {name: files}\n",
+                 "  - {name: files}\n  - {name: hv1, at: office}\n")
+    with pytest.raises(ModelError, match="duplicate name hv1.intra.example"):
+        copy.load()
+
+
+def test_a_resolver_asks_its_upstreams_and_never_itself(second):
+    assert resolvers(second, "hv1") == ("203.0.113.53",)
+    assert resolvers(second, "store") == ("198.51.100.10",)

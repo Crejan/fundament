@@ -345,6 +345,28 @@ def _secret_ref(site: Site, host: str, key: str) -> str | None:
     return own if own in hits else hits[0] if len(hits) == 1 else None
 
 
+def _bound(site: Site, host: str, names: tuple[str, ...], where: str,
+           c: Check) -> dict[str, Any] | None:
+    """The row's bindings run and merged (home-fix-a): a key two of them return is a
+    problem, since the option would have two writers; None when one refused the site."""
+    out: dict[str, Any] = {}
+    owner: dict[str, str] = {}
+    for name in names:
+        try:
+            part = getattr(bindings, f"bind_{name}")(site, host)
+        except ModelError as exc:
+            c.problems += [f"{where}: {p}" for p in exc.problems]
+            return None
+        for key in part:
+            if key in owner:
+                c.add(f"{where}: {key} comes from {owner[key]} and {name}; one key, one "
+                      "binding")
+                return None
+            owner[key] = name
+        out.update(part)
+    return out
+
+
 def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     """The bound options of every role the host runs, from the earliest row's binding,
     and the problems: a binding's keys other than the role's `bound` set, a value that
@@ -366,13 +388,11 @@ def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                       "of the host or service it provides declares as one slot")
             else:
                 out[f"{role.name}.{option}"] = Param(bindings.Lookup(found), "binding")
-        if row.bind is None:
+        if not row.bind:
             continue
-        where = f"host {host} {role.name} binding {row.bind}"
-        try:
-            values = getattr(bindings, f"bind_{row.bind}")(site, host)
-        except ModelError as exc:
-            c.problems += [f"{where}: {p}" for p in exc.problems]
+        where = f"host {host} {role.name} binding {' '.join(row.bind)}"
+        values = _bound(site, host, row.bind, where, c)
+        if values is None:
             continue
         if role.site:  # `<short>_<key>` of what it declares, never the product role's own name
             prefix = f"{role.name.rpartition('.')[2]}_"

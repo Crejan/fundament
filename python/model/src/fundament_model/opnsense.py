@@ -17,8 +17,8 @@ from typing import Any
 from .entities import Site
 from .errors import ModelError
 from .policy import Rule, flows_between_segments
-from .query import dhcp_pool
-from .resolve import host_addresses, router, site_addresses, site_names
+from .query import dhcp_pool, live_names
+from .resolve import host_addresses, router, site_addresses
 from .servers import dhcp_options
 
 _ACTIONS = {"allow": "pass", "deny": "block", "reject": "reject"}
@@ -135,11 +135,7 @@ def rules_and_aliases(site: Site, host: str, tag: str, prefix: str
 def hosts(site: Site, tag: str, prefix: str) -> list[dict[str, Any]]:
     """An Unbound override per live name of the site, seeded by its FQDN."""
     out = []
-    seen = set()
-    for name in site_names(site):
-        if name.retired or name.fqdn in seen:
-            continue
-        seen.add(name.fqdn)
+    for name in live_names(site):
         hostname, _, domain = name.fqdn.partition(".")
         out.append(_item(f"{prefix}host-{name.fqdn}", tag, name.fqdn, {
             "enabled": "1", "hostname": hostname, "domain": domain, "rr": "A",
