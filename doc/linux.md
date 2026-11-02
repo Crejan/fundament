@@ -186,9 +186,18 @@ and the serial gettys. A host that does not own its kernel (a container, an appl
 It reboots nothing.
 
 Inputs bound by `bind_boot`: `boot_line`, `boot_machine`, `boot_consoles`, `boot_hypervisor`,
-`boot_kernel`, `boot_isolated_cpus`, `boot_encrypted`. Class or hardware values:
-`boot_console_speed`, `boot_grub_gfxmode` (`1024x768`, so a serial-over-LAN console stays legible;
-a board with a screen sets its own), `boot_grub_timeout`.
+`boot_kernel`, `boot_isolated_cpus`, `boot_encrypted`, `boot_wol_interface`, `boot_wol_pinned`.
+Class or hardware values: `boot_console_speed`, `boot_grub_gfxmode` (`1024x768`, so a
+serial-over-LAN console stays legible; a board with a screen sets its own), `boot_grub_timeout`.
+
+Wake-on-LAN is this role's, a board fact like the consoles: a hardware row's `wol: true` on a
+machine sets it on the physical port under the default route's interface (a bridge's port, a
+bond's first member, a vlan's parent; `bindings.wol_port`). Where the product pins that port
+(`fundament.network.interface_pinning`'s `10-<port>.link`) the setting is a drop-in of that
+file, `10-<port>.link.d/fundament-wol.conf` with `WakeOnLan=magic`, applied by udev with the
+name; elsewhere the oneshot `fundament-wol.service`, bound to the port's device, runs
+`ethtool -s <port> wol g`. The mechanism not chosen is removed, both where the row says nothing.
+The BIOS switches a board needs for it are the row's `bios` and the operator's.
 
 ### The kernel block
 
@@ -601,7 +610,7 @@ Traps:
 - An `ntp` service the hosts reach, with `upstream` on its providers.
 - `maintenance.yml` windows; `kernel_hold` on a host whose board needs it.
 - The `admin-sources` group in `policy.yml`, including the controller's source.
-- Persons with `root` and their keys. Hardware rows: `consoles`, `tpm`.
+- Persons with `root` and their keys. Hardware rows: `consoles`, `tpm`, `wol`.
 - `kernel:` blocks where a host's kernel or line differs from the distribution's ([boot](#boot)).
 - A class with `encrypted` and its `disk-passphrase` slot; `shared_slots` for one fleet value.
 - On a class whose `base_hosts_loopback` is false: each host's attachment on its cluster's link

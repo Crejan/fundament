@@ -11,7 +11,10 @@ Parsing and checks are `load_edge.py`; queries `edge.py`.
 ## Publications
 
 A binding's `publish` is a list: one entry per set of names served through
-one proxy (a `reverse-proxy` service) or by the service itself (`self`).
+one proxy (a service of a type flagged `proxy`: the product's
+`reverse-proxy`, or a site's own proxy type) or by the service itself
+(`self`). `edge.is_proxy` and `edge.proxies` read the flag; a `via` on a
+type without it is refused at load.
 Two rules are load-bearing and checked at load:
 
 - **`auth` is required, never defaulted.** `none` is admissible only on a

@@ -315,12 +315,16 @@ row kinds are site rows
 
 ### Bindings
 
-A `bind` row names `bind_<name>(site, host)` in `fundament_model.bindings`:
-the values a role takes from other model entities rather than from a
-level below, under the role's own option names. A binding is pure and
-raises `ModelError` on a site value it cannot emit; it comes with the
-role that needs it. Every row of one role names the same binding or none,
-else the load refuses the table. A binding name may hold `_`.
+A row's `bind` names `bind_<name>(site, host)` in `fundament_model.bindings`,
+one name or a list of names: the values a role takes from other model
+entities rather than from a level below, under the role's own option
+names. A binding is pure and raises `ModelError` on a site value it cannot
+emit; it comes with the role that needs it. Every row of one role names
+the same bind list or none, else the load refuses the table; a name listed
+twice and a key two listed bindings return are refused too (one key, one
+writer). A binding name may hold `_`. A product row names one binding; a
+site role's row lists the entity-set bindings it reads
+([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)).
 
 A value is one of:
 
@@ -339,8 +343,8 @@ A value is one of:
   block every other reader of the site.
 
 `profile_table.bound_values(site, host)` runs, for every role in the
-host's role list, the binding of its earliest row and returns each value
-as `Param(value, "binding")`. It refuses a key set other than the role's
+host's role list, the bindings of its earliest row, merged, and returns
+each value as `Param(value, "binding")`. It refuses a key set other than the role's
 `bound` set, a value that fails its option, a `Lookup` outside the host's
 slots, and any string at any depth, keys included, that holds a control
 character: no bound value spans a line of a configuration file. A binding

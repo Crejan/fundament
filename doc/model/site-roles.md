@@ -192,22 +192,53 @@ raw: the escaping of [the report](../converge/index.md#the-report) does not appl
 A site role reads no model, so two rows of `meta/fundament.yml` hand it what its
 site need not restate. Both are written by nothing else: no level sets them.
 
-- **`bound: [<role>_<key>]`, with `bind: <binding>` on its profile row.** The
-  option takes `<key>` of that product binding, on each host of the row; only the
-  keys it declares. `verify_realm`, say, with `bind: identity_client` declares
-  `verify_realm_identity_client_realm`. A key the binding lacks is a load
-  problem; an input the binding refuses for a host refuses that host, as for a
-  product role. The binding's keys are the bindings' contract
+- **`bound: [<role>_<key>]`, with `bind: <binding>` or `bind: [<binding>, ...]`
+  on its profile row.** The option takes `<key>` of one of those bindings, on
+  each host of the row; only the keys it declares. `verify_realm`, say, with
+  `bind: identity_client` declares `verify_realm_identity_client_realm`. A key
+  no listed binding has, a key two of them return and a binding listed twice
+  are load problems; an input a binding refuses for a host refuses that host,
+  as for a product role. The binding's keys are the bindings' contract
   (`fundament_model.bindings`), so a product rename fails at load.
-- **`secrets: {<option>: <slot key>}`.** The option takes the slot of that key
-  in its host's scope (`secret_slots.host_slots`): a slot a class of the host or
-  a service it provides declares, the host's own first. None, or several of
-  which none is its own, is a load problem. The site declares the slot in
-  `catalogue/classes.yml` as any class's; a binding's `Lookup` reaches a site role
-  the same way.
+- **The entity-set bindings.** Four bindings exist for site roles alone, each
+  over the query the product's own role of that job reads, so a site role and
+  a product role never see two tables:
+
+  | Binding | Keys | The query, and the product role on it |
+  |---|---|---|
+  | `site_names` | `names` (map FQDN -> `owner`, `segment`, `address`, `address6`, `suffix`), `retired_names` (list), `name_suffixes` (list) | `query.live_names`: the appliance's Unbound overrides ([services.md#names](services.md#names)) |
+  | `site_shares` | `shares` (map name -> `protocol`, `service`, `export`, `dataset`, `clients` prefixes, `owner`, `group`, `mode`, `sec`, `options` (the NFS exports words), `smb` (the SMB block)) | `bindings.share_rows`: `nfs_server`'s exports ([storage.md#shares](storage.md#shares)) |
+  | `site_persons` | `persons` (map login -> `kind`, `uid`, `groups`, `keys`, `shell`, `home`), `accounts` (the service and shared accounts, same shape), `groups` (map group -> gid) | `people.local_users`: the local accounts; empty on a directory site ([people.md](people.md)) |
+  | `site_publications` | `publications` (map canonical FQDN -> `proxy`, `service`, `names`, `aliases`, `path`, `upstreams`, `tls`, `auth`, `auth_groups`, `auth_segments`, `listen`, `hidden`, `default`, `trusts_proxy`, `locations`, `rate_limit`, `root_redirect`) | `edge.publications` over every proxy service the host provides: what `nginx_reverse_proxy` renders ([edge.md#publications](edge.md#publications)) |
+
+  A site resolver binds `[site_names]`, a site file server `[site_shares,
+  site_persons]`, a site proxy `[site_publications]`; the role restates no
+  name, share, person or route in `catalogue/profiles.yml`.
+- **`secrets: {<option>: <target>}`.** The option takes a secret, set by no
+  level, one of three targets:
+  - a slot key: the slot of that key in its host's scope
+    (`secret_slots.host_slots`): a slot a class of the host or a service it
+    provides declares, the host's own first. None, or several of which none
+    is its own, is a load problem. The site declares the slot in
+    `catalogue/classes.yml` as any class's; a binding's `Lookup` reaches a
+    site role the same way;
+  - `provider:<name>/<key>`: a provider's slot (`site/provider/<name>/<key>`),
+    the token of a public-dns or the setup key of a mesh provider; a slot no
+    provider derives is a load problem. No `shared_slots` pointer and no
+    class slot for it;
+  - `persons:<key>`: a map login -> value over the persons the row's
+    `site_persons` binding lists (the row must bind it), each the person's
+    slot of that key (`person/<login>/<key>`); a person without the slot is
+    a load problem. The SMB passdb's `smb-password/<service>` is the one such
+    slot today ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)).
+
+  What a site role declares this way joins its host's lookup scope by that
+  declaration (`profile_table.site_role_refs`), a relation the model states,
+  never a widening of the scope at large.
 
 A secret stays out of the run directory and the snapshot: the runner writes its
-ref beside the params (`<role>.refs.json`), since the gate has not run yet, and
+ref beside the params (`<role>.refs.json`; a `persons:` option as login -> ref),
+since the gate has not run yet, and
 `fundament.core.site_params`, product code in the child, resolves it after the gate and
 writes the whole file over pipelining, every string `!unsafe`. On the host it lies
 in the stage, 0600 under a root 0700 directory, for the time of the run; a killed
@@ -220,7 +251,16 @@ log is on the host. A `blob` arrives as text and fails if it is not UTF-8.
 
 - Its roles under `collections/` per [Layout](#layout), passing
   [The tree check](#the-tree-check); no `catalogue/roles.yml`.
-- Rows in `catalogue/profiles.yml`, none naming `fundament.linux.site_role`.
+- Rows in `catalogue/profiles.yml`, none naming `fundament.linux.site_role`;
+  `bind:` with the product binding or the entity-set bindings a role's
+  `bound` options come from.
+- In `meta/fundament.yml`: `bound` as `<role>_<key>`; `secrets` as a slot key
+  of the host's scope, `provider:<name>/<key>` or `persons:<key>`.
+- A runner's registration token, a value minted outside the model and good
+  for an hour, is a `record` slot of the class with gate `stop`, put right
+  before the converge that registers; accepted, nothing in the product mints
+  it. A `record` secret and `pubkeys_from_group` on a local account load and
+  reach a role; no product role has consumed them on a host yet.
 - Task includes that stay inside `tasks/` and `handlers/`; YAML files within
   the reader's limits and the load's budget
   ([index.md#loading](index.md#loading)); text under `templates/` and `files/`

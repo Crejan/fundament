@@ -93,9 +93,15 @@ profile's required settings: the loader refuses the host, so a policy that
 would brick the board never reaches a renderer.
 
 A profile's `memory` comes with `memory_reserve`, the MiB the host keeps
-for itself: required with `memory` (`null` counts as absent and is
-refused), refused without it, and below it (0 is a statement and loads). The two are the hypervisor's budget
-([virt.md#queries](virt.md#queries)).
+for itself, below `memory` (0 is a statement and loads) and refused without
+it. A row with `memory` and no reserve gets the product's default,
+`entities.memory_reserve_default`: 2 GiB for the system plus a tenth of the
+memory, the ZFS ARC's default ceiling since Proxmox VE 8.1. The two are the
+hypervisor's budget ([virt.md#queries](virt.md#queries)).
+
+`wol: true` says the board wakes on LAN; its one consumer is
+`fundament.linux.boot`, which sets it on the default route's physical port
+([../linux.md#boot](../linux.md#boot)).
 
 ## The FQDN and a host's name on a segment
 
@@ -153,3 +159,9 @@ declares per host) is [roles.md#parameter-values](roles.md#parameter-values);
 `login`, `reach` and `parked` are
 [inventory.md](inventory.md); a cloud VM's `placement` is
 [cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement).
+
+`console: {via: <host>}` records that the host's serial console hangs on
+another site host's serial port (a USB adapter): the `via` must be a host of
+the site and not the host itself. A recorded relation and nothing more:
+no renderer reads it, the getty on the console is the hardware row's
+`consoles` ([../linux.md#boot](../linux.md#boot)).

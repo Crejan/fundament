@@ -121,12 +121,19 @@ its mail receiver row revised by.
 
 ## Person and account slots
 
-- A person on a local site has one slot, `password`, generated (the person
-  must be told it): the password itself, where the person's `login` uses a
-  password or a type serving every person (the product's `smb`) is active.
-  The crypt hash and the SMB NT hash derive from it at converge and are
-  never stored, so no stored value can disagree with another. The NT-hash
-  scheme is open (no converge computes it yet).
+- A person on a local site has one login slot, `password`, generated (the
+  person must be told it): the password itself, where the person's `login`
+  uses a password. The crypt hash derives from it at converge and is never
+  stored.
+- A service type may declare a slot with `ns: person` and `{service}` in its
+  key: one slot per enabled person and service of the type, in the scope of
+  the service's providers (`secret_slots.person_type_refs`). The product's
+  `smb` declares `smb-password/{service}`, generated: the SMB account's
+  password, read by the role that sets it, rotated only when that slot is;
+  a live passdb is imported into it before the first gate (`fundament
+  secret put person/<login>/smb-password/<service>`), and the gate generates
+  only what is missing. A `persons: true` type derives no second login
+  password.
 - A person on a directory site has the people unit's slots: the initial
   password, typed by hand and so generated in the grouped alphabet; the
   bundle salt that keeps a rebuilt certificate bundle byte-stable (not
@@ -234,9 +241,12 @@ a consistent view. What the store does with it (`check`, `gate`, `init`):
 
 `host_slots(site, host)` gives the slots derived for one host, each as
 derived and, for a pointer, as resolved: every `host/<host>/` ref, the
-`service/<s>/` refs of every service it provides (`providers`), and the
+`service/<s>/` refs of every service it provides (`providers`), the
 `account/<a>/` refs of every command account it carries
-(`account_hosts`). No `site/`, `person/` or identity account ref.
+(`account_hosts`), the per-person refs of a provided service's `ns: person`
+slots, and what the host's site roles declare as `provider:` or `persons:`
+secrets ([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)).
+No other `site/`, `person/` or identity account ref.
 
 The secret lookup reads a ref for a task's host only from this set
 ([../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret)).
@@ -270,7 +280,8 @@ limited run so creates values and public halves for its own hosts only.
   and estate notifier credentials, OIDC relying-party secrets, play targets'
   become passwords, wherever the
   entity or the active entry exists. The gate generates the rest. A local
-  site's person passwords are generated, never imported.
+  site's person login passwords are generated, never imported; an SMB
+  passdb's passwords are generated unless imported before the first gate.
 - A mail receiver's SMTP AUTH record where the relay asks for one; the
   gate passes without it.
 - `shared_slots` where it wants one value for many entities, on catalogue

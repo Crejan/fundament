@@ -70,6 +70,11 @@ clients the same:
    The ports are the binding's, never restated: a binding that moves its
    endpoint is checked on the moved port.
 
+A host that provides a `dns` service asks that service's `upstreams`
+parameter and never itself: a resolver that needs itself at boot has
+nothing to ask. A `dns` service of a non-appliance host states them; the
+appliance's are its own.
+
 `servers.verdict` is that rule evaluation: `None` where the rules admit,
 else the reason (the flow that denied it, or that no rule matches);
 `servers.admits` is the verdict as a bool. The connection projection
@@ -88,10 +93,17 @@ names:
 - `public`: the name sits at a `public` segment and is also a public
   record ([edge.md#public-records](edge.md#public-records)).
 
-Every non-retired name is repeated under each suffix a `dns` binding lists
-in its `suffixes` parameter. Published and redirect names join `names()` at
-the proxy's address
+Under each suffix a `dns` binding lists in its `suffixes` parameter a
+host's FQDN answers as `<label>.<suffix>` (never `<label>.<zone>.<suffix>`);
+its names on further zoned segments derive nothing there, and every other
+name under the base domain (an extra name, a published name) keeps its
+relative part. Two names meeting under a suffix at one owner and address
+are one; at two the load refuses them. Published and redirect names join
+`names()` at the proxy's address
 ([edge.md#what-a-publication-contributes](edge.md#what-a-publication-contributes)).
+`query.live_names` is every name less the retired ones, what every
+resolver renderer reads (the appliance's overrides, the `site_names`
+binding).
 
 ## DHCP
 
@@ -107,3 +119,12 @@ one ([policy.md#the-dhcp-flow](policy.md#the-dhcp-flow)).
 A leasing row with a MAC is a reservation inside the pool. A static row with a
 MAC is a reservation outside it: `dhcp_pool` leaves its index as a gap, and the
 server still answers the host if it does ask.
+
+A segment whose leases come from a device the product does not manage (a
+provider's router) says `pool: {provider: <device>, first: <index>, last:
+<index>}` instead of `dhcp: true`: the product writes no DHCP server, derives
+no DHCP flow and expects no MAC, documents the range
+(`query.device_pool(site, segment)` as addresses) and refuses at load any
+attachment whose index lies inside it, since it can reserve nothing there.
+The provider is a host of kind `device`; `dhcp` and `pool` together are
+refused.

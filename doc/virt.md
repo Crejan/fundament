@@ -149,6 +149,9 @@ NIC is attached.
 - `public/site/automation-key.pub`, committed: every bootstrap and seed writes it.
 - Hosts: class `hypervisor` or `incus-host`; on a node `interfaces`, `default_route`, `routes`, `passthrough`
   (every function), `network_managed: false` on a cold spare.
+- A hardware row with `memory` for the memory budget; `memory_reserve` where the product's default
+  (2 GiB plus a tenth of the memory, the ARC's default ceiling) is not the node's
+  ([model/hosts.md](model/hosts.md#hardware-profiles-and-bios-policy)).
 - Guests: `placement` ([model/virt.md](model/virt.md#placement)), `os`, `interfaces`, attachments on segments
   the parent also holds.
 - `virt.yml`: `storages`, `images`, `clusters`. `storage.yml`: `pools` with `key`, `datasets` and `mounts`,

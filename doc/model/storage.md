@@ -94,7 +94,13 @@ product defaults for an NFS share and gives none for an SMB share, so the
 defaults are derived, never stored. Both take the export directory's owner,
 group and mode, which have no model default (the renderer's). A share's
 mount on the guest's parent is a mount row
-([virt.md#mount-rows](virt.md#mount-rows)). `query.home_mounts(site,
+([virt.md#mount-rows](virt.md#mount-rows)). A share whose dataset lies on
+the serving host's own pool needs no mount row: the dataset is native there
+and the export is its mountpoint, checked at load; a mount row of a dataset
+onto the pool's own host is refused. `bindings.share_rows(site, host)` is
+every share the host serves as a file service renders it, protocol,
+clients' prefixes, owner, options and SMB block included: `nfs_server`'s
+exports and the `site_shares` binding read it. `query.home_mounts(site,
 host)` gives the shares a class of the host mounts at `/home` or under
 it, each once: homes that are not local, read by `admin_keys` (no home key
 fallback) and the identity client (no `mkhomedir`; a shared ticket where
@@ -122,7 +128,10 @@ entry's source is one of:
 - `{service: <name>}`: the service's type must declare a `restore` block
   (dump, guard, load), so a service is backed up only where the product
   knows how to restore it; the service names its entry with `backup:`;
-- `{tree: [paths]}`.
+- `{tree: [paths]}`: directories read live, same repository, no snapshot
+  (a cluster's configuration, a guest's root filesystem directories);
+  absolute, and never the mountpoint of a modelled dataset on the host,
+  which is backed up from its snapshot instead (refused at load).
 
 An entry states `timeout` and `stale_after`, each scheduled `prune`, `check` and
 `verify` block both too; the binding refuses a timeout that a lock wait would outlast and an

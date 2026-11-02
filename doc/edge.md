@@ -17,6 +17,16 @@ reasons live in `python/model/src/fundament_model/catalogue/profiles.yml`; optio
 The rows follow the service rows: a host gets no edge class, only a service. Their host needs
 `managed` for its `base` profile, and an apt family: another family is refused by name.
 
+The proxy engine is the proxy host's role; the publication stays the model's. A publication's
+`via` names a service of any type flagged `proxy: true` ([model/edge.md](model/edge.md#publications)):
+the product's `reverse-proxy`, which `nginx_reverse_proxy` answers, or a site's own proxy type,
+whose site role reads the same publications through the `site_publications` binding
+([model/site-roles.md](model/site-roles.md#values-from-the-model)). Every consumer of a
+publication (the portal's binding, the names, the public record) is the same behind either; the
+certificate is issued where the front says `tls: acme`. A site proxy that does its own ACME says
+no `tls` and the product issues nothing for it. The `acme` provider's `wildcard` field and a
+wildcard certificate by DNS-01 stay unbuilt: the issuer issues per name.
+
 | Playbook | Variables | What it does |
 |---|---|---|
 | `publish_docs` | `host`, `docs_publish_site`, `docs_publish_tree`, `docs_publish_revision` (optional) | Packs a built tree on the controller, unpacks it into `<root>/incoming`, calls the promote program |
@@ -132,6 +142,7 @@ Traps:
 | Input | Set in | What it is | In the source |
 |---|---|---|---|
 | `reverse-proxy` service: `provided_by`, `segments`, `tls: acme`, `exposure` | `services.yml` | The proxy host, on the segments it reaches upstreams and clients on | A dual-homed container on the client and the backend segment |
+| or a site type with `proxy: true` and its site role | `catalogue/service-types.yml`, `collections/` | A proxy of the site's own engine; its publications through `site_publications` | none |
 | `redirects` (map, default empty) | proxy service `params` | Retired name to the name it redirects to, both relative to the base domain | One retired host name, redirected to the captive portal; one alias is an `aliases` entry |
 | `publish` on each service: `names`, `via`, `auth`; `aliases`, `path`, `endpoint`, `upstream_tls`, `rate_limit`, `locations`, `listen`, `hidden`, `default` | `services.yml` | What the proxy renders, certifies and names | A literal vhost list in the proxy's play |
 | A flow admitting 80 on the proxy | `policy.yml` | `nginx_reverse_proxy_http_redirect` derives from it (bound); none, no listener on 80 | 80 and 443 from anywhere on the proxy, 80 closed on the cloud VM |

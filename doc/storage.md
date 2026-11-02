@@ -140,7 +140,9 @@ Traps:
 - Sanoid prunes a destination by name: a new rotation drive goes into the pool class's `numbers`, and
   its pool name must be prefix plus number or it is never imported.
 - One sanoid schedule per host, from the first source policy's `offset`.
-- A `tree` source is accepted by the model and refused by the restic run, as in the source.
+- A `tree` source is read live from its path, tagged by the path, no snapshot and no group lock;
+  a missing directory fails the run. It has no `verify`: nothing fixed to compare a restore with.
+  A tree that is a dataset's mountpoint is refused at load; the dataset's snapshot is the source.
 
 Not here: the restore tag of the source's reprovision and its mistyped-tag guard; the provider's own
 setup (accounts, chroots, snapshots, authorizing the probe key); guest backups (virt).
@@ -207,7 +209,6 @@ What the source does and the product does not yet, each by hand or a later step:
 - Dump entries take the type's `restore` block with `dump` on stdout and `load` as a command: a service
   whose tool writes its own file, or whose load is a task file, needs a wrapper first.
 - SMB shares load in the model and no role serves them.
-- A `tree` source loads and the restic run refuses it.
 
 ## What a site provides
 
@@ -220,6 +221,8 @@ What the source does and the product does not yet, each by hand or a later step:
 | `datasets.<path>.backup` | `true` on what is backed up | Sources; the rest counts as ignored |
 | `datasets.<path>.homes` | `quota` per home | The homes share, the snapshot primer |
 | `shares.<name>` | `service`, `export`, `clients`, `sec`; `dataset`, `options`, `owner`, `group`, `mode` | Every NFS share |
+| `shares.<name>.export` | The dataset's mountpoint where the serving host is the pool's own; no mount row onto it | A share served from the pool host |
+| `entries.<name>.source` | `{tree: [absolute paths]}`, none a dataset's mountpoint | What is no dataset: read live |
 | `shares.<name>.mount` | `path`, `classes`, `options` | A share a class mounts |
 | `services.yml` | An `nfs` service with one provider host and a segment | Every NFS share |
 | DNS | The provider's name resolves on its clients | `nfs_client`, checked at apply time |
@@ -230,7 +233,7 @@ What the source does and the product does not yet, each by hand or a later step:
 | `entries.<name>.prune`, `check`, `verify` | `schedule`, `timeout`, `stale_after`; `keep`, `read_groups`, `datasets`, `list_command` | A scheduled verb |
 | `entries.<name>` | `engine`, `lock_group`, `upload_limit`, `runbook` | Optional |
 | `backups.yml` `defaults` | `lock_wait` and the other waits, `upload_limit_hours` as `<start>-<end>` | Optional, over `backup_plan.DEFAULTS` |
-| `repositories.<name>` | `provider`, `path`, `known_hosts` | Every restic target |
+| `repositories.<name>` | `provider`, `path`, `known_hosts` (the box's host key line, `ssh-keyscan -p <port> <host>`, recorded by the operator; the product pins and never scans) | Every restic target |
 | `repositories.<name>.account` | The login | Required unless the provider states `account` |
 | `pool_classes.<name>` | `prefix`, `numbers`, `retention`; a pool per number to create or load keys | A local replica |
 | `site.yml` `providers.<name>` | `type: offsite-backup`, `kind`, `host`; `admin_login`, `dataset`, `accounts`, `telemetry_command`, `port` | The repository's provider, the quota probe |

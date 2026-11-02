@@ -96,9 +96,11 @@ tests.
 - `hardware/<profile>.yml` - per profile: `manufacturer`, `model` (unique
   together), `description`, `firmware` (`efi` or `bios`), `tpm`, optional
   `bmc` (`{protocol}`), `memory` (MiB) with `memory_reserve` (MiB the host
-  keeps for its OS and the ZFS ARC: required with `memory`, `null` counts
-  as absent, refused without, below it), `cores`, `wol` (the board wakes on
-  LAN), `consoles` (serial consoles, the preferred first) and `bios` (the
+  keeps for its OS and the ZFS ARC: below `memory`, refused without it;
+  absent, the product's default of 2 GiB plus a tenth of the memory),
+  `cores`, `wol` (the board wakes on LAN; `fundament.linux.boot` sets it on
+  the default route's port), `consoles` (serial consoles, the preferred
+  first) and `bios` (the
   settings the board requires, keys from the BIOS vocabulary below) and
   `params` (role values that follow the board, `<role>.<option>` keys), and
   the facts that select roles: `cpu` (a `cpus.yml` row), `gpu` (`{vendor,
@@ -151,15 +153,17 @@ reads only the active ones (`active_types`, `active_classes`).
 - `secrets`: a list of secret slots, each the secret store's slot
   (`{key, kind, gate, required?, generator?, params?}`,
   `doc/secret-store/index.md`) plus `ns`, the namespace its ref derives in:
-  `host` (per provider or member host), `service` (per service, types only)
-  or `site` (once while the block is active).
+  `host` (per provider or member host), `service` (per service, types only),
+  `person` (types only: per enabled person and service, the key holding
+  `{service}`; in the providers' scope) or `site` (once while the block is
+  active).
 
 ### The profile table
 
 `profiles.yml`, both layers: `phases` (the product's only, exactly `gate`,
 `os`, `access`, `identity`, `storage`, `service`, `observe`, `harden`),
-`profiles: name -> [{role, phase, tags?, when?, after?, why?, bind?, os?}]` (a
-site adds new names only) and `classes: <class> -> {params}`: in the
+`profiles: name -> [{role, phase, tags?, when?, after?, why?, bind?, os?}]`
+(`bind` a name or a list of names; asite adds new names only) and `classes: <class> -> {params}`: in the
 product layer the product's class values (product classes), in a site
 layer the site's class values (any class), `<role>.<option>` keys. A row's
 `role` is in the role catalogue; `when` is a predicate (`hardware_gpu`,
@@ -167,7 +171,9 @@ layer the site's class values (any class), `<role>.<option>` keys. A row's
 entries, `diag`: its blocks carry diag verbs, `realm_member`); `after`
 lists roles the row follows on one host and needs `why` (and `why` needs
 `after`); `bind` names `bind_<name>(site, host)` in
-`fundament_model.bindings`, which comes with its role; `os` lists the families
+`fundament_model.bindings`, which comes with its role (a site role's row
+lists the entity-set bindings `site_names`, `site_shares`, `site_persons`,
+`site_publications` it reads); `os` lists the families
 the row runs on and is refused, not skipped, on any other (its `like` and
 `also_runs` admit one). Rows sort by phase,
 then table position (product rows in file order, then the site's); the
@@ -276,7 +282,7 @@ and class tags live in the site's export namespace.
 ### segments.yml
 
 Segment name -> `{prefix, role, prefix6?, vlan?, gateway?, zone?,
-interface_prefix?, dhcp?, gateway6?, search?, members?, gateway_access?}` (`members`: a `vpn`
+interface_prefix?, dhcp?, pool?, gateway6?, search?, members?, gateway_access?}` (`members`: a `vpn`
 segment's identity group, `people.yml`). A segment is an address
 plan and nothing else. `search` lists the zones (of segments) a short name
 is tried in. `gateway6` is a link-local IPv6 gateway the hex-octet rule
@@ -291,7 +297,9 @@ selects segments by role, never by name. A VPN pool is a segment with role
 label under the base domain; a segment without one carries no names.
 `interface_prefix` names a host's default interface on the segment (`lan`
 gives `lan0`). `dhcp` says the segment has a pool; who serves it is a
-service (below). IPv6 follows the hex-octet rule: the last IPv4 octet is
+service (below). `pool: {provider, first, last}` says a device of the site
+leases that index range instead: no DHCP service, no attachment inside the
+range, never together with `dhcp`. IPv6 follows the hex-octet rule: the last IPv4 octet is
 written as the hex digits of the interface id (`.66` is `::66`), so a
 segment with `prefix6` needs an IPv4 prefix of /24 or longer. Prefixes and
 VLANs must not overlap.
@@ -327,6 +335,8 @@ container or VM `placement`, and:
 - `passthrough`: PCI addresses (`0000:41:00.0`, every function) guests may
   own; machines only.
 - `kernel_hold`: `{series, reason}`: the kernel series the host stays on.
+- `console`: `{via}`: the site host whose serial port this host's console
+  hangs on; recorded, rendered by nothing.
 - `kernel`: `{flavour, isolated_cpus, cmdline: {add, remove}}`: what the host boots; also on a class
   (`flavour`, `cmdline`), a CPU row (`isolated_cpus`, `cmdline`) and a hardware row (`cmdline`).
 - `network_managed` (default true): false leaves a cold spare's installer
@@ -434,15 +444,17 @@ takes the same protocol and port. This is distinct
 from `exposure`, which is an address on a public segment.
 
 Product types and what a binding sets: `dhcp` (`reservations`,
-`owns_subnets`, both true), `pxe`, `dns` (`suffixes`: extra domains every
-internal name answers under), `ntp` (`upstream`: the external sources),
+`owns_subnets`, both true), `pxe`, `dns` (`suffixes`: extra domains a host's FQDN label
+and every other name's relative part answer under; `upstreams`: what a
+provider host itself asks), `ntp` (`upstream`: the external sources),
 `syslog` (endpoints `plain` and `tls`; `transport` is `plain-tcp`, `tls`
 or `pull`, required, no default), `identity` (`restored_copy`, false; its
 `directory: {users, groups, roles?}` block, the user and group containers under the
 base DN and the role scaffolds a bind account's `rbac_role` takes (the
 product's: `read-only`), makes a provider the site's directory), `idp` (below),
-`nfs`, `smb` (`exports: smb`, `workgroup`), `qnetd`, `reverse-proxy`
-(`redirects`), `acme-issuer` (no endpoint), `static-site` (`sites`),
+`nfs`, `smb` (`exports: smb`, `workgroup`; the person slot
+`smb-password/{service}`), `qnetd`, `reverse-proxy` (`redirects`; `proxy:
+true`), `acme-issuer` (no endpoint), `static-site` (`sites`),
 `alerting`, `dashboards`, `log-store`, `log-source` (`directory`,
 `include`), `mesh-peer` (`provider`, a `mesh` provider of `site.yml`;
 `routing`, false), `firewall-gui` (the appliance's GUI port, set by
@@ -476,9 +488,11 @@ required: `none` (only on a type with `own_auth` or with `listen`),
 `rate_limit` `general` or `auth`; `locations` `[{path, return}]`; `listen`
 binds to the proxy's address on a segment; `default` marks a single-purpose
 proxy. A plain upstream runs only on a backend segment or on the proxy
-itself. Type flags: `own_auth` (authenticates its own users),
-`trusts_proxy` (reads the forwarded headers), `oidc_gate` (gates an `auth: oidc`
-publication on its serving host; the proxy adds no authentication). A type's `publish_defaults:
+itself. Type flags: `proxy` (fronts publications: a `via` names a service of
+such a type, the product's `reverse-proxy` or a site's own), `own_auth`
+(authenticates its own users), `trusts_proxy` (reads the forwarded headers),
+`oidc_gate` (gates an `auth: oidc` publication on its serving host; the
+proxy adds no authentication). A type's `publish_defaults:
 {locations?, rate_limit?: {paths, class}, root_redirect?, listen_only?:
 [path]}` applies to every publication of it unless the publication says
 otherwise: its locations where the publication names no such path, each
@@ -912,7 +926,8 @@ the source; `shift` maps ids for an unprivileged guest.
   stale_after?, lock_group?, upload_limit?, runbook?, prune?, check?,
   verify?}`. `source` is `{zfs: [roots]}` (on the host's pools), `{service:
   <name>}` (its type declares `restore: {dump, guard?, load?}`) or `{tree:
-  [paths]}`; `target` is `{restic: <repository>}` or `{zpool_class:
+  [paths]}` (absolute, read live, none a dataset's mountpoint on the host);
+  `target` is `{restic: <repository>}` or `{zpool_class:
   <class>}`. A service names its entry with `backup:`.
   `backups_on(site, host)`, `restorable(site, service)`. No query crosses
   sites.
