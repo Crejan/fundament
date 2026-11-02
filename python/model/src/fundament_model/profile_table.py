@@ -24,9 +24,10 @@ from .catalogue import row_key
 from .datasets import backups_on
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
+from .idp import idp_service
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .params import check_value, lookup_problem
-from .people import backend, converged, realm_member
+from .people import backend, converged, directory_services, realm_member
 from .policy import flows_to
 from .query import (
     classes_of,
@@ -133,6 +134,17 @@ def ssh_beyond_segment(site: Site, host: str) -> bool:
     return False
 
 
+def directory_provider(site: Site, host: str) -> bool:
+    """The host provides the site's directory (identity collection)."""
+    return any(host in providers(site, s) for s in directory_services(site))
+
+
+def idp_provider(site: Site, host: str) -> bool:
+    """The host provides the site's IdP (identity collection)."""
+    svc = idp_service(site)
+    return svc is not None and host in providers(site, svc.name)
+
+
 # The facts a profile row's `when` may name: the one vocabulary, the load check reads it.
 PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "hardware_gpu": lambda site, host: bool((hw := _hardware(site, host)) and hw.gpu),
@@ -153,6 +165,9 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     # fundament.virt
     "guest_containers": lambda site, host: bool(bindings.guests_on(site, host, "container")),
     "guest_vms": lambda site, host: bool(bindings.guests_on(site, host, "vm")),
+    # identity
+    "directory_provider": directory_provider,
+    "idp_provider": idp_provider,
 }
 
 

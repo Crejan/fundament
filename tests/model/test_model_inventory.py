@@ -73,7 +73,7 @@ def test_a_parked_host_is_no_flow_source(copy):
 
 
 def test_host_keys_and_the_become_password(site, second, copy):
-    managed = ("anchor1", "desk1", "hv1", "jump", "old1", "spoke1", "store")
+    managed = ("anchor1", "desk1", "dir1", "hv1", "jump", "old1", "spoke1", "store")
     keys = host_keys(site)
     assert {h: k for h, k in keys.items() if k.public} == {
         h: HostKey(f"host/{h}/ssh-host-key", True) for h in managed}
@@ -170,7 +170,7 @@ def test_groups(site):
     assert groups["hw_generic_server"] == ("hv1",)
     assert groups["profile_rack"] == ("hv1",)
     assert groups["profile_kiosk"] == () and groups["class_kiosk"] == ()  # kept empty
-    assert groups["managed"] == ("anchor1", "desk1", "hv1", "jump", "spoke1", "store")
+    assert groups["managed"] == ("anchor1", "desk1", "dir1", "hv1", "jump", "spoke1", "store")
     assert "kind_device" not in groups
     assert list(groups) == sorted(groups)
 
@@ -230,7 +230,7 @@ def test_a_play_target_behind_an_unreachable_carrier_is_a_finding(copy):
     # The structured form the runner's pre-flight reads, keyed by host.
     found = unreachable_targets(site)
     assert {h: f.via for h, f in found.items()} == {
-        "anchor1": None, "desk1": None, "hv1": None, "robot1": "hv1", "store": "hv1"}
+        "anchor1": None, "desk1": None, "dir1": "hv1", "hv1": None, "robot1": "hv1", "store": "hv1"}
     robot, store, desk = found["robot1"], found["store"], found["desk1"]
     assert (robot.via, store.via, desk.via) == ("hv1", "hv1", None)
     assert robot.rule.startswith("hv1: the controller reaches no ssh endpoint")

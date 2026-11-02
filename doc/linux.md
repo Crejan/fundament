@@ -392,16 +392,10 @@ descriptor to `klist -k`), `krb5_host_ticket`, `ipa_join`, `krb5_ccache_guard`, 
 
 The client never binds itself and never reads the realm admin's password. The entry must
 exist and be armed with the host's one-time password, the slot `host/<h>/join-password`,
-minted by phase 0 of the first converge that targets the host. Until a directory role
-does so, by hand on the directory:
-
-```
-fundament secret get host/HOST/join-password --to-file FILE
-ipa host-add FQDN --password
-```
-
-`--password` takes the file's content; add the host to its hostgroups by hand. An entry
-without a keytab: `ipa host-mod FQDN --password`. After a lost keytab or a refused key:
+minted by phase 0 of the first converge that targets the host. `fundament.identity.freeipa_server`
+does both at every converge of the directory, and binds the host into its hostgroups, so the
+directory converges before its members. An entry without a keytab is armed again. After a lost
+keytab or a refused key:
 `ipa host-disable FQDN`, arm again, then on the host
 
 ```

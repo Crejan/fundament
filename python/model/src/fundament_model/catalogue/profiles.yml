@@ -74,6 +74,25 @@ profiles:
     - {role: fundament.virt.incus_container, phase: service, when: guest_containers,
        os: [debian, ubuntu], bind: incus_container, after: [fundament.virt.incus_host],
        why: "a container needs the daemon, the pool and the bridge"}
+  # identity: the server first, so a member's join finds its entry armed; the bind
+  # accounts the exporter and the IdP read exist from here on.
+  directory-server:
+    - {role: fundament.identity.freeipa_server, phase: identity, when: directory_provider,
+       os: [rhel], bind: freeipa_server}
+    - {role: fundament.identity.ipa_group_pubkeys, phase: identity, when: directory_provider,
+       os: [rhel], bind: ipa_group_pubkeys, after: [fundament.identity.freeipa_server],
+       why: "writes the key sets of accounts the server creates"}
+    - {role: fundament.identity.ipa_cert, phase: identity, when: directory_provider,
+       os: [rhel], bind: ipa_cert, after: [fundament.identity.freeipa_server],
+       why: "issues from the profiles and ACLs the server converges"}
+    - {role: fundament.identity.ipa_access_exporter, phase: observe, when: directory_provider,
+       os: [rhel], bind: ipa_access_exporter,
+       after: [fundament.identity.freeipa_server, fundament.linux.host_kit],
+       why: "binds as an account the server creates; a kit program"}
+  idp-server:
+    - {role: fundament.identity.keycloak, phase: service, when: idp_provider,
+       os: [debian, ubuntu], bind: keycloak, after: [fundament.linux.ca_trust],
+       why: "the federation's TLS preflight needs the realm CA in the trust store"}
 classes:
   # A cluster node keeps its short installer name, maps it to the node's address and
   # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).

@@ -777,6 +777,13 @@ class RelyingParty:
 
 
 @dataclass(frozen=True)
+class Certificate:
+    """A server certificate the directory's CA issues and the store holds (identity)."""
+    name: str
+    cn: str  # the host principal's FQDN, also the certificate's only name
+
+
+@dataclass(frozen=True)
 class Identity:
     groups: dict[str, Group]
     access: dict[str, tuple[str, ...]]  # class (or `all`) -> groups that may log in
@@ -784,6 +791,7 @@ class Identity:
     grants: dict[str, Grant] = field(default_factory=dict)
     accounts: dict[str, Account] = field(default_factory=dict)
     relying_parties: dict[str, RelyingParty] = field(default_factory=dict)
+    certificates: dict[str, Certificate] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -73,9 +73,10 @@ def test_routed_segments_are_the_ones_an_appliance_gateways(site):
 
 def test_flows_between_segments(site):
     # The hypervisor's office address (.69) joined with revision 3 (guest bridges).
-    office4 = ("192.0.2.66/32", "192.0.2.67/32", "192.0.2.69/32", "192.0.2.84/32")
-    office6 = ("2001:db8:0:20::a/128", "2001:db8:0:20::66/128", "2001:db8:0:20::69/128",
-               "2001:db8:0:20::84/128")
+    office4 = ("192.0.2.66/32", "192.0.2.67/32", "192.0.2.68/32", "192.0.2.69/32",
+               "192.0.2.84/32")
+    office6 = ("2001:db8:0:20::a/128", "2001:db8:0:20::66/128", "2001:db8:0:20::68/128",
+               "2001:db8:0:20::69/128", "2001:db8:0:20::84/128")
     assert compact(flows_between_segments(site)) == [
         ("visitors-not-admin", "deny", "guest", 4, "any", None,
          ("192.0.2.128/26",), ("192.0.2.0/26",)),

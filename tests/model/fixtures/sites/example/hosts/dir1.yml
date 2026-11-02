@@ -1,5 +1,7 @@
 # The directory server of the realm.
 kind: container
+os: rhel-9
+classes: [directory-server]
 interfaces:
   - {name: net0, type: ethernet, mac: "02:00:00:00:02:04"}
 names:

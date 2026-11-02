@@ -336,7 +336,9 @@ def test_run_vars_are_one_unsafe_mapping_with_the_runs_slots(world, fake_child):
     text = seen(world)["run_yml"]
     assert text.startswith("fundament_run: !unsafe\n")
     assert "- host/anchor1/ssh-host-key\n" in text and "- host/store/ssh-host-key\n" in text
-    assert "host/fw/" not in text and "service/wiki/" not in text
+    # store, the IdP's provider, is a hub of this run, so its clients' secrets are its to read;
+    # nothing of a service or host outside the run is.
+    assert "host/fw/" not in text and "service/directory/" not in text
 
 
 def commit_half(world, host: str) -> str:

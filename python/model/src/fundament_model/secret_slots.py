@@ -24,13 +24,14 @@ from .catalogue import PRODUCT
 from .datasets import replicas
 from .entities import PUBLIC_AUTH, Site
 from .errors import ModelError
-from .idp import gate_proxies, idp_service, sso_services
+from .idp import gate_proxies, idp_clients, idp_service, sso_services
 from .people import (
     account_hosts,
     active_accounts,
     backend,
     command_blocks,
     converged,
+    directory_services,
     person_profile,
     realm_member,
 )
@@ -44,7 +45,8 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
              "provider": ("site",), "cloud-account": ("site",), "estate": ("site",),
              "client": ("service",), "portal": ("site",), "relying-party": ("site",),
              "receiver": ("site",), "person": ("person",),
-             "account": ("account",), "command-account": ("account",)}
+             "account": ("account",), "command-account": ("account",),
+             "certificate": ("site",)}
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
@@ -290,6 +292,10 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
             for row in rows.get("relying-party", ()):
                 if _applies(site, row, rp):
                     add(SITE, None, _keyed(row, rp.name), f"relying party {rp.name}")
+    if backend(site) == "directory":
+        for cert in site.identity.certificates.values():
+            for row in rows.get("certificate", ()):
+                add(SITE, None, _keyed(row, cert.name), f"certificate {cert.name}")
     for person in site.persons.values():
         for row in rows.get("person", ()):
             # A departed person is told no first password and gets no new one; their
@@ -483,6 +489,29 @@ def _host_scope(site: Site, host: str) -> tuple[set[str], set[str]]:
     return services, command
 
 
+def _consumed(site: Site, host: str, ref: str) -> bool:
+    """The consumer relations of the identity collection (decision 47 B1's kind): the
+    directory server creates the identity accounts, arms the members' join passwords and
+    mints the certificates; the IdP reads its clients' secrets and its federation bind."""
+    parsed = parse_ref(ref)
+    ns, entity = parsed.namespace, parsed.entity
+    if any(host in providers(site, s) for s in directory_services(site)):
+        if ns == "account" and entity in active_accounts(site):
+            return True
+        if ns == "host" and parsed.key == "join-password":
+            return True
+        if (ns == "person" and parsed.key == "certificate") or (
+                ns == SITE and parsed.key.startswith("certificate/")):
+            return True
+    svc = idp_service(site)
+    if svc is not None and host in providers(site, svc.name):
+        if ns == "account" and active_accounts(site).get(entity, None) is not None \
+                and entity in site.catalogue.service_types[svc.type].accounts:
+            return True
+        return ref in {c.secret_ref for c in idp_clients(site) if c.secret_ref}
+    return False
+
+
 def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[str]:
     slots, shared = derived
     services, command = _host_scope(site, host)
@@ -491,7 +520,7 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
         if ((ns == "host" and entity == host) or (ns == "service" and entity in services)
-                or (ns == "account" and entity in command)):
+                or (ns == "account" and entity in command) or _consumed(site, host, ref)):
             out.add(ref)
             out.add(str(shared.get(ref, ref)))
     return frozenset(out)

@@ -88,8 +88,8 @@ def test_containers(site):
 
 
 def test_hosts_with_class_follows_implied_classes(site):
-    assert hosts_with_class(site, "managed") == ["anchor1", "desk1", "hv1", "jump", "spoke1",
-                                                 "store"]
+    assert hosts_with_class(site, "managed") == ["anchor1", "desk1", "dir1", "hv1", "jump",
+                                                 "spoke1", "store"]
     assert hosts_with_class(site, "bastion") == ["jump"]
     # product profiles first, table order
     assert profiles(site, "hv1") == ("base", "hypervisor", "rack")
@@ -106,8 +106,8 @@ def test_services_on(site):
 def test_providers(site):
     assert providers(site, "files") == ["store"]
     assert providers(site, "bastion") == ["jump"]
-    assert providers(site, "node-metrics") == ["anchor1", "desk1", "hv1", "jump", "spoke1",
-                                               "store"]
+    assert providers(site, "node-metrics") == ["anchor1", "desk1", "dir1", "hv1", "jump",
+                                               "spoke1", "store"]
 
 
 def test_endpoints(site):
@@ -157,10 +157,14 @@ def test_scrape_targets(site):
     joined = ("directory-client", "managed")
     # `classes` are the implied-included classes, sorted: the inventory's set.
     assert scrape_targets(site) == [
+        T("directory", "ipa-access", "dir1", "office", "192.0.2.68", 9105, "/metrics", "dir1",
+          "hv1", ("directory-server", "managed")),
         T("node-metrics", "node", "anchor1", "admin", "192.0.2.20", 9100, "/metrics", "anchor1",
           None, ("managed",)),
         T("node-metrics", "node", "desk1", "office", "192.0.2.84", 9100, "/metrics", "desk1",
           None, desk),
+        T("node-metrics", "node", "dir1", "office", "192.0.2.68", 9100, "/metrics", "dir1",
+          "hv1", ("directory-server", "managed")),
         T("node-metrics", "node", "hv1", "admin", "192.0.2.10", 9100, "/metrics", "hv1", None,
           ("hypervisor", "managed", "rack-server")),
         T("node-metrics", "node", "jump", "office", "192.0.2.67", 9100, "/metrics", "jump",
@@ -168,9 +172,9 @@ def test_scrape_targets(site):
         T("node-metrics", "node", "spoke1", "remote", "198.51.100.138", 9100, "/metrics",
           "spoke1", None, ("edge-node", "managed")),
         T("node-metrics", "node", "store", "office", "192.0.2.66", 9100, "/metrics", "store",
-          "hv1", ("directory-client", "file-server", "managed")),
+          "hv1", ("directory-client", "file-server", "idp-server", "managed")),
         T("metrics", "prometheus", "store", "office", "192.0.2.66", 9090, "/metrics", "store",
-          "hv1", ("directory-client", "file-server", "managed")),
+          "hv1", ("directory-client", "file-server", "idp-server", "managed")),
     ]
 
 

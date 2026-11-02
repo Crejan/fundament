@@ -50,3 +50,5 @@ exclude = ["**/__pycache__"]
 "../../collections/ansible_collections/fundament/linux" = "fundament_cli/collections/ansible_collections/fundament/linux"
 # fundament.virt
 "../../collections/ansible_collections/fundament/virt" = "fundament_cli/collections/ansible_collections/fundament/virt"
+# identity
+"../../collections/ansible_collections/fundament/identity" = "fundament_cli/collections/ansible_collections/fundament/identity"

@@ -41,7 +41,7 @@ def test_the_example_site_loads_every_entity(site):
                                            "team"]
     assert site.identity.access["workstation"] == ("team", "admins")
     assert sorted(site.storage.shares) == ["homes", "scratch"]
-    assert sorted(site.jobs) == ["homes-snapshot"]
+    assert sorted(site.jobs) == ["homes-snapshot", "ipa-backup"]
 
 
 def test_a_second_site_keeps_names_and_indices_and_has_its_own_addresses(site, second):

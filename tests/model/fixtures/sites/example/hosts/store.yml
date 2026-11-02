@@ -1,6 +1,6 @@
 kind: container
 os: debian-12
-classes: [file-server]
+classes: [file-server, idp-server]
 interfaces:
   - {name: net0, type: ethernet, mac: "02:00:00:00:02:01"}
   - {name: net1, type: ethernet}

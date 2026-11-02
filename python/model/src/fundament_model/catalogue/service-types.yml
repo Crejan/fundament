@@ -76,12 +76,18 @@ identity:
     kpasswd-tcp: {port: 464, proto: tcp}
     ldaps: {port: 636, proto: tcp}
     https: {port: 443, proto: tcp}
+    # The access exporter, on the server because it reads the CA's own files.
+    access-metrics: {port: 9105, proto: tcp}
   units: [ipa.service]
+  monitoring: {exporter: ipa-access, endpoint: access-metrics, path: /metrics}
   # A provider makes the site a directory site: persons become directory users. Users
   # and groups live in these containers under the base DN; `roles` the privilege
   # scaffolds the converge creates, the only values a bind account's rbac_role takes.
   directory: {users: "cn=users,cn=accounts", groups: "cn=groups,cn=accounts",
               roles: [read-only]}
+  # The access exporter reads the directory through its own read-only bind.
+  accounts:
+    access-exporter: {kind: bind, auth: password}
   # The directory's admin and the LDAP directory manager (identity/directory-server.md 2);
   # the people lifecycle reads the admin slot; no client does (decision 55).
   secrets:
@@ -331,7 +337,9 @@ idp:
         permanent: {type: bool, default: false}
         wait_increment: {type: int, default: 30}
         max_wait: {type: int, default: 300}
-    password_policy: {type: str, default: ""}
+    # Match the admin UI's `notUsername(undefined)` form of a bare toggle, or the idempotency
+    # comparison churns on every run.
+    password_policy: {type: str, default: "length(12) and notUsername(undefined) and notEmail(undefined)"}
     events:
       type: record
       default: {}

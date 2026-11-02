@@ -203,3 +203,7 @@ def test_a_volume_mount_on_a_host_that_is_no_guest_of_its_host(copy):
                  "data: {host: spoke1, mount: /srv/data, size: 100, type: ssd, "
                  "mounts: [{host: store, path: /data}]}")
     fails(copy, "volume data: mount on store, which is no guest of its host spoke1")
+def test_a_certificate_names_one_fqdn(copy):
+    copy.replace("identity.yml", "signer: {cn: signer.example.org}", "signer: {cn: signer}")
+    fails(copy, "identity certificate signer: cn")
+

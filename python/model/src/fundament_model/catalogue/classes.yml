@@ -69,6 +69,17 @@ file-server:
   description: Serves shares from datasets mounted into it.
   implies: [directory-client]
 
+# identity
+directory-server:
+  description: Provides the site's directory; a provider never joins its own realm as a client.
+  implies: [managed]
+  profiles: [directory-server]
+
+idp-server:
+  description: Provides the site's identity provider.
+  implies: [managed]
+  profiles: [idp-server]
+
 firewall:
   description: The appliance that gateways the segments and renders the inter-segment flows.
   kinds: [appliance]

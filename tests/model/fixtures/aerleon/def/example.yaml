@@ -119,6 +119,8 @@ networks:
     - address: 198.51.100.65/32
     - address: 192.0.2.84/32
     - address: 2001:db8:0:20::84/128
+    - address: 192.0.2.68/32
+    - address: 2001:db8:0:20::68/128
     - address: 192.0.2.10/32
     - address: 2001:db8:0:10::10/128
     - address: 192.0.2.69/32
@@ -180,6 +182,8 @@ networks:
     - address: 198.51.100.65/32
     - address: 192.0.2.84/32
     - address: 2001:db8:0:20::84/128
+    - address: 192.0.2.68/32
+    - address: 2001:db8:0:20::68/128
     - address: 192.0.2.10/32
     - address: 2001:db8:0:10::10/128
     - address: 192.0.2.69/32
@@ -253,6 +257,8 @@ networks:
     - address: 2001:db8:0:10::20/128
     - address: 192.0.2.84/32
     - address: 2001:db8:0:20::84/128
+    - address: 192.0.2.68/32
+    - address: 2001:db8:0:20::68/128
     - address: 192.0.2.10/32
     - address: 192.0.2.69/32
     - address: 2001:db8:0:10::10/128
@@ -267,6 +273,10 @@ networks:
     values:
     - address: 192.0.2.66/32
     - address: 2001:db8:0:20::66/128
+  flow-scrape-store-directory:
+    values:
+    - address: 192.0.2.68/32
+    - address: 2001:db8:0:20::68/128
   flow-command-anchor-sync-anchor1-spoke1:
     values:
     - address: 192.0.2.20/32
@@ -286,6 +296,10 @@ networks:
     values:
     - address: 192.0.2.84/32
     - address: 2001:db8:0:20::84/128
+  flow-command-diag-agent-dir1:
+    values:
+    - address: 192.0.2.68/32
+    - address: 2001:db8:0:20::68/128
   flow-command-diag-agent-hv1:
     values:
     - address: 192.0.2.10/32
@@ -364,6 +378,8 @@ services:
     protocol: tcp
   - port: 636
     protocol: tcp
+  - port: 9105
+    protocol: tcp
   directory-udp:
   - port: 88
     protocol: udp
@@ -416,6 +432,9 @@ services:
   flow-scrape-store-metrics-tcp:
   - port: 9090
     protocol: tcp
+  flow-scrape-store-directory-tcp:
+  - port: 9105
+    protocol: tcp
   flow-command-anchor-sync-anchor1-spoke1-tcp:
   - port: 22
     protocol: tcp
@@ -426,6 +445,9 @@ services:
   - port: 22
     protocol: tcp
   flow-command-diag-agent-desk1-tcp:
+  - port: 22
+    protocol: tcp
+  flow-command-diag-agent-dir1-tcp:
   - port: 22
     protocol: tcp
   flow-command-diag-agent-hv1-tcp:

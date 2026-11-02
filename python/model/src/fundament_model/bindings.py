@@ -15,6 +15,7 @@ import ipaddress
 import re
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from ._check import DOTTED
 from .datasets import (
@@ -25,11 +26,31 @@ from .datasets import (
     shares_on,
     zfs_dataset,
 )
-from .entities import BMC_INTERFACE, SSH_FORWARDING_CLOSED, SSH_FORWARDING_OPEN, Site
+from .entities import (
+    ACCESS_ALL,
+    BIND_KIND,
+    BMC_INTERFACE,
+    SSH_FORWARDING_CLOSED,
+    SSH_FORWARDING_OPEN,
+    Site,
+)
 from .errors import ModelError
 from .guests import GuestSpec, Nic, guest
 from .hostnet import accept_ra, default_route, routes
-from .people import infopipe_readers, pubkey_only, realm, realm_ca, root_keys
+from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
+from .people import (
+    active_accounts,
+    active_grants,
+    directory_services,
+    hbac,
+    infopipe_readers,
+    pubkey_only,
+    realm,
+    realm_ca,
+    realm_member,
+    root_keys,
+    watched_groups,
+)
 from .policy import admin_sources, flows_to, group_prefixes, nat
 from .query import (
     endpoint_segments,
@@ -786,3 +807,231 @@ def bind_incus_container(site: Site, host: str) -> dict[str, Any]:
         }
     return {"incus_container_guests": guests,
             "incus_container_automation_key": _automation_key(site, host, "incus_container")}
+# identity
+BUILTIN_GROUP = "builtin"
+_HOSTGROUP = "{}-hosts"
+_HBAC_RULE = "{}-login"
+
+
+def _provided(site: Site, host: str, names: list[str], what: str) -> str:
+    """The service among `names` that the host provides, for a binding that needs one."""
+    for name in names:
+        if host in providers(site, name):
+            return name
+    raise ModelError([f"host {host}: provides no {what} service"])
+
+
+def _members(site: Site, cls: str | None) -> list[str]:
+    """The FQDNs of the realm's members: of one class, or every one."""
+    hosts = site.hosts if cls is None else hosts_with_class(site, cls)
+    return sorted({name for h in hosts if realm_member(site, h) and (name := fqdn(site, h))})
+
+
+def _flow_sources(site: Site, host: str, service: str, endpoint: str) -> list[str]:
+    """The prefixes the model's flows admit to one endpoint of a service on the host."""
+    port = next(e.ports.first for e in site.services[service].endpoints if e.name == endpoint)
+    found = {s for r in flows_to(site, host) if r.action == "allow" and r.service == service
+             and r.ports is not None and r.ports.first <= port <= r.ports.last
+             for s in r.sources}
+    return sorted(found)
+
+
+def _account_row(acct: Any) -> dict[str, Any]:
+    """An identity account as the server creates it. Directory users need a first and a
+    last name; an account has neither."""
+    words = (acct.display or acct.name).split(None, 1)
+    return {
+        "first": words[0], "last": words[1] if len(words) > 1 else "service account",
+        "description": acct.description or acct.display or acct.name, "shell": acct.shell,
+        "groups": list(acct.groups), "rbac_role": acct.rbac_role or "",
+        "pubkey": acct.pubkey or "",
+        "password_ref": f"account/{acct.name}/password" if "password" in acct.auth else "",
+        "keytab_ref": f"account/{acct.name}/keytab" if "keytab" in acct.auth else "",
+    }
+
+
+def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
+    """The realm, the host's name, the policy tables the directory converges, and whether
+    this server carries a restored copy, which one attribute decides whole."""
+    require_host(site, host)
+    info = realm(site)
+    name = _provided(site, host, directory_services(site), "directory")
+    svc = site.services[name]
+    cat = site.catalogue
+    where = f"host {host} freeipa_server"
+    classes = [c for c in site.identity.access if c != ACCESS_ALL]
+    grants = active_grants(site)
+    for grant in grants.values():
+        classes += [c for c in grant.hosts or () if c not in classes]
+    return {
+        "freeipa_server_realm": info.name,
+        "freeipa_server_domain": info.domain,
+        "freeipa_server_hostname": _fqdn_or_refusal(site, host, "the directory server"),
+        "freeipa_server_admin_password": Lookup(f"service/{name}/admin-password"),
+        "freeipa_server_dirman_password": Lookup(
+            f"service/{name}/directory-manager-password"),
+        "freeipa_server_ticket_maxlife": _seconds(info.max_life, f"{where} max_life"),
+        "freeipa_server_ticket_maxrenew": _seconds(info.max_renew, f"{where} max_renew"),
+        "freeipa_server_auth_types": list(info.auth_types),
+        "freeipa_server_default_shell": info.default_shell or "",
+        "freeipa_server_restored_copy": bool(svc.params.get("restored_copy")),
+        "freeipa_server_hbac_enforced": info.hbac == "enforced",
+        "freeipa_server_acme_cert": svc.tls == "acme",
+        "freeipa_server_ldaps_sources": _flow_sources(site, host, name, "ldaps")
+        and sorted({*_flow_sources(site, host, name, "ldaps"), *own_addresses(site, host)}),
+        "freeipa_server_groups": {
+            g.name: g.description for g in site.identity.groups.values()
+            if g.tier != BUILTIN_GROUP},
+        "freeipa_server_cert_profiles": {
+            p["id"]: {"description": p["description"],
+                      "display_name": p.get("display_name") or p["description"],
+                      "eku": str(p.get("eku") or ""),
+                      "acl": p.get("acl") or f"users_{p['id']}"}
+            for p in info.cert_profiles.values()},
+        "freeipa_server_members": {
+            m: f"host/{h}/{JOIN_PASSWORD_KEY}" for h in sorted(site.hosts)
+            if realm_member(site, h) and (m := fqdn(site, h))},
+        "freeipa_server_hostgroups": {
+            _HOSTGROUP.format(c): {"description": f"The hosts of class {c}",
+                                   "hosts": _members(site, c)} for c in classes},
+        "freeipa_server_hbac_rules": {
+            _HBAC_RULE.format(r.name): {
+                "description": f"Who may log in on {r.name}", "groups": list(r.groups),
+                "hostgroup": "" if r.hosts is None else _HOSTGROUP.format(r.name)}
+            for r in hbac(site)},
+        "freeipa_server_grants": {
+            g.name: {"description": g.description, "commands": list(g.commands),
+                     "group": g.group or "", "account": g.account or "", "runas": g.runas,
+                     "options": list(g.options),
+                     "hostgroups": [_HOSTGROUP.format(c) for c in g.hosts or ()]}
+            for g in grants.values()},
+        "freeipa_server_rbac_roles": sorted(
+            (cat.service_types[svc.type].directory or {}).get("roles", ())),
+        "freeipa_server_accounts": {
+            a.name: _account_row(a) for a in active_accounts(site).values()},
+    }
+
+
+def bind_ipa_group_pubkeys(site: Site, host: str) -> dict[str, Any]:
+    """The realm, and each account whose key set is its group's."""
+    require_host(site, host)
+    info = realm(site)
+    name = _provided(site, host, directory_services(site), "directory")
+    return {
+        "ipa_group_pubkeys_realm": info.name,
+        "ipa_group_pubkeys_domain": info.domain,
+        "ipa_group_pubkeys_admin_password": Lookup(f"service/{name}/admin-password"),
+        "ipa_group_pubkeys_accounts": {
+            a.name: a.pubkeys_from_group for a in active_accounts(site).values()
+            if a.pubkeys_from_group},
+    }
+
+
+def bind_ipa_cert(site: Site, host: str) -> dict[str, Any]:
+    """The server certificates the CA issues; a restored copy issues none."""
+    require_host(site, host)
+    info = realm(site)
+    name = _provided(site, host, directory_services(site), "directory")
+    profiles = [p for p in info.cert_profiles.values()]
+    restored = bool(site.services[name].params.get("restored_copy"))
+    return {
+        "ipa_cert_admin_password": Lookup(f"service/{name}/admin-password"),
+        "ipa_cert_user_profile": profiles[0]["id"] if profiles else "",
+        "ipa_cert_user_eku": str(profiles[0].get("eku") or "") if profiles else "",
+        "ipa_cert_required_group": (profiles[0].get("requires_group") or "") if profiles
+        else "",
+        "ipa_cert_certificates": {} if restored else {
+            c.name: {"cn": c.cn, "ref": f"site/certificate/{c.name}"}
+            for c in site.identity.certificates.values()},
+    }
+
+
+def bind_ipa_access_exporter(site: Site, host: str) -> dict[str, Any]:
+    """Where the exporter binds, who may scrape it, the groups it watches."""
+    require_host(site, host)
+    info = realm(site)
+    name = _provided(site, host, directory_services(site), "directory")
+    stype = site.catalogue.service_types[site.services[name].type]
+    bind = next(a.name for a in stype.accounts.values() if a.kind == BIND_KIND)
+    base = ",".join(f"dc={label}" for label in info.domain.split("."))
+    return {
+        "ipa_access_exporter_hostname": _fqdn_or_refusal(site, host, "the directory server"),
+        "ipa_access_exporter_base_dn": base,
+        "ipa_access_exporter_bind_dn": f"uid={bind},{(stype.directory or {})['users']},{base}",
+        "ipa_access_exporter_bind_slot": f"account/{bind}/password",
+        "ipa_access_exporter_groups": watched_groups(site),
+        "ipa_access_exporter_allow_from": _flow_sources(site, host, name, "access-metrics"),
+        "ipa_access_exporter_kit_prefix": _level_value(
+            site, host, f"{HOST_KIT}.host_kit_prefix"),
+    }
+
+
+def _client_row(client: Any) -> dict[str, Any]:
+    return {"kind": client.kind, "protocol": client.protocol,
+            "confidential": client.confidential, "secret_ref": client.secret_ref or "",
+            "redirect_uris": list(client.redirect_uris),
+            "web_origins": list(client.web_origins),
+            "post_logout_uris": list(client.post_logout_uris),
+            "root_url": client.root_url or "", "groups_claim": client.groups_claim,
+            "service_account_roles": list(client.service_account_roles),
+            "attributes": dict(client.attributes), "saml": client.saml or {}}
+
+
+def bind_keycloak(site: Site, host: str) -> dict[str, Any]:
+    """The issuer's names, the realm's policy from the idp binding, the federation, the
+    derived clients and the accounts that never log in through a browser."""
+    require_host(site, host)
+    svc = idp_service(site)
+    if svc is None or host not in providers(site, svc.name):
+        raise ModelError([f"host {host}: provides no idp service"])
+    params, name = svc.params, svc.name
+    where = f"host {host} keycloak"
+    issuer, fed = idp_issuer(site), idp_federation(site)
+    webauthn = params.get("webauthn") or {}
+    brute = params.get("brute_force") or {}
+    federation = params.get("federation") or {}
+    sessions = params.get("sessions") or {}
+    admin = next((p for p in svc.publish if p.listen is not None), None)
+    return {
+        "keycloak_hostname": urlsplit(issuer.url).hostname,
+        "keycloak_hostname_admin": f"https://{admin.names[0]}.{site.info.base_domain}"
+        if admin is not None else "",
+        "keycloak_realm": issuer.realm,
+        "keycloak_db_password": Lookup(f"service/{name}/db-password"),
+        "keycloak_admin_password": Lookup(f"service/{name}/admin-password"),
+        "keycloak_bootstrap_admin_password": Lookup(f"service/{name}/bootstrap-password"),
+        "keycloak_browser_flow": params["browser_flow"],
+        "keycloak_recovery_group": params.get("recovery_group") or "",
+        "keycloak_passkey_rp_id": webauthn.get("rp_id") or "",
+        "keycloak_passkey_rp_entity_name": webauthn.get("display_name") or issuer.realm,
+        "keycloak_passkey_signature_algorithms": list(webauthn.get("algorithms") or ()),
+        "keycloak_passkey_user_verification": webauthn.get("user_verification") or "required",
+        "keycloak_passkey_attestation_conveyance": webauthn.get("attestation") or "none",
+        "keycloak_passkey_resident_key": webauthn.get("resident_key") or "required",
+        "keycloak_passkey_attachment": webauthn.get("attachment") or "any",
+        "keycloak_sso_session_max_seconds": _seconds(sessions.get("max"), f"{where} max"),
+        "keycloak_sso_session_idle_seconds": _seconds(sessions.get("idle"), f"{where} idle"),
+        "keycloak_offline_session_max_lifespan_seconds": _seconds(
+            params.get("offline_max"), f"{where} offline_max"),
+        "keycloak_brute_force_failure_factor": brute.get("max_failures", 10),
+        "keycloak_brute_force_permanent_lockout": bool(brute.get("permanent", False)),
+        "keycloak_brute_force_wait_increment_seconds": brute.get("wait_increment", 30),
+        "keycloak_brute_force_max_failure_wait_seconds": brute.get("max_wait", 300),
+        "keycloak_password_policy": params.get("password_policy") or "",
+        "keycloak_events_expiration_seconds": (params.get("events") or {}).get(
+            "expiry_days", 14) * 86400,
+        "keycloak_federation_connection_url": fed.url,
+        "keycloak_federation_tls_host": urlsplit(fed.url).hostname,
+        "keycloak_federation_tls_port": urlsplit(fed.url).port,
+        "keycloak_federation_bind_dn": f"uid={fed.bind_account},{fed.users_dn}",
+        "keycloak_federation_bind_credential": Lookup(fed.bind_ref),
+        "keycloak_federation_users_dn": fed.users_dn,
+        "keycloak_federation_groups_dn": fed.groups_dn,
+        "keycloak_federation_full_sync_period": federation.get("full_sync", 60),
+        "keycloak_federation_cache_lifespan": federation.get("cache_lifespan", 3600),
+        "keycloak_federation_connection_timeout": federation.get("connect_timeout", 5),
+        "keycloak_federation_read_timeout": federation.get("read_timeout", 10),
+        "keycloak_groups": list(fed.groups),
+        "keycloak_clients": {c.id: _client_row(c) for c in idp_clients(site)},
+        "keycloak_noninteractive": list(idp_noninteractive(site)),
+    }

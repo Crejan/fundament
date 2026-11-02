@@ -8,3 +8,11 @@ homes-snapshot:
     - {on_calendar: daily, stale_after: 2d, timeout: 1h, mode: daily}
   after: [zfs-mount.service]
   idle: true
+ipa-backup:
+  host: dir1
+  description: Back the directory up; the full run stops IPA.
+  command: /usr/local/sbin/fundament-ipa-backup
+  runbook: snapshots
+  schedules:
+    - {on_calendar: "*-*-* 03:15:00", stale_after: 25h, timeout: 1h, mode: data}
+    - {on_calendar: "Sun *-*-* 04:30:00", stale_after: 8d, timeout: infinity, mode: full}

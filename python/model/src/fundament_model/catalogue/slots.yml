@@ -115,7 +115,8 @@ person:
      when: {backend: directory}}
   # The issued certificate set the certificate delivery writes, a record of the fields
   # key, certificate and ca; PKCS#12 derives from it.
-  - {ns: person, key: certificate, kind: record, gate: mint, when: {backend: directory}}
+  - {ns: person, key: certificate, kind: record, gate: mint, replace: true,
+     when: {backend: directory}}
   # A script key for the booked nodes, two generations while a rotation runs: only
   # where an estate the person belongs to (by its group) takes automation keys and the
   # person's profile switches one on.
@@ -134,6 +135,10 @@ account:
     # A shared login's password; known_by names who must be told when it rotates.
     - {ns: account, key: password, kind: text, gate: generate, generator: password,
        when: {auth: password}}
+
+certificate:
+  # A declared server certificate, its fields as a person's; a rotation re-mints it.
+  - {ns: site, key: "certificate/{name}", kind: record, gate: mint, replace: true}
 
 command-account:
   # The caller's half: the account host installs the public key with from= and expiry.

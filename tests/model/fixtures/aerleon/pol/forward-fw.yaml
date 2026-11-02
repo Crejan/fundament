@@ -168,6 +168,14 @@ filters:
     destination-port: flow-command-diag-agent-desk1-tcp
     protocol: tcp
     action: accept
+  - name: command-diag-agent-dir1-admin-tcp
+    comment: Callers of diag-agent reach dir1.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-dir1
+    destination-port: flow-command-diag-agent-dir1-tcp
+    protocol: tcp
+    action: accept
   - name: command-diag-agent-hv1-admin-tcp
     comment: Callers of diag-agent reach hv1.
     source-interface: vlan10
@@ -327,6 +335,14 @@ filters:
     source-address: segment-admin
     destination-address: flow-command-diag-agent-desk1
     destination-port: flow-command-diag-agent-desk1-tcp
+    protocol: tcp
+    action: accept
+  - name: command-diag-agent-dir1-admin-tcp
+    comment: Callers of diag-agent reach dir1.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: flow-command-diag-agent-dir1
+    destination-port: flow-command-diag-agent-dir1-tcp
     protocol: tcp
     action: accept
   - name: command-diag-agent-hv1-admin-tcp

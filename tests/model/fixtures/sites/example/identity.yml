@@ -50,3 +50,5 @@ accounts:
   svc-desktops: {kind: service, auth: [keytab], shell: /bin/bash, groups: [team], unattended: true}
   demo: {kind: shared, shell: /bin/bash, pubkeys_from_group: team, home: /home/demo,
          groups: [team, files-users]}
+certificates:
+  signer: {cn: signer.example.org}

@@ -26,6 +26,7 @@ from .entities import (
     RP_PROTOCOLS,
     SITE_CALLERS,
     Account,
+    Certificate,
     CommandAccount,
     Delivery,
     Grant,
@@ -66,6 +67,7 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # Mechanism defaults of the directory's global configuration.
 AUTH_TYPES = ("password", "passkey")
 ACCOUNT_SHELL = NOLOGIN
+_FQDN = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 CERT_PROFILE_KEYS = ("id", "description", "display_name", "eku", "acl", "requires_group")
 
 
@@ -263,7 +265,7 @@ def identity_of(c: Check, data: Any) -> Identity:
     if data is None:
         return Identity(groups, access)
     if not c.mapping(data, "identity.yml", (), ("realm", "groups", "access", "grants",
-                                                 "accounts", "relying_parties")):
+                                                 "accounts", "relying_parties", "certificates")):
         return Identity(groups, access)
     for name, raw in table(c, data, "groups", "identity.yml"):
         where = f"identity group {name}"
@@ -279,7 +281,20 @@ def identity_of(c: Check, data: Any) -> Identity:
     return Identity(groups, access, _realm(c, data.get("realm")),
                     grants_of(c, data.get("grants"), "identity.yml"),
                     accounts_of(c, data.get("accounts"), "identity.yml"),
-                    _relying_parties(c, data))
+                    _relying_parties(c, data), _certificates(c, data))
+
+
+def _certificates(c: Check, data: dict) -> dict[str, Certificate]:
+    """Server certificates: each names its one FQDN, a DNS name with a dot in it."""
+    out = {}
+    for name, spec in table(c, data, "certificates", "identity.yml"):
+        where = f"identity certificate {name}"
+        if not named(c, name, where) or not c.mapping(spec, where, ("cn",), ()):
+            continue
+        cn = c.text(spec, "cn", where, pattern=_FQDN)
+        if cn:
+            out[name] = Certificate(name, cn)
+    return out
 
 
 RP_KEYS = ("acs", "entity_id", "name_id", "signed_requests", "redirect_uris")

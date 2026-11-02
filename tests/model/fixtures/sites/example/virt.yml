@@ -3,6 +3,14 @@ storages:
   local: {type: dir, backing: /var/lib/vz, nodes: [hv1]}
   secure: {type: zfspool, backing: vault/vms, nodes: [hv1]}
 images:
+  # identity: the directory server's OS.
+  rocky-ct:
+    kind: template
+    os: rhel-9
+    arch: amd64
+    source: http://images.example.org/rocky-9-default.tar.xz
+    version: "9"
+    cloud_init: none
   debian-ct:
     kind: template
     os: debian-12

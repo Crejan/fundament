@@ -13,6 +13,7 @@ from fundament_secrets.routes import Route, StoreConfig
 # Every ref the example site derives, by the entity that derives it.
 EXAMPLE_REFS = {
     # command accounts, identity accounts
+    "account/access-exporter/password", "host/dir1/ssh-host-key", "site/certificate/signer",
     "account/anchor-sync/ssh-key", "account/cert-push/ssh-key", "account/svc-bind/password",
     "account/svc-desktops/keytab", "account/wiki-mirror/ssh-key", "account/wiki-bind/password",
     # host keys of managed hosts and the play target, wireguard interfaces, pools, volumes
@@ -84,7 +85,7 @@ def test_the_registered_site_view(copy):
     assert all(names is not None for names in view.entities.values())
     assert view.entities["account"] == {"svc-bind", "svc-desktops", "demo", "wiki-mirror",
                                         "cert-push", "diag-agent", "anchor-sync", "wiki-bind",
-                                        "idp-bind"}
+                                        "idp-bind", "access-exporter"}
     assert view.entities["person"] == {"alice", "bob"}
     refs = {d.ref: d.slot for d in view.slots}
     assert set(refs) == EXAMPLE_REFS
@@ -212,7 +213,7 @@ def test_the_diag_agent_lands_on_every_managed_host_with_sshd(site):
     from fundament_model import command_accounts
     from fundament_model.secret_slots import derive
 
-    for host in ("anchor1", "desk1", "hv1", "jump", "spoke1", "store"):
+    for host in ("anchor1", "desk1", "dir1", "hv1", "jump", "spoke1", "store"):
         (acct,) = [a for a in command_accounts(site, host) if a.name == "diag-agent"]
         assert acct.command == "fundament-diag-dispatch agent" and acct.expiry_days == 365
     slot = next(d.slot for d in derive(site)[0] if d.ref == "account/diag-agent/ssh-key")
@@ -220,7 +221,8 @@ def test_the_diag_agent_lands_on_every_managed_host_with_sshd(site):
     # jump's is covered by the declared admin-bastion and dropped.
     assert {f.name for f in rendered_flows(site)
             if f.name.startswith("command-diag-agent-")} == {
-        "command-diag-agent-anchor1", "command-diag-agent-desk1", "command-diag-agent-hv1",
+        "command-diag-agent-anchor1", "command-diag-agent-desk1", "command-diag-agent-dir1",
+        "command-diag-agent-hv1",
         "command-diag-agent-spoke1",
         "command-diag-agent-store"}
 

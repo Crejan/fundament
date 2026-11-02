@@ -74,10 +74,11 @@ def test_derived_flows_follow_the_declared_ones(site):
     assert [f.name for f in derived] == [
         "dhcp-admin-fw", "pxe-admin-hv1", "dns-admin-fw", "ntp-admin-fw", "dhcp-office-fw",
         "dns-office-fw", "ntp-office-fw", "dhcp-guest-fw", "dns-guest-fw",
-        "scrape-store-node-metrics", "scrape-store-metrics",
+        "scrape-store-node-metrics", "scrape-store-metrics", "scrape-store-directory",
         "command-anchor-sync-anchor1-spoke1", "command-wiki-mirror-jump",
         "command-cert-push-spoke1-acme1", "command-diag-agent-anchor1",
-        "command-diag-agent-desk1", "command-diag-agent-hv1", "command-diag-agent-jump",
+        "command-diag-agent-desk1", "command-diag-agent-dir1", "command-diag-agent-hv1",
+        "command-diag-agent-jump",
         "command-diag-agent-spoke1", "command-diag-agent-store", "proxy-proxy-login",
         "idp-federation", "egress-office", "egress-guest"]
     assert all(f.position >= len(site.flows) and f.order == "normal" for f in derived)
