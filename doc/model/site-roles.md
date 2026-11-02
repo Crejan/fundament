@@ -2,7 +2,7 @@
 
 What a site may put in a role of its own and what it may not. A site role
 runs on the host it configures, through the product role
-`fundament.core.site_role` ([../converge/site_role.md](../converge/site_role.md));
+`fundament.linux.site_role` ([../converge/site_role.md](../converge/site_role.md));
 the controller child never loads it
 ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
 Code: `fundament_model.site_roles` (the tree check), `catalogue._site_rules`
@@ -192,7 +192,7 @@ raw: the escaping of [the report](../converge/index.md#the-report) does not appl
 
 - Its roles under `collections/` per [Layout](#layout), passing
   [The tree check](#the-tree-check); no `catalogue/roles.yml`.
-- Rows in `catalogue/profiles.yml`, none naming `fundament.core.site_role`.
+- Rows in `catalogue/profiles.yml`, none naming `fundament.linux.site_role`.
 - Task includes that stay inside `tasks/` and `handlers/`; YAML files within
   the reader's limits and the load's budget
   ([index.md#loading](index.md#loading)); text under `templates/` and `files/`

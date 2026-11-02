@@ -1,6 +1,6 @@
 # The fail2ban role
 
-`fundament.core.fail2ban` runs a jail on sshd where sshd is reached from
+`fundament.linux.fail2ban` runs a jail on sshd where sshd is reached from
 beyond the host's own segments (predicate `ssh_beyond_segment`,
 [../model/roles.md#predicates](../model/roles.md#predicates)). Phase
 `harden`: a jail installed before the management path is final can ban

@@ -1,8 +1,9 @@
 # The identity_client role
 
-`fundament.core.identity_client` joins a realm member to the realm and
+`fundament.linux.identity_client` joins a realm member to the realm and
 puts SSSD, PAM, krb5 and sshd in place around the join. Phase `identity`,
-predicate `realm_member`, Debian family only. Every step before the SSSD
+predicate `realm_member`, on the families its row's `os` admits
+([index.md](index.md#which-families)). Every step before the SSSD
 plumbing is about the join: a host whose name, principal or join is wrong
 stops there, before any change to how it authenticates.
 
@@ -40,8 +41,7 @@ integer seconds) are mechanism defaults a class may set.
 
 ## Order of a converge
 
-1. **Guard**: the Debian family, else a failure naming the host's family;
-   every bound string against the model's patterns (each own address
+1. **Guard**: every bound string against the model's patterns (each own address
    and the join slot ref included); the canonical domains end with the
    domain; `root` first among the InfoPipe readers.
 2. Packages.
@@ -178,7 +178,7 @@ The entry the host joins must exist and be armed on the directory
 The join task sits behind the pipelining assert (without pipelining,
 Ansible writes module arguments to the host's temp directory,
 [../base/disk_encryption.md](../base/disk_encryption.md)) and runs
-`fundament.core.ipa_join` under `no_log`, with the realm, domain, servers,
+`fundament.linux.ipa_join` under `no_log`, with the realm, domain, servers,
 FQDN, host name, password and the CA file. The password is looked up from
 `identity_client_join_slot` with `fundament.core.secret` in the join task
 and nowhere else: argument validation templates every option at role
@@ -218,7 +218,7 @@ No `ForwardAgent`, no host-key exception
 
 ## Modules
 
-Collection modules of `fundament.core`, stdlib, check-mode safe, no link
+Collection modules of `fundament.linux`, stdlib, check-mode safe, no link
 followed; arguments and returns in each module's `DOCUMENTATION`.
 
 - **`krb5_keytab`**, read-only: opens the keytab once itself, following

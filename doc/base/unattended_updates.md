@@ -1,6 +1,6 @@
 # The unattended_updates role
 
-`fundament.core.unattended_updates` runs the family's updater on security
+`fundament.linux.unattended_updates` runs the family's updater on security
 origins in the site's windows, a restart pass after every transaction, and
 the model's kernel hold. It reboots nothing. Phase `harden`, after the kit
 (`after` on its row: the restart pass is a kit program,
@@ -8,7 +8,8 @@ the model's kernel hold. It reboots nothing. Phase `harden`, after the kit
 
 Inputs: `meta/argument_specs.yml` (defaults in `defaults/main.yml`); bound
 set: `meta/fundament.yml`. Constants (`vars/main.yml`): the security
-origins per distribution (never a vendor repository), the kernel meta
+origins per distribution (`unattended_updates_security_origins`, never a
+vendor repository), the kernel meta
 packages a hold pins, the restart floor, per family the packages, timers and windows, the
 updater the pass follows and its source, the settings file and the pass
 unit.
@@ -34,7 +35,8 @@ directory are bound: no task of the role reads them.
 
 Plain options with mechanism defaults, set by class values:
 `unattended_updates_enabled` (off switch: the refresh timer stays, the
-install stops), `unattended_updates_exclude` (below),
+install stops), `unattended_updates_origins`
+([Security origins](#security-origins)), `unattended_updates_exclude` (below),
 `unattended_updates_stack_patterns` and `unattended_updates_stack_command`
 (an argv, its first word a canonical absolute path, required with
 patterns), `unattended_updates_stack_timeout`,
@@ -49,12 +51,30 @@ settings file without it
 ([../host/programs.md#fundament-restart-pass](../host/programs.md#fundament-restart-pass)).
 A class list that repeats floor patterns still works.
 
+## Security origins
+
+`52fundament-unattended-upgrades` lists `unattended_updates_origins` when set,
+else the row of `unattended_updates_security_origins` for the distribution. There
+is no fallback to another distribution's row: its origins match nothing on the
+host, which then looks patched and is not. On the Debian family a distribution the
+table does not hold, with the option empty, fails the host naming the distribution,
+the table's keys and the option, before any package task.
+
+So a Debian-family derivative in a site's table needs the option, a class value
+with the Origins-Pattern entries only the site can give; its entry in
+`catalogue/os.yml` does not suffice
+([../model/catalogue.md#what-a-site-adds](../model/catalogue.md#what-a-site-adds)),
+and `like` supplies no origins. An entry is printable with no double quote, since
+it lands in a quoted apt string. The table is not named like the option because
+role variables outrank host variables, and the option would never take.
+
 ## Order of a converge
 
 1. **Guard**: a known family, the kit prefix canonical, the stack command
    and every pattern in grammar, timeouts positive integers in digits
    ([../model/roles.md#integer-options](../model/roles.md#integer-options)),
-   the series a dotted number.
+   the series a dotted number, each origin in grammar; on the Debian family a
+   distribution with origins ([Security origins](#security-origins)).
 2. **Updater**: apt: `unattended-upgrades` and needrestart;
    `update-notifier-common` only where it has a candidate (installing it
    unconditionally aborts a Debian host); `20auto-upgrades`; the drop-in

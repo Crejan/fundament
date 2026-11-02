@@ -1,12 +1,13 @@
 # The ticket_sync role
 
-`fundament.core.ticket_sync` installs the Kerberos ticket renewal and
+`fundament.linux.ticket_sync` installs the Kerberos ticket renewal and
 cross-host sync: a timer that runs `fundament-krb-sync`, and a session
 hook that starts it at once when a login brings a fresh ticket. SSSD
 renews only the tickets it minted; a ticket delegated by an `ssh -K` hop
 or obtained by `kinit` is renewed by nothing else, and a `krb5p` home or
 an onward hop fails once it lapses. Phase `service`, predicate
-`realm_member`, after `identity_client` and `host_kit`. The program:
+`realm_member`, on the families its row's `os` admits
+([index.md](index.md#which-families)), after `identity_client` and `host_kit`. The program:
 [../host/programs.md#the-ticket-sync](../host/programs.md#the-ticket-sync).
 
 Inputs: `meta/argument_specs.yml`; the bound set: `meta/fundament.yml`.

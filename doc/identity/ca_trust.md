@@ -1,6 +1,6 @@
 # The ca_trust role
 
-`fundament.core.ca_trust` makes the realm CA a trust anchor on a host
+`fundament.linux.ca_trust` makes the realm CA a trust anchor on a host
 outside the realm that talks TLS to the directory (today the IdP's
 provider, which reads it over LDAPS), and restarts what reads the store
 when the trust changes. A row of the `base` profile, phase `identity`,
@@ -31,7 +31,7 @@ time, no delegation.
 1. **Guard**: an OS family the role knows (Debian, RedHat), at least one
    certificate, each base64, each unit a systemd unit name.
 2. `/var/lib/fundament`, the product's state directory.
-3. **Anchors** through `fundament.core.ca_anchors`: before any change it
+3. **Anchors** through `fundament.linux.ca_anchors`: before any change it
    creates the pending marker (a regular root file, no link followed),
    then one file per
    certificate, `<stem>-<n>.crt` in the family's anchor directory, PEM

@@ -421,12 +421,12 @@ site role gets none. It holds thirteen:
 
 | Where | Task | Rule | Why it is safe, in short |
 |---|---|---|---|
-| `fundament.core.host_kit`, `tasks/env.yml` | Sync the environment from its lock | `shell` | the `umask` wrapper: a literal script, the program and its arguments positional parameters `sh` never parses, `host_kit_uv_bin` a canonical absolute path ([Path options](#path-options)), so `exec` never reads it as an option |
-| `fundament.core.host_kit`, `tasks/env.yml` | Install the wheels without resolving | `shell` | the same wrapper |
-| `fundament.core.host_kit`, `tasks/env.yml` | Prove the build with its own binaries | `shell` | a computed argv from `main.yml`'s include vars (`host_kit_env_check`, a product list naming the self-test entry point), run from the build's own venv |
-| `fundament.core.host_kit`, `tasks/main.yml` | Prune the uv cache | `shell` | the `umask` wrapper |
-| `fundament.core.host_kit`, `tasks/main.yml` | Probe the installed uv version | `shell` | a templated program, `host_kit_uv_bin`, a canonical absolute path at load and in the role's guard |
-| `fundament.core.host_kit`, `tasks/main.yml` | Publish the build-info metric | `shell` | a templated program, the kit's own entry point under `host_kit_root`, a canonical absolute path |
+| `fundament.linux.host_kit`, `tasks/env.yml` | Sync the environment from its lock | `shell` | the `umask` wrapper: a literal script, the program and its arguments positional parameters `sh` never parses, `host_kit_uv_bin` a canonical absolute path ([Path options](#path-options)), so `exec` never reads it as an option |
+| `fundament.linux.host_kit`, `tasks/env.yml` | Install the wheels without resolving | `shell` | the same wrapper |
+| `fundament.linux.host_kit`, `tasks/env.yml` | Prove the build with its own binaries | `shell` | a computed argv from `main.yml`'s include vars (`host_kit_env_check`, a product list naming the self-test entry point), run from the build's own venv |
+| `fundament.linux.host_kit`, `tasks/main.yml` | Prune the uv cache | `shell` | the `umask` wrapper |
+| `fundament.linux.host_kit`, `tasks/main.yml` | Probe the installed uv version | `shell` | a templated program, `host_kit_uv_bin`, a canonical absolute path at load and in the role's guard |
+| `fundament.linux.host_kit`, `tasks/main.yml` | Publish the build-info metric | `shell` | a templated program, the kit's own entry point under `host_kit_root`, a canonical absolute path |
 | the core collection's `playbooks/converge.yml`, one per tier play (seven) | Apply the roles of the host | `include` | `include_role` of `item.run`: the runner's rows, each checked as a collection role of the release before the play ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)) |
 
 A stated limit: the digest covers the task itself, not what encloses it.
@@ -441,14 +441,15 @@ review item ([The role surface](#the-role-surface)) is the control.
 vocabulary and its order and ships the `base` profile; a site adds
 profiles under new names and class values for any class, never a phase or a
 product profile. A class names the profiles it runs (`profiles` in
-`classes.yml`); a product class names only profiles that ship rows, so a
+`classes.yml`, [Selection by OS family](#selection-by-os-family)); a product class names only profiles that ship rows, so a
 profile no unit has built yet is not a dangling name.
 
 A row is a role in a phase, optionally gated by a predicate (`when`),
 ordered after other roles with a reason (`after` with `why`, each requiring
-the other), and fed by a binding function (`bind`). Every name a row uses
-is checked at load: the role in `roles.yml` and its shape
-([Role names](#role-names)), the phase, the predicate, the binding.
+the other), fed by a binding function (`bind`), and optionally bound to OS
+families (`os`). Every name a row uses is checked at load: the role in
+`roles.yml` and its shape ([Role names](#role-names)), the phase, the
+predicate, the binding, the families.
 
 A row's `tags` are names (`_check.NAME`), never a template, and never one
 of Ansible's special tags (`profile_table.ANSIBLE_TAGS`), which change what
@@ -468,7 +469,7 @@ those ([../converge/index.md#the-command](../converge/index.md#the-command)).
 4. Each role once, at its earliest row.
 
 No row of any layer names a role of `entities.RUNNER_ROLES`, today
-`fundament.core.site_role`: the load refuses it. That role takes a controller
+`fundament.linux.site_role`: the load refuses it. That role takes a controller
 path the runner writes, and a row of its own would hand it an empty source
 ([../converge/site_role.md#order-of-a-converge](../converge/site_role.md#order-of-a-converge)).
 A class value for it without a row reaches no host.
@@ -563,6 +564,31 @@ The bindings, their outputs and sources: the docstrings in
 `bindings.py`, and per role the pages under
 [../base/index.md](../base/index.md) and
 [../identity/index.md](../identity/index.md).
+
+### Selection by OS family
+
+A class's `profiles` is a list, for any OS, or a mapping of OS family to list.
+`profiles(site, host)` takes the host's family's key, else its `like`'s
+([catalogue.md#what-a-site-adds](catalogue.md#what-a-site-adds)). `managed` holds
+the mapping, with a key for every product family that has a collection; a family
+with neither a collection nor `like` has no key there and gets only what the
+site's classes name. Refused at load: a host of any other family on a class whose
+mapping lacks both keys; a mapping on a class that does not imply `managed`, which
+could never apply; a managed host, not parked, that would run no role on such a
+family, since a converge that does nothing reads as converged. A site does not
+extend `managed`'s mapping, since it may not redefine a product class: it writes a
+class of its own that implies `managed`.
+
+A row's `os` lists the families it runs on. On any other family a row whose
+predicate holds is **refused, not skipped** (`profile_table._os_problems`, in
+`check_table`): a silently absent login path is the failure this exists to stop. A
+row that should be skipped elsewhere belongs in another profile, which is what the
+mapping is for. The family's name, its `like` or the role in its `also_runs` admits
+a row. A row whose predicate does not hold needs no admission: a local site's bastion
+on `rhel` loads, without the identity rows.
+
+The family selects rows and nothing inside a role; the facts choose there
+([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)).
 
 ## Parameter values
 
@@ -660,7 +686,10 @@ tiers: [operations.md#maintenance](operations.md#maintenance).
 
 ## What a site provides
 
-- Its own profiles and class values in `catalogue/profiles.yml`.
+- Its own profiles and class values in `catalogue/profiles.yml`. Every key and
+  `after` entry naming a product role, there and on hardware, CPU and host
+  `params`, by its current name: the host-side roles are `fundament.linux`'s, and
+  a stale name is refused at load.
 - Its CPU rows in `catalogue/cpus.yml` and role values that follow a board
   or a CPU on those rows.
 - Host `params` only for options a role declares per host.

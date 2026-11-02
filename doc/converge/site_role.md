@@ -1,6 +1,6 @@
 # The site_role role
 
-`fundament.core.site_role` stages one site role on its host and starts
+`fundament.linux.site_role` stages one site role on its host and starts
 `ansible-playbook -c local` there, with the host's own `ansible-core`. So the
 role's Jinja and modules run on the host, never in the controller process that
 holds the store

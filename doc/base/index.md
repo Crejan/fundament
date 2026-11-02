@@ -2,21 +2,21 @@
 
 What every `managed` host gets: the product profile `base` in
 `python/model/src/fundament_model/catalogue/profiles.yml`, seven roles of
-`fundament.core` beside the host kit ([../host/kit.md](../host/kit.md)).
+`fundament.linux` beside the host kit ([../host/kit.md](../host/kit.md)).
 The rows, their phases, predicates, bindings and `after` reasons live in
 that file and nowhere else; the mechanism of rows, predicates and bindings
 is [../model/roles.md#the-profile-table](../model/roles.md#the-profile-table).
 
 | Role | Page | Runs where |
 |---|---|---|
-| `fundament.core.base` | [base.md](base.md) | every managed host, first |
-| `fundament.core.host_kit` | [../host/kit.md](../host/kit.md) | every managed host |
-| `fundament.core.admin_keys` | [admin_keys.md](admin_keys.md) | every managed host |
-| `fundament.core.unattended_updates` | [unattended_updates.md](unattended_updates.md) | every managed host |
-| `fundament.core.fail2ban` | [fail2ban.md](fail2ban.md) | predicate `ssh_beyond_segment` |
-| `fundament.core.auditd` | [auditd.md](auditd.md) | predicate `kernel_audit` |
-| `fundament.core.disk_encryption` | [disk_encryption.md](disk_encryption.md) | predicate `encrypted_layout` |
-| `fundament.core.ca_trust` | [../identity/ca_trust.md](../identity/ca_trust.md) | predicate `realm_ca_consumer`, phase `identity` |
+| `fundament.linux.base` | [base.md](base.md) | every managed host, first |
+| `fundament.linux.host_kit` | [../host/kit.md](../host/kit.md) | every managed host |
+| `fundament.linux.admin_keys` | [admin_keys.md](admin_keys.md) | every managed host |
+| `fundament.linux.unattended_updates` | [unattended_updates.md](unattended_updates.md) | every managed host |
+| `fundament.linux.fail2ban` | [fail2ban.md](fail2ban.md) | predicate `ssh_beyond_segment` |
+| `fundament.linux.auditd` | [auditd.md](auditd.md) | predicate `kernel_audit` |
+| `fundament.linux.disk_encryption` | [disk_encryption.md](disk_encryption.md) | predicate `encrypted_layout` |
+| `fundament.linux.ca_trust` | [../identity/ca_trust.md](../identity/ca_trust.md) | predicate `realm_ca_consumer`, phase `identity` |
 
 Every role runs in its host's tier play under the runner's include loop
 ([../converge/index.md#convergeyml](../converge/index.md#convergeyml));
@@ -90,7 +90,7 @@ loads, the line is a finding, and the runner refuses the host as a target
 
 `unattended_updates` and `disk_encryption` install units that run kit
 programs ([../host/programs.md](../host/programs.md)). Their rows carry
-`after: [fundament.core.host_kit]` with the reason; no role has a meta
+`after: [fundament.linux.host_kit]` with the reason; no role has a meta
 dependency on the kit
 ([../host/kit.md#for-a-consumer-role](../host/kit.md#for-a-consumer-role)).
 Both bind the kit's prefix from the host's resolved `host_kit_prefix`,
@@ -139,6 +139,9 @@ rendered from the bound prefix.
   `unattended_updates_stack_patterns` with
   `unattended_updates_stack_command`.
 - On the RedHat family, EPEL enabled before `fail2ban` runs.
+- `unattended_updates_origins` as a class value on a Debian-family distribution
+  outside the role's table
+  ([unattended_updates.md#security-origins](unattended_updates.md#security-origins)).
 
 ### Hosts the site already manages
 
@@ -214,7 +217,7 @@ Live-only behaviour no test reaches: Ubuntu's socket-activated ssh under a
 reload; fail2ban's nftables action inside an unprivileged container (if it
 lacks the netlink rights, the container case needs an off switch no
 option offers yet); the RHEL chrony `confdir` line; dnf5's
-`automatic.conf` path; `fundament.core.apt_sources` on a real Debian,
+`automatic.conf` path; `fundament.linux.apt_sources` on a real Debian,
 Ubuntu and Proxmox node's sources and `apt update` reading the converted
 result (a node's own vendor repositories stay in their files), with the
 release's own python3-apt `SourceEntry` (the one-line tests skip on a

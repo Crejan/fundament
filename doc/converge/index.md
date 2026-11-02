@@ -12,7 +12,9 @@ revised by
 and
 [../decisions/2026-10-28-converge-runner-fixes-2.md](../decisions/2026-10-28-converge-runner-fixes-2.md);
 site roles:
-[../decisions/2026-10-30-site-roles.md](../decisions/2026-10-30-site-roles.md).
+[../decisions/2026-10-30-site-roles.md](../decisions/2026-10-30-site-roles.md);
+the OS gate and the second collection:
+[../decisions/2026-11-02-os-fact.md](../decisions/2026-11-02-os-fact.md).
 One further page: [site_role.md](site_role.md).
 
 ## The command
@@ -338,7 +340,8 @@ comments. The classes and why each is fixed:
 
 - **Paths.** Ansible's home and local temp in the run directory, the
   collection path the release's own collection root (package data of
-  the `fundament-cli` wheel, which carries the core collection, else the
+  the `fundament-cli` wheel, which carries `fundament.core` and
+  `fundament.linux` (`force-include` in its `pyproject.toml`), else the
   source checkout's `collections/`; `release.collection_root`), collection scanning of `sys.path`
   off, a collection that requires another `ansible-core` an error. Every
   role, library, module_utils and plugin-type path points at a directory
@@ -399,8 +402,9 @@ of every `ssh`, `ssh-agent` and `ssh-add` the runner starts itself: the
 scans and probes, the agent, the key add, the stale-run cleanup. The
 child's is that environment plus `ANSIBLE_CONFIG`.
 
-The collection declares `requires_ansible` in `meta/runtime.yml`, the
-same floor as the runner's check.
+Each collection declares `requires_ansible` in `meta/runtime.yml`, the
+same floor as the runner's check: a collection without the file passes the
+mismatch setting silently.
 
 ### Run variables are data
 
@@ -427,7 +431,7 @@ plain data ([The inventory plugin](#the-inventory-plugin)).
 a path, and a path would load site Ansible content with its own plugins
 into the process that holds the store. So the child includes only what the
 release holds: each row of `fundament_run.tier_roles` carries `run`, the role
-itself for a product role and `fundament.core.site_role`
+itself for a product role and `fundament.linux.site_role`
 (`targets.SITE_ROLE`) for a site role (`RoleSpec.site`), and `converge.yml`
 includes `item.run`. The name of a site role never reaches `include_role`.
 Before any run file is written, the store opened or the agent started,
@@ -443,6 +447,9 @@ against the release's collection root (`release.collection_root`):
 3. its own collection carries a `galaxy.yml` or `MANIFEST.json`;
 4. the role directory exists in that collection;
 5. its real path lies inside the collection root's.
+
+A collection root is one with core's `galaxy.yml` (`release.GALAXY`); a release
+missing `fundament.linux` fails here, per role, by name.
 
 Every refusal is listed with the profiles that name the role. Then
 `site_role_problems` reads the snapshot's `collections/`
@@ -775,6 +782,45 @@ A `hub_only` host runs phase 0 and its tier play but no role until roles
 carry a hub marker; the hub refresh is those roles in their tiers, never a
 separate play. The chassis play comes with the virt role.
 
+### The OS gate
+
+The first task of every tier play, `tags: always`, an assert over the play's facts
+and the host's `fundament_os`
+([../model/inventory.md#the-projection](../model/inventory.md#the-projection)):
+
+- `distribution` is in `fundament_os.distributions`;
+- `distribution_version` with a dot appended starts with `fundament_os.release`
+  with a dot appended. The dot separates 12 from 120 and 24.04 from 24.10, and lets
+  a point release 12.5 pass as 12. An unknown version (`NA`) fails.
+
+It sits in the play, not a role: phase 0 gathers no facts, and a row would be
+skipped by `--tags`. So a `hub_only` host passes it too. Facts keep choosing `apt`
+or `dnf` inside a role: a role fed the model's word would take `apt` on a dnf host
+and fail late and obscurely, and without the gate a row chosen for one OS and a
+branch taken for another could disagree silently. The gate compares no variant
+([../model/catalogue.md#operating-systems](../model/catalogue.md#operating-systems)).
+What it holds a site's own entry to is the site's own `distributions`.
+
+The message names the host, the model's key and release, the host's distribution
+and version, and ends `correct os on the host`. Nothing but the model's `os` can
+correct it, since no image derives the fact. The assert fails that host in its tier
+play, whose roles do not run there; the other hosts go on and the run exits 1.
+
+**Around a release upgrade** the gate refuses rather than warns, so the host cannot
+converge between the upgrade and the model edit, in whichever order they come. That
+holds up this host only; a warning would leave the silent disagreement the gate
+exists to end. The upgrade itself is not a product action:
+
+1. Have a definition for the new release, the product's or the site's
+   ([../model/catalogue.md#what-a-site-adds](../model/catalogue.md#what-a-site-adds)),
+   and, for a managed guest, an image of it
+   ([../model/virt.md#virtyml](../model/virt.md#virtyml)): a guest whose `os` has no
+   image is a load refusal, which stops every reader of the site.
+2. Upgrade the host.
+3. Change its `os`, commit, converge.
+
+A point release needs none of this.
+
 ## Targets and hubs
 
 `targets.targets(site, inv, limits, no_hubs)`:
@@ -863,6 +909,10 @@ filters nothing there.
   ([Roles from the release](#roles-from-the-release)); its own roles under
   `collections/`, and `ansible-core` reachable from each host that runs one
   ([../model/site-roles.md#what-a-site-provides](../model/site-roles.md#what-a-site-provides)).
+- `os` on every managed host, and an image of that `os` for every managed guest
+  ([../model/hosts.md#the-operating-system](../model/hosts.md#the-operating-system),
+  [../model/virt.md#virtyml](../model/virt.md#virtyml)); around a release upgrade,
+  [The OS gate](#the-os-gate).
 - No git filter in its checkout's config, git LFS included: a site
   checkout with one is refused by the converge
   ([The second boundary](#the-second-boundary)).
@@ -898,6 +948,13 @@ make test
   `ProxyCommand` under a hostile `$SHELL`.
 - A live play with the `--tags` selection by row tag, phase and role
   name.
+- The gate on a real host: `distribution` and `distribution_version` as hosts
+  report them (read from Ansible's source so far, the RHEL rebuilds included), a
+  site family's version fact (a rolling release's is unread, and the gate may need
+  the literal value it reports as the release), interpreter discovery on a managed
+  FreeBSD host.
+- A `fundament.linux` role calling a `fundament.core` lookup and action in a real
+  play.
 - A site role on a host
   ([site_role.md#what-the-operator-still-verifies](site_role.md#what-the-operator-still-verifies)).
 - The secret lookup and the gate inside a real play: the host scope, the

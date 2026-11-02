@@ -1,6 +1,6 @@
 # The admin_keys role
 
-`fundament.core.admin_keys` makes `/etc/ssh/admin_keys/%u` sshd's first
+`fundament.linux.admin_keys` makes `/etc/ssh/admin_keys/%u` sshd's first
 key source and writes root's file there: the automation key the runner
 logs in with, then the break-glass keys of root persons. Phase `access`.
 Managed hosts are converged as `root`, so this file is the run's own key

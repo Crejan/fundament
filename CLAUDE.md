@@ -57,11 +57,12 @@ Intended, built unit by unit:
   host core library and host programs (fleet), the diag toolkit, the ops
   CLI, the image builder. Each is a real package with its own
   `pyproject.toml`; the workspace root pins the dev environment.
-- `collections/ansible_collections/fundament/<collection>/` - one core
-  collection and one per domain (network, enroll, virt, storage, identity,
-  workstation, observability, cloud, apps). Every role has
-  `meta/argument_specs.yml`; plugins are thin wrappers over the Python
-  model package.
+- `collections/ansible_collections/fundament/<collection>/` - `core` (what
+  runs on the controller and what any OS would use), `linux` (the host-side
+  roles and modules for Linux hosts) and one per domain (network, enroll,
+  virt, storage, identity, workstation, observability, cloud, apps). Every
+  role has `meta/argument_specs.yml`; plugins are thin wrappers over the
+  Python model package.
 - `playbooks/` - the profile table and the lifecycle actions. The generic
   converge playbook is the core collection's (`fundament.core.converge`).
   No playbook names a host.

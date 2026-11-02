@@ -1,6 +1,6 @@
 # The auditd role
 
-`fundament.core.auditd` installs the audit daemon with the product's rule
+`fundament.linux.auditd` installs the audit daemon with the product's rule
 set on hosts that own their kernel's audit subsystem (predicate
 `kernel_audit`, by kind: never a container or an appliance,
 [../model/roles.md#predicates](../model/roles.md#predicates)). Phase

@@ -3,7 +3,8 @@
 The core collection of fundament: what runs on the controller and any OS
 would use unchanged. The controller-side plugins of the secret store, and
 the product converge with its controller-side plugins. The host-side roles
-and modules are `fundament.linux`'s.
+and modules are `fundament.linux`, whose README states the rule. A module here
+only documents the action of its name.
 
 | Plugin | Kind | Documentation |
 |---|---|---|
@@ -11,6 +12,7 @@ and modules are `fundament.linux`'s.
 | `secret_file`, `secret_put`, `secret_init`, `secret_gate` | action | `doc/secret-store/ansible.md` |
 | `site` | inventory | `doc/converge/index.md#the-inventory-plugin` |
 | `preflight` | action | `doc/converge/index.md#convergeyml` |
+| `controller_files` | action | `doc/host/kit.md#controller-files` |
 | `report` | callback | `doc/converge/index.md#the-report` |
 | `converge` | playbook | `doc/converge/index.md#convergeyml` |
 

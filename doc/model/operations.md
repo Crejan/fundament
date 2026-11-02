@@ -20,7 +20,6 @@ scrape there is no incident.
 (machines, VMs, cloud VMs; none for the rest) and the `encrypted` flag of
 the host's classes. An encrypted class also declares the host's disk
 passphrase slot ([secrets.md#the-disk-passphrase](secrets.md#the-disk-passphrase)).
-The OS family is not modelled; facts decide.
 
 ## Maintenance
 

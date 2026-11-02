@@ -1,10 +1,11 @@
 # The login_gate role
 
-`fundament.core.login_gate` asks a person logging in over SSH for a key
+`fundament.linux.login_gate` asks a person logging in over SSH for a key
 and the directory password, or a delegated ticket, and skips the password
 while the login's ticket comes from a recent authentication. Root, the
 host's command accounts and the unattended accounts log in by key alone.
-Phase `identity`, predicate `realm_member`, after `identity_client` and
+Phase `identity`, predicate `realm_member`, on the families its row's `os`
+admits ([index.md](index.md#which-families)), after `identity_client` and
 `host_kit`. Managed hosts are converged as root, so the exemption is the
 run's own login path: every step below is ordered against a lockout.
 

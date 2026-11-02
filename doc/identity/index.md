@@ -6,7 +6,7 @@ holds a Kerberos ticket the NFS `krb5p` homes and onward hops can use, and
 keeps root's local path working when the directory fails. The product
 profile `directory-client` in
 `python/model/src/fundament_model/catalogue/profiles.yml`, three roles of
-`fundament.core`, and `ca_trust` in `base` for hosts outside the realm. The
+`fundament.linux`, and `ca_trust` in `base` for hosts outside the realm. The
 rows, phases, predicates, bindings and `after` reasons live in that file;
 the mechanism of rows, predicates and bindings is
 [../model/roles.md#the-profile-table](../model/roles.md#the-profile-table).
@@ -15,10 +15,10 @@ lifecycle, the bastion and the SSH server baseline.
 
 | Role | Page | Runs where |
 |---|---|---|
-| `fundament.core.identity_client` | [identity_client.md](identity_client.md) | predicate `realm_member`, phase `identity` |
-| `fundament.core.login_gate` | [login_gate.md](login_gate.md) | predicate `realm_member`, phase `identity` |
-| `fundament.core.ticket_sync` | [ticket_sync.md](ticket_sync.md) | predicate `realm_member`, phase `service` |
-| `fundament.core.ca_trust` | [ca_trust.md](ca_trust.md) | profile `base`, predicate `realm_ca_consumer`, phase `identity` |
+| `fundament.linux.identity_client` | [identity_client.md](identity_client.md) | predicate `realm_member`, phase `identity` |
+| `fundament.linux.login_gate` | [login_gate.md](login_gate.md) | predicate `realm_member`, phase `identity` |
+| `fundament.linux.ticket_sync` | [ticket_sync.md](ticket_sync.md) | predicate `realm_member`, phase `service` |
+| `fundament.linux.ca_trust` | [ca_trust.md](ca_trust.md) | profile `base`, predicate `realm_ca_consumer`, phase `identity` |
 
 `realm_member` holds on a directory site for a host, not parked, with a
 class flagged `realm` ([../model/inventory.md#realm-members](../model/inventory.md#realm-members));
@@ -32,6 +32,21 @@ the sync off.
 The host programs (the gate, the sync, its user step, the session hook)
 are `fundament_host.identity` on the kit:
 [../host/programs.md#the-identity-domain](../host/programs.md#the-identity-domain).
+
+## Which families
+
+The three `directory-client` rows carry `os`, today the two apt families
+(`profiles.yml`), and none of the three roles guards a family: the row decides, at
+load. A realm
+member on a family the rows do not admit is refused, naming host, role and families,
+so the login path cannot be silently absent
+([../model/roles.md#selection-by-os-family](../model/roles.md#selection-by-os-family)).
+
+A site takes the rows on for another family with `also_runs` or `like`
+([../model/catalogue.md#what-a-site-adds](../model/catalogue.md#what-a-site-adds)),
+and that is the site's statement. On a host without `apt`, `identity_client` then
+stops at its package step, by name, before the join and before any PAM or sshd
+change.
 
 ## Order and why
 

@@ -1,6 +1,6 @@
 # The host kit
 
-The role `fundament.core.host_kit` gives every host that runs a product
+The role `fundament.linux.host_kit` gives every host that runs a product
 program one Python environment the product pins: an exact interpreter
 patch, the host core library ([index.md](index.md)) and the host
 programs, built from a lock under a local prefix, never the distribution's
@@ -59,8 +59,8 @@ The wheel is untracked; without it the role fails on the controller,
 before it touches a host. The same target builds the model wheel, role
 catalogue included
 ([../model/roles.md#a-parameter-is-declared-once-at-its-role](../model/roles.md#a-parameter-is-declared-once-at-its-role)),
-and last the `fundament-cli` wheel into `dist/cli`, which carries the
-core collection with this host wheel inside it
+and last the `fundament-cli` wheel into `dist/cli`, which carries both
+collections, this host wheel inside `fundament.linux`
 ([../converge/index.md#hermetic-ansible](../converge/index.md#hermetic-ansible)).
 
 A host needs egress to the uv release host and the managed-interpreter
@@ -279,7 +279,7 @@ The consumers so far are `unattended_updates` and `disk_encryption`
 ([../base/index.md#the-kit-and-its-consumers](../base/index.md#the-kit-and-its-consumers)).
 
 - Order the role after the kit in the profile table, with
-  `after: [fundament.core.host_kit]` and its `why` on the row
+  `after: [fundament.linux.host_kit]` and its `why` on the row
   ([../model/roles.md#the-profile-table](../model/roles.md#the-profile-table)),
   never with a meta dependency: ordering is declared once, and the
   converge's `include_role` runs a role's meta dependencies again on every

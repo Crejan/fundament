@@ -12,14 +12,16 @@ revised by
 [../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md),
 [../decisions/2026-10-27-model-revision-3-fixes-2.md](../decisions/2026-10-27-model-revision-3-fixes-2.md)
 and
-[../decisions/2026-10-27-model-revision-4.md](../decisions/2026-10-27-model-revision-4.md).
+[../decisions/2026-10-27-model-revision-4.md](../decisions/2026-10-27-model-revision-4.md);
+the OS fact:
+[../decisions/2026-11-02-os-fact.md](../decisions/2026-11-02-os-fact.md).
 
 | Theme | Page |
 |---|---|
-| product and site catalogue, typed parameters, the active rule | [catalogue.md](catalogue.md) |
+| product and site catalogue, the OS table, typed parameters, the active rule | [catalogue.md](catalogue.md) |
 | role parameters, the profile table, role lists, parameter values, tiers | [roles.md](roles.md) |
 | a site's own roles: layout, load rules, the tree check, what a site role is | [site-roles.md](site-roles.md) |
-| interfaces, host network attributes, hardware profiles | [hosts.md](hosts.md) |
+| interfaces, host network attributes, hardware profiles, a host's OS | [hosts.md](hosts.md) |
 | play targets, parked hosts, host keys, hubs, the inventory projection | [inventory.md](inventory.md) |
 | service types and bindings, names, DHCP | [services.md](services.md) |
 | flows, egress, masquerade, derived flows, Aerleon | [policy.md](policy.md) |
@@ -227,15 +229,16 @@ when present.
 | `public/` | the store's public halves, the loader reads the automation key's; the realm CA's file | [The automation key's public half](#the-automation-keys-public-half), [The realm CA's public file](#the-realm-cas-public-file) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
 | `catalogue/profiles.yml`, `cpus.yml` | the site's profiles and class values; CPU rows | [roles.md](roles.md) |
+| `catalogue/os.yml` | the site's own operating systems, optional | [catalogue.md#what-a-site-adds](catalogue.md#what-a-site-adds) |
 | `collections/` | the site's own roles | [site-roles.md](site-roles.md) |
 | `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [hosts.md](hosts.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
-| `hosts/` | one file per host: interfaces, routes, placement, BIOS policy, role values, login and reach, parked | [hosts.md](hosts.md), [virt.md](virt.md), [inventory.md](inventory.md), [cloud.md](cloud.md) |
+| `hosts/` | one file per host: `os` (required with `managed`), interfaces, routes, placement, BIOS policy, role values, login and reach, parked | [hosts.md](hosts.md), [virt.md](virt.md), [inventory.md](inventory.md), [cloud.md](cloud.md) |
 | `services.yml` | bindings with params, forwards, publications, TLS | [services.md](services.md), [edge.md](edge.md), [idp.md](idp.md) |
 | `policy.yml` | source groups (with `admin-sources`), declared flows, command callers | [policy.md](policy.md) |
 | `identity.yml`, `persons.yml` | realm with `hbac`, groups, access, grants, accounts, relying parties; persons | [people.md](people.md), [idp.md#relying-parties](idp.md#relying-parties) |
 | `people.yml` | person profiles, retention, recovery window, retired ids | [people.md#person-profiles](people.md#person-profiles) |
 | `storage.yml`, `backups.yml` | pools, datasets, snapshots, volumes, shares; backups | [storage.md](storage.md) |
-| `virt.yml` | Proxmox storages, guest images, clusters | [virt.md](virt.md) |
+| `virt.yml` | Proxmox storages, guest images (with their `os`), clusters | [virt.md](virt.md) |
 | `cloud.yml` | the template registry, booking estates | [cloud.md](cloud.md) |
 | `jobs.yml`, `maintenance.yml`, `observability.yml` | jobs, update policy, alert routing and pack parameters | [operations.md](operations.md) |
 | `dns-records.yml` | declared and withdrawn public records | [edge.md#public-records](edge.md#public-records) |

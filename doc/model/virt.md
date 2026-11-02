@@ -44,12 +44,22 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
   a passphrase pool from `prompt_guests` silently.
 - **Images**: a container takes a `template`, a VM any other kind. An
   image's `secure_boot` defaults to false, so an image must declare that it
-  boots with Secure Boot before a guest wanting it may use it. An image
-  naming `classes` is the default image of a guest of its kind with one of
-  them (implied included) that names no image itself; a named image always
-  wins, and two candidates for one guest are refused rather than picked
-  between (`image_candidates(site, host)`). `guest()` returns the effective
-  image and the kind and Secure Boot checks run on it.
+  boots with Secure Boot before a guest wanting it may use it. An image's
+  `os` is an OS definition's key
+  ([catalogue.md#operating-systems](catalogue.md#operating-systems)); `version`
+  is the artefact's own.
+  **The image follows the OS** (`guests.image_of(site, host)`), never the reverse.
+  A managed guest takes the placement's `image` when named, and it must carry the
+  guest's `os`: one without `os` or with another is refused, naming host, image and
+  keys. With none named it takes the one image of its `os` whose kind its kind boots
+  (`image_candidates(site, host)`); none or several are refused, the message naming
+  the key and any candidates, rather than picked between. An unmanaged guest keeps
+  its named image or has none, so `os` stays optional on a vendor image for it.
+  A new `source` or `sha256` moves no fact. Pointing an image at another key moves
+  none either: where guest and image then disagree the load refuses. A guest's
+  release upgrade is its own `os` line, and its next rebuild picks the matching
+  image. `guest()` returns the effective image and the kind and Secure Boot checks
+  run on it.
 - **Clusters**: every member holds an address on the `link` segment and is
   in one cluster only; the `master` is a member; a `qdevice` is a `qnetd`
   service.

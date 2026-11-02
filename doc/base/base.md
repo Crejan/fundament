@@ -1,6 +1,6 @@
 # The base role
 
-`fundament.core.base` gives a managed host its package prerequisites, its
+`fundament.linux.base` gives a managed host its package prerequisites, its
 name, time zone and locale, its time sources, a journal cap and, on a
 machine, its consoles, GRUB settings, masked sleep targets and e2scrub.
 It reboots nothing. First row of the base profile
@@ -95,7 +95,7 @@ FQDN the static name stays and the role reports it.
 The hosts line lists the FQDN first, then the short name, so `hostname -f`
 answers the FQDN and GSSAPI finds its keytab entry. The resolver takes the
 first line naming the host, so the names must be on one line only. The
-core module `fundament.core.hosts_line` (`plugins/modules/hosts_line.py`)
+module `fundament.linux.hosts_line` (`plugins/modules/hosts_line.py`)
 writes it:
 
 - it takes the names off every line whose address is another (a
@@ -193,7 +193,7 @@ provider-regional subdomains). Why a set and not one URI: a stock host
 whose entries name a country mirror or a cloud front must convert
 without a stop, and the installer's country mirror is such an entry.
 
-The core collection's module `fundament.core.apt_sources`
+The module `fundament.linux.apt_sources`
 (`plugins/modules/apt_sources.py`) reads through the distribution's own
 libraries, no regular expression over a file in a task: one-line files
 with python3-apt's `SourceEntry` (`deb` and `deb-src`; a commented-out or

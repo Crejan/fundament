@@ -1,6 +1,6 @@
 # The disk_encryption role
 
-`fundament.core.disk_encryption` binds the root LUKS volume of an
+`fundament.linux.disk_encryption` binds the root LUKS volume of an
 encrypted host to its TPM with clevis, so it boots unattended, keeps one
 slot that unseals, and reports the state as a gauge. Predicate
 `encrypted_layout`; the last row of the base profile, phase `harden`,

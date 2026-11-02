@@ -110,6 +110,29 @@ name, the IdP's federation name and a cluster peer's name
 (`guests.cluster_peers`) mean "the name on this segment", not the FQDN,
 and call it.
 
+## The operating system
+
+`os` on a host is the key of an OS definition
+([catalogue.md#operating-systems](catalogue.md#operating-systems)). Every host
+with `managed` states it, machine, appliance, cloud VM or guest alike, a parked
+one too; without it
+the host is refused at load, not reported as a finding, since `role_list` has no
+answer without a family and an empty list would read as "no roles". There is no
+site-wide default: flipping one would move every host's fact at once. On a host
+without `managed` it is optional, checked against the same table, and no gate reads
+it.
+
+`query.os_of(site, host)` is the definition the host declares and nothing else;
+nothing derives it, and a guest's image follows it
+([virt.md#virtyml](virt.md#virtyml)). `query.os_like(site, host)` is the family's
+`like`, else the family: the key for model-side selection.
+
+The fact picks rows, and the gate proves it
+([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)). Left
+underived on purpose: mirrors (`site.mirrors`, chosen in `base`), package and unit
+names (role mechanism, by `os_family` in each role's `vars/`), and a group per
+family, which has no consumer.
+
 ## Other host attributes
 
 `passthrough` lists the PCI devices guests may own (machines only;

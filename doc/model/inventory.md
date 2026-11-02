@@ -126,6 +126,10 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
   jump, a cloud VM's bootstrap marker. The `pct` connection and its guest
   id variable are `community.proxmox`'s, which the core collection
   declares as a dependency (`galaxy.yml`, with the version range and why).
+- `fundament_os`, `{name, family, release, distributions}`, is on managed hosts
+  only, a parked one without it, read from the merged OS table: the one input of the converge's gate
+  ([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)). No role
+  reads it; a role reads the host's facts.
 - Each resolved role value appears twice: under `fundament_params` with its
   level, and under the option's own name, the role input itself. That
   second form is why every option carries its role's prefix and never a

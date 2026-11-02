@@ -1,7 +1,7 @@
 # Catalogue and typed parameters
 
 The catalogue is what a site's entities are typed by: service types,
-host classes, hardware profiles. Field lists:
+host classes, hardware profiles, operating systems. Field lists:
 [model/README.md#catalogue](../../model/README.md#catalogue).
 
 ## Two layers
@@ -14,8 +14,8 @@ The product catalogue ships inside the package
 passes. `model/` keeps the schema only.
 
 A site's own rows live in `<site>/catalogue/` with the same layout, every
-file optional; a site layer holds types, classes and hardware only, so any
-other file there (a `slots.yml`) is refused by the layout check
+file optional; a site layer holds types, classes, hardware, its profile table, CPU rows
+and operating systems only, so any other file there (a `slots.yml`) is refused by the layout check
 ([index.md#loading](index.md#loading)). `catalogue.extend` merges the product first and the site on
 top:
 
@@ -46,6 +46,116 @@ site. The fixture sites carry their own boards; the second carries other
 vendors' rows under the same profile names, which proves no code reads a
 row by vendor. How a host's BIOS policy meets its profile:
 [hosts.md#hardware-profiles-and-bios-policy](hosts.md#hardware-profiles-and-bios-policy).
+
+## Operating systems
+
+`catalogue/os.yml` exists in both layers and answers one question: what may a
+host and an image name as their OS? Fields:
+[model/README.md#operating-systems](../../model/README.md#operating-systems).
+`catalogue._os` parses a layer, `_merge` joins them and sets `site` on what the
+site stated, `_validate_os` checks the merged table. An OS in neither table is
+refused at load. What reads the fact: a host's `os`
+([hosts.md#the-operating-system](hosts.md#the-operating-system)), an image's
+([virt.md#virtyml](virt.md#virtyml)), the class and row selection
+([roles.md#selection-by-os-family](roles.md#selection-by-os-family)), the gate
+([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)).
+
+Two tables. `definitions` holds an OS by the key a host writes: family, release,
+optional variant. `families` holds the distributions a host of the family may
+report and, in the product layer, the shipped collection that supports it.
+
+A definition holds no medium. One OS has many (a template, a cloud image, one per
+architecture, each with its own source and checksum), and a new build of an OS
+moves no fact, so URL and checksum stay on `Image`, which references the key. A
+host with no medium (a machine, an appliance, a cloud VM) states the same key.
+
+`release` is a string, at the precision the distribution promises, and is what
+the gate compares; a bare number is refused, since `22.10` would read as `22.1`.
+`variant` has one reader today, the check that two keys do not state one family,
+release and variant; the gate cannot see it, since facts do not tell a server from
+a desktop, and no row selects by it.
+
+### The product's table
+
+What the product stands behind, not a closed list. The rows:
+`python/model/src/fundament_model/catalogue/os.yml`. Product keys read
+`<family>-<release>[-<variant>]`; a site's are free within `_check.OS_KEY`.
+
+| Family | Collection | Status |
+|---|---|---|
+| `debian`, `ubuntu` | `fundament.linux` | supported; Ubuntu's rows are the `server` variant, another variant is a site's row |
+| `rhel` | `fundament.linux` | **untested**: kept, and its rebuilds come through `distributions`, but its paths have not run on a host |
+| `freebsd` | none | known, nothing shipped |
+
+A family without a collection is a fact and no role. A host without `managed`
+(a firewall appliance) may state it: checked against the table, no gate, no roles,
+nothing confirms it against the host. A managed host on it runs only what the
+site's classes name, and the gate runs. `like: freebsd` is refused: there are no
+rows to behave like. A product role a site names there fails by name where it
+fails, `host_kit`'s Linux guard first.
+
+### What a site adds
+
+The same file in `<site>/catalogue/`, as the fixture site's
+(`tests/model/fixtures/sites/example/catalogue/os.yml`) shows:
+
+```yaml
+families:
+  sundial: {like: ubuntu, distributions: [Sundial Linux]}
+  duskos:
+    like: rhel
+    distributions: [DuskOS]
+    also_runs: [fundament.linux.identity_client, fundament.linux.login_gate,
+                fundament.linux.ticket_sync]
+  nimbus: {distributions: [NimbusBSD]}
+definitions:
+  sundial-22: {family: sundial, release: "22"}
+  duskos-41: {family: duskos, release: "41"}
+  nimbus-7.6: {family: nimbus, release: "7.6"}
+  ubuntu-26.04-server: {family: ubuntu, release: "26.04", variant: server}
+```
+
+| A site wants | It writes | What follows |
+|---|---|---|
+| A family that behaves like a product family | a family with `like` and `distributions` | it takes that family's class mappings and rows |
+| A family unlike any | a family without `like` | it gets only what the site's classes name; a managed host on it that would run no role is refused |
+| A release or variant of a product family | a definition naming the product's family | every row and mapping of the family applies unchanged |
+| A product row whose `os` excludes the family | `also_runs: [<role>]` on the family | the row runs with its own `when`, `bind`, `after` and phase |
+
+`like` names a product family with a collection: no chain, no site family. It
+decides which rows and mappings apply and nothing at run time. A role never sees
+it: `ansible_facts['os_family']` stays the host's truth for every table inside a
+role, so a wrong `like` picks rows, never a branch.
+
+`also_runs` lifts a row's `os` and nothing else, so it adds no role to a host. A
+role it names must exist and have a row that excludes the family; a stale entry is
+refused rather than kept.
+
+Under a product family's name a site's `families` entry holds `also_runs` only;
+`like` and `distributions` would redefine the product's statement, so a rebuild
+the product does not list is its own family. A definition repeating a product
+row's key, or its family, release and variant, is refused. So a product upgrade
+that ships a site's release stops the load with one row to delete, and the hosts
+rename if the keys differ.
+
+**What the product promises for a site's entry:** loading it, the gate against the
+site's `distributions`, and running what the site named. Nothing about whether a
+role works there. The guards in `host_kit`, `base`, `unattended_updates`,
+`disk_encryption` and `ca_trust` stay and fail by name; a role without one fails
+on the missing table key with Ansible's own error. Nothing in a run marks such a
+host; the file in the site's catalogue is the record.
+
+**Load patterns.** A site's `distributions`, `release` and key reach
+`fundament_os`, which the gate's message renders on the controller, so each carries
+a pattern without brace, percent or hash, hence no Jinja whatever a later reader
+does: `catalogue.OS_DISTRIBUTION`, `catalogue.OS_RELEASE`, `_check.OS_KEY`; family
+and variant `_check.NAME`.
+
+Refused at load, each by name, besides the above: a site's new family without
+`distributions`; `collection` in a site's entry; a definition whose family is in
+neither table; a value outside its pattern; a product family with a collection and
+no key in `managed`'s mapping; one family or definition in two site layers, the
+message naming the current layer and "another site layer".
 
 ## Blocks and the active rule
 
