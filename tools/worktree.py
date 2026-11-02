@@ -10,7 +10,7 @@ created from main when missing. `rm` refuses a branch whose commits are not
 all on develop (a squash merge counts) unless --force, and a dirty worktree
 unless --discard.
 
-`integrate` lands a reviewed branch on develop: the agent worktree must be
+`integrate` lands a finished branch on develop: the agent worktree must be
 clean; the branch is rebased onto develop (a conflict aborts the rebase and
 leaves the branch where it was), `make check` must be green on the rebased
 tree (the branch stays rebased when it is not), and the branch is

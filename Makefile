@@ -53,7 +53,7 @@ wheels: catalogue/roles ## Build the host wheel into the host_kit role, the mode
 	rm -rf $(CLI_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(CLI_WHEEL) python/cli
 
 .PHONY: check
-check: wheels lint test ## Everything a branch must pass before review
+check: wheels lint test ## Everything a branch must pass before it integrates
 
 .PHONY: worktree/%/add
 worktree/%/add: ## Create .claude/worktrees/<slug> on branch agent/<slug> (from develop; BASE=<branch> to stack)

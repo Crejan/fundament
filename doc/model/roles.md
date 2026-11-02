@@ -186,10 +186,14 @@ converge.
 
 ## The role surface
 
-`fundament_model.rolesurface` scans the text of every product and site role and collection
-playbook, through Jinja's own lexer and a walk of the task YAML, for what lets a value reach a
-second template language, a shell, the controller or another host. `surface_problems` runs from
-`rolespecs.collect`: a hit fails the catalogue build and a load. The rules, each with its reason:
+`fundament_model.rolesurface` is a lexical check over a role's own files and every collection
+playbook, for what lets a site value reach a second template language, a shell, the controller or
+another host's variables. `rolespecs.collect` runs `surface_problems` over every role it builds and
+writes no `roles.yml` while a problem stands, so `make catalogue/roles` and `make check` fail. A
+site's roles pass the same check with no exception, in the runner and in `fundament-catalogue-roles
+--site`, not in the load, so the secret CLI still reads such a site; for them it is no boundary
+([site-roles.md#the-tree-check](site-roles.md#the-tree-check)). Lexical means a name computed at run
+time and handed to a construct no rule names is beyond it. The rules, each with its reason:
 `rolesurface.RULES`:
 
 - Python internals through Jinja: `.format`, the `format` filter, `%`, names starting `__`, `attr`,
@@ -401,9 +405,10 @@ catalogue merge, since a default lands as a host variable too.
 
 ### Lookup-shaped values
 
-A site value shaped like a lookup is refused at load (`lookup_shaped`, through Jinja's lexer, in class
-values, host params, site role defaults and delivery params): only a binding emits a secret lookup,
-and the projection records it, so nothing else renders on the controller.
+`params.lookup_shaped` refuses at load a string, or one inside a list or mapping, keys included, that
+names the secret plugin, carries a `#jinja2:` header, holds a `lookup`, `query` or `q` name token as
+Jinja's own lexer reads it, or cannot be tokenized. Only a binding emits a secret lookup, and the
+projection records it, so nothing else renders on the controller.
 
 ## Tiers
 
