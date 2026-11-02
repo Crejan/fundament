@@ -17,8 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import backup_plan
-from . import opnsense
+from . import backup_plan, opnsense
 from ._check import DOTTED
 from .cloud import node_tunnel
 from .datasets import (
