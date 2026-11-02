@@ -1,0 +1,124 @@
+---
+# Passkey-only browser flow + admin-gated account-console recovery.
+#
+#
+# This is the ONE place where an authentication flow is module-converged. The
+# other 31 flows stay import-only. `keycloak_authentication_v2` is used because
+# it builds the replacement flow under a temporary alias, moves bindings onto
+# it, deletes the old one and renames - so the account console is never bound
+# to a half-built flow mid-run.
+
+# The token minted in converge.yml has a 60s master-realm lifetime and the tail
+# before this file (groups, clients, federation TLS preflight,
+# triggerChangedUsersSync) can outlast it.
+- name: Refresh the admin token for the auth convergence
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: "{{ keycloak_admin_user }}"
+      password: "{{ keycloak_admin_password }}"
+    status_code: 200
+  register: kc_token
+  no_log: true
+
+- name: Converge the recovery path
+  ansible.builtin.include_tasks: converge_recovery.yml
+  when: keycloak_recovery_group | length > 0
+
+- name: Read the application realm's admin-cli
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/clients?clientId=admin-cli"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_admin_cli_read
+  no_log: true
+
+- name: Index it
+  ansible.builtin.set_fact:
+    kc_admin_cli: "{{ kc_admin_cli_read.json[0] }}"
+  no_log: true
+
+- name: Disable direct access grants on the application-realm admin-cli
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/clients/{{ kc_admin_cli.id }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body: "{{ kc_admin_cli | combine({'directAccessGrantsEnabled': false}) }}"
+    status_code: 204
+  when: kc_admin_cli.directAccessGrantsEnabled | bool
+  no_log: true
+
+# -----------------------------------------------------------------------------
+# Realm browserFlow binding (interlocked)
+# -----------------------------------------------------------------------------
+- name: Re-read the realm to see the live browser-flow binding
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_realm_binding
+  no_log: true
+
+# Skipped on a converged realm. It wakes when the binding was changed out of
+# band - an incident rollback to `web pk` - which is the moment passkey coverage
+# has to be re-checked before `PK only` goes back on.
+- name: Guard and apply the browser-flow binding
+  when: kc_realm_binding.json.browserFlow != keycloak_browser_flow_alias
+  block:
+    # Interlocked on the usernameless flow only: binding anything else cannot
+    # lock anyone out, and blocking a rollback would be the wrong direction.
+    # It reports and binds anyway. Refusing would hold the password fallback
+    # open for EVERYONE to preserve one account's, at the moment the outage is
+    - name: Passkey-coverage check
+      when: keycloak_browser_flow_alias == keycloak_passkey_only_flow_alias
+      block:
+        - name: Determine who is missing a passwordless credential
+          ansible.builtin.include_tasks: passkey_coverage.yml
+
+        - name: Warn about users who will have no way in after the binding
+          ansible.builtin.debug:
+            msg: >-
+              WARNING: browserFlow='{{ keycloak_browser_flow_alias }}' is usernameless,
+              so these users have no login path at all until they register a
+              passkey - {{ kc_users_without_passkey | trim }}.
+              Open a recovery window for each (the playbook fundament.identity.recovery_window), they
+              register on the account console, then close it.
+              Binding anyway.
+          when: (kc_users_without_passkey | trim | length) > 0
+
+    - name: Bind the realm browser flow
+      ansible.builtin.uri:
+        url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+        method: PUT
+        headers:
+          Authorization: "Bearer {{ kc_token.json.access_token }}"
+        body_format: json
+        body:
+          browserFlow: "{{ keycloak_browser_flow_alias }}"
+        status_code: 204
+      no_log: true
+
+# A flow edit that misses the binding is silent: the realm keeps serving the old flow.
+- name: Re-read the binding
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_realm_bound
+  no_log: true
+
+- name: Assert the binding names the converged flow
+  ansible.builtin.assert:
+    that: kc_realm_bound.json.browserFlow == keycloak_browser_flow_alias
+    fail_msg: >-
+      The realm serves browserFlow {{ kc_realm_bound.json.browserFlow }}, not
+      {{ keycloak_browser_flow_alias }}.

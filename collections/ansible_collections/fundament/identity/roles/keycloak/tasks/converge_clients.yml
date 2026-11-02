@@ -1,0 +1,113 @@
+---
+# One client per derived relying party. No browser flow override: the realm's flow applies to
+# every client. Clients the model no longer derives go, only those the product marked; hand-made
+# ones survive and the realm diff reports them.
+
+- name: Converge each OIDC client
+  community.general.keycloak_client:
+    auth_keycloak_url: "http://localhost:{{ keycloak_http_port }}"
+    auth_realm: master
+    auth_client_id: admin-cli
+    auth_username: "{{ keycloak_admin_user }}"
+    auth_password: "{{ keycloak_admin_password }}"
+    realm: "{{ keycloak_realm }}"
+    client_id: "{{ item.key }}"
+    enabled: true
+    protocol: openid-connect
+    public_client: "{{ not item.value.confidential }}"
+    bearer_only: false
+    client_authenticator_type: client-secret
+    secret: "{{ lookup('fundament.core.secret', item.value.secret_ref) if item.value.secret_ref else omit }}"
+    root_url: "{{ item.value.root_url or omit }}"
+    base_url: "{{ item.value.root_url or omit }}"
+    admin_url: "{{ item.value.root_url or omit }}"
+    redirect_uris: "{{ item.value.redirect_uris }}"
+    web_origins: "{{ item.value.web_origins }}"
+    standard_flow_enabled: true
+    implicit_flow_enabled: false
+    direct_access_grants_enabled: false
+    service_accounts_enabled: "{{ item.value.service_account_roles | length > 0 }}"
+    frontchannel_logout: true
+    full_scope_allowed: true
+    consent_required: false
+    default_client_scopes: "{{ keycloak_client_default_scopes }}"
+    optional_client_scopes: "{{ keycloak_client_optional_scopes }}"
+    attributes: >-
+      {{ item.value.attributes | combine({'post.logout.redirect.uris':
+         item.value.post_logout_uris | join('##')}) }}
+    protocol_mappers: "{{ [keycloak_group_mapper] if item.value.groups_claim else [] }}"
+    state: present
+  loop: "{{ keycloak_clients | dict2items | selectattr('value.protocol', 'equalto', 'oidc') | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+# Unsigned requests are accepted where the party cannot sign; the response is always signed. The
+# party's attribute names are its own, verbatim: a mapper per declared attribute.
+- name: Converge each SAML client
+  community.general.keycloak_client:
+    auth_keycloak_url: "http://localhost:{{ keycloak_http_port }}"
+    auth_realm: master
+    auth_client_id: admin-cli
+    auth_username: "{{ keycloak_admin_user }}"
+    auth_password: "{{ keycloak_admin_password }}"
+    realm: "{{ keycloak_realm }}"
+    client_id: "{{ item.key }}"
+    enabled: true
+    protocol: saml
+    public_client: false
+    bearer_only: false
+    admin_url: "{{ item.value.saml.acs }}"
+    redirect_uris: "{{ item.value.redirect_uris }}"
+    web_origins: []
+    standard_flow_enabled: true
+    frontchannel_logout: true
+    full_scope_allowed: true
+    consent_required: false
+    default_client_scopes: [role_list]
+    optional_client_scopes: []
+    attributes: >-
+      {{ item.value.attributes | combine({
+         'saml.authnstatement': 'true',
+         'saml.client.signature': item.value.saml.signed_requests | string | lower,
+         'saml.encrypt': 'false',
+         'saml.force.post.binding': 'true',
+         'saml.onetimeuse.condition': 'false',
+         'saml.server.signature': 'true',
+         'saml.server.signature.keyinfo.ext': 'false',
+         'saml.assertion.signature': 'false',
+         'saml_signature_canonicalization_method': 'http://www.w3.org/2001/10/xml-exc-c14n#',
+         'saml_name_id_format': item.value.saml.name_id,
+         'saml_force_name_id_format': 'false'}) }}
+    protocol_mappers: >-
+      {{ (item.value.saml.attributes | map('fundament.identity.saml_mapper') | list)
+         + ([keycloak_saml_group_mapper] if item.value.groups_claim else []) }}
+    state: present
+  loop: "{{ keycloak_clients | dict2items | selectattr('value.protocol', 'equalto', 'saml') | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: Read the realm's clients
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/clients"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: keycloak_live_clients
+  no_log: true
+
+- name: Remove the marked clients the model no longer derives
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/clients/{{ item.id }}"
+    method: DELETE
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 204
+  changed_when: true
+  loop: >-
+    {{ keycloak_live_clients.json | selectattr('attributes', 'defined')
+       | selectattr('attributes', 'contains', 'fundament.managed')
+       | rejectattr('clientId', 'in', keycloak_clients.keys() | list) | list }}
+  loop_control:
+    label: "{{ item.clientId }}"

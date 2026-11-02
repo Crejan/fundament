@@ -1,0 +1,112 @@
+---
+# Strip the `offline_access` client scope from the running realm.
+#
+# An offline token is designed to survive logout and to be refreshed while the
+# user is absent, and `POST /users/{id}/logout` does not touch offline sessions.
+# The request goes through the user's browser, so a departing employee can ask
+# for `scope=openid offline_access` themselves against any public client -
+# `account`, `account-console` and `security-admin-console` are public and
+# consent-free - regardless of what the applications request. The offboarding
+# play cannot revoke what it cannot see, and the local `enabled` flag that would
+# stop a refresh is exactly the write the READ_ONLY federation may refuse.
+#
+# Nothing in this deployment consumes offline tokens, so the scope is removed
+# rather than managed. Removal is at two levels: the realm's default-optional
+# list (otherwise every future client inherits it again) and each client's own
+# optional list. The scope OBJECT stays - Keycloak recreates built-in scopes,
+# and an unassigned scope is inert.
+#
+# converge_clients.yml already pushes the reduced optional list for the six
+# managed clients. This file covers the built-ins it does not manage, which are
+# precisely the public ones.
+#
+# Every DELETE is gated on a read, so a second run reports changed=0.
+
+- name: Resolve the offline_access client scope
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/client-scopes"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_client_scopes
+
+- name: Set the offline_access scope id fact
+  ansible.builtin.set_fact:
+    kc_offline_scope_id: >-
+      {{ (kc_client_scopes.json | selectattr('name', 'equalto', 'offline_access')
+          | map(attribute='id') | list | first) | default('', true) }}
+
+# Nothing to do on a realm built from the current import template. Kept as a
+# guard so the tasks below cannot run against an empty id.
+- name: Report that offline_access is already absent from the realm
+  ansible.builtin.debug:
+    msg: >-
+      No offline_access client scope in realm {{ keycloak_realm }} - nothing to
+      detach.
+  when: kc_offline_scope_id | length == 0
+
+- name: Read the realm default-optional client scopes
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm
+      }}/default-optional-client-scopes
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_default_optional_scopes
+  when: kc_offline_scope_id | length > 0
+
+# Without this, a client created later inherits offline_access again and the
+# per-client cleanup below silently stops being sufficient.
+- name: Detach offline_access from the realm default-optional scopes
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm
+      }}/default-optional-client-scopes/{{ kc_offline_scope_id }}
+    method: DELETE
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: [204, 404]
+  when:
+    - kc_offline_scope_id | length > 0
+    - kc_offline_scope_id in (kc_default_optional_scopes.json | map(attribute='id') | list)
+
+- name: Read every client in the realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/clients"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_all_clients
+  when: kc_offline_scope_id | length > 0
+
+- name: Read each client's optional scopes
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm
+      }}/clients/{{ item.id }}/optional-client-scopes
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_client_optional_scopes
+  loop: "{{ kc_all_clients.json | default([]) }}"
+  loop_control:
+    label: "{{ item.clientId }}"
+  when: kc_offline_scope_id | length > 0
+
+- name: Detach offline_access from every client that still has it
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm
+      }}/clients/{{ item.item.id }}/optional-client-scopes/{{ kc_offline_scope_id }}
+    method: DELETE
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: [204, 404]
+  loop: "{{ kc_client_optional_scopes.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.clientId | default('?') }}"
+  when:
+    - kc_offline_scope_id | length > 0
+    - item.json is defined
+    - kc_offline_scope_id in (item.json | map(attribute='id') | list)

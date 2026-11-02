@@ -1,0 +1,61 @@
+---
+# Converge the federation mappers listed in keycloak_converged_federation_mappers.
+#
+# A mapper is a CHILD component of the LDAP provider, so creating one is a POST
+# of a new component - not the update of the import-created user-storage
+# component that made community.general.keycloak_user_federation return HTTP 400
+# (converge_federation.yml). Everything the import already created stays with
+# the import; this task only owns the names in that list.
+#
+# Runs from converge_federation.yml, which owns kc_federation.
+
+- name: Read the federation's LDAP mappers
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/components?parent={{ kc_federation.id }}&type=org.keycloak.storage.ldap.mappers.LDAPStorageMapper"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_ldap_mappers
+  no_log: true
+
+- name: Note which converged mappers already exist
+  ansible.builtin.set_fact:
+    kc_ldap_mapper_names: "{{ kc_ldap_mappers.json | map(attribute='name') | list }}"
+
+- name: Create the converged federation mappers that are absent
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/components"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      name: "{{ item.name }}"
+      providerId: "{{ item.providerId }}"
+      providerType: org.keycloak.storage.ldap.mappers.LDAPStorageMapper
+      parentId: "{{ kc_federation.id }}"
+      config: "{{ item.config }}"
+    status_code: 201
+  loop: "{{ keycloak_converged_federation_mappers | rejectattr('name', 'in', kc_ldap_mapper_names) | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+# Only reachable on real drift: a realm built from the import already matches,
+# so a 400 here would mean Keycloak refuses the edit and the import must carry it.
+- name: Re-push the converged federation mappers whose config drifted
+  vars:
+    kc_existing: "{{ kc_ldap_mappers.json | selectattr('name', 'equalto', item.name) | first }}"
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/components/{{ kc_existing.id }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body: "{{ kc_existing | combine({'config': kc_existing.config | combine(item.config)}) }}"
+    status_code: 204
+  loop: "{{ keycloak_converged_federation_mappers | selectattr('name', 'in', kc_ldap_mapper_names) | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (kc_existing.config | combine(item.config)) != kc_existing.config
+  no_log: true

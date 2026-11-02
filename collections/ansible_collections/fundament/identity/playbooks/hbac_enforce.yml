@@ -1,0 +1,11 @@
+---
+# Turns the scoped HBAC rules into enforcement; never part of a converge.
+- name: Disable allow_all once the scoped rules are proven
+  hosts: "{{ host }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Enforce
+      ansible.builtin.import_role:
+        name: fundament.identity.freeipa_server
+        tasks_from: hbac_enforce

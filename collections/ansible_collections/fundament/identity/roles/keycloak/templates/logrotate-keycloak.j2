@@ -1,0 +1,13 @@
+# copytruncate, not create: the Quarkus file handler holds the fd open for the
+# life of the process and Keycloak has no reopen signal, so a renamed file would
+# keep being written to and the new one would stay empty.
+{{ keycloak_log_dir }}/keycloak.log {
+    daily
+    rotate {{ keycloak_log_rotate_days }}
+    maxsize {{ keycloak_log_max_size }}
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

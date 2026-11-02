@@ -1,0 +1,16 @@
+---
+# Restores a full archive that already lies on this server's backup storage. Getting it there is
+# the site's: which host holds it and how it travels. `archive` is the ipa-full-* directory's
+# name, `resolv` what /etc/resolv.conf says after the restore (ipa-restore brings the source's).
+- name: Restore the directory
+  hosts: "{{ host }}"
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Restore
+      ansible.builtin.import_role:
+        name: fundament.identity.freeipa_server
+        tasks_from: restore
+      vars:
+        freeipa_server_restore_archive: "{{ archive }}"
+        freeipa_server_restore_resolv: "{{ resolv | default('') }}"

@@ -1,0 +1,223 @@
+---
+# Lockout-safe permanent master-admin convergence.
+#
+# Keycloak 26 flags the KC_BOOTSTRAP_ADMIN-created account as a TEMPORARY admin
+# (persistent banner). This establishes a PERMANENT `admin` master-realm user and
+# removes the throwaway bootstrap admin - WITHOUT ever deleting the only working
+# admin on faith. Ordering is deliberate and every destructive step is gated on a
+# freshly verified permanent-admin token. Sets `kc_token` (fresh permanent-admin
+# token) for the rest of the role.
+#
+# BREAK-GLASS: this manipulates the admin account of a PUBLIC IdP. Open a second
+# root/admin session before running. If any step fails the play ABORTS before the
+# bootstrap delete, leaving a working admin in place.
+#
+# BOTH admins unusable: create the bootstrap admin with the bootstrap slot's
+# value (the role adopts no other), re-run the role -
+
+# --- 1+2: obtain a token as whatever working admin exists -------------------
+# Prefer the permanent `admin` (works on a converged host or after a clean
+# restore). Fall back to the throwaway bootstrap admin on a fresh DB.
+- name: Try an admin token as the permanent admin
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: "{{ keycloak_admin_user }}"
+      password: "{{ keycloak_admin_password }}"
+    status_code: [200, 401]
+  register: kc_perm_token_try
+  no_log: true
+
+- name: Try an admin token as the throwaway bootstrap admin
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: "{{ keycloak_bootstrap_admin_user }}"
+      password: "{{ keycloak_bootstrap_admin_password }}"
+    status_code: [200, 401]
+  register: kc_boot_token_try
+  no_log: true
+  when: kc_perm_token_try.status != 200
+
+- name: Select the working admin token (permanent preferred, else bootstrap)
+  ansible.builtin.set_fact:
+    kc_working_token: >-
+      {{ kc_perm_token_try.json.access_token
+         if kc_perm_token_try.status == 200
+         else (kc_boot_token_try.json.access_token
+               if (kc_boot_token_try is defined and not (kc_boot_token_try is skipped)
+                   and (kc_boot_token_try.status | default(0)) == 200)
+               else '') }}
+  no_log: true
+
+- name: Fail if no working admin credential is available
+  ansible.builtin.fail:
+    msg: >-
+      Neither the permanent admin ({{ keycloak_admin_user }}) nor the bootstrap
+      admin ({{ keycloak_bootstrap_admin_user }}) could obtain a token on
+      localhost. Refusing to touch the admin account. If a Postgres restore left
+      an admin whose hash no longer matches the store's admin password,
+      bootstrap a temp admin manually by hand and
+      re-run.
+  when: (kc_working_token | length) == 0
+
+# --- 3: ensure the PERMANENT admin exists (idempotent) ----------------------
+- name: Look up the permanent admin user
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master/users?username={{ keycloak_admin_user }}&exact=true"
+    headers:
+      Authorization: "Bearer {{ kc_working_token }}"
+    status_code: 200
+  register: kc_perm_admin_lookup
+  no_log: true
+
+- name: Create the permanent admin user (when absent)
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master/users"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ kc_working_token }}"
+    body_format: json
+    body:
+      username: "{{ keycloak_admin_user }}"
+      enabled: true
+      credentials:
+        - type: password
+          value: "{{ keycloak_admin_password }}"
+          temporary: false
+    status_code: [201, 409]
+  no_log: true
+  when: (kc_perm_admin_lookup.json | length) == 0
+
+- name: Re-look up the permanent admin user id
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master/users?username={{ keycloak_admin_user }}&exact=true"
+    headers:
+      Authorization: "Bearer {{ kc_working_token }}"
+    status_code: 200
+  register: kc_perm_admin
+  no_log: true
+
+- name: Fail if the permanent admin still does not resolve
+  ansible.builtin.fail:
+    msg: >-
+      Could not create or find the permanent admin ({{ keycloak_admin_user }}) in
+      the master realm. Aborting before any destructive step.
+  when: (kc_perm_admin.json | length) != 1
+
+# Re-reset the password to the stored value on every run. This is what heals a
+# Postgres restore that reinstated an admin with a different hash (idempotent).
+- name: Reset the permanent admin password to the secrets-repo value
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master/users/{{ kc_perm_admin.json[0].id }}/reset-password"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_working_token }}"
+    body_format: json
+    body:
+      type: password
+      value: "{{ keycloak_admin_password }}"
+      temporary: false
+    status_code: 204
+  no_log: true
+
+- name: Fetch the master realm `admin` role representation
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master/roles/admin"
+    headers:
+      Authorization: "Bearer {{ kc_working_token }}"
+    status_code: 200
+  register: kc_master_admin_role
+  no_log: true
+
+# Idempotent: re-assigning an already-mapped role returns 204/no-op.
+- name: Assign the master `admin` realm role to the permanent admin
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master/users/{{ kc_perm_admin.json[0].id }}/role-mappings/realm"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ kc_working_token }}"
+    body_format: json
+    body:
+      - id: "{{ kc_master_admin_role.json.id }}"
+        name: "{{ kc_master_admin_role.json.name }}"
+    status_code: [204, 409]
+  no_log: true
+
+# --- 4: obtain a FRESH token AS the permanent admin and VERIFY it ------------
+- name: Obtain a fresh token as the permanent admin
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: "{{ keycloak_admin_user }}"
+      password: "{{ keycloak_admin_password }}"
+    status_code: [200, 401]
+  register: kc_perm_token
+  no_log: true
+
+- name: Verify the permanent admin can read the master realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master"
+    headers:
+      Authorization: "Bearer {{ kc_perm_token.json.access_token }}"
+    status_code: 200
+  register: kc_perm_verify
+  when: kc_perm_token.status == 200
+  no_log: true
+
+- name: Fail (before any delete) if the permanent admin is not verified
+  ansible.builtin.fail:
+    msg: >-
+      The permanent admin ({{ keycloak_admin_user }}) could not obtain a verified
+      token after convergence. Aborting BEFORE deleting the bootstrap admin so a
+      working admin remains. Investigate the master-realm admin state manually.
+  when: >-
+    kc_perm_token.status != 200
+    or (kc_perm_verify.status | default(0)) != 200
+
+# All subsequent role tasks use this fresh, verified permanent-admin token.
+- name: Use the verified permanent-admin token for the rest of the role
+  ansible.builtin.set_fact:
+    kc_token: "{{ kc_perm_token }}"
+  no_log: true
+
+# --- 5: remove the throwaway bootstrap admin (guarded) ----------------------
+# Only when a DISTINCT bootstrap admin exists AND the permanent admin was just
+# verified. In the live case (install created `admin` directly) there is no
+# bootstrap user, so nothing is deleted.
+- name: Look up the throwaway bootstrap admin user
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master/users?username={{ keycloak_bootstrap_admin_user }}&exact=true"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_boot_admin
+  no_log: true
+  when: keycloak_bootstrap_admin_user != keycloak_admin_user
+
+- name: Delete the throwaway bootstrap admin
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master/users/{{ kc_boot_admin.json[0].id }}"
+    method: DELETE
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 204
+  no_log: true
+  when:
+    - keycloak_bootstrap_admin_user != keycloak_admin_user
+    - kc_boot_admin is defined
+    - not (kc_boot_admin is skipped)
+    - (kc_boot_admin.json | default([]) | length) == 1
+    - (kc_perm_verify.status | default(0)) == 200

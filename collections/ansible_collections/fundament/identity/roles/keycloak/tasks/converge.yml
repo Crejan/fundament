@@ -1,0 +1,34 @@
+---
+# Idempotent convergence after the import; the model wins over UI drift. Last the browser flow
+# binding, the one step that can lock every user out, so only after the rest converged cleanly.
+
+# The token from main.yml lives 60 s, and this tail outlasts it on a cold first run.
+- name: Refresh the admin token
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: "{{ keycloak_admin_user }}"
+      password: "{{ keycloak_admin_password }}"
+    status_code: 200
+  register: kc_token
+  no_log: true
+
+- name: Converge the realm groups
+  ansible.builtin.include_tasks: converge_groups.yml
+
+- name: Converge the clients
+  ansible.builtin.include_tasks: converge_clients.yml
+
+# After the clients, which push the reduced optional list; this covers the built-ins.
+- name: Strip the offline_access client scope
+  ansible.builtin.include_tasks: converge_offline_access.yml
+
+- name: Converge the federation
+  ansible.builtin.include_tasks: converge_federation.yml
+
+- name: Converge the browser flow and the recovery path
+  ansible.builtin.include_tasks: converge_auth.yml

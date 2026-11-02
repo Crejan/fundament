@@ -1,0 +1,71 @@
+---
+# Revokes a person's live certificates (reason 4, superseded) and reissues. Destructive by design,
+# which is why it is an action and not a flag on a converge. A bundle built from the old
+# certificate has to be rebuilt afterwards.
+- name: Revoke and reissue a person's certificate
+  hosts: "{{ host }}"
+  become: true
+  gather_facts: false
+  vars:
+    rotate_ccache: /root/.fundament-ipa-rotate.ccache
+  tasks:
+    - name: Revoke the live certificates
+      block:
+        - name: Cache an admin ticket
+          ansible.builtin.command:
+            argv: [kinit, -c, "{{ rotate_ccache }}", admin]
+            stdin: "{{ ipa_cert_admin_password }}"
+            stdin_add_newline: true
+          no_log: true
+          changed_when: false
+
+        - name: Read the person's certificates
+          ansible.builtin.command:
+            argv: [ipa, cert-find, "--user={{ person }}", --sizelimit=0, --raw]
+          environment:
+            KRB5CCNAME: "FILE:{{ rotate_ccache }}"
+          register: rotate_found
+          changed_when: false
+          failed_when:
+            - rotate_found.rc != 0
+            - "'0 certificates matched' not in (rotate_found.stdout ~ rotate_found.stderr)"
+
+        - name: Ask the CA about each
+          ansible.builtin.command:
+            argv: [ipa, cert-show, "{{ item }}", --raw]
+          environment:
+            KRB5CCNAME: "FILE:{{ rotate_ccache }}"
+          loop: "{{ rotate_found.stdout | regex_findall('(?m)^\\s*serial_number:\\s*(\\d+)') }}"
+          register: rotate_shown
+          changed_when: false
+          failed_when: false
+
+        - name: Stop when the CA could not answer for one
+          ansible.builtin.fail:
+            msg: "The CA could not say whether certificate {{ item.item }} is revoked."
+          when: (item | fundament.identity.ipa_cert_show_state) == 'unknown'
+          loop: "{{ rotate_shown.results | default([]) }}"
+          loop_control:
+            label: "{{ item.item }}"
+
+        - name: Revoke them
+          ansible.builtin.command:
+            argv: [ipa, cert-revoke, "{{ item }}", --revocation-reason=4]
+          environment:
+            KRB5CCNAME: "FILE:{{ rotate_ccache }}"
+          loop: "{{ rotate_shown.results | default([]) | fundament.identity.ipa_live_serials }}"
+      always:
+        - name: Remove the admin ticket
+          ansible.builtin.file:
+            path: "{{ rotate_ccache }}"
+            state: absent
+
+    - name: Issue the new one
+      ansible.builtin.import_role:
+        name: fundament.identity.ipa_cert
+        tasks_from: issue
+      vars:
+        ipa_cert_cn: "{{ person }}"
+        ipa_cert_type: user
+        ipa_cert_ref: "person/{{ person }}/certificate"
+        ipa_cert_force_issue: true

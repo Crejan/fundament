@@ -1,0 +1,93 @@
+---
+# Who in the application realm holds a passwordless WebAuthn credential.
+#
+# Used by converge_auth.yml to warn, before binding `PK only`, about users who
+# would then have no login path at all.
+#
+# Requires: `kc_token` registered from a master-realm token request.
+# Sets: `kc_interlock_users`, `kc_users_without_passkey` (space-separated).
+#
+# Nothing here aborts. The caller reports and binds regardless, so a hard failure
+# in this file would silently restore the blocking behaviour it replaced - the
+# play would stop and the binding would not be applied. What an incomplete read
+# costs is therefore accuracy, not safety, and it says so rather than reporting a
+# confident zero.
+
+- name: List realm users for the passkey-coverage check
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm
+      }}/users?max={{ keycloak_interlock_user_page_size }}&briefRepresentation=true
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_realm_users
+  no_log: true
+
+# A truncated page, or a record missing a field the selection keys on
+# (selectattr/rejectattr silently drop those), makes the count too low. Say so:
+# an under-count reads as coverage, and a silent one is worse than none.
+- name: Warn that the realm user list cannot be trusted
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: passkey coverage may be under-reported.
+      {{ kc_realm_users.json | length }} record(s) returned
+      (page size {{ keycloak_interlock_user_page_size }}),
+      {{ kc_realm_users.json | rejectattr('id', 'defined') | list | length }} without an id,
+      {{ kc_realm_users.json | rejectattr('username', 'defined') | list | length }} without a username,
+      {{ kc_realm_users.json | rejectattr('enabled', 'defined') | list | length }} without an enabled flag.
+      Users beyond the page, or without those fields, are not checked below.
+  when: >-
+    (kc_realm_users.json | length) >= keycloak_interlock_user_page_size
+    or (kc_realm_users.json | rejectattr('id', 'defined') | list | length) > 0
+    or (kc_realm_users.json | rejectattr('username', 'defined') | list | length) > 0
+    or (kc_realm_users.json | rejectattr('enabled', 'defined') | list | length) > 0
+
+- name: Select the users the check must cover
+  ansible.builtin.set_fact:
+    kc_interlock_users: >-
+      {{ kc_realm_users.json | selectattr('enabled')
+         | rejectattr('username', 'in', keycloak_noninteractive) | list }}
+
+- name: Read each candidate user's credentials
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/users/{{ item.id }}/credentials
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_user_credentials
+  loop: "{{ kc_interlock_users }}"
+  loop_control:
+    label: "{{ item.username }}"
+  no_log: true
+  # One flaky read out of N must not abort the play: that would leave the
+  # binding unapplied, which is the blocking behaviour this file gave up. The
+  # item simply arrives without .json and the warning below names the shortfall.
+  # The user LIST read above stays fatal on purpose - if that fails the admin
+  # API is unusable and the whole converge is unsound, not just this check.
+  failed_when: false
+
+- name: Warn that a credential read did not come back
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: passkey coverage may be under-reported. Read
+      {{ kc_user_credentials.results | selectattr('json', 'defined') | list | length }}
+      credential list(s) for {{ kc_interlock_users | length }} user(s); the rest
+      are not represented below either way.
+  when: >-
+    (kc_user_credentials.results | selectattr('json', 'defined') | list | length)
+    != (kc_interlock_users | length)
+
+# Space-separated rather than a list: it is only used for a message and an
+# emptiness check. selectattr first - a read that did not come back has no
+# .json, and mapping over it would abort the play and so block the binding.
+#
+# BLIND SPOT: Keycloak stores no RP ID per credential, so this counts records,
+# not usable keys. A passkey from a previous RP ID counts here.
+- name: Collect users without a passwordless WebAuthn credential
+  ansible.builtin.set_fact:
+    kc_users_without_passkey: >-
+      {% for r in kc_user_credentials.results | selectattr('json', 'defined')
+      if 'webauthn-passwordless' not in (r.json | map(attribute='type') | list)
+      %}{{ r.item.username }} {% endfor %}

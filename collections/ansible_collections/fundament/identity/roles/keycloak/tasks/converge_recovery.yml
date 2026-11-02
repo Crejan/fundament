@@ -1,0 +1,165 @@
+---
+# A window of password login on the account console, to register a passkey: the directory group
+# opens it; every application client stays passkey-only.
+
+- name: Ensure the recovery realm role exists
+  community.general.keycloak_role:
+    auth_keycloak_url: "http://localhost:{{ keycloak_http_port }}"
+    auth_realm: master
+    auth_client_id: admin-cli
+    auth_username: "{{ keycloak_admin_user }}"
+    auth_password: "{{ keycloak_admin_password }}"
+    realm: "{{ keycloak_realm }}"
+    name: "{{ keycloak_recovery_group }}"
+    description: >-
+      Temporary password login on the Keycloak account console to register a
+      passkey. Inherited from the group of the same name, fed by FreeIPA.
+    state: present
+
+# `conditional-user-role` matches on a ROLE, while FreeIPA membership federates
+# into a Keycloak GROUP. This mapping is the bridge: a member of the group
+# inherits the role, so `ipa group-add-member` is all an admin has to do.
+- name: Map the recovery realm role onto the recovery group
+  community.general.keycloak_realm_rolemapping:
+    auth_keycloak_url: "http://localhost:{{ keycloak_http_port }}"
+    auth_realm: master
+    auth_client_id: admin-cli
+    auth_username: "{{ keycloak_admin_user }}"
+    auth_password: "{{ keycloak_admin_password }}"
+    realm: "{{ keycloak_realm }}"
+    group_name: "{{ keycloak_recovery_group }}"
+    roles:
+      - name: "{{ keycloak_recovery_group }}"
+    state: present
+
+# Three load-bearing shapes, none interchangeable; the why is on
+# they are".
+#   - Username Form first: conditional-user-role reads context.getUser().
+#   - `forms` ALTERNATIVE at top level: a REQUIRED sibling would clear Cookie.
+#   - BOTH `auth` branches CONDITIONAL with opposite `negate`: an ALTERNATIVE
+#     sibling is cleared before the condition is evaluated, whichever way it
+#     goes.
+- name: Converge the account-console recovery flow
+  community.general.keycloak_authentication_v2:
+    auth_keycloak_url: "http://localhost:{{ keycloak_http_port }}"
+    auth_realm: master
+    auth_client_id: admin-cli
+    auth_username: "{{ keycloak_admin_user }}"
+    auth_password: "{{ keycloak_admin_password }}"
+    realm: "{{ keycloak_realm }}"
+    alias: "{{ keycloak_recovery_flow_alias }}"
+    description: >-
+      Account console only: passkey, or IPA password for members of
+      {{ keycloak_recovery_group }} so they can register one.
+    authenticationExecutions:
+      - providerId: auth-cookie
+        requirement: ALTERNATIVE
+      - providerId: identity-provider-redirector
+        requirement: ALTERNATIVE
+      - subFlow: "{{ keycloak_recovery_flow_alias }} forms"
+        requirement: ALTERNATIVE
+        authenticationExecutions:
+          - providerId: auth-username-form
+            requirement: REQUIRED
+          - subFlow: "{{ keycloak_recovery_flow_alias }} auth"
+            requirement: REQUIRED
+            authenticationExecutions:
+              - subFlow: "{{ keycloak_recovery_flow_alias }} passkey"
+                requirement: CONDITIONAL
+                authenticationExecutions:
+                  - providerId: conditional-user-role
+                    requirement: REQUIRED
+                    authenticationConfig:
+                      alias: "{{ keycloak_recovery_flow_alias }} role condition negated"
+                      config:
+                        condUserRole: "{{ keycloak_recovery_group }}"
+                        negate: "true"
+                  - providerId: webauthn-authenticator-passwordless
+                    requirement: REQUIRED
+              - subFlow: "{{ keycloak_recovery_flow_alias }} password"
+                requirement: CONDITIONAL
+                authenticationExecutions:
+                  - providerId: conditional-user-role
+                    requirement: REQUIRED
+                    authenticationConfig:
+                      alias: "{{ keycloak_recovery_flow_alias }} role condition"
+                      config:
+                        condUserRole: "{{ keycloak_recovery_group }}"
+                  - providerId: auth-password-form
+                    requirement: REQUIRED
+    state: present
+
+- name: Re-read the realm authentication flows after the recovery converge
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/authentication/flows"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_auth_flows_post
+  no_log: true
+
+- name: Resolve the recovery flow id
+  ansible.builtin.set_fact:
+    keycloak_recovery_flow_id: >-
+      {{ ((kc_auth_flows_post.json | selectattr('alias', 'equalto', keycloak_recovery_flow_alias)
+           | map(attribute='id') | list) + ['']) | first }}
+
+- name: Fail if the recovery flow did not materialise
+  ansible.builtin.fail:
+    msg: >-
+      The '{{ keycloak_recovery_flow_alias }}' flow is absent from realm
+      {{ keycloak_realm }} after convergence. Refusing to touch any binding.
+  when: (keycloak_recovery_flow_id | length) == 0
+
+# -----------------------------------------------------------------------------
+# Built-in client bindings (import-owned clients, so REST rather than the module)
+# -----------------------------------------------------------------------------
+- name: Read the built-in clients that need a binding change
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/clients?clientId={{ item }}"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_builtin_clients
+  loop:
+    - account-console
+    - admin-cli
+  no_log: true
+
+- name: Fail if a built-in client lookup did not resolve to exactly one client
+  ansible.builtin.fail:
+    msg: >-
+      Expected exactly one client for each of account-console / admin-cli in realm
+      {{ keycloak_realm }}, got
+      {{ kc_builtin_clients.results | map(attribute='json') | map('length') | list }}.
+      Refusing to touch any binding.
+  when: (kc_builtin_clients.results | map(attribute='json') | map('length') | reject('equalto', 1) | list | length) > 0
+
+- name: Index the built-in client representations
+  ansible.builtin.set_fact:
+    kc_account_console: "{{ kc_builtin_clients.results[0].json[0] }}"
+    kc_admin_cli: "{{ kc_builtin_clients.results[1].json[0] }}"
+  no_log: true
+
+# Bound here and nowhere else: PK only has no username form, so there is no user
+# context an admin-gated password branch could key on. Confining the password
+# path to the account console keeps every application client passkey-only.
+- name: Bind the account console to the recovery flow
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/clients/{{ kc_account_console.id }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body: >-
+      {{ kc_account_console | combine({'authenticationFlowBindingOverrides':
+         {'browser': keycloak_recovery_flow_id}}) }}
+    status_code: 204
+  when: >-
+    (kc_account_console.authenticationFlowBindingOverrides | default({})).browser | default('')
+    != keycloak_recovery_flow_id
+  no_log: true
+
+# password for an access token, straight past the browser flow. Safe to close:
+# every admin token this role obtains comes from the MASTER realm's admin-cli
+# (master_admin.yml, converge.yml, and auth_realm: master on every module call).

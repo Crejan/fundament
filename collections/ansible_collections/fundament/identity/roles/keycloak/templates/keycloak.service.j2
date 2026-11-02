@@ -1,0 +1,20 @@
+[Unit]
+Description=Identity provider
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=exec
+User=keycloak
+Group=keycloak
+ExecStart={{ keycloak_install_dir }}/bin/kc.sh start --optimized
+WorkingDirectory={{ keycloak_install_dir }}
+# The bootstrap admin lives in a root-only file; this unit is world-readable.
+EnvironmentFile={{ keycloak_bootstrap_env_file }}
+NoNewPrivileges=true
+ProtectHome=true
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

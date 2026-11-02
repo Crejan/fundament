@@ -1,0 +1,288 @@
+---
+argument_specs:
+  main:
+    short_description: 'The identity provider: the engine and its realm converged from the model'
+    options:
+      keycloak_hostname:
+        type: str
+        required: true
+        description: The issuer's public name.
+      keycloak_hostname_admin:
+        type: str
+        required: true
+        description: The admin console's URL; empty serves it under the public name.
+      keycloak_realm:
+        type: str
+        required: true
+        description: The application realm, a lower-case slug; not the Kerberos realm.
+      keycloak_db_password:
+        type: str
+        required: true
+        description: The database password; a lazy lookup.
+      keycloak_admin_password:
+        type: str
+        required: true
+        description: The permanent admin's password; a lazy lookup.
+      keycloak_bootstrap_admin_password:
+        type: str
+        required: true
+        description: The throwaway first-start admin's password; a lazy lookup.
+      keycloak_browser_flow:
+        type: str
+        required: true
+        choices:
+        - passkey-only
+        - password
+        description: passkey-only or password.
+      keycloak_recovery_group:
+        type: str
+        required: true
+        description: 'The entitlement whose membership is a recovery window; empty: none.'
+      keycloak_passkey_rp_id:
+        type: str
+        required: true
+        description: 'The passkey relying party id. Pinned by the model: a credential is bound to
+          it for life.'
+      keycloak_passkey_rp_entity_name:
+        type: str
+        required: true
+        description: The name authenticators show.
+      keycloak_passkey_signature_algorithms:
+        type: list
+        required: true
+        elements: str
+        description: The accepted algorithms.
+      keycloak_passkey_user_verification:
+        type: str
+        required: true
+        description: required, preferred or discouraged.
+      keycloak_passkey_attestation_conveyance:
+        type: str
+        required: true
+        description: none, indirect or direct.
+      keycloak_passkey_resident_key:
+        type: str
+        required: true
+        description: required, preferred or discouraged.
+      keycloak_passkey_attachment:
+        type: str
+        required: true
+        description: any, platform or cross-platform.
+      keycloak_sso_session_max_seconds:
+        type: int
+        required: true
+        description: A login's whole life.
+      keycloak_sso_session_idle_seconds:
+        type: int
+        required: true
+        description: Idle time that ends a login.
+      keycloak_offline_session_max_lifespan_seconds:
+        type: int
+        required: true
+        description: The hard end of a refreshed offline token.
+      keycloak_brute_force_failure_factor:
+        type: int
+        required: true
+        description: Failures before a lockout.
+      keycloak_brute_force_permanent_lockout:
+        type: bool
+        required: true
+        description: A lockout an admin must lift.
+      keycloak_brute_force_wait_increment_seconds:
+        type: int
+        required: true
+        description: Wait per failure.
+      keycloak_brute_force_max_failure_wait_seconds:
+        type: int
+        required: true
+        description: The longest wait.
+      keycloak_password_policy:
+        type: str
+        required: true
+        description: The application realm's policy, the engine's syntax.
+      keycloak_events_expiration_seconds:
+        type: int
+        required: true
+        description: How long a failed login can still be read.
+      keycloak_federation_connection_url:
+        type: str
+        required: true
+        description: The directory's LDAPS URL.
+      keycloak_federation_tls_host:
+        type: str
+        required: true
+        description: The name the TLS preflight verifies.
+      keycloak_federation_tls_port:
+        type: int
+        required: true
+        description: The port the TLS preflight connects to.
+      keycloak_federation_bind_dn:
+        type: str
+        required: true
+        description: The federation's read-only bind.
+      keycloak_federation_bind_credential:
+        type: str
+        required: true
+        description: The bind's password; a lazy lookup.
+      keycloak_federation_users_dn:
+        type: str
+        required: true
+        description: The directory's user container.
+      keycloak_federation_groups_dn:
+        type: str
+        required: true
+        description: The directory's group container.
+      keycloak_federation_full_sync_period:
+        type: int
+        required: true
+        description: Seconds between full syncs; what carries a group grant across.
+      keycloak_federation_cache_lifespan:
+        type: int
+        required: true
+        description: Seconds; well past the full sync.
+      keycloak_federation_connection_timeout:
+        type: int
+        required: true
+        description: Seconds; unset, a dead directory hangs the login.
+      keycloak_federation_read_timeout:
+        type: int
+        required: true
+        description: Seconds; a slow answer is no failure, a missing one is.
+      keycloak_groups:
+        type: list
+        required: true
+        elements: str
+        description: Every group of the model, by name.
+      keycloak_clients:
+        type: dict
+        required: true
+        description: Client id to the derived client.
+      keycloak_noninteractive:
+        type: list
+        required: true
+        elements: str
+        description: 'Accounts that never log in through a browser: no passkey expected.'
+      keycloak_version:
+        type: str
+        default: 26.6.1
+        description: The engine's release.
+      keycloak_sha256:
+        type: str
+        default: f3ce596dcf772ae145581ef338f9c3937ee37c74d7c1793e563c61519baaaafc
+        description: The sha256 of that release's tarball.
+      keycloak_java_package:
+        type: str
+        default: openjdk-21-jre-headless
+        description: The runtime package.
+      keycloak_data_dir:
+        type: path
+        default: /var/lib/keycloak
+        description: The engine's state.
+      keycloak_log_dir:
+        type: path
+        default: /var/log/keycloak
+        description: The engine logs here, not to the journal.
+      keycloak_log_rotate_days:
+        type: int
+        default: 30
+        description: Outlives the events' expiry, so an event and its log line correlate.
+      keycloak_log_max_size:
+        type: str
+        default: 100M
+        description: A chatty day must not wait for the daily rotation.
+      keycloak_http_port:
+        type: int
+        default: 8080
+        description: The loopback upstream.
+      keycloak_db_name:
+        type: str
+        default: keycloak
+        description: The database.
+      keycloak_db_user:
+        type: str
+        default: keycloak
+        description: The database user.
+      keycloak_admin_user:
+        type: str
+        default: admin
+        description: The permanent admin.
+      keycloak_bootstrap_admin_user:
+        type: str
+        default: bootstrap
+        description: 'Must differ: the engine marks a bootstrap account temporary for life.'
+      keycloak_bootstrap_env_file:
+        type: path
+        default: /etc/default/fundament-idp
+        description: Root 0600; the unit file is world-readable.
+      keycloak_federation_cache_policy:
+        type: str
+        default: MAX_LIFESPAN
+        description: A window the site owns, not eviction an upgrade may change.
+      keycloak_federation_force_bind_push:
+        type: bool
+        default: false
+        description: 'Push the bind credential: the engine masks it, so a rotation cannot be seen.'
+      keycloak_passkey_default_action:
+        type: bool
+        default: true
+        description: Registration asked of a new user; applies at first import only.
+      keycloak_interlock_user_page_size:
+        type: int
+        default: 1000
+        description: One unpaginated read; a full page warns.
+      keycloak_brute_force_protected:
+        type: bool
+        default: true
+        description: Lockout on, master realm too.
+      keycloak_brute_force_quick_login_check_milliseconds:
+        type: int
+        default: 1000
+        description: The engine's quick login window.
+      keycloak_brute_force_minimum_quick_login_wait_seconds:
+        type: int
+        default: 60
+        description: The wait after one.
+      keycloak_brute_force_max_delta_time_seconds:
+        type: int
+        default: 43200
+        description: When the failure count resets.
+      keycloak_remember_me:
+        type: bool
+        default: false
+        description: On, with both lifespans 0, the checkbox lied.
+      keycloak_sso_session_max_lifespan_remember_me:
+        type: int
+        default: 0
+        description: Unused while remember-me is off.
+      keycloak_sso_session_idle_timeout_remember_me:
+        type: int
+        default: 0
+        description: Unused while remember-me is off.
+      keycloak_events_enabled:
+        type: bool
+        default: true
+        description: A failed-login investigation needs them.
+      keycloak_admin_events_enabled:
+        type: bool
+        default: true
+        description: Who changed the realm.
+      keycloak_admin_events_details_enabled:
+        type: bool
+        default: false
+        description: Details carry converge-pushed secrets.
+      keycloak_offline_session_max_lifespan_enabled:
+        type: bool
+        default: true
+        description: Without the cap a refreshed offline token lives forever.
+      keycloak_edit_username_allowed:
+        type: bool
+        default: false
+        description: The directory owns the uid; a rename breaks the audit key.
+      keycloak_revoke_refresh_token:
+        type: bool
+        default: true
+        description: A replayed refresh revokes the whole chain.
+      keycloak_refresh_token_max_reuse:
+        type: int
+        default: 0
+        description: 'With the revocation: every refresh voids the last.'

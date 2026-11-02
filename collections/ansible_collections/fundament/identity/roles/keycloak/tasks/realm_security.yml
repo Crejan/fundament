@@ -1,0 +1,216 @@
+---
+# =============================================================================
+# Realm-level security hardening
+# =============================================================================
+# Codifies brute-force detection on both the `master` and application
+# (`{{ keycloak_realm }}`) realms, plus password-policy / rememberMe /
+# refresh-token tightening on the application realm only.
+#
+#
+# Reuses `kc_token` (admin access token) and `kc_realm` (current state of
+# the application realm) registered earlier in `main.yml`. We do a separate
+# read of the `master` realm here because nothing in `main.yml` needs it.
+#
+# All PUTs are gated on a value-by-value comparison so the second run
+# reports `changed=0` (idempotency).
+
+- name: Read current master realm config
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_master_realm
+
+# -----------------------------------------------------------------------------
+# Brute-force detection on the master realm
+# -----------------------------------------------------------------------------
+# Without this, admin-cli direct-grant on /realms/master/.../token is
+# unrate-limited and the `admin` user password is brute-forceable at
+# whatever rate the network and Keycloak DB can sustain.
+- name: Configure brute-force detection on master realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/master"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      bruteForceProtected: "{{ keycloak_brute_force_protected }}"
+      failureFactor: "{{ keycloak_brute_force_failure_factor }}"
+      permanentLockout: "{{ keycloak_brute_force_permanent_lockout }}"
+      waitIncrementSeconds: "{{ keycloak_brute_force_wait_increment_seconds }}"
+      maxFailureWaitSeconds: "{{ keycloak_brute_force_max_failure_wait_seconds }}"
+      quickLoginCheckMilliSeconds: "{{ keycloak_brute_force_quick_login_check_milliseconds }}"
+      minimumQuickLoginWaitSeconds: "{{ keycloak_brute_force_minimum_quick_login_wait_seconds }}"
+      maxDeltaTimeSeconds: "{{ keycloak_brute_force_max_delta_time_seconds }}"
+    status_code: 204
+  when: >-
+    kc_master_realm.json.bruteForceProtected != keycloak_brute_force_protected
+    or kc_master_realm.json.failureFactor != keycloak_brute_force_failure_factor
+    or kc_master_realm.json.permanentLockout != keycloak_brute_force_permanent_lockout
+    or kc_master_realm.json.waitIncrementSeconds != keycloak_brute_force_wait_increment_seconds
+    or kc_master_realm.json.maxFailureWaitSeconds != keycloak_brute_force_max_failure_wait_seconds
+    or kc_master_realm.json.quickLoginCheckMilliSeconds != keycloak_brute_force_quick_login_check_milliseconds
+    or kc_master_realm.json.minimumQuickLoginWaitSeconds != keycloak_brute_force_minimum_quick_login_wait_seconds
+    or kc_master_realm.json.maxDeltaTimeSeconds != keycloak_brute_force_max_delta_time_seconds
+
+# -----------------------------------------------------------------------------
+# Brute-force detection on the application realm
+# -----------------------------------------------------------------------------
+# Same protection for federated end-users on /realms/{{ keycloak_realm }}.
+- name: Configure brute-force detection on application realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      bruteForceProtected: "{{ keycloak_brute_force_protected }}"
+      failureFactor: "{{ keycloak_brute_force_failure_factor }}"
+      permanentLockout: "{{ keycloak_brute_force_permanent_lockout }}"
+      waitIncrementSeconds: "{{ keycloak_brute_force_wait_increment_seconds }}"
+      maxFailureWaitSeconds: "{{ keycloak_brute_force_max_failure_wait_seconds }}"
+      quickLoginCheckMilliSeconds: "{{ keycloak_brute_force_quick_login_check_milliseconds }}"
+      minimumQuickLoginWaitSeconds: "{{ keycloak_brute_force_minimum_quick_login_wait_seconds }}"
+      maxDeltaTimeSeconds: "{{ keycloak_brute_force_max_delta_time_seconds }}"
+    status_code: 204
+  when: >-
+    kc_realm.json.bruteForceProtected != keycloak_brute_force_protected
+    or kc_realm.json.failureFactor != keycloak_brute_force_failure_factor
+    or kc_realm.json.permanentLockout != keycloak_brute_force_permanent_lockout
+    or kc_realm.json.waitIncrementSeconds != keycloak_brute_force_wait_increment_seconds
+    or kc_realm.json.maxFailureWaitSeconds != keycloak_brute_force_max_failure_wait_seconds
+    or kc_realm.json.quickLoginCheckMilliSeconds != keycloak_brute_force_quick_login_check_milliseconds
+    or kc_realm.json.minimumQuickLoginWaitSeconds != keycloak_brute_force_minimum_quick_login_wait_seconds
+    or kc_realm.json.maxDeltaTimeSeconds != keycloak_brute_force_max_delta_time_seconds
+
+# -----------------------------------------------------------------------------
+# Password policy (application realm)
+# -----------------------------------------------------------------------------
+# Verified against live Keycloak 26.6.1: PUT round-trips the string
+# verbatim, both `notUsername` and `notUsername(undefined)` are accepted
+# by the parser. We use the `(undefined)` form because the admin UI
+# serializes toggle policies that way — keeps the stored value stable
+# across UI edits and our PUTs, so the idempotency check stays clean.
+- name: Configure password policy on application realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      passwordPolicy: "{{ keycloak_password_policy }}"
+    status_code: 204
+  when: (kc_realm.json.passwordPolicy | default('')) != keycloak_password_policy
+
+# -----------------------------------------------------------------------------
+# RememberMe semantics (application realm)
+# -----------------------------------------------------------------------------
+# Live config had `rememberMe=true` with both `*RememberMe`-lifespans = 0,
+# which made the checkbox a no-op. Default is to disable it (cleanest fix);
+# flip `keycloak_remember_me=true` and set non-zero lifespans in defaults
+# to actually use it.
+- name: Configure rememberMe on application realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      rememberMe: "{{ keycloak_remember_me }}"
+      ssoSessionMaxLifespanRememberMe: "{{ keycloak_sso_session_max_lifespan_remember_me }}"
+      ssoSessionIdleTimeoutRememberMe: "{{ keycloak_sso_session_idle_timeout_remember_me }}"
+    status_code: 204
+  when: >-
+    kc_realm.json.rememberMe != keycloak_remember_me
+    or kc_realm.json.ssoSessionMaxLifespanRememberMe != keycloak_sso_session_max_lifespan_remember_me
+    or kc_realm.json.ssoSessionIdleTimeoutRememberMe != keycloak_sso_session_idle_timeout_remember_me
+
+# -----------------------------------------------------------------------------
+# Offline-session cap (application realm)
+# -----------------------------------------------------------------------------
+# With the cap disabled an offline token used once inside the 30-day idle window
+# never expires. Backstop behind converge_offline_access.yml, which removes the
+# ability to request one in the first place.
+- name: Configure the offline-session cap on application realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      offlineSessionMaxLifespanEnabled: "{{ keycloak_offline_session_max_lifespan_enabled }}"
+      offlineSessionMaxLifespan: "{{ keycloak_offline_session_max_lifespan_seconds | int }}"
+    status_code: 204
+  when: >-
+    kc_realm.json.offlineSessionMaxLifespanEnabled != keycloak_offline_session_max_lifespan_enabled
+    or kc_realm.json.offlineSessionMaxLifespan != (keycloak_offline_session_max_lifespan_seconds | int)
+
+# -----------------------------------------------------------------------------
+# Login-event logging (application realm)
+# -----------------------------------------------------------------------------
+# The realm shipped with events off, so a failed-login investigation has nothing
+# to read. Types are left unset: an empty enabledEventTypes makes Keycloak store
+# every save-by-default type, LOGIN and LOGIN_ERROR among them.
+- name: Configure event logging on application realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      eventsEnabled: "{{ keycloak_events_enabled }}"
+      eventsExpiration: "{{ keycloak_events_expiration_seconds }}"
+      adminEventsEnabled: "{{ keycloak_admin_events_enabled }}"
+      adminEventsDetailsEnabled: "{{ keycloak_admin_events_details_enabled }}"
+    status_code: 204
+  when: >-
+    kc_realm.json.eventsEnabled != keycloak_events_enabled
+    or (kc_realm.json.eventsExpiration | default(0)) != (keycloak_events_expiration_seconds | int)
+    or kc_realm.json.adminEventsEnabled != keycloak_admin_events_enabled
+    or kc_realm.json.adminEventsDetailsEnabled != keycloak_admin_events_details_enabled
+
+# -----------------------------------------------------------------------------
+# Username mutability (application realm)
+# -----------------------------------------------------------------------------
+# IPA owns the `uid` and the federation is READ_ONLY, so a rename never
+# reaches LDAP. On means Keycloak-local accounts can rename themselves,
+# which breaks the username as an audit key downstream.
+- name: Disable username editing on application realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      editUsernameAllowed: "{{ keycloak_edit_username_allowed }}"
+    status_code: 204
+  when: kc_realm.json.editUsernameAllowed != keycloak_edit_username_allowed
+
+# -----------------------------------------------------------------------------
+# Refresh-token hardening (application realm)
+# -----------------------------------------------------------------------------
+# `revokeRefreshToken=true` + `refreshTokenMaxReuse=0` means every
+# refresh exchange invalidates the previous refresh token. Replaying an
+# old refresh after a successful exchange revokes the whole token chain.
+- name: Configure refresh-token revocation on application realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      revokeRefreshToken: "{{ keycloak_revoke_refresh_token }}"
+      refreshTokenMaxReuse: "{{ keycloak_refresh_token_max_reuse }}"
+    status_code: 204
+  when: >-
+    kc_realm.json.revokeRefreshToken != keycloak_revoke_refresh_token
+    or kc_realm.json.refreshTokenMaxReuse != keycloak_refresh_token_max_reuse

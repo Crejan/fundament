@@ -1,0 +1,15 @@
+---
+- name: Rebuild and restart the IdP
+  ansible.builtin.command:
+    argv: [/opt/keycloak/bin/kc.sh, build]
+  become: true
+  become_user: keycloak
+  environment:
+    KC_DB: postgres
+  notify: Restart the IdP
+
+- name: Restart the IdP
+  ansible.builtin.systemd_service:
+    name: "{{ keycloak_unit }}"
+    state: restarted
+    daemon_reload: true

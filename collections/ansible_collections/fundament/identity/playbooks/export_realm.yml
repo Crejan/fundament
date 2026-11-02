@@ -1,0 +1,47 @@
+---
+# Read-only capture of the live realm into `dest` on the controller, for a diff. The partial-export
+# endpoint is a POST that returns the representation; it changes nothing. It carries no federation
+# when `components` is absent: the engine's own export then has to serve.
+- name: Capture the live realm
+  hosts: "{{ host }}"
+  become: true
+  gather_facts: false
+  vars:
+    export_path: /root/.fundament-realm-export.json
+  tasks:
+    - name: Export
+      block:
+        - name: Obtain an admin token
+          ansible.builtin.uri:
+            url: "http://localhost:{{ keycloak_http_port }}/realms/master/protocol/openid-connect/token"
+            method: POST
+            body_format: form-urlencoded
+            body:
+              client_id: admin-cli
+              grant_type: password
+              username: "{{ keycloak_admin_user }}"
+              password: "{{ keycloak_admin_password }}"
+            status_code: 200
+          register: export_token
+          no_log: true
+
+        - name: Partial-export the realm
+          ansible.builtin.uri:
+            url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/partial-export?exportClients=true&exportGroupsAndRoles=true"
+            method: POST
+            headers:
+              Authorization: "Bearer {{ export_token.json.access_token }}"
+            status_code: 200
+            dest: "{{ export_path }}"
+            mode: "0600"
+
+        - name: Fetch it
+          ansible.builtin.fetch:
+            src: "{{ export_path }}"
+            dest: "{{ dest }}"
+            flat: true
+      always:
+        - name: Remove it from the host
+          ansible.builtin.file:
+            path: "{{ export_path }}"
+            state: absent

@@ -1,0 +1,81 @@
+---
+# Renders the realm skeleton and imports it once, only if the realm does not exist: a re-import
+# over a live realm would reset converged state. It holds engine shapes, the federation and no
+# client but the built-ins; the bind credential is inlined, so the file never outlives this run.
+
+- name: Check whether the realm exists
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/{{ keycloak_realm }}/.well-known/openid-configuration"
+    status_code: [200, 404]
+  register: keycloak_realm_probe
+
+# kc.sh import writes the database the live JVM uses and can stall on the changelog lock while
+# it runs, so the service stops for it.
+- name: Import the realm
+  when: keycloak_realm_probe.status == 404
+  vars:
+    keycloak_realm_import_file: "{{ keycloak_data_dir }}/import/realm.json"
+  block:
+    - name: Create the import directory
+      ansible.builtin.file:
+        path: "{{ keycloak_data_dir }}/import"
+        state: directory
+        owner: keycloak
+        group: keycloak
+        mode: "0750"
+
+    - name: Render the realm
+      ansible.builtin.template:
+        src: realm.json.j2
+        dest: "{{ keycloak_realm_import_file }}"
+        owner: keycloak
+        group: keycloak
+        mode: "0640"
+      no_log: true
+
+    - name: Stop the engine for the import
+      ansible.builtin.systemd_service:
+        name: "{{ keycloak_unit }}"
+        state: stopped
+
+    # kc.sh logs to a file, so a failure leaves stdout empty: the log tail below says why.
+    - name: Import the rendered file
+      ansible.builtin.command:
+        argv:
+          - /opt/keycloak/bin/kc.sh
+          - import
+          - --file
+          - "{{ keycloak_realm_import_file }}"
+          - --override
+          - "false"
+      become: true
+      become_user: keycloak
+      environment:
+        KC_DB: postgres
+      register: keycloak_import
+      failed_when: false
+
+    - name: Read the log tail on a failed import
+      ansible.builtin.command:
+        argv: [tail, -n, "40", "{{ keycloak_log_dir }}/keycloak.log"]
+      register: keycloak_import_log
+      changed_when: false
+      failed_when: false
+      when: keycloak_import.rc != 0
+
+    - name: Fail with the log tail
+      ansible.builtin.fail:
+        msg: |
+          The realm import failed (rc {{ keycloak_import.rc }}). Last lines of the log:
+          {{ keycloak_import_log.stdout | default('(log unavailable)') }}
+      when: keycloak_import.rc != 0
+
+    - name: Start the engine after the import
+      ansible.builtin.systemd_service:
+        name: "{{ keycloak_unit }}"
+        state: started
+  always:
+    - name: Remove the rendered realm
+      ansible.builtin.file:
+        path: "{{ keycloak_realm_import_file }}"
+        state: absent

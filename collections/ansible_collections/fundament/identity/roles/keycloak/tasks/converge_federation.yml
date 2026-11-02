@@ -1,0 +1,90 @@
+---
+# Plain config keys of the federation the import created, read-modify-write. The import owns the
+# structure: the engine rejects a module's update of an import-created user-storage component
+# with HTTP 400. Mappers are converge_federation_mappers.yml's, as child components.
+
+- name: Pre-flight the LDAPS endpoint's TLS
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - s_client
+      - -connect
+      - "{{ keycloak_federation_tls_host }}:{{ keycloak_federation_tls_port }}"
+      - -servername
+      - "{{ keycloak_federation_tls_host }}"
+      - -verify_hostname
+      - "{{ keycloak_federation_tls_host }}"
+      - -CApath
+      - /etc/ssl/certs
+      - -verify_return_error
+      - -brief
+    stdin: ""
+  changed_when: false
+
+- name: Look up the federation
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/components?type=org.keycloak.storage.UserStorageProvider"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_components
+  no_log: true
+
+- name: Select the federation
+  ansible.builtin.set_fact:
+    kc_federation: >-
+      {{ (kc_components.json | selectattr('name', 'equalto', keycloak_federation_component_name)
+          | list | first) | default(none) }}
+
+- name: Fail when the federation is missing
+  ansible.builtin.fail:
+    msg: >-
+      No federation {{ keycloak_federation_component_name }} in realm {{ keycloak_realm }};
+      the realm import creates it.
+  when: kc_federation is none
+
+- name: Compute the desired configuration
+  ansible.builtin.set_fact:
+    kc_federation_wanted:
+      connectionUrl: ["{{ keycloak_federation_connection_url }}"]
+      bindDn: ["{{ keycloak_federation_bind_dn }}"]
+      startTls: ["false"]
+      editMode: [READ_ONLY]
+      fullSyncPeriod: ["{{ keycloak_federation_full_sync_period | string }}"]
+      connectionTimeout: ["{{ (keycloak_federation_connection_timeout * 1000) | string }}"]
+      readTimeout: ["{{ (keycloak_federation_read_timeout * 1000) | string }}"]
+      cachePolicy: ["{{ keycloak_federation_cache_policy }}"]
+      maxLifespan: ["{{ (keycloak_federation_cache_lifespan * 1000) | string }}"]
+
+# The bind credential is out of the comparison: the engine masks it in a GET. A rotation sets
+# keycloak_federation_force_bind_push.
+- name: Push the configuration when it drifted
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/components/{{ kc_federation.id }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body: >-
+      {{ kc_federation | combine({'config': kc_federation.config | combine(kc_federation_wanted)
+         | combine({'bindCredential': [keycloak_federation_bind_credential]})}) }}
+    status_code: 204
+  no_log: true
+  when: >-
+    keycloak_federation_force_bind_push
+    or (kc_federation.config | combine(kc_federation_wanted)) != kc_federation.config
+  changed_when: true
+  register: kc_federation_put
+
+- name: Converge the federation mappers
+  ansible.builtin.include_tasks: converge_federation_mappers.yml
+
+# changed-users-sync is cheap; triggerFullSync would lock the realm.
+- name: Trigger a changed-users sync as a health check
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/user-storage/{{ kc_federation.id }}/sync?action=triggerChangedUsersSync"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: [200, 204]
+  when: kc_federation_put is changed

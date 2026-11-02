@@ -1,0 +1,269 @@
+---
+# The IdP: Java and PostgreSQL, the pinned engine, its unit, then the realm through its admin
+# API on localhost (hostname-strict is off, and nginx in front is no round-trip worth taking).
+
+- name: Install the Java runtime
+  ansible.builtin.apt:
+    name: "{{ keycloak_java_package }}"
+    state: present
+    update_cache: true
+
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name:
+      - postgresql
+      - postgresql-client
+      - python3-psycopg2
+    state: present
+
+- name: Ensure PostgreSQL runs
+  ansible.builtin.systemd_service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Create the database
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_db:
+    name: "{{ keycloak_db_name }}"
+    encoding: UTF-8
+    template: template0
+
+- name: Create the database user
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: "{{ keycloak_db_user }}"
+    password: "{{ keycloak_db_password }}"
+  no_log: true
+
+- name: Grant the database
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_privs:
+    database: "{{ keycloak_db_name }}"
+    role: "{{ keycloak_db_user }}"
+    type: database
+    privs: ALL
+
+- name: Grant the schema
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_privs:
+    database: "{{ keycloak_db_name }}"
+    role: "{{ keycloak_db_user }}"
+    type: schema
+    objs: public
+    privs: ALL
+
+- name: Create the system user
+  ansible.builtin.user:
+    name: keycloak
+    system: true
+    home: "{{ keycloak_install_dir }}"
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: keycloak
+    group: keycloak
+    mode: "0750"
+  loop:
+    - "{{ keycloak_data_dir }}"
+    - "{{ keycloak_log_dir }}"
+
+- name: Check whether the version is installed
+  ansible.builtin.stat:
+    path: "/opt/keycloak-{{ keycloak_version }}/bin/kc.sh"
+  register: keycloak_binary
+
+- name: Download the engine
+  ansible.builtin.get_url:
+    url: "https://github.com/keycloak/keycloak/releases/download/{{ keycloak_version }}/keycloak-{{ keycloak_version }}.tar.gz"
+    dest: "/tmp/keycloak-{{ keycloak_version }}.tar.gz"
+    checksum: "sha256:{{ keycloak_sha256 }}"
+    mode: "0644"
+  when: not keycloak_binary.stat.exists
+
+- name: Extract the engine
+  ansible.builtin.unarchive:
+    src: "/tmp/keycloak-{{ keycloak_version }}.tar.gz"
+    dest: /opt
+    remote_src: true
+    owner: keycloak
+    group: keycloak
+  when: not keycloak_binary.stat.exists
+
+# The one switch between versions: it flips the running one on the next build and restart.
+- name: Point the stable symlink at the version
+  ansible.builtin.file:
+    src: "/opt/keycloak-{{ keycloak_version }}"
+    dest: "{{ keycloak_install_dir }}"
+    state: link
+    owner: keycloak
+    group: keycloak
+  notify: Rebuild and restart the IdP
+
+- name: Remove the download
+  ansible.builtin.file:
+    path: "/tmp/keycloak-{{ keycloak_version }}.tar.gz"
+    state: absent
+
+- name: Deploy the engine's configuration
+  ansible.builtin.template:
+    src: keycloak.conf.j2
+    dest: "{{ keycloak_install_dir }}/conf/keycloak.conf"
+    owner: keycloak
+    group: keycloak
+    mode: "0640"
+  diff: false
+  notify: Restart the IdP
+
+- name: Deploy the log rotation
+  ansible.builtin.template:
+    src: logrotate-keycloak.j2
+    dest: /etc/logrotate.d/keycloak
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Build the engine
+  ansible.builtin.command:
+    argv: [/opt/keycloak/bin/kc.sh, build]
+  become: true
+  become_user: keycloak
+  environment:
+    KC_DB: postgres
+  register: keycloak_build
+  changed_when: "'Server configuration updated' in keycloak_build.stdout"
+
+# Read only on a first start against an empty database, so no restart on change. A root-only
+# file: the unit is world-readable.
+- name: Deploy the bootstrap admin's environment
+  ansible.builtin.template:
+    src: keycloak-bootstrap.env.j2
+    dest: "{{ keycloak_bootstrap_env_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Deploy the unit
+  ansible.builtin.template:
+    src: keycloak.service.j2
+    dest: "/etc/systemd/system/{{ keycloak_unit }}.service"
+    mode: "0644"
+  notify: Restart the IdP
+
+- name: Enable and start the IdP
+  ansible.builtin.systemd_service:
+    name: "{{ keycloak_unit }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Wait for the engine
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/master/.well-known/openid-configuration"
+    status_code: 200
+  register: keycloak_ready
+  until: keycloak_ready.status == 200
+  retries: 30
+  delay: 5
+
+# Before any admin read, so those succeed on a fresh database.
+- name: Import the realm on a fresh database
+  ansible.builtin.include_tasks: realm_import.yml
+
+- name: Apply pending build and restart handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the application realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/{{ keycloak_realm }}/.well-known/openid-configuration"
+    status_code: 200
+  register: keycloak_realm_ready
+  until: keycloak_realm_ready.status == 200
+  retries: 30
+  delay: 5
+
+- name: Converge the permanent admin
+  ansible.builtin.include_tasks: master_admin.yml
+
+- name: Read the realm
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    status_code: 200
+  register: kc_realm
+
+- name: Configure the passkey policy
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      webAuthnPolicyPasswordlessRpEntityName: "{{ keycloak_passkey_rp_entity_name }}"
+      webAuthnPolicyPasswordlessRpId: "{{ keycloak_passkey_rp_id }}"
+      webAuthnPolicyPasswordlessSignatureAlgorithms: "{{ keycloak_passkey_signature_algorithms }}"
+      webAuthnPolicyPasswordlessUserVerificationRequirement: "{{ keycloak_passkey_user_verification }}"
+      webAuthnPolicyPasswordlessAttestationConveyancePreference: "{{ keycloak_passkey_attestation_conveyance }}"
+      webAuthnPolicyPasswordlessRequireResidentKey: "{{ keycloak_resident_key }}"
+      webAuthnPolicyPasswordlessAuthenticatorAttachment: "{{ keycloak_attachment }}"
+    status_code: 204
+  when:
+    - keycloak_passkey_enabled
+    - >-
+      kc_realm.json.webAuthnPolicyPasswordlessRpEntityName != keycloak_passkey_rp_entity_name
+      or kc_realm.json.webAuthnPolicyPasswordlessRpId != keycloak_passkey_rp_id
+      or (kc_realm.json.webAuthnPolicyPasswordlessSignatureAlgorithms | sort) != (keycloak_passkey_signature_algorithms | sort)
+      or kc_realm.json.webAuthnPolicyPasswordlessUserVerificationRequirement != keycloak_passkey_user_verification
+      or kc_realm.json.webAuthnPolicyPasswordlessAttestationConveyancePreference != keycloak_passkey_attestation_conveyance
+      or kc_realm.json.webAuthnPolicyPasswordlessRequireResidentKey != keycloak_resident_key
+      or kc_realm.json.webAuthnPolicyPasswordlessAuthenticatorAttachment != keycloak_attachment
+
+- name: Enable the passkey registration action
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/authentication/required-actions/webauthn-register-passwordless"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      alias: webauthn-register-passwordless
+      name: "Webauthn Register Passwordless"
+      providerId: webauthn-register-passwordless
+      enabled: true
+      defaultAction: "{{ keycloak_passkey_default_action }}"
+      priority: 70
+      config: {}
+    status_code: 204
+  when: keycloak_passkey_enabled
+
+- name: Configure the SSO session lifespans
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ kc_token.json.access_token }}"
+    body_format: json
+    body:
+      ssoSessionMaxLifespan: "{{ keycloak_sso_session_max_seconds }}"
+      ssoSessionIdleTimeout: "{{ keycloak_sso_session_idle_seconds }}"
+    status_code: 204
+  when: >-
+    kc_realm.json.ssoSessionMaxLifespan != keycloak_sso_session_max_seconds
+    or kc_realm.json.ssoSessionIdleTimeout != keycloak_sso_session_idle_seconds
+
+- name: Apply the realm hardening
+  ansible.builtin.include_tasks: realm_security.yml
+
+- name: Converge the realm's objects
+  ansible.builtin.include_tasks: converge.yml

@@ -1,0 +1,17 @@
+---
+# The realm's groups, one per model group, so they exist before the first federation sync. They
+# carry no role mappings (authorization is the group claim); membership stays in the directory
+# and arrives through the READ_ONLY mapper. The recovery group's role is converge_auth's.
+
+- name: Converge the realm groups
+  community.general.keycloak_group:
+    auth_keycloak_url: "http://localhost:{{ keycloak_http_port }}"
+    auth_realm: master
+    auth_client_id: admin-cli
+    auth_username: "{{ keycloak_admin_user }}"
+    auth_password: "{{ keycloak_admin_password }}"
+    realm: "{{ keycloak_realm }}"
+    name: "{{ item }}"
+    state: present
+  loop: "{{ keycloak_groups }}"
+  no_log: true

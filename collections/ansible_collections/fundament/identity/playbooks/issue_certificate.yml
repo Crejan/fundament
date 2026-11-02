@@ -1,0 +1,15 @@
+---
+# Issues one person's certificate: `host` the directory server, `person` the login.
+- name: Issue a person's certificate
+  hosts: "{{ host }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Issue
+      ansible.builtin.import_role:
+        name: fundament.identity.ipa_cert
+        tasks_from: issue
+      vars:
+        ipa_cert_cn: "{{ person }}"
+        ipa_cert_type: user
+        ipa_cert_ref: "person/{{ person }}/certificate"

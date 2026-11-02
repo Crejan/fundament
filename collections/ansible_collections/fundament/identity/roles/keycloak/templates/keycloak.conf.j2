@@ -1,0 +1,35 @@
+# Option reference: https://www.keycloak.org/server/all-config
+# A `#` only starts a comment at the beginning of a line; trailing a setting it becomes part of
+# the value and kc.sh rejects the option.
+
+db=postgres
+db-url-host=localhost
+db-url-database={{ keycloak_db_name }}
+db-username={{ keycloak_db_user }}
+db-password={{ keycloak_db_password }}
+
+# The reverse proxy terminates TLS.
+http-enabled=true
+http-port={{ keycloak_http_port }}
+
+# The external URL baked into tokens and the discovery document.
+{% if keycloak_hostname_admin | length > 0 %}
+# The engine requires a full-URL hostname once hostname-admin is set.
+hostname=https://{{ keycloak_hostname }}
+hostname-admin={{ keycloak_hostname_admin }}
+{% else %}
+hostname={{ keycloak_hostname }}
+{% endif %}
+hostname-strict=false
+
+proxy-headers=xforwarded
+
+# Without it the passkey register actions stay invisible on the account console.
+features=passkeys
+
+log=file
+log-file={{ keycloak_log_dir }}/keycloak.log
+log-level=info
+
+health-enabled=true
+metrics-enabled=true

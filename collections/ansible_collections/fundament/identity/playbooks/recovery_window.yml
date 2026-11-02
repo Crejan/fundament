@@ -1,0 +1,79 @@
+---
+# Opens or closes a person's recovery window. Membership stays a manual authorization decision:
+# this removes the chance of performing it incompletely. Three steps per direction, and the last
+# two get forgotten: the group, the cache flush (else the change waits for the next full sync)
+# and the logout (a password login left an SSO session every application accepts). Skipping the
+# flush on open is only a delay; skipping flush or logout on close leaves the window open while
+# looking shut, so close verifies. Authenticate the human out of band before opening.
+- name: Set the recovery group's membership
+  hosts: "{{ directory }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Refuse an unknown action
+      ansible.builtin.assert:
+        that:
+          - action in ['open', 'close']
+          - person | length > 0
+          - recovery_group | length > 0
+        fail_msg: "action is open or close, person a login, recovery_group the IdP's group."
+
+    # `action: member` is load-bearing: without it `state: absent` deletes the group.
+    - name: Change the membership
+      freeipa.ansible_freeipa.ipagroup:
+        ipaadmin_password: "{{ freeipa_server_admin_password }}"
+        name: "{{ recovery_group }}"
+        user:
+          - "{{ person }}"
+        action: member
+        state: "{{ 'present' if action == 'open' else 'absent' }}"
+
+- name: Make the IdP see it, and end the sessions that would outlive it
+  hosts: "{{ idp }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Flush the user cache
+      ansible.builtin.import_role:
+        name: fundament.identity.keycloak
+        tasks_from: flush_user_cache
+
+    - name: Look up the person in the application realm
+      ansible.builtin.uri:
+        url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/users?username={{ person }}&exact=true"
+        headers:
+          Authorization: "Bearer {{ kc_admin_token.json.access_token }}"
+        status_code: 200
+      register: recovery_lookup
+      no_log: true
+
+    - name: Revoke the sessions and verify
+      when: (recovery_lookup.json | length) == 1
+      block:
+        - name: Revoke the person's SSO sessions
+          ansible.builtin.uri:
+            url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/users/{{ recovery_lookup.json[0].id }}/logout"
+            method: POST
+            headers:
+              Authorization: "Bearer {{ kc_admin_token.json.access_token }}"
+            status_code: 204
+          changed_when: true
+
+        - name: Re-read the sessions
+          ansible.builtin.uri:
+            url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/users/{{ recovery_lookup.json[0].id }}/sessions"
+            headers:
+              Authorization: "Bearer {{ kc_admin_token.json.access_token }}"
+            status_code: 200
+          register: recovery_sessions
+          no_log: true
+
+        - name: Fail if a session outlived the close
+          ansible.builtin.fail:
+            msg: >-
+              {{ person }} still has {{ recovery_sessions.json | length }} session(s) after the
+              logout. The window is NOT closed: every application accepts that session. Revoke
+              by hand in the admin console before treating this as done.
+          when:
+            - action == 'close'
+            - (recovery_sessions.json | length) > 0

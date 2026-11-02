@@ -1,0 +1,27 @@
+---
+# Make the IdP see a directory group change now: a realm-wide flush of the LDAP user cache,
+# without which federation keeps the cached memberOf until the next full sync. Unconditional: the
+# stale entry that matters may be the group's. Sets kc_admin_token for a caller's further calls.
+
+- name: Obtain a master-realm admin token
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: "{{ keycloak_admin_user }}"
+      password: "{{ keycloak_admin_password }}"
+    status_code: 200
+  register: kc_admin_token
+  no_log: true
+
+- name: Flush the LDAP user cache
+  ansible.builtin.uri:
+    url: "http://localhost:{{ keycloak_http_port }}/admin/realms/{{ keycloak_realm }}/clear-user-cache"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ kc_admin_token.json.access_token }}"
+    status_code: [200, 204]
+  changed_when: true

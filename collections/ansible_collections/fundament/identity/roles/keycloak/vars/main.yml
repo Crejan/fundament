@@ -1,0 +1,118 @@
+---
+# Product constants of keycloak; vars outrank host variables, so no site value replaces them.
+keycloak_unit: fundament-idp
+keycloak_install_dir: /opt/keycloak
+keycloak_federation_component_name: directory
+keycloak_passkey_only_flow_alias: "PK only"
+keycloak_recovery_flow_alias: "account recovery"
+# The model's flow word to the realm's flow: the passkey flow, or the engine's stock password one.
+keycloak_browser_flow_aliases:
+  passkey-only: "{{ keycloak_passkey_only_flow_alias }}"
+  password: browser
+keycloak_browser_flow_alias: "{{ keycloak_browser_flow_aliases[keycloak_browser_flow] }}"
+keycloak_passkey_enabled: "{{ keycloak_browser_flow == 'passkey-only' }}"
+# The model's words to the engine's: a resident key is a Yes or a No, an absent attachment a phrase.
+keycloak_resident_key_values: {required: "Yes", preferred: "No", discouraged: "No"}
+keycloak_attachment_values: {any: "not specified", platform: platform, cross-platform: cross-platform}
+keycloak_resident_key: "{{ keycloak_resident_key_values[keycloak_passkey_resident_key] }}"
+keycloak_attachment: "{{ keycloak_attachment_values[keycloak_passkey_attachment] }}"
+# Federation mappers converged on a live realm, why none reads always from LDAP: a dead directory
+# then fails every lookup instead of serving the last value. `groups` stays READ_ONLY: the
+# directory is the truth for membership.
+keycloak_converged_federation_mappers:
+  - name: principal
+    providerId: user-attribute-ldap-mapper
+    config:
+      ldap.attribute: [krbPrincipalName]
+      user.model.attribute: [principal]
+      read.only: ['true']
+      always.read.value.from.ldap: ['false']
+      is.mandatory.in.ldap: ['false']
+      is.binary.attribute: ['false']
+  - name: email
+    providerId: user-attribute-ldap-mapper
+    config:
+      ldap.attribute: [mail]
+      user.model.attribute: [email]
+      read.only: ['false']
+      always.read.value.from.ldap: ['false']
+      attribute.force.default: ['true']
+      is.mandatory.in.ldap: ['false']
+      is.binary.attribute: ['false']
+  - name: first name
+    providerId: user-attribute-ldap-mapper
+    config:
+      ldap.attribute: [givenName]
+      user.model.attribute: [firstName]
+      read.only: ['false']
+      always.read.value.from.ldap: ['false']
+      attribute.force.default: ['true']
+      is.mandatory.in.ldap: ['true']
+      is.binary.attribute: ['false']
+  - name: last name
+    providerId: user-attribute-ldap-mapper
+    config:
+      ldap.attribute: [sn]
+      user.model.attribute: [lastName]
+      read.only: ['false']
+      always.read.value.from.ldap: ['false']
+      is.mandatory.in.ldap: ['true']
+  - name: modify date
+    providerId: user-attribute-ldap-mapper
+    config:
+      ldap.attribute: [modifyTimestamp]
+      user.model.attribute: [modifyTimestamp]
+      read.only: ['true']
+      always.read.value.from.ldap: ['false']
+      is.mandatory.in.ldap: ['false']
+  - name: creation date
+    providerId: user-attribute-ldap-mapper
+    config:
+      ldap.attribute: [createTimestamp]
+      user.model.attribute: [createTimestamp]
+      read.only: ['true']
+      always.read.value.from.ldap: ['false']
+      is.mandatory.in.ldap: ['false']
+  - name: groups
+    providerId: group-ldap-mapper
+    config:
+      mode: [READ_ONLY]
+      user.roles.retrieve.strategy: [GET_GROUPS_FROM_USER_MEMBEROF_ATTRIBUTE]
+      groups.dn: ["{{ keycloak_federation_groups_dn }}"]
+      groups.path: ['/']
+      group.name.ldap.attribute: [cn]
+      group.object.classes: ['posixgroup, ipausergroup']
+      memberof.ldap.attribute: [memberOf]
+      membership.attribute.type: [DN]
+      membership.ldap.attribute: [member]
+      membership.user.ldap.attribute: [uid]
+      preserve.group.inheritance: ['true']
+      ignore.missing.groups: ['false']
+      drop.non.existing.groups.during.sync: ['false']
+# The client shape every OIDC client takes; only standard flow, offline_access never.
+keycloak_client_default_scopes: [web-origins, acr, profile, roles, basic, email]
+keycloak_client_optional_scopes: [address, phone, organization, microprofile-jwt]
+keycloak_group_mapper:
+  name: groups
+  protocol: openid-connect
+  protocolMapper: oidc-group-membership-mapper
+  consentRequired: false
+  config:
+    access.token.claim: 'true'
+    claim.name: groups
+    full.path: 'false'
+    id.token.claim: 'true'
+    introspection.token.claim: 'true'
+    lightweight.claim: 'false'
+    multivalued: 'true'
+    userinfo.token.claim: 'true'
+keycloak_saml_group_mapper:
+  name: groups
+  protocol: saml
+  protocolMapper: saml-group-membership-mapper
+  consentRequired: false
+  config:
+    attribute.name: groups
+    attribute.nameformat: Basic
+    full.path: 'false'
+    single: 'true'
