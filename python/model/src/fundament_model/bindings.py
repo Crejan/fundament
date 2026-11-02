@@ -1398,13 +1398,6 @@ def bind_nfs_client(site: Site, host: str) -> dict[str, Any]:
     }
 
 
-def bind_nfsd_exporter(site: Site, host: str) -> dict[str, Any]:
-    """The kit's textfile directory, which node_exporter reads."""
-    require_host(site, host)
-    return {"nfsd_exporter_textfile_dir": _level_value(
-        site, host, f"{HOST_KIT}.host_kit_textfile_dir")}
-
-
 def _quota_probe(site: Site, host: str) -> dict[str, Any]:
     """The offsite provider this host's repositories sit on, where it answers a telemetry
     probe: a ZFS host with a forced command. Without one there is no quota metric."""

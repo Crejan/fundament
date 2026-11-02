@@ -11,7 +11,6 @@ what the model says the host holds.
 | `nfs_server` | storage | NFSv4-only server, exports, the GSS stack, the snapshot primer |
 | `nfs_client` | storage | Share mounts as systemd automounts |
 | `backup` | storage | The `fundament-backup` jobs, restic, sanoid, the collectors, reprovision |
-| `nfsd_exporter` | observe | nfsd per-client state for the textfile collector |
 
 | Playbook | Variables | What |
 |---|---|---|

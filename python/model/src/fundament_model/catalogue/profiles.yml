@@ -81,9 +81,6 @@ profiles:
     - {role: fundament.storage.backup, phase: storage, when: backups, os: [debian, ubuntu],
        bind: backup, after: [fundament.linux.host_kit, fundament.storage.zfs_pool],
        why: "the program is a kit entry point and the pool key file must exist"}
-    - {role: fundament.storage.nfsd_exporter, phase: observe, when: nfs_server,
-       os: [debian, ubuntu], bind: nfsd_exporter, after: [fundament.linux.host_kit],
-       why: "the textfile directory is the kit's"}
   # fundament.virt: a Proxmox node, then what it carries; the guests converge themselves in
   # their own tier after this one (hypervisor/lxc/vm specs).
   hypervisor:

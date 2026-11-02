@@ -17,7 +17,6 @@ site's file server is a container, another's the pool host.
 | `nfs_server` | `nfs_server` (the host serves an NFS share), `storage` | [nfs_server](#nfs_server) |
 | `nfs_client` | `nfs_client` (a class of the host mounts an NFS share), `storage` | [nfs_client](#nfs_client) |
 | `backup` | `backups` (an entry names the host), `storage` | [backup](#backup) |
-| `nfsd_exporter` | `nfs_server`, `observe` | [nfsd_exporter](#nfsd_exporter) |
 
 | Playbook | Variables | What |
 |---|---|---|
@@ -147,16 +146,18 @@ Traps:
 Not here: the restore tag of the source's reprovision and its mistyped-tag guard; the provider's own
 setup (accounts, chroots, snapshots, authorizing the probe key); guest backups (virt).
 
-## nfsd_exporter
+## fundament-nfsd-exporter
 
-`/proc/fs/nfsd/clients/*/{info,states}` and `pool_stats` through the textfile collector, in the slow
-tier of `fundament.observability.node_exporter`'s runner, whose three files it asserts: a script
-registered with no runner is green and cannot work. So `node_exporter` must run first.
+No role: a kit program, contributed by the `nfs` service type's collector row
+(`{name: nfsd, tier: slow, entry: fundament-nfsd-exporter}`), the model's generic mechanism.
+`fundament.observability.node_exporter` writes the wrapper `collectors/slow/nfsd`, which runs it with
+`--out <textfile dir>/nfsd.prom`. It publishes `/proc/fs/nfsd/clients/*/{info,states}` and
+`pool_stats`. It replaces the source's shell script and role.
 
-Traps: families contiguous and the file 0644, or node_exporter drops it whole. The address carries a
-churning port, so labels use the bare address. The file goes when nfsd is not loaded, so alerts see
-absence. Never `echo expire` into a client's `ctl` while its callback is down: the task pins the
-container's PID namespace and the hypervisor needs a reset.
+Traps: the address carries a churning port, so labels use the bare address. The client name is free
+text, so it falls back to the address. The file goes when nfsd is not loaded, so alerts see absence.
+Never `echo expire` into a client's `ctl` while its callback is down: the task pins the container's
+PID namespace and the hypervisor needs a reset.
 
 ## The collector runner
 
@@ -168,12 +169,10 @@ paths, agreed with that collection and unchanged from the source:
 - `/etc/systemd/system/node-exporter-collectors@.service` and
   `node-exporter-collectors-{fast,slow}.timer`.
 
-Registered in `slow`: `nfsd` (`nfsd_exporter`), `zfs-status` and `restore-test` (`backup`), each a
-symlink to a script under `/usr/local/bin`. The `nfs` service type declares no collector, or two
-roles would overwrite `slow/nfsd`. `node_exporter` runs in phase `observe`: `backup`, in `storage`,
-creates the directory and asserts nothing; `nfsd_exporter`, in `observe`, asserts the runner and so
-needs `after: [fundament.observability.node_exporter]` on its row, added when both are on one
-branch, because the load refuses an `after` naming an unknown role. The textfile directory is
+Registered in `slow` by the role `backup`: `zfs-status` and `restore-test`, each a symlink to a
+script under `/usr/local/bin`. `backup` runs in phase `storage`, before `node_exporter` in `observe`,
+so it creates the directory and asserts nothing about the runner. `slow/nfsd` is `node_exporter`'s,
+from the `nfs` type's collector row; nothing here writes it. The textfile directory is
 `host_kit_textfile_dir`, bound.
 
 ## Metric names
@@ -190,6 +189,26 @@ Renamed from the source, and what the `zfs-backup` rule pack and dashboard read:
 
 Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. A pair's `target` label is `<kind>:<name>`
 (`restic:<repository>`, `zpool_class:<class>`). The quota unit is `fundament-offsite-quota.service`.
+
+## Gaps
+
+What the source does and the product does not yet, each by hand or a later step:
+
+- The first `nfs/` principal: a hand places the directory admin's ticket at
+  `nfs_server_admin_ccache` and the role refuses without it. It wants a contribution of the identity
+  collection, which holds the admin.
+- `setup_zfs_pool.yml` is a playbook and no CLI verb.
+- Key rotation (`zfs change-key`): not ported; it needs a store action that archives the old key,
+  which raw streams and rotation pools keyed with it still need.
+- The provider's own setup (accounts, chroots, snapshots, sshd, the probe key's forced command): not
+  ported; a repository's key and the probe key are authorized by hand.
+- The restore host: not ported.
+- The restore tag of reprovision and its mistyped-tag guard: dropped; two instances sharing one
+  repository during a move can restore the other's newest snapshot.
+- Dump entries take the type's `restore` block with `dump` on stdout and `load` as a command: a service
+  whose tool writes its own file, or whose load is a task file, needs a wrapper first.
+- SMB shares load in the model and no role serves them.
+- A `tree` source loads and the restic run refuses it.
 
 ## What a site provides
 

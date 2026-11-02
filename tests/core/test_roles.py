@@ -10,9 +10,11 @@ import yaml
 from fundament_model.projected import PROJECTED
 
 ROOT = Path(__file__).resolve().parents[2]
-COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "linux"
+PRODUCT = ROOT / "collections" / "ansible_collections" / "fundament"
 CORE = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
-ROLES = tuple(sorted(p.name for p in (COLLECTION / "roles").iterdir() if p.is_dir()))
+# Every role of every product collection, as <collection>.<role>: a new collection is held too.
+ROLES = tuple(sorted(f"{c.name}.{p.name}" for c in PRODUCT.iterdir() if (c / "roles").is_dir()
+                     for p in (c / "roles").iterdir() if p.is_dir()))
 
 
 def _yaml(path: Path):
@@ -20,7 +22,8 @@ def _yaml(path: Path):
 
 
 def _role(name: str) -> Path:
-    return COLLECTION / "roles" / name
+    collection, _, role = name.partition(".")
+    return PRODUCT / collection / "roles" / role
 
 
 def _options(name: str) -> dict:
@@ -40,7 +43,7 @@ def test_every_option_is_declared_described_and_defaulted_as_the_defaults(role):
     for name, spec in options.items():
         assert spec["description"], name
         assert ("default" in spec) != bool(spec.get("required")), name
-        assert name not in PROJECTED and name.startswith(f"{role}_"), name
+        assert name not in PROJECTED and name.startswith(f"{role.partition('.')[2]}_"), name
 
 
 def test_the_roles_load_as_ansible_tasks(tmp_path, monkeypatch):
@@ -57,14 +60,14 @@ def test_the_roles_load_as_ansible_tasks(tmp_path, monkeypatch):
     manager = VariableManager(loader=loader, inventory=InventoryManager(loader=loader,
                                                                         sources="localhost,"))
     play = Play.load({"hosts": "all", "gather_facts": False,
-                      "roles": [f"fundament.linux.{r}" for r in ROLES]},
+                      "roles": [f"fundament.{r}" for r in ROLES]},
                      variable_manager=manager, loader=loader)
-    assert [r.get_name() for r in play.get_roles()] == [f"fundament.linux.{r}" for r in ROLES]
+    assert [r.get_name() for r in play.get_roles()] == [f"fundament.{r}" for r in ROLES]
     loaded = {r.get_name(): r for r in play.get_roles()}
     for role in ROLES:
         for path, _ in _tasks(role):
             data = loader.load_from_file(str(path), trusted_as_template=True)
-            assert load_list_of_blocks(data, play=play, role=loaded[f"fundament.linux.{role}"],
+            assert load_list_of_blocks(data, play=play, role=loaded[f"fundament.{role}"],
                                        variable_manager=manager, loader=loader,
                                        use_handlers=path.parent.name == "handlers"), path
 

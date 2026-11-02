@@ -14,6 +14,7 @@ nfs:
   units: [nfs-server.service]
   exports: nfs
   observability:
+    collectors: [{name: nfsd, tier: slow, entry: fundament-nfsd-exporter}]
     rules: [{id: nfs-server}]
     dashboards: [nfs-per-client]
     verbs: [nfs-server]
