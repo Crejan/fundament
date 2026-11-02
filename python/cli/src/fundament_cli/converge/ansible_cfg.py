@@ -26,6 +26,7 @@ PLAYBOOK = "fundament.core.converge"
 INVENTORY = "site.fundament.yml"
 PLUGIN_FILTERS = "plugin_filters.yml"
 RUN_VARS = "run.yml"
+PLAY_VARS = "play.yml"
 LIMIT = "limit"
 SSH_CONFIG = "ssh_config"
 AGENT = "a"
@@ -55,9 +56,9 @@ PLUGIN_TYPES = ("action", "become", "cache", "callback", "cliconf", "connection"
 
 def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
         tuple[str, str, str, str]]:
-    """(section, key, value, reason) for every fixed setting, 51 of them: 46 of
-    ansible-core's base settings, 4 options of the ssh connection plugin and the report
-    callback's path. `out` is the run's output
+    """(section, key, value, reason) for every fixed setting, 55 of them: 46 of
+    ansible-core's base settings, 4 options of the ssh connection plugin, 4 of the paramiko
+    connection a `pct` guest takes and the report callback's path. `out` is the run's output
     directory, `ssh` the absolute path of the ssh the runner resolved."""
     none = str(run / NONE)
     rows = [
@@ -126,6 +127,18 @@ def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
          "the default is ~/.ansible/cp"),
         ("persistent_connection", "control_path_dir", str(socket_dir(run) / "pc"),
          "persistent connection sockets stay in the run"),
+        # A `pct` guest's connection is paramiko's, which reads ~/.ssh; these keep it on the
+        # run's own trust. The hop runs under the run's ssh_config, strict for the node, so
+        # the paramiko session inside it checks no key of its own and records none.
+        ("paramiko_connection", "proxy_command",
+         f"{shlex.quote(ssh)} -F {shlex.quote(str(run / SSH_CONFIG))} -l %r -W '[%h]:%p' %h",
+         "a pct guest's node is reached through the run's ssh_config"),
+        ("paramiko_connection", "host_key_checking", "False",
+         "the hop above authenticated the node; the session is inside it"),
+        ("paramiko_connection", "look_for_keys", "False",
+         "the run's agent holds the one key; ~/.ssh is the operator's"),
+        ("paramiko_connection", "record_host_keys", "False",
+         "~/.ssh/known_hosts is the operator's"),
         ("callback_fundament_report", "path", str(out / PLAY_REPORT),
          "where the report callback writes the play's results"),
     ]
@@ -171,6 +184,13 @@ def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
     env = tool_env(environ, socket_dir(run) / AGENT)
     env["ANSIBLE_CONFIG"] = str(run / CONFIG)
     return env
+
+
+def playbook_argv(run: Path, playbook: str, *, check: bool = False) -> list[str]:
+    """A lifecycle playbook of the release: its hosts are the playbook's, its variables the
+    run's file (`fundament play`)."""
+    return [sys.executable, "-I", "-m", "ansible", "playbook", playbook,
+            "-e", f"@{run / PLAY_VARS}", *(["--check"] if check else [])]
 
 
 def child_argv(run: Path, *, check: bool = False, tags: str | None = None) -> list[str]:

@@ -50,8 +50,8 @@ def exit_code(play: dict[str, Any] | None, returncode: int) -> int:
 
 
 def text(report: dict[str, Any]) -> str:
-    lines = [f"converge {report['site']} at {report.get('commit') or '-'}: "
-             f"exit {report['exit']}"]
+    lines = [f"{report.get('verb', 'converge')} {report['site']} at "
+             f"{report.get('commit') or '-'}: exit {report['exit']}"]
     lines.append("versions: " + ", ".join(f"{k} {v}" for k, v in report["versions"].items()))
     if report.get("executables"):
         lines.append("executables: " + ", ".join(

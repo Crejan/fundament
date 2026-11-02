@@ -135,7 +135,8 @@ def test_config_dump_shows_only_the_generated_file_and_defaults(hostile):
     from_file = {n for n, o in origins.items() if o == hostile["config"]}
     rows_in_file = cfg.settings(hostile["run"], hostile["run"], collection_root(), "/x")
     plugin_rows = [r for r in rows_in_file
-                   if r[0] in ("ssh_connection", "callback_fundament_report")]
+                   if r[0] in ("ssh_connection", "paramiko_connection",
+                               "callback_fundament_report")]
     # Every base setting the file names is read (an unknown key would be ignored silently).
     assert len(from_file) == len(rows_in_file) - len(plugin_rows), sorted(from_file)
     values = {row["name"]: row["value"] for row in rows}

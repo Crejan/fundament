@@ -1,0 +1,115 @@
+"""`fundament play SITE_DIR <collection>.<playbook> [-e key=value]... [--check]` and
+`fundament play --list`.
+
+Runs a lifecycle playbook of a product collection the way the converge runs `converge.yml`
+(`cli.run_playbook`): the release's configuration, the site's snapshot, the store, the agent, the
+same boundary and exit codes. One verb, no per-playbook wrapper. `-e` outranks every projected
+variable, so a key the model or Ansible owns is refused and every value is data, never a template.
+The hosts are the playbook's: unlike a converge's limit, a value it reads may be any pattern.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+from . import release
+from .ansible_cfg import PLAY_VARS, playbook_argv
+from .cli import Context, Plan, _Parser, run_playbook, run_verb
+from .errors import OK, Refused
+
+NAMESPACE = "fundament"
+# Run only by `fundament converge`, which writes its run files.
+RESERVED = "core"
+PLAYBOOK = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
+KEY = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def parser() -> argparse.ArgumentParser:
+    p = _Parser(prog="fundament play", allow_abbrev=False, add_help=False,
+                description="Run a lifecycle playbook of a product collection against a site. "
+                            "-h or --help, as the only argument, prints this.")
+    p.add_argument("site_dir", metavar="SITE_DIR", help="absolute path of the site checkout")
+    p.add_argument("playbook", metavar="COLLECTION.PLAYBOOK", help="see fundament play --list")
+    p.add_argument("-e", action="append", default=[], metavar="KEY=VALUE", dest="extra",
+                   help="a variable the playbook reads; repeatable")
+    p.add_argument("--check", action="store_true", help="ansible check mode")
+    return p
+
+
+def playbooks(root: Path) -> dict[str, str]:
+    """`<collection>.<playbook>` -> the file's first comment line, for every playbook the
+    release's own collections carry but the converge."""
+    out = {}
+    for path in sorted((root / "ansible_collections" / NAMESPACE).glob("*/playbooks/*.yml")):
+        collection = path.parents[1].name
+        if collection != RESERVED:
+            first = next((line for line in path.read_text(encoding="utf-8").splitlines()
+                          if line.startswith("# ")), "# ")
+            out[f"{collection}.{path.stem}"] = first[2:]
+    return out
+
+
+def extra_vars(pairs: list[str]) -> dict[str, str]:
+    """The shape of `-e`, before anything loads; Ansible's own names are refused here too."""
+    from ansible.vars.reserved import is_reserved_name
+    from fundament_model.rolespecs import MAGIC
+
+    out: dict[str, str] = {}
+    for pair in pairs:
+        key, sep, value = pair.partition("=")
+        if not sep or not KEY.fullmatch(key):
+            raise Refused(f"-e {pair!r}: key=value, the key a lower-case variable name")
+        if key.startswith("ansible_") or key in MAGIC or is_reserved_name(key):
+            raise Refused(f"-e {key}: Ansible's own variable; a run's connection is the model's")
+        out[key] = value
+    return out
+
+
+def _projected(extra: dict[str, str], inv: Any) -> list[str]:
+    """The keys the projection writes on a host: `-e` would rewrite the model."""
+    owned = {key for variables in inv.hosts.values() for key in variables}
+    return sorted(set(extra) & owned)
+
+
+def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
+    from .targets import params_yaml
+
+    if not PLAYBOOK.fullmatch(args.playbook):
+        raise Refused(f"{args.playbook!r}: <collection>.<playbook>, see fundament play --list")
+    known = playbooks(release.collection_root())
+    if args.playbook not in known:
+        raise Refused(f"{args.playbook}: no playbook of the release; see fundament play --list")
+    extra = extra_vars(args.extra)
+    facts["playbook"] = args.playbook
+
+    def plan_of(ctx: Context) -> Plan:
+        if owned := _projected(extra, ctx.inv):
+            raise Refused(f"-e {', '.join(owned)}: the model's; it would outrank the projection")
+        # What a run probes first: the hosts a value names. The rest stay under ssh_config's
+        # strict blocks and fail at their first task.
+        named = tuple(dict.fromkeys(v for v in extra.values() if v in ctx.inv.hosts))
+        facts["targets"] = list(named)
+
+        def write(run: Path) -> None:
+            (run / PLAY_VARS).write_text(params_yaml(extra))
+
+        return Plan(named, named, write, lambda run: playbook_argv(
+            run, f"{NAMESPACE}.{args.playbook}", check=args.check))
+
+    return run_playbook(args.site_dir, facts, plan_of)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] in ("-h", "--help"):
+        parser().print_help()
+        return OK
+    if argv == ["--list"]:
+        for name, line in playbooks(release.collection_root()).items():
+            print(f"{name}  {line}")
+        return OK
+    return run_verb(lambda facts: play(parser().parse_args(argv), facts), "play")

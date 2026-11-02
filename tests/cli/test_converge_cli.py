@@ -13,13 +13,18 @@ import sys
 import tempfile
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fixture_release import fixture_release
 from secret_fakes import build_store, derived, home_at
 
 from fundament_cli.converge import cli, release
+from fundament_cli.converge import play as play_module
+from fundament_cli.converge.ansible_cfg import PLAY_VARS
 from fundament_cli.converge.settings import socket_dir
+from fundament_cli.converge.targets import params_yaml
+from fundament_model.inventory import PCT_CONNECTION
 from fundament_secrets.generators import SshKey
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -336,6 +341,13 @@ def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypat
     assert not (world["state"] / "out").exists() or not list((world["state"] / "out").iterdir())
 
 
+def test_a_pct_guest_is_reached_through_its_node_and_never_itself():
+    inv = SimpleNamespace(hosts={
+        "guest": {"ansible_connection": PCT_CONNECTION, "fundament_parent": "node"},
+        "node": {"ansible_host": "192.0.2.1"}})
+    assert cli.contacted(inv, ["guest"]) == ["node"]
+
+
 def test_a_run_writes_the_params_of_its_site_roles(world, fake_child, capsys):
     code = converge(str(world["site"]), "--limit", "spoke1", "--no-hubs")
     assert code == 0, capsys.readouterr().err
@@ -405,8 +417,9 @@ def test_a_host_with_a_public_half_is_strict_from_the_seed(world, fake_child, mo
             f'"{run}/known_hosts"') in s["ssh_config"]
     assert calls == ["anchor1"]
     rep = report_of(world)
-    assert rep["host_trust"] == {"anchor1": "half", "store": "first-use"}
-    assert rep["first_use"] == ["store"]
+    # store, its hub, is a pct guest: hv1, its node, is the host connected to.
+    assert rep["host_trust"] == {"anchor1": "half", "hv1": "first-use"}
+    assert rep["first_use"] == ["hv1"]
     err = capsys.readouterr().err.splitlines()
     assert "host key accepted for anchor1: its public half" in err
     assert err[-1].startswith("trusted on first use") and err[-1].endswith(": store")
@@ -427,3 +440,56 @@ def test_an_impostor_is_refused_before_the_play(world, fake_child, monkeypatch, 
     assert list((world["state"] / "run").iterdir()) == []
 
 
+
+
+# -- fundament play ------------------------------------------------------------------------
+
+
+def play(*args: str) -> int:
+    return play_module.main(list(args))
+
+
+@pytest.fixture
+def play_child(world, monkeypatch):
+    script = world["top"] / "child.py"
+    script.write_text("import os, sys\n"
+                      "assert os.path.isfile(os.path.join(sys.argv[1], 'play.yml'))\n")
+    monkeypatch.setattr(play_module, "playbook_argv", lambda run, playbook, check=False: [
+        sys.executable, str(script), str(run), str(check), playbook])
+    monkeypatch.setattr(play_module, "playbooks", lambda root: {"enroll.pxe_install": "Arm"})
+
+
+def test_list_names_the_release_playbooks_and_not_the_converge(capsys):
+    assert play("--list") == 0
+    out = capsys.readouterr().out
+    for name in ("enroll.pxe_install", "network.opnsense_build", "identity.restore_directory",
+                 "cloud.provision", "edge.publish_docs", "storage.setup_zfs_pool"):
+        assert name in out
+    assert "core.converge" not in out
+
+
+def test_a_play_runs_through_the_converges_session(world, play_child, capsys):
+    code = play(str(world["site"]), "enroll.pxe_install", "-e", "host=anchor1")
+    err = capsys.readouterr().err
+    assert code == 0, err
+    assert err.startswith("play example at ") and "targets: anchor1" in err
+    assert not list((world["state"] / "run").iterdir())
+
+
+@pytest.mark.parametrize(("args", "problem"), [
+    (("nothing.here",), "no playbook of the release"),
+    (("core.converge",), "no playbook of the release"),
+    (("enroll.pxe_install", "-e", "ansible_host=x"), "Ansible's own variable"),
+    (("enroll.pxe_install", "-e", "hostvars=x"), "Ansible's own variable"),
+    (("enroll.pxe_install", "-e", "fundament_host=x"), "the model's"),
+    (("enroll.pxe_install", "-e", "base_fqdn=x"), "the model's"),
+    (("enroll.pxe_install", "-e", "novalue"), "key=value"),
+])
+def test_a_play_refuses_a_name_the_model_or_ansible_owns(world, play_child, capsys, args, problem):
+    assert play(str(world["site"]), *args) == 2
+    assert problem in capsys.readouterr().err
+
+
+def test_a_value_reaches_the_playbook_as_data(tmp_path):
+    (tmp_path / PLAY_VARS).write_text(params_yaml(play_module.extra_vars(["host={{ 7 * 7 }}"])))
+    assert (tmp_path / PLAY_VARS).read_text() == "host: !unsafe '{{ 7 * 7 }}'\n"

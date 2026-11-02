@@ -10,7 +10,7 @@ description:
   - Refuses the run, naming each host and rule, for a host outside the model, more than
     one site directory, a site checkout whose HEAD moved since the runner's boundary
     check, a target the model's check findings name (no derivable connection, decision
-    43), a play target whose host-key slot is empty, or a pct guest as a target.
+    43), or a play target whose host-key slot is empty.
   - Warns, without failing, when the store nears a bound that would refuse it.
   - Reads C(fundament_run), which only the converge runner writes.
   - An action plugin; this module only documents it.

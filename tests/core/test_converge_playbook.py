@@ -160,7 +160,6 @@ def test_a_clean_run_passes_with_the_walk_warning(site, inv):
     ("elsewhere", "the play's site directory /elsewhere is not the run's snapshot"),
     ("not-snapshot", "is not the run's snapshot under"),
     ("finding", "desk1: no connection derives (desk1: the controller reaches no ssh"),
-    ("pct", "acme1: the pct transport is not shipped yet"),
     ("play-target", "robot1: "),
     ("not-a-target", "spoke1: in the play but not a target of this run"),
     ("tier", "anchor1: tier client in the inventory"),
@@ -178,8 +177,8 @@ def test_each_refusal_names_the_host_and_the_rule(site, inv, case, rule):
         kwargs["site_dirs"] = {"/elsewhere"}
     elif case == "not-snapshot":
         kwargs["snapshot"] = f"{EXAMPLE} is not the run's snapshot under /run/site; ..."
-    elif case in ("finding", "pct", "play-target"):
-        host = {"finding": "desk1", "pct": "acme1", "play-target": "robot1"}[case]
+    elif case in ("finding", "play-target"):
+        host = {"finding": "desk1", "play-target": "robot1"}[case]
         hosts, targets = hosts + [host], targets + [host]
     elif case == "not-a-target":
         hosts = hosts + ["spoke1"]

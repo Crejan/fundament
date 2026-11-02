@@ -197,9 +197,11 @@ def test_values_equal_to_a_default_are_reported(site):
 
 
 @pytest.mark.parametrize("old, new, problem", [
-    ("{role: example.site.kiosk, phase: service, bind: base}", "{role: example.site.lectern, phase: service}",
+    ("{role: example.site.kiosk, phase: service, bind: base}",
+     "{role: example.site.lectern, phase: service}",
      "profile kiosk role example.site.lectern: no role example.site.lectern in the catalogue"),
-    ("{role: example.site.kiosk, phase: service, bind: base}", "{role: example.site.kiosk, phase: late}",
+    ("{role: example.site.kiosk, phase: service, bind: base}",
+     "{role: example.site.kiosk, phase: late}",
      "profile kiosk role example.site.kiosk: phase late is not one of gate, os"),
     ("{role: example.site.kiosk, phase: service, bind: base}",
      "{role: example.site.kiosk, phase: service, bind: base, when: has_kiosk}",
@@ -218,7 +220,8 @@ def test_values_equal_to_a_default_are_reported(site):
      "profile kiosk role example.site.kiosk: after example.site.site_diag (reads it), but the "
      "phases and table order run example.site.site_diag later"),
     ("{role: example.site.kiosk, phase: service, bind: base}",
-     "{role: example.site.kiosk, phase: service, bind: base, after: [example.site.nothing], why: x}",
+     "{role: example.site.kiosk, phase: service, bind: base, after: [example.site.nothing], "
+     "why: x}",
      "after example.site.nothing: no such role in the catalogue"),
     ("  edge:\n", "  base:\n    - {role: example.site.kiosk, phase: os}\n  edge:\n",
      "profile base is a product row"),

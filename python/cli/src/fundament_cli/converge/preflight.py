@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from fundament_model.entities import MANAGED
-from fundament_model.inventory import PCT_CONNECTION, refused_inputs, unreachable_targets
+from fundament_model.inventory import refused_inputs, unreachable_targets
 from fundament_model.secret_slots import host_keys, run_slots
 
 from . import release
@@ -105,10 +105,7 @@ def check(site, inv, play_hosts: list[str], run: dict[str, Any], *,
             out.refusals.append(f"{host}: no connection derives ({findings[host].line}); a "
                                 "target needs one (decision 43)")
         variables = inv.hosts.get(host, {})
-        if variables.get("ansible_connection") == PCT_CONNECTION:
-            out.refusals.append(f"{host}: the pct transport is not shipped yet; a pct guest "
-                                "cannot be a target")
-        elif not variables.get("ansible_host") and host not in findings:
+        if not variables.get("ansible_host") and host not in findings:
             out.refusals.append(f"{host}: no ansible_host, so no ssh_config block; a host is "
                                 "reached by its model address only")
     slots = run_slots(site, targets)

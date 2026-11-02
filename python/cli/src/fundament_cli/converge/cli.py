@@ -19,10 +19,13 @@ import re
 import signal
 import subprocess
 import sys
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from fundament_model.entities import PHASES
+from fundament_model.inventory import PCT_CONNECTION
 from fundament_model.profile_table import ANSIBLE_TAGS
 
 from . import boundary, release, report
@@ -183,14 +186,18 @@ def _seed(site, site_dir: Path, store, strict, keys, hosts) -> tuple[list[str], 
 
 def contacted(inv, hosts) -> list[str]:
     """The run's hosts and every jump their ssh_config blocks hop through, transitively:
-    each is a host whose key the run accepts."""
+    each is a host whose key the run accepts. A `pct` guest is none: its node is."""
     out, todo = [], list(hosts)
     while todo:
         host = todo.pop(0)
         if host in out:
             continue
+        variables = inv.hosts.get(host, {})
+        if variables.get("ansible_connection") == PCT_CONNECTION:
+            todo.append(variables["fundament_parent"])
+            continue
         out.append(host)
-        jump = (inv.hosts.get(host, {}).get("fundament_jump") or {}).get("host")
+        jump = (variables.get("fundament_jump") or {}).get("host")
         if jump:
             todo.append(jump)
     return out
@@ -221,17 +228,42 @@ def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts) -> list[st
     return refused
 
 
-def converge(args, facts: dict[str, Any]) -> int:
-    """The run; `facts` collects what the report shows, also on a failure."""
-    from fundament_model import ModelError, host_keys, load_site, run_slots
+@dataclass(frozen=True)
+class Context:
+    """What a verb plans a run from."""
+    site: Any
+    inv: Any
+    site_dir: Path
+    snapshot: Path
+    commit: str
+    run_id: str
+    run: Path
+    root: Path  # the release's collections
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What differs between the verbs: the hosts whose empty host-key slot stops the run, those
+    whose key is decided and probed before the play, the run files, the child's command."""
+    hosts: Sequence[str]
+    probed: Sequence[str]
+    write: Callable[[Path], None]
+    argv: Callable[[Path], list[str]]
+
+
+def run_playbook(site_text: str, facts: dict[str, Any],
+                 plan_of: Callable[[Context], Plan]) -> int:
+    """One run of a playbook of the release against a site: the boundary, the lock, the run
+    directory, the snapshot, the model, the agent, the host keys, the report and the teardown,
+    the same for every verb; `facts` collects what the report shows, also on a failure."""
+    from fundament_model import ModelError, host_keys, load_site
     from fundament_model.entities import MANAGED
     from fundament_model.inventory import inventory
     from fundament_secrets import open_store
 
-    from . import snapshot, ssh, targets
+    from . import snapshot, ssh
 
-    check_tags(args.tags)
-    site_dir = site_path(args.site_dir)
+    site_dir = site_path(site_text)
     facts["site"] = str(site_dir)
     refusal = release.ansible_refusal()
     if refusal:
@@ -272,44 +304,26 @@ def converge(args, facts: dict[str, Any]) -> int:
                                     f"({len(exc.problems)} problem(s))") from None
             facts["site"] = site.info.name
             inv = inventory(site)
-            chosen = targets.targets(site, inv, args.limit, args.no_hubs)
-            if not chosen.hosts:
-                raise Refused("nothing to converge: no target")
-            facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped)
-            roles = targets.tier_roles(site, inv)
             root = release.collection_root()
             if problems := release.dependency_refusals(root):
                 facts.setdefault("refusals", []).extend(problems)
                 raise Refused(f"{len(problems)} collection(s) missing from the release; "
                               "nothing ran")
-            if problems := role_refusals(site, roles, root, snap):
-                facts.setdefault("refusals", []).extend(problems)
-                raise Refused(f"{len(problems)} problem(s) with the site's roles: a role that "
-                              "does not resolve in the release's collections or a site role "
-                              "the checks refuse; nothing ran")
-            if refusal := tag_refusal(args.tags, roles):
-                raise Refused(refusal)
-            run_hosts = (*chosen.hosts, *chosen.hub_only)
-            slots = run_slots(site, run_hosts)
-            plan = targets.tiers(inv, chosen)
+            plan = plan_of(Context(site, inv, site_dir, snap, commit, rid, run, root))
             keys = host_keys(site)
             out.mkdir(mode=0o700)
             facts.update(run_id=rid, output=str(out), log=str(out / LOG))
             write_config(run, out, root, tools["ssh"])
-            variables = targets.run_vars(snap, site_dir, commit, rid, chosen, roles, plan,
-                                         slots, targets.site_role_sources(site, snap),
-                                         run / targets.SITE_PARAMS)
-            targets.write_run_files(run, snap, variables, chosen)
-            targets.write_site_params(run, site, chosen.hosts)
+            plan.write(run)
             # The view from the snapshot; public halves the gate writes go to the checkout.
             store = open_store(snap, public_root=site_dir / "public")
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
-            seed, halves, empty = _seed(site, snap, store, strict, keys, chosen.hosts)
+            seed, halves, empty = _seed(site, snap, store, strict, keys, plan.hosts)
             prepared = ssh.KnownHosts(run, settings.state)
             prepared.prepare(seed, set(site.hosts))
             known = prepared
             modes, words = ssh.trust(keys, strict, halves, known.carried, known.hashed)
-            reach = contacted(inv, run_hosts)
+            reach = contacted(inv, plan.probed)
             facts["host_trust"] = {h: words[h] for h in reach if h in words}
             facts["first_use"] = [h for h, w in facts["host_trust"].items()
                                   if w == ssh.FIRST_USE]
@@ -330,8 +344,7 @@ def converge(args, facts: dict[str, Any]) -> int:
             if refused := _probe(run, tools, inv, reach, modes, halves, known, facts):
                 raise HostKeyRefused(
                     "host key(s) refused before the play (exit 3): " + "; ".join(refused))
-            child = subprocess.Popen(child_argv(run, check=args.check, tags=args.tags),
-                                     env=child_env(os.environ, run), cwd=run)
+            child = subprocess.Popen(plan.argv(run), env=child_env(os.environ, run), cwd=run)
             returncode = child.wait()
             play = report.read_play(out / PLAY_REPORT)
             facts["play"] = play
@@ -361,6 +374,44 @@ def converge(args, facts: dict[str, Any]) -> int:
     return FAILED if merge_failed and code == OK else code
 
 
+def converge(args, facts: dict[str, Any]) -> int:
+    """The converge's plan: the targets and their hubs, the role orders, the slots."""
+    from fundament_model import run_slots
+
+    from . import targets
+
+    check_tags(args.tags)
+
+    def plan_of(ctx: Context) -> Plan:
+        chosen = targets.targets(ctx.site, ctx.inv, args.limit, args.no_hubs)
+        if not chosen.hosts:
+            raise Refused("nothing to converge: no target")
+        facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped)
+        roles = targets.tier_roles(ctx.site, ctx.inv)
+        if problems := role_refusals(ctx.site, roles, ctx.root, ctx.snapshot):
+            facts.setdefault("refusals", []).extend(problems)
+            raise Refused(f"{len(problems)} problem(s) with the site's roles: a role that "
+                          "does not resolve in the release's collections or a site role "
+                          "the checks refuse; nothing ran")
+        if refusal := tag_refusal(args.tags, roles):
+            raise Refused(refusal)
+        run_hosts = (*chosen.hosts, *chosen.hub_only)
+        slots = run_slots(ctx.site, run_hosts)
+        tiers = targets.tiers(ctx.inv, chosen)
+
+        def write(run: Path) -> None:
+            variables = targets.run_vars(
+                ctx.snapshot, ctx.site_dir, ctx.commit, ctx.run_id, chosen, roles, tiers, slots,
+                targets.site_role_sources(ctx.site, ctx.snapshot), run / targets.SITE_PARAMS)
+            targets.write_run_files(run, ctx.snapshot, variables, chosen)
+            targets.write_site_params(run, ctx.site, chosen.hosts)
+
+        return Plan(chosen.hosts, run_hosts, write,
+                    lambda run: child_argv(run, check=args.check, tags=args.tags))
+
+    return run_playbook(args.site_dir, facts, plan_of)
+
+
 def _code(exc: Exception) -> int:
     from fundament_secrets import SecretMissing, StoreDenied, StoreLocked, StoreUnreachable
 
@@ -373,17 +424,16 @@ def _code(exc: Exception) -> int:
     return FAILED
 
 
-def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else list(argv)
-    if argv and argv[0] in ("-h", "--help"):
-        parser().print_help()
-        return 0
-    facts: dict[str, Any] = {"site": "-", "versions": release.versions(), "targets": []}
+def run_verb(body: Callable[[dict[str, Any]], int], verb: str = "converge") -> int:
+    """`body` under the signals, and its report: every failure is a report line and a code,
+    never a trace."""
+    facts: dict[str, Any] = {"verb": verb, "site": "-", "versions": release.versions(),
+                             "targets": []}
     previous = {s: signal.signal(s, _raise_on) for s in SIGNALS}
     try:
         try:
-            code = converge(parse(argv), facts)
-        except Exception as exc:  # every failure is a report line and a code, never a trace
+            code = body(facts)
+        except Exception as exc:
             from fundament_secrets import SecretError
 
             code = _code(exc)
@@ -398,3 +448,11 @@ def main(argv: list[str] | None = None) -> int:
     text = report.write(out, facts) if out is not None and out.is_dir() else report.text(facts)
     sys.stderr.write(text)
     return code
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] in ("-h", "--help"):
+        parser().print_help()
+        return 0
+    return run_verb(lambda facts: converge(parse(argv), facts))
