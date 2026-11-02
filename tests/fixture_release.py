@@ -19,4 +19,10 @@ def fixture_release(base: Path) -> Path:
         shutil.copytree(PRODUCT / collection,
                         root / "ansible_collections" / "fundament" / collection,
                         ignore=shutil.ignore_patterns("__pycache__"))
+    # The vendored ones by their manifest alone: what the release check reads, in no time.
+    for manifest in PRODUCT.parent.glob("*/*/MANIFEST.json"):
+        if manifest.parts[-3] != "fundament":
+            target = root.joinpath("ansible_collections", *manifest.parts[-3:])
+            target.parent.mkdir(parents=True)
+            shutil.copyfile(manifest, target)
     return root

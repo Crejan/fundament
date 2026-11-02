@@ -163,6 +163,25 @@ the agent's variables, `EDITOR`, `PAGER` and a shell's startup inputs; sets
 is data and never renders. A collection declares `requires_ansible` in
 `meta/runtime.yml`: without the file the mismatch setting passes silently.
 
+### What the release carries
+
+The `fundament-cli` wheel ships every collection under `ansible_collections/`: `fundament/*` and the
+external ones `fundament.core`'s `galaxy.yml` depends on, with theirs. A controller installs the wheel and
+needs nothing from Galaxy itself, which a hermetic run could not read anyway: the release's root is its
+only collection path.
+
+- `galaxy.yml`'s `dependencies` is the one home of the ranges.
+- `collections/requirements.lock.json` is what they resolved to, transitive dependencies included:
+  `make collections/lock` rewrites it, with `ansible-galaxy`.
+- `make collections/vendor`, which `make sync`, `make test` and `make wheels` run, installs the lock's
+  versions under `collections/`, gitignored but for `fundament/`, and lists them. So a source checkout
+  has one collection root too. It needs `galaxy.ansible.com` and its download host only when the
+  versions differ, and retries, since a proxy may cut a Galaxy response short.
+
+Before any store is opened, `release.dependency_refusals` refuses a release whose root lacks a
+dependency `galaxy.yml` names, or carries one outside its range, by name and range; a missing one would
+otherwise fail mid-play on a module's name.
+
 ### Roles from the release
 
 `include_role` resolves an unknown name as a path, and a path would load site content

@@ -1,0 +1,16 @@
+{
+  "collections": [
+    {
+      "name": "ansible.posix",
+      "version": "2.2.2"
+    },
+    {
+      "name": "community.general",
+      "version": "13.5.0"
+    },
+    {
+      "name": "community.proxmox",
+      "version": "2.1.0"
+    }
+  ]
+}

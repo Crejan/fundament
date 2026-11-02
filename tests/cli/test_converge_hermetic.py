@@ -112,6 +112,17 @@ def test_child_env_drops_everything_ansible_python_and_the_agent(hostile):
     assert env["HOME"] == hostile["environ"]["HOME"] and env["PATH"] == os.environ["PATH"]
 
 
+@pytest.mark.parametrize(("kind", "plugin"), [
+    ("module", "community.general.zfs"), ("module", "ansible.posix.sysctl"),
+    ("connection", "community.proxmox.proxmox_pct_remote")])
+def test_the_vendored_collections_load_from_the_release_alone(hostile, kind, plugin):
+    """Under the hostile environment, on the one collection path; a mismatch of
+    requires_ansible would stop here too."""
+    r = ansible(hostile, "doc", "-t", kind, "--json", plugin)
+    assert r.returncode == 0, r.stderr
+    assert plugin in r.stdout
+
+
 def test_config_dump_shows_only_the_generated_file_and_defaults(hostile):
     r = ansible(hostile, "config", "dump", "--format", "json")
     assert r.returncode == 0, r.stderr

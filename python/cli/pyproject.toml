@@ -22,6 +22,9 @@ dependencies = [
     # The converge runs ansible-playbook in-interpreter (`python -I -m ansible`); the
     # configuration the runner writes is enumerated against 2.21's settings.
     "ansible-core>=2.21",
+    # The pct connection of a guest the controller reaches through its node
+    # (community.proxmox.proxmox_pct_remote): the plugin imports it.
+    "paramiko>=3.0",
     # run.yml is written as YAML under one !unsafe tag; JSON cannot carry the tag. Already on
     # every controller through ansible-core and the model.
     "PyYAML>=6",
@@ -46,13 +49,4 @@ exclude = ["**/__pycache__"]
 # The installed release carries the collections it converges with (runner brief B2):
 # `release.collection_root()` finds it as package data; a source checkout uses collections/.
 [tool.hatch.build.targets.wheel.force-include]
-"../../collections/ansible_collections/fundament/core" = "fundament_cli/collections/ansible_collections/fundament/core"
-"../../collections/ansible_collections/fundament/linux" = "fundament_cli/collections/ansible_collections/fundament/linux"
-# fundament.virt
-"../../collections/ansible_collections/fundament/virt" = "fundament_cli/collections/ansible_collections/fundament/virt"
-# identity
-"../../collections/ansible_collections/fundament/identity" = "fundament_cli/collections/ansible_collections/fundament/identity"
-# fundament.cloud
-"../../collections/ansible_collections/fundament/cloud" = "fundament_cli/collections/ansible_collections/fundament/cloud"
-# fundament.edge
-"../../collections/ansible_collections/fundament/edge" = "fundament_cli/collections/ansible_collections/fundament/edge"
+"../../collections/ansible_collections" = "fundament_cli/collections/ansible_collections"

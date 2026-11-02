@@ -4,14 +4,17 @@ when it runs from one, the versions it reports, the ansible-core floor (runner b
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
 from fundament_model.profile_table import ROLE
+from fundament_model.yamlio import MAX_META_BYTES, read_yaml
 
 PACKAGE = Path(__file__).resolve().parents[1]  # .../fundament_cli
 GALAXY = Path("ansible_collections", "fundament", "core", "galaxy.yml")
@@ -83,6 +86,27 @@ def role_refusals(roles: Iterable[str], root: Path) -> list[str]:
         if os.path.commonpath([real, real_root]) != real_root:
             out.append(f"role {role}: {path} resolves to {real}, outside the release's "
                        f"collections {real_root}")
+    return out
+
+
+def dependency_refusals(root: Path) -> list[str]:
+    """Why the release at `root` lacks what fundament.core's galaxy.yml names, by name and
+    range: the collection path is this root alone, so a missing one fails mid-play on a
+    module's name, on the hosts that reach it."""
+    base = root / "ansible_collections"
+    out = []
+    for name, wanted in sorted((read_yaml(root / GALAXY, MAX_META_BYTES).get("dependencies")
+                                or {}).items()):
+        where = f"collection {name} {wanted}"
+        manifest = base.joinpath(*name.split("."), "MANIFEST.json")
+        try:
+            found = json.loads(manifest.read_text(encoding="utf-8"))["collection_info"]["version"]
+        except (OSError, ValueError, KeyError, TypeError):
+            out.append(f"{where}: not in the release's collections ({base}); in a source "
+                       "checkout `make collections/vendor`, an installed release is incomplete")
+            continue
+        if wanted != "*" and Version(found) not in SpecifierSet(wanted):
+            out.append(f"{where}: the release carries {found}")
     return out
 
 

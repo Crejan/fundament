@@ -308,6 +308,17 @@ def test_bad_tags_are_refused_before_the_store(world, tags, monkeypatch, capsys)
 # -- converge runner fixes ------------------------------------------------------------------
 
 
+def test_a_release_without_a_dependency_is_refused_before_the_store(world, monkeypatch, capsys):
+    root = release.collection_root()
+    shutil.rmtree(root / "ansible_collections" / "community" / "general")
+    monkeypatch.setattr("fundament_secrets.open_store",
+                        lambda d, public_root=None: pytest.fail("store opened"))
+    assert converge(str(world["site"]), "--limit", "anchor1") == 2
+    err = capsys.readouterr().err
+    assert "refused: collection community.general >=" in err
+    assert "1 collection(s) missing from the release; nothing ran" in err
+
+
 def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypatch, capsys):
     """A release without the role a row runs through refuses every row by
     name, with the profiles that carry it, and nothing starts."""

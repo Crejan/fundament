@@ -278,6 +278,10 @@ def converge(args, facts: dict[str, Any]) -> int:
             facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped)
             roles = targets.tier_roles(site, inv)
             root = release.collection_root()
+            if problems := release.dependency_refusals(root):
+                facts.setdefault("refusals", []).extend(problems)
+                raise Refused(f"{len(problems)} collection(s) missing from the release; "
+                              "nothing ran")
             if problems := role_refusals(site, roles, root, snap):
                 facts.setdefault("refusals", []).extend(problems)
                 raise Refused(f"{len(problems)} problem(s) with the site's roles: a role that "

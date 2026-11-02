@@ -4,6 +4,7 @@ finds collections/ instead."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -12,6 +13,9 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
 
 from fundament_cli.converge import release
 from fundament_model import product_catalogue
@@ -45,6 +49,47 @@ def test_the_wheel_carries_every_product_role(wheel, tmp_path):
         archive.extractall(tmp_path)
     root = tmp_path / "fundament_cli" / "collections"
     assert release.role_refusals(product_catalogue().roles, root) == []
+    assert release.dependency_refusals(root) == []
+    for dependency in ("community/proxmox", "community/general", "ansible/posix"):
+        assert (root / "ansible_collections" / dependency / "MANIFEST.json").is_file()
+
+
+def _release_with(tmp_path: Path, versions: dict[str, str]) -> Path:
+    base = tmp_path / "ansible_collections"
+    shutil.copytree(ROOT / "collections" / "ansible_collections" / "fundament" / "core",
+                    base / "fundament" / "core")
+    for name, found in versions.items():
+        manifest = base.joinpath(*name.split("."), "MANIFEST.json")
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"collection_info": {"version": found}}))
+    return tmp_path
+
+
+def _pins() -> dict[str, str]:
+    galaxy = ROOT / "collections" / "ansible_collections" / "fundament" / "core" / "galaxy.yml"
+    return yaml.safe_load(galaxy.read_text())["dependencies"]
+
+
+def _locked() -> dict[str, str]:
+    lock = json.loads((ROOT / "collections" / "requirements.lock.json").read_text())
+    return {row["name"]: row["version"] for row in lock["collections"]}
+
+
+def test_the_lock_holds_every_pin_inside_its_range():
+    for name, wanted in _pins().items():
+        assert Version(_locked()[name]) in SpecifierSet(wanted), name
+
+
+def test_a_missing_dependency_is_refused_by_name_and_range(tmp_path):
+    versions = {n: v for n, v in _locked().items() if n != "community.general"}
+    [refusal] = release.dependency_refusals(_release_with(tmp_path, versions))
+    assert f"collection community.general {_pins()['community.general']}: not in" in refusal
+
+
+def test_a_dependency_outside_its_range_is_refused(tmp_path):
+    root = _release_with(tmp_path, {**_locked(), "ansible.posix": "0.1.0"})
+    [refusal] = release.dependency_refusals(root)
+    assert "ansible.posix" in refusal and "the release carries 0.1.0" in refusal
 
 
 def test_every_collection_of_the_os_table_is_in_the_release():

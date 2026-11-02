@@ -208,8 +208,7 @@ An LXC guest without `memory`, `vcpus` or `swap` takes Proxmox's own default.
 
 ## What a controller needs
 
-`community.general` (`zfs`, `modprobe`, `crypttab`) and `ansible.posix` (`sysctl`, `mount`) are pinned beside
-`community.proxmox` in `fundament.core`'s `galaxy.yml`. The runner's only collection path is the release's own
-root ([converge/index.md#hermetic-ansible](converge/index.md#hermetic-ansible)), so all three have to be
-there, and no build step puts them there yet: until one does, a converge of these roles fails on the module
-name, and a guest's `pct` connection on the plugin name.
+Nothing from Galaxy. `community.general` (`zfs`, `modprobe`, `crypttab`), `ansible.posix` (`sysctl`,
+`mount`) and `community.proxmox` (a guest's `pct` connection, which needs `paramiko`, a dependency of
+`fundament-cli`) are pinned in `fundament.core`'s `galaxy.yml` and ship in the release:
+[converge/index.md#what-the-release-carries](converge/index.md#what-the-release-carries).
