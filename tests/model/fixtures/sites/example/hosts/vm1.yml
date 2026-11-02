@@ -2,6 +2,7 @@
 kind: vm
 interfaces:
   - {name: net0, type: ethernet, mac: "02:00:00:00:07:01"}
+  - {name: net1, type: ethernet, mac: "02:00:00:00:07:02"}
 placement:
   parent: hv1
   vmid: 301

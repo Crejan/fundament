@@ -16,6 +16,9 @@ interfaces:
   - {name: vmbr1, type: bridge, description: host-only backend bridge}
   - {name: vlan20, type: vlan, parent: vmbr0, bridge: vmbr2}
   - {name: vmbr2, type: bridge, description: guest bridge on the office segment}
+  # fix-a: the node bridges the guest segment for its VM and holds no address there.
+  - {name: vlan30, type: vlan, parent: vmbr0, bridge: vmbr3}
+  - {name: vmbr3, type: bridge, carries: guest}
 routes:
   - {prefix: 203.0.113.0/24, gateway: 192.0.2.1}
 passthrough: ["0000:41:00.0", "41:00.1"]

@@ -27,6 +27,17 @@ Load-bearing rules:
   segment-less address kind, so every address still resolves as (segment,
   index).
 
+- `carries: <segment>` on a bridge: the parent bridges the segment for its
+  guests and holds nothing on it. No row, so no address, no DNS name, no DHCP
+  slot and no firewall rule; `carried(site, host)` answers, and the guest's NIC
+  and the node's bridge stanza read it. An attribute rather than a row without
+  an address, so none of the many address readers has to skip it. The bridge
+  and what lies beneath it count as in use, and take no router advertisements.
+  Refused: on anything but a bridge, with `dhcp`, `static` or `role`, on a host
+  of no class that carries guests or an Incus host, an unknown segment, one carried twice or one
+  the host holds an address on, and one no guest uses (a cluster member passes
+  on another member's guest, since the bridge must exist before the guest moves).
+
 `unattached(site, host, role=None)` lists the ports without an
 attachment.
 

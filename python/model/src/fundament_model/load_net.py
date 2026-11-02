@@ -115,7 +115,8 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
             continue
         if not c.mapping(spec, where, ("prefix", "role"),
                          ("prefix6", "vlan", "gateway", "zone", "interface_prefix", "dhcp",
-                          "gateway6", "search", "egress", "masquerade", "portal", "members")):
+                          "gateway6", "search", "egress", "masquerade", "portal", "members",
+                          "gateway_access")):
             continue
         prefix = prefix_of(c, spec["prefix"], f"{where} prefix", 4)
         prefix6 = (prefix_of(c, spec["prefix6"], f"{where} prefix6", 6)
@@ -148,7 +149,8 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
             search=c.names(spec, "search", where, pattern=DOTTED) if "search" in spec else None,
             egress=c.text(spec, "egress", where, default=None, choices=EGRESS),
             masquerade=c.flag(spec, "masquerade", where),
-            portal=_portal(c, spec, where), members=_members(c, spec, where))
+            portal=_portal(c, spec, where), members=_members(c, spec, where),
+            gateway_access=c.flag(spec, "gateway_access", where, default=True))
     segs = list(out.values())
     zones = {s.zone for s in segs if s.zone}
     for seg in segs:
@@ -201,7 +203,7 @@ _KEY = re.compile(r"(wan|lan|opt[1-9][0-9]*)")
 _PCI = re.compile(r"([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 INTERFACE_KEYS = ("name", "type", "mac", "members", "parent", "bridge", "description", "mtu",
                   "dhcp", "coalesce", "match", "mode", "primary", "uplink", "role", "far_end",
-                  "key", "listen_port", "peers", "static")
+                  "key", "listen_port", "peers", "static", "carries")
 
 
 def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
@@ -292,7 +294,8 @@ def _interface(c: Check, spec: dict, here: str) -> Interface | None:
         role=c.text(spec, "role", here, default=None, choices=INTERFACE_ROLES),
         far_end=far_end, key=key,
         listen_port=c.integer(spec, "listen_port", here, default=None, low=1, high=65535),
-        peers=_peers(c, spec.get("peers"), here), static=_static_address(c, spec, here))
+        peers=_peers(c, spec.get("peers"), here), static=_static_address(c, spec, here),
+        carries=c.text(spec, "carries", here, default=None, pattern=NAME))
 
 
 def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
@@ -342,6 +345,12 @@ def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
             c.add(f"{here}: a radio is pinned by its MAC or matched by its driver")
         if iface.type != "wireguard" and (iface.listen_port or iface.peers):
             c.add(f"{here}: listen_port and peers belong to a wireguard interface")
+        # fix-a
+        if iface.carries and iface.type != "bridge":
+            c.add(f"{here}: carries {iface.carries} on a {iface.type}; only a bridge carries a "
+                  "segment")
+        if iface.carries and (iface.dhcp or iface.static or iface.role):
+            c.add(f"{here}: carries {iface.carries}, so it holds no address and has no role")
     return tuple(out)
 
 

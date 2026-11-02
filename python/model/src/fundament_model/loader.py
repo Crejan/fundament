@@ -49,7 +49,7 @@ from .load_identity import SSH_KEY, check_identity, identity_of, people_of, pers
 from .load_net import host_of, rows_of, segments_of, validate_hosts
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of
 from .load_people import check_people
-from .load_policy import check_rules, policy_of, validate_policy
+from .load_policy import check_rules, foreign_of, policy_of, validate_policy
 from .load_storage import backups_of, check_storage, storage_of
 from .load_svc import check_forwards, services_of, validate_dhcp, validate_services
 from .load_virt import check_guests, check_mounts, virt_of
@@ -76,7 +76,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller")):
+                      "shared_slots", "controller", "search")):
         return None
     name = c.text(data, "name", where, pattern=NAME)
     if name and name != site_dir.name:
@@ -118,7 +118,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         locale=c.text(data, "locale", where, default="C.UTF-8"),
         contact=c.text(data, "contact", where, default=None),
         mirrors=dict(mirrors), providers=providers, shared_slots=shared, secrets=secrets,
-        controller=controller)
+        controller=controller, search=c.names(data, "search", where, pattern=DOTTED))
 
 
 def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
@@ -351,6 +351,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         rows=rows_of(c, tables_of(site_dir, "attachments")), hosts=hosts,
         services=services_of(c, data_of(site_dir, "services.yml"), catalogue),
         groups=groups, flows=flows, command_callers=callers,
+        foreign=foreign_of(c, data_of(site_dir, "policy.yml")),
         identity=identity_of(c, data_of(site_dir, "identity.yml")),
         storage=storage_of(c, data_of(site_dir, "storage.yml")),
         jobs=jobs_of(c, data_of(site_dir, "jobs.yml")),

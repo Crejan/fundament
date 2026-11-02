@@ -248,15 +248,17 @@ def gateway(site: Site, segment: str) -> tuple[str | None, str | None]:
 
 
 def dhcp_pool(site: Site, segment: str) -> list[tuple[str, str]]:
-    """The segment's pool: every index but the gateway and the rows the DHCP
-    server holds no reservation for. A reserved row stays inside, since the
-    server never hands a reserved address to another client."""
+    """The segment's pool: every index but the gateway, the rows the DHCP server
+    holds no reservation for, and the static ones, whose reservation lies outside
+    the pool. A leasing row's reservation stays inside, since the server never
+    hands a reserved address to another client."""
     require_segment(site, segment)
     seg = site.segments[segment]
     if not seg.dhcp:
         raise ModelError([f"segment {segment}: has no pool (dhcp: false)"])
     gaps = {seg.gateway} if seg.gateway is not None else set()
-    gaps |= {a.index for a in site_addresses(site) if a.segment == segment and not a.lease}
+    gaps |= {a.index for a in site_addresses(site) if a.segment == segment
+              and (a.static or not a.lease)}
     return pool_ranges(seg.prefix, gaps)
 
 

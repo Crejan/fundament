@@ -26,6 +26,7 @@ from .entities import (
     Virt,
 )
 from .guests import image_candidates, image_of, memory_budget, node_pool, prompt_pools
+from .hostnet import carried_by
 from .query import expand_classes, os_unknown
 from .resolve import Address, host_addresses
 
@@ -216,11 +217,12 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             continue
         where = f"{host.kind} {host.name}"
         parent = site.hosts[place.parent]
-        held = {a.segment for a in host_addresses(addresses, parent.name)}
+        held = {a.segment for a in host_addresses(addresses, parent.name)} | set(
+            carried_by(parent))
         for rec in host_addresses(addresses, host.name):
             if rec.segment not in held:
                 problems.append(f"{where}: on segment {rec.segment}, where parent "
-                                f"{parent.name} holds no interface to bridge it")
+                                f"{parent.name} holds no address and carries no bridge")
         for pci in place.vm.get("pci", ()):
             if pci not in parent.passthrough:
                 problems.append(f"{where}: pci {pci} is not in {parent.name}'s passthrough")
@@ -284,6 +286,7 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
                     if c in cat.classes):
                 problems.append(f"pve storage {store.name}: node {node} is no host that "
                                 "carries guests")
+    problems += _check_carried(site, addresses)
     seen: dict[str, str] = {}
     for cluster in virt.clusters.values():
         where = f"cluster {cluster.name}"
@@ -312,6 +315,48 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             problems.append(f"host {node}: the guests that start with it take "
                             f"{budget.guests} MiB, its profile has {budget.total} MiB and "
                             f"keeps {budget.reserve} MiB for the host")
+    return problems
+
+
+def _check_carried(site: Site, addresses: list[Address]) -> list[str]:
+    """fix-a: a `carries` bridge belongs to a parent, on a segment it holds no address on, once,
+    for a guest of its own or, since the bridge must exist before a guest moves, of a cluster
+    member's."""
+    problems: list[str] = []
+    cat = site.catalogue
+    for host in site.hosts.values():
+        rows = [i for i in host.interfaces or () if i.carries]
+        if not rows:
+            continue
+        where = f"{host.kind} {host.name}"
+        if not any(cat.classes[c].guests for c in expand_classes(cat, host.classes)
+                   if c in cat.classes):
+            problems.append(f"{where}: only a parent bridges for guests, and no class of it "
+                            "carries any")
+        if "incus-host" in host.classes:
+            problems.append(f"{where}: an Incus host has its one managed bridge; it carries no "
+                            "segment")
+        cluster = next((c.members for c in site.virt.clusters.values() if host.name in c.members),
+                       (host.name,))
+        used = {a.segment for guest in site.hosts.values()
+                if guest.placement and guest.placement.parent in cluster
+                for a in host_addresses(addresses, guest.name)}
+        held = {a.segment: a.index for a in host_addresses(addresses, host.name)}
+        bridges: dict[str, str] = {}
+        for iface in rows:
+            here = f"{where} interface {iface.name}"
+            seg = iface.carries
+            if seg not in site.segments:
+                problems.append(f"{here}: carries {seg}, which is no segment")
+                continue
+            other = bridges.setdefault(seg, iface.name)
+            if other != iface.name:
+                problems.append(f"{here}: {seg} is carried by {other} already")
+            if seg in held:
+                problems.append(f"{here}: carries {seg}, where it holds an address at index "
+                                f"{held[seg]}; a carried bridge is for no address")
+            if seg not in used:
+                problems.append(f"{here}: carries {seg}, which no guest uses")
     return problems
 
 

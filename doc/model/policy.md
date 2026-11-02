@@ -48,6 +48,53 @@ A flow's `to` takes, besides a service and a segment:
   from another segment also crosses the appliance like a flow to the host's
   address there (`flows_between_segments`); a flow to an unaddressed
   interface stays host-only, since only its host can match it.
+- `{foreign: <name>}`: a row of `foreign`, prefixes that are no segment of the
+  site ([Foreign prefixes](#foreign-prefixes)).
+
+A flow to a segment or a foreign row takes `ports`, a list of `{proto, port?,
+icmp_types?}`: every host's port on that segment, for what lands on whichever
+machine the day decides. A service says its own through its endpoints, and a
+service-less target otherwise means every port.
+
+## Where a flow renders
+
+One flow is both the appliance's rule and the firewall of each host it reaches.
+`at: [router]` or `at: [host]` keeps it to one: "the management segment passes
+everything" is a router row above narrow host rows. Such a row covers no derived
+flow and is no twin of one, since the other place would lose the rule. A flow at
+`host` toward `internet` or a foreign row is refused: it would render nowhere.
+
+## Foreign prefixes
+
+`foreign` names prefixes that are no segment, IPv4 and IPv6, so nobody writes a
+placeholder segment, device or MAC to refuse a neighbour. They may overlap a
+segment: a neighbour's whole plan with the site's own uplink inside it is the
+usual case. A row is a flow's source or target, and a forward's source. As a
+target it renders on the appliance only, toward its prefixes, and as a source
+on every interface, since it may arrive on any. It is no site prefix, so
+`egress` does not exclude it: what blocks a neighbour is a deny that sorts first.
+
+A block toward a foreign row holds in a family the source segment has no prefix
+in, matched on the interface: the way to state "this segment routes no IPv6" is
+a deny toward a row such as `2000::/3`. An allow never does ("never from
+anywhere" stands).
+
+## The appliance's own inbound set
+
+`flows_between_segments(site, own=<appliance>)`, what the OPNsense renderer
+reads, adds what a client addresses to the appliance on the client's own
+segment: traffic inside a segment otherwise never reaches the appliance. The
+call without `own`, which `verdict` and the forward export read, stays the
+crossing set; on nftables that traffic is the input policy of the appliance.
+
+Clients need no flow for their gateway: the derived `dns-*` and `ntp-*` flows
+and `ping-<segment>-<appliance>` (echo in both families) reach it. `gateway_access:
+false` on the segment is the one switch and takes those three away. A flow the
+site declares still renders.
+
+A block also reaches the appliance toward a segment it does not gateway, since
+a client's default route crosses it; an allow toward one does not, since the way
+there is another host's.
 
 ICMP endpoints narrow to `icmp_types`; a flow may carry a `category` for
 generated diagrams.
@@ -66,6 +113,7 @@ cannot forget or contradict them:
 | `command-<account>-<host>` | a command account's callers ([Command callers](#command-callers)) | the account host's `ssh` endpoint ([people.md#command-accounts](people.md#command-accounts)) |
 | `idp-federation` | the IdP | the directory's `ldaps` endpoint ([idp.md#derived-flows-and-slots](idp.md#derived-flows-and-slots)) |
 | `oidc-<service>` | each host carrying a confidential OIDC client, once | the proxy publishing the IdP |
+| `ping-<segment>-<appliance>` | a routed segment | its gateway's echo ([The appliance's own inbound set](#the-appliances-own-inbound-set)) |
 | `egress-<segment>` | a routed segment with `egress: allow` | `internet`, last ([Egress](#egress)) |
 
 Each is `allow`, order class `normal`, sorted after the declared flows,

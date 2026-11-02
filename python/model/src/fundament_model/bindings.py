@@ -42,7 +42,7 @@ from .entities import (
     Site,
 )
 from .errors import ModelError
-from .guests import TUNNEL_ROLES, GuestSpec, Nic, guest
+from .guests import TUNNEL_ROLES, GuestSpec, Nic, guest, reach_hop
 from .hostnet import accept_ra, default_of, default_route, routes, uplink_of
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
@@ -608,9 +608,11 @@ def _node_nat(site: Site, host: str) -> dict[str, list[dict[str, Any]]]:
                                "out_interface": row.out_interface or f"!{own[row.segment]}",
                                "comment": f"fundament egress {row.segment}"})
         else:
-            forwards.append({"address": row.address, "proto": row.proto, "port": row.port,
-                             "to_address": row.to_address, "to_port": row.to_port,
-                             "comment": f"fundament forward {row.service}"})
+            # One rule per source; none: from anywhere.
+            forwards += [{"source": source, "address": row.address, "proto": row.proto,
+                          "port": row.port, "to_address": row.to_address,
+                          "to_port": row.to_port, "comment": f"fundament forward {row.service}"}
+                         for source in row.sources or ("",)]
     return {"masquerade": masquerade, "forwards": forwards}
 
 
@@ -1763,8 +1765,8 @@ def bind_opnsense_bootstrap(site: Site, host: str) -> dict[str, Any]:
     addrs = site_addresses(site)
     out = default_of(site, h, addrs)
     next_hop = gateway(site, out.segment)[0] if out is not None else None
-    carrier = next((a.address for a in host_addresses(addrs, h.reach or "")
-                    if out is not None and a.segment == out.segment), None)
+    hop = reach_hop(site, host)
+    carrier = hop[1].address if hop and out and hop[1].segment == out.segment else None
     mgmt = next((a for a in host_addresses(addrs, host)
                  if site.segments[a.segment].role == "management"), None)
     zone = site.segments[mgmt.segment].zone if mgmt is not None else None

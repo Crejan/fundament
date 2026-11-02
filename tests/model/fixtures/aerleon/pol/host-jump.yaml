@@ -62,6 +62,13 @@ filters:
     destination-port: wiki-tcp
     protocol: tcp
     action: accept
+  - name: visitors-demo-tcp
+    comment: Whichever office machine shows the demo.
+    source-address: group-visitors
+    destination-address: segment-office
+    destination-port: flow-visitors-demo-tcp
+    protocol: tcp
+    action: accept
   - name: scrape-store-node-metrics-tcp
     comment: The metrics server scrapes node-metrics.
     source-address: host-store

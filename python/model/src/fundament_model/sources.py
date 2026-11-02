@@ -19,12 +19,13 @@ class Source:
 
 
 def leaves(site: Site, ref: Ref, _stack: tuple[str, ...] = ()) -> list[Ref]:
-    """The segments and hosts a source stands for, groups flattened; `any`
+    """The segments, hosts and foreign rows a source stands for, groups flattened; `any`
     stays a group reference. Declaration order, no repeats."""
-    if ref.kind in ("segment", "host"):
+    if ref.kind in ("segment", "host", "foreign"):
         return [ref]
     if ref.kind != "group":
-        raise ModelError([f"a source is a group, a segment or a host, not a {ref.kind}"])
+        raise ModelError([f"a source is a group, a segment, a host or a foreign row, not a "
+                          f"{ref.kind}"])
     if ref.name == ANY:
         return [ref]
     if ref.name not in site.groups:
@@ -42,6 +43,8 @@ def leaf_sources(site: Site, leaf: Ref) -> list[Source]:
     if leaf.kind == "group":  # any
         return [Source(None, ipaddress.ip_network("0.0.0.0/0")),
                 Source(None, ipaddress.ip_network("::/0"))]
+    if leaf.kind == "foreign":
+        return [Source(None, net) for net in site.foreign[leaf.name].prefixes]
     if leaf.kind == "segment":
         seg = site.segments[leaf.name]
         return [Source(seg.name, net) for net in (seg.prefix, seg.prefix6) if net is not None]

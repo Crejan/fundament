@@ -62,24 +62,35 @@ def nat_reconcile(saved, desired, managed_networks):
     return {"add": add, "delete": delete, "owned": len(owned), "changed": bool(add or delete)}
 
 
+def _holds(line, *words):
+    return all(re.search(re.escape(word) + r"(\s|$)", line) for word in words)
+
+
+def _is_dnat(line, want):
+    """The entry's DNAT rule, every field: a changed source or port is another rule."""
+    source = re.search(r"(?:^|\s)-s (\S+)", line)
+    return _normalise(source.group(1) if source else None) == _normalise(
+        want.get("source") or None) and _holds(
+        line, f'--comment "{want["comment"]}"', f'-d {want["address"]}/32',
+        f'--dport {want["port"]}', f'--to-destination {want["to_address"]}:{want["to_port"]}')
+
+
+def _is_return(line, want):
+    """The masquerade that makes the target answer through this host."""
+    return _holds(line, f'--comment "{want["comment"]}"', f'-d {want["to_address"]}/32',
+                  f'--dport {want["to_port"]}')
+
+
 def forward_reconcile(saved, desired):
-    """{add, delete} of the forwards, owned by their comment alone: `add` the entries with no
-    DNAT rule to their target, `delete` the `<chain> <args>` of every rule of a forward no entry
-    names."""
+    """{add, delete} of the forwards, owned by their comment alone: `add` the entries, one per
+    source, with no such DNAT rule, `delete` the `<chain> <args>` of every rule no entry names,
+    so a forward that left the model or changed its source or port leaves the node."""
     desired = list(desired or [])
     lines = [line.strip()[len("-A "):] for line in (saved or "").splitlines()
              if line.strip().startswith("-A ") and f'--comment "{FORWARD_COMMENT}' in line]
-
-    def wanted(line):
-        return any(f'--comment "{w["comment"]}"' in line
-                   and (f'--to-destination {w["to_address"]}:{w["to_port"]}' in line
-                        or f'-d {w["to_address"]}/32' in line) for w in desired)
-
-    add = [w for w in desired
-           if not any(f'--to-destination {w["to_address"]}:{w["to_port"]}' in line
-                      and f'-d {w["address"]}/32' in line and f'--dport {w["port"]}' in line
-                      for line in lines)]
-    return {"add": add, "delete": [line for line in lines if not wanted(line)]}
+    add = [w for w in desired if not any(_is_dnat(line, w) for line in lines)]
+    return {"add": add, "delete": [line for line in lines if not any(
+        _is_dnat(line, w) or _is_return(line, w) for w in desired)]}
 
 
 def iptables_argv(rule):

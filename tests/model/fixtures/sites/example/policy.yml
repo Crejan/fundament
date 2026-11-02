@@ -11,6 +11,9 @@ groups:
 command_callers:
   diag-agent: {segment: admin}
   wiki-mirror: operators
+# fix-a: prefixes that are no segment of the site.
+foreign:
+  partner: {prefixes: [203.0.113.128/25, "2001:db8:ff::/48"], description: A partner's network.}
 flows:
   manage:
     from: operators
@@ -56,3 +59,23 @@ flows:
     to: {service: wiki}
     action: allow
     description: Booked nodes reach the one service they consume through the tunnel.
+  # fix-a
+  visitors-not-partner:
+    from: visitors
+    to: {foreign: partner}
+    action: deny
+    order: early
+    log: true
+    description: Guests never reach the partner, IPv6 included though their segment has none.
+  operators-office:
+    from: operators
+    to: {segment: office}
+    action: allow
+    at: [router]
+    description: The appliance passes operators on; each host's own firewall stays narrow.
+  visitors-demo:
+    from: visitors
+    to: {segment: office}
+    ports: [{proto: tcp, port: 8443}]
+    action: allow
+    description: Whichever office machine shows the demo.

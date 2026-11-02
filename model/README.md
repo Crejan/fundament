@@ -267,14 +267,16 @@ that holds the refs under it; `doc/secret-store/providers.md`) and
 `shared_slots` (slot key -> one `site/...` ref every entity's slot of that
 key points at) and `controller` (where the controller runs: a source group
 or `{segment: <name>}`, required while the reserved group `admin-sources`
-has members and lying inside them; `connection` checks the rules from it). The site has no name prefix: paths, unit, metric and
+has members and lying inside them; `connection` checks the rules from it) and
+`search` (domains a short name is also tried in, whole names after the segments' zones and
+the base domain, for a domain that is no segment's zone). The site has no name prefix: paths, unit, metric and
 environment names are the product's own (`fundament_host.names`)
 and class tags live in the site's export namespace.
 
 ### segments.yml
 
 Segment name -> `{prefix, role, prefix6?, vlan?, gateway?, zone?,
-interface_prefix?, dhcp?, gateway6?, search?, members?}` (`members`: a `vpn`
+interface_prefix?, dhcp?, gateway6?, search?, members?, gateway_access?}` (`members`: a `vpn`
 segment's identity group, `people.yml`). A segment is an address
 plan and nothing else. `search` lists the zones (of segments) a short name
 is tried in. `gateway6` is a link-local IPv6 gateway the hex-octet rule
@@ -353,7 +355,9 @@ container or VM `placement`, and:
   is no provider of a class-provided service and in no derived host set, and
   a declared flow from it is refused.
 
-- `interfaces`: list of `{name, type, ...}`. `type` is `ethernet`, `bond`,
+- `interfaces`: list of `{name, type, ...}`. A bridge of a parent may say `carries:
+  <segment>`: it bridges the segment for guests, the parent holding no address, name or rule
+  there. `type` is `ethernet`, `bond`,
   `bridge`, `vlan`, `wireguard` or `wireless`. A bond lists its `members`,
   pins its MAC (member 0's) and may set `mode` (`802.3ad`, `active-backup`,
   `balance-xor`, `balance-rr`, `broadcast`, `balance-tlb`, `balance-alb`)
@@ -421,9 +425,10 @@ endpoints name their segments. `dhcp_options(site, segment)` derives the
 servers, router, domain name, next server and boot files, the search list
 and the resolvers and time servers a client there uses.
 
-`forwards`: list of `{endpoint, via, segment, port?}`: the endpoint (one
+`forwards`: list of `{endpoint, via, segment, from, port?}`: the endpoint (one
 port) published on host `via`'s address on `segment` by DNAT, on `port`
-(the endpoint's own by default); `via` is not a provider, and the port is
+(the endpoint's own by default), for `from` (`{segment: <name>}`, `{foreign:
+<name>}` or `any`); `via` is not a provider, and the port is
 free there: no endpoint `via` provides on `segment` and no other forward
 takes the same protocol and port. This is distinct
 from `exposure`, which is an address on a public segment.
@@ -571,11 +576,15 @@ and the withdrawn ones. The record set is reconciled additively; only
 `any` is reserved for every address, `site` for the catalogue's `from:
 site`). `admin-sources` is a reserved name the
 product reads (trusted admin sources: the jail's ignore list, the
-connection projection); its members are the site's. `flows`: name ->
-`{from, to, action, log?, order?, description?, category?}`. `from` is a
-group name, `{segment: <name>}` or `{host: <name>}`; `to` is `{service:
+connection projection); its members are the site's. `foreign`: name ->
+`{prefix | prefixes, description?}`, IPv4 or IPv6 prefixes that are no segment of the
+site; they may overlap one. `flows`: name ->
+`{from, to, action, log?, order?, description?, category?, at?, ports?}`. `from` is a
+group name, `{segment: <name>}`, `{host: <name>}` or `{foreign: <name>}`; `to` is `{service:
 <name>}`, `{segment: <name>}`, `internet` (every address outside the site's
-prefixes) or `{interface: {host, name}}` (a host's port, attached or not);
+prefixes), `{foreign: <name>}` or `{interface: {host, name}}` (a host's port, attached or not);
+`at` lists where the flow renders, `router` and `host` (default both); `ports`, on a flow to a
+segment or a foreign row, is a list of `{proto, port?, icmp_types?}` (default every port);
 `action` is `allow`, `deny` (drop silently) or `reject` (answer); `order` is
 `early`, `normal` or `late`; `category` labels the flow for generated
 diagrams. `command_callers`: command account -> a group name or `{segment:
@@ -594,7 +603,9 @@ its internet term), `deny` derives none; `masquerade` on a `backend` segment: it
 out of its default route, the one NAT mechanism (`nat(site, host)`, which
 also lists the forwards naming the host); `portal: {zone, template, sso?:
 {origin, logout_return}}` on a `guest` segment, the captive portal that gates
-it (with `sso` it logs guests in at the IdP, one client per portal). An ICMP endpoint takes
+it (with `sso` it logs guests in at the IdP, one client per portal); `gateway_access: false`
+on a routed segment takes away the rules that let its clients reach their gateway's resolver,
+time server and echo unasked. An ICMP endpoint takes
 `icmp_types` (Aerleon's names: `echo-request`, `destination-unreachable`,
 ...).
 

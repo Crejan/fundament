@@ -9,8 +9,9 @@ from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import CERT_MOUNT, certificate_share
 from .entities import MANAGED, Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
+from .hostnet import carried_by, default_of
 from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
-from .resolve import host_addresses, site_addresses
+from .resolve import Address, host_addresses, site_addresses
 from .servers import verdict
 from .sources import ref_sources
 
@@ -180,7 +181,8 @@ def guest(site: Site, host: str) -> GuestSpec:
     place = h.placement
     parent = site.hosts[place.parent]
     addrs = site_addresses(site)
-    bridges = {a.segment: a.interface for a in host_addresses(addrs, parent.name)}
+    bridges = {**carried_by(parent),
+               **{a.segment: a.interface for a in host_addresses(addrs, parent.name)}}
     own = host_addresses(addrs, host)
     nics = []
     for iface in h.interfaces or ():
@@ -303,6 +305,22 @@ def check_reach(site: Site) -> list[str]:
 TUNNEL_ROLES = ("vpn", "node-tunnel")
 
 
+def reach_hop(site: Site, host: str) -> tuple[Address, Address] | None:
+    """A play target's hop from its carrier: (its address, the carrier's) on a segment both
+    hold. Its default route's segment where the carrier holds that one, since that is the side
+    the box answers on wherever it stands; else the first in site order. The seed's rule and
+    `connection` both read this."""
+    h = site.hosts[host]
+    addrs = site_addresses(site)
+    own = host_addresses(addrs, host)
+    carrier = {a.segment: a for a in host_addresses(addrs, h.reach or "")}
+    out = default_of(site, h, addrs)
+    shared = [a for a in own if a.segment in carrier]
+    rec = next((a for a in shared if out is not None and a.segment == out.segment),
+               shared[0] if shared else None)
+    return (rec, carrier[rec.segment]) if rec is not None else None
+
+
 def connection(site: Site, host: str) -> Connection:
     """How the controller reaches a host. A play target outside the converge: its own
     login at its address, through its carrier where it names one. A cloud VM: its
@@ -315,8 +333,8 @@ def connection(site: Site, host: str) -> Connection:
     own = host_addresses(site_addresses(site), host)
     if h.login is not None:
         if h.reach:  # the carrier's hop lands on a segment both hold; check_reach refuses none
-            held = {a.segment for a in host_addresses(site_addresses(site), h.reach)}
-            rec = next((a for a in own if a.segment in held), None)
+            hop = reach_hop(site, host)
+            rec = hop[0] if hop is not None else None
         else:
             rec = own[0] if own else None
         if rec is None:

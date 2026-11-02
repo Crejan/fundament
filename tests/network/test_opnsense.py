@@ -104,7 +104,7 @@ def test_every_item_of_the_fixture_has_its_own_uuid_and_a_description(site):
 def test_the_rules_keep_the_policy_order(site):
     rules, _ = model.rules_and_aliases(site, "fw", "[t]", "")
     assert [int(r["fields"]["sequence"]) for r in rules] == list(range(1, len(rules) + 1))
-    assert len(rules) <= len(flows_between_segments(site))
+    assert len(rules) <= len(flows_between_segments(site, own="fw"))
     assert {r["fields"]["action"] for r in rules} <= {"pass", "block", "reject"}
 
 

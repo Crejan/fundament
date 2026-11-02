@@ -14,7 +14,9 @@ hand-managed VM with a personal login) is a model host without the
 `managed` class, with `login` (the user, a login name
 ([people.md#logins](people.md#logins)), and how it becomes root) and
 optionally `reach` (the carrier host it is reached through). There is no
-second inventory source: the model is the one owner of names. `login` and `reach` on a managed host are refused, since a managed
+second inventory source: the model is the one owner of names. The hop lands on
+the target's default route's segment where the carrier holds it, else on the first segment
+both hold (`guests.reach_hop`); a router VM's seed admits the same address. `login` and `reach` on a managed host are refused, since a managed
 host's login is the product's; `reach` needs `login`.
 
 A carrier is a direct ssh hop that lands on a segment the target holds:

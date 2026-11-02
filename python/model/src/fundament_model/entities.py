@@ -400,6 +400,8 @@ class SiteInfo:
     # Where the controller runs: a segment or group inside `admin-sources`; `connection`
     # checks the rules from it, never from any member. None: no admin sources.
     controller: Ref | None = None
+    # fix-a: domains a short name is also tried in, after the segments' zones and the base
+    search: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -420,6 +422,8 @@ class Segment:
     masquerade: bool  # a backend segment leaves through its gateway host by NAT
     portal: dict[str, Any] | None  # a guest segment's captive portal {zone, template, sso?}
     members: str | None = None  # a vpn segment's identity group
+    # fix-a: clients reach their gateway appliance's resolver, time server and echo unasked
+    gateway_access: bool = True
 
 
 @dataclass(frozen=True)
@@ -475,6 +479,8 @@ class Interface:
     peers: tuple[WireguardPeer, ...]  # wireguard
     # network collection: an address without a segment (a 1:1 link, a host-only bridge)
     static: str | None = None
+    # fix-a: the segment a bridge carries for guests, the host holding no address on it
+    carries: str | None = None
 
 
 @dataclass(frozen=True)
@@ -576,6 +582,7 @@ class Forward:
     via: str  # the host whose address takes the traffic
     segment: str  # the segment of that address
     port: int  # the port on `via`; the endpoint's own by default
+    source: Ref  # fix-a: who may come through: a segment, a foreign row, or the group `any`
 
 
 @dataclass(frozen=True)
@@ -616,10 +623,32 @@ class Service:
 
 @dataclass(frozen=True)
 class Ref:
-    """A reference by kind: group, segment, host, service, internet, or interface
+    """A reference by kind: group, segment, host, service, internet, foreign, or interface
     (name `<host>/<interface>`)."""
     kind: str
     name: str
+
+
+# fix-a: where a flow renders: on the segment appliance, on the hosts' own firewalls.
+AT_ROUTER = "router"
+AT_HOST = "host"
+FLOW_PLACES = (AT_ROUTER, AT_HOST)
+
+
+@dataclass(frozen=True)
+class Foreign:
+    """fix-a: prefixes that are no segment of the site, named so a flow or a forward can."""
+    name: str
+    prefixes: tuple[Any, ...]  # IPv4 and IPv6 networks
+    description: str | None = None
+
+
+@dataclass(frozen=True)
+class FlowPort:
+    """fix-a: what a flow to a segment or a foreign row narrows to: one protocol and port."""
+    proto: str
+    ports: PortRange | None  # None for ICMP
+    icmp_types: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -646,6 +675,9 @@ class Flow:
     hosts: tuple[str, ...] | None = None
     endpoints: tuple[str, ...] | None = None
     segments: tuple[str, ...] | None = None
+    # fix-a
+    at: tuple[str, ...] = FLOW_PLACES
+    ports: tuple[FlowPort, ...] = ()  # empty: every port
 
 
 @dataclass(frozen=True)
@@ -1126,5 +1158,6 @@ class Site:
     # The realm CA (public/realm-ca.pem), each certificate's DER as one base64 string; None
     # where the site holds no such file. The bindings that need it refuse without.
     realm_ca: tuple[str, ...] | None = None
+    foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
     # Derived views, memoised per loaded site; never part of equality.
     cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)

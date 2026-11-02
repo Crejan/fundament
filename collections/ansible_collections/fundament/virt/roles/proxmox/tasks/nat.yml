@@ -61,6 +61,7 @@
   ansible.builtin.iptables:
     table: nat
     chain: PREROUTING
+    source: "{{ item.source | default(omit, true) }}"
     destination: "{{ item.address }}"
     protocol: "{{ item.proto }}"
     destination_port: "{{ item.port }}"
@@ -70,7 +71,7 @@
     state: present
   loop: "{{ _proxmox_forward_plan.add }}"
   loop_control:
-    label: "{{ item.address }}:{{ item.port }} -> {{ item.to_address }}:{{ item.to_port }}"
+    label: "{{ item.source | default('any', true) }} {{ item.address }}:{{ item.port }} -> {{ item.to_address }}:{{ item.to_port }}"
 
 # The target answers a neighbour, so its reply never meets another router.
 - name: Ensure the forwards answer through this host
@@ -99,11 +100,12 @@
   register: _proxmox_nat_persist
   changed_when: false
   check_mode: false
-  when: _proxmox_any_nat | bool
+  when: (_proxmox_any_nat | bool) or (_proxmox_nat_retired | bool)
 
 - name: Persist the iptables rules
   ansible.builtin.copy:
     content: "{{ _proxmox_nat_persist.stdout }}\n"
     dest: /etc/iptables/rules.v4
     mode: '0640'
-  when: _proxmox_any_nat | bool
+  # Also when the last rule just left: the file would bring it back at the next boot.
+  when: (_proxmox_any_nat | bool) or (_proxmox_nat_retired | bool)

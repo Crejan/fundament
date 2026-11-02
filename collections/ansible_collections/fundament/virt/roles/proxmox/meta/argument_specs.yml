@@ -49,7 +49,8 @@ argument_specs:
         type: dict
         default: {}
         description: Keys masquerade ({source, out_interface, comment}) and forwards
-          ({address, proto, port, to_address, to_port, comment}). Bound.
+          ({source, address, proto, port, to_address, to_port, comment}, one row per source,
+          source empty for any). Bound.
       proxmox_unlock:
         type: dict
         default: {}

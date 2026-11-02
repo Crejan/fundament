@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from ._check import NAME, Check
-from ._parse import named, pointers_of
+from ._parse import check_ref, named, pointers_of, ref_of
 from .entities import (
+    ANY,
     Catalogue,
     Endpoint,
     Exposure,
@@ -20,6 +21,7 @@ from .params import bind
 from .query import endpoint_segments, hosts_with_class, scrape_via, serving
 from .query import providers as query_providers
 from .resolve import host_addresses
+from .sources import ref_sources
 
 
 def _monitoring(c: Check, raw: Any, base: dict | None, where: str) -> Monitoring | None:
@@ -39,13 +41,13 @@ def _forwards(c: Check, raw: Any, endpoints: list[Endpoint], where: str) -> tupl
     if raw is None:
         return ()
     if not isinstance(raw, list):
-        c.add(f"{where}: forwards is a list of {{endpoint, via, segment, port?}}")
+        c.add(f"{where}: forwards is a list of {{endpoint, via, segment, from, port?}}")
         return ()
     by_name = {e.name: e for e in endpoints}
     out = []
     for n, entry in enumerate(raw):
         here = f"{where} forward {n}"
-        if not c.mapping(entry, here, ("endpoint", "via", "segment"), ("port",)):
+        if not c.mapping(entry, here, ("endpoint", "via", "segment", "from"), ("port",)):
             continue
         ep = by_name.get(entry["endpoint"])
         if ep is None or ep.ports is None or ep.ports.first != ep.ports.last:
@@ -54,8 +56,12 @@ def _forwards(c: Check, raw: Any, endpoints: list[Endpoint], where: str) -> tupl
         via = c.text(entry, "via", here, pattern=NAME)
         segment = c.text(entry, "segment", here, pattern=NAME)
         port = c.integer(entry, "port", here, default=ep.ports.first, low=1, high=65535)
-        if via and segment and port:
-            out.append(Forward(ep.name, via, segment, port))
+        source = ref_of(c, entry["from"], f"{here} from", ("group", "segment", "foreign"))
+        if source is not None and source.kind == "group" and source.name != ANY:
+            c.add(f"{here} from: a segment, a foreign row or {ANY}, not group {source.name}")
+            source = None
+        if via and segment and port and source:
+            out.append(Forward(ep.name, via, segment, port, source))
     return tuple(out)
 
 
@@ -188,6 +194,7 @@ def validate_services(c: Check, site: Site, addresses: list) -> None:
                 c.add(f"{here}: {fwd.via} holds no address on {fwd.segment}")
             elif fwd.via in providers:
                 c.add(f"{here}: {fwd.via} provides the service itself; a forward crosses hosts")
+            check_ref(c, site, fwd.source, f"{here} from")
         mesh = svc.params.get("provider") if svc.type == "mesh-peer" else None
         if mesh is not None and site.info.providers.get(mesh, {}).get("type") != "mesh":
             c.add(f"{where}: provider {mesh} is no provider of type mesh in site.yml")
@@ -220,6 +227,16 @@ def check_forwards(c: Check, site: Site, addresses: list) -> None:
                 continue  # refused by validate_services
             ep = next(e for e in svc.endpoints if e.name == fwd.endpoint)
             here = f"service {svc.name} forward {fwd.endpoint}"
+            # A limit no rule can state must not read as one: rules.v4 is IPv4, and an Incus
+            # proxy device listens for everybody.
+            limited = fwd.source.name in {"segment": site.segments, "foreign": site.foreign,
+                                          "group": ()}[fwd.source.kind]
+            if limited and not any(s.network.version == 4
+                                   for s in ref_sources(site, fwd.source)):
+                c.add(f"{here}: from {fwd.source.name} holds no IPv4 prefix")
+            if limited and "incus-host" in site.hosts[fwd.via].classes:
+                c.add(f"{here}: {fwd.via} forwards by a proxy device, which takes no source "
+                      f"limit; say from: {ANY}")
             for other in site.services.values():
                 if fwd.via not in query_providers(site, other.name):
                     continue

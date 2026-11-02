@@ -1,2 +1,3 @@
 ---
 _proxmox_any_nat: "{{ (proxmox_nat.masquerade | default([]) | length > 0) or (proxmox_nat.forwards | default([]) | length > 0) }}"
+_proxmox_nat_retired: "{{ ((_proxmox_nat_plan.delete | default([])) + (_proxmox_forward_plan.delete | default([]))) | length > 0 }}"

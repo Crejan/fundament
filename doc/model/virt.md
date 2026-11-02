@@ -14,10 +14,11 @@ which stays the size (memory, swap, disk, vCPUs, onboot, startup). Each key
 has its product default; a VM key on a container or a container key on a
 VM is refused.
 
-The parent holds an attachment on every segment its guests use: that
-attachment is the bridge a guest's NIC joins, so a guest on a segment its
-parent does not hold is refused rather than left without a bridge. A
-guest's `pci` must be a subset of the parent's `passthrough`.
+The parent holds an attachment on every segment its guests use, or a bridge
+that `carries` it ([hosts.md#interfaces](hosts.md#interfaces)): that is the
+bridge a guest's NIC joins, so a guest on any other segment is refused rather
+than left without one. A guest's `pci` must be a subset of the parent's
+`passthrough`.
 
 `onboot` left out reads true, except for a guest on a pool keyed by
 `prompt`: there it derives false and an explicit `onboot: true` is refused,

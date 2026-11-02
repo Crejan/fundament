@@ -88,7 +88,7 @@ def check_ref(c: Check, site: Site, ref: Ref, where: str) -> None:
             c.add(f"{where}: {host} has no interface {name}")
         return
     known = {"group": site.groups, "segment": site.segments, "host": site.hosts,
-             "service": site.services}[ref.kind]
+             "service": site.services, "foreign": site.foreign}[ref.kind]
     if ref.name not in known and not (ref.kind == "group" and ref.name == ANY):
         c.add(f"{where}: no such {ref.kind} {ref.name}")
 

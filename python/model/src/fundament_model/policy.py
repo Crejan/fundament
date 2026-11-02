@@ -1,8 +1,9 @@
 """Flows as rules: the renderer-agnostic rule sets a host firewall and the
 segment appliance render, and the NAT a gateway host does.
 
-A flow says who (a source group, segment or host) may or may not reach what
-(a service, a segment, an interface of a host, or the internet). A rule is
+A flow says who (a source group, segment, host or foreign row) may or may not
+reach what (a service, a segment, an interface of a host, the internet, or a
+foreign row), and where it renders (`at`: the router, the hosts). A rule is
 one flow narrowed to one address family and one (proto, ports): sources and
 destinations as prefixes. Rules are ordered by the flow's order class, then
 blocking (deny, reject) before allow, then the order the flows are written
@@ -15,8 +16,20 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 
 from .derived import rendered_flows
-from .destinations import Dest, destinations, host_dests
-from .entities import ADMIN_SOURCES, ICMP_FAMILY, INTERNET, ORDERS, Flow, PortRange, Ref, Site
+from .destinations import ANY4, ANY6, Dest, destinations, segment_dests
+from .entities import (
+    ADMIN_SOURCES,
+    ANY,
+    AT_HOST,
+    AT_ROUTER,
+    ICMP_FAMILY,
+    INTERNET,
+    ORDERS,
+    Flow,
+    PortRange,
+    Ref,
+    Site,
+)
 from .errors import ModelError
 from .hostnet import default_of
 from .query import endpoint_segments, providers
@@ -69,6 +82,7 @@ class Nat:
     to_address: str | None
     to_port: int | None
     service: str | None
+    sources: tuple[str, ...] = ()  # dnat: the IPv4 prefixes admitted; empty: from anywhere
 
 
 def _sorted(networks) -> tuple[str, ...]:
@@ -90,6 +104,10 @@ def _rules(site: Site, flow: Flow, sources: list[Source], dests: list[Dest],
     out = []
     for (family, proto, ports, icmp_types), group in by_key.items():
         srcs = [s.network for s in sources if s.network.version == family]
+        # A segment without this family still has its interface to block a foreign prefix on:
+        # no IPv6 of its own does not mean no routed IPv6 from its clients.
+        if not srcs and interface and flow.action != "allow" and flow.target.kind == "foreign":
+            srcs = [ANY4 if family == 4 else ANY6]
         if not srcs:
             continue  # a family without a source is no rule, never "from anywhere"
         internet = flow.target.kind == "internet"
@@ -123,10 +141,12 @@ def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> li
     rules: list[Rule] = []
     for flow in rendered_flows(site) if flows is None else flows:
         interface = None
+        if AT_HOST not in flow.at:
+            continue
         if flow.target.kind == "service":
             dests = [d for d in destinations(site, flow) if d.host == host]
         elif flow.target.kind == "segment":
-            dests = host_dests(site, host, [flow.target.name], None, "any")
+            dests = segment_dests(site, flow, host)
         elif flow.target.kind == "interface" and flow.target.name.split("/")[0] == host:
             dests = destinations(site, flow)
             interface = flow.target.name.split("/", 1)[1]
@@ -166,28 +186,38 @@ def routed_segments(site: Site) -> list[str]:
     return out
 
 
-def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None) -> list[Rule]:
+def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
+                           own: str | None = None) -> list[Rule]:
     """The appliance's rule set: every flow narrowed to the traffic that
     crosses it, one rule per ingress segment (`interface`), family and port.
-    Traffic inside one segment never reaches the appliance and is left out;
-    so is a segment the appliance does not gateway. A flow to the internet
-    leaves through it toward every address but the site's own; a flow to an
-    addressed interface crosses it like one to the host's address there. `flows`: a
-    subset of rendered_flows to read instead."""
+    Traffic inside one segment never reaches the appliance and is left out,
+    but for `own`: the appliance whose rule set this is also takes what a client
+    addresses to it on the client's own segment. An allow toward a segment the
+    appliance does not gateway is left out, since the way there is another
+    host's; a block renders, since a client's default route still crosses here.
+    A flow to the internet leaves through it toward every address but the site's
+    own; to a foreign row toward its prefixes; a flow to an addressed interface
+    crosses it like one to the host's address there. `flows`: a subset of
+    rendered_flows to read instead."""
     routed = set(routed_segments(site))
     rules: list[Rule] = []
     for flow in rendered_flows(site) if flows is None else flows:
+        if AT_ROUTER not in flow.at:
+            continue
         found = destinations(site, flow)
         if any(d.anywhere for d in found):
             continue  # a port without an address: only its host's firewall can match it
-        dests = [d for d in found if d.segment in routed or d.segment == INTERNET]
+        dests = [d for d in found if d.segment in routed or d.segment == INTERNET
+                 or (flow.action != "allow" and d.segment is not None)]
         by_interface: dict[str | None, list[Source]] = defaultdict(list)
         for src in ref_sources(site, flow.source):
             by_interface[src.segment].append(src)
         for interface, sources in by_interface.items():
             if interface is not None and interface not in routed:
                 continue
-            crossing = [d for d in dests if d.segment != interface]
+            crossing = [d for d in dests if d.segment != interface or (
+                own is not None and d.host == own and (
+                    flow.origin != DHCP_ORIGIN or d.network.version == 4))]
             rules += _rules(site, flow, sources, crossing, interface)
     return _ordered(site, rules)
 
@@ -223,8 +253,10 @@ def nat(site: Site, host: str) -> list[Nat]:
             (provider,) = providers(site, svc.name)
             segs = endpoint_segments(addrs, ep, provider)
             target = next(a for a in host_addresses(addrs, provider) if a.segment in segs)
+            sources = () if fwd.source == Ref("group", ANY) else _sorted(
+                s.network for s in ref_sources(site, fwd.source) if s.network.version == 4)
             out.append(Nat("dnat", fwd.segment, None, None, own.address, ep.proto, fwd.port,
-                           target.address, ep.ports.first, svc.name))
+                           target.address, ep.ports.first, svc.name, sources))
     return out
 
 

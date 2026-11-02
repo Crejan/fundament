@@ -43,12 +43,13 @@ class DhcpOptions:
 
 def search_list(site: Site, segment: str) -> tuple[str, ...]:
     """The domains a short name is tried in on the segment: its `search` zones
-    (default its own zone), each under the base domain, then the base domain."""
+    (default its own zone), each under the base domain, then the base domain, then
+    the site's further `search` domains."""
     require_segment(site, segment)
     seg = site.segments[segment]
     base = site.info.base_domain
     zones = seg.search if seg.search is not None else ((seg.zone,) if seg.zone else ())
-    return (*(f"{z}.{base}" for z in zones), base)
+    return (*(f"{z}.{base}" for z in zones), base, *site.info.search)
 
 
 def _first(rules: list[Rule], source: Network, address: str, proto: str,

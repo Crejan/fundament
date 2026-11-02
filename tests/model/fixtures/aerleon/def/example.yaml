@@ -83,6 +83,7 @@ networks:
     values:
     - address: 192.0.2.94/32
     - address: 2001:db8:0:20::94/128
+    - address: 192.0.2.158/32
   group-admin-sources:
     values:
     - name: segment-admin
@@ -218,6 +219,10 @@ networks:
     - address: 192.0.2.20/32
     - address: 2001:db8:0:10::20/128
     - address: 198.51.100.65/32
+  foreign-partner:
+    values:
+    - address: 203.0.113.128/25
+    - address: 2001:db8:ff::/48
   internet:
     values:
     - address: 0.0.0.0/0
@@ -254,6 +259,21 @@ networks:
   flow-dns-guest-fw:
     values:
     - address: 192.0.2.129/32
+  flow-ping-admin-fw:
+    values:
+    - address: 192.0.2.1/32
+    - address: 2001:db8:0:10::1/128
+  flow-ping-office-fw:
+    values:
+    - address: 192.0.2.65/32
+    - address: 2001:db8:0:20::65/128
+  flow-ping-guest-fw:
+    values:
+    - address: 192.0.2.129/32
+  flow-ping-remote-fw:
+    values:
+    - address: 198.51.100.129/32
+    - address: 2001:db8:0:40::129/128
   flow-scrape-store-node-metrics:
     values:
     - address: 192.0.2.20/32
@@ -421,6 +441,9 @@ services:
   anchor-udp:
   - port: 51820
     protocol: udp
+  flow-visitors-demo-tcp:
+  - port: 8443
+    protocol: tcp
   flow-dhcp-admin-fw-udp:
   - port: 67
     protocol: udp

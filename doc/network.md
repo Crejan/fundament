@@ -146,10 +146,10 @@ name, and converges area by area. A non-disposable box needs
 
 | Area | From |
 |---|---|
-| `rule`, `alias` | `flows_between_segments` in order, `sequence` following; several prefixes become an alias named by their digest |
+| `rule`, `alias` | `flows_between_segments` with the box's own inbound set (`own`), in order, `sequence` following; several prefixes become an alias named by their digest |
 | `host` | `site_names`, live names, A records |
 | `subnet4` | the segments it gateways with `dhcp`: `dhcp_pool`, `dhcp_options` |
-| `reservation` | the leasing attachments on those segments |
+| `reservation` | the leasing attachments on those segments, a static row's outside the pool |
 | `unbound_general`, `kea_general` | the served interface keys, wan left out |
 
 `opnsense_converge_areas` names what the model owns. Without `subnet4` the subnets are hand-made: found by
@@ -213,7 +213,7 @@ Traps:
 | `public/host/<fw>/config-push-key.pub` | site, committed | file | written by `fundament secret init host/<fw>/config-push-key` |
 | class `firewall`, `kind: appliance` | `hosts/<fw>.yml` | class | the appliance |
 | `key` on every interface that gateways a segment | interface | `wan`, `lan`, `opt<N>` | a missing one fails the load |
-| `login`, `reach` | host | model | how a play reaches it; the carrier is the seed's admin source and must hold an address on the default route's segment |
+| `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |
 | `disposable: true` | host | bool | written without confirmation |
 | `placement` | host | model | a router VM; enables `opnsense_bootstrap` |
 | a `firewall-gui` service | `services.yml` | model | the GUI port; default 443 |

@@ -55,7 +55,7 @@ logs:
   segments: [office]
   params: {transport: tls}
   forwards:
-    - {endpoint: tls, via: hv1, segment: admin, port: 16514}
+    - {endpoint: tls, via: hv1, segment: admin, port: 16514, from: {segment: office}}
 directory:
   type: identity
   provided_by: {host: dir1}

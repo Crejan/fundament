@@ -11,6 +11,13 @@ filters:
     destination-address: segment-admin
     action: deny
     logging: true
+  - name: visitors-not-partner-guest
+    comment: Guests never reach the partner, IPv6 included though their segment has none.
+    source-interface: vlan30
+    source-address: segment-guest
+    destination-address: foreign-partner
+    action: deny
+    logging: true
   - name: manage-remote
     comment: Operators reach everything on the management segment.
     source-interface: wg0
@@ -136,6 +143,26 @@ filters:
     destination-port: time-udp
     protocol: udp
     action: accept
+  - name: operators-office-admin
+    comment: The appliance passes operators on; each host's own firewall stays narrow.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: segment-office
+    action: accept
+  - name: operators-office-remote
+    comment: The appliance passes operators on; each host's own firewall stays narrow.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: segment-office
+    action: accept
+  - name: visitors-demo-guest-tcp
+    comment: Whichever office machine shows the demo.
+    source-interface: vlan30
+    source-address: segment-guest
+    destination-address: segment-office
+    destination-port: flow-visitors-demo-tcp
+    protocol: tcp
+    action: accept
   - name: scrape-store-node-metrics-office-tcp
     comment: The metrics server scrapes node-metrics.
     source-interface: vlan20
@@ -218,6 +245,12 @@ filters:
     targets:
       nftables: inet6 forward
   terms:
+  - name: visitors-not-partner-guest
+    comment: Guests never reach the partner, IPv6 included though their segment has none.
+    source-interface: vlan30
+    destination-address: foreign-partner
+    action: deny
+    logging: true
   - name: manage-remote
     comment: Operators reach everything on the management segment.
     source-interface: wg0
@@ -304,6 +337,18 @@ filters:
     destination-address: service-bastion
     destination-port: bastion-tcp
     protocol: tcp
+    action: accept
+  - name: operators-office-admin
+    comment: The appliance passes operators on; each host's own firewall stays narrow.
+    source-interface: vlan10
+    source-address: segment-admin
+    destination-address: segment-office
+    action: accept
+  - name: operators-office-remote
+    comment: The appliance passes operators on; each host's own firewall stays narrow.
+    source-interface: wg0
+    source-address: segment-remote
+    destination-address: segment-office
     action: accept
   - name: scrape-store-node-metrics-office-tcp
     comment: The metrics server scrapes node-metrics.

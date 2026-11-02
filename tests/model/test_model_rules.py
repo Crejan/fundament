@@ -74,6 +74,7 @@ def test_derived_flows_follow_the_declared_ones(site):
     assert [f.name for f in derived] == [
         "dhcp-admin-fw", "pxe-admin-hv1", "dns-admin-fw", "ntp-admin-fw", "dhcp-office-fw",
         "dns-office-fw", "ntp-office-fw", "dhcp-guest-fw", "dns-guest-fw",
+        "ping-admin-fw", "ping-office-fw", "ping-guest-fw", "ping-remote-fw",
         "scrape-store-node-metrics", "scrape-store-metrics", "scrape-store-directory",
         "command-anchor-sync-anchor1-spoke1", "command-wiki-mirror-jump",
         "command-cert-push-spoke1-acme1", "command-diag-agent-anchor1",
@@ -157,7 +158,7 @@ def test_nat(site, second):
         Nat("masquerade", "backend", "198.51.100.0/26", "vmbr0", None, None, None, None, None,
             None),
         Nat("dnat", "admin", None, None, "192.0.2.10", "tcp", 16514, "192.0.2.66", 6514,
-            "logs")]
+            "logs", ("192.0.2.64/26",))]
     assert nat(site, "fw") == []
     assert nat(second, "hv1")[0].source == "192.0.2.0/26"
 
@@ -171,15 +172,15 @@ def test_a_forward_reaches_one_provider(copy):
 
 @pytest.mark.parametrize("forwards, problem", [
     # hv1 provides sshd (class managed) on its admin address: port 22 is taken.
-    ("    - {endpoint: tls, via: hv1, segment: admin, port: 22}\n",
+    ("    - {endpoint: tls, via: hv1, segment: admin, port: 22, from: any}\n",
      "service logs forward tls: port 22/tcp on hv1 admin is sshd's endpoint ssh there"),
-    ("    - {endpoint: tls, via: hv1, segment: admin, port: 16514}\n"
-     "    - {endpoint: plain, via: hv1, segment: admin, port: 16514}\n",
+    ("    - {endpoint: tls, via: hv1, segment: admin, port: 16514, from: any}\n"
+     "    - {endpoint: plain, via: hv1, segment: admin, port: 16514, from: any}\n",
      "service logs forward plain: port 16514/tcp on hv1 admin is taken by logs forward tls"),
 ])
 def test_a_forward_port_never_takes_a_used_port(copy, forwards, problem):
-    copy.replace("services.yml", "    - {endpoint: tls, via: hv1, segment: admin, port: 16514}\n",
-                 forwards)
+    copy.replace("services.yml", "    - {endpoint: tls, via: hv1, segment: admin, port: 16514, "
+                 "from: {segment: office}}\n", forwards)
     fails(copy, problem)
 
 

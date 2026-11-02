@@ -4,8 +4,8 @@ Each item is {uuid, description, fields}, its uuid derived from a seed: `setBase
 caller's uuid, so the seed IS the item's identity, and a changed seed writes a second item.
 Field names are the appliance's own, spelled as its config export spells them; a list field
 is joined by lines at the last step, the converge's, since no bound string spans a line. Rules are
-`flows_between_segments` in their order: `quick` means first match wins, so `sequence` is the
-policy; it is sent and never compared.
+`flows_between_segments` with the box's own inbound set, in their order: `quick` means first match
+wins, so `sequence` is the policy; it is sent and never compared.
 """
 
 from __future__ import annotations
@@ -118,7 +118,7 @@ def rules_and_aliases(site: Site, host: str, tag: str, prefix: str
     aliases: dict[str, dict[str, Any]] = {}
     rules: list[dict[str, Any]] = []
     sequence = 0
-    for rule in flows_between_segments(site):
+    for rule in flows_between_segments(site, own=host):
         if rule.interface is not None and rule.interface not in served:
             continue
         sequence += 1

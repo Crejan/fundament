@@ -37,11 +37,21 @@ def _host(site: Site, host: str) -> Host:
     return site.hosts[host]
 
 
+def carried_by(host: Host) -> dict[str, str]:
+    """Segment -> the bridge that carries it for the host's guests, no address held."""
+    return {i.carries: i.name for i in host.interfaces or () if i.carries}
+
+
+def carried(site: Site, host: str) -> dict[str, str]:
+    return carried_by(_host(site, host))
+
+
 def in_use(host: Host, addrs: list[Address]) -> set[str]:
-    """The interfaces an attachment names, and every one beneath them: a vlan's
-    parent, a bridge's ports, a bond's members."""
+    """The interfaces an attachment names or a bridge carries a segment on, and every one
+    beneath them: a vlan's parent, a bridge's ports, a bond's members."""
     table = {i.name: i for i in host.interfaces or ()}
     todo = [a.interface for a in addrs if a.owner == host.name and a.interface]
+    todo += list(carried_by(host).values())
     out: set[str] = set()
     while todo:
         name = todo.pop()

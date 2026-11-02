@@ -35,7 +35,7 @@ Inputs, bound by `bind_proxmox`: `proxmox_network_managed`, `proxmox_network` (t
 `/etc/network/interfaces`: ports, leases, bonds, vlans, bridges), `proxmox_dns_servers`,
 `proxmox_dns_search`, `proxmox_ha_off` (no cluster, or a cluster without `ha`), `proxmox_passthrough`,
 `proxmox_pool_properties`, `proxmox_nat` (masquerades of the backend segments it gateways, forwards
-through it), `proxmox_unlock` (passphrase pools and the vmids to start after them),
+through it, one row per source), `proxmox_unlock` (passphrase pools and the vmids to start after them),
 `proxmox_mask_nfs_server` (a guest serves NFS), `proxmox_kit_prefix`. The rest: see
 [What a site provides](#what-a-site-provides).
 
@@ -53,7 +53,9 @@ Traps:
   from starting. The ids are read with `lspci`, so a replaced card needs no edit.
 - **The IOMMU switch is a CPU property.** An unknown vendor stops the run.
 - **NAT rules are owned narrowly:** a `fundament egress` or `fundament forward` comment, or an uncommented
-  masquerade of a network the role manages. Rules are added before old ones are removed.
+  masquerade of a network the role manages. Rules are added before old ones are removed; a forward that
+  left the model or changed its source or port is retired, and `rules.v4` is rewritten even when it was the
+  last rule, or the next boot would bring it back.
 - **`fs.leases-enable=0` is host-wide** because NFSv4 delegations are not namespaced; rolling it has a
   blast radius. The idmap rule is commented out because the host's resolver answers `nobody`.
 - **`nfs-server` is masked by writing the link**; the systemd module fails on a node without the package.
@@ -201,8 +203,8 @@ An LXC guest without `memory`, `vcpus` or `swap` takes Proxmox's own default.
   `known_hosts`, because a role does not delegate. Forget the old key on the controller after `qm destroy`.
 - **An Incus placement still names a `vmid`.** The loader requires one and keeps it unique; Incus never reads
   it. Give it any free number.
-- **The mobile-node uplinks are the site's:** a fair uplink, a Wi-Fi fallback, a re-plug unit and a forward
-  limited by source are no product mechanism. A `forwards` row has no source limit.
+- **The mobile-node uplinks are the site's:** a fair uplink, a Wi-Fi fallback and a re-plug unit are no
+  product mechanism. A `forwards` row names its sources; dropping it with an uplink's state waits for them.
 - **A cluster's membership and quorum device are not built.** The model's `clusters` drives only HA off and
   the hosts line; join a node by hand.
 

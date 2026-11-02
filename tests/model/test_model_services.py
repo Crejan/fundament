@@ -15,7 +15,7 @@ from fundament_model import (
     search_list,
     time_servers,
 )
-from fundament_model.entities import Forward
+from fundament_model.entities import Forward, Ref
 
 
 def fails(copy, expected: str) -> None:
@@ -42,7 +42,8 @@ def test_the_product_ships_the_types_the_areas_name():
 def test_bindings_take_params_and_forwards(site, second):
     assert site.services["resolver"].params == {"suffixes": ["intra.example"]}
     assert site.services["dhcp"].params == {"reservations": True, "owns_subnets": True}
-    assert site.services["logs"].forwards == (Forward("tls", "hv1", "admin", 16514),)
+    assert site.services["logs"].forwards == (
+        Forward("tls", "hv1", "admin", 16514, Ref("segment", "office")),)
     assert second.services["logs"].params == {"transport": "plain-tcp"}
     assert second.services["mesh"].params == {"provider": "overlay", "routing": True}
 

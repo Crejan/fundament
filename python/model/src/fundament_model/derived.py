@@ -1,7 +1,8 @@
 """Flows the model derives: what a mechanism needs to reach that no site writes down.
 
-DHCP and PXE clients reach their segment's provider; the metrics server reaches
-every scrape target; a segment with `egress: allow` reaches the internet. Each
+DHCP and PXE clients reach their segment's provider; a routed segment pings its
+gateway; the metrics server reaches every scrape target; a segment with `egress:
+allow` reaches the internet. Each
 derived flow is an `allow` in the `normal` order class, after every declared
 flow, with `origin` naming what it came from and its target narrowed to the
 providers, endpoints and segments it needs. A declared flow that says the same
@@ -13,12 +14,22 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 
 from .destinations import destinations
-from .entities import ICMP_FAMILY, INTERNET, Flow, PortRange, Ref, Site
+from .entities import (
+    FLOW_PLACES,
+    ICMP_FAMILY,
+    INTERNET,
+    Flow,
+    FlowPort,
+    PortRange,
+    Ref,
+    Segment,
+    Site,
+)
 from .errors import ModelError
 from .idp import gate_services, idp_service, sso_services
 from .people import account_hosts, command_blocks, directory_services
 from .query import providers, scrape_via, serving, ssh_service
-from .resolve import Address, site_addresses
+from .resolve import Address, router, site_addresses
 from .sources import Network, ref_sources
 
 # The product types whose providers a host is pointed at (resolver, time server).
@@ -29,6 +40,26 @@ EGRESS_ALLOW = "allow"  # the segment egress that derives its internet flow
 SCRAPER_TYPE = "prometheus"
 
 Contributor = Callable[[Site, list[Address]], Iterator[tuple[str, dict]]]
+
+
+def _closed_gateway(seg: Segment, rec: Address) -> bool:
+    """The segment turned its own gateway's unasked access off; this row is that gateway."""
+    return not seg.gateway_access and rec.kind == "appliance" and rec.index == seg.gateway
+
+
+def _gateway_echo(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """A routed segment's clients ping their gateway, the first thing anybody tries. Its
+    resolver and time server come from `_clients`; `gateway_access: false` turns all off."""
+    for seg in site.segments.values():
+        rec = router(site, addresses, seg.name)
+        if rec is None or rec.kind != "appliance" or _closed_gateway(seg, rec):
+            continue
+        yield f"ping-{seg.name}-{rec.owner}", dict(
+            source=Ref("segment", seg.name), target=Ref("segment", seg.name),
+            origin="gateway-echo", hosts=(rec.owner,),
+            ports=(FlowPort("icmp", None, ("echo-request",)),
+                   FlowPort("icmpv6", None, ("echo-request",))),
+            description=f"Clients on {seg.name} ping their gateway.")
 
 
 def _clients(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
@@ -44,7 +75,8 @@ def _clients(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
             seen: set[tuple[str, str]] = set()
             names: set[str] = set()
             for svc, rec in serving(site, addresses, seg.name, kind):
-                if (svc, rec.owner) in seen:
+                if (svc, rec.owner) in seen or (
+                        origin in SERVER_TYPES and _closed_gateway(seg, rec)):
                     continue
                 seen.add((svc, rec.owner))
                 # One flow per provider, so two providers never merge into one set.
@@ -160,7 +192,8 @@ def _idp(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
 
 
 # The egress flows last, so they follow every declared and derived flow.
-CONTRIBUTORS: list[Contributor] = [_clients, _scrapes, _callers, _proxies, _idp, _egress]
+CONTRIBUTORS: list[Contributor] = [_clients, _gateway_echo, _scrapes, _callers, _proxies, _idp,
+                                   _egress]
 
 
 def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
@@ -175,7 +208,7 @@ def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
 COMMAND_ORIGIN = "command-account"  # a forced-command account's callers: no admin path
 # Derived flows whose rules hold more than their atoms (the DHCP broadcast): never dropped
 # as covered.
-KEPT_ORIGINS = frozenset({"dhcp"})
+KEPT_ORIGINS = frozenset({"dhcp", "gateway-echo"})
 # One piece of what a flow admits, in one family: a source prefix, a destination, a
 # protocol, its ports and its ICMP types (empty: all). A destination is a kind and a
 # prefix: `net` an address or a segment's prefix, `internet` every address outside the
@@ -217,8 +250,9 @@ def _subset(mine: list[Atom], theirs: list[Atom]) -> bool:
 def covered(site: Site, derived: tuple[Flow, ...]) -> frozenset[str]:
     """Derived flows a broader declared allow already admits (all their atoms, and more):
     dropped, so the declared flow renders alone and no term is written twice."""
+    # A flow at one place only leaves the other without the derived flow's rule.
     declared = [(f, _atoms(site, f)) for f in site.flows
-                if f.action == "allow" and f.order != "late"]
+                if f.action == "allow" and f.order != "late" and f.at == FLOW_PLACES]
     out = set()
     for flow in derived:
         if flow.origin in KEPT_ORIGINS:
@@ -242,8 +276,9 @@ def check_derived(site: Site, derived: tuple[Flow, ...]) -> list[str]:
         if flow.name in by_name:
             problems.append(f"flow {flow.name}: the name of a flow the model derives "
                             f"({by_name[flow.name].origin}); name it otherwise")
-        if flow.action != "allow" or flow.order != DERIVED_ORDER or flow.log:
-            continue  # another class or a log is another effect: the site's to state
+        if (flow.action != "allow" or flow.order != DERIVED_ORDER or flow.log
+                or flow.at != FLOW_PLACES):
+            continue  # another class, a log or one place is another effect: the site's to state
         mine = _atoms(site, flow)
         twin = next((f for f, theirs in atoms if _subset(mine, theirs)), None)
         if twin is not None:

@@ -113,6 +113,8 @@ def _networks(site: Site) -> dict[str, Any]:
                   for v in _host_values(site, host, endpoint_segments(addrs, ep, host))]
         if values:
             out[token("service", svc.name)] = {"values": _addresses(values)}
+    for row in site.foreign.values():
+        out[token("foreign", row.name)] = {"values": _addresses([str(n) for n in row.prefixes])}
     flows = rendered_flows(site)
     if any(f.target.kind == "internet" for f in flows):
         out[INTERNET] = {"values": _addresses(["0.0.0.0/0", "::/0"])}
@@ -127,7 +129,7 @@ def _networks(site: Site) -> dict[str, Any]:
             if values:
                 out[_interface_token(flow)] = {"values": _addresses(values)}
     for flow in flows:
-        if flow.origin is not None and flow.target.kind == "service":
+        if _narrowed(flow):
             values = [d for r in _flow_rules(site, flow) if not r.broadcast
                       for d in r.destinations]
             if values:
@@ -136,6 +138,11 @@ def _networks(site: Site) -> dict[str, Any]:
         out[UNSPECIFIED_SET] = {"values": _addresses([UNSPECIFIED])}
         out[BROADCAST_SET] = {"values": _addresses([BROADCAST])}
     return out
+
+
+def _narrowed(flow: Flow) -> bool:
+    """A derived flow's target is narrowed to its providers: a network set of its own."""
+    return flow.origin is not None and flow.target.kind in ("service", "segment")
 
 
 def _interface_token(flow: Flow) -> str:
@@ -172,7 +179,7 @@ def _services(site: Site) -> dict[str, Any]:
             if ranges:
                 out[f"{svc.name}-{proto}"] = _port_set(ranges, proto)
     for flow in rendered_flows(site):
-        if flow.origin is not None and flow.target.kind == "service":
+        if _narrowed(flow) or flow.ports:
             for proto in sorted(PORT_PROTOS):
                 ranges = [r.ports for r in _flow_rules(site, flow) if r.proto == proto]
                 if ranges:
@@ -187,6 +194,8 @@ def _source_tokens(site: Site, flow: Flow, interface: str | None, forward: bool)
     if not forward:
         return [] if flow.source == Ref("group", ANY) else [
             token(flow.source.kind, flow.source.name)]
+    if flow.source.kind == "foreign":
+        return [token("foreign", flow.source.name)]
     if flow.target.kind == "internet" and interface is None:
         return []
     if interface is None:
@@ -217,9 +226,10 @@ def _term(site: Site, flow: Flow, rule: Rule, iface_name: str | None,
     sources = ([UNSPECIFIED_SET] if rule.broadcast == "init"
                else [token("segment", s) for s in flow.segments or ()] if rule.broadcast
                else _source_tokens(site, flow, rule.interface, forward))
-    if sources:
+    # A block on an interface whose segment lacks the family matches on the interface alone.
+    if sources and not (forward and all(s.endswith("/0") for s in rule.sources)):
         term["source-address"] = " ".join(sources)
-    narrowed = flow.origin is not None and flow.target.kind == "service"
+    narrowed = _narrowed(flow)
     if rule.broadcast:
         term["destination-address"] = BROADCAST_SET
     elif flow.target.kind == "internet":
@@ -233,7 +243,7 @@ def _term(site: Site, flow: Flow, rule: Rule, iface_name: str | None,
     else:
         term["destination-address"] = token(flow.target.kind, flow.target.name)
     if rule.proto in PORT_PROTOS:
-        term["destination-port"] = (f"flow-{flow.name}-{rule.proto}" if narrowed
+        term["destination-port"] = (f"flow-{flow.name}-{rule.proto}" if narrowed or flow.ports
                                     else f"{flow.target.name}-{rule.proto}")
     if rule.proto != "any":
         term["protocol"] = rule.proto

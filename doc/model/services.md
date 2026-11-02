@@ -28,6 +28,12 @@ service needs a host provider: DNAT reaches one address, not a class. A
 forward is not `exposure` (an address on a public segment); it feeds
 `nat(site, host)` of the `via` host ([policy.md#nat](policy.md#nat)).
 
+`from` is required: a segment, a foreign row or `any`, so nobody publishes a
+port to everyone by leaving a key out. The node writes one DNAT rule per IPv4
+prefix, and retires a rule that left the model or changed its source or port.
+Refused: a source with no IPv4 prefix, since the rules are IPv4, and a limit
+through an Incus host, whose proxy device takes none.
+
 The forwarded port must be free on the `via` host's address on the
 segment: a forward whose protocol and port fall inside an endpoint (port
 ranges included) of any service `via` provides there is refused, and so
@@ -39,7 +45,8 @@ providers it reads.
 ## Search list
 
 A segment's `search` names the zones a short name is tried in (default the
-segment's own zone); the base domain is always last. `search_list(site,
+segment's own zone), then the base domain, then `site.yml`'s `search`, whole
+domains for a name space that is no segment's zone. `search_list(site,
 segment)` is the one list for `resolv.conf` and DHCP option 119 alike, so
 the two cannot drift; there is no separate `domain_search`.
 
@@ -96,3 +103,7 @@ resolvers and time servers a client on that segment uses, by the rule
 above. A client's flows to its DHCP and boot providers derive, the DHCP
 flow with the broadcasts of a client without a lease and of a rebinding
 one ([policy.md#the-dhcp-flow](policy.md#the-dhcp-flow)).
+
+A leasing row with a MAC is a reservation inside the pool. A static row with a
+MAC is a reservation outside it: `dhcp_pool` leaves its index as a gap, and the
+server still answers the host if it does ask.

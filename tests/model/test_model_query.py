@@ -146,7 +146,9 @@ def test_segments_by_role_gateway_and_pool(site):
     assert segments_with_role(site, "management") == ["admin"]
     assert gateway(site, "office") == ("192.0.2.65", "2001:db8:0:20::65")
     assert gateway(site, "guest") == ("192.0.2.129", None)
-    assert dhcp_pool(site, "office") == [("192.0.2.66", "192.0.2.126")]
+    # hv1's static row at index 5 is a gap; a leasing row's reservation stays inside.
+    assert dhcp_pool(site, "office") == [("192.0.2.66", "192.0.2.68"),
+                                         ("192.0.2.70", "192.0.2.126")]
     assert segments_with_role(site, "public") == ["uplink"]
     with pytest.raises(ModelError, match="segment backend: has no pool"):
         dhcp_pool(site, "backend")

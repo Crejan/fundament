@@ -5,15 +5,19 @@ from __future__ import annotations
 from typing import Any
 
 from ._check import NAME, Check
-from ._parse import check_ref, named, ref_of, table
+from ._parse import check_ref, named, prefix_of, ref_of, table
 from .derived import check_derived, derive_flows
 from .entities import (
     ACTIONS,
     ADMIN_SOURCES,
     ANY,
+    AT_HOST,
+    FLOW_PLACES,
     ORDERS,
     SITE_CALLERS,
     Flow,
+    FlowPort,
+    Foreign,
     Ref,
     Site,
     SourceGroup,
@@ -30,7 +34,7 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
     callers: dict[str, Ref] = {}
     if data is None:
         return groups, (), callers
-    if not c.mapping(data, "policy.yml", (), ("groups", "flows", "command_callers")):
+    if not c.mapping(data, "policy.yml", (), ("groups", "flows", "command_callers", "foreign")):
         return groups, (), callers
     for name, raw in table(c, data, "groups", "policy.yml"):
         where = f"source group {name}"
@@ -44,22 +48,88 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
         where = f"flow {name}"
         if not named(c, name, where) or not c.mapping(
                 raw, where, ("from", "to", "action"),
-                ("log", "order", "description", "category")):
+                ("log", "order", "description", "category", "at", "ports")):
             continue
-        source = ref_of(c, raw["from"], f"{where} from", ("group", "segment", "host"))
+        source = ref_of(c, raw["from"], f"{where} from", ("group", "segment", "host", "foreign"))
         target = ref_of(c, raw["to"], f"{where} to",
-                        ("service", "segment", "internet", "interface"))
+                        ("service", "segment", "internet", "interface", "foreign"))
         action = c.text(raw, "action", where, choices=ACTIONS)
         order = c.text(raw, "order", where, default="normal", choices=ORDERS)
         if source and target and action and order:
             flows.append(Flow(name, source, target, action, c.flag(raw, "log", where), order,
                               position, c.text(raw, "description", where, default=None),
-                              c.text(raw, "category", where, default=None, pattern=NAME)))
+                              c.text(raw, "category", where, default=None, pattern=NAME),
+                              at=_places(c, raw, where),
+                              ports=_flow_ports(c, raw, target, where)))
+            if source.kind == "foreign" and target.kind == "foreign":
+                c.add(f"{where}: from a foreign row to a foreign row crosses nothing of the site")
+            if flows[-1].at == (AT_HOST,) and target.kind in ("foreign", "internet"):
+                c.add(f"{where}: at host, but no host's firewall sees traffic toward "
+                      f"{target.name}; it renders nowhere")
     for name, raw in table(c, data, "command_callers", "policy.yml"):
         ref = ref_of(c, raw, f"policy.yml command_callers {name}", ("group", "segment"))
         if ref is not None:
             callers[name] = ref
     return groups, tuple(flows), callers
+
+
+def _places(c: Check, raw: dict, where: str) -> tuple[str, ...]:
+    """fix-a: `at`, where the flow renders; by default on both the router and the hosts."""
+    if "at" not in raw:
+        return FLOW_PLACES
+    places = c.names(raw, "at", where)
+    bad = [p for p in places if p not in FLOW_PLACES]
+    if bad or not places:
+        c.add(f"{where}: at is a list of {' and '.join(FLOW_PLACES)}, not {list(places)}")
+        return FLOW_PLACES
+    return tuple(p for p in FLOW_PLACES if p in places)
+
+
+def _flow_ports(c: Check, raw: dict, target: Ref | None, where: str) -> tuple[FlowPort, ...]:
+    """fix-a: `ports`, a flow to a whole segment or foreign row narrowed; a service has its
+    endpoints for that."""
+    if "ports" not in raw:
+        return ()
+    if target is not None and target.kind not in ("segment", "foreign"):
+        c.add(f"{where}: ports narrow a flow to a segment or a foreign row; a {target.kind} "
+              "says its own")
+        return ()
+    rows = raw["ports"]
+    if not isinstance(rows, list) or not rows:
+        c.add(f"{where}: ports is a list of {{proto, port?, icmp_types?}}")
+        return ()
+    out = []
+    for n, row in enumerate(rows):
+        here = f"{where} ports {n}"
+        if not c.mapping(row, here, ("proto",), ("port", "icmp_types")):
+            continue
+        parsed = c.endpoint(row, here)
+        if parsed:
+            out.append(FlowPort(*parsed, c.icmp_types(row, parsed[0], here)))
+    return tuple(out)
+
+
+def foreign_of(c: Check, data: Any) -> dict[str, Foreign]:
+    """fix-a: `foreign`, prefixes that are no segment. They may overlap one: a foreign plan
+    with the site's own uplink segment cut out of it is the usual case."""
+    out: dict[str, Foreign] = {}
+    if not isinstance(data, dict):
+        return out
+    for name, raw in table(c, data, "foreign", "policy.yml"):
+        where = f"foreign {name}"
+        if not named(c, name, where) or not c.mapping(
+                raw, where, (), ("prefix", "prefixes", "description")):
+            continue
+        if ("prefix" in raw) == ("prefixes" in raw):
+            c.add(f"{where}: say prefix or prefixes, one of them")
+            continue
+        values = [raw["prefix"]] if "prefix" in raw else c.names(raw, "prefixes", where)
+        nets = [prefix_of(c, v, where, 6 if ":" in str(v) else 4) for v in values]
+        if not nets:
+            c.add(f"{where}: prefixes is empty")
+        out[name] = Foreign(name, tuple(n for n in nets if n is not None),
+                            c.text(raw, "description", where, default=None))
+    return out
 
 
 def validate_policy(c: Check, site: Site) -> None:
@@ -140,6 +210,9 @@ def check_rules(site: Site, addresses: list[Address]) -> list[str]:
     for seg in site.segments.values():
         rec = router(site, addresses, seg.name)
         routed = rec is not None and rec.kind == "appliance"
+        if not seg.gateway_access and not routed:
+            problems.append(f"segment {seg.name}: gateway_access is a routed segment's; no "
+                            "appliance gateways this one")
         if routed and seg.egress is None:
             problems.append(f"segment {seg.name}: routed by {rec.owner}; say egress: allow or "
                             "deny (no product default)")
