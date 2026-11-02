@@ -56,6 +56,7 @@ branch the dataset on every sync.
 
 A LUKS volume belongs to a host, and a host with one carries the
 encrypted-volume marker (`volumes_on`); nothing declares the marker itself.
+Its `mounts` are mount rows handing directories of it to guests of that host.
 Its passphrase is a slot
 ([secrets.md#entity-slots](secrets.md#entity-slots)). A volume row with
 the provider's volume `type` is a cloud host's data volume, admitted on

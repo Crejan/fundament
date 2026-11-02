@@ -8,7 +8,7 @@ Parsing and checks are `load_virt.py`; queries `guests.py`.
 
 ## Placement
 
-A guest is a host with `placement` on a parent, a machine of a class with
+A guest is a host with `placement` on a parent, a machine or cloud VM of a class with
 `guests`. Its hardware and options sit on the placement, beside `chassis`,
 which stays the size (memory, swap, disk, vCPUs, onboot, startup). Each key
 has its product default; a VM key on a container or a container key on a
@@ -140,7 +140,8 @@ elsewhere (`bootstrap`). In order:
    endpoint's port, for each address family the controller has, IPv4
    first (`servers.verdict`,
    [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers));
-4. else, for a container, `pct` through its parent's connection; where
+4. else, for a container on an `incus-host`, ssh to its first address through
+   that host; for any other container, `pct` through its parent's connection; where
    the node is unreachable too, the refusal names the node and carries
    the node's reasons;
 5. else the query raises `ModelError` naming, per address, the flow that

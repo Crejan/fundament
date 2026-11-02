@@ -19,6 +19,8 @@ separate repository holding the model data, pinned to a fundament release.
   the converge playbook.
 - [doc/linux.md](doc/linux.md) - the collection `fundament.linux`: the host roles, the
   host kit and its programs.
+- [doc/virt.md](doc/virt.md) - the collection `fundament.virt`: Proxmox nodes, LXC and
+  KVM guests, Incus.
 
 ## Using it
 
