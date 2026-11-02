@@ -68,7 +68,7 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 AUTH_TYPES = ("password", "passkey")
 ACCOUNT_SHELL = NOLOGIN
 _FQDN = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
-CERT_PROFILE_KEYS = ("id", "description", "display_name", "eku", "acl", "requires_group")
+CERT_PROFILE_KEYS = ("id", "description", "eku", "display_name", "acl", "requires_group")
 
 
 def login_of(c: Check, name: Any, where: str) -> bool:
@@ -189,8 +189,8 @@ def _realm(c: Check, raw: Any) -> Realm | None:
     profiles = {}
     for name, spec in table(c, raw, "cert_profiles", where):
         here = f"{where} cert profile {name}"
-        if named(c, name, here) and c.mapping(spec, here, CERT_PROFILE_KEYS[:2],
-                                               CERT_PROFILE_KEYS[2:]):
+        if named(c, name, here) and c.mapping(spec, here, CERT_PROFILE_KEYS[:3],
+                                               CERT_PROFILE_KEYS[3:]):
             profiles[name] = dict(spec)
     return Realm(
         max_life=durations["max_life"], max_renew=durations["max_renew"],

@@ -1,0 +1,340 @@
+# fundament.identity
+
+The server side of the realm: the directory, its certificates, the access exporter and the identity
+provider. The client side is [fundament.linux](linux.md) (`identity_client`, `login_gate`,
+`ticket_sync`, `ca_trust`); both bind to the same entities of `identity.yml`. Rows, phases, predicates
+and `after` reasons live in `python/model/src/fundament_model/catalogue/profiles.yml`. Options of each
+role: `meta/argument_specs.yml`; bound options: `meta/fundament.yml`.
+
+| Role | Profile, row | Page section |
+|---|---|---|
+| `freeipa_server` | `directory-server`, predicate `directory_provider`, `identity` | [freeipa_server](#freeipa_server) |
+| `ipa_group_pubkeys` | `directory-server`, predicate `directory_provider`, `identity` | [ipa_group_pubkeys](#ipa_group_pubkeys) |
+| `ipa_cert` | `directory-server`, predicate `directory_provider`, `identity` | [ipa_cert](#ipa_cert) |
+| `ipa_access_exporter` | `directory-server`, predicate `directory_provider`, `observe` | [ipa_access_exporter](#ipa_access_exporter) |
+| `keycloak` | `idp-server`, predicate `idp_provider`, `service` | [keycloak](#keycloak) |
+
+Classes: `directory-server` and `idp-server` both imply `managed`. The class joins a host to the rows;
+the predicate holds only where the host provides the service, so a class without its service runs no
+row. The directory's provider is no realm member: give it no class that implies `directory-client`.
+The directory rows run on the `rhel` family, the IdP's on `debian` and `ubuntu`.
+
+Lookup scope: a role reads a slot only if it is derived for its host. A directory provider also reads
+the identity accounts, every member's `join-password` and the certificate slots; an IdP provider also
+reads its clients' secrets and its bind password. A hub of a limited run gates those slots as well.
+
+Playbooks, under `playbooks/`; none is wired into the CLI yet:
+
+| Playbook | Variables | What it does |
+|---|---|---|
+| `hbac_enforce` | `host` | disables `allow_all` after a preflight |
+| `issue_certificate` | `host`, `person` | issues a person's certificate into the store |
+| `rotate_certificate` | `host`, `person` | revokes a person's live certificates, then reissues |
+| `restore_directory` | `host`, `archive`, `resolv` | restores a full archive already on this server, and repairs it |
+| `recovery_window` | `directory`, `idp`, `person`, `action`, `recovery_group` | opens or closes a person's passkey recovery window |
+| `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
+
+No role of this collection has run in a play yet: the checks are lexical and the bindings are tested
+against the fixture sites.
+
+## freeipa_server
+
+Order: the host's name, the packages, the install on a first run, the backup wrapper, IPA started, the
+firewall pin, the web certificate, then inside one admin ticket: ticket policy, global config,
+certificate issuance, groups, RBAC scaffold, accounts, grants, members, HBAC. The ticket is removed in
+`always`, because one left behind is valid for the ticket life.
+
+**A restored copy.** The service's `restored_copy` decides four things together: no bootstrap (a host
+without a realm fails with the restore instruction, because a bootstrap would invent a second realm with
+other UIDs), no backup wrapper (a second lineage of the source's archives), no issuance (the copy
+continues the original's serial range, so both CA ACLs and certmonger go off) and no HBAC converge (the
+restored realm holds rules naming hosts this site may not know).
+
+**Members.** Each realm member's entry is created and armed with its one-time join password; an entry
+without a keytab is armed again, and one with a keytab is left alone. The hostgroups then bind every member.
+A directory converges before its members, or their join finds no entry.
+
+**HBAC.** One hostgroup `<class>-hosts` per class in `access` or in a grant's `hosts`, one rule
+`<class>-login` per access entry; `all` is `hostcategory: all`. Binds use `action: member`, which only
+adds, so a removed member or rule stays in the directory until removed by hand. The model's `hbac` value
+is compared with `allow_all` and a difference is reported; only the playbook `hbac_enforce` disables it,
+after proving every rule is enabled and every bound group has members. `ipa hbacrule-enable allow_all` is
+the break-glass.
+
+**Accounts.** Regular users under `cn=users`, because sysaccounts bypass RBAC. A password is set on create
+only. The expiry is far in the future, because IPA expires a new credential and a keytab-only `kinit` then
+fails. A keytab is minted only while its slot is empty, because `ipa-getkeytab` voids the old one on every
+call; rotate by emptying the slot.
+
+**Certificate profiles.** A user profile is derived on the live CA from `caIPAserviceCert` by the module
+`ipa_cert_profile`, so the subject base, the OCSP AIA and the CRL points come along. It is touched only when
+a derived key differs, because `certprofile-mod` disables the profile while it runs. Only the CA's own "not
+found" means missing; any other failure stops the run. The service ACL is narrowed after the user ACLs exist.
+
+**Backups.** `/usr/local/sbin/fundament-ipa-backup data|full` sets its own `PATH`, because a scheduler's
+lacks `/usr/sbin`. A full run stops IPA, and its trap restarts it; the trap does not survive SIGKILL. The
+version file travels beside each full archive, because `ipa-restore` refuses another version. The schedules
+are the site's `jobs.yml`, rendered by `fundament.linux.monitored_job`.
+
+**The firewall pin.** Present only where a flow reaches the `ldaps` endpoint. 636 opens only through accepts
+from the flows' sources and the server's own addresses, since IPA talks LDAPS to itself. A first stand-up
+pre-stages the ruleset offline and loads it whole, because a partial one closes IPA's ports.
+
+**The web certificate.** With `tls: acme` on the service: not `ipa-server-certinstall`, which installs the
+leaf only and breaks the chain. One program trusts the root and the chain root-most first, replaces httpd's
+files, reloads httpd and runs `ipa-certupdate`. A path unit runs it on renewal. The shipped root
+(`files/isrgrootx1.pem`) must track the ACME CA's hierarchy.
+
+## ipa_group_pubkeys
+
+An account with `pubkeys_from_group` gets the keys of that group's enabled members, read over ldapi and
+written whole, so someone who leaves or is disabled loses the key on the next run. It has no dependency,
+so the people lifecycle can call it alone. LDIF prints a non-ASCII value in base64; `['']` is `ipauser`'s
+idiom for removing all keys.
+
+## ipa_cert
+
+At converge it issues every entry of `identity.yml certificates` into `site/certificate/<name>`; a restored
+copy issues none. A person's certificate comes through `issue_certificate`, into
+`person/<login>/certificate`. Both are records of `key`, `certificate` and `ca`.
+
+A stored certificate is kept unless it is inside the renewal window or revoked. A CA that cannot say whether
+it is revoked stops the run. With nothing stored and live certificates in the CA, the role refuses rather
+than stack an orphan: rotate. A user outside the profile's `requires_group` gets none, by direct membership
+only. The module `ipa_cert_verify` checks a user certificate's usage, subject base and OCSP responder,
+because IPA barely validates a profile at import.
+
+**Not built:** the PKCS#12 bundle. It derives from the record at delivery, part of the people lifecycle, and
+macOS accepts only the legacy form (3DES, SHA-1 MAC). `requires_group` and the EKU are read from the realm's
+first profile; a second user profile gets its CA ACL but `ipa_cert` does not issue from it.
+
+## ipa_access_exporter
+
+Answers `/metrics` from LDAP at scrape time, on the host kit's interpreter, with the catalogue's
+`access-exporter` bind account. It reports group membership and nesting for groups with `watch: true`, account
+state, certificate expiry, the CRL's window and a CA probe. An LDAP failure fails the whole scrape with 500,
+because an empty answer would read as everyone removed. The CA is probed over the path IPA itself uses,
+because a unit that reads active says nothing about an undeployed webapp. Certificates are read through
+`openssl`, cached per blob, since the kit carries no X.509 reader.
+
+Scrape sources come from the flows to the `access-metrics` endpoint; a `prometheus` provider derives one.
+The firewalld rule applies only where firewalld runs, so on a directory without an LDAPS flow the port is open
+and the appliance decides reach. A new kit build changes the unit, which restarts the process.
+
+## keycloak
+
+Order: Java and PostgreSQL, the engine pinned by version and sha256, the configuration, the unit
+`fundament-idp`, the skeleton import, the permanent admin, the realm's policy, then groups, clients, offline
+scope, federation, recovery flow and browser flow.
+
+- **The import** runs once, only while the realm is absent, with the service stopped. The file holds the bind
+  credential and is removed in `always`. It carries engine shapes and built-in clients only.
+- **The permanent admin.** A bootstrap admin is deleted only after a fresh token as the permanent one reads the
+  master realm. The password is reset to the store's value on every run, which heals a restored database.
+- **Clients** are derived, never declared: a proxy gating with `auth: oidc`, a type with `sso`, a segment's
+  portal, a relying party. A client the model drops is deleted only if it carries `fundament.managed`.
+- **The federation** is read-only. Config keys go by REST, because the engine rejects a module's update of an
+  import-made component with 400. The engine masks the bind credential in a GET, so a rotation needs
+  `keycloak_federation_force_bind_push`.
+- **The browser flow** binds last, because it can lock everyone out. It warns about people without a passkey,
+  binds anyway so a rollback is never blocked, and then asserts the binding names the flow.
+- **Offline tokens.** The `offline_access` scope is detached from the realm's defaults and from every client,
+  because logout does not touch an offline session.
+
+**Not built:** the catalogue's `restore` programs `fundament-idp-dump`, `fundament-idp-stop` and
+`fundament-idp-load`, whose source is the site role `idp_cloud`, and the fingerprint push of the bind
+credential. The upgrade path is the source's: change `keycloak_version` and `keycloak_sha256`.
+
+## What a site provides
+
+**Hosts and services**
+
+| Where | What | Notes |
+|---|---|---|
+| `hosts/<dir>.yml` | `classes: [directory-server]`, `os` of the `rhel` family | an FQDN: an attachment on a zoned segment |
+| `hosts/<dir>.yml` | a `names` entry `ipa-ca` | FreeIPA writes that name into every certificate's OCSP and CRL URIs |
+| `hosts/<idp>.yml` | class `idp-server`, `os` of the `debian` or `ubuntu` family | |
+| `services.yml` | a service of type `identity` provided by the directory host | this makes it a directory site |
+| `services.yml` | that service's `params.restored_copy` | bool, default `false` |
+| `services.yml` | that service's `tls: acme` | installs the web certificate; the output must be mounted at `freeipa_server_cert_mount` |
+| `services.yml` | a service of type `idp` with a public publication | its first name is the issuer; a second publication with `listen` is the admin console |
+| `site.yml` | `realm`, `base_domain` | the Kerberos realm; the realm's domain is the base domain |
+| `policy.yml` | a flow to the `ldaps` endpoint | any such flow turns the pin on; the IdP's is derived |
+| `jobs.yml` | the backup schedules, see below | none on a restored copy |
+| `public/realm-ca.pem` | `/etc/ipa/ca.crt` of the server, committed | see [by hand](#what-a-site-does-by-hand) |
+
+**The realm**, `identity.yml`:
+
+| Key | Type | Required | What it is |
+|---|---|---|---|
+| `realm.ticket.max_life` | duration | yes | ticket lifetime, like `18h` |
+| `realm.ticket.max_renew` | duration | yes | renewable lifetime, like `7d` |
+| `realm.id_range` | `{first, last}` | yes | the ids the directory allocates; `first` at least 1000 |
+| `realm.hbac` | `enforced`, `allow-all` | no | what `allow_all` should be; absent reads as `allow-all`; reported, never applied by a converge |
+| `realm.reauth_after` | duration | no | the login gate's age; default `max_life` |
+| `realm.auth_types` | list | no | default `password`, `passkey` |
+| `realm.default_shell` | path | no | default `/bin/bash` |
+| `realm.cert_profiles.<name>.id` | str | yes | the profile's id; also names its CA ACL by default |
+| `realm.cert_profiles.<name>.description` | str | yes | |
+| `realm.cert_profiles.<name>.display_name` | str | no | the label on the CA's UI; default the description |
+| `realm.cert_profiles.<name>.eku` | OIDs | yes | what a certificate carries alone; `1.3.6.1.5.5.7.3.2` is clientAuth |
+| `realm.cert_profiles.<name>.acl` | str | no | default `users_<id>` |
+| `realm.cert_profiles.<name>.requires_group` | group | no | a user outside it gets no certificate |
+
+| Key | Type | Required | What it is |
+|---|---|---|---|
+| `groups.<name>.tier` | `role`, `entitlement`, `builtin` | yes | a `builtin` is the directory's own: never created or described |
+| `groups.<name>.description` | str | no | plain text |
+| `groups.<name>.watch` | bool | no | the exporter reports membership |
+| `groups.<name>.gid` | int | no | inside `id_range` |
+| `access.<class or all>` | groups | no | role groups that may log in there |
+| `grants.<name>` | `{description, group or account, commands, runas, options, hosts}` | no | a sudo rule; `hosts` are classes, default every host |
+| `accounts.<name>.kind` | `bind`, `service`, `shared` | yes | |
+| `accounts.<name>.auth` | `password`, `keytab`, `pubkey` | no | one or a list; decides the slots |
+| `accounts.<name>.display` | str | no | gives the first and last name a directory user needs |
+| `accounts.<name>.description` | str | no | |
+| `accounts.<name>.groups` | groups | no | structural memberships only |
+| `accounts.<name>.rbac_role` | `read-only` | no | a `bind` account's directory role |
+| `accounts.<name>.shell` | path | no | default `/sbin/nologin` |
+| `accounts.<name>.pubkey` | key line | no | excludes `pubkeys_from_group` |
+| `accounts.<name>.pubkeys_from_group` | group | no | the key set is that group's |
+| `accounts.<name>.unattended` | bool | no | key only, no second factor |
+| `certificates.<name>.cn` | FQDN | yes | a server certificate, issued at converge |
+| `relying_parties.<name>` | `{protocol, client_id, ...}` | no | an external party, below |
+
+Person memberships are not model data: they are the directory's, seeded by the people lifecycle.
+
+**The IdP**, the `idp` service's `params`:
+
+| Param | Type | Default | What it is |
+|---|---|---|---|
+| `realm` | str | required | the application realm, a lower-case slug; not the Kerberos realm |
+| `browser_flow` | `passkey-only`, `password` | required | |
+| `recovery_group` | group | empty | an `entitlement`, in no access rule, holding no grant; required with `passkey-only` |
+| `webauthn.rp_id` | str | required | a parent of the public name, or that name; a passkey is bound to it for life |
+| `webauthn.display_name` | str | the realm | what authenticators show |
+| `webauthn.algorithms` | list | `ES256`, `RS256` | |
+| `webauthn.user_verification` | enum | `required` | `required`, `preferred`, `discouraged` |
+| `webauthn.attestation` | enum | `none` | `none`, `indirect`, `direct` |
+| `webauthn.resident_key` | enum | `required` | `required`, `preferred`, `discouraged` |
+| `webauthn.attachment` | enum | `any` | `any`, `platform`, `cross-platform` |
+| `sessions.max` | duration | required | a login's whole life |
+| `sessions.idle` | duration | required | idle time that ends it |
+| `offline_max` | duration | required | the hard end of a refreshed offline token |
+| `brute_force.max_failures` | int | `10` | |
+| `brute_force.permanent` | bool | `false` | |
+| `brute_force.wait_increment` | int | `30` | seconds |
+| `brute_force.max_wait` | int | `300` | seconds |
+| `password_policy` | str | `length(12)`, no user name, no mail | the engine's syntax |
+| `events.expiry_days` | int | `14` | |
+| `federation.full_sync` | int | `60` | seconds; what carries a group grant across |
+| `federation.cache_lifespan` | int | `3600` | seconds |
+| `federation.connect_timeout` | int | `5` | seconds |
+| `federation.read_timeout` | int | `10` | seconds |
+
+A relying party is an external party, under `identity.yml relying_parties`; every other client derives:
+
+| Key | Type | What it is |
+|---|---|---|
+| `protocol` | `saml`, `oidc` | |
+| `client_id` | str | issued by the other party |
+| `groups` | groups or `all` | required: who may reach it |
+| `attributes` | `{name, source}` list | required, may be empty: the party's names, verbatim; `source` a user property or attribute |
+| `acs`, `entity_id`, `name_id`, `signed_requests` | SAML only | |
+| `redirect_uris` | OIDC only | its secret is the operator's import, `site/relying-party/<name>/client-secret` |
+
+**Slots.** Generated at the first converge: `service/<dir>/admin-password`,
+`service/<dir>/directory-manager-password`, `service/<idp>/db-password`, `service/<idp>/admin-password`,
+`service/<idp>/bootstrap-password`, `account/<bind>/password`, a client's `oidc-client-secret`,
+`host/<member>/join-password`. Minted by the roles: `account/<service>/keytab`, `site/certificate/<name>`,
+`person/<login>/certificate`. Bringing an existing realm: import these before the first converge.
+
+**A backup job**, in `jobs.yml`; the source's calendar:
+
+```yaml
+directory-backup:
+  host: dir1
+  description: Back the directory up; the full run stops IPA.
+  command: /usr/local/sbin/fundament-ipa-backup
+  schedules:
+    - {on_calendar: "*-*-* 03:15:00", stale_after: 25h, timeout: 1h, mode: data}
+    # Unbounded: a kill halfway leaves IPA stopped, and a hung run shows as an outage first.
+    - {on_calendar: "Sun *-*-* 04:30:00", stale_after: 8d, timeout: infinity, mode: full}
+```
+
+Mount a dataset at `freeipa_server_backup_dir`, so a lost server leaves its archives.
+
+**Role options a site may set**; every other input is bound:
+
+| Option | Type | Default | What it is |
+|---|---|---|---|
+| `freeipa_server_backup_dir` | path | `/var/lib/ipa/backup` | where archives land |
+| `freeipa_server_backup_retention_days` | int | `30` | when they are pruned |
+| `freeipa_server_firewall_zone` | str | `public` | the firewalld zone |
+| `freeipa_server_firewall_services` | list | `ssh`, `freeipa-ldap`, `https` | no 636 among them |
+| `freeipa_server_ldaps_port` | int | `636` | |
+| `freeipa_server_cert_mount` | path | `/etc/ssl/acme` | holds `fullchain.pem`, `server.crt`, `server.key` |
+| `freeipa_server_restore_marker` | path | `/var/lib/fundament/ipa-restored-from.json` | outside every path `ipa-restore` writes |
+| `ipa_cert_server_profile` | str | `caIPAserviceCert` | FreeIPA's own |
+| `ipa_cert_key_size` | int | `2048` | RSA bits |
+| `ipa_cert_renew_window_days` | int | `30` | reissue this close to the end |
+| `ipa_access_exporter_port` | int | `9105` | must equal the `access-metrics` endpoint |
+| `ipa_access_exporter_listen_address` | str | `0.0.0.0` | firewalld decides reach |
+| `ipa_access_exporter_ldap_timeout` | int | `10` | seconds; slow is `up=0` |
+| `ipa_access_exporter_config_dir` | path | `/etc/fundament-ipa-access-exporter` | holds the bind password |
+| `ipa_access_exporter_crl_path` | path | `/var/lib/ipa/pki-ca/publish/MasterCRL.bin` | |
+| `ipa_access_exporter_ca_cert_path` | path | `/etc/ipa/ca.crt` | |
+| `ipa_access_exporter_ca_probe_timeout` | int | `5` | seconds |
+| `ipa_access_exporter_ca_probe_interval` | int | `60` | seconds |
+| `keycloak_version`, `keycloak_sha256` | str | the pinned release | change together |
+| `keycloak_java_package` | str | `openjdk-21-jre-headless` | |
+| `keycloak_data_dir` | path | `/var/lib/keycloak` | |
+| `keycloak_log_dir` | path | `/var/log/keycloak` | |
+| `keycloak_log_rotate_days` | int | `30` | outlives the events' expiry |
+| `keycloak_log_max_size` | str | `100M` | |
+| `keycloak_http_port` | int | `8080` | must equal the `http` endpoint |
+| `keycloak_db_name`, `keycloak_db_user` | str | `keycloak` | |
+| `keycloak_admin_user` | str | `admin` | the permanent admin |
+| `keycloak_bootstrap_admin_user` | str | `bootstrap` | must differ from the permanent one |
+| `keycloak_bootstrap_env_file` | path | `/etc/default/fundament-idp` | root 0600 |
+| `keycloak_federation_cache_policy` | str | `MAX_LIFESPAN` | |
+| `keycloak_federation_force_bind_push` | bool | `false` | set on a rotation run |
+| `keycloak_passkey_default_action` | bool | `true` | registration asked of a new user |
+| `keycloak_interlock_user_page_size` | int | `1000` | a full page warns |
+| `keycloak_brute_force_protected` | bool | `true` | master realm too |
+| `keycloak_brute_force_quick_login_check_milliseconds` | int | `1000` | |
+| `keycloak_brute_force_minimum_quick_login_wait_seconds` | int | `60` | |
+| `keycloak_brute_force_max_delta_time_seconds` | int | `43200` | when the failure count resets |
+| `keycloak_remember_me` | bool | `false` | |
+| `keycloak_sso_session_max_lifespan_remember_me`, `keycloak_sso_session_idle_timeout_remember_me` | int | `0` | |
+| `keycloak_events_enabled`, `keycloak_admin_events_enabled` | bool | `true` | |
+| `keycloak_admin_events_details_enabled` | bool | `false` | details carry pushed secrets |
+| `keycloak_offline_session_max_lifespan_enabled` | bool | `true` | |
+| `keycloak_edit_username_allowed` | bool | `false` | the directory owns the uid |
+| `keycloak_revoke_refresh_token` | bool | `true` | a replayed refresh revokes the chain |
+| `keycloak_refresh_token_max_reuse` | int | `0` | |
+
+## What a site does by hand
+
+- **The realm CA.** After the first converge of the directory, copy `/etc/ipa/ca.crt` to `public/realm-ca.pem`
+  and commit it. Until then a member's `identity_client` and an IdP's `ca_trust` are refused.
+- **Membership.** `ipa group-add-member`; only an account's structural groups are converged.
+- **Enforcing HBAC.** Back-fill the bound groups, run `ipa hbactest`, then the playbook `hbac_enforce`.
+- **A removed rule, hostgroup member or client's hand-made twin.** Binds only add: delete it in the directory.
+- **Moving an archive to a restored copy.** `restore_directory` needs the archive and its `.versions` file on the
+  server's backup storage, and which host holds it and how it travels are the site's. The source's selection,
+  digest and pointer file were not ported.
+- **Rotating a password.** `ipa passwd` for an account; then the slot, then
+  `keycloak_federation_force_bind_push` for the IdP's bind.
+- **A recovery window** is an authorization decision: authenticate the person out of band before opening one.
+
+## What a controller needs
+
+`freeipa.ansible_freeipa` (the `ipa*` modules), `community.general` from 12.5.0 (`keycloak_*`, the
+`keycloak_authentication_v2` module), `community.postgresql` and `ansible.posix` (`firewalld`) are pinned in
+`fundament.core`'s `galaxy.yml`. The runner's only collection path is the release's own root
+([converge/index.md#hermetic-ansible](converge/index.md#hermetic-ansible)), and no build step puts them there
+yet: until one does, a converge of these roles fails on the module name.
+
+The directory host needs the package `ansible-freeipa`, which the role installs, and `openssl` on the host for
+`ipa_cert`, which FreeIPA brings.

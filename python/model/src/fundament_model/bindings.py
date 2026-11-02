@@ -885,7 +885,7 @@ def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
         "freeipa_server_cert_profiles": {
             p["id"]: {"description": p["description"],
                       "display_name": p.get("display_name") or p["description"],
-                      "eku": str(p.get("eku") or ""),
+                      "eku": str(p["eku"]),
                       "acl": p.get("acl") or f"users_{p['id']}"}
             for p in info.cert_profiles.values()},
         "freeipa_server_members": {
@@ -937,7 +937,7 @@ def bind_ipa_cert(site: Site, host: str) -> dict[str, Any]:
     return {
         "ipa_cert_admin_password": Lookup(f"service/{name}/admin-password"),
         "ipa_cert_user_profile": profiles[0]["id"] if profiles else "",
-        "ipa_cert_user_eku": str(profiles[0].get("eku") or "") if profiles else "",
+        "ipa_cert_user_eku": str(profiles[0]["eku"]) if profiles else "",
         "ipa_cert_required_group": (profiles[0].get("requires_group") or "") if profiles
         else "",
         "ipa_cert_certificates": {} if restored else {

@@ -826,8 +826,9 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
 
 
 # Besides the namespaces of the product's roles: Ansible's own, and the rest of what a release
-# may ship (community.proxmox; `legacy` as in ansible.legacy), current roles or not.
-RESERVED_NAMESPACES = frozenset({"ansible", "community", "fundament", "legacy"})
+# may ship (community.proxmox, freeipa.ansible_freeipa; `legacy` as in ansible.legacy), current
+# roles or not.
+RESERVED_NAMESPACES = frozenset({"ansible", "community", "freeipa", "fundament", "legacy"})
 
 
 def _site_rules(c: Check, base: Catalogue, layer: Catalogue, root: Path) -> None:

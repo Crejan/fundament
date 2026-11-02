@@ -18,5 +18,10 @@ dependencies:
   community.proxmox: ">=1.0.0,<3.0.0"
   # fundament.virt's modules, one home for every controller pin: zfs, modprobe, crypttab of
   # community.general and sysctl, mount of ansible.posix. Next majors are unread.
-  community.general: ">=9.0.0,<14.0.0"
+  # 12.5.0: keycloak_authentication_v2, fundament.identity's browser and recovery flows.
+  community.general: ">=12.5.0,<14.0.0"
   ansible.posix: ">=1.5.0,<3.0.0"
+  # fundament.identity: the directory's ipa* modules, the IdP's database. 1.16 is the release
+  # the source ran; the next majors are unread.
+  freeipa.ansible_freeipa: ">=1.16.0,<2.0.0"
+  community.postgresql: ">=3.0.0,<5.0.0"

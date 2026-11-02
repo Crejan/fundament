@@ -21,6 +21,8 @@ separate repository holding the model data, pinned to a fundament release.
   host kit and its programs.
 - [doc/virt.md](doc/virt.md) - the collection `fundament.virt`: Proxmox nodes, LXC and
   KVM guests, Incus.
+- [doc/identity.md](doc/identity.md) - the collection `fundament.identity`: the directory
+  server, its certificates, the access exporter, the identity provider.
 
 ## Using it
 

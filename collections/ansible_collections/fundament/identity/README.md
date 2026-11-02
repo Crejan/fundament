@@ -25,5 +25,5 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `recovery_window` | `directory`, `idp`, `person`, `action` | open or close a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm |
 
-The collections it calls beyond the product's: `freeipa.ansible_freeipa`, `community.general`,
-`community.postgresql`, `ansible.posix` (`galaxy.yml`).
+What each role takes, its traps, and what a site provides: `doc/identity.md`. Paths are the product's
+`doc/`.
