@@ -5,7 +5,7 @@ argument_specs:
     options:
       diag_wheel:
         type: str
-        description: 'The package: a wheel path on the controller, or an https URL.'
+        description: 'The package: a wheel path on the controller, or an https URL; empty carries no dispatcher.'
         default: ''
       diag_wheel_sha256:
         type: str
@@ -49,5 +49,5 @@ argument_specs:
         default: 365
       diag_policy:
         type: dict
-        description: Further settings of the package's policy file, as `diag policy` lists them.
+        description: The site's keys of the package's policy file (its README, What the site supplies); a list key replaces the whole value.
         default: {}

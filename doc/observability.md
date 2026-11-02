@@ -1,0 +1,196 @@
+# fundament.observability
+
+Metrics, alerts, dashboards, logs and the wiring of the diag package. Every service here is
+optional per site: a role runs where the model declares its service, and a site that declares
+none has no monitoring stack and loses nothing else. Rows, phases, predicates and `after`
+reasons live in `python/model/src/fundament_model/catalogue/profiles.yml` under the profile
+`observability`, which every `managed` host carries. Options of each role:
+`meta/argument_specs.yml`; bound and per-host options: `meta/fundament.yml`; release pins and
+fixed paths: `vars/main.yml`.
+
+| Role | Runs where (predicate) | Phase | OS |
+|---|---|---|---|
+| `prometheus` | provider of `prometheus` (`metrics_server`) | `service` | debian, ubuntu |
+| `topology_exporter` | provider of `topology-exporter` | `service` | debian, ubuntu |
+| `grafana` | provider of `dashboards` | `service` | debian, ubuntu |
+| `alertmanager` | provider of `alerting` | `service` | debian, ubuntu |
+| `loki` | provider of `log-store` | `service` | debian, ubuntu |
+| `log_aggregator` | provider of `syslog` (`log_sink`) | `service` | debian, ubuntu |
+| `log_pull` | a sink on a site with a `log-source` (`log_puller`) | `service` | debian, ubuntu |
+| `promtail` | a sink on a site with a `log-store` (`log_shipper`) | `service` | debian, ubuntu |
+| `log_pull_source` | provider of `log-source` | `observe` | all |
+| `syslog_client` | any host but the sink, when the sink is not `pull` (`log_forwarder`) | `observe` | all |
+| `node_exporter` | provider of `node-exporter` | `observe` | all |
+| `smart_exporter` | a host of kind `machine` (`physical_disks`) | `observe` | all |
+| `psu_exporter` | a board with BMC sensors (`hardware_psu_sensors`) | `observe` | all |
+| `nut` | provider of `ups` | `observe` | debian, ubuntu |
+| `nvidia_gpu_exporter` | provider of `gpu-exporter` | `observe` | debian, ubuntu |
+| `diag` | a host with an ssh service (`diag_host`) | `observe` | all |
+
+## The hub mechanism
+
+The hub roles know no domain. A catalogue entry (service type or class) declares its
+contributions under `observability`: `collectors`, `rules`, `dashboards`, `verbs`, `units`. A
+contribution is active when the site has a provider of the type or a host of the class;
+`observability_contributions` returns the active set and the bindings hand it to the hubs.
+
+- **Scrape targets** are never written: a service with a `monitoring` block derives its targets
+  through `scrape_targets`. One job per exporter kind. Every target carries `instance` (the host
+  name), `service`, `class`, `placement` (its parent hypervisor, else itself), and `guests` on a
+  host that may carry guests.
+- **Rule packs** are templates in `prometheus/templates/rules/<id>.yml.j2`, one per producer.
+  `prometheus` renders exactly the active packs and removes the rest, each validated by
+  `promtool`. A pack id with no template is reported and not rendered. A pack may expose typed
+  parameters in its catalogue entry; a site sets them in `observability.yml` under `packs`.
+- **Dashboards** are vendored in `grafana/files/dashboards/<id>.json`, treated the same way.
+- **Collectors**: `node_exporter` writes `/etc/node_exporter/collectors/<tier>/<name>`, a wrapper
+  running the contributed kit program with `--out <textfile_dir>/<name>.prom`. A role that ships
+  its own script links it into a tier directory instead, under a name no contribution uses.
+- **Routing exceptions** are the `delivery` label a pack sets, never alert names: `immediate`
+  posts at critical timing, `announce` at root timing, `person` mails the person in the `user`
+  label and never reaches chat.
+
+Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `jobs.yml` and
+`backups.yml`), `updates`, `disk-unseal`, `network`, `fallback-ssh`, `smart`, `psu`, `ups`,
+`hypervisors`, `zfs-backup`, `nfs-server`, `directory-access`, `log-pull`.
+
+## Contracts with other roles
+
+- The `directory-access` pack reads job `ipa_access`: the exporter's service type names that as
+  its `monitoring.exporter`.
+- `nut`'s halt decision reads `psu_ac_ok`, `psu_present`, `psu_collector_success` and
+  `psu_collector_last_run_seconds` from `psu_exporter`'s `psu.prom`; renaming one changes when a
+  hypervisor halts. `nut` also checks the live cadence of `node_exporter`'s fast timer.
+- A registering role in a phase before `observe` cannot assert that the runner exists on a first
+  converge: it creates its tier directory, or runs in `observe` after `node_exporter`.
+- The textfile directory and the kit prefix are `host_kit`'s, bound. The bridges, `topology_exporter`,
+  `nut` and `log_pull` run on the kit's interpreter; a rebuilt kit changes the daemons' unit files
+  through the build id they carry, and the handler restarts them.
+
+## Traps
+
+- **Reload and restart lie.** `ExecReload` is a HUP and `Restart=always` hides a rejected config:
+  the handlers read `prometheus_config_last_reload_successful` and poll `/-/healthy`.
+- **`absent()` takes no regex.** With a regex matcher it yields no `instance`, and
+  `and on(instance) up` then never fires. A guard pins one host, so a pack names one: the first
+  provider. Several providers of one pack are not covered.
+- **The group key has no `instance`.** One outage over ten hosts is one chat thread.
+- **The watchdog is the only proof of the chat path.** Its receiver never resolves; closing that
+  topic would paint an outage green.
+- **The API paths.** The server serves under `/prometheus`, alerting under `/alertmanager`; the
+  datasources, the diag policy and the metrics path of the `prometheus` type all assume them.
+- **No authentication on the APIs.** Reachability is the control: neither is published.
+- **Mountstats cardinality.** The `node` job drops the families no dashboard reads at scrape time.
+- **Syslog files lines under the sender-claimed name.** The archive trusts the segment.
+- **Transport `tls`** has no rendering: `syslog_client` refuses it at converge.
+- **A wrong SNMPv3 identity** fails the driver, not the play; it reads like an unreachable card.
+- **A chat driver other than `zulip`** is a refusal: the bridge has no driver interface.
+
+## diag
+
+The role implements the installer contract of the package's README ("For a provisioning
+product"): the sshd checks first, `sudo`, the wheel into `/opt/diag-tools/venv` on the kit's
+interpreter, `diag-arm` linked, the locked account with a root-owned home, the policy and
+`nouns.d`, runtime state through `tmpfiles.d`, the sudoers file through `visudo -cf`, the
+generated `diag dispatch-wrapper` as `/usr/local/sbin/diag-dispatch`, then the one key line in
+`/etc/ssh/admin_keys/diag-agent`. It reinstalls when the wheel's hash differs from the recorded
+one; the sudoers file and the entrance are derived on every run. The key line expires on 31
+December of the year after the converge, so a converge within a year changes nothing. The
+sudo rule for people (step 9) is the site's. The catalogue's `verbs` are the package's nouns.
+
+## What a site provides
+
+A service left out leaves its role out. "Default" is what applies when the row is left unset; the
+last column says what the source did, in words.
+
+### Services and files
+
+| What | Where | What it is | Default | The source |
+|---|---|---|---|---|
+| `node-exporter` service, `monitoring.via` | `services.yml` | which hosts are scraped, on which segments | no host exporter | every play listed the role; per-group target lists |
+| `prometheus` service | `services.yml` | the metrics server | none | one fixed container |
+| `alerting` service | `services.yml` | routing; needs a receiver to deliver | none | same container |
+| `dashboards` service, `publish` | `services.yml` | the dashboard server; its first publication gives the alert link | none, no link | same container, a URL variable |
+| `log-store` service | `services.yml` | the log store; adds `promtail` on the sink | none | same container |
+| `syslog` service, `transport` | `services.yml` | the sink: `plain-tcp` or `pull`; `tls` is refused | required by the type | plain TCP to a fixed name |
+| `log-source` service, `directory`, `include` | `services.yml` | a host whose log directory the sink mirrors | none | a list on the puller, the directory per group |
+| `ups` service | `services.yml` | see below | none | fixed host |
+| `gpu-exporter`, `topology-exporter` services | `services.yml` | the live exporters | none | group, fixed host |
+| `presence` | host or class | `always`, `on-demand` (informational when down), `ephemeral` | `always` | an expect-up variable per group and host |
+| `command_callers` for `diag-agent` | `policy.yml` | who may call the agent key | account inactive, no key | two literal sources |
+| `public/account/<name>/ssh-key.pub` | site, committed | the public half for `diag-agent` and `log-pull` | no key line | a file in the secrets repository |
+| `account/log-pull/ssh-key` | store | the puller's private half | generated | a file in the secrets repository |
+| `runbook` on a job, `runbook` in backup settings | `jobs.yml`, `backups.yml` | the alert's link | `runbook_base` | a path per declaration |
+| `bmc.sensors` | hardware row | the board has supply sensors, so `psu_exporter` runs | off | a per-board group variable |
+
+### `observability.yml`
+
+| Key | What it is | Default | The source |
+|---|---|---|---|
+| `alerting.receivers.<name>` kind `chat`, driver `zulip`, `settings.stream`, `group` or `persons` | the chat bridge; subscribers are the persons' mail, seeded once | no chat | role variables |
+| kind `mail`, `persons`, `settings.from` | digest recipients and sender | no digest; sender `alerts@<base domain>` | three literals |
+| kind `issues`, `settings.repo` | the issue bridge | off | off, role variables |
+| `alerting.digest.receiver` | which mail receiver gets the digest | none | the one admin |
+| `alerting.relay` | mail relay, host:port | no mail | a literal |
+| `alerting.runbook_base` | the base of every pack's runbook link | `doc` | relative paths in the repository |
+| `retention.metrics_days`, `metrics_size` | TSDB retention | 90 days, 20GB | the same |
+| `retention.logs_days` | log store | 30 days | the same |
+| `retention.archive_days` | raw archive generations | 90 | the same |
+| `dashboard_roles.admin`, `editor` | identity groups mapped to dashboard roles | everyone a viewer | two group names in a default |
+| `diag.identities.<login>.nouns` | narrows one identity | every noun of the host | a per-identity list |
+| `packs.<id>.params` | the pack parameters below | the defaults below | role variables |
+
+### Pack parameters
+
+| Pack | Parameter | Default | Why that default |
+|---|---|---|---|
+| `node` | `disk_free_percent` | 10 | the disk alert's threshold |
+| `node` | `home_mount_regex` | empty: no home rules | a site path at the source |
+| `updates` | `overdue_seconds` | 2592000 | 30 days |
+| `smart` | `smart_selftest_max_power_on_hours` | 336 | several weekly tests, in power-on hours |
+| `psu` | `psu_redundancy_for`, `psu_multiple_feeds_for`, `psu_failure_for`, `psu_collector_failing_for` | 5m, 2m, 5m, 1h | rides out a reseat; several feeds are a circuit |
+| `ups` | `ups_onbattery_for`, `ups_onbattery_critical_for` | 2m, 5m | a missed sample; past that a cut |
+| `ups` | `ups_fault_flag_regex` | `ALARM\|OFF\|BYPASS\|CAL` | no protection, or the UPS says so |
+| `ups` | `ups_stale_seconds`, `ups_decider_stale_seconds`, `ups_protection_exhausted_for` | 300, 600, 2m | shorter than the decider's own bound |
+| `ups` | `ups_input_voltage_min`, `ups_input_voltage_max` | 207, 253 | 230 V +/- 10%: **another supply sets its own band** |
+| `zfs-backup` | `zfs_dataset_quota_warn_ratio`, `zfs_scrub_max_age_seconds`, `zfs_usb_scrub_max_age_seconds` | 0.9, 3456000, 6048000 | the disk alert; 40 and 70 days |
+| `zfs-backup` | `zfs_scrub_exclude_pool_regex`, `home_dataset_regex` | empty: none | site names at the source |
+| `zfs-backup` | `restore_test_max_age_seconds`, `restore_test_log_path` | 8640000, `/var/lib/fundament/restore-tests.log` | a quarter plus slack |
+| `zfs-backup` | `offsite_quota_warn_ratio`, `offsite_free_warn_bytes`, `offsite_free_critical_bytes`, `offsite_forecast_days`, `offsite_quota_stale_seconds` | 0.8, 1 TiB, 300 GiB, 30, 21600 | a month of growth; one restic run |
+| `directory-access` | `ipa_privileged_group_regex` | `admins` | **a site's privileged groups page instead of riding the digest** |
+| `directory-access` | `ipa_drift_lookback`, `ipa_drift_window`, `ipa_drift_settle` | 1d, 6h, 30m | next digest, longest outage, a missed scrape |
+| `directory-access` | `ipa_cert_warn_seconds`, `ipa_cert_critical_seconds`, `ipa_ca_cert_warn_seconds` | 30, 14, 365 days | time to schedule a rotation |
+| `directory-access` | `ipa_ca_down_for`, `ipa_crl_expired_for`, `ipa_exporter_degraded_for` | 10m, 1h, 6h | a restart behind an update |
+| `log-pull` | `log_pull_stale_seconds` | 10800 | two skipped hourly runs |
+
+### The `ups` service and role options
+
+| Input | Type | What it is | Default | The source |
+|---|---|---|---|---|
+| `ups` param `snmp_host` | str | the management card's address | required | a literal |
+| `ups` param `snmp_sec_name` | str | the read-only SNMPv3 account | `nut` | the same |
+| `ups` param `snmp_priv` | bool | false with `authNoPriv` | true | decided by the level |
+| `ups` param `mains_psu` | str | the supply on mains, from the cord-pull test | empty: cannot tell, which leans to halting | empty until tested |
+| `ups` param `halt_command` | str | the arm switch, such as `/sbin/shutdown -h +0` | empty: logs and stays up | empty until armed |
+| slot `service/<name>/snmp-auth-password` | secret | stop gate | required | the secrets repository |
+| slot `service/<name>/snmp-priv-password` | secret | needed while `snmp_priv` is true | none | the secrets repository |
+| `nut_ups_desc`, `nut_battery_charge_low`, `nut_battery_runtime_low` | role options | the description; when `LB` asserts | `UPS`, 60, 300 | a site description, the same numbers |
+| `diag_wheel`, `diag_wheel_sha256` | role options, str | the package release, a controller path or https URL | empty: no dispatcher on the host | a copied verb tree |
+| `diag_policy` | role option, map, per host | the site's keys of the package's policy (its README, "What the site supplies") | none | role variables |
+| `syslog_client_forward_mode` | role option | `all` or `security`; class `workstation` sets `security` | `all` | per group |
+| `node_exporter_extra_args` | role option, per host | such as excludes on a pool host whose guests report those paths | none | per host |
+| `node_exporter_after`, `node_exporter_wants` | role options, per host | the tunnel unit a cloud VM's listener starts after | `network-online.target` | per host |
+| `log_pull_source_read_groups` | role option, per host | what the account joins to read the directory | none | per group |
+| `topology_exporter_iface_prefixes` | role option | managed interface name prefixes | `lan,sfp,qsfp` | the site's names |
+| `smart_exporter_selftest_short_schedule`, `_long_schedule` | role options | self-test timers | weekly, monthly | the same |
+
+### Secrets of the receivers and the dashboards
+
+| Slot | When | Gate |
+|---|---|---|
+| `site/alerting/<receiver>/bot` | a chat receiver: the bot's zuliprc with `[api]`, `email`, `key`, `site` | stop |
+| `site/alerting/<receiver>/token` | an issues receiver | stop |
+| `service/<dashboards service>/admin-password` | the server's admin; only its first value takes effect | generated |
+
+Single sign-on on the dashboards needs no input beyond an `idp` service and a type declaring
+`sso`: the binding finds the client and its secret slot. Without one, OIDC stays off.

@@ -1,1 +1,1 @@
-{{ {'nouns': diag_nouns, 'principal': diag_account, 'principal_home': diag_home, 'textfile_dir': diag_textfile_dir, 'kit_prefix': diag_prefix, 'kit_python': diag_prefix ~ '/venv/bin/python'} | combine(diag_policy) | to_nice_json }}
+{{ {'nouns': diag_nouns, 'principal': diag_account, 'principal_home': diag_home, 'textfile_dir': diag_textfile_dir, 'mon_prometheus_url': 'http://127.0.0.1:9090/prometheus', 'mon_alertmanager_url': 'http://127.0.0.1:9093/alertmanager'} | combine(diag_policy) | to_nice_json }}
