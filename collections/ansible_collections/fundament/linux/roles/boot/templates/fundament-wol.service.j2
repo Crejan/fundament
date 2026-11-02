@@ -1,0 +1,14 @@
+# Managed by fundament: the board wakes on LAN (its hardware row); no .link pins this port, so
+# the setting is applied once the device exists.
+[Unit]
+Description=Wake-on-LAN on {{ boot_wol_interface }}
+BindsTo=sys-subsystem-net-devices-{{ boot_wol_interface }}.device
+After=sys-subsystem-net-devices-{{ boot_wol_interface }}.device
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ethtool -s {{ boot_wol_interface }} wol g
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -8,3 +8,5 @@ bound:
   - boot_kernel
   - boot_isolated_cpus
   - boot_encrypted
+  - boot_wol_interface
+  - boot_wol_pinned

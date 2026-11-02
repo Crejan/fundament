@@ -273,6 +273,17 @@ def gateway(site: Site, segment: str) -> tuple[str | None, str | None]:
     return str(v4), str(v6) if v6 else None
 
 
+def device_pool(site: Site, segment: str) -> tuple[str, str, str] | None:
+    """home-fix-a: (provider, first address, last address) of the range a device leases on
+    the segment; None where none does."""
+    require_segment(site, segment)
+    seg = site.segments[segment]
+    if seg.pool is None:
+        return None
+    provider, first, last = seg.pool
+    return provider, str(seg.prefix.network_address + first), str(seg.prefix.network_address + last)
+
+
 def dhcp_pool(site: Site, segment: str) -> list[tuple[str, str]]:
     """The segment's pool: every index but the gateway, the rows the DHCP server
     holds no reservation for, and the static ones, whose reservation lies outside

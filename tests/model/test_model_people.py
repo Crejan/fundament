@@ -87,7 +87,8 @@ def test_local_users_follow_access_on_a_site_without_a_directory(site, second):
     assert local_users(second, "hv1") == [
         LocalUser("carol", "person", 1001, (("team", 2001), ("family", 2000)),
                   ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyCarol carol@example.net",),
-                  "/bin/bash", None, ("person/carol/password",)),
+                  "/bin/bash", None, ("person/carol/password",
+                                      "person/carol/smb-password/smbfiles")),
         LocalUser("runner", "service", 2100, (("team", 2001),),
                   ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyRunner runner",),
                   "/bin/bash", "/srv/runner", ())]

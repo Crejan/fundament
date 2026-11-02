@@ -104,6 +104,32 @@ def _not_routable(net: Any) -> Any:
                 None)
 
 
+def _pool(c: Check, spec: dict, prefix: Any, where: str) -> tuple[str, int, int] | None:
+    """home-fix-a: `pool: {provider: <device>, first: <index>, last: <index>}`: a range a device
+    leases, which the product documents and keeps its attachments out of."""
+    raw = spec.get("pool")
+    if raw is None:
+        return None
+    here = f"{where} pool"
+    if not c.mapping(raw, here, ("provider", "first", "last")):
+        return None
+    provider = c.text(raw, "provider", here, pattern=NAME)
+    first = c.integer(raw, "first", here, low=1)
+    last = c.integer(raw, "last", here, low=1)
+    if provider is None or first is None or last is None:
+        return None
+    if first > last:
+        c.add(f"{here}: first {first} is above last {last}")
+        return None
+    for index in (first, last):
+        try:
+            host_address(prefix, index, here)
+        except ValueError as exc:
+            c.add(str(exc))
+            return None
+    return provider, first, last
+
+
 def segments_of(c: Check, data: Any) -> dict[str, Segment]:
     out: dict[str, Segment] = {}
     if not isinstance(data, dict) or not data:
@@ -116,7 +142,7 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
         if not c.mapping(spec, where, ("prefix", "role"),
                          ("prefix6", "vlan", "gateway", "zone", "interface_prefix", "dhcp",
                           "gateway6", "search", "egress", "masquerade", "portal", "members",
-                          "gateway_access")):
+                          "gateway_access", "pool")):
             continue
         prefix = prefix_of(c, spec["prefix"], f"{where} prefix", 4)
         prefix6 = (prefix_of(c, spec["prefix6"], f"{where} prefix6", 6)
@@ -139,8 +165,12 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
                 host_address(prefix, gateway, f"{where} gateway")
             except ValueError as exc:
                 c.add(str(exc))
+        pool = _pool(c, spec, prefix, where)
+        if pool is not None and spec.get("dhcp"):
+            c.add(f"{where}: dhcp and pool together; the product's DHCP server leases the "
+                  "segment, or a device does")
         out[name] = Segment(
-            name=name, role=role, prefix=prefix, prefix6=prefix6,
+            name=name, role=role, prefix=prefix, prefix6=prefix6, pool=pool,
             vlan=c.integer(spec, "vlan", where, default=None, low=1, high=4094),
             gateway=gateway, zone=c.text(spec, "zone", where, default=None, pattern=DOTTED),
             interface_prefix=c.text(spec, "interface_prefix", where, default=None, pattern=NAME),
@@ -428,7 +458,7 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
-             "os", "kernel")
+             "os", "kernel", "console")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -457,6 +487,10 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         cloud = cloud_placement_of(c, data["placement"], name, where)
     elif data.get("placement") is not None:
         placement = placement_of(c, data["placement"], data.get("kind"), where)
+    console = data.get("console")
+    console_via = None
+    if console is not None and c.mapping(console, f"{where} console", ("via",)):
+        console_via = c.text(console, "via", f"{where} console", pattern=NAME)
     hold = data.get("kernel_hold")
     if hold is not None:
         if c.mapping(hold, f"{where} kernel_hold", ("series", "reason")):
@@ -486,7 +520,20 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         login=_login(c, data.get("login"), where),
         reach=_reach(c, data.get("reach"), where),
         parked=c.flag(data, "parked", where), cloud=cloud,
-        os=c.text(data, "os", where, default=None, pattern=OS_KEY))
+        os=c.text(data, "os", where, default=None, pattern=OS_KEY), console_via=console_via)
+
+
+def validate_consoles(c: Check, site: Site) -> None:
+    """home-fix-a: a console hangs on a site host's serial port, never on itself."""
+    for host in site.hosts.values():
+        via = host.console_via
+        if via is None:
+            continue
+        if via not in site.hosts:
+            c.add(f"host {host.name}: console via {via} is no host of the site")
+        elif via == host.name:
+            c.add(f"host {host.name}: console via itself; name the host whose serial port it "
+                  "hangs on")
 
 
 def validate_hosts(c: Check, site: Site) -> None:

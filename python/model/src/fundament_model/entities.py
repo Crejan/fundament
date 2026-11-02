@@ -112,6 +112,12 @@ FIRST_ID = 1000
 MANAGED = "managed"
 ACCESS_ALL = "all"  # the access key for every joined host
 FIRMWARE = frozenset({"efi", "bios"})
+
+
+def memory_reserve_default(memory: int) -> int:
+    """home-fix-a: what a hypervisor keeps for itself where its row says nothing: 2 GiB for the
+    system and a tenth of the memory, the ZFS ARC's default ceiling (Proxmox VE 8.1+)."""
+    return 2048 + memory // 10
 BMC_INTERFACE = "bmc"  # a BMC's own NIC: no OS sees it, its name is <owner>-bmc
 ANY = "any"  # the reserved source group: every address, both families
 # A catalogue command account's `from:` that leaves the callers to the site (policy.yml
@@ -322,7 +328,8 @@ class HardwareProfile:
     tpm: bool
     bmc: dict[str, Any] | None  # {protocol}
     memory: int | None  # MiB
-    memory_reserve: int | None  # MiB the host keeps for itself (OS, ARC); set with memory
+    # MiB the host keeps for itself (OS, ARC): the row's, else MEMORY_RESERVE_DEFAULT of its memory
+    memory_reserve: int | None
     cores: int | None
     wol: bool  # the board wakes on LAN
     consoles: tuple[str, ...]  # serial consoles the board offers, first the preferred
@@ -440,6 +447,9 @@ class Segment:
     members: str | None = None  # a vpn segment's identity group
     # fix-a: clients reach their gateway appliance's resolver, time server and echo unasked
     gateway_access: bool = True
+    # home-fix-a: a pool a device leases (`pool: {provider, first, last}`), indices; the product
+    # writes no DHCP server for it and keeps every attachment out of the range.
+    pool: tuple[str, int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -564,6 +574,9 @@ class Host:
     cloud: CloudPlacement | None = None  # a cloud_vm's booking
     os: str | None = None  # an OS definition's key; required on a managed host
     kernel: KernelBlock | None = None  # fundament.linux.boot: every field
+    # home-fix-a: the host whose serial port this host's console hangs on; a recorded relation,
+    # rendered by nothing.
+    console_via: str | None = None
 
 
 @dataclass(frozen=True)

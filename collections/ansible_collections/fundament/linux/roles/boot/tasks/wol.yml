@@ -1,0 +1,85 @@
+---
+# home-fix-a: the one owner of the host's wake-on-LAN setting, a board fact of the hardware row.
+# Where the product pins the port (interface_pinning's 10-<port>.link) the setting is a drop-in of
+# that file, applied by udev with the name; elsewhere an ethtool oneshot bound to the device. The
+# other mechanism is removed, and both are where no port is named.
+
+- name: Create the link drop-in directory
+  ansible.builtin.file:
+    path: "/etc/systemd/network/10-{{ boot_wol_interface }}.link.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: boot_wol_interface != '' and boot_wol_pinned
+
+- name: Set wake-on-LAN in the pinned link's drop-in
+  ansible.builtin.template:
+    src: wol.link.conf.j2
+    dest: "/etc/systemd/network/10-{{ boot_wol_interface }}.link.d/fundament-wol.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: boot_wol_interface != '' and boot_wol_pinned
+
+- name: Find link drop-ins of ports no longer named
+  ansible.builtin.find:
+    paths: /etc/systemd/network
+    patterns: fundament-wol.conf
+    recurse: true
+  register: boot_wol_dropins
+
+- name: Remove a link drop-in that is not the port's
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ boot_wol_dropins.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: >-
+    boot_wol_interface == '' or not boot_wol_pinned
+    or item.path != '/etc/systemd/network/10-' ~ boot_wol_interface ~ '.link.d/fundament-wol.conf'
+
+- name: Install ethtool for the unit
+  ansible.builtin.package:
+    name: ethtool
+    state: present
+  when: boot_wol_interface != '' and not boot_wol_pinned
+
+- name: Write the wake-on-LAN unit
+  ansible.builtin.template:
+    src: fundament-wol.service.j2
+    dest: /etc/systemd/system/fundament-wol.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: boot_wol_interface != '' and not boot_wol_pinned
+  notify: "boot: reload systemd"
+
+- name: Enable and start the wake-on-LAN unit
+  ansible.builtin.systemd_service:
+    name: fundament-wol.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: boot_wol_interface != '' and not boot_wol_pinned
+
+- name: Check for a wake-on-LAN unit to remove
+  ansible.builtin.stat:
+    path: /etc/systemd/system/fundament-wol.service
+  register: boot_wol_unit
+  when: boot_wol_interface == '' or boot_wol_pinned
+
+- name: Disable the wake-on-LAN unit the port no longer needs
+  ansible.builtin.systemd_service:
+    name: fundament-wol.service
+    enabled: false
+    state: stopped
+  when: (boot_wol_interface == '' or boot_wol_pinned) and boot_wol_unit.stat.exists
+
+- name: Remove the wake-on-LAN unit the port no longer needs
+  ansible.builtin.file:
+    path: /etc/systemd/system/fundament-wol.service
+    state: absent
+  when: (boot_wol_interface == '' or boot_wol_pinned) and boot_wol_unit.stat.exists
+  notify: "boot: reload systemd"

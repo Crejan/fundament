@@ -1591,12 +1591,47 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
 BOOT = "fundament.linux.boot"
 
 
+def wol_port(site: Site, host: str) -> tuple[str, bool]:
+    """home-fix-a: (the physical port wake-on-LAN is set on, whether a .link of the product
+    pins it): the port under the default route's interface (a bridge's first port, a bond's
+    first member, a vlan's parent, down to the NIC) on a machine whose board wakes on LAN; ""
+    where there is none."""
+    from .profile_table import role_list  # profile_table imports this module
+
+    h = require_host(site, host)
+    hw = _hardware(site, host)
+    rec = default_route(site, host) if h.kind == "machine" and hw and hw.wol else None
+    if rec is None or rec.interface is None or h.interfaces is None:
+        return "", False
+    table = {i.name: i for i in h.interfaces}
+    iface, seen = table.get(rec.interface), set()
+    while iface is not None and iface.type != "ethernet" and iface.name not in seen:
+        seen.add(iface.name)
+        if iface.type == "bridge":
+            iface = next((i for i in h.interfaces if i.bridge == iface.name), None)
+        elif iface.type == "bond":
+            iface = table.get(iface.members[0]) if iface.members else None
+        elif iface.type == "vlan":
+            iface = table.get(iface.parent or "")
+        else:
+            iface = None
+    if iface is None:
+        return "", False
+    try:
+        pinned = iface.name in pins(site, host) and any(
+            e.role == "fundament.network.interface_pinning" for e in role_list(site, host))
+    except ModelError:
+        pinned = False
+    return iface.name, pinned
+
+
 def bind_boot(site: Site, host: str) -> dict[str, Any]:
     """What the host boots and how it shows it. A broken statement is refused at load
     (`machine.check_kernels`)."""
     h = require_host(site, host)
     hw = _hardware(site, host)
     machine = h.kind == "machine"
+    wol_interface, wol_pinned = wol_port(site, host)
     consoles = [_checked(c, _CONSOLE, f"host {host} boot console") for c in hw.consoles] \
         if machine and hw is not None else []
     wanted = kernel_row(site, host)
@@ -1608,6 +1643,8 @@ def bind_boot(site: Site, host: str) -> dict[str, Any]:
         "boot_kernel": wanted or {},
         "boot_isolated_cpus": [str(c) for c in isolated_cpus(site, host)],
         "boot_encrypted": install_layout(site, host) == "encrypted",
+        "boot_wol_interface": wol_interface,
+        "boot_wol_pinned": wol_pinned,
     }
 
 

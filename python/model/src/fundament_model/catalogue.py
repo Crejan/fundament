@@ -52,6 +52,7 @@ from .entities import (
     ProfileRow,
     RoleSpec,
     ServiceType,
+    memory_reserve_default,
 )
 from .errors import ModelError
 from .load_identity import accounts_of, command_accounts_of, deliveries_of, grants_of
@@ -352,12 +353,12 @@ def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
         bios = None
     memory = c.integer(data, "memory", where, default=None, low=1)
     reserve = c.integer(data, "memory_reserve", where, default=None, low=0)
-    if memory is not None and data.get("memory_reserve") is None:  # absent or null
-        c.add(f"{where}: memory needs memory_reserve, the MiB the host keeps for itself")
-    elif memory is None and reserve is not None:
+    if memory is None and reserve is not None:
         c.add(f"{where}: memory_reserve without memory; declare both or neither")
     elif memory is not None and reserve is not None and reserve >= memory:
         c.add(f"{where}: memory_reserve {reserve} is not below memory {memory}")
+    elif memory is not None and reserve is None:
+        reserve = memory_reserve_default(memory)  # home-fix-a: the budget has an answer
     return HardwareProfile(
         name=name, manufacturer=c.text(data, "manufacturer", where) or "",
         model=c.text(data, "model", where) or "", description=str(data["description"]),

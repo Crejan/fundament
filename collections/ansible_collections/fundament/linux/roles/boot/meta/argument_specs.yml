@@ -42,6 +42,17 @@ argument_specs:
         type: bool
         default: false
         description: The root volume is encrypted; a new kernel may move PCR 7. Bound.
+      boot_wol_interface:
+        type: str
+        default: ""
+        description: The physical port wake-on-LAN is set on (the board's C(wol) and the
+          default route's NIC); empty leaves wake-on-LAN alone and removes what the role wrote.
+          Bound.
+      boot_wol_pinned:
+        type: bool
+        default: false
+        description: The product pins that port with a systemd .link, so wake-on-LAN goes into
+          a drop-in of it; else an ethtool unit sets it when the device appears. Bound.
       boot_console_speed:
         type: str
         default: "115200"

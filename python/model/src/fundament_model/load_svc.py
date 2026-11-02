@@ -266,6 +266,18 @@ def validate_dhcp(c: Check, site: Site, addresses: list) -> None:
                   "on it; it needs one")
         if not seg.dhcp and servers:
             c.add(f"{where}: no pool, yet service {servers[0][0]} serves DHCP on it")
+        if seg.pool is not None:
+            # home-fix-a: a device leases the range; the product reserves nothing on it, so
+            # no modelled address may lie inside.
+            provider, first, last = seg.pool
+            device = site.hosts.get(provider)
+            if device is None or device.kind != "device":
+                c.add(f"{where} pool: provider {provider} is no host of kind device; a model "
+                      "host that leases is a dhcp service")
+            for rec in addresses:
+                if rec.segment == seg.name and first <= rec.index <= last:
+                    c.add(f"{where} pool: {rec.owner}'s attachment {rec.index} lies in the "
+                          f"range {first}-{last} that {provider} leases")
         if boot and not seg.dhcp:
             c.add(f"{where}: no pool, yet service {boot[0][0]} boots clients on it")
         if len(boot) > 1:

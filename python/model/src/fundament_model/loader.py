@@ -46,7 +46,7 @@ from .inventory import check_findings, check_inventory
 from .load_cloud import check_cloud, cloud_of
 from .load_edge import check_edge, records_of
 from .load_identity import SSH_KEY, check_identity, identity_of, people_of, persons_of
-from .load_net import host_of, rows_of, segments_of, validate_hosts
+from .load_net import host_of, rows_of, segments_of, validate_consoles, validate_hosts
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of
 from .load_people import check_people
 from .load_policy import check_rules, foreign_of, policy_of, validate_policy
@@ -364,6 +364,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         cloud=cloud_of(c, data_of(site_dir, "cloud.yml")),
         people=people_of(c, data_of(site_dir, "people.yml")))
     validate_hosts(c, site)
+    validate_consoles(c, site)
     addresses, problems = resolve_addresses(site)
     c.problems += problems
     c.problems += resolve_names(site, addresses)[1]

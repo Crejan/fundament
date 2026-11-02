@@ -7,6 +7,8 @@ boot_hypervisor: false
 boot_kernel: {}
 boot_isolated_cpus: []
 boot_encrypted: false
+boot_wol_interface: ""
+boot_wol_pinned: false
 boot_console_speed: "115200"
 boot_grub_gfxmode: 1024x768
 boot_grub_timeout: 5
