@@ -1,0 +1,8 @@
+[Unit]
+DefaultDependencies=no
+
+[Service]
+ExecStart=
+{% for pool in zfs_pool_pools | dict2items | selectattr('value.boot') %}
+ExecStart=/sbin/zfs load-key {{ pool.value.zpool }}
+{% endfor %}

@@ -221,10 +221,11 @@ def backups_of(c: Check, data: Any) -> Backups:
     for name, raw in table(c, data, "repositories", "backups.yml"):
         where = f"repository {name}"
         if named(c, name, where) and c.mapping(raw, where, ("provider", "path"),
-                                                ("known_hosts",)):
+                                                ("known_hosts", "account")):
             out.repositories[name] = Repository(
                 name, c.text(raw, "provider", where, pattern=NAME) or "",
-                c.text(raw, "path", where) or "", c.names(raw, "known_hosts", where))
+                c.text(raw, "path", where) or "", c.names(raw, "known_hosts", where),
+                c.login(raw, "account", where, default=None))
     for name, raw in table(c, data, "pool_classes", "backups.yml"):
         where = f"pool class {name}"
         if named(c, name, where) and c.mapping(raw, where, ("prefix", "numbers", "retention")):

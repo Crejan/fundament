@@ -1,0 +1,59 @@
+---
+# Fetched only when the installed one is another version: a converge of a host that has it
+# needs no network.
+- name: Work out the architecture of the release
+  ansible.builtin.set_fact:
+    backup_restic_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}.get(ansible_facts['architecture'], ansible_facts['architecture']) }}"
+
+- name: Assert the pinned restic has a checksum for this architecture
+  ansible.builtin.assert:
+    that: backup_restic_arch in backup_restic_sha256
+    fail_msg: "backup_restic_sha256 needs an entry for {{ backup_restic_arch }}."
+    quiet: true
+
+- name: Read the installed restic version
+  ansible.builtin.command:
+    argv: [/usr/local/bin/restic, version]
+  register: backup_restic_have
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install the pinned release
+  when: ('restic ' ~ backup_restic_version ~ ' ') not in (backup_restic_have.stdout | default(''))
+  block:
+    - name: Ensure bzip2 exists
+      ansible.builtin.package:
+        name: bzip2
+        state: present
+
+    - name: Create the release directory
+      ansible.builtin.file:
+        path: /usr/local/lib/fundament-backup
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Download the release
+      ansible.builtin.get_url:
+        url: "https://github.com/restic/restic/releases/download/v{{ backup_restic_version }}/restic_{{ backup_restic_version }}_linux_{{ backup_restic_arch }}.bz2"
+        dest: "/usr/local/lib/fundament-backup/restic_{{ backup_restic_version }}.bz2"
+        checksum: "sha256:{{ backup_restic_sha256[backup_restic_arch] }}"
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Unpack the release
+      ansible.builtin.command:
+        argv: [bunzip2, --keep, --force, "/usr/local/lib/fundament-backup/restic_{{ backup_restic_version }}.bz2"]
+        creates: "/usr/local/lib/fundament-backup/restic_{{ backup_restic_version }}"
+
+    - name: Install restic ahead of the distribution's on the path
+      ansible.builtin.copy:
+        src: "/usr/local/lib/fundament-backup/restic_{{ backup_restic_version }}"
+        dest: /usr/local/bin/restic
+        remote_src: true
+        owner: root
+        group: root
+        mode: '0755'

@@ -1,0 +1,15 @@
+# Client-side replacement for the nfs-common unit, whose BindsTo=nfs-server
+# a drop-in cannot remove. Serves the kernel's rpc_pipefs idmap upcall.
+[Unit]
+Description=NFSv4 ID-name mapping service (client)
+DefaultDependencies=no
+Requires=rpc_pipefs.target
+After=rpc_pipefs.target local-fs.target
+
+[Service]
+ExecStart=/usr/sbin/rpc.idmapd -f
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,5 @@
+---
+nfs_server_threads: 8
+nfs_server_admin_ccache: /run/fundament-admin.ccache
+nfs_server_snapshot_primer_boot_delay: 1min
+nfs_server_snapshot_primer_interval: 4min

@@ -11,7 +11,7 @@ profiles:
     - {role: example.site.edge_agent, phase: service}
   rack:
     - {role: example.site.realtime, phase: os}
-    - {role: example.site.backup_agent, phase: storage, when: backups}
+    - {role: example.site.vault_agent, phase: storage, when: backups}
     - {role: example.site.diag, phase: observe, when: diag,
        after: [example.site.psu_exporter], why: "the diag verbs read the PSU exporter's file"}
     - {role: example.site.psu_exporter, phase: storage, when: hardware_psu_sensors}

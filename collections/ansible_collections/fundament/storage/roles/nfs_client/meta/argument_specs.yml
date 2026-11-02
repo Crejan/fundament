@@ -1,0 +1,43 @@
+---
+argument_specs:
+  main:
+    short_description: Share mounts as systemd automounts
+    description:
+    - Writes each share's fstab line and starts its automount; a krb5 share gets a self-healing
+      rpc-gssd, a container its own rpc.idmapd.
+    options:
+      nfs_client_mounts:
+        type: dict
+        required: true
+        description: Mount path to src, opts, unit. Bound.
+      nfs_client_kerberos:
+        type: bool
+        required: true
+        description: A mount uses krb5. Bound.
+      nfs_client_idmapd:
+        type: bool
+        required: true
+        description: 'Run rpc.idmapd here: the host is a container. Bound.'
+      nfs_client_idmap_domain:
+        type: str
+        required: true
+        description: The NFSv4 idmap domain. Bound.
+      nfs_client_base_opts:
+        type: list
+        default:
+        - _netdev
+        - nofail
+        - x-systemd.automount
+        - x-systemd.mount-timeout=30s
+        - vers=4.1
+        - hard
+        - softreval
+        - noatime
+        description: 'Mount options of every share. vers=4.1: on 4.2 a copy becomes a server-side
+          COPY whose completion can stay out for good.'
+        elements: str
+      nfs_client_extra_opts:
+        type: list
+        default: []
+        description: This host's additions on read-write shares, after a measurement.
+        elements: str

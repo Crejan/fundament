@@ -1,7 +1,9 @@
 pools:
   # The second node's pool has the first's name on its own host: one storage spans both.
   tank-hv2: {host: hv2, name: tank, key: none}
-  tank: {host: hv1, key: none, layout: {vdev: raidz2, drives: [/dev/disk/by-id/nvme-S1, /dev/disk/by-id/nvme-S2, /dev/disk/by-id/nvme-S3, /dev/disk/by-id/nvme-S4]}}
+  tank: {host: hv1, key: none, snapshots: standard, layout: {vdev: raidz2, drives: [/dev/disk/by-id/nvme-S1, /dev/disk/by-id/nvme-S2, /dev/disk/by-id/nvme-S3, /dev/disk/by-id/nvme-S4]}}
+snapshots:
+  standard: {hourly: 24, daily: 30, monthly: 3, yearly: 0}
 datasets:
   # On hv2 this pool is `tank` too: the dataset is tank/vms there.
   tank-hv2/vms:

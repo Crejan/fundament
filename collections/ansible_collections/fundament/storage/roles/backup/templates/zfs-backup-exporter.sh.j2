@@ -1,0 +1,176 @@
+#!/bin/bash
+# ZFS backup-status exporter - Managed by Ansible
+# Walks the live pool and publishes per-dataset backup-coverage metrics for the
+# node_exporter textfile collector. Runs on a timer and as the sanoid
+# post-snapshot hook, so the dashboard reflects reality, not a config list.
+set -o pipefail
+
+OUT="{{ backup_metrics_dir }}/zfs_backup_status.prom"
+
+SOURCES=({% for s in backup_status.sources %}"{{ s }}" {% endfor %})
+IGNORE=({% for s in backup_status.ignore %}"{{ s }}" {% endfor %})
+ROOTS=({% for r in backup_status.roots %}"{{ r }}" {% endfor %})
+
+# is_under TARGET ITEM... -> 0 if TARGET equals or is nested under any ITEM
+is_under() {
+    local t="$1"; shift
+    local i
+    for i in "$@"; do
+        [ "$t" = "$i" ] && return 0
+        case "$t" in "$i"/*) return 0 ;; esac
+    done
+    return 1
+}
+
+# is_ancestor_of_source DATASET -> 0 if some source is nested under DATASET
+# (i.e. DATASET is a structural parent whose children are backed up).
+is_ancestor_of_source() {
+    local d="$1" s
+    for s in "${SOURCES[@]}"; do
+        case "$s" in "$d"/*) return 0 ;; esac
+    done
+    return 1
+}
+
+# Samples are collected into one temp file per metric family so the published
+# file keeps each family's samples contiguous — node_exporter's textfile parser
+# rejects (and drops) a file that interleaves metric families.
+TMP=$(mktemp)
+F_TS=$(mktemp); F_USED=$(mktemp); F_UNP=$(mktemp); F_SRC=$(mktemp)
+F_REF=$(mktemp); F_REFQ=$(mktemp); F_QUOTA=$(mktemp)
+
+# Per-pool health, error counters and scrub state, collected into one TSV and
+# fanned out per metric family below:
+#   pool  online  state  read  write  cksum  scrub_ts  scrub_running  scrub_errors
+# Only IMPORTED pools appear. The rotating backup pools are exported between runs, so
+# their series simply vanish - no alert can fire on a rotated-out drive.
+F_POOL=$(mktemp)
+
+for pool in $(zpool list -H -o name 2>/dev/null); do
+    state=$(zpool list -H -o health "$pool" 2>/dev/null)
+    [ -z "$state" ] && state=UNKNOWN
+    online=0
+    [ "$state" = "ONLINE" ] && online=1
+
+    status=$(zpool status "$pool" 2>/dev/null)
+
+    # The pool's own row in the config table carries the aggregate READ/WRITE/
+    # CKSUM counters. `exit` after the first match so vdev rows are ignored.
+    counters=$(printf '%s\n' "$status" \
+        | awk -v p="$pool" 'NF >= 5 && $1 == p { print $3, $4, $5; exit }')
+    read_err=${counters%% *}
+    rest=${counters#* }
+    write_err=${rest%% *}
+    cksum_err=${rest##* }
+    [ -z "$read_err" ] && read_err=0
+    [ -z "$write_err" ] && write_err=0
+    [ -z "$cksum_err" ] && cksum_err=0
+
+    scrub_running=0
+    case "$status" in *"scrub in progress"*) scrub_running=1 ;; esac
+
+    # "scan: scrub repaired 0B in 04:12:33 with 0 errors on Sun Jul  6 07:12:33 2026"
+    # While a scrub RUNS this line is replaced, so scrub_ts drops to 0 - the
+    # scrub-age alert is gated on scrub_running for exactly that reason.
+    scan_date=$(printf '%s\n' "$status" \
+        | sed -n 's/.*scrub repaired .* errors on \(.*\)$/\1/p' | head -1)
+    scrub_ts=0
+    if [ -n "$scan_date" ]; then
+        scrub_ts=$(date -d "$scan_date" +%s 2>/dev/null) || scrub_ts=0
+    fi
+
+    scrub_errors=$(printf '%s\n' "$status" \
+        | sed -n 's/.*scrub repaired .* with \([0-9][0-9]*\) errors on .*/\1/p' | head -1)
+    [ -z "$scrub_errors" ] && scrub_errors=0
+
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$pool" "$online" "$state" "$read_err" "$write_err" "$cksum_err" \
+        "$scrub_ts" "$scrub_running" "$scrub_errors" >> "$F_POOL"
+done
+
+for root in "${ROOTS[@]}"; do
+    zfs list -r -H -p -o name,used,referenced,refquota,quota "$root" 2>/dev/null \
+        | while IFS=$'\t' read -r ds used referenced refquota quota; do
+        snap_ts=$(zfs list -t snapshot -H -p -o creation -S creation -d1 "$ds" 2>/dev/null | head -1)
+        [ -z "$snap_ts" ] && snap_ts=0
+        printf 'zfs_dataset_last_snapshot_timestamp{dataset="%s"} %s\n' "$ds" "$snap_ts" >> "$F_TS"
+        printf 'zfs_dataset_used_bytes{dataset="%s"} %s\n' "$ds" "${used:-0}" >> "$F_USED"
+        printf 'zfs_dataset_referenced_bytes{dataset="%s"} %s\n' "$ds" "${referenced:-0}" >> "$F_REF"
+        # Emit a quota series only when one is set. `zfs list -p` prints 0 for
+        # an unset quota on a filesystem but '-' on a zvol, and a '-' value
+        # makes node_exporter drop the whole file - hence the numeric guard.
+        case "${refquota:-0}" in ''|*[!0-9]*|0) ;;
+            *) printf 'zfs_dataset_refquota_bytes{dataset="%s"} %s\n' "$ds" "$refquota" >> "$F_REFQ" ;; esac
+        case "${quota:-0}" in ''|*[!0-9]*|0) ;;
+            *) printf 'zfs_dataset_quota_bytes{dataset="%s"} %s\n' "$ds" "$quota" >> "$F_QUOTA" ;; esac
+        if is_under "$ds" "${SOURCES[@]}"; then
+            :
+        elif is_under "$ds" "${IGNORE[@]}"; then
+            :
+        elif is_ancestor_of_source "$ds"; then
+            :
+        else
+            printf 'zfs_dataset_unprotected{dataset="%s"} 1\n' "$ds" >> "$F_UNP"
+        fi
+    done
+done
+
+for s in "${SOURCES[@]}"; do
+    printf 'zfs_dataset_is_backup_source{dataset="%s"} 1\n' "$s" >> "$F_SRC"
+done
+
+{
+    echo "# HELP zfs_dataset_last_snapshot_timestamp Creation time of newest snapshot per dataset (0 = none)"
+    echo "# TYPE zfs_dataset_last_snapshot_timestamp gauge"
+    cat "$F_TS"
+    echo "# HELP zfs_dataset_used_bytes Used space per dataset"
+    echo "# TYPE zfs_dataset_used_bytes gauge"
+    cat "$F_USED"
+    echo "# HELP zfs_dataset_referenced_bytes Data referenced by this dataset, excluding descendants"
+    echo "# TYPE zfs_dataset_referenced_bytes gauge"
+    cat "$F_REF"
+    echo "# HELP zfs_dataset_refquota_bytes Configured refquota, when set"
+    echo "# TYPE zfs_dataset_refquota_bytes gauge"
+    cat "$F_REFQ"
+    echo "# HELP zfs_dataset_quota_bytes Configured quota (dataset + descendants), when set"
+    echo "# TYPE zfs_dataset_quota_bytes gauge"
+    cat "$F_QUOTA"
+    echo "# HELP zfs_dataset_unprotected Dataset under a backup root with no backup coverage and not on the ignore list"
+    echo "# TYPE zfs_dataset_unprotected gauge"
+    cat "$F_UNP"
+    echo "# HELP zfs_dataset_is_backup_source Dataset is an explicitly configured backup source"
+    echo "# TYPE zfs_dataset_is_backup_source gauge"
+    cat "$F_SRC"
+    echo "# HELP zfs_pool_online Pool health is ONLINE (1) or anything else (0)"
+    echo "# TYPE zfs_pool_online gauge"
+    awk -F'\t' '{printf "zfs_pool_online{pool=\"%s\"} %s\n", $1, $2}' "$F_POOL"
+    echo "# HELP zfs_pool_state Pool health as reported by zpool list -o health (always 1)"
+    echo "# TYPE zfs_pool_state gauge"
+    awk -F'\t' '{printf "zfs_pool_state{pool=\"%s\",state=\"%s\"} 1\n", $1, $3}' "$F_POOL"
+    echo "# HELP zfs_pool_read_errors Aggregate pool-level READ error counter"
+    echo "# TYPE zfs_pool_read_errors gauge"
+    awk -F'\t' '{printf "zfs_pool_read_errors{pool=\"%s\"} %s\n", $1, $4}' "$F_POOL"
+    echo "# HELP zfs_pool_write_errors Aggregate pool-level WRITE error counter"
+    echo "# TYPE zfs_pool_write_errors gauge"
+    awk -F'\t' '{printf "zfs_pool_write_errors{pool=\"%s\"} %s\n", $1, $5}' "$F_POOL"
+    echo "# HELP zfs_pool_checksum_errors Aggregate pool-level CKSUM error counter"
+    echo "# TYPE zfs_pool_checksum_errors gauge"
+    awk -F'\t' '{printf "zfs_pool_checksum_errors{pool=\"%s\"} %s\n", $1, $6}' "$F_POOL"
+    echo "# HELP zfs_pool_last_scrub_timestamp Completion time of the last scrub (0 = never, or a scrub is running)"
+    echo "# TYPE zfs_pool_last_scrub_timestamp gauge"
+    # Not for the backup pools: `fundament-backup check` publishes their scrubs, from
+    # its own file, and the same series in two files is one node_exporter has
+    # to choose between - here it would be the 0 of a scrub that is running.
+    awk -F'\t' -v own="{{ backup_sanoid.pool_prefixes | map('regex_replace', '^', '^') | join('|') | default('^$', true) }}" '$1 !~ own {printf "zfs_pool_last_scrub_timestamp{pool=\"%s\"} %s\n", $1, $7}' "$F_POOL"
+    echo "# HELP zfs_pool_scrub_in_progress A scrub of this pool is currently running"
+    echo "# TYPE zfs_pool_scrub_in_progress gauge"
+    awk -F'\t' '{printf "zfs_pool_scrub_in_progress{pool=\"%s\"} %s\n", $1, $8}' "$F_POOL"
+    echo "# HELP zfs_pool_last_scrub_errors Unrepairable errors reported by the last completed scrub"
+    echo "# TYPE zfs_pool_last_scrub_errors gauge"
+    awk -F'\t' -v own="{{ backup_sanoid.pool_prefixes | map('regex_replace', '^', '^') | join('|') | default('^$', true) }}" '$1 !~ own {printf "zfs_pool_last_scrub_errors{pool=\"%s\"} %s\n", $1, $9}' "$F_POOL"
+} > "$TMP"
+
+# mktemp creates 0600; node_exporter runs unprivileged and must be able to read it.
+chmod 0644 "$TMP"
+mv "$TMP" "$OUT"
+rm -f "$F_TS" "$F_USED" "$F_UNP" "$F_SRC" "$F_POOL" "$F_REF" "$F_REFQ" "$F_QUOTA"

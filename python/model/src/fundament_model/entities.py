@@ -969,6 +969,7 @@ class Repository:
     provider: str  # an offsite-backup provider of site.yml
     path: str
     known_hosts: tuple[str, ...]
+    account: str | None = None  # its login; else the provider's own `account`
 
 
 @dataclass(frozen=True)

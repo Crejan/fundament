@@ -1,0 +1,11 @@
+---
+zfs_pool_create: ''
+zfs_pool_key_dir: /etc/zfs/keys
+zfs_pool_default_properties:
+  compression: lz4
+  acltype: posixacl
+  xattr: sa
+  atime: 'off'
+  dnodesize: auto
+  sync: standard
+  recordsize: 128K

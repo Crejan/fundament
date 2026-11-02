@@ -1,0 +1,5 @@
+# /etc/exports - rendered by fundament.storage.nfs_server; do not edit.
+{% for path, export in nfs_server_exports | dictsort %}
+{{ path }} {% for client in export.clients %}{{ client }}({{ export.options }}){% if not loop.last %} {% endif %}{% endfor %}
+
+{% endfor %}

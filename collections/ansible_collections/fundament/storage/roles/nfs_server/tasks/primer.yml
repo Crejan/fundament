@@ -1,0 +1,27 @@
+---
+# An automount nfsd triggers inside a container fails silently; one this timer triggers is
+# mounted on the host and propagates back through the bind mount.
+- name: Deploy the snapshot primer service
+  ansible.builtin.template:
+    src: fundament-home-snapshot-primer.service.j2
+    dest: /etc/systemd/system/fundament-home-snapshot-primer.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Deploy the snapshot primer timer
+  ansible.builtin.template:
+    src: fundament-home-snapshot-primer.timer.j2
+    dest: /etc/systemd/system/fundament-home-snapshot-primer.timer
+    owner: root
+    group: root
+    mode: '0644'
+
+# daemon_reload here, not a handler flush: that would fire the pending NFS and GSS restarts
+# before the Kerberos block has configured them.
+- name: Enable and start the primer timer
+  ansible.builtin.systemd:
+    name: fundament-home-snapshot-primer.timer
+    enabled: true
+    state: started
+    daemon_reload: true

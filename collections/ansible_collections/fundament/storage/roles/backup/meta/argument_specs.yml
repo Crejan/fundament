@@ -1,0 +1,102 @@
+---
+argument_specs:
+  main:
+    short_description: Every backup declared for this host
+    description:
+    - Installs the pinned restic, the repository secrets, the settings of fundament-backup,
+      one monitored job per unit, sanoid and the collectors; restores a fresh service first.
+    options:
+      backup_settings:
+        type: dict
+        required: true
+        description: The program's settings file. Bound.
+      backup_jobs:
+        type: dict
+        required: true
+        description: Job name to monitored job; empty on a non-writer. Bound.
+      backup_repositories:
+        type: dict
+        required: true
+        description: Repository to its slots, files and pinned host keys. Bound.
+      backup_known_hosts:
+        type: list
+        required: true
+        description: The providers' pinned host key lines. Bound.
+        elements: str
+      backup_keep_files:
+        type: list
+        required: true
+        description: Base names the stale sweep keeps. Bound.
+        elements: str
+      backup_reprovision:
+        type: list
+        required: true
+        description: Entries of a service, restored or proven empty first. Bound.
+        elements: str
+      backup_has_verify:
+        type: bool
+        required: true
+        description: An entry declares a restore test. Bound.
+      backup_has_zfs:
+        type: bool
+        required: true
+        description: An entry reads ZFS. Bound.
+      backup_key_files:
+        type: list
+        required: true
+        description: Pool key files that must exist. Bound.
+        elements: str
+      backup_sanoid:
+        type: dict
+        required: true
+        description: Policies, source and destination sections, schedule. Bound.
+      backup_status:
+        type: dict
+        required: true
+        description: Sources, ignored and watched roots of the collector. Bound.
+      backup_quota:
+        type: dict
+        required: true
+        description: 'The provider''s quota probe; empty: none. Bound.'
+      backup_metrics_dir:
+        type: path
+        required: true
+        description: The kit's textfile directory. Bound.
+      backup_kit_prefix:
+        type: path
+        required: true
+        description: The kit's prefix. Bound.
+      backup_verify_log:
+        type: path
+        required: true
+        description: The restore-test log. Bound.
+      backup_scratch_dir:
+        type: path
+        required: true
+        description: The restore target, on the root filesystem. Bound.
+      backup_writer:
+        type: bool
+        default: true
+        description: 'False on a rehearsal or the old instance: no unit, run and prune refused.'
+      backup_restic_version:
+        type: str
+        default: 0.18.0
+        description: 'Pinned: a distribution''s older restic ignores the device-id flag silently.'
+      backup_restic_sha256:
+        type: dict
+        default:
+          amd64: 98f6dd8bf5b59058d04bfd8dab58e196cc2a680666ccee90275a3b722374438e
+          arm64: ce18179c25dc5f2e33e3c233ba1e580f9de1a4566d2977e8d9600210363ec209
+        description: The release's SHA256SUMS, per architecture.
+      backup_quota_key_file:
+        type: path
+        default: /etc/fundament/backup/offsite-quota.key
+        description: The probe key on the host.
+      backup_quota_schedule:
+        type: str
+        default: hourly
+        description: The sample rate the quota alerts need.
+      backup_quota_randomized_delay:
+        type: int
+        default: 900
+        description: Off the runs and off the top of the hour.

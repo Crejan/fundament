@@ -1,0 +1,11 @@
+---
+nfs_client_base_opts:
+- _netdev
+- nofail
+- x-systemd.automount
+- x-systemd.mount-timeout=30s
+- vers=4.1
+- hard
+- softreval
+- noatime
+nfs_client_extra_opts: []

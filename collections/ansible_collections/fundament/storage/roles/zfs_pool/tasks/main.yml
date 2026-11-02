@@ -1,0 +1,50 @@
+---
+- name: Ensure the key directory exists
+  ansible.builtin.file:
+    path: "{{ zfs_pool_key_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Refuse a create verb for a pool the host does not keep
+  ansible.builtin.assert:
+    that: zfs_pool_create == '' or zfs_pool_create in zfs_pool_pools
+    fail_msg: >-
+      {{ zfs_pool_create }} is no pool this role creates on this host: a passphrase-keyed pool
+      is created by hand at the console, and its key never comes from the store.
+    quiet: true
+
+- name: Keep each pool
+  ansible.builtin.include_tasks: pool.yml
+  loop: "{{ zfs_pool_pools | dict2items }}"
+  loop_control:
+    loop_var: zfs_pool_item
+    label: "{{ zfs_pool_item.key }}"
+
+# DefaultDependencies=no breaks the cycle between zfs-load-key and zfs-mount; the explicit
+# pools keep a second encrypted pool from being loaded by surprise.
+- name: Ensure the zfs-load-key drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/zfs-load-key.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: zfs_pool_pools | dict2items | selectattr('value.boot') | list | length > 0
+
+- name: Deploy the zfs-load-key drop-in
+  ansible.builtin.template:
+    src: zfs-load-key-override.conf.j2
+    dest: /etc/systemd/system/zfs-load-key.service.d/override.conf
+    owner: root
+    group: root
+    mode: '0644'
+  when: zfs_pool_pools | dict2items | selectattr('value.boot') | list | length > 0
+
+- name: Enable zfs-load-key
+  ansible.builtin.systemd:
+    name: zfs-load-key.service
+    enabled: true
+    daemon_reload: true
+  when: zfs_pool_pools | dict2items | selectattr('value.boot') | list | length > 0

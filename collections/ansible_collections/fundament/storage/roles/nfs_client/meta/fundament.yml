@@ -1,0 +1,8 @@
+---
+per_host:
+- nfs_client_extra_opts
+bound:
+- nfs_client_mounts
+- nfs_client_kerberos
+- nfs_client_idmapd
+- nfs_client_idmap_domain

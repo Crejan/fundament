@@ -1,0 +1,4 @@
+# Restore-test log. `fundament-backup verify <name>` appends one line per target it proved;
+# append ONE line per test you performed by hand:
+#   YYYY-MM-DD | what was restored | duration | ok|fail | notes
+# The newest `ok` line drives fundament_restore_test_last_success_timestamp.

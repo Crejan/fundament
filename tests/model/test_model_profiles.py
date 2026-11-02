@@ -45,7 +45,7 @@ def test_the_product_table(site):
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
     assert {r.when for r in cat.profiles["directory-client"]} == {"realm_member"}
     assert cat.classes["managed"].os_profiles == dict.fromkeys(
-        ("debian", "ubuntu", "rhel"), ("base",))
+        ("debian", "ubuntu", "rhel"), ("base", "storage"))
     assert cat.classes["directory-client"].profiles == ("directory-client",)
     # The site's rows sort after the product's.
     assert min(r.position for r in site.catalogue.profiles["kiosk"]) >= len(cat.profiles["base"])
@@ -59,8 +59,11 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.virt.proxmox", "os", ()),
         RoleEntry("example.site.realtime", "os", ()),
         RoleEntry("fundament.linux.admin_keys", "access", ()),
+        RoleEntry("fundament.storage.zfs_pool", "storage", ()),
+        RoleEntry("fundament.storage.nfs_client", "storage", ()),  # the hypervisor's share
+        RoleEntry("fundament.storage.backup", "storage", ()),
         RoleEntry("fundament.virt.container_state_datasets", "storage", ()),
-        RoleEntry("example.site.backup_agent", "storage", ()),  # backups_on hv1
+        RoleEntry("example.site.vault_agent", "storage", ()),  # backups_on hv1
         RoleEntry("example.site.psu_exporter", "storage", ()),  # the board's BMC sensors
         RoleEntry("fundament.edge.acme_run_timer", "service", ()),  # the issuer's node
         RoleEntry("fundament.virt.lxc_container", "service", ()),  # guests on hv1
@@ -77,12 +80,14 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.admin_keys",
         # A site row on a product predicate sorts after the product rows of its phase.
         "fundament.linux.identity_client", "fundament.linux.login_gate",
-        "example.site.dir_client", "fundament.linux.ticket_sync", "fundament.linux.app_updates",
-        "fundament.linux.unattended_updates", "fundament.linux.ufw_base",
+        "example.site.dir_client", "fundament.storage.nfs_client", "fundament.linux.ticket_sync",
+        "fundament.linux.app_updates", "fundament.linux.unattended_updates",
+        "fundament.linux.ufw_base",
         "fundament.linux.ssh_server", "fundament.linux.fail2ban", "fundament.linux.auditd",
         "fundament.linux.disk_encryption"]
     assert role_list(site, "desk1")[6].tags == ("drivers",)
-    assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "laptop")
+    assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "storage",
+                                       "laptop")
 
 
 def test_predicates_select_rows(site, second, copy):
@@ -120,7 +125,7 @@ def test_values_and_their_levels(site, second):
     assert hv1["example.site.realtime.realtime_tuning"] == Param(
         {"irq_affinity": "", "latency_us": 20}, "hardware")  # a record, filled in
     assert hv1["example.site.diag.diag_timeout"] == Param(60, "site-class")
-    assert hv1["example.site.backup_agent.backup_agent_nice"] == Param(10, "default")
+    assert hv1["example.site.vault_agent.vault_agent_nice"] == Param(10, "default")
     desk = params_for(site, "desk1")
     assert desk["example.site.journal.journal_cap"] == Param("4G", "host")  # over 2G
     assert desk["example.site.journal.journal_forward"] == Param(True, "site-class")

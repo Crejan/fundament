@@ -1,0 +1,82 @@
+#!/bin/bash
+# Restore-test reminder exporter - Managed by Ansible
+# Reads the operator-appended restore-test log and publishes the timestamp of
+# the newest SUCCESSFUL entry. A malformed line is counted and skipped, never
+# fatal: one bad line must not take the whole metric file down.
+#
+# Log line format (pipe-separated, '#' and blank lines ignored):
+#   YYYY-MM-DD | what was restored | duration | ok|fail | notes
+set -u
+
+LOG="{{ backup_verify_log }}"
+METRICS_DIR="{{ backup_metrics_dir }}"
+OUT="${METRICS_DIR}/restore_test.prom"
+
+last=0
+entries=0
+malformed=0
+
+trim() {
+    printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+field() {
+    printf '%s' "$1" | cut -d'|' -f"$2"
+}
+
+if [ -r "$LOG" ]; then
+    # Redirect on the loop (not a pipe) so the counters survive the loop.
+    while IFS= read -r raw || [ -n "$raw" ]; do
+        line=$(trim "$raw")
+        [ -z "$line" ] && continue
+        case "$line" in \#*) continue ;; esac
+
+        entries=$((entries + 1))
+        day=$(trim "$(field "$line" 1)")
+        outcome=$(trim "$(field "$line" 4)" | tr '[:upper:]' '[:lower:]')
+
+        case "$day" in
+            [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+            *) malformed=$((malformed + 1)); continue ;;
+        esac
+
+        # Noon UTC: the log records a day, not a time; midday keeps the age
+        # calculation off any timezone boundary.
+        ts=$(date -u -d "${day}T12:00:00Z" +%s 2>/dev/null) || ts=""
+        if [ -z "$ts" ]; then
+            malformed=$((malformed + 1))
+            continue
+        fi
+
+        case "$outcome" in
+            ok|pass|passed|success) ;;
+            fail|failed|error) continue ;;
+            *) malformed=$((malformed + 1)); continue ;;
+        esac
+
+        if [ "$ts" -gt "$last" ]; then
+            last="$ts"
+        fi
+    done < "$LOG"
+else
+    echo "restore-test-exporter: $LOG is missing or unreadable" >&2
+fi
+
+mkdir -p "$METRICS_DIR"
+TMP=$(mktemp -p "$METRICS_DIR")
+cat > "$TMP" <<PROM
+# HELP fundament_restore_test_last_success_timestamp Unix time of the newest successful restore test (0 = never performed)
+# TYPE fundament_restore_test_last_success_timestamp gauge
+fundament_restore_test_last_success_timestamp ${last}
+# HELP fundament_restore_test_entries Number of non-comment lines in the restore-test log
+# TYPE fundament_restore_test_entries gauge
+fundament_restore_test_entries ${entries}
+# HELP fundament_restore_test_malformed_lines Restore-test log lines that could not be parsed
+# TYPE fundament_restore_test_malformed_lines gauge
+fundament_restore_test_malformed_lines ${malformed}
+PROM
+
+# mktemp creates 0600; node_exporter runs unprivileged and must be able to read it.
+chmod 0644 "$TMP"
+mv "$TMP" "$OUT"
+exit 0

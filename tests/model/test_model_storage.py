@@ -86,13 +86,13 @@ def test_a_passphrase_pool_holds_its_guests_back(site, copy):
 
 def test_backups(site, second):
     backups = site.backups
-    assert backups.defaults == {"lock_wait": 600, "dataset_timeout": 3600}
+    assert backups.defaults == {"lock_wait": "23400s", "dataset_timeout": 3600}
     assert backups.repositories["offsite"].provider == "vault-box"
     assert backups.pool_classes["rotation"].numbers == (1, 2)
     assert [e.name for e in backups_on(site, "hv1")] == ["homes", "replica"]
     homes = backups.entries["homes"]
     assert (homes.source, homes.target, homes.settings) == (
-        ("zfs", ("tank/homes",)), ("restic", "offsite"), {"timeout": "4h", "stale_after": "2d"})
+        ("zfs", ("tank/homes",)), ("restic", "offsite"), {"timeout": "8h", "stale_after": "2d"})
     assert homes.prune["schedule"] == "weekly" and homes.check["read_groups"] == 2
     assert restorable(site, "wiki") == Restorable("wiki", "wiki-state", "wiki-dump",
                                                   "wiki-stop", "wiki-load")
@@ -130,7 +130,13 @@ def test_backups(site, second):
     ("backups.yml", "    host: hv1\n    source: {zfs: [tank/homes]}",
      "    host: store\n    source: {zfs: [tank/homes]}",
      "backup homes: root tank/homes is on hv1, not on store"),
-    ("backups.yml", "lock_wait: 600", "lock_timeout: 600", "defaults: unknown key(s)"),
+    ("backups.yml", "timeout: 8h\n    stale_after: 2d\n    prune",
+     "timeout: 1h\n    stale_after: 2d\n    prune",
+     "backup homes: timeout 1h is not longer than lock_wait"),
+    ("backups.yml", "target: {restic: offsite}\n    schedule: daily\n    timeout: 8h",
+     "target: {restic: offsite}\n    engine: zfs_send\n    schedule: daily\n    timeout: 8h",
+     "backup homes: engine zfs_send takes a source of"),
+    ("backups.yml", "lock_wait: 23400s", "lock_timeout: 600", "defaults: unknown key(s)"),
     ("site.yml", "kind: sftp-box", "kind: tape", "provider vault-box: kind is one of"),
     ("site.yml", "port: 23,", "port: 23, quota: 1T,", "unknown key(s) quota"),
     ("services.yml", "backup: wiki-state", "backup: homes",

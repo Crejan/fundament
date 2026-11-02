@@ -1,0 +1,68 @@
+---
+- name: Install the NFS client packages
+  ansible.builtin.apt:
+    name: [nfs-common]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Set the NFSv4 idmap domain
+  ansible.builtin.lineinfile:
+    path: /etc/idmapd.conf
+    regexp: '^\s*Domain\s*='
+    line: "Domain = {{ nfs_client_idmap_domain }}"
+    insertafter: '^\[General\]'
+  notify: Restart NFS idmapd
+
+- name: Load sunrpc
+  ansible.builtin.command:
+    argv: [modprobe, sunrpc]
+  changed_when: false
+  failed_when: false
+
+- name: Size the sunrpc slot table
+  ansible.builtin.copy:
+    src: 90-nfs-tuning.conf
+    dest: /etc/sysctl.d/90-nfs-tuning.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: nfs_client_tuning
+
+- name: Apply the slot table
+  ansible.builtin.command:
+    argv: [sysctl, -p, /etc/sysctl.d/90-nfs-tuning.conf]
+  when: nfs_client_tuning.changed
+  changed_when: true
+  failed_when: false
+
+# A container's keyring upcall runs on the host; it needs this rpc.idmapd. The stock unit
+# BindsTo=nfs-server, which a drop-in cannot remove.
+- name: Install the client nfs-idmapd unit
+  ansible.builtin.copy:
+    src: nfs-idmapd.service
+    dest: /etc/systemd/system/nfs-idmapd.service
+    owner: root
+    group: root
+    mode: '0644'
+  when: nfs_client_idmapd
+  notify: Restart NFS idmapd
+
+- name: Enable and start nfs-idmapd
+  ansible.builtin.systemd:
+    name: nfs-idmapd
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: nfs_client_idmapd
+
+- name: Mount each share
+  ansible.builtin.include_tasks: mount.yml
+  loop: "{{ nfs_client_mounts | dict2items }}"
+  loop_control:
+    loop_var: nfs_client_item
+    label: "{{ nfs_client_item.key }}"
+
+- name: Set up rpc-gssd
+  ansible.builtin.include_tasks: kerberos.yml
+  when: nfs_client_kerberos

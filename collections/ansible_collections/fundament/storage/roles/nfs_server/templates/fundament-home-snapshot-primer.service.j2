@@ -1,0 +1,9 @@
+# -d and the trailing slash descend into each snapshot without reading it; `**` would walk
+# every snapshot. stderr (a snapshot destroyed between glob and descent) goes to the journal.
+[Unit]
+Description=Mount every snapshot of the NFS homes on the host
+After=nfs-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'ls -d {{ nfs_server_home_root }}/*/.zfs/snapshot/*/ > /dev/null'

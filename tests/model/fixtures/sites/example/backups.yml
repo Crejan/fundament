@@ -1,4 +1,4 @@
-defaults: {lock_wait: 600, dataset_timeout: 3600}
+defaults: {lock_wait: 23400s, dataset_timeout: 3600}
 repositories:
   offsite: {provider: vault-box, path: /repos/example, known_hosts: ["backup.example.net ssh-ed25519 AAAAexample"]}
 pool_classes:
@@ -9,18 +9,22 @@ entries:
     source: {zfs: [tank/homes]}
     target: {restic: offsite}
     schedule: daily
-    timeout: 4h
+    timeout: 8h
     stale_after: 2d
-    prune: {schedule: weekly, keep: "--keep-daily 7"}
-    check: {schedule: monthly, read_groups: 2}
+    prune: {schedule: weekly, keep: {daily: 7}, timeout: 1h, stale_after: 8d}
+    check: {schedule: monthly, read_groups: 2, timeout: 1h, stale_after: 32d}
   replica:
     host: hv1
     source: {zfs: [tank]}
     target: {zpool_class: rotation}
     schedule: hourly
+    timeout: 8h
+    stale_after: 2d
   wiki-state:
     host: jump
     source: {service: wiki}
     target: {restic: offsite}
     schedule: daily
-    verify: {schedule: weekly, list_command: wiki-list}
+    timeout: 8h
+    stale_after: 2d
+    verify: {schedule: weekly, list_command: wiki-list, timeout: 1h, stale_after: 8d}

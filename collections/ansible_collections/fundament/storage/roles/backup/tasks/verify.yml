@@ -1,0 +1,49 @@
+---
+# `fundament-backup verify` and the operator both append one line per test; the collector
+# turns the newest successful line into a freshness metric.
+- name: Ensure the log's and the scratch directory exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ backup_verify_log | dirname }}", mode: '0755'}
+    - {path: "{{ backup_scratch_dir }}", mode: '0700'}
+
+- name: Create the restore-test log, never overwritten
+  ansible.builtin.copy:
+    src: restore-tests.log
+    dest: "{{ backup_verify_log }}"
+    owner: root
+    group: root
+    mode: '0644'
+    force: false
+
+- name: Deploy the restore-test exporter
+  ansible.builtin.template:
+    src: restore-test-exporter.sh.j2
+    dest: /usr/local/bin/fundament-restore-test-exporter
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Ensure the slow collector registry exists
+  ansible.builtin.file:
+    path: /etc/node_exporter/collectors/slow
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Register the restore-test collector
+  ansible.builtin.file:
+    src: /usr/local/bin/fundament-restore-test-exporter
+    dest: /etc/node_exporter/collectors/slow/restore-test
+    state: link
+
+- name: Prime the restore-test metrics
+  ansible.builtin.command:
+    argv: [/usr/local/bin/fundament-restore-test-exporter]
+  changed_when: false

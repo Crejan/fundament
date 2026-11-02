@@ -1,0 +1,136 @@
+---
+- name: Verify the host is joined
+  ansible.builtin.stat:
+    path: /etc/krb5.keytab
+  register: nfs_server_host_keytab
+  failed_when: not nfs_server_host_keytab.stat.exists
+
+- name: Install the Kerberos support packages
+  ansible.builtin.apt:
+    name: [libsasl2-modules-gssapi-mit, gssproxy]
+    state: present
+
+# rpc-svcgssd looks for the pipefs at the wrong path and is a no-op; gssproxy replaces it.
+- name: Mask rpc-svcgssd
+  ansible.builtin.systemd:
+    name: rpc-svcgssd
+    masked: true
+    enabled: false
+    state: stopped
+  failed_when: false
+
+- name: Enable and start gssproxy
+  ansible.builtin.systemd:
+    name: gssproxy
+    enabled: true
+    state: started
+
+- name: Deploy the gssproxy service for nfsd
+  ansible.builtin.copy:
+    src: 24-nfs-server.conf
+    dest: /etc/gssproxy/24-nfs-server.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart gss stack
+
+# debug_level above 0 dumps full GSS tokens per request.
+- name: Keep gssproxy quiet
+  ansible.builtin.copy:
+    src: gssproxy.conf
+    dest: /etc/gssproxy/gssproxy.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart gss stack
+
+- name: Set the NFSv4 idmap domain
+  ansible.builtin.lineinfile:
+    path: /etc/idmapd.conf
+    regexp: '^\s*Domain\s*='
+    line: "Domain = {{ nfs_server_idmap_domain }}"
+    insertafter: '^\[General\]'
+  notify: Restart idmapd
+
+- name: Ensure the nfsd drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/nfs-kernel-server.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Order nfsd after gssproxy and make it use it
+  ansible.builtin.copy:
+    src: use-gss-proxy.conf
+    dest: /etc/systemd/system/nfs-kernel-server.service.d/use-gss-proxy.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload systemd
+    - Restart gss stack
+
+- name: Install the runtime toggle
+  ansible.builtin.copy:
+    src: fundament-use-gss-proxy
+    dest: /usr/local/sbin/fundament-use-gss-proxy
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Switch the kernel to gssproxy
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-use-gss-proxy]
+  register: nfs_server_gss_runtime
+  changed_when: "'switched' in nfs_server_gss_runtime.stdout"
+
+- name: Read the host keytab
+  ansible.builtin.command:
+    argv: [klist, -kt, /etc/krb5.keytab]
+  register: nfs_server_keytab
+  changed_when: false
+  check_mode: false
+
+- name: Add the nfs/ principal
+  when: ('nfs/' ~ nfs_server_fqdn ~ '@' ~ nfs_server_realm) not in nfs_server_keytab.stdout
+  block:
+    - name: Look for an admin ticket
+      ansible.builtin.stat:
+        path: "{{ nfs_server_admin_ccache }}"
+      register: nfs_server_ccache
+
+    - name: Refuse without an admin ticket
+      ansible.builtin.fail:
+        msg: >-
+          nfs/{{ nfs_server_fqdn }} is not in the host keytab and adding it takes the directory's
+          admin: place a ticket at {{ nfs_server_admin_ccache }} (kinit -c) and converge again.
+      when: not nfs_server_ccache.stat.exists
+
+    - name: Add the service principal
+      ansible.builtin.command:
+        argv: [ipa, service-add, --force, "nfs/{{ nfs_server_fqdn }}"]
+      environment:
+        KRB5CCNAME: "FILE:{{ nfs_server_admin_ccache }}"
+      register: nfs_server_service_add
+      changed_when: nfs_server_service_add.rc == 0
+      failed_when: nfs_server_service_add.rc != 0 and 'already exists' not in nfs_server_service_add.stderr
+
+    # -r retrieves without rotating: a rebuilt container must not bump the kvno and invalidate
+    # the clients' cached service tickets. The plain fetch only when no key exists yet.
+    - name: Retrieve the existing key
+      ansible.builtin.command:
+        argv: [ipa-getkeytab, -r, -s, "{{ nfs_server_directory }}", -p, "nfs/{{ nfs_server_fqdn }}", -k, /etc/krb5.keytab]
+      environment:
+        KRB5CCNAME: "FILE:{{ nfs_server_admin_ccache }}"
+      register: nfs_server_retrieved
+      changed_when: nfs_server_retrieved.rc == 0
+      failed_when: false
+
+    - name: Generate the first key
+      ansible.builtin.command:
+        argv: [ipa-getkeytab, -s, "{{ nfs_server_directory }}", -p, "nfs/{{ nfs_server_fqdn }}", -k, /etc/krb5.keytab]
+      environment:
+        KRB5CCNAME: "FILE:{{ nfs_server_admin_ccache }}"
+      changed_when: true
+      when: nfs_server_retrieved.rc != 0

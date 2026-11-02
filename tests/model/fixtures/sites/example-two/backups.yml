@@ -1,8 +1,10 @@
 repositories:
-  far: {provider: far-box, path: /backups/site}
+  far: {provider: far-box, path: /backups/site, account: site}
 entries:
   family:
     host: hv1
     source: {zfs: [tank/family]}
     target: {restic: far}
     schedule: daily
+    timeout: 8h
+    stale_after: 2d

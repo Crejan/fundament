@@ -1,0 +1,33 @@
+# Rendered by fundament.storage.backup; do not edit.
+{% for name, counts in backup_sanoid.policies | dictsort %}
+
+[template_{{ name }}]
+frequently = 0
+hourly = {{ counts.hourly }}
+daily = {{ counts.daily }}
+monthly = {{ counts.monthly }}
+yearly = {{ counts.yearly }}
+autosnap = yes
+autoprune = yes
+{% endfor %}
+{% for source, policy in backup_sanoid.sources | dictsort %}
+
+[{{ source }}]
+use_template = {{ policy }}
+recursive = yes
+{% endfor %}
+{% for destination, keep in backup_sanoid.destinations | dictsort %}
+
+[template_copy_{{ loop.index }}]
+frequently = 0
+hourly = 0
+daily = {{ keep.daily }}
+monthly = {{ keep.monthly }}
+yearly = {{ keep.yearly }}
+autosnap = no
+autoprune = yes
+
+[{{ destination }}]
+use_template = copy_{{ loop.index }}
+recursive = yes
+{% endfor %}

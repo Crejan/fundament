@@ -1,0 +1,32 @@
+---
+argument_specs:
+  main:
+    short_description: The pool key, the load-key drop-in and the guarded creation of a pool
+    description:
+    - Places a file-keyed pool's key before anything can abort, refuses a key that differs,
+      and creates a pool only when zfs_pool_create names it.
+    options:
+      zfs_pool_pools:
+        type: dict
+        required: true
+        description: Pool key to zpool, key_ref, vdev, drives, options, properties, boot.
+          Bound.
+      zfs_pool_create:
+        type: str
+        default: ''
+        description: The one pool this run creates; set by the playbook, never by a level.
+      zfs_pool_key_dir:
+        type: path
+        default: /etc/zfs/keys
+        description: Root-only directory of the key files, on the boot pool.
+      zfs_pool_default_properties:
+        type: dict
+        default:
+          compression: lz4
+          acltype: posixacl
+          xattr: sa
+          atime: 'off'
+          dnodesize: auto
+          sync: standard
+          recordsize: 128K
+        description: Pool root properties before the site's.

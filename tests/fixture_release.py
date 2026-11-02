@@ -15,7 +15,7 @@ PRODUCT = ROOT / "collections" / "ansible_collections" / "fundament"
 def fixture_release(base: Path) -> Path:
     """`<base>/release` holding copies (no links: a role must lie inside the root)."""
     root = base / "release"
-    for collection in ("core", "linux", "virt", "identity", "cloud", "edge"):
+    for collection in ("core", "linux", "virt", "identity", "cloud", "edge", "storage"):
         shutil.copytree(PRODUCT / collection,
                         root / "ansible_collections" / "fundament" / collection,
                         ignore=shutil.ignore_patterns("__pycache__"))

@@ -1,0 +1,52 @@
+---
+argument_specs:
+  main:
+    short_description: The NFSv4-only server, its exports and the GSS stack
+    description:
+    - Renders the exports, turns NFSv3 off, with a krb5 share sets up gssproxy and the nfs/
+      principal, and primes the snapshots of a homes share.
+    options:
+      nfs_server_exports:
+        type: dict
+        required: true
+        description: Export path to owner, group, mode, options, clients. Bound.
+      nfs_server_home_root:
+        type: str
+        required: true
+        description: 'The homes export the snapshot primer walks; empty: no primer. Bound.'
+      nfs_server_kerberos:
+        type: bool
+        required: true
+        description: A share asks for krb5. Bound.
+      nfs_server_idmap_domain:
+        type: str
+        required: true
+        description: The NFSv4 idmap domain. Bound.
+      nfs_server_realm:
+        type: str
+        required: true
+        description: The realm of the nfs/ principal; empty without krb5. Bound.
+      nfs_server_directory:
+        type: str
+        required: true
+        description: The directory server that issues the keytab. Bound.
+      nfs_server_fqdn:
+        type: str
+        required: true
+        description: The host's FQDN in the principal. Bound.
+      nfs_server_threads:
+        type: int
+        default: 8
+        description: nfsd threads.
+      nfs_server_admin_ccache:
+        type: path
+        default: /run/fundament-admin.ccache
+        description: An admin ticket a hand places for the first nfs/ principal.
+      nfs_server_snapshot_primer_boot_delay:
+        type: str
+        default: 1min
+        description: nfsd and the bind mounts are up by then.
+      nfs_server_snapshot_primer_interval:
+        type: str
+        default: 4min
+        description: Catches new snapshots; mounts persist once made.

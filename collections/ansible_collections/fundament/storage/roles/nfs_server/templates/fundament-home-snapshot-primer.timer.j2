@@ -1,0 +1,9 @@
+[Unit]
+Description=Mount every snapshot of the NFS homes on the host
+
+[Timer]
+OnBootSec={{ nfs_server_snapshot_primer_boot_delay }}
+OnUnitActiveSec={{ nfs_server_snapshot_primer_interval }}
+
+[Install]
+WantedBy=timers.target

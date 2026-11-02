@@ -1,0 +1,36 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart NFS server
+  ansible.builtin.systemd:
+    name: nfs-kernel-server
+    state: restarted
+
+# nfsd's upcall reconnects only when nfsd starts after gssproxy; a lone gssproxy restart denies
+# every krb5 mount until nfsd restarts. Always both, in order.
+- name: Restart gss stack
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop: [gssproxy, nfs-kernel-server]
+
+- name: Reload NFS exports
+  ansible.builtin.command:
+    argv: [exportfs, -ra]
+  changed_when: true
+
+- name: Flush the idmap cache
+  ansible.builtin.command:
+    argv: [nfsidmap, -c]
+  changed_when: true
+  failed_when: false
+  listen: Restart idmapd
+
+- name: Restart nfs-idmapd
+  ansible.builtin.systemd:
+    name: nfs-idmapd
+    state: restarted
+  failed_when: false
+  listen: Restart idmapd

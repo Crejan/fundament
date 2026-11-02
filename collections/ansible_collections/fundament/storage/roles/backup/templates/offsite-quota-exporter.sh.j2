@@ -1,0 +1,141 @@
+#!/bin/bash
+# off-site quota exporter - Managed by Ansible
+# Reads referenced/refquota for every off-site backup account and publishes them
+# for the node_exporter textfile collector. Today the first symptom of a full
+# quota is a failed backup; this makes it visible weeks earlier.
+#
+# referenced/refquota rather than used/quota: `used` includes snapshots, and the
+# zfsnap cron snapshots the backups dataset recursively (the provider's snapshot TTL).
+# Under
+# `quota` the lab's own retention would eat the account holder's allowance, which
+# they can neither see nor influence. refquota is what ZFS enforces against
+# `referenced`, so the numbers here are the ones that actually stop a backup.
+#
+# The metric names keep saying used/quota deliberately: they describe what the
+# account occupies and the limit that applies to it, which is unchanged and now
+# measured correctly. Renaming them would break the alert rules, the dashboard
+# and the history for a distinction that only exists inside ZFS.
+#
+# The remote key is restricted to ONE read-only command by its authorized_keys
+# entry (the provider's setup), so nothing here can write on the
+# backup server.
+#
+# off-site unreachable is NOT fatal: the previous sample is carried forward and
+# offsite_quota_last_success goes to 0, so thresholds keep evaluating on stale
+# but real data instead of the series vanishing.
+set -u
+
+METRICS_DIR="{{ backup_metrics_dir }}"
+OUT="${METRICS_DIR}/offsite_quota.prom"
+KEY="{{ zfs_backup_offsite_quota_key_dest }}"
+TARGET="{{ backup_quota.target }}"
+DATASET="{{ backup_quota.dataset }}"
+ROOT="{{ offsite_account_root }}"
+
+ACCOUNTS=({% for a in backup_quota.accounts %}"{{ a }}" {% endfor %})
+
+RAW=$(mktemp)
+ERR=$(mktemp)
+F_PRESENT=$(mktemp); F_USED=$(mktemp); F_QUOTA=$(mktemp)
+trap 'rm -f "$RAW" "$ERR" "$F_PRESENT" "$F_USED" "$F_QUOTA"' EXIT
+
+OK=1
+# Carried forward from the previous sample if the probe cannot reach the server,
+# same as the per-account series - a booked-capacity figure that vanishes would
+# resolve the very alert it exists to raise.
+TOTAL_USED=""
+TOTAL_AVAIL=""
+# No command argument: the authorized_keys entry forces the remote command.
+#
+# ssh's own diagnosis is kept and logged. Discarding it costs an afternoon later:
+# The probe's alert says only that the probe exits non-zero, and
+# "Permission denied", "Host key verification failed" and a connect timeout are
+# three different repairs that look identical from the alert. This runs under
+# systemd, so stderr lands in the unit's journal.
+if ! timeout 120 ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+        -o ConnectTimeout=20 "$TARGET" true > "$RAW" 2>"$ERR"; then
+    echo "fundament-offsite-quota-exporter: ${TARGET} unreachable, keeping the previous sample: $(tr '\n' ' ' < "$ERR")" >&2
+    OK=0
+fi
+
+if [ "$OK" -eq 1 ]; then
+    # Report every account the SERVER lists, not just the ones declared here.
+    # Onboarding creates one dataset per person, so the declared
+    # list covers the four infrastructure accounts and nothing else - iterating
+    # over it meant the accounts that actually fill up emitted no series at all,
+    # and a quota they had already exceeded was invisible rather than alerting.
+    # Direct children only: the parent dataset carries the sum, which would
+    # otherwise dominate every threshold.
+    while IFS=$'\t' read -r name refer refquota used avail; do
+        [ -n "$name" ] || continue
+        # `zfs list -p` prints "-" for an unset property; anything non-numeric is 0.
+        case "$refer" in ''|*[!0-9]*) refer=0 ;; esac
+        case "$refquota" in ''|*[!0-9]*) refquota=0 ;; esac
+        case "$used" in ''|*[!0-9]*) used=0 ;; esac
+        case "$avail" in ''|*[!0-9]*) avail=0 ;; esac
+
+        # The account root carries the booked capacity. Its `available` is the
+        # number that decides whether more storage has to be bought - no amount
+        # of moving quotas around creates space that was never paid for.
+        if [ "$name" = "$ROOT" ]; then
+            TOTAL_USED=$used
+            TOTAL_AVAIL=$avail
+            continue
+        fi
+
+        acct=${name#"${DATASET}/"}
+        # skip anything that is not a direct child of the backups dataset
+        [ "$name" != "$acct" ] || continue
+        case "$acct" in */*) continue ;; esac
+        printf 'offsite_account_present{account="%s"} 1\n' "$acct" >> "$F_PRESENT"
+        printf 'offsite_account_used_bytes{account="%s"} %s\n' "$acct" "$refer" >> "$F_USED"
+        printf 'offsite_account_quota_bytes{account="%s"} %s\n' "$acct" "$refquota" >> "$F_QUOTA"
+    done < "$RAW"
+
+    # The declared accounts are the ones whose ABSENCE is a fault: the server
+    # cannot report a dataset that was never created, so The missing-account alert
+    # needs an expectation to compare against.
+    for acct in "${ACCOUNTS[@]}"; do
+        grep -qF "offsite_account_present{account=\"${acct}\"} 1" "$F_PRESENT" && continue
+        printf 'offsite_account_present{account="%s"} 0\n' "$acct" >> "$F_PRESENT"
+    done
+elif [ -r "$OUT" ]; then
+    grep '^offsite_account_present{' "$OUT" >> "$F_PRESENT"
+    grep '^offsite_account_used_bytes{' "$OUT" >> "$F_USED"
+    grep '^offsite_account_quota_bytes{' "$OUT" >> "$F_QUOTA"
+    TOTAL_USED=$(awk '/^offsite_total_used_bytes /{print $2}' "$OUT")
+    TOTAL_AVAIL=$(awk '/^offsite_total_available_bytes /{print $2}' "$OUT")
+fi
+
+mkdir -p "$METRICS_DIR"
+TMP=$(mktemp -p "$METRICS_DIR")
+{
+    echo "# HELP offsite_account_present off-site backup account has a dataset on the server"
+    echo "# TYPE offsite_account_present gauge"
+    cat "$F_PRESENT"
+    echo "# HELP offsite_account_used_bytes Bytes the off-site backup account references (ZFS referenced, snapshots excluded)"
+    echo "# TYPE offsite_account_used_bytes gauge"
+    cat "$F_USED"
+    echo "# HELP offsite_account_quota_bytes ZFS refquota of the off-site backup account (0 = unlimited)"
+    echo "# TYPE offsite_account_quota_bytes gauge"
+    cat "$F_QUOTA"
+    if [ -n "$TOTAL_USED" ] && [ -n "$TOTAL_AVAIL" ]; then
+        echo "# HELP offsite_total_used_bytes Bytes used across the whole off-site account"
+        echo "# TYPE offsite_total_used_bytes gauge"
+        echo "offsite_total_used_bytes ${TOTAL_USED}"
+        echo "# HELP offsite_total_available_bytes Bytes left of the booked off-site capacity"
+        echo "# TYPE offsite_total_available_bytes gauge"
+        echo "offsite_total_available_bytes ${TOTAL_AVAIL}"
+    fi
+    echo "# HELP offsite_quota_last_run Unix time of the last off-site quota probe"
+    echo "# TYPE offsite_quota_last_run gauge"
+    echo "offsite_quota_last_run $(date +%s)"
+    echo "# HELP offsite_quota_last_success Whether the last off-site quota probe succeeded (1=ok, 0=fail)"
+    echo "# TYPE offsite_quota_last_success gauge"
+    echo "offsite_quota_last_success ${OK}"
+} > "$TMP"
+
+# mktemp creates 0600; node_exporter runs unprivileged and must be able to read it.
+chmod 0644 "$TMP"
+mv "$TMP" "$OUT"
+exit 0

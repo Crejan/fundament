@@ -1,0 +1,78 @@
+---
+- name: Install the NFS server packages
+  ansible.builtin.apt:
+    name: [nfs-kernel-server, nfs-common, acl]
+    state: present
+    update_cache: true
+
+- name: Configure the nfsd defaults
+  ansible.builtin.template:
+    src: nfs-kernel-server.j2
+    dest: /etc/default/nfs-kernel-server
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart NFS server
+
+# Clients pin vers=4.x: v3 needs rpcbind and mountd on extra ports and adds NLM, unused attack
+# surface. The thread count is read from nfs.conf on current releases, the old default file
+# may be ignored: both, same value.
+- name: Turn NFSv3 off and set the thread count
+  ansible.builtin.template:
+    src: fundament.conf.j2
+    dest: /etc/nfs.conf.d/fundament.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart NFS server
+
+- name: Create the export directories
+  ansible.builtin.file:
+    path: "{{ item.key }}"
+    state: directory
+    owner: "{{ item.value.owner }}"
+    group: "{{ item.value.group }}"
+    mode: "{{ item.value.mode }}"
+  loop: "{{ nfs_server_exports | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Render the exports
+  ansible.builtin.template:
+    src: exports.j2
+    dest: /etc/exports
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload NFS exports
+
+- name: Size the sunrpc slot table
+  ansible.builtin.copy:
+    src: 90-nfs-tuning.conf
+    dest: /etc/sysctl.d/90-nfs-tuning.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: nfs_server_tuning
+
+# May not exist in a container before NFS starts: tolerated.
+- name: Apply the slot table
+  ansible.builtin.command:
+    argv: [sysctl, -p, /etc/sysctl.d/90-nfs-tuning.conf]
+  when: nfs_server_tuning.changed
+  changed_when: true
+  failed_when: false
+
+- name: Enable and start the NFS server
+  ansible.builtin.systemd:
+    name: nfs-kernel-server
+    enabled: true
+    state: started
+
+- name: Set up the snapshot primer
+  ansible.builtin.include_tasks: primer.yml
+  when: nfs_server_home_root | length > 0
+
+- name: Set up Kerberos
+  ansible.builtin.include_tasks: kerberos.yml
+  when: nfs_server_kerberos

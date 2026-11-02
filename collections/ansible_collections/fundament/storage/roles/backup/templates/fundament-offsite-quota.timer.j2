@@ -1,0 +1,10 @@
+[Unit]
+Description=Off-site quota probe
+
+[Timer]
+OnCalendar={{ backup_quota_schedule }}
+Persistent=true
+RandomizedDelaySec={{ backup_quota_randomized_delay }}
+
+[Install]
+WantedBy=timers.target

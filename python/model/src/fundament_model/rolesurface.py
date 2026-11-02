@@ -111,6 +111,21 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
        for digest in ("118a3f2cb2d1c475", "89fb5e73e80bb6a0", "8c42e6c670a6c230",
                       "9af2dad5dd8116a3", "9c19a532ffc620f3", "b0db78108b5cba51",
                       "e23badd3628fbd10")},
+    # fundament.storage
+    ("fundament.storage.nfs_server", "files/24-nfs-server.conf", "apt-insecure", "", "",
+     "trusted = yes"):
+        "gssproxy's service option, in a file written to /etc/gssproxy: no apt text",
+    ("fundament.storage.zfs_pool", "tasks/create.yml", "shell", "Create the pool",
+     "281e7c7c2e642d79",
+     "{{ ['zpool', 'create'] + (zfs_pool_item.value.options | dict2items | map(attribute='key') "
+     "| zip(zfs_pool_item.value.options | dict2items | map(attribute='value')) | map('join', "
+     "'=') | map('regex_replace', '^', '-o') | list) + (zfs_pool_root | dict2items | "
+     "map(attribute='key') | zip(zfs_pool_root | dict2items | map(attribute='value')) | "
+     "map('join', '=') | map('regex_replace', '^', '-O') | list) + [zfs_pool_item.value.zpool] "
+     "+ ([] if zfs_pool_item.value.vdev == 'single' else [zfs_pool_item.value.vdev]) + "
+     "zfs_pool_item.value.drives }}"):
+        "a computed argv with the literal program zpool: options, properties and drives vary "
+        "in number, the model's grammars hold each word, and no shell parses them",
 }
 
 RULES = {

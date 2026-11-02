@@ -1,0 +1,103 @@
+---
+- name: Install the pinned restic
+  ansible.builtin.import_tasks: restic.yml
+  when: backup_repositories | length > 0
+
+- name: Ensure the settings and secret directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/fundament, mode: '0755'}
+    - {path: /etc/fundament/backup, mode: '0700'}
+
+- name: Deliver the repository keys
+  fundament.core.secret_file:
+    ref: "{{ item.value.key_ref }}"
+    dest: "{{ item.value.key_file }}"
+    owner: root
+    group: root
+    mode: '0400'
+    on_differ: replace
+  loop: "{{ backup_repositories | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Deliver the repository passwords
+  fundament.core.secret_file:
+    ref: "{{ item.value.password_ref }}"
+    dest: "{{ item.value.password_file }}"
+    owner: root
+    group: root
+    mode: '0400'
+    on_differ: replace
+  loop: "{{ backup_repositories | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# BatchMode refuses an unknown host: a repository without a pinned key fails loudly.
+- name: Pin the providers' host keys
+  ansible.builtin.template:
+    src: known_hosts.j2
+    dest: /etc/fundament/backup/known_hosts
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Put the kit's program on the path
+  ansible.builtin.file:
+    src: "{{ backup_kit_prefix }}/current/venv/bin/fundament-backup"
+    dest: /usr/local/sbin/fundament-backup
+    state: link
+    force: true
+
+# Paths and policy only: keys and passwords stay in the files the settings name.
+- name: Render the settings
+  ansible.builtin.template:
+    src: backup.json.j2
+    dest: /etc/fundament/backup.json
+    owner: root
+    group: root
+    mode: '0644'
+
+# Before any unit exists and before the service's phase: a restored dump is in place when it
+# first comes up, and a backup never runs ahead of it.
+- name: Restore a fresh service, or prove there is nothing to restore
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-backup, reprovision, "{{ item }}"]
+  loop: "{{ backup_reprovision }}"
+  register: backup_reprovisioned
+  changed_when: "'changed' in backup_reprovisioned.stdout"
+
+- name: Set up the restore-test register
+  ansible.builtin.import_tasks: verify.yml
+  when: backup_has_verify
+
+- name: Set up snapshots and the collectors
+  ansible.builtin.import_tasks: zfs.yml
+  when: backup_has_zfs
+
+- name: Retire what no entry accounts for
+  ansible.builtin.import_tasks: retire.yml
+
+- name: Schedule and monitor every unit
+  ansible.builtin.include_role:
+    name: fundament.linux.monitored_job
+  vars:
+    monitored_job_jobs: "{{ backup_jobs | dict2items | map(attribute='value') | list }}"
+  when: backup_jobs | length > 0
+
+# An initialised instance whose repository holds nothing yet: back up now, or hours exist in
+# which a reprovision legitimately bootstraps empty over data still good elsewhere.
+- name: Seed an empty repository
+  ansible.builtin.include_tasks: seed.yml
+  loop: "{{ backup_reprovisioned.results | default([]) }}"
+  loop_control:
+    loop_var: backup_seed
+    label: "{{ backup_seed.item }}"
+  when:
+    - backup_writer
+    - "'seed' in (backup_seed.stdout | default(''))"

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The kernel's switch to gssproxy; a redirect, which no module does on /proc.
+if [ "$(cat /proc/net/rpc/use-gss-proxy)" != "1" ]; then
+    echo 1 > /proc/net/rpc/use-gss-proxy
+    echo switched to gss-proxy
+fi

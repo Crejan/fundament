@@ -1,0 +1,42 @@
+---
+# The mount resolves its server at first access: an unresolvable name would surface as a 30 s
+# automount timeout at somebody's login. Named at apply time.
+- name: Resolve the server of {{ nfs_client_item.key }}
+  ansible.builtin.command:
+    argv: [getent, ahosts, "{{ nfs_client_item.value.src | regex_replace(':.*', '') }}"]
+  register: nfs_client_dns
+  changed_when: false
+  failed_when: nfs_client_dns.rc not in [0, 2]
+  check_mode: false
+
+- name: Require the server's name
+  ansible.builtin.assert:
+    that: nfs_client_dns.rc == 0
+    fail_msg: "{{ nfs_client_item.value.src }} does not resolve here: add its DNS record first."
+    quiet: true
+
+- name: Write the fstab line of {{ nfs_client_item.key }}
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^\S+\s+{{ nfs_client_item.key | regex_escape }}\s'
+    line: "{{ nfs_client_item.value.src }} {{ nfs_client_item.key }} nfs4 {{ nfs_client_item.value.opts }} 0 0"
+  register: nfs_client_fstab
+
+- name: Reload systemd for the new fstab unit
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: nfs_client_fstab.changed
+
+# The generator emits both units, and an active mount keeps the automount off the path.
+- name: Stop the mount so the automount can claim the path
+  ansible.builtin.systemd:
+    name: "{{ nfs_client_item.value.unit | regex_replace('[.]automount\\Z', '.mount') }}"
+    state: stopped
+  failed_when: false
+  when: nfs_client_fstab.changed
+
+- name: Enable and start the automount
+  ansible.builtin.systemd:
+    name: "{{ nfs_client_item.value.unit }}"
+    enabled: true
+    state: started

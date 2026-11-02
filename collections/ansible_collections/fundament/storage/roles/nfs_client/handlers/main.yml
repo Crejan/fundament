@@ -1,0 +1,14 @@
+---
+- name: Flush the idmap cache
+  ansible.builtin.command:
+    argv: [nfsidmap, -c]
+  changed_when: true
+  failed_when: false
+  listen: Restart NFS idmapd
+
+- name: Restart nfs-idmapd
+  ansible.builtin.systemd:
+    name: nfs-idmapd
+    state: restarted
+  failed_when: false
+  listen: Restart NFS idmapd

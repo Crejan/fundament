@@ -1,0 +1,13 @@
+---
+# Creates one declared pool: never part of a converge. `host` is the pool's host, `pool` its
+# key in storage.yml; the role refuses a pool that exists, is importable, or whose drives
+# carry partitions.
+- name: Create a declared ZFS pool
+  hosts: "{{ host }}"
+  gather_facts: false
+  tasks:
+    - name: Run the pool role with the create verb
+      ansible.builtin.include_role:
+        name: fundament.storage.zfs_pool
+      vars:
+        zfs_pool_create: "{{ pool }}"

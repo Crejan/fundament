@@ -1,0 +1,185 @@
+#!/bin/bash
+# nfsd per-client state exporter for the node_exporter textfile collector.
+#
+# Reads /proc/fs/nfsd/clients/*/{info,states} and /proc/fs/nfsd/pool_stats,
+# which node_exporter's nfsd collector does not expose. Surfaces courtesy
+# clients, dead callback paths and delegation counts per client.
+#
+# Metric families are emitted CONTIGUOUSLY (HELP/TYPE then all samples of that
+# family) - the textfile collector rejects a file with interleaved families.
+# Written atomically via a temp file + mv, mode 0644 (a 0600 .prom is silently
+# dropped in full by node_exporter).
+set -u
+
+TEXTFILE_DIR="{{ nfsd_exporter_textfile_dir }}"
+{% raw %}
+OUTPUT="${TEXTFILE_DIR}/nfsd_clients.prom"
+CLIENTS_DIR=/proc/fs/nfsd/clients
+POOL_STATS=/proc/fs/nfsd/pool_stats
+
+# nfsd not loaded: drop any stale file so alerts see absence, not old data.
+if [ ! -d "$CLIENTS_DIR" ]; then
+  rm -f "$OUTPUT"
+  exit 0
+fi
+
+TMP=$(mktemp "${OUTPUT}.XXXXXX") || exit 1
+trap 'rm -f "$TMP"' EXIT
+
+prom_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\n'
+}
+
+# shellcheck disable=SC2034  # emit_client reads these through a nameref.
+declare -a C_ID C_ADDR C_NAME C_STATUS C_CB C_RENEW C_REVOKED
+declare -a C_STATES C_DELEG C_OPEN C_LOCK
+N=0
+
+for dir in "$CLIENTS_DIR"/*/; do
+  [ -f "${dir}info" ] || continue
+
+  info=$(awk -F': ' '
+    /^clientid:/                { cid = $2 }
+    /^address:/                 { addr = $2 }
+    /^status:/                  { st = $2 }
+    /^seconds from last renew:/ { renew = $2 }
+    /^name:/                    { nm = $2 }
+    /^callback state:/          { cb = $2 }
+    /^admin-revoked states:/    { rv = $2 }
+    END { printf "%s|%s|%s|%s|%s|%s|%s", cid, addr, st, renew, nm, cb, rv }
+  ' "${dir}info" 2>/dev/null)
+
+  [ -n "$info" ] || continue
+
+  IFS='|' read -r cid addr status renew name cb revoked <<< "$info"
+
+  # Strip surrounding quotes from the quoted info fields.
+  addr=${addr//\"/}
+  name=${name//\"/}
+
+  # address is "192.0.2.10:894"; the source port churns on every remount,
+  # so label on the bare IP only.
+  addr=${addr%:*}
+
+  # name is "Linux NFSv4.2 host.example.org"; take the trailing FQDN
+  # and shorten to the inventory hostname. Fall back to the address.
+  client=${name##* }
+  client=${client%%.*}
+  case "$client" in
+    ''|*[!A-Za-z0-9_-]*) client=$addr ;;
+  esac
+
+  [ -n "$cid" ] || cid="unknown"
+  [ -n "$status" ] || status="unknown"
+  case "$renew" in ''|*[!0-9]*) renew=0 ;; esac
+  case "$revoked" in ''|*[!0-9]*) revoked=0 ;; esac
+
+  # states is a seq_file walked under nfsd locks; count in one pass.
+  counts="0|0|0|0"
+  if [ -r "${dir}states" ]; then
+    counts=$(awk '
+      /^- 0x/          { t++ }
+      /\{ type: open/  { o++ }
+      /\{ type: deleg/ { d++ }
+      /\{ type: lock/  { l++ }
+      END { printf "%d|%d|%d|%d", t+0, o+0, d+0, l+0 }
+    ' "${dir}states" 2>/dev/null)
+    [ -n "$counts" ] || counts="0|0|0|0"
+  fi
+  IFS='|' read -r st_total st_open st_deleg st_lock <<< "$counts"
+
+  C_ID[N]=$cid
+  C_ADDR[N]=$addr
+  C_NAME[N]=$client
+  C_STATUS[N]=$status
+  C_CB[N]=$cb
+  C_RENEW[N]=$renew
+  C_REVOKED[N]=$revoked
+  C_STATES[N]=$st_total
+  C_OPEN[N]=$st_open
+  C_DELEG[N]=$st_deleg
+  C_LOCK[N]=$st_lock
+  N=$((N + 1))
+done
+
+# Common label set for every per-client family.
+labels() {
+  printf 'client="%s",addr="%s",clientid="%s"' \
+    "$(prom_escape "${C_NAME[$1]}")" \
+    "$(prom_escape "${C_ADDR[$1]}")" \
+    "$(prom_escape "${C_ID[$1]}")"
+}
+
+# Emit one per-client gauge family from a named array.
+emit_client() {
+  local metric=$1 help=$2 i
+  local -n arr=$3
+  echo "# HELP nfsd_${metric} ${help}"
+  echo "# TYPE nfsd_${metric} gauge"
+  for ((i = 0; i < N; i++)); do
+    printf 'nfsd_%s{%s} %s\n' "$metric" "$(labels "$i")" "${arr[$i]}"
+  done
+}
+
+{
+  echo '# HELP nfsd_exporter_run_timestamp_seconds Unix timestamp of the last nfsd exporter run.'
+  echo '# TYPE nfsd_exporter_run_timestamp_seconds gauge'
+  printf 'nfsd_exporter_run_timestamp_seconds %s\n' "$(date +%s)"
+
+  echo '# HELP nfsd_clients_total Number of NFSv4 clients known to nfsd.'
+  echo '# TYPE nfsd_clients_total gauge'
+  printf 'nfsd_clients_total %s\n' "$N"
+
+  echo '# HELP nfsd_client_info NFSv4 client metadata (always 1).'
+  echo '# TYPE nfsd_client_info gauge'
+  for ((i = 0; i < N; i++)); do
+    printf 'nfsd_client_info{%s,status="%s"} 1\n' \
+      "$(labels "$i")" "$(prom_escape "${C_STATUS[$i]}")"
+  done
+
+  emit_client client_states 'NFSv4 states held by the client (open + deleg + lock).' C_STATES
+  emit_client client_opens 'NFSv4 open states held by the client.' C_OPEN
+  emit_client client_delegations 'NFSv4 delegations held by the client.' C_DELEG
+  emit_client client_locks 'NFSv4 lock states held by the client.' C_LOCK
+  emit_client client_last_renew_seconds 'Seconds since the client last renewed its lease.' C_RENEW
+  emit_client client_admin_revoked_states 'NFSv4 states administratively revoked for the client.' C_REVOKED
+
+  # Courtesy: the courteous server retains an expired client's state for up to
+  # 24h and only destroys it on conflict, so a dead client can squat unseen.
+  echo '# HELP nfsd_client_courtesy Client lease has expired and is retained in courtesy state (1) or not (0).'
+  echo '# TYPE nfsd_client_courtesy gauge'
+  for ((i = 0; i < N; i++)); do
+    if [ "${C_STATUS[$i]}" = "courtesy" ]; then v=1; else v=0; fi
+    printf 'nfsd_client_courtesy{%s} %s\n' "$(labels "$i")" "$v"
+  done
+
+  # Callback down on a live client means the server cannot recall delegations
+  # and must revoke them instead, which drives the client TEST_STATEID loop.
+  echo '# HELP nfsd_client_callback_up NFSv4 backchannel to the client is UP (1) or not (0).'
+  echo '# TYPE nfsd_client_callback_up gauge'
+  for ((i = 0; i < N; i++)); do
+    if [ "${C_CB[$i]}" = "UP" ]; then v=1; else v=0; fi
+    printf 'nfsd_client_callback_up{%s} %s\n' "$(labels "$i")" "$v"
+  done
+
+  # pool_stats: fields are `pool packets-arrived sockets-enqueued
+  # threads-woken threads-timedout`. Exported raw, not alerted: thread saturation is
+  # not measurable on this kernel.
+  if [ -r "$POOL_STATS" ]; then
+    for fam in packets_arrived:2 sockets_enqueued:3 threads_woken:4 threads_timedout:5; do
+      metric=${fam%%:*}
+      col=${fam##*:}
+      echo "# HELP nfsd_pool_${metric}_total nfsd pool stat ${metric//_/-}."
+      echo "# TYPE nfsd_pool_${metric}_total counter"
+      awk -v col="$col" -v metric="$metric" '
+        /^#/ { next }
+        NF >= 5 { printf "nfsd_pool_%s_total{pool=\"%s\"} %s\n", metric, $1, $col }
+      ' "$POOL_STATS" 2>/dev/null
+    done
+  fi
+
+  # The loops above can end on a false test; guarantee a zero exit so the
+  # `&& mv` below never drops the whole file.
+  true
+} > "$TMP" && chmod 0644 "$TMP" && mv "$TMP" "$OUTPUT" || rm -f "$TMP"
+{% endraw %}

@@ -1,0 +1,19 @@
+---
+- name: Run the backup unit once now
+  ansible.builtin.systemd:
+    name: "backup-{{ backup_seed.item }}.service"
+    state: started
+
+- name: List the repository after the seed
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-backup, snapshots, "{{ backup_seed.item }}"]
+  register: backup_seed_listed
+  changed_when: false
+
+- name: Prove the seed landed
+  ansible.builtin.assert:
+    that: backup_seed_listed.stdout | trim | length > 0
+    fail_msg: >-
+      The seed backup of {{ backup_seed.item }} produced no snapshot: the repository is not yet
+      a safe restore source. Check `journalctl -u backup-{{ backup_seed.item }}.service`.
+    quiet: true

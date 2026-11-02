@@ -1,0 +1,66 @@
+---
+# The key lives on the boot pool, which does not travel with the data drives: a recovery
+# needs it placed before anything below can abort. secret_file compares without the value
+# leaving the store and fails on a key that differs: overwriting it would lose the ability
+# to unlock the pool.
+- name: Place the key of {{ zfs_pool_item.key }}
+  fundament.core.secret_file:
+    ref: "{{ zfs_pool_item.value.key_ref }}"
+    dest: "{{ zfs_pool_key_dir }}/{{ zfs_pool_item.key }}.key"
+    owner: root
+    group: root
+    mode: '0400'
+    on_differ: fail
+  when: zfs_pool_item.value.key_ref | length > 0
+
+- name: Ask whether {{ zfs_pool_item.key }} is imported
+  ansible.builtin.command:
+    argv: [zpool, list, -H, -o, name, "{{ zfs_pool_item.value.zpool }}"]
+  register: zfs_pool_listed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# `zpool list` sees imported pools only; the scan sees drives that carry one.
+- name: Scan the attached drives for an importable pool
+  ansible.builtin.command:
+    argv: [zpool, import]
+  register: zfs_pool_scan
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: zfs_pool_listed.rc != 0
+
+- name: Refuse to create a pool that exists
+  ansible.builtin.fail:
+    msg: "Pool {{ zfs_pool_item.value.zpool }} already exists. Aborting to prevent data loss."
+  when:
+    - zfs_pool_create == zfs_pool_item.key
+    - zfs_pool_listed.rc == 0
+
+- name: Stop at a pool the drives carry and nothing has imported
+  ansible.builtin.fail:
+    msg: >-
+      Pool {{ zfs_pool_item.value.zpool }} is on the attached drives and not imported. This is
+      the recovery case: run `zpool import {{ zfs_pool_item.value.zpool }}` by hand. Creating a
+      pool here would overwrite the data being recovered.
+  when:
+    - zfs_pool_listed.rc != 0
+    - zfs_pool_create == zfs_pool_item.key or zfs_pool_item.value.boot
+    - zfs_pool_scan.stdout is search('^[ ]*pool:[ ]+' ~ (zfs_pool_item.value.zpool | regex_escape) ~ '[ ]*(\\n|\\Z)', multiline=True)
+
+# A rotation pool is exported between runs; one that boots with the host must be there.
+- name: Stop at a pool nothing has created yet
+  ansible.builtin.fail:
+    msg: >-
+      Pool {{ zfs_pool_item.value.zpool }} does not exist. Create it once with the playbook
+      fundament.storage.setup_zfs_pool (host, pool={{ zfs_pool_item.key }}).
+  when:
+    - zfs_pool_listed.rc != 0
+    - zfs_pool_create != zfs_pool_item.key
+    - zfs_pool_item.value.boot
+
+- name: Create {{ zfs_pool_item.key }}
+  ansible.builtin.include_tasks: create.yml
+  when:
+    - zfs_pool_create == zfs_pool_item.key

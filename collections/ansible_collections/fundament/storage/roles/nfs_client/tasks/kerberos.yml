@@ -1,0 +1,36 @@
+---
+- name: Verify the host is joined
+  ansible.builtin.stat:
+    path: /etc/krb5.keytab
+  register: nfs_client_keytab
+  failed_when: not nfs_client_keytab.stat.exists
+
+- name: Install the Kerberos client support
+  ansible.builtin.apt:
+    name: [libsasl2-modules-gssapi-mit]
+    state: present
+
+- name: Ensure the rpc-gssd drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/rpc-gssd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# The stock unit has no Restart=: one exit leaves krb5 mounts unusable.
+- name: Make rpc-gssd self-heal and start after DNS
+  ansible.builtin.copy:
+    src: override.conf
+    dest: /etc/systemd/system/rpc-gssd.service.d/override.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: nfs_client_gssd
+
+- name: Enable and start rpc-gssd
+  ansible.builtin.systemd:
+    name: rpc-gssd
+    enabled: true
+    state: started
+    daemon_reload: "{{ nfs_client_gssd.changed }}"

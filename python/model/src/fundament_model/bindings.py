@@ -17,13 +17,18 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
+from . import backup_plan
 from ._check import DOTTED
 from .cloud import node_tunnel
 from .datasets import (
+    backups_on,
     dataset_properties,
     datasets_on,
+    export_options,
     pools_on,
     prompt_guests,
+    replicas,
+    share_protocol,
     shares_on,
     zfs_dataset,
 )
@@ -55,7 +60,9 @@ from .people import (
 )
 from .policy import admin_sources, flows_to, group_prefixes, nat
 from .query import (
+    classes_of,
     endpoint_segments,
+    exports_on,
     fqdn,
     fqdn_attachment,
     gateway,
@@ -64,6 +71,7 @@ from .query import (
     os_like,
     providers,
     require_host,
+    shares_for_class,
 )
 from .resolve import host_addresses, site_addresses
 from .servers import resolvers, search_list, time_servers
@@ -1278,4 +1286,184 @@ def bind_docs_portal(site: Site, host: str) -> dict[str, Any]:
             Lookup(f"service/{svc.name}/oidc-client-secret") if gated else ""),
         "docs_portal_cookie_secret": Lookup(f"service/{svc.name}/cookie-secret") if gated else "",
         "docs_portal_allowed_groups": list(pub.auth[1]) if gated else [],
+    }
+
+
+# fundament.storage
+ROLES_STORAGE = "fundament.storage"
+_KRB5_SEC = frozenset({"krb5", "krb5i", "krb5p"})
+_GSSD = ("x-systemd.requires=rpc-gssd.service", "x-systemd.after=rpc-gssd.service")
+_IDMAPD = ("x-systemd.requires=nfs-idmapd.service", "x-systemd.after=nfs-idmapd.service")
+
+
+def managed_pools(site: Site, host: str) -> list[Any]:
+    """The pools the role keeps: a file-keyed one and one it may create. A prompt pool is the
+    console's, and no key of it ever reaches the host from here."""
+    return [p for p in pools_on(site, host)
+            if p.key == "file" or (p.key == "none" and p.layout is not None)]
+
+
+def bind_zfs_pool(site: Site, host: str) -> dict[str, Any]:
+    """Each kept pool: its key slot and layout. A rotation pool comes and goes, so only the
+    others load their key at boot."""
+    rotating = {r.pool for r in replicas(site)}
+    pools = {}
+    for pool in managed_pools(site, host):
+        pools[pool.name] = {
+            "zpool": pool.zpool,
+            "key_ref": f"host/{host}/zfs-key-{pool.name}" if pool.key == "file" else "",
+            "vdev": (pool.layout or {}).get("vdev", ""),
+            "drives": list((pool.layout or {}).get("drives", ())),
+            "options": dict(pool.options),
+            "properties": dict(pool.properties),
+            "boot": pool.key == "file" and pool.name not in rotating,
+        }
+    return {"zfs_pool_pools": pools}
+
+
+def _export_options(site: Site, share: Any) -> str:
+    flags = export_options(site, share)
+    words = ["rw" if flags["rw"] else "ro", "sync" if flags["sync"] else "async",
+             "subtree_check" if flags["subtree_check"] else "no_subtree_check",
+             "root_squash" if flags["root_squash"] else "no_root_squash"]
+    if flags["crossmnt"]:
+        words.append("crossmnt")
+    return ",".join([*words, f"sec={share.sec}"])
+
+
+def bind_nfs_server(site: Site, host: str) -> dict[str, Any]:
+    """The exports with their owners, whether a share asks for Kerberos, and the home root
+    the snapshot primer walks."""
+    shares = shares_on(site, host, "nfs")
+    prefixes = {e.share: e.clients for e in exports_on(site, host)}
+    exports = {s.export: {"owner": s.owner or "nobody", "group": s.group or "nogroup",
+                          "mode": s.mode or "0755", "options": _export_options(site, s),
+                          "clients": list(prefixes[s.name])} for s in shares}
+    homes = [s.export for s in shares if s.dataset
+             and site.storage.datasets[s.dataset].homes is not None]
+    krb5 = any(s.sec in _KRB5_SEC for s in shares)
+    return {
+        "nfs_server_exports": exports,
+        "nfs_server_home_root": homes[0] if homes else "",
+        "nfs_server_kerberos": krb5,
+        "nfs_server_idmap_domain": realm(site).domain if krb5 else site.info.base_domain,
+        "nfs_server_realm": realm(site).name if krb5 else "",
+        "nfs_server_directory": _fqdn_or_refusal(site, realm(site).servers[0], "the directory")
+        if krb5 else "",
+        "nfs_server_fqdn": _fqdn_or_refusal(site, host, "the host") if krb5 else "",
+    }
+
+
+def nfs_mounts(site: Site, host: str) -> list[Any]:
+    """The NFS shares the host's classes mount; a server is never a client of itself: the
+    self-mount deadlocks."""
+    require_host(site, host)
+    found = {m.share: m for cls in sorted(classes_of(site, host)) if cls in site.catalogue.classes
+             for m in shares_for_class(site, cls)}
+    shares = site.storage.shares
+    return [m for _, m in sorted(found.items(), key=lambda kv: kv[1].path)
+            if share_protocol(site, shares[m.share]) == "nfs"
+            and site.services[shares[m.share].service].provider_host != host]
+
+
+def _mount_unit(path: str) -> str:
+    """systemd's name of a mount path: `/` to `-`, a literal `-` to `\\x2d`."""
+    return "-".join(p.replace("-", "\\x2d") for p in path.strip("/").split("/")) + ".automount"
+
+
+def bind_nfs_client(site: Site, host: str) -> dict[str, Any]:
+    """Every mount, with its fstab options: the role's base, the flavour's, the share's and
+    on a read-write share the host's extras. A container runs its own rpc.idmapd."""
+    base = _level_value(site, host, f"{ROLES_STORAGE}.nfs_client.nfs_client_base_opts")
+    extra = _level_value(site, host, f"{ROLES_STORAGE}.nfs_client.nfs_client_extra_opts")
+    idmapd = site.hosts[host].kind == "container"
+    mounts: dict[str, Any] = {}
+    krb5 = False
+    for m in nfs_mounts(site, host):
+        own = list(m.options)
+        krb = m.sec in _KRB5_SEC
+        krb5 = krb5 or krb
+        words = [w for w in base if not ("soft" in own and w == "hard")]
+        words = [f"sec={m.sec}", *words, *(_GSSD if krb else ()),
+                 *(_IDMAPD if idmapd else ()), *own]
+        if "ro" not in own:
+            words += extra
+        mounts[m.path] = {"src": f"{m.server}:{m.export}", "opts": ",".join(dict.fromkeys(words)),
+                          "unit": _mount_unit(m.path)}
+    return {
+        "nfs_client_mounts": mounts,
+        "nfs_client_kerberos": krb5,
+        "nfs_client_idmapd": idmapd,
+        "nfs_client_idmap_domain": realm(site).domain if krb5 else site.info.base_domain,
+    }
+
+
+def bind_nfsd_exporter(site: Site, host: str) -> dict[str, Any]:
+    """The kit's textfile directory, which node_exporter reads."""
+    require_host(site, host)
+    return {"nfsd_exporter_textfile_dir": _level_value(
+        site, host, f"{HOST_KIT}.host_kit_textfile_dir")}
+
+
+def _quota_probe(site: Site, host: str) -> dict[str, Any]:
+    """The offsite provider this host's repositories sit on, where it answers a telemetry
+    probe: a ZFS host with a forced command. Without one there is no quota metric."""
+    names = {site.backups.repositories[e.target[1]].provider for e in backups_on(site, host)
+             if e.target[0] == "restic"}
+    for name in sorted(names):
+        spec = site.info.providers[name]
+        if spec.get("kind") == "zfs-host" and spec.get("telemetry_command"):
+            dataset = spec["dataset"]
+            return {"key_ref": f"site/provider/{name}/probe-key",
+                    "target": f"{spec['admin_login']}@{spec['host']}",
+                    "dataset": dataset, "root": dataset.split("/")[0],
+                    "accounts": sorted(spec.get("accounts") or {})}
+    return {}
+
+
+def bind_backup(site: Site, host: str) -> dict[str, Any]:
+    """The settings file and the jobs from the one renderer, the secrets of the repositories
+    the host writes, and for ZFS sources the sanoid sections and the collector's lists."""
+    require_host(site, host)
+    backup_plan.check_references(site, host)
+    writer = _level_value(site, host, f"{ROLES_STORAGE}.backup.backup_writer")
+    metrics = _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir")
+    entries = backups_on(site, host)
+    every = backup_plan.jobs(site, host)  # a non-writer's entries are refused the same
+    jobs = every if writer else {}
+    settings = backup_plan.settings(site, host, metrics, bool(writer))
+    repos = {}
+    known_hosts: list[str] = []
+    for entry in entries:
+        if entry.target[0] != "restic":
+            continue
+        repo = site.backups.repositories[entry.target[1]]
+        files = backup_plan.repo_files(repo.name)
+        repos[repo.name] = {"key_ref": f"site/backup/{repo.name}/key",
+                            "password_ref": f"site/backup/{repo.name}/password",
+                            "key_file": files.key, "password_file": files.password,
+                            }
+        for line in repo.known_hosts:
+            if line not in known_hosts:
+                known_hosts.append(line)
+    has_zfs = any(e.source[0] == "zfs" for e in entries)
+    key_dir = _level_value(site, host, f"{ROLES_STORAGE}.zfs_pool.zfs_pool_key_dir") \
+        if backup_plan.key_pools(site, host) else ""
+    return {
+        "backup_settings": settings,
+        "backup_jobs": jobs,
+        "backup_repositories": repos,
+        "backup_known_hosts": known_hosts,
+        "backup_keep_files": backup_plan.keep_files(site, host, sorted(jobs)),
+        "backup_reprovision": sorted(e.name for e in entries if e.source[0] == "service"),
+        "backup_has_verify": any(e.verify for e in entries),
+        "backup_has_zfs": has_zfs,
+        "backup_key_files": [f"{key_dir}/{p}.key" for p in backup_plan.key_pools(site, host)],
+        "backup_sanoid": backup_plan.sanoid(site, host) if has_zfs else {},
+        "backup_status": backup_plan.status_inputs(site, host) if has_zfs else {},
+        "backup_quota": _quota_probe(site, host) if has_zfs else {},
+        "backup_metrics_dir": metrics,
+        "backup_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+        "backup_verify_log": backup_plan.VERIFY_LOG,
+        "backup_scratch_dir": backup_plan.SCRATCH_DIR,
     }

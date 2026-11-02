@@ -1,0 +1,51 @@
+---
+# Slow tier: reading clients/*/states walks each client's list under nfsd locks, and what it
+# catches burns over hours.
+# A script registered with no runner is green and cannot work: fail instead.
+- name: Check for the shared collector runner
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: nfsd_exporter_runner
+  loop:
+    - /usr/local/bin/node-exporter-run-collectors
+    - /etc/systemd/system/node-exporter-collectors@.service
+    - /etc/systemd/system/node-exporter-collectors-slow.timer
+
+- name: Assert the shared collector runner is installed
+  ansible.builtin.assert:
+    that: nfsd_exporter_runner.results | selectattr('stat.exists') | list | length == 3
+    fail_msg: >-
+      The shared collector runner is missing, so nothing would run the exporter and the nfsd_*
+      metrics would be silently absent. Missing:
+      {{ nfsd_exporter_runner.results | rejectattr('stat.exists') | map(attribute='item') | join(', ') }}
+    quiet: true
+
+- name: Ensure the textfile directory exists
+  ansible.builtin.file:
+    path: "{{ nfsd_exporter_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy the exporter
+  ansible.builtin.template:
+    src: fundament-nfsd-exporter.j2
+    dest: /usr/local/bin/fundament-nfsd-exporter
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Ensure the slow collector registry exists
+  ansible.builtin.file:
+    path: /etc/node_exporter/collectors/slow
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Register the collector in the slow tier
+  ansible.builtin.file:
+    src: /usr/local/bin/fundament-nfsd-exporter
+    dest: /etc/node_exporter/collectors/slow/nfsd
+    state: link

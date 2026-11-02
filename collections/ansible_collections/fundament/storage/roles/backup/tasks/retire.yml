@@ -1,0 +1,29 @@
+---
+# The declaration is the truth in both directions: a removed entry takes its units and metric
+# files along, and so does every unit of a non-writer. These names are this role's.
+- name: List the backup units and metric files
+  ansible.builtin.find:
+    paths:
+      - /etc/systemd/system
+      - "{{ backup_metrics_dir }}"
+    patterns: ['backup-*.service', 'backup-*.timer', 'fundament_backup_*.prom', 'fundament_job_backup-*.prom']
+  register: backup_on_host
+
+# A timer is stopped before its file goes, or systemd keeps firing a unit that no longer exists.
+- name: Stop the timers no entry accounts for
+  ansible.builtin.systemd:
+    name: "{{ item | basename }}"
+    state: stopped
+    enabled: false
+  loop: "{{ backup_on_host.files | map(attribute='path') | list }}"
+  when:
+    - item is search('[.]timer\\Z')
+    - (item | basename) not in backup_keep_files
+
+- name: Remove the units and metric files no entry accounts for
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ backup_on_host.files | map(attribute='path') | list }}"
+  when: (item | basename) not in backup_keep_files
+  notify: Reload systemd

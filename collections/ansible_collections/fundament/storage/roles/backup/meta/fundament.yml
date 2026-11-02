@@ -1,0 +1,20 @@
+---
+per_host:
+- backup_writer
+bound:
+- backup_settings
+- backup_jobs
+- backup_repositories
+- backup_known_hosts
+- backup_keep_files
+- backup_reprovision
+- backup_has_verify
+- backup_has_zfs
+- backup_key_files
+- backup_sanoid
+- backup_status
+- backup_quota
+- backup_metrics_dir
+- backup_kit_prefix
+- backup_verify_log
+- backup_scratch_dir

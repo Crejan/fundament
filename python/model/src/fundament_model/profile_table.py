@@ -21,7 +21,7 @@ from . import bindings
 # ROLE and ANSIBLE_TAGS are the runner's too: a role it resolves, a --tags it passes.
 from ._check import ANSIBLE_TAGS, ROLE, Check  # noqa: F401
 from .catalogue import row_key
-from .datasets import backups_on
+from .datasets import backups_on, shares_on
 from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
@@ -158,6 +158,10 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "hardware_psu_sensors": lambda site, host: bool(
         (hw := _hardware(site, host)) and hw.bmc and hw.bmc.get("sensors")),
     "backups": lambda site, host: bool(backups_on(site, host)),
+    # fundament.storage
+    "zfs_pools": lambda site, host: bool(bindings.managed_pools(site, host)),
+    "nfs_server": lambda site, host: bool(shares_on(site, host, "nfs")),
+    "nfs_client": lambda site, host: bool(bindings.nfs_mounts(site, host)),
     "diag": lambda site, host: bool(diag_nouns(site, host)),
     "realm_member": realm_member,
     "realm_ca_consumer": realm_ca_consumer,

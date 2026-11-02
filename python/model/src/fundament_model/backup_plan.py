@@ -1,0 +1,378 @@
+"""A host's backup entries turned into what the role and the program read: one renderer.
+
+The settings file, the monitored jobs and the sanoid sections come from here, so the host
+and the monitor cannot expand an entry differently, and a wrong entry is refused by name
+before anything is rendered.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from .datasets import backups_on, datasets_on, pools_on, snapshot_policy, zfs_dataset
+from .entities import BackupEntry, Repository, Site
+from .errors import ModelError
+
+PROGRAM = "/usr/local/sbin/fundament-backup"
+SETTINGS_FILE = "/etc/fundament/backup.json"
+SECRET_DIR = "/etc/fundament/backup"
+LOCK_DIR = "/run"
+STATE_DIR = "/var/lib/fundament"
+KNOWN_HOSTS = f"{SECRET_DIR}/known_hosts"
+VERIFY_LOG = f"{STATE_DIR}/restore-tests.log"
+# on the root filesystem: a restored copy never enters a live dataset
+SCRATCH_DIR = f"{STATE_DIR}/scratch"
+RESTORE_DIR = f"{STATE_DIR}/restore"
+DUMP_DIR = f"{STATE_DIR}/dumps"
+VERIFY_EXPORTER = "/usr/local/bin/fundament-restore-test-exporter"
+STATUS_EXPORTER = "/usr/local/bin/fundament-zfs-status-exporter"
+# Source kinds and the target kind each engine serves: the engine follows the target.
+ENGINES = {"restic": (frozenset({"zfs", "service", "tree"}), "restic"),
+           "zfs_send": (frozenset({"zfs"}), "zpool_class")}
+ENGINE_OF_TARGET = {"restic": "restic", "zpool_class": "zfs_send"}
+MARGIN_SEC = 600  # a unit outlives the waits and deadlines inside it
+STOP_TIMEOUT = "5min"  # exports and unmounts after SIGTERM need more than systemd's 90 s
+MOUNT_HOURS = 2  # the default lifetime of a mount, which holds the repository lock as a run does
+# What must read the same on the host and on the monitor; backups.yml overrides.
+DEFAULTS = {"lock_wait": "23400s", "read_lock_wait": "600s", "dataset_timeout": "14400s",
+            "sync_timeout": "21600s", "prune_lock_wait": "14400s", "check_lock_wait": "14400s",
+            "verify_lock_wait": "3600s", "upload_limit_hours": "8-22"}
+_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+_HOURS = re.compile(r"([0-9]{1,2})-([0-9]{1,2})")
+VERBS = ("prune", "check", "verify")
+
+
+def seconds(value: Any, where: str) -> int:
+    """`12h` in seconds; a bare number is seconds already."""
+    text = str(value)
+    try:
+        return int(text[:-1]) * _UNITS[text[-1]] if text[-1:] in _UNITS else int(text)
+    except ValueError:
+        raise ModelError([f"{where}: {value!r} is no duration (<n>[smhd])"]) from None
+
+
+def _required(block: dict[str, Any], key: str, where: str) -> Any:
+    if key not in block:
+        raise ModelError([f"{where}: states no {key}"])
+    return block[key]
+
+
+def defaults_of(site: Site) -> dict[str, Any]:
+    return {**DEFAULTS, **site.backups.defaults}
+
+
+def engine_of(entry: BackupEntry) -> str:
+    """The declared engine, which must serve the entry's source and target."""
+    where = f"backup {entry.name}"
+    engine = entry.settings.get("engine", ENGINE_OF_TARGET[entry.target[0]])
+    if engine not in ENGINES:
+        raise ModelError([f"{where}: no engine {engine} ({', '.join(sorted(ENGINES))})"])
+    sources, target = ENGINES[engine]
+    if entry.source[0] not in sources or entry.target[0] != target:
+        raise ModelError([f"{where}: engine {engine} takes a source of {sorted(sources)} and a "
+                          f"{target} target"])
+    return engine
+
+
+def _block(entry: BackupEntry, verb: str) -> dict[str, Any] | None:
+    return getattr(entry, verb)
+
+
+def _held(entry: BackupEntry, verb: str) -> int:
+    """The longest `verb` holds its target's lock: its deadline, per source for verify."""
+    block = _block(entry, verb)
+    where = f"backup {entry.name} {verb}"
+    longest = seconds(_required(block, "timeout", where), where)
+    return longest * int(block.get("datasets", 1)) if verb == "verify" else longest
+
+
+def check_entry(site: Site, entry: BackupEntry) -> None:
+    """A run's unit outlives its wait for the lock, or the exit 75 naming the holder never
+    comes; a run outwaits whatever may hold its target, or it fails behind it every time."""
+    where = f"backup {entry.name}"
+    engine = engine_of(entry)
+    defaults = defaults_of(site)
+    wait = seconds(defaults["lock_wait"], "backups.yml lock_wait")
+    timeout = seconds(_required(entry.settings, "timeout", where), f"{where} timeout")
+    _required(entry.settings, "stale_after", where)
+    if timeout <= wait + MARGIN_SEC:
+        raise ModelError([f"{where}: timeout {entry.settings['timeout']} is not longer than "
+                          f"lock_wait {defaults['lock_wait']} plus {MARGIN_SEC}s: a run killed "
+                          "while it waits never names what held its target"])
+    holds = {verb: _held(entry, verb) for verb in VERBS if _block(entry, verb)}
+    if engine == "restic":
+        holds["a default mount"] = MOUNT_HOURS * 3600
+    for verb, longest in holds.items():
+        if longest >= wait:
+            raise ModelError([f"{where}: {verb} may hold the target for {longest}s, and a run "
+                              f"waits {defaults['lock_wait']} for it (lock_wait): shorten the "
+                              "one or lengthen the other"])
+
+
+def _target_label(entry: BackupEntry) -> str:
+    return f"{entry.target[0]}:{entry.target[1]}"
+
+
+def _after_units(site: Site, entry: BackupEntry) -> list[str]:
+    kind, value = entry.source
+    after = ["network-online.target"]
+    if kind == "zfs":
+        after.append("zfs.target")
+    elif kind == "service":
+        units = site.catalogue.service_types[site.services[value].type].units
+        after += list(units[:1])
+    return after
+
+
+def check_references(site: Site, host: str) -> None:
+    """What the load reports by name, refused here too: the check_table runs on a site that
+    has problems, and a binding never raises anything but a ModelError."""
+    for entry in backups_on(site, host):
+        kind, value = entry.target
+        table = site.backups.repositories if kind == "restic" else site.backups.pool_classes
+        if value not in table:
+            raise ModelError([f"backup {entry.name}: no {kind} target {value}"])
+        if entry.source[0] == "service":
+            svc = site.services.get(entry.source[1])
+            stype = site.catalogue.service_types.get(svc.type) if svc else None
+            if stype is None or stype.restore is None:
+                raise ModelError([f"backup {entry.name}: service {entry.source[1]} declares no "
+                                  "restore"])
+        if entry.source[0] == "zfs":
+            for root in entry.source[1]:
+                if root not in site.storage.datasets and root not in site.storage.pools:
+                    raise ModelError([f"backup {entry.name}: no dataset or pool {root}"])
+
+
+def jobs(site: Site, host: str) -> dict[str, dict[str, Any]]:
+    """The monitored job of every unit of the host's entries: the run, and the prune, check
+    and verify where scheduled."""
+    defaults = defaults_of(site)
+    out: dict[str, dict[str, Any]] = {}
+    for entry in backups_on(site, host):
+        check_entry(site, entry)
+        engine, label = engine_of(entry), _target_label(entry)
+        base = {"runbook": entry.settings.get("runbook", ""), "idle": True,
+                "after": _after_units(site, entry), "stop_timeout": STOP_TIMEOUT}
+        out[f"backup-{entry.name}"] = {
+            **base, "name": f"backup-{entry.name}",
+            "description": f"Backup {entry.name} ({engine} to {label})",
+            "command": f"{PROGRAM} run {entry.name}",
+            "schedules": [{"on_calendar": entry.schedule, "timeout": str(entry.settings["timeout"]),
+                           "stale_after": str(entry.settings["stale_after"])}]}
+        for verb in VERBS:
+            block = _block(entry, verb)
+            if not block:
+                continue
+            where = f"backup {entry.name} {verb}"
+            inside = seconds(defaults[f"{verb}_lock_wait"], f"backups.yml {verb}_lock_wait") \
+                + _held(entry, verb) + MARGIN_SEC
+            out[f"backup-{entry.name}-{verb}"] = {
+                **base, "name": f"backup-{entry.name}-{verb}",
+                "description": f"Backup {entry.name}: {verb} of {label}",
+                "command": f"{PROGRAM} {verb} {entry.name}",
+                "schedules": [{"on_calendar": block["schedule"], "timeout": f"{inside}s",
+                               "stale_after": str(_required(block, "stale_after", where))}]}
+    return out
+
+
+@dataclass(frozen=True)
+class RepoFiles:
+    """Where a repository's two secrets and its pinned host key lie on a host."""
+    key: str
+    password: str
+    known_hosts: str
+
+
+def repo_files(repo: str) -> RepoFiles:
+    return RepoFiles(f"{SECRET_DIR}/{repo}.key", f"{SECRET_DIR}/{repo}.password",
+                     KNOWN_HOSTS)
+
+
+def _ssh_target(site: Site, repo: Repository) -> tuple[str, str, int | None]:
+    """(login, host, port) of a repository: its own account, else its provider's."""
+    spec = site.info.providers[repo.provider]
+    login = repo.account or spec.get("account")
+    if not login:
+        raise ModelError([f"repository {repo.name}: names no account, and provider "
+                          f"{repo.provider} states none"])
+    return login, spec["host"], spec.get("port")
+
+
+def _ssh_options(files: RepoFiles) -> list[str]:
+    return ["-i", files.key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+            "-o", f"UserKnownHostsFile={files.known_hosts}", "-o", "StrictHostKeyChecking=yes"]
+
+
+def _restic_settings(site: Site, entry: BackupEntry, flat: dict[str, Any]) -> None:
+    repo = site.backups.repositories[entry.target[1]]
+    files = repo_files(repo.name)
+    login, ssh_host, port = _ssh_target(site, repo)
+    remote = f"{login}@{ssh_host}"
+    options = _ssh_options(files)
+    flat.update(
+        repository=f"sftp:{remote}:{repo.path}", password_file=files.password,
+        sftp_command=" ".join(["ssh", *(["-p", str(port)] if port else []), *options, remote,
+                               "-s", "sftp"]),
+        repo_lock=f"{LOCK_DIR}/backup-repo-{repo.name}.lock")
+    if entry.source[0] == "service":
+        flat["sftp_list"] = ["sftp", *options, *(["-P", str(port)] if port else []), "-b", "-",
+                             remote]
+        flat["sftp_path"] = repo.path
+
+
+def _zfs_send_settings(site: Site, entry: BackupEntry, flat: dict[str, Any], metrics: str,
+                       defaults: dict[str, Any]) -> None:
+    prefix = site.backups.pool_classes[entry.target[1]].prefix
+    flat.update(pool_prefix=prefix, pool_lock=f"{LOCK_DIR}/backup-pool-{entry.target[1]}.lock",
+                status_exporter_command=STATUS_EXPORTER,
+                scrub_file=f"{metrics}/fundament_backup_scrub_{entry.name}.prom",
+                # It shares its lock group with a restic run, and outwaits one dataset of it.
+                lock_wait_sec=seconds(defaults["dataset_timeout"], "dataset_timeout") + MARGIN_SEC,
+                sync_timeout_sec=seconds(defaults["sync_timeout"], "sync_timeout"))
+    for key in ("dataset_timeout_sec", "upload_limit_kib", "limit_start_hour", "limit_end_hour"):
+        del flat[key]
+
+
+def _source(site: Site, entry: BackupEntry) -> dict[str, Any]:
+    kind, value = entry.source
+    if kind == "zfs":
+        return {"zfs": [zfs_dataset(site, root).name for root in value]}
+    if kind == "tree":
+        return {"tree": list(value)}
+    restore = site.catalogue.service_types[site.services[value].type].restore
+    return {"dump": {"command": restore["dump"], "stdout": True,
+                     "path": f"{DUMP_DIR}/{entry.name}.dump",
+                     "guard": f"{RESTORE_DIR}/{entry.name}.initialized"}}
+
+
+def _hours(defaults: dict[str, Any]) -> tuple[int, int]:
+    found = _HOURS.fullmatch(str(defaults["upload_limit_hours"]))
+    if not found or not int(found[1]) < int(found[2]) <= 24:
+        raise ModelError([f"backups.yml upload_limit_hours: {defaults['upload_limit_hours']!r} "
+                          "is not <start>-<end> hours of a day"])
+    return int(found[1]), int(found[2])
+
+
+def settings(site: Site, host: str, metrics: str, writer: bool) -> dict[str, Any]:
+    """The settings file: each entry of the host, flat, its repository resolved, every wait
+    in seconds; paths and policy, no secret. `writer`: a repository has one writer, and a
+    second instance of a service reads only."""
+    defaults = defaults_of(site)
+    start, end = _hours(defaults)
+    out = {}
+    for entry in backups_on(site, host):
+        check_entry(site, entry)
+        name, group = entry.name, entry.settings.get("lock_group")
+        flat: dict[str, Any] = {
+            "engine": engine_of(entry), "source": _source(site, entry),
+            "target": _target_label(entry), "writer": writer,
+            "group_lock": f"{LOCK_DIR}/backup-{group}.lock" if group else None,
+            "lock_wait_sec": seconds(defaults["lock_wait"], "lock_wait"),
+            "read_lock_wait_sec": seconds(defaults["read_lock_wait"], "read_lock_wait"),
+            "dataset_timeout_sec": seconds(defaults["dataset_timeout"], "dataset_timeout"),
+            "upload_limit_kib": int(entry.settings.get("upload_limit", 0)),
+            "limit_start_hour": start, "limit_end_hour": end,
+            "ledger_file": f"{metrics}/fundament_backup_{name}.prom",
+            "check_file": f"{metrics}/fundament_backup_check_{name}.prom",
+            "scratch_dir": SCRATCH_DIR,
+        }
+        for verb in VERBS:
+            block = dict(_block(entry, verb) or {})
+            if block:
+                block["timeout_sec"] = seconds(block.pop("timeout"), f"backup {name} {verb}")
+                block["lock_wait_sec"] = seconds(defaults[f"{verb}_lock_wait"], verb)
+                block.setdefault("datasets", 1)
+            flat[verb] = block or None
+        if flat["verify"]:
+            flat["verify"].update(log_file=VERIFY_LOG, scratch_dir=SCRATCH_DIR,
+                                  exporter_command=VERIFY_EXPORTER)
+        if flat["engine"] == "restic":
+            _restic_settings(site, entry, flat)
+        else:
+            _zfs_send_settings(site, entry, flat, metrics, defaults)
+        if entry.source[0] == "service":
+            restore = site.catalogue.service_types[site.services[entry.source[1]].type].restore
+            flat["reprovision"] = {"stop": restore.get("guard"), "load": restore.get("load"),
+                                   "staging_dir": f"{RESTORE_DIR}/{name}.staging"}
+        out[name] = flat
+    return {"backups": out}
+
+
+def keep_files(site: Site, host: str, job_names: list[str]) -> list[str]:
+    """The base names of `backup-*` units and metric files the role keeps on the host;
+    anything else of those names goes with the stale sweep."""
+    keep = {f"{unit}{suffix}" for unit in job_names for suffix in (".service", ".timer")}
+    keep |= {f"fundament_job_{unit}.prom" for unit in job_names}
+    keep |= {f"fundament_backup_{kind}{entry.name}.prom" for entry in backups_on(site, host)
+             for kind in ("", "check_", "scrub_")}
+    return sorted(keep)
+
+
+def _zfs_roots(site: Site, host: str) -> dict[str, Any]:
+    """Sources (datasets marked `backup`), the ignored rest, and the watched roots: the
+    topmost parents of the declared datasets, under which anything undeclared is
+    unprotected."""
+    declared = [d for d in datasets_on(site, host) if not d.received]
+    names = {d.name: zfs_dataset(site, d.name).name for d in declared}
+    parents = sorted({n.rpartition("/")[0] for n in names.values() if "/" in n})
+    roots = [p for p in parents
+             if not any(p != other and p.startswith(other + "/") for other in parents)]
+    return {"sources": sorted(names[d.name] for d in declared if d.backup),
+            "ignore": sorted(names[d.name] for d in declared if not d.backup), "roots": roots}
+
+
+def sanoid(site: Site, host: str) -> dict[str, Any]:
+    """What sanoid and the status collector read: the snapshot policies in use, the
+    sections of the source roots, the destinations of every rotation pool."""
+    entries = [e for e in backups_on(site, host) if e.source[0] == "zfs"]
+    sources: dict[str, str] = {}
+    policies: dict[str, dict[str, int]] = {}
+    offset = None
+    for entry in entries:
+        for root in entry.source[1]:
+            if root in site.storage.datasets:
+                try:
+                    policy = snapshot_policy(site, root)
+                except KeyError as unknown:
+                    raise ModelError([f"backup {entry.name}: root {root}: no snapshot policy "
+                                      f"{unknown}"]) from None
+            else:
+                pool = site.storage.pools[root]
+                policy = site.storage.snapshots.get(pool.snapshots or "")
+            if policy is None:
+                raise ModelError([f"backup {entry.name}: root {root} has no snapshot policy; "
+                                  "the backup reads the newest snapshot"])
+            sources[zfs_dataset(site, root).name] = policy.name
+            policies[policy.name] = {"hourly": policy.hourly, "daily": policy.daily,
+                                     "monthly": policy.monthly, "yearly": policy.yearly}
+            offset = offset if offset is not None else policy.offset
+    destinations: dict[str, dict[str, int]] = {}
+    prefixes: list[str] = []
+    for entry in entries:
+        if entry.target[0] != "zpool_class":
+            continue
+        cls = site.backups.pool_classes[entry.target[1]]
+        prefixes.append(cls.prefix)
+        for number in cls.numbers:
+            for root in entry.source[1]:
+                last = zfs_dataset(site, root).name.rsplit("/", 1)[-1]
+                destinations[f"{cls.prefix}{number}/{last}"] = {
+                    k: int(cls.retention.get(k, 0)) for k in ("daily", "monthly", "yearly")}
+    return {"sources": sources, "policies": policies, "destinations": destinations,
+            "pool_prefixes": sorted(set(prefixes)),
+            # Off the top of the hour: a sanoid prune must not start with the runs reading.
+            "schedule": f"*:{10 if offset is None else offset:02d}:00"}
+
+
+def status_inputs(site: Site, host: str) -> dict[str, Any]:
+    return _zfs_roots(site, host)
+
+
+def key_pools(site: Site, host: str) -> list[str]:
+    """The file-keyed pools the host's zfs entries read: their keys must be in place."""
+    roots = {r.split("/")[0] for e in backups_on(site, host) if e.source[0] == "zfs"
+             for r in e.source[1]}
+    return sorted(p.name for p in pools_on(site, host) if p.name in roots and p.key == "file")

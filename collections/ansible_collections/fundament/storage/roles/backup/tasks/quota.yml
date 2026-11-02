@@ -1,0 +1,41 @@
+---
+# Its own timer, not the collector tiers: it reaches off-site over SSH.
+- name: Deliver the probe key
+  fundament.core.secret_file:
+    ref: "{{ backup_quota.key_ref }}"
+    dest: "{{ backup_quota_key_file }}"
+    owner: root
+    group: root
+    mode: '0400'
+    on_differ: replace
+
+- name: Deploy the quota exporter
+  ansible.builtin.template:
+    src: offsite-quota-exporter.sh.j2
+    dest: /usr/local/bin/fundament-offsite-quota-exporter
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy the quota service
+  ansible.builtin.copy:
+    src: fundament-offsite-quota.service
+    dest: /etc/systemd/system/fundament-offsite-quota.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Deploy the quota timer
+  ansible.builtin.template:
+    src: fundament-offsite-quota.timer.j2
+    dest: /etc/systemd/system/fundament-offsite-quota.timer
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable the quota timer
+  ansible.builtin.systemd:
+    name: fundament-offsite-quota.timer
+    enabled: true
+    state: started
+    daemon_reload: true

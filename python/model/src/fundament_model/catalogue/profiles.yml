@@ -66,6 +66,24 @@ profiles:
     - {role: fundament.linux.dkms_signing, phase: os, os: [debian, ubuntu], bind: dkms_signing}
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
        after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+  # fundament.storage: on whichever host holds a pool, serves or mounts a share or makes a
+  # backup, a fact of the model and not of a class: one site's file server is a container,
+  # another's the pool host. Before the hypervisor's rows: its datasets need the pool's key.
+  storage:
+    - {role: fundament.storage.zfs_pool, phase: storage, when: zfs_pools, os: [debian, ubuntu],
+       bind: zfs_pool}
+    - {role: fundament.storage.nfs_server, phase: storage, when: nfs_server, os: [debian, ubuntu],
+       bind: nfs_server, after: [fundament.linux.identity_client],
+       why: "the Kerberos block needs the host joined"}
+    - {role: fundament.storage.nfs_client, phase: storage, when: nfs_client, os: [debian, ubuntu],
+       bind: nfs_client, after: [fundament.linux.identity_client],
+       why: "a krb5 mount authenticates with the host's keytab"}
+    - {role: fundament.storage.backup, phase: storage, when: backups, os: [debian, ubuntu],
+       bind: backup, after: [fundament.linux.host_kit, fundament.storage.zfs_pool],
+       why: "the program is a kit entry point and the pool key file must exist"}
+    - {role: fundament.storage.nfsd_exporter, phase: observe, when: nfs_server,
+       os: [debian, ubuntu], bind: nfsd_exporter, after: [fundament.linux.host_kit],
+       why: "the textfile directory is the kit's"}
   # fundament.virt: a Proxmox node, then what it carries; the guests converge themselves in
   # their own tier after this one (hypervisor/lxc/vm specs).
   hypervisor:
