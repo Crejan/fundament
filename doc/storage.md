@@ -1,0 +1,189 @@
+# fundament.storage
+
+Pools, shares and backups. Rows, phases, predicates, bindings and `after` reasons live in
+`python/model/src/fundament_model/catalogue/profiles.yml` and nowhere else; the mechanism of
+rows is [model/roles.md](model/roles.md); the site file is
+[model/storage.md](model/storage.md). Options of each role: `meta/argument_specs.yml`; bound and
+per-host options: `meta/fundament.yml`. Every role is debian and ubuntu only: on another family a
+matching row is refused, not skipped, until the site's `also_runs` takes it on.
+
+The profile `storage` belongs to `managed`, so every converged host has it; the predicates decide,
+because which host holds a pool or serves a share is a fact of the model and not of a class: one
+site's file server is a container, another's the pool host.
+
+| Role | Predicate, phase | Section |
+|---|---|---|
+| `zfs_pool` | `zfs_pools` (a file-keyed pool, or a `key: none` pool with a layout), `storage` | [zfs_pool](#zfs_pool) |
+| `nfs_server` | `nfs_server` (the host serves an NFS share), `storage` | [nfs_server](#nfs_server) |
+| `nfs_client` | `nfs_client` (a class of the host mounts an NFS share), `storage` | [nfs_client](#nfs_client) |
+| `backup` | `backups` (an entry names the host), `storage` | [backup](#backup) |
+| `nfsd_exporter` | `nfs_server`, `observe` | [nfsd_exporter](#nfsd_exporter) |
+
+| Playbook | Variables | What |
+|---|---|---|
+| `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; not yet a CLI verb |
+
+The hermetic converge loads only the product's collections, so these roles use builtin modules
+only: `nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands, not `ini_file`,
+`ansible.posix.mount`, `sysctl` or `modprobe`.
+
+## zfs_pool
+
+Places each file-keyed pool's key with `fundament.core.secret_file` (0400, `on_differ: fail`) under
+`zfs_pool_key_dir` as `<pool>.key`, before anything can abort: the key lives on the boot pool, which
+does not travel with the data drives, so a recovery run deploys it and creates nothing. A deployed
+key that differs fails: overwriting it would lose the ability to unlock the pool.
+
+A converge then only checks. A boot pool that is importable stops with the hand command, one that
+does not exist stops naming the playbook. A rotation pool (a pool named by a pool class an entry
+targets) is exported between runs, so its absence is normal and it loads no key at boot. The
+`zfs-load-key` drop-in names each boot pool (`DefaultDependencies=no` breaks the cycle with
+`zfs-mount`).
+
+The playbook sets `zfs_pool_create` to one pool. It refuses a pool that exists or is importable, a
+drive with partitions and a missing drive, then runs `zpool create` with `-o` from `options` and
+`-O` from `zfs_pool_default_properties`, the site's `properties` and the product's cipher.
+
+Traps:
+
+- `zpool list` sees imported pools only, the import scan sees importable ones, `lsblk` a label too
+  damaged to name; the last is scoped to the pool's own drives because the boot pool is partitioned
+  too. A whole-disk ext4 or LUKS passes it, and `zpool create` without `-f` is the backstop.
+- A `prompt` pool is never touched: it is created by hand at the console and no key of it leaves the
+  store from here. The create verb refuses it.
+- One key may open a pool and its rotation pools (a pointer slot): losing it loses every leg.
+
+Not here: `zfs change-key` rotation, which needs a store action to archive the old key; dataset
+convergence (`fundament.virt.container_state_datasets`); ARC and snapshot expiry (the hypervisor).
+
+## nfs_server
+
+NFSv4 only: `nfs-kernel-server`, `/etc/default/nfs-kernel-server` and `/etc/nfs.conf.d/fundament.conf`
+(`vers3 = n`, `threads`; both carry the thread count because releases differ in which they read),
+export directories with their owner, group and mode, `/etc/exports`, the sunrpc slot table. With a
+homes share (a share whose dataset declares `homes`) the snapshot primer timer. With a share whose
+`sec` is `krb5*` the Kerberos block: `gssproxy` replaces `rpc-svcgssd`, the idmap domain, the nfsd
+drop-in, the `nfs/<fqdn>` principal.
+
+Traps:
+
+- Restart gssproxy, then nfsd, always both: nfsd's upcall reconnects only when nfsd starts after
+  gssproxy, and a lone gssproxy restart denies every krb5 mount with `server localhost not
+  responding` in the hypervisor's kernel log, not the container's.
+- `ipa-getkeytab -r` retrieves without rotating: a rebuilt container must not bump the kvno. The
+  key-generating fetch runs only when no key exists.
+- The first `nfs/` principal takes the directory's admin: a hand places a ticket at
+  `nfs_server_admin_ccache` (`kinit -c`) and the role refuses without one.
+- `gssproxy` `debug_level` above 0 dumps full GSS tokens per request.
+- A snapshot automount nfsd triggers inside a container fails silently; one the primer triggers is
+  mounted on the host and propagates back.
+- The default owner `nobody:nogroup` would chown a dataset root: a read-only software share declares
+  `owner: root`, `group: root`.
+
+Not here: masking the hypervisor's `nfs-server`, `fs.leases-enable=0` and the `id_resolver` rule,
+which are the hypervisor role's.
+
+## nfs_client
+
+Each NFS share a class of the host mounts: an `fstab` line and a systemd automount. The options are
+`sec`, `nfs_client_base_opts`, the GSS ordering for krb5, the idmapd ordering in a container, the
+share's own `options` and on a read-write share `nfs_client_extra_opts`. The server's name is
+resolved at apply time. A krb5 mount gets a self-healing `rpc-gssd`; a container runs its own
+`rpc.idmapd` (the host kind decides).
+
+Traps:
+
+- `hard`, never `soft`, on read-write data: `soft` corrupts silently. A share's own `soft` drops the
+  base's `hard`, for a small read-only share with an idle timeout.
+- `vers=4.1` in the base: on 4.2 a copy becomes a server-side COPY whose completion can stay out for
+  good.
+- No idle timeout on homes: the last unmount drops the client ID and starts a revoked-state storm.
+- A remount does not apply `hard` or `nconnect`, which are fixed at the first mount to the server:
+  converge, then reboot, one host at a time.
+- A server is never a client of itself: the self-mount deadlocks, so its own share is left out.
+- A home with no dataset is on purpose: `root_squash` is on, never `pam_mkhomedir`.
+- A container also needs `/dev/autofs`, the `mount=nfs;autofs` feature and a silent hypervisor
+  `id_resolver`: virt's.
+
+## backup
+
+Every entry of `backups.yml` for the host. `fundament_model.backup_plan` is the one renderer: the
+settings file `/etc/fundament/backup.json` (paths and policy, no secret), the monitored jobs, the
+sanoid sections and the collector's lists, so the host and the monitor cannot expand an entry
+differently. The role installs the pinned restic, delivers each repository's key and password with
+`secret_file`, pins the providers' host keys in `/etc/fundament/backup/known_hosts`, links the kit's
+`fundament-backup` to `/usr/local/sbin`, reprovisions service entries, sets up sanoid and the status
+collector for ZFS sources, the restore-test register and the quota probe of a `zfs-host` provider
+with a `telemetry_command`, sweeps what no entry accounts for, and hands the jobs to
+`fundament.linux.monitored_job`. The units are in `operations.monitored_units`, so the failed-unit
+alert sees them.
+
+`fundament-backup` verbs: `run`, `prune`, `check`, `verify`, `snapshots`, `restore`, `mount`,
+`unmount`, `unlock`, `reprovision`. The engine follows the target (restic for a repository,
+zfs_send for a pool class); a declared one that does not fit is refused.
+
+An entry with a `service` source takes its dump from the service type's `restore` block: `dump` is a
+command writing to stdout, `guard` a command run before the load, `load` a command given the staging
+directory. The sentinel and the dump path are the product's, under `/var/lib/fundament`.
+
+Traps:
+
+- A lock not had is exit 75 naming the holder, never a skip. `timeout` must exceed `lock_wait` plus
+  600 s, and whatever may hold the target must hold it for less than `lock_wait`: refused at load.
+- `reprovision` restores a fresh service, or aborts. It bootstraps empty only on a proven-empty
+  repository: an unreachable host, a failed login, a wrong password or a lock is fatal, and a missing
+  config beside surviving files is no fresh account. A scheduled run never initialises a repository.
+- A repository without `known_hosts` fails: BatchMode refuses an unknown host. The product pins, it
+  does not keyscan.
+- `backup-*` units and `fundament_backup_*`, `fundament_job_backup-*` metric files are this role's
+  namespace: the sweep removes what no entry accounts for. Keep `jobs.yml` names off `backup-*`.
+- `backup_writer: false` on a rehearsal or an old instance: no unit, `run` and `prune` refused. A
+  repository has one writer.
+- Sanoid prunes a destination by name: a new rotation drive goes into the pool class's `numbers`, and
+  its pool name must be prefix plus number or it is never imported.
+- One sanoid schedule per host, from the first source policy's `offset`.
+- A `tree` source is accepted by the model and refused by the restic run, as in the source.
+
+Not here: the restore tag of the source's reprovision and its mistyped-tag guard; the provider's own
+setup (accounts, chroots, snapshots, authorizing the probe key); guest backups (virt).
+
+## nfsd_exporter
+
+`/proc/fs/nfsd/clients/*/{info,states}` and `pool_stats` through the textfile collector, in the slow
+tier of `fundament.observability.node_exporter`'s runner, whose three files it asserts: a script
+registered with no runner is green and cannot work. So `node_exporter` must run first.
+
+Traps: families contiguous and the file 0644, or node_exporter drops it whole. The address carries a
+churning port, so labels use the bare address. The file goes when nfsd is not loaded, so alerts see
+absence. Never `echo expire` into a client's `ctl` while its callback is down: the task pins the
+container's PID namespace and the hypervisor needs a reset.
+
+## What a site provides
+
+| Where | What | Needed for |
+|---|---|---|
+| `storage.yml` `pools.<key>` | `host`, `key` (`file`, `prompt`, `none`); optional `name` | Every pool |
+| `pools.<key>.layout` | `vdev`, `drives` (`/dev/disk/by-id/` paths) | A pool the product creates |
+| `pools.<key>.options`, `properties` | `ashift`; `sync`, `recordsize`, `compression`, ... | Optional, over the role's defaults |
+| `storage.yml` `snapshots` | Policies, with a `snapshots:` on the pool or dataset | Required on every zfs backup root |
+| `datasets.<path>.backup` | `true` on what is backed up | Sources; the rest counts as ignored |
+| `datasets.<path>.homes` | `quota` per home | The homes share, the snapshot primer |
+| `shares.<name>` | `service`, `export`, `clients`, `sec`; `dataset`, `options`, `owner`, `group`, `mode` | Every NFS share |
+| `shares.<name>.mount` | `path`, `classes`, `options` | A share a class mounts |
+| `services.yml` | An `nfs` service with one provider host and a segment | Every NFS share |
+| DNS | The provider's name resolves on its clients | `nfs_client`, checked at apply time |
+| `identity.yml` | The realm with a server, FQDNs for provider and server | A share with `sec: krb5*` |
+| Admin ticket on the server | At `nfs_server_admin_ccache`, by hand, once | The first `nfs/` principal |
+| Hosts' classes | A class named by `shares.<name>.mount.classes` | A client mount |
+| `backups.yml` `entries.<name>` | `host`, `source`, `target`, `schedule`, `timeout`, `stale_after` | Every backup |
+| `entries.<name>.prune`, `check`, `verify` | `schedule`, `timeout`, `stale_after`; `keep`, `read_groups`, `datasets`, `list_command` | A scheduled verb |
+| `entries.<name>` | `engine`, `lock_group`, `upload_limit`, `runbook` | Optional |
+| `backups.yml` `defaults` | `lock_wait` and the other waits, `upload_limit_hours` as `<start>-<end>` | Optional, over `backup_plan.DEFAULTS` |
+| `repositories.<name>` | `provider`, `path`, `known_hosts` | Every restic target |
+| `repositories.<name>.account` | The login | Required unless the provider states `account` |
+| `pool_classes.<name>` | `prefix`, `numbers`, `retention`; a pool per number to create or load keys | A local replica |
+| `site.yml` `providers.<name>` | `type: offsite-backup`, `kind`, `host`; `admin_login`, `dataset`, `accounts`, `telemetry_command`, `port` | The repository's provider, the quota probe |
+| Provider side | The repository key's public half authorized; the probe key under its forced command | By hand or the provider's setup: no product step |
+| Service type `restore` | `dump` writing to stdout, `guard`, `load` | An entry with a `service` source |
+| Store | `host/<host>/zfs-key-<pool>`, `site/backup/<repo>/key`, `site/backup/<repo>/password`, `site/provider/<name>/probe-key` | Generated by the gate; import an existing pool key and repository password before the first converge, or the host's differing key fails |
+| Per host | `nfs_server_threads`, `nfs_client_extra_opts`, `backup_writer` | Optional |

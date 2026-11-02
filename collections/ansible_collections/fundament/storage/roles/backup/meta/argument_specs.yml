@@ -11,9 +11,10 @@ argument_specs:
         required: true
         description: The program's settings file. Bound.
       backup_jobs:
-        type: dict
+        type: list
+        elements: dict
         required: true
-        description: Job name to monitored job; empty on a non-writer. Bound.
+        description: The monitored job of every unit; empty on a non-writer. Bound.
       backup_repositories:
         type: dict
         required: true

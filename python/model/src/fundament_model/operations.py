@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import backup_plan
 from ._check import Check
 from .entities import TIERS, Contribution, ServiceType, Site
 from .errors import ModelError
@@ -173,6 +174,7 @@ def monitored_units(site: Site, host: str) -> tuple[str, ...]:
         if job.host == host:
             out += [f"{job.name}-{s.mode}.service" if s.mode else f"{job.name}.service"
                     for s in job.schedules]
+    out += backup_plan.units(site, host)
     for block in _host_blocks(site, host):
         out += block.units
     return tuple(dict.fromkeys(out))

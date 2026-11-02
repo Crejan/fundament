@@ -87,7 +87,9 @@
   ansible.builtin.include_role:
     name: fundament.linux.monitored_job
   vars:
-    monitored_job_jobs: "{{ backup_jobs | dict2items | map(attribute='value') | list }}"
+    monitored_job_jobs: "{{ backup_jobs }}"
+    monitored_job_kit_prefix: "{{ backup_kit_prefix }}"
+    monitored_job_textfile_dir: "{{ backup_metrics_dir }}"
   when: backup_jobs | length > 0
 
 # An initialised instance whose repository holds nothing yet: back up now, or hours exist in

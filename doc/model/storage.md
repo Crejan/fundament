@@ -105,6 +105,11 @@ entry's source is one of:
   knows how to restore it; the service names its entry with `backup:`;
 - `{tree: [paths]}`.
 
+An entry states `timeout` and `stale_after`, each scheduled `prune`, `check` and
+`verify` block both too; the binding refuses a timeout that a lock wait would outlast and an
+engine that does not fit ([../storage.md#backup](../storage.md#backup)). A repository takes
+`account`, its login, unless its provider states one.
+
 Coverage is checked: every dataset with `backup: true` sits under an
 entry's zfs roots, so a dataset cannot be marked and silently missed.
 An `offsite-backup` provider states its `kind` (`zfs-host` or `sftp-box`)

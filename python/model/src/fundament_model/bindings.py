@@ -1451,7 +1451,7 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
         if backup_plan.key_pools(site, host) else ""
     return {
         "backup_settings": settings,
-        "backup_jobs": jobs,
+        "backup_jobs": list(jobs.values()),
         "backup_repositories": repos,
         "backup_known_hosts": known_hosts,
         "backup_keep_files": backup_plan.keep_files(site, host, sorted(jobs)),

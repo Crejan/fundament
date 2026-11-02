@@ -178,6 +178,13 @@ def jobs(site: Site, host: str) -> dict[str, dict[str, Any]]:
     return out
 
 
+def units(site: Site, host: str) -> list[str]:
+    """The services of the host's entries, for the failed-unit alert. No check: it reads what
+    the load has not refused yet, and a non-writer's absent units simply never fail."""
+    return [f"backup-{entry.name}{suffix}.service" for entry in backups_on(site, host)
+            for suffix in ("", *(f"-{verb}" for verb in VERBS if _block(entry, verb)))]
+
+
 @dataclass(frozen=True)
 class RepoFiles:
     """Where a repository's two secrets and its pinned host key lie on a host."""
