@@ -1,0 +1,9 @@
+---
+# Every option of cloud_hub_firewall, equal to meta/argument_specs.yml.
+cloud_hub_firewall_packages: [iptables, netfilter-persistent, iptables-persistent]
+cloud_hub_firewall_ssh_port: 22
+cloud_hub_firewall_admin_sources: []
+cloud_hub_firewall_forward_allow: []
+# node_exporter's own port.
+cloud_hub_firewall_metrics_port: 9100
+cloud_hub_firewall_metrics_sources: []

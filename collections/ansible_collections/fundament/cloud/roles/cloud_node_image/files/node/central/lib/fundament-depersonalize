@@ -1,0 +1,137 @@
+#!/bin/bash
+# fundament-depersonalize - wipe all per-instance state from a running node back to
+# golden-template condition, so an operator can clone a clean image from it.
+#
+#   fundament-depersonalize --yes         (or FUNDAMENT_DEPERSONALIZE_CONFIRM=1)
+#
+# DESTRUCTIVE and IRREVERSIBLE. Run on the BUILDER (or a node you are deliberately
+# turning back into a template), NEVER on a node someone is using - every node
+# carries this script, so a wrong target silently wipes a live user's box and
+# kills their DCV session. It therefore refuses to run without explicit
+# confirmation. Idempotent: safe to re-run. Preserves the ansible admin key
+# (durable operator SSH must survive the clone).
+set -euo pipefail
+
+STATE=/etc/cloud-node
+EXTRA=/var/lib/extrausers
+BOOKING=/var/lib/fundament-booking
+
+if [ "$(id -u)" != 0 ]; then echo "fundament-depersonalize: must run as root" >&2; exit 1; fi
+
+cat >&2 <<'WARN'
+############################################################################
+# fundament-depersonalize: DESTRUCTIVE de-personalization                       #
+# Wipes WireGuard/identity/booking/DCV/host state on THIS machine back      #
+# to template condition. Intended for the golden-image builder only.       #
+############################################################################
+WARN
+
+# Confirmation gate: only proceed on an explicit --yes / FUNDAMENT_DEPERSONALIZE_CONFIRM=1.
+if [ "${1:-}" != "--yes" ] && [ "${FUNDAMENT_DEPERSONALIZE_CONFIRM:-0}" != 1 ]; then
+  echo "fundament-depersonalize: refusing to run on $(hostname) without confirmation." >&2
+  echo "  Re-run with --yes (or FUNDAMENT_DEPERSONALIZE_CONFIRM=1) ONLY if this is the builder." >&2
+  exit 2
+fi
+
+log() { logger -t fundament-depersonalize -- "$*"; echo "fundament-depersonalize: $*"; }
+
+# --- WireGuard -----------------------------------------------------------------
+# The booking service brings wg0 up to the licence VM at runtime and generates
+# the key on the node; wipe both so a clone starts keyless and unconnected.
+wg-quick down wg0 2>/dev/null || true
+systemctl disable "wg-quick@wg0" 2>/dev/null || true
+rm -f /etc/wireguard/wg0.conf "$STATE/wg.privkey"
+
+# --- per-instance markers ------------------------------------------------------
+rm -f "$STATE/personalized"
+
+# --- projected identity --------------------------------------------------------
+# Reset extrausers to the empty seeds NSS needs (do NOT delete the files) and drop
+# every projected authorized_keys. The booking service re-pushes on the clone.
+: >"$EXTRA/passwd"  2>/dev/null || true
+: >"$EXTRA/group"   2>/dev/null || true
+: >"$EXTRA/shadow"  2>/dev/null || true
+chmod 0644 "$EXTRA/passwd" "$EXTRA/group" 2>/dev/null || true
+chmod 0600 "$EXTRA/shadow" 2>/dev/null || true
+rm -f "$EXTRA/keys"/* 2>/dev/null || true
+
+# --- booking state (startup script, job env, volume plan) ----------------------
+# Per-instance DATA the booking service pushes; wipe it so the golden image
+# carries no builder-era job. The runner + unit are baked infra (module
+# 70-booking-startup) and stay - they no-op with no data. Stop the runner first
+# so nothing re-mounts a volume during the wipe below.
+systemctl stop fundament-booking-startup.service fundament-booking-script.service 2>/dev/null || true
+rm -rf "$BOOKING" 2>/dev/null || true
+
+# --- DCV per-instance state ----------------------------------------------------
+# gdm autologin (set per seat-claim) + any live reservation.
+if [ -f /etc/gdm3/custom.conf ]; then
+  sed -i '/^AutomaticLoginEnable/d;/^AutomaticLogin[[:space:]]*=/d' /etc/gdm3/custom.conf
+fi
+rm -f /run/fundament/reservation.json 2>/dev/null || true
+
+# --- attached data volumes ------------------------------------------------------
+# Unmount attached data volumes BEFORE the /home wipe below: an attached data/home
+# volume is a separate REAL disk (vdb, vdc, ...), and a home volume sits on a user's
+# home, so the wipe would erase it through its mount point. Only real attached disks
+# (virtio/scsi/nvme) that are not the root disk (derived, never hardcoded vda) - so
+# snap squashfs loops (/dev/loop* under /snap), device-mapper and cdrom are left
+# alone. The booking runner was stopped above, so nothing re-mounts in between.
+disk_of() {                       # the whole-disk kernel name behind a device
+  local d; d="$(lsblk -no PKNAME "$1" 2>/dev/null | head -n1)"
+  [ -n "$d" ] && echo "$d" || basename "$1"   # empty PKNAME = already a whole disk
+}
+ROOT_DISK="$(disk_of "$(findmnt -nvo SOURCE /)")"
+while read -r src tgt; do
+  [ -b "$src" ] || continue                    # skip binds/tmpfs/overlay (no block dev)
+  disk="$(disk_of "$src")"
+  case "$disk" in vd*|sd*|nvme*|xvd*) ;; *) continue ;; esac   # real disks only, not loop/dm/sr
+  [ "$disk" = "$ROOT_DISK" ] && continue        # leave the root disk's own mounts
+  umount "$tgt" || {
+    echo "fundament-depersonalize: cannot unmount the attached volume $src from $tgt - refusing to continue, the wipe below would erase it through the mount point." >&2
+    exit 1
+  }
+  log "unmounted $src from $tgt (attached disk $disk, not root $ROOT_DISK)"
+done < <(findmnt -rn -o SOURCE,TARGET)
+
+# --- projected-user homes (insurance if reset is ever run on a used node) ------
+rm -rf /home/* 2>/dev/null || true
+# Per-user scratch and its quarantine, same reason: they would otherwise be
+# baked into the image. find, not a glob: the quarantine names start with a dot.
+find /var/tmp /var/lib/fundament-local-state -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+
+# --- machine identity ----------------------------------------------------------
+# Regenerated on next boot by cloud-init (fresh instance-id) or systemd; host keys
+# by cloud-init's cc_ssh OR the firstboot `ssh-keygen -A` in fundament-node-bootstrap.
+: >/etc/machine-id 2>/dev/null || true
+rm -f /var/lib/dbus/machine-id 2>/dev/null || true
+rm -f /etc/ssh/ssh_host_* 2>/dev/null || true
+
+# --- hostname back to the template default -------------------------------------
+hostnamectl set-hostname cloud-node-template 2>/dev/null || echo cloud-node-template >/etc/hostname
+
+# --- logs ----------------------------------------------------------------------
+journalctl --rotate 2>/dev/null || true
+journalctl --vacuum-time=1s 2>/dev/null || true
+for f in /var/log/syslog /var/log/auth.log; do
+  for g in "$f" "$f".*; do [ -f "$g" ] && : >"$g" 2>/dev/null || true; done
+done
+find /var/log -type f -name '*.log' -exec truncate -s 0 {} + 2>/dev/null || true
+
+# --- apt / cloud-init caches ---------------------------------------------------
+apt-get clean 2>/dev/null || true
+rm -rf /var/lib/apt/lists/* 2>/dev/null || true
+if command -v cloud-init >/dev/null 2>&1; then
+  cloud-init clean --logs --seed 2>/dev/null || true
+  rm -rf /var/lib/cloud/instance /var/lib/cloud/instances 2>/dev/null || true
+fi
+
+# --- shell history (user homes already wiped above) ----------------------------
+rm -f /root/.bash_history 2>/dev/null || true
+
+log "de-personalized; hostname=cloud-node-template, per-instance state wiped"
+echo
+echo "===================================================================="
+echo " De-personalization complete. This machine is template-clean."
+echo " Now: power off, detach the volume, and clone it."
+echo "===================================================================="

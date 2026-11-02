@@ -1,0 +1,47 @@
+#!/bin/bash
+# fundament-node-install - optional substrate module runner for the golden image.
+#
+#   fundament-node-install <name>   run one optional (user-pullable) module
+#   fundament-node-install --list   list available optional modules
+#
+# The static substrate (identity wiring, self-service, seat helpers, the NVIDIA
+# Xorg regen unit, the booking-startup unit, avahi/unattended residuals) is baked
+# by the role cloud_node_image at image-build time, NOT from here - running nodes are
+# short-lived and never updated in place. This runner is only for OPTIONAL modules
+# a user pulls on their own node with `sudo fundament-node-install <name>` (the self-service
+# wrapper on PATH); there are none by default.
+set -euo pipefail
+
+HERE="$(cd -P "$(dirname "$0")/.." && pwd)"  # this run's cloud/central
+LOCAL_MODULES="$HERE/modules"
+log() { logger -t fundament-node-install -- "$*"; echo "fundament-node-install: $*"; }
+
+run_module() {
+  local f="$1" rc=0
+  log "running ${f##*/}"
+  /bin/bash "$f" || rc=$?
+  return "$rc"
+}
+
+case "${1:-}" in
+  --list)
+    # A glob loop, not ls: with no module ls fails on the literal pattern
+    # and pipefail turns a correct empty list into exit 1.
+    echo "optional:"
+    shopt -s nullglob
+    for f in "$LOCAL_MODULES"/optional/*.sh; do f="${f##*/}"; echo "${f%.sh}"; done
+    ;;
+  "" )
+    echo "usage: fundament-node-install <module> | --list" >&2; exit 2 ;;
+  *)
+    # Optional module by name from the local bundle. Reachable via sudo (the
+    # self-service wrapper), so reject anything that could escape optional/: a
+    # bare [A-Za-z0-9_-] token only, no '/' or '..'.
+    name="$1"
+    case "$name" in
+      ""|*[!A-Za-z0-9_-]*) echo "fundament-node-install: invalid module name '$name'" >&2; exit 2 ;;
+    esac
+    cand="$LOCAL_MODULES/optional/$name.sh"
+    if [ -f "$cand" ]; then run_module "$cand"; exit 0; fi
+    echo "fundament-node-install: module '$name' not found (try --list)" >&2; exit 1 ;;
+esac

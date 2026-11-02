@@ -42,7 +42,9 @@ call is checked before the store is opened
 (`plugin_utils.secret_store.scope_refusal`), and the refusal fails the
 task naming host and ref; no `inventory_hostname`, or a host outside the
 model, is refused too. So a site-wide slot or another host's slot is
-never looked up. A delegated task looks up for the task's host, not the
+never looked up. The one exception is a controller play: a task on the
+implicit localhost reads a `site/provider/...` slot and nothing else, for
+the provider's API ([../cloud.md](../cloud.md#controller-plays)). A delegated task looks up for the task's host, not the
 delegate: a delegated become password is refused. A `run_once` task sees
 the first host's name, so a lookup belongs in a per-host task. The site
 loads once per process (`plugin_utils.secret_store._site`); in a converge

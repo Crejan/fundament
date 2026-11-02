@@ -1,0 +1,162 @@
+# fundament.cloud
+
+A rented machine's life from the controller: the provider driver, the public zone, the tunnel hub's
+firewall and the golden image of a booked node. Rows, phases and `after` reasons live in
+`python/model/src/fundament_model/catalogue/profiles.yml`; the model's side (placement, registry,
+estates, public records) is [model/cloud.md](model/cloud.md) and
+[model/edge.md](model/edge.md#public-records). Options of each role: `meta/argument_specs.yml`.
+
+| Role | Where it runs | Page section |
+|---|---|---|
+| `verda_provision` | a controller play: `provision`, `build_cloud_node_image`, `delete_cloud_vm` | [verda_provision](#verda_provision) |
+| `ionos_dns_zone` | a controller play: `sync_public_dns` | [ionos_dns_zone, ionos_dns_record](#ionos_dns_zone-ionos_dns_record) |
+| `ionos_dns_record` | a controller play: `provision` | [ionos_dns_zone, ionos_dns_record](#ionos_dns_zone-ionos_dns_record) |
+| `cloud_hub_firewall` | profile `cloud-hub`, phase `access` | [cloud_hub_firewall](#cloud_hub_firewall) |
+| `cloud_node_image` | profile `cloud-node`, phase `os`; `build_cloud_node_image` | [cloud_node_image](#cloud_node_image) |
+
+Classes: `cloud-hub` (a machine or cloud VM terminating the node tunnel; `host_firewall` is false on
+it, so no `ufw_base`), `cloud-node` (a cloud VM, the builder; booked nodes are no model hosts and take
+their values from it).
+
+## Controller plays
+
+A driver runs where its credential is, on the controller, against an API: `hosts: localhost`, the
+implicit one, no delegation. No profile row projects inputs onto it, so the playbooks bind through the
+lookup `fundament.cloud.model`, a thin wrapper over the model: `provision <host>`
+(`provision_inputs`), `public_dns` (`public_dns_inputs`), `provider <provider> <account>`
+(`provider_credential`). It reads `fundament_site_dir`, which the inventory sets on `all`.
+
+The lookup `fundament.core.secret` serves a task on the implicit localhost one thing: a
+`site/provider/...` slot ([secret-store/ansible.md](secret-store/ansible.md)). The token reaches a role
+input of a controller play, never a host.
+
+A provider whose `driver` this collection does not ship fails by name before any request. It ships
+`verda` for a `cloud` provider and `ionos` for a `public-dns` provider.
+
+| Playbook | Variables | What it does |
+|---|---|---|
+| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge <host>` follows. Billable. |
+| `delete_cloud_vm` | `host` | Deletes the instance and every volume; a no-op when absent. |
+| `list_cloud_bases` | `provider`, `account` | Prints each base image's id and name. |
+| `sync_public_dns` | none | Reconciles the zone against `public_records`; a dynamic record stays with `provision`. |
+| `build_cloud_node_image` | `host` (the builder), `version`, optional `from_volume`, `teardown`, `cleanup`, `base_contains` | Bakes the image on the builder; deletes a failed builder unless `cleanup=false`; prints the registry row. Billable. |
+| `update_cloud_node` | `host` (the class's model host), the extra variable `ansible_host` (the node), optional `force` | The user layer on a running node, seat-gated per role; never reboots. |
+
+The source's other playbooks: `provision_booking` is `provision` plus the booking host's rows, its users
+table is the booking service's ([What the booking service needs](#what-the-booking-service-needs));
+`cloud` (a dropped vendor's workstations over a dynamic inventory) has no successor.
+
+None is wired into the CLI yet: `ansible-playbook` with the site's inventory source, under a store the
+controller can open and the run's SSH identity.
+
+## verda_provision
+
+Finds a non-deleted instance by hostname, starts it if offline, or creates it: one attempt on an explicit
+type, or with `location: auto` the cheapest (type, location) that supports the image, walking past capacity
+refusals. Waits for running with an address, records `verda_provision_public_ip` as a controller fact, adds
+the host to the run at that address, root, `accept-new`.
+
+Image: a placement's `image` resolves by name; `{template: <family>}` is the newest registry row's name,
+resolved to a volume in the location, a detached copy first.
+
+Traps, all in the module's seam (`plugins/module_utils/verda.py`):
+
+- The delete call reads its volume list three ways: empty keeps every volume, omitted deletes the OS
+  volume, listed ids delete those. A hand-written delete is the one way to lose a golden image; only
+  `action: absent_keep_volume` and `absent` issue one.
+- Attach and detach need the instance offline; a volume for a new instance goes in the create body.
+- The API says running before sshd answers: a following play waits for SSH.
+- The public address is recycled: never a model value, an identity or a known-hosts key.
+- Instance names are not unique at the provider: idempotency is as good as the site's naming (the model
+  refuses two hosts of one name per account).
+
+## ionos_dns_zone, ionos_dns_record
+
+`ionos_dns_zone` plans against one snapshot of the zone (filter `ionos_dns_plan`): adds, updates in place,
+deletes only rows of `remove`, which the model empties unless the provider sets `deletes`. A and AAAA and
+CNAME match on name and type; TXT, MX, CAA, SRV and NS on content too. A record with several values goes
+multi whatever its type. A second run plans nothing.
+
+`ionos_dns_record` upserts one record: the imperative path for a dynamic name, after `provision`'s guard (a
+dotted-quad public IPv4, the driver's answer, never a connection address).
+
+A `public` extra name on a cloud VM and an estate's anchor endpoint are the dynamic records. The API key is
+`<prefix>.<secret>`, the slot `site/provider/<provider>/token`.
+
+## cloud_hub_firewall
+
+Inputs, bound by `bind_cloud_hub_firewall`: `_wg_ports` (the listen ports of its WireGuard interfaces),
+`_ssh_interface` (its attachment on a `vpn`, else `node-tunnel` segment), `_spoke_subnet` (the prefix of the
+tunnel of the estate it anchors), `_admin_sources` (`admin-sources`, IPv4), `_forward_allow`
+(`node_tunnel.destinations`, from the pool), `_metrics_sources` (who the flows admit to the metrics port,
+IPv4). Each missing fact is a `Refusal`, so the role does not run half-configured.
+
+Traps: `README.md` of the role. Order is the rule set; the default-drop policy lands last. A hub is reached
+only over its tunnel once this ran: confirm SSH from a second session before closing the first. It does not
+assert the live WireGuard port against the listen port; a config without one takes a random port at every
+start, and `wg show` looks right.
+
+## cloud_node_image
+
+A node's parts each have one writer: this role the substrate at bake, the booking service identity, the
+tunnel and the owner's job at prepare, `update_cloud_node` the user layer, the provider's base image the
+driver and the kernel.
+
+Inputs, bound by `bind_cloud_node_image`: `_admin_keys` (the automation key's public half and the estate's
+`node-key`, from `public/`), `_sudo_group` (the estate's group). The estate is the one whose `node_class` the
+host has.
+
+Bake order in `build_cloud_node_image`: provision; wait for SSH; this role; `playbooks/tasks/user_layer.yml`
+(the literal role list, a role without a row on the class skipped, each guarded by a seat probe; then the
+assert that GNOME is the only session); de-personalise; power off; API shutdown re-issued until offline;
+`absent_keep_volume` with `teardown=true`. Teardown is opt-in, so an unattended run deletes nothing and leaves
+the builder powered off and billing. The template's name is `<image_prefix> v<version> <base with + as ->`;
+the row for `cloud.yml` is printed, the ledger is not kept (git holds what built it).
+
+Runtime tree in `files/node`, staged to `/opt/fundament-node`: `fundament-node-bootstrap` (first boot: host keys,
+hostname, the marker `/etc/cloud-node/personalized`), `fundament-nvidia-xorg` (every boot, before the display
+manager), `fundament-booking-startup` (mounts the pushed plans, runs the owner's script as the owner),
+`fundament-depersonalize`, `fundament-node-install` (the self-service wrapper's runner).
+
+Traps:
+
+- Never a realm-membership role on a node: a public VM would enrol, mount homes, fetch the trust anchor.
+- The base image is vetted before anything bills (`base_contains`, default `cuda`).
+- A clone inherits the builder's driver userspace, valid within one GPU family; rebuild when it changes.
+- Busy means a live DCV session, never the reservation file, which would strand a billable node.
+- A pushed runtime unit is enabled, never restarted, under a live display manager.
+- `fundament-depersonalize` is on every node and destroys. It refuses without `--yes`, aborts on a failed
+  unmount rather than wipe through a mounted disk, keeps root's key file.
+- A clone keeps the baked booking key: withdrawing it is a re-bake and new bookings.
+
+## What the booking service needs
+
+The booking service (`verda_booking` in the source) is a satellite with its own repository and is not here.
+From the product it takes: the estate (`node_tunnel`, the registry, the group and its gid, warm pool, poll
+and retention fields), the account token, the node key and the notifier slot, the account table from persons
+or the directory, the runtime files of `cloud_node_image/files/node` under these names (it pushes them at
+prepare and `job update`) and the state layout `/var/lib/fundament-booking`. The product does not yet
+carry the thin role that installs its released package.
+
+## What a site provides
+
+| Input | Type | What it is |
+|---|---|---|
+| `site.yml` `providers.<name>` `type: cloud`, `driver: verda` | string | The driver; another name fails `provision` by name |
+| `accounts`, `image_prefix`, `ssh_key` | map, string | Accounts by purpose; the template name prefix, whose leading `_` hides a volume from users; the provider's key object for the automation key, which the operator uploads to the provider |
+| `api_base` | url, optional | Another API base |
+| `site/provider/<provider>/<account>/token` | secret, imported | `<client id>:<client secret>` |
+| `site.yml` `providers.<name>` `type: public-dns`, `driver: ionos`, `zone`, `deletes` | string, bool | The zone; whether `remove` deletes |
+| `site/provider/<name>/token` | secret, imported | `<prefix>.<secret>`, the API key |
+| `dns-records.yml` `records`, `remove` | rows | Declared records; withdrawals |
+| A host's `public` extra name, on a cloud VM | name | A dynamic record `provision` fills |
+| Host `kind: cloud_vm`, `placement` | map | provider, account, type, location or `auto`, `spot`, `image` or `{template}`, OS volume |
+| `storage.yml` volume on a cloud host | row | At most one data volume, created with the instance |
+| `cloud.yml` `templates` | rows | Registry rows, names under `image_prefix` |
+| Class `cloud-hub` on the anchor; `listen_port` on its WireGuard interface; its attachment on a `vpn` or `node-tunnel` segment | host fields | What the hub's firewall derives from |
+| The estate in `cloud.yml`, flows from the tunnel segment | map, flows | The node pool and the paths through the hub |
+| `admin-sources` in `policy.yml`; a flow admitting the scraper to the metrics port | group, flow | Who reaches nodes and metrics through the hub |
+| A host of class `cloud-node`, the builder: `placement` with `location: auto`, `spot: true`, an `image` by name, a large OS volume; an attachment on a tunnel segment | host | Bake target; instance type is ignored under autoselect; class values for its roles |
+| `public/site/automation-key.pub`, `public/site/estate/<estate>/node-key.pub`, committed | file | Root's keys on every clone: `fundament secret init` writes them |
+| An estate with `node_class: cloud-node` | field | Whose group and node key the image takes |
+| Rows of the workstation collection on the `cloud-node` profile | profile rows | The desktop, DCV and tools of the user layer; until they exist the list skips them |

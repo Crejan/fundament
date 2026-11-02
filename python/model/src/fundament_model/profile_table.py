@@ -99,9 +99,11 @@ def sshd_policy(site: Site, host: str) -> bool:
 
 def host_firewall(site: Site, host: str) -> bool:
     """The host sets its own firewall: installed, on the apt family (ufw), no hypervisor,
-    whose firewall is its cluster manager's. A container's is set from its hypervisor."""
+    whose firewall is its cluster manager's, no tunnel hub, whose raw iptables rules ufw would
+    flush. A container's is set from its hypervisor."""
     return kernel_audit(site, host) and not _carries_guests(site, host) \
-        and os_like(site, host) in ("debian", "ubuntu")
+        and os_like(site, host) in ("debian", "ubuntu") \
+        and "cloud-hub" not in classes_of(site, host)
 
 
 def _covers(rule: Any, port: int) -> bool:

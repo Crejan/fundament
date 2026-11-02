@@ -1,0 +1,66 @@
+#!/bin/bash
+# fundament-node-bootstrap - FIRST-BOOT personalization for a cloned golden node image.
+#
+# The heavy install (DCV, GNOME, apt packages, the whole node tree, the whole
+# substrate) is BAKED into the image at build time by the role cloud_node_image.
+# This script runs ONCE on a fresh clone and does only
+# the per-instance work a baked image cannot carry: regenerate SSH host keys, set
+# the hostname, then drop the /etc/cloud-node/personalized marker as its LAST
+# line. Subsequent boots no-op (the unit is
+# ConditionPathExists=!.../personalized); systemd starts the baked services
+# itself.
+#
+# There is no gateway. The booking service reaches the node over its
+# public IP with a baked root key and PUSHES the per-booking state (WireGuard to
+# the licence VM, the identity projection, the volume mount plan, the startup
+# script). The substrate is baked, not pushed. This script never enrolls or
+# dials out.
+set -euo pipefail
+
+STATE=/etc/cloud-node
+MARKER="$STATE/personalized"
+log() { logger -t fundament-node-bootstrap -- "$*"; echo "fundament-node-bootstrap: $*"; }
+
+# Already personalized: the baked services start themselves, nothing to do.
+[ -e "$MARKER" ] && { log "already personalized"; exit 0; }
+
+umask 077; mkdir -p "$STATE"
+
+# SSH host keys: a cloned volume may boot without them (cloud-init's cc_ssh only
+# regenerates on a fresh instance-id; a plain volume clone may not re-run it), and
+# no host keys means sshd will not start -> no SSH -> no DCV (it is SSH-gated).
+# ssh-keygen -A is idempotent and a no-op once keys exist.
+ssh-keygen -A
+systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
+
+# --- per-clone hostname ------------------------------------------------------
+# CLOUD_HOSTNAME override -> the OS hostname the provider's cloud-init set for THIS
+# instance -> (gap) the template default. The booking service names the instance
+# <owner>-<name>, so the OS hostname carries it.
+NEWHOST="${CLOUD_HOSTNAME:-}"
+if [ -z "$NEWHOST" ]; then
+  cur="$(hostname)"
+  case "$cur" in
+    ""|localhost|localhost.localdomain|cloud-node-template) : ;;
+    *) NEWHOST="$cur" ;;
+  esac
+fi
+[ -n "$NEWHOST" ] && hostnamectl set-hostname "$NEWHOST"
+
+# First boot races cloud-init / unattended-upgrades for the dpkg lock. Make every
+# apt-get (here + in the modules) WAIT for it instead of failing immediately.
+echo 'DPkg::Lock::Timeout "600";' >/etc/apt/apt.conf.d/99cloud-lock-timeout
+
+# Defensive: base tools are baked, but a stock image booted without a proper bake
+# still comes up. wireguard-tools stays - the booking service brings up wg0 to the
+# licence VM through it. No-op when already present.
+command -v wg >/dev/null || { apt-get update -q; apt-get install -y -q wireguard wireguard-tools jq curl openssh-client nfs-common; }
+
+# The baked substrate needs no first-boot pass: the static modules ran at bake,
+# and everything runtime (WireGuard, identity, substrate, volumes) is pushed by
+# the booking service. The per-boot units (nvidia-xorg, booking-startup) do the
+# rest. So this ends here.
+
+# --- success marker (LAST line) ----------------------------------------------
+: >"$MARKER"
+log "personalization complete; marker written"

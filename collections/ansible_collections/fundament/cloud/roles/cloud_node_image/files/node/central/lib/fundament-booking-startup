@@ -1,0 +1,134 @@
+#!/bin/bash
+# fundament-booking-startup - mount this booking's volumes and shares, then run its
+# startup script.
+#
+# Installed on the node by the booking service over SSH, not by the node image.
+# The booking service writes the per-instance state under /var/lib/fundament-booking:
+#   job.env   OWNER + JOB
+#   volumes   the block mount plan, one "<volume-id>\t<mount_point>" per line
+#   shares    the NFS mount plan, one
+#             "<server:/export>\t<mount_point>\t<options>" per line
+#   startup.sh the owner's startup script (optional)
+# and enables this unit, so EVERY boot re-mounts both plans and re-runs the
+# script - idempotently. The plan is the single source of truth; nothing on the
+# volume itself is consulted. Volumes are matched to their block device by the
+# tail of the provider's volume id, which virtio-blk exposes as the disk serial.
+#
+# Runs as root (mounts need it); the startup script runs as the job's owner, in
+# the owner's home. Never fails the boot: a missing device, an unresolvable owner
+# or an absent script logs and exits 0. With --now it runs the script
+# synchronously and returns its exit status, which is how the booking service
+# learns whether the run succeeded; with --mounts it stops after the mounts.
+set -euo pipefail
+
+STATE=/var/lib/fundament-booking
+SCRIPT="$STATE/startup.sh"
+PLAN="$STATE/volumes"
+SHARE_PLAN="$STATE/shares"
+# Used only when the plan line carries none; the provider's shares are NFSv4 (their
+# export path is a pseudo path), and the service copies the API's own options.
+SHARE_OPTIONS_DEFAULT=nfsvers=4
+log() { logger -t fundament-booking-startup -- "$*"; }
+
+[ -r "$STATE/job.env" ] || { log "no $STATE/job.env; nothing to do"; exit 0; }
+. "$STATE/job.env"                                   # OWNER, JOB
+[ -n "${OWNER:-}" ] || { log "$STATE/job.env names no OWNER; skipping"; exit 0; }
+
+# virtio-blk exposes a 20-byte serial; the provider fills it with the TAIL of the volume
+# id. Match against either end to survive a scheme change. Prints the device path.
+dev_for_volume() {
+  local want="$1" f s
+  for f in /sys/block/*/serial; do
+    [ -e "$f" ] || continue
+    s="$(tr -d '[:space:]' <"$f")"
+    [ "${#s}" -ge 8 ] || continue
+    case "$want" in "$s"*|*"$s") echo "/dev/$(basename "$(dirname "$f")")"; return 0 ;; esac
+  done
+  return 1
+}
+
+# ext4 label (<=16 bytes), cosmetic: it names an fundament-managed volume in lsblk.
+# depersonalize unmounts by "not on the root disk", not by this label.
+mount_label() {
+  case "$1" in
+    /home/*) echo "fundament-home" ;;
+    *) printf 'fundament-%s' "$(basename "$1")" | cut -c1-16 ;;
+  esac
+}
+
+# Realise the mount plan: for each volume, find its device, format a RAW one
+# (leave any device that already carries a filesystem or a partition), mount it,
+# and hand it to the owner. Runs before the startup script, which may depend on
+# the mounts. Every failure is logged and skipped, never fatal to the boot.
+mount_volumes() {
+  [ -r "$PLAN" ] || return 0
+  local vid mp dev lbl
+  while IFS=$'\t' read -r vid mp; do
+    [ -n "${vid:-}" ] && [ -n "${mp:-}" ] || continue
+    dev="$(dev_for_volume "$vid")" || { log "no device for volume $vid; skipping $mp"; continue; }
+    if ! blkid -p "$dev" >/dev/null 2>&1 && [ "$(lsblk -nro NAME "$dev" | wc -l)" -eq 1 ]; then
+      lbl="$(mount_label "$mp")"
+      mkfs.ext4 -q -L "$lbl" "$dev" || { log "mkfs on $dev failed; skipping $mp"; continue; }
+      log "formatted $dev as $lbl for $mp"
+    fi
+    mkdir -p "$mp"
+    mountpoint -q "$mp" || mount "$dev" "$mp" || { log "mount $dev at $mp failed"; continue; }
+    id "$OWNER" >/dev/null 2>&1 && chown "$OWNER": "$mp" 2>/dev/null || true
+    log "mounted $dev at $mp for $OWNER"
+  done <"$PLAN"
+}
+
+# Realise the NFS plan. Unlike a volume there is nothing to find or format: the
+# source is in the plan, and the unit orders after network-online.target so the
+# server is reachable. The mount point is chowned only when it is EMPTY and not
+# already the owner's - a share is shared between VMs, so its content is not
+# this booking's to take over, and an export may be root-squashed.
+mount_shares() {
+  [ -r "$SHARE_PLAN" ] || return 0
+  local src mp opts
+  while IFS=$'\t' read -r src mp opts; do
+    [ -n "${src:-}" ] && [ -n "${mp:-}" ] || continue
+    mkdir -p "$mp"
+    if ! mountpoint -q "$mp"; then
+      mount -t nfs -o "${opts:-$SHARE_OPTIONS_DEFAULT}" "$src" "$mp" \
+        || { log "mount $src at $mp failed"; continue; }
+      log "mounted $src at $mp for $OWNER"
+    fi
+    if id "$OWNER" >/dev/null 2>&1 \
+       && [ -z "$(ls -A "$mp" 2>/dev/null)" ] \
+       && [ "$(stat -c %U "$mp" 2>/dev/null)" != "$OWNER" ]; then
+      chown "$OWNER": "$mp" 2>/dev/null \
+        || log "chown $mp to $OWNER failed (root-squashed export?); left as is"
+    fi
+  done <"$SHARE_PLAN"
+}
+
+mount_volumes
+mount_shares
+
+# --mounts: a re-pushed plan applied now (job update), the script left alone.
+[ "${1:-}" = --mounts ] && { log "mounts applied for job ${JOB:-?}"; exit 0; }
+
+[ -f "$SCRIPT" ] || { log "no $SCRIPT for job ${JOB:-?}; mounts done, no startup script"; exit 0; }
+
+# The identity projection may not have landed on a first boot.
+HOME_DIR="$(getent passwd "$OWNER" | cut -d: -f6)"
+[ -n "$HOME_DIR" ] || { log "owner '$OWNER' does not resolve yet; skipping the script"; exit 0; }
+# pam_mkhomedir builds homes on first LOGIN, which may not have happened yet.
+[ -d "$HOME_DIR" ] || mkhomedir_helper "$OWNER" 0077
+
+if [ "${1:-}" = --now ]; then
+  cd "$HOME_DIR"
+  log "running $SCRIPT as '$OWNER' (synchronous, job ${JOB:-?})"
+  exec runuser -u "$OWNER" -- \
+    env HOME="$HOME_DIR" USER="$OWNER" LOGNAME="$OWNER" /bin/bash "$SCRIPT"
+fi
+
+# Detached transient unit: a long install must not hold up multi-user.target or
+# be killed by this unit's start timeout. --collect frees the name on exit.
+systemd-run --collect --quiet --unit=fundament-booking-script \
+  --uid="$OWNER" \
+  --property=WorkingDirectory="$HOME_DIR" \
+  --setenv=HOME="$HOME_DIR" --setenv=USER="$OWNER" --setenv=LOGNAME="$OWNER" \
+  /bin/bash "$SCRIPT"
+log "launched $SCRIPT as '$OWNER' (fundament-booking-script.service)"

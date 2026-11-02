@@ -31,7 +31,3 @@ rack-server:
   kinds: [machine]
   implies: [managed]
   profiles: [rack]
-cloud-node:
-  description: An ephemeral booked node; no model host carries it, its values come from here.
-  kinds: [cloud_vm]
-  implies: [managed]

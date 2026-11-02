@@ -1,0 +1,77 @@
+#!/bin/bash
+# fundament-nvidia-xorg - (re)generate the headless NVIDIA Xorg config for the GPU's
+# CURRENT PCI BusID, then exit. Run by fundament-nvidia-xorg.service on EVERY boot,
+# ORDERED BEFORE the display-manager, so gdm always starts against a config that
+# matches the BusID this boot actually has - no gdm restart needed.
+#
+# Why every boot (not first-boot only): the golden volume can boot on a different
+# VM / PCI layout, so the display-less NVIDIA GPU's BusID can change between boots.
+# A first-boot-only config would keep a STALE BusID -> nvidia "(EE) No devices
+# detected" -> "no screens found" -> gdm "maximum X display failures" -> no :0 ->
+# DCV dead.
+#
+# Why an explicit BusID at all: the rented GPU is a display-less "3D controller"
+# (e.g. PCI 05:00.0) next to a bochs virtual VGA (the VM's primary display).
+# nvidia-xconfig autoconfiguration does NOT emit a BusID for such a GPU, so X finds
+# no devices. Pinning the GPU by its explicit BusID + AllowEmptyInitialConfiguration
+# is the proven fix (Xorg runs on the GPU, dcvgldiag "No problem found", glxinfo
+# renderer = the NVIDIA GPU, i.e. hardware NVENC).
+set -euo pipefail
+TAG=fundament-nvidia-xorg
+log() { logger -t "$TAG" -- "$*"; }
+
+# No-op on a host without an NVIDIA GPU (never leave a broken hand-written config).
+if ! command -v nvidia-smi >/dev/null 2>&1 || ! nvidia-smi >/dev/null 2>&1; then
+  log "no NVIDIA GPU detected - leaving Xorg autoconfiguration untouched"
+  exit 0
+fi
+
+# Derive the PCI BusID of the (first) NVIDIA GPU. nvidia-smi reports it in HEX as
+# domain:bus:device.function (e.g. 00000000:05:00.0); Xorg's Device "BusID" wants
+# "PCI:bus:device:function" in DECIMAL, so convert each field from hex. Multi-GPU
+# nodes: use the FIRST GPU (head -1) - the single gdm console seat drives one GPU;
+# multi-GPU DCV would need a per-GPU layout, but one GPU for the console is correct.
+raw="$(nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader | head -1 | tr -d ' ')"
+if [ -z "$raw" ]; then
+  log "could not read pci.bus_id from nvidia-smi - skipping"
+  exit 0
+fi
+bus_hex="$(echo "$raw" | awk -F: '{print $2}')"
+devfn="$(echo "$raw" | awk -F: '{print $3}')"
+dev_hex="$(echo "$devfn" | cut -d. -f1)"
+fn_hex="$(echo "$devfn" | cut -d. -f2)"
+bus=$((16#$bus_hex)); dev=$((16#$dev_hex)); fn=$((16#$fn_hex))
+BUSID="PCI:${bus}:${dev}:${fn}"
+
+CONF=/etc/X11/xorg.conf
+TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
+
+cat >"$TMP" <<XORG
+Section "ServerLayout"
+    Identifier "layout"
+    Screen 0 "nvidia"
+EndSection
+Section "Device"
+    Identifier "nvidia"
+    Driver "nvidia"
+    BusID "$BUSID"
+EndSection
+Section "Screen"
+    Identifier "nvidia"
+    Device "nvidia"
+    Option "AllowEmptyInitialConfiguration" "true"
+EndSection
+XORG
+
+mkdir -p "$(dirname "$CONF")"
+
+# Write-if-changed: only rewrite when the BusID actually changed (idempotent). No
+# gdm restart here - the service is ordered Before display-manager, so gdm has not
+# started yet this boot and reads the fresh config directly.
+if [ -f "$CONF" ] && cmp -s "$CONF" "$TMP"; then
+  log "xorg.conf already current (BusID $BUSID) - no change"
+  exit 0
+fi
+install -m0644 -o root -g root "$TMP" "$CONF"
+log "wrote $CONF (NVIDIA headless, BusID $BUSID, AllowEmptyInitialConfiguration)"

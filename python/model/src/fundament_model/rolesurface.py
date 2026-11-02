@@ -97,6 +97,12 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
      '"{{ host_kit_textfile_dir }}/{{ host_kit_metric_file }}"]'):
         "a templated program: the kit's own entry point under host_kit_root, a canonical "
         "absolute path at load and in the role's guard",
+    # fundament.cloud: the literal list of tasks/user_layer.yml, one source for bake and update.
+    **{(f"ansible_collections/fundament/cloud/playbooks/{book}.yml", "tasks/user_role.yml",
+        "include", "Apply {{ cloud_node_role }}", "9d66379ea2141de2",
+        "ansible.builtin.include_role name '{{ cloud_node_role }}'"):
+        "the literal role list in tasks/user_layer.yml, each name fully qualified"
+       for book in ("build_cloud_node_image", "update_cloud_node")},
     **{(_CONVERGE, "converge.yml", "include", "Apply the roles of the host", digest,
         "ansible.builtin.include_role name '{{ item.run }}'"):
         "the runner's fundament_run rows, each a collection role name of the release "

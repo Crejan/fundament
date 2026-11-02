@@ -6,6 +6,7 @@ import ipaddress
 from dataclasses import dataclass
 
 from .derived import all_flows
+from .edge import public_dns_inputs
 from .entities import NODE_KEEPALIVE, CloudTemplate, Ref, Site
 from .errors import ModelError
 from .policy import Rule, flows_to
@@ -77,3 +78,66 @@ def node_tunnel(site: Site, estate: str) -> NodeTunnel:
         management_peer=ManagementPeer(rows[1].owner, f"{rows[1].address}/32"),
         keepalive=NODE_KEEPALIVE)
 
+
+def newest_template(site: Site, family: str, provider: str, region: str | None
+                    ) -> CloudTemplate | None:
+    """The family's newest registry row of the provider in a region or any: by version, numeric
+    parts compared as numbers; a row without one is the oldest, a later row wins a tie."""
+    def version(row: CloudTemplate) -> tuple[int, ...]:
+        return tuple(int(p) for p in (row.version or "").split(".") if p.isdigit())
+
+    rows = [r for r in cloud_templates(site, family, region) if r.provider == provider]
+    return max(reversed(rows), key=version) if rows else None
+
+
+def provider_credential(site: Site, provider: str, account: str) -> dict[str, str]:
+    """A cloud provider's driver and the token slot of one of its accounts."""
+    spec = site.info.providers.get(provider)
+    if spec is None or spec.get("type") != "cloud" or account not in spec["accounts"]:
+        raise ModelError([f"no cloud provider {provider} with an account {account} in site "
+                          f"{site.info.name}"])
+    return {"driver": spec["driver"], "api_base": spec.get("api_base", ""),
+            "image_prefix": spec["image_prefix"],
+            "token_ref": f"site/provider/{provider}/{account}/token"}
+
+
+def provision_inputs(site: Site, host: str) -> dict[str, object]:
+    """What a provider driver runs on for a cloud VM: its credential, its placement as the
+    driver's inputs, the names of its dynamic public records and the DNS driver that fills them."""
+    found = site.hosts.get(host)
+    if found is None or found.cloud is None:
+        raise ModelError([f"host {host} is no cloud VM with a placement in site {site.info.name}"])
+    p = found.cloud
+    data = [v for v in site.storage.volumes.values() if v.host == host]
+    if len(data) > 1:
+        raise ModelError([f"host {host}: the driver attaches one data volume at create, the "
+                          f"model holds {len(data)}"])
+    auto = p.location == "auto"
+    template = None
+    if p.template is not None:
+        template = newest_template(site, p.template, p.provider, None if auto else p.location)
+        if template is None:
+            raise ModelError([f"host {host}: no registry row of family {p.template} on "
+                              f"{p.provider} in {p.location}"])
+    spec = site.info.providers[p.provider]
+    dns = public_dns_inputs(site, host) if any(
+        v.get("type") == "public-dns" for v in site.info.providers.values()) else None
+    return {
+        **provider_credential(site, p.provider, p.account),
+        "dns": dns,
+        "inputs": {
+            "hostname": p.instance_name,
+            "instance_type": "" if auto else p.instance_type,
+            "location": "" if auto else p.location,
+            "autoselect": auto,
+            "is_spot": p.spot,
+            "image_name": p.image or "",
+            "template_volume": template.name if template is not None else "",
+            "description": p.description or "",
+            "os_volume_size": p.os_volume,
+            "data_volume_size": data[0].size if data else 0,
+            "data_volume_type": (data[0].type or "NVMe") if data else "NVMe",
+            "data_volume_name": data[0].name if data else "",
+            "ssh_key_name": spec.get("ssh_key", ""),
+        },
+    }

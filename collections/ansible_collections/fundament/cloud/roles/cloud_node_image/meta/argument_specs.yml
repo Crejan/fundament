@@ -1,0 +1,33 @@
+---
+# Every input of cloud_node_image; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The substrate of a cloud node image
+    description:
+      - Bakes the node runtime tree, the durable root keys, the netplan pin, the projected
+        identity wiring, sudo for the estate's group, the boot units. Nothing here personalises.
+        De-personalising is tasks/depersonalize.yml, which the build playbook runs last.
+    options:
+      cloud_node_image_admin_keys:
+        type: list
+        elements: str
+        required: true
+        description: The public key lines root accepts on every clone, the automation key and the
+          estate's node key. Bound.
+      cloud_node_image_sudo_group:
+        type: str
+        required: true
+        description: The estate's group, which holds full sudo on a node. Bound.
+      cloud_node_image_base_packages:
+        type: list
+        elements: str
+        default: [wireguard, wireguard-tools, openssh-client, nfs-common, e2fsprogs]
+        description: The packages baked so a first boot needs no apt.
+      cloud_node_image_forbidden_desktop_packages:
+        type: list
+        elements: str
+        default: [kde-plasma-desktop, kde-standard, kde-full, plasma-desktop, plasma-workspace,
+                  kubuntu-desktop, xfce4, xfce4-session, xfdesktop4, xubuntu-desktop, lxqt-core,
+                  lxde-core, lubuntu-desktop, cinnamon-desktop-environment,
+                  mate-desktop-environment, budgie-desktop, i3-wm, openbox, awesome]
+        description: The session metapackages asserted absent after the user layer.

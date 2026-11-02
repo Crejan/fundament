@@ -1,0 +1,52 @@
+---
+# Every input of cloud_hub_firewall; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The tunnel hub's own firewall, in raw iptables
+    description:
+      - Enables forwarding, scopes the node pool, admits the listed paths through the hub and
+        SSH on the tunnel only, and applies the default-drop INPUT policy last. ufw would
+        collide with the FORWARD scoping and with the peer replay.
+    options:
+      cloud_hub_firewall_wg_ports:
+        type: list
+        elements: str
+        required: true
+        description: The WireGuard listen ports, the one permanently public listeners. Bound.
+      cloud_hub_firewall_ssh_interface:
+        type: str
+        required: true
+        description: The tunnel interface SSH is admitted on. Bound.
+      cloud_hub_firewall_spoke_subnet:
+        type: str
+        required: true
+        description: The booked nodes' prefix; only they get the explicit DROP. Bound.
+      cloud_hub_firewall_admin_sources:
+        type: list
+        elements: str
+        default: []
+        description: The prefixes that may reach nodes through the hub. Bound.
+      cloud_hub_firewall_forward_allow:
+        type: list
+        elements: dict
+        default: []
+        description: The paths through the hub, each C(dest) (an address) and C(from) (a list of
+          prefixes). Bound.
+      cloud_hub_firewall_metrics_sources:
+        type: list
+        elements: str
+        default: []
+        description: The sources that may scrape node_exporter. Bound.
+      cloud_hub_firewall_metrics_port:
+        type: int
+        default: 9100
+        description: node_exporter's port, scoped here because the hub has no ufw.
+      cloud_hub_firewall_ssh_port:
+        type: int
+        default: 22
+        description: sshd's port.
+      cloud_hub_firewall_packages:
+        type: list
+        elements: str
+        default: [iptables, netfilter-persistent, iptables-persistent]
+        description: The firewall's packages.

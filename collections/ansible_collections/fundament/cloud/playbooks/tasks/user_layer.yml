@@ -1,0 +1,25 @@
+---
+# The user-facing layer of a node, the one list the bake and the in-place update walk, so they cannot
+# drift. A role of the list without a row on the host's class is skipped: its inputs are the rows'.
+# Never a realm-membership role: a public VM would enrol and fetch the trust anchor.
+- name: Apply the user-facing layer
+  ansible.builtin.include_tasks: user_role.yml
+  loop:
+    - fundament.linux.performance
+    - fundament.workstation.gnome_desktop
+    - fundament.workstation.dcv_server
+    - fundament.workstation.desktop_kiosk
+    - fundament.workstation.developer
+    - fundament.workstation.workstation_tools
+    - fundament.linux.app_updates
+    - fundament.linux.ufw_base
+    - fundament.linux.ssh_server
+    - fundament.linux.fail2ban
+  loop_control:
+    loop_var: cloud_node_role
+  when: cloud_node_role in fundament_roles | map(attribute='role')
+
+- name: Assert GNOME is the only desktop environment
+  ansible.builtin.include_role:
+    name: fundament.cloud.cloud_node_image
+    tasks_from: assert_desktop

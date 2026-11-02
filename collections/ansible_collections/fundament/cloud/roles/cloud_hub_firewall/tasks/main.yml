@@ -1,0 +1,147 @@
+---
+# Rule order IS the rule set. FORWARD ACCEPTs insert rather than append, so an
+# entry added after the first run still lands ahead of the spoke DROP instead of
+# behind it, where it would match nothing. The INPUT policy is applied last.
+
+# Routing belongs with the rules that scope it, and this role runs before the
+# container runtime: a play that aborts later still leaves a hub that forwards
+# rather than one that terminates tunnels and routes nothing.
+# A drop-in: Debian 13 no longer reads /etc/sysctl.conf at boot, so a value there is gone
+# after the next reboot.
+- name: Place the IPv4 forwarding drop-in
+  ansible.builtin.copy:
+    src: 90-ip-forward.conf
+    dest: /etc/sysctl.d/90-ip-forward.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: cloud_hub_firewall_forwarding
+
+- name: Enable IPv4 forwarding
+  ansible.builtin.command:
+    argv: [sysctl, -p, /etc/sysctl.d/90-ip-forward.conf]
+  when: cloud_hub_firewall_forwarding is changed
+  changed_when: true
+
+- name: Install the firewall packages
+  ansible.builtin.apt:
+    name: "{{ cloud_hub_firewall_packages }}"
+    state: present
+    update_cache: true
+
+# FORWARD policy deliberately stays ACCEPT. Incus keeps its bridge rules in its
+# own nftables table, so a DROP policy here would cut container egress without
+# anything in the Incus config changing to explain it.
+- name: Forward - allow established/related return traffic
+  ansible.builtin.iptables:
+    chain: FORWARD
+    ctstate: [ESTABLISHED, RELATED]
+    jump: ACCEPT
+    action: insert
+    rule_num: 1
+  notify: Save iptables
+
+- name: Forward - allow the declared paths through the hub
+  ansible.builtin.iptables:
+    chain: FORWARD
+    source: "{{ src }}"
+    destination: "{{ item.0.dest }}/32"
+    jump: ACCEPT
+    action: insert
+  loop: "{{ cloud_hub_firewall_forward_allow | subelements('from') }}"
+  loop_control:
+    label: "{{ src }} -> {{ item.0.dest }}"
+  vars:
+    src: "{{ item.1 }}"
+  notify: Save iptables
+
+- name: Forward - admins may reach nodes
+  ansible.builtin.iptables:
+    chain: FORWARD
+    source: "{{ item }}"
+    destination: "{{ cloud_hub_firewall_spoke_subnet }}"
+    jump: ACCEPT
+    action: insert
+  loop: "{{ cloud_hub_firewall_admin_sources }}"
+  notify: Save iptables
+
+- name: Forward - drop anything else a node initiates (node to node, node to site)
+  ansible.builtin.iptables:
+    chain: FORWARD
+    source: "{{ cloud_hub_firewall_spoke_subnet }}"
+    jump: DROP
+    action: append
+  notify: Save iptables
+
+# node_exporter binds the WG address, never the public one; scope 9100 here
+# because the hub has no ufw. ACCEPT is inserted before the DROP so the
+# ordering holds whatever the INPUT policy is.
+- name: Metrics - allow the scrape sources to reach node_exporter
+  ansible.builtin.iptables:
+    chain: INPUT
+    protocol: tcp
+    destination_port: "{{ cloud_hub_firewall_metrics_port }}"
+    source: "{{ item }}"
+    jump: ACCEPT
+    action: insert
+    rule_num: 1
+  loop: "{{ cloud_hub_firewall_metrics_sources }}"
+  notify: Save iptables
+
+- name: Metrics - drop any other attempt to reach node_exporter
+  ansible.builtin.iptables:
+    chain: INPUT
+    protocol: tcp
+    destination_port: "{{ cloud_hub_firewall_metrics_port }}"
+    jump: DROP
+    action: append
+  notify: Save iptables
+
+# Allow-list first, default-drop policy LAST. On a host with no out-of-band
+# console, applying the policy before the ACCEPT rules is unrecoverable.
+- name: Input - allow loopback
+  ansible.builtin.iptables:
+    chain: INPUT
+    in_interface: lo
+    jump: ACCEPT
+  notify: Save iptables
+
+- name: Input - allow established/related return traffic
+  ansible.builtin.iptables:
+    chain: INPUT
+    ctstate: [ESTABLISHED, RELATED]
+    jump: ACCEPT
+  notify: Save iptables
+
+# Tunnel-scoped, so the public listener exists only while the fallback door has its own
+# tagged rule in place. Untagged, so that role never matches it.
+- name: Input - allow SSH over the tunnel
+  ansible.builtin.iptables:
+    chain: INPUT
+    in_interface: "{{ cloud_hub_firewall_ssh_interface }}"
+    protocol: tcp
+    destination_port: "{{ cloud_hub_firewall_ssh_port }}"
+    jump: ACCEPT
+  notify: Save iptables
+
+- name: Input - allow WireGuard (nodes and backbone peers dial in)
+  ansible.builtin.iptables:
+    chain: INPUT
+    protocol: udp
+    destination_port: "{{ item }}"
+    jump: ACCEPT
+  loop: "{{ cloud_hub_firewall_wg_ports }}"
+  notify: Save iptables
+
+- name: Input - allow ICMP (ping / PMTU discovery)
+  ansible.builtin.iptables:
+    chain: INPUT
+    protocol: icmp
+    jump: ACCEPT
+  notify: Save iptables
+
+- name: Input - default-drop policy (LAST, after the allow-list)
+  ansible.builtin.iptables:
+    chain: INPUT
+    policy: DROP
+  notify: Save iptables

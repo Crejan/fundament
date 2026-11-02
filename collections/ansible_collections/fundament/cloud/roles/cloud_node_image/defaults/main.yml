@@ -1,0 +1,31 @@
+---
+# Every option of cloud_node_image, equal to meta/argument_specs.yml.
+# Baked so a first boot needs no apt: the licence tunnel, mkfs for the volume init, NFS shares.
+cloud_node_image_base_packages:
+  - wireguard
+  - wireguard-tools
+  - openssh-client
+  - nfs-common
+  - e2fsprogs
+# Session metapackages that must never reach a node, GNOME being its one session. Asserted
+# against the real package set, so a transitive pull fails the build.
+cloud_node_image_forbidden_desktop_packages:
+  - kde-plasma-desktop
+  - kde-standard
+  - kde-full
+  - plasma-desktop
+  - plasma-workspace
+  - kubuntu-desktop
+  - xfce4
+  - xfce4-session
+  - xfdesktop4
+  - xubuntu-desktop
+  - lxqt-core
+  - lxde-core
+  - lubuntu-desktop
+  - cinnamon-desktop-environment
+  - mate-desktop-environment
+  - budgie-desktop
+  - i3-wm
+  - openbox
+  - awesome

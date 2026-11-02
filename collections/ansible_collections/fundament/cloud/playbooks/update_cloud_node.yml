@@ -1,0 +1,93 @@
+---
+# Converge a running, personalised node's user-facing layer in place, the task file the bake runs. Nodes
+# are no model hosts: `host` names the model host of the class whose values the node takes, the extra
+# variable `ansible_host` the node. `force=true` ignores a busy seat. Never reboots.
+# Not applied, unchanged from a re-bake: identity, the tunnel and the hostname (the booking service
+# pushes those); the runtime tree and the substrate (baked); the driver and the kernel (the provider's
+# base image); OS upgrades (the update timers).
+# ansible-playbook fundament.cloud.update_cloud_node -e host=<class host> -e ansible_host=<node>
+- name: Converge the live node
+  hosts: "{{ host }}"
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Wait for the node to accept SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+
+    - name: Gather facts
+      ansible.builtin.setup:
+
+    # A de-personalised builder and any non-node host lack these, so a mistyped address stops here
+    # instead of getting the cloud flavour. The marker is written on first boot.
+    - name: Probe the node markers
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: cloud_node_markers
+      loop:
+        - /etc/cloud-node/personalized
+        - /opt/fundament-node/central/lib/fundament-node-install
+
+    - name: Assert this is a personalised node
+      ansible.builtin.assert:
+        that: "cloud_node_markers.results | rejectattr('stat.exists') | list | length == 0"
+        fail_msg: >-
+          The target is no personalised cloud node, missing
+          {{ cloud_node_markers.results | rejectattr('stat.exists') | map(attribute='item') | join(', ') }}.
+          A de-personalised builder has these wiped: re-bake it, do not update it.
+
+    - name: Check whether the seat is busy
+      ansible.builtin.include_role:
+        name: fundament.cloud.cloud_node_image
+        tasks_from: seat_probe
+
+    - name: Refuse to converge a busy node
+      ansible.builtin.fail:
+        msg: >-
+          The node is in use ({{ cloud_node_image_seat }}). Converging upgrades packages and restarts
+          the DCV server and the display manager, which drops that session. Wait, or force=true.
+      when:
+        - cloud_node_image_seat | length > 0
+        - not (force | default(false) | bool)
+
+  tasks:
+    - name: Apply the user-facing layer, the same task file as the bake
+      ansible.builtin.include_tasks: tasks/user_layer.yml
+
+    # Handlers flush after this section. A seat claimed during the last role must not have its session
+    # restarted from under it, so abort before the flush: a failed host runs no handlers.
+    - name: Re-check the seat before any pending service restarts
+      ansible.builtin.include_role:
+        name: fundament.cloud.cloud_node_image
+        tasks_from: seat_probe
+
+    - name: Abort before restarts, a session started during the run
+      ansible.builtin.fail:
+        msg: >-
+          A seat was claimed during the run ({{ cloud_node_image_seat }}). Configuration is applied and the
+          pending handler restarts were skipped. That does not guarantee the session survived: package
+          maintainer scripts restart services on their own. Re-run once the node is idle.
+      when:
+        - cloud_node_image_seat | length > 0
+        - not (force | default(false) | bool)
+
+  post_tasks:
+    - name: Check whether the node needs a reboot
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: cloud_node_reboot
+
+    - name: Read the packages that requested the reboot
+      ansible.builtin.slurp:
+        src: /var/run/reboot-required.pkgs
+      register: cloud_node_reboot_pkgs
+      failed_when: false
+      when: cloud_node_reboot.stat.exists
+
+    - name: Report the run
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'REBOOT REQUIRED for: ' ~ (cloud_node_reboot_pkgs.content | default('') | b64decode | trim | replace('\n', ', '))
+             ~ '. Not rebooting: drain the seat and reboot when it suits you.'
+             if cloud_node_reboot.stat.exists else 'No reboot required.' }}

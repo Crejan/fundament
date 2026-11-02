@@ -84,9 +84,9 @@ has its own secret slots ([secrets.md#entity-slots](secrets.md#entity-slots)).
 `public_records(site)` derives the public zone from the published and
 redirect names, the hosts' `public` extra names and each booking estate's
 anchor endpoint, and adds the records `dns-records.yml` declares. An
-endpoint record is `dynamic`: it names the anchor host and carries no
-value, since the anchor's provider address changes on a rebuild and only
-the provider driver knows it; the driver fills it
+endpoint record, and a `public` extra name on a cloud VM, is `dynamic`: it
+names the host and carries no value, since the provider's address changes
+on a rebuild and only the provider driver knows it; the driver fills it
 ([cloud.md#booking-estates](cloud.md#booking-estates)). The reconciler is additive: it deletes
 only what `remove` lists, and only where the `public-dns` provider sets
 `deletes: true`. A record that vanishes from the model is therefore left

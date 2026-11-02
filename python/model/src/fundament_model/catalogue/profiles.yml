@@ -93,6 +93,18 @@ profiles:
     - {role: fundament.identity.keycloak, phase: service, when: idp_provider,
        os: [debian, ubuntu], bind: keycloak, after: [fundament.linux.ca_trust],
        why: "the federation's TLS preflight needs the realm CA in the trust store"}
+  # fundament.cloud: the tunnel hub's firewall, before anything can listen beside it.
+  cloud-hub:
+    - {role: fundament.cloud.cloud_hub_firewall, phase: access, os: [debian, ubuntu],
+       bind: cloud_hub_firewall,
+       after: [fundament.linux.admin_keys], why: "the default-drop policy lands with the management path final"}
+  # fundament.cloud: what a booked node is. The image's substrate in phase os, since its netplan pin
+  # must precede the desktop's NetworkManager; the user layer is the update playbook's list.
+  cloud-node:
+    - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu]}
+    - {role: fundament.cloud.cloud_node_image, phase: os, os: [ubuntu], bind: cloud_node_image}
+    - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
+       after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
 classes:
   # A cluster node keeps its short installer name, maps it to the node's address and
   # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).

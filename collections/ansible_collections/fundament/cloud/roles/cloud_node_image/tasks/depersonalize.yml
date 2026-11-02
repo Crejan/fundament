@@ -1,0 +1,16 @@
+---
+# The bake's last step. Flush every pending service restart now, while the box is personalised and
+# host keys exist: a handler flushed at end of play would fail `Restart sshd` after this removes the
+# host keys, and re-touch a wiped machine.
+- name: Flush handlers before de-personalising
+  ansible.builtin.meta: flush_handlers
+
+- name: De-personalise the builder
+  ansible.builtin.command:
+    argv: [/opt/fundament-node/central/lib/fundament-depersonalize, --yes]
+  register: cloud_node_image_depersonalize
+  changed_when: true
+
+- name: Show the de-personalise summary
+  ansible.builtin.debug:
+    var: cloud_node_image_depersonalize.stdout_lines

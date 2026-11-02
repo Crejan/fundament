@@ -142,5 +142,6 @@ automation key for booked nodes:
   `public-dns` zone holding the endpoint, the notifier credential.
 - The flows from the tunnel segment to whatever nodes must reach.
 
-Not built: no driver reads `provider_ingress` or fills the dynamic record;
-no booking service consumes `node_tunnel`.
+Not built: no driver reads `provider_ingress`; no booking service consumes
+`node_tunnel`. The driver that fills the dynamic record:
+[../cloud.md](../cloud.md).

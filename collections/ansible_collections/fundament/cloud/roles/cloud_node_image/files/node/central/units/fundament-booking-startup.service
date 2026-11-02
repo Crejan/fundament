@@ -1,0 +1,20 @@
+[Unit]
+Description=fundament: mount this booking's volumes and shares + run its startup script (every boot)
+# After fundament-firstboot: the owner exists only once the booking service has pushed
+# the identity projection, and the script wants a network - as does the NFS
+# mount of a share, which is why network-online is ordering AND a Wants.
+# Before the display
+# manager so a home volume is mounted before the DCV session or a login sees it.
+# Ordering only, never Requires= - an unresolvable owner, an absent plan or an
+# absent script must not fail the boot.
+After=network-online.target fundament-firstboot.service
+Wants=network-online.target
+Before=display-manager.service gdm.service gdm3.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/fundament-booking-startup
+
+[Install]
+WantedBy=multi-user.target

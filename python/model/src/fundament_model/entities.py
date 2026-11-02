@@ -1093,8 +1093,11 @@ class Site:
     # naming its host and what denied it; `load_site` fills them.
     findings: tuple[str, ...] = ()
     # The automation key's public half (public/site/automation-key.pub), one key line; None
-    # where the store has not written it yet. The one file of public/ the loader reads.
+    # where the store has not written it yet.
     automation_public: str | None = None
+    # Each estate's node login key, the public half (public/site/estate/<name>/node-key.pub);
+    # no entry where the store has not written it yet. The image bakes it.
+    node_keys: dict[str, str] = field(default_factory=dict)
     # The realm CA (public/realm-ca.pem), each certificate's DER as one base64 string; None
     # where the site holds no such file. The bindings that need it refuse without.
     realm_ca: tuple[str, ...] | None = None

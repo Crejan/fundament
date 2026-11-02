@@ -17,6 +17,8 @@ separate repository holding the model data, pinned to a fundament release.
   [providers.md](doc/secret-store/providers.md).
 - [doc/core.md](doc/core.md) - the collection `fundament.core`: controller plugins and
   the converge playbook.
+- [doc/cloud.md](doc/cloud.md) - the collection `fundament.cloud`: the provider driver, the
+  public zone, the hub's firewall, the node image.
 - [doc/linux.md](doc/linux.md) - the collection `fundament.linux`: the host roles, the
   host kit and its programs.
 - [doc/virt.md](doc/virt.md) - the collection `fundament.virt`: Proxmox nodes, LXC and

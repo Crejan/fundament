@@ -27,8 +27,9 @@ PROVIDER_FIELDS = {
     "public-dns": (("zone", "driver"), ("deletes",)),
     "mesh": ((), ("driver", "management")),
     # Forced IPv4 resolution of the API and provider-side ingress: off unless the site says.
+    # ssh_key: the provider's key object new instances authorize, the automation key's.
     "cloud": (("driver", "accounts", "image_prefix"), ("api_base", "regions", "ipv4_only",
-                                                       "ingress")),
+                                                       "ingress", "ssh_key")),
 }
 CHALLENGES = frozenset({"dns-01", "http-01"})
 TRANSPORTS = frozenset({"sftp", "rsync"})

@@ -257,7 +257,7 @@ wildcard?}` (`dns` a public-dns provider, `challenge` `dns-01` or
 (`sftp` or `rsync`; `keep` the subdirectories other publishers own),
 `mesh` `{driver?, management?}`, `offsite-backup` (below, `backups.yml`),
 `cloud` `{driver, accounts, image_prefix, api_base?, regions?, ipv4_only?,
-ingress?}`: `accounts` name -> `{purpose}` (`service`, `booking`, `image`),
+ingress?, ssh_key?}`: `ssh_key` the provider's key object new instances authorize; `accounts` name -> `{purpose}` (`service`, `booking`, `image`),
 each with its credential slot; `regions` the allow-list; `ipv4_only`
 (false) forces IPv4 resolution of the API; `ingress` (false) lets the driver
 render the flows to its cloud VMs into the provider's firewall,

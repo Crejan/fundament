@@ -155,10 +155,10 @@ def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
         return None
 
 
-def _automation_public(c: Check, site_dir: Path) -> str | None:
-    """The automation key's public half: a regular file holding one whole key line;
-    absent is None (the store writes it on init, after a first load)."""
-    rel = f"{PUBLIC_DIR}/{AUTOMATION_KEY}.pub"
+def _automation_public(c: Check, site_dir: Path, key: str = AUTOMATION_KEY) -> str | None:
+    """A generated key's public half: a regular file holding one whole key line; absent is
+    None (the store writes it on init, after a first load)."""
+    rel = f"{PUBLIC_DIR}/{key}.pub"
     text = _public_text(c, site_dir, rel, "public half")
     if text is None:
         return None
@@ -373,8 +373,11 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         c.problems += check_inventory(site)
         c.problems += check_reach(site)
     check_storage(c, site)
+    node_keys = {name: _automation_public(c, site_dir, f"site/estate/{name}/node-key")
+                 for name in site.cloud.estates}
     site = replace(site, automation_public=_automation_public(c, site_dir),
-                   realm_ca=_realm_ca(c, site_dir))
+                   realm_ca=_realm_ca(c, site_dir),
+                   node_keys={name: key for name, key in node_keys.items() if key})
     if c.problems:
         raise ModelError(c.problems)
     return replace(site, findings=check_findings(site))

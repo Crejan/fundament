@@ -1,0 +1,27 @@
+---
+# List a provider's base images, id and name, to pick an image for a placement or a bake.
+# ansible-playbook fundament.cloud.list_cloud_bases -e provider=<name> -e account=<name>
+- name: List base images
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Bind the provider
+      ansible.builtin.set_fact:
+        cloud_inputs: "{{ lookup('fundament.cloud.model', 'provider', provider, account) }}"
+
+    - name: Query the images
+      vars:
+        cloud_client: "{{ lookup('fundament.core.secret', cloud_inputs.token_ref).split(':', 1) }}"
+      fundament.cloud.verda_image_info:
+        client_id: "{{ cloud_client[0] }}"
+        client_secret: "{{ cloud_client[1] }}"
+        api_base: "{{ cloud_inputs.api_base or 'https://api.verda.com/v1' }}"
+        list: true
+      register: cloud_images
+
+    - name: Print each base as 'id  name'
+      ansible.builtin.debug:
+        msg: "{{ item.id }}  {{ item.name }}"
+      loop: "{{ cloud_images.images | sort(attribute='name') }}"
+      loop_control:
+        label: "{{ item.name }}"

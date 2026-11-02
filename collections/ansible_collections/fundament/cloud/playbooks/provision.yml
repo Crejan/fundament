@@ -1,0 +1,65 @@
+---
+# Create or find a host's instance at its provider, from its placement, and point its dynamic public
+# names at the address the provider returned. Then `fundament converge <host>` configures it.
+# Billable: run deliberately.
+# ansible-playbook fundament.cloud.provision -e host=<name>
+- name: Provision the instance of a cloud VM
+  hosts: localhost
+  gather_facts: false
+  vars:
+    # Dotted quad, then the ranges that must never be published: RFC 1918, loopback, link-local,
+    # carrier-grade NAT and 0/8.
+    cloud_public_ipv4: '^\d{1,3}(\.\d{1,3}){3}\Z'
+    cloud_private_ipv4: '^(10\.|127\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.)'
+  tasks:
+    - name: Bind the host's placement
+      ansible.builtin.set_fact:
+        cloud_inputs: "{{ lookup('fundament.cloud.model', 'provision', host) }}"
+
+    - name: Refuse a provider without a driver in this collection
+      ansible.builtin.assert:
+        that: cloud_inputs.driver == 'verda'
+        fail_msg: "{{ host }}: no driver for {{ cloud_inputs.driver }} in fundament.cloud."
+
+    - name: Create or reuse the instance
+      ansible.builtin.include_role:
+        name: fundament.cloud.verda_provision
+      vars:
+        verda_provision_token: "{{ lookup('fundament.core.secret', cloud_inputs.token_ref) }}"
+        verda_provision_api_base: "{{ cloud_inputs.api_base or 'https://api.verda.com/v1' }}"
+        verda_provision_hostname: "{{ cloud_inputs.inputs.hostname }}"
+        verda_provision_inventory_name: "{{ host }}"
+        verda_provision_instance_type: "{{ cloud_inputs.inputs.instance_type }}"
+        verda_provision_location: "{{ cloud_inputs.inputs.location }}"
+        verda_provision_autoselect: "{{ cloud_inputs.inputs.autoselect }}"
+        verda_provision_is_spot: "{{ cloud_inputs.inputs.is_spot }}"
+        verda_provision_image_name: "{{ cloud_inputs.inputs.image_name }}"
+        verda_provision_template_volume: "{{ cloud_inputs.inputs.template_volume }}"
+        verda_provision_description: "{{ cloud_inputs.inputs.description }}"
+        verda_provision_os_volume_size: "{{ cloud_inputs.inputs.os_volume_size }}"
+        verda_provision_data_volume_size: "{{ cloud_inputs.inputs.data_volume_size }}"
+        verda_provision_data_volume_type: "{{ cloud_inputs.inputs.data_volume_type }}"
+        verda_provision_data_volume_name: "{{ cloud_inputs.inputs.data_volume_name }}"
+        verda_provision_ssh_key_name: "{{ cloud_inputs.inputs.ssh_key_name }}"
+
+    # The zone is public: a tunnel, loopback or link-local address, or none, must never become a
+    # record. The value is the provider's answer, never a connection address.
+    - name: Refuse to publish a private or empty address
+      ansible.builtin.assert:
+        that:
+          - verda_provision_public_ip is match(cloud_public_ipv4)
+          - not (verda_provision_public_ip is match(cloud_private_ipv4))
+        fail_msg: "{{ verda_provision_public_ip }} is no public IPv4 address."
+      when: cloud_inputs.dns is not none and cloud_inputs.dns.names | length > 0
+
+    - name: Point the dynamic public names at the address
+      ansible.builtin.include_role:
+        name: fundament.cloud.ionos_dns_record
+      vars:
+        ionos_dns_record_token: "{{ lookup('fundament.core.secret', cloud_inputs.dns.token_ref) }}"
+        ionos_dns_record_zone: "{{ cloud_inputs.dns.zone }}"
+        ionos_dns_record_fqdn: "{{ cloud_name }}"
+        ionos_dns_record_content: "{{ verda_provision_public_ip }}"
+      loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'ionos' else [] }}"
+      loop_control:
+        loop_var: cloud_name

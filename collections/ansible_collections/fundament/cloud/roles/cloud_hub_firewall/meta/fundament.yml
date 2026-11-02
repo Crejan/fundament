@@ -1,0 +1,9 @@
+---
+# Options the profile row's binding (bind_cloud_hub_firewall) alone sets; no level may.
+bound:
+  - cloud_hub_firewall_wg_ports
+  - cloud_hub_firewall_ssh_interface
+  - cloud_hub_firewall_spoke_subnet
+  - cloud_hub_firewall_admin_sources
+  - cloud_hub_firewall_forward_allow
+  - cloud_hub_firewall_metrics_sources

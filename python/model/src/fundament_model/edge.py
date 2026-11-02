@@ -247,6 +247,10 @@ def public_records(site: Site) -> PublicRecords | None:
     for host in site.hosts.values():
         for extra in host.names:
             if extra.public and not extra.retired:
+                if host.kind == "cloud_vm":  # the provider's address: the driver fills it in
+                    if (name := relative(_fqdn(site, extra.name))) is not None:
+                        out.append(Record(name, "A", (), dynamic=host.name))
+                    continue
                 rec = next(a for a in host_addresses(addrs, host.name) if a.segment == extra.at)
                 add(_fqdn(site, extra.name), rec.address, rec.address6)
     for estate in site.cloud.estates.values():
@@ -263,6 +267,37 @@ def public_records(site: Site) -> PublicRecords | None:
     return PublicRecords(zone, tuple(unique),
                          tuple((r["name"], r["type"]) for r in site.dns_remove),
                          bool(provider.get("deletes", False)))
+
+
+def public_dns_inputs(site: Site, host: str | None = None) -> dict[str, Any]:
+    """What a public-dns driver runs on: its name, token slot and zone, and either the zone's
+    records and withdrawals (no host) or the names whose value is that host's public address. A
+    dynamic record's value is the driver's to fill; a site without `deletes` withdraws nothing."""
+    found, records = _public_dns(site), public_records(site)
+    if found is None or records is None:
+        raise ModelError([f"site {site.info.name}: no public-dns provider"])
+    name, provider = found
+    inputs = {"driver": provider["driver"], "token_ref": f"site/provider/{name}/token",
+              "zone": records.zone}
+    if host is not None:
+        return {**inputs, "names": [_absolute(r.name, records.zone) for r in records.records
+                                    if r.dynamic == host]}
+
+    def row(rec: Record, value: str) -> dict[str, Any]:
+        out: dict[str, Any] = {"name": rec.name, "type": rec.type, "content": value}
+        if len(rec.values) > 1:  # several values at one name, whatever the type's default
+            out["mode"] = "multi"
+        return {**out, **({"ttl": rec.ttl} if rec.ttl is not None else {}),
+                **({"prio": rec.prio} if rec.prio is not None else {})}
+
+    return {**inputs,
+            "records": [row(r, v) for r in records.records for v in r.values],
+            "remove": [{"name": n, "type": t} for n, t in records.remove] if records.deletes
+            else []}
+
+
+def _absolute(name: str, zone: str) -> str:
+    return zone if name == "@" else f"{name}.{zone}"
 
 
 def cert_probes(site: Site) -> list[Probe]:

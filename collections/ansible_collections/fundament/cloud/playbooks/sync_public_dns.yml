@@ -1,0 +1,26 @@
+---
+# Reconcile the public zone against the model: adds what is missing, updates what differs, deletes only
+# what `remove` lists where the provider sets `deletes`. A dynamic record stays with the provision
+# playbook, which alone knows its value.
+# ansible-playbook fundament.cloud.sync_public_dns
+- name: Reconcile the public DNS zone
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Bind the zone
+      ansible.builtin.set_fact:
+        cloud_dns: "{{ lookup('fundament.cloud.model', 'public_dns') }}"
+
+    - name: Refuse a provider without a driver in this collection
+      ansible.builtin.assert:
+        that: cloud_dns.driver == 'ionos'
+        fail_msg: "no driver for {{ cloud_dns.driver }} in fundament.cloud."
+
+    - name: Reconcile the zone
+      ansible.builtin.include_role:
+        name: fundament.cloud.ionos_dns_zone
+      vars:
+        ionos_dns_zone_token: "{{ lookup('fundament.core.secret', cloud_dns.token_ref) }}"
+        ionos_dns_zone_name: "{{ cloud_dns.zone }}"
+        ionos_dns_zone_records: "{{ cloud_dns.records }}"
+        ionos_dns_zone_remove: "{{ cloud_dns.remove }}"

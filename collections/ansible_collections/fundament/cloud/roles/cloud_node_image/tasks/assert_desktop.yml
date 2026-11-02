@@ -1,0 +1,12 @@
+---
+# GNOME is the only session on a node. Fails if any other desktop arrived, transitively included.
+- name: Collect the installed package set
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Assert GNOME is the only desktop environment
+  ansible.builtin.assert:
+    that: "cloud_node_image_forbidden_desktop_packages | select('in', ansible_facts.packages) | list | length == 0"
+    fail_msg: >-
+      Foreign desktop environment on this node:
+      {{ cloud_node_image_forbidden_desktop_packages | select('in', ansible_facts.packages) | list | join(', ') }}.

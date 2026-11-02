@@ -50,6 +50,10 @@ def scope_refusal(variables: dict[str, Any], ref: str) -> str | None:
     if not host:
         return f"{ref}: no inventory_hostname; a secret is looked up for a host only"
     site = _site(site_dir(variables))
+    # A controller play (the implicit localhost, which no model host may be named) calls a
+    # provider's API; that token never reaches a host's inputs.
+    if host == "localhost" and ref.startswith("site/provider/"):
+        return None
     if host not in site.hosts:
         return f"{ref}: {host} is not a model host; a secret is looked up for a host only"
     if ref not in host_slots(site, host):

@@ -99,3 +99,15 @@ incus-host:
   implies: [managed]
   guests: true
   profiles: [incus-host]
+# fundament.cloud
+cloud-hub:
+  description: A rented host that terminates the node tunnel; no console, its firewall is raw iptables.
+  kinds: [machine, cloud_vm]
+  implies: [managed]
+  profiles: [cloud-hub]
+
+cloud-node:
+  description: An ephemeral booked node, never a realm member; a model host of this class is the builder its image is baked on, booked nodes take their values from here.
+  kinds: [cloud_vm]
+  implies: [managed]
+  profiles: [cloud-node]

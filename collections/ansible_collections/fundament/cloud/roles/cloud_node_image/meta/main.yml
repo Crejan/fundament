@@ -1,0 +1,13 @@
+---
+# Ordering lives in the profile table, never here. No dependencies on purpose: the update
+# playbook includes single task files, and an include runs a role's dependencies.
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: The substrate of a cloud node image
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - all

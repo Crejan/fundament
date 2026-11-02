@@ -20,6 +20,7 @@ providers:
     accounts: {svc: {purpose: service}, booking: {purpose: booking}, bake: {purpose: image}}
     regions: [eu-1, eu-2]
     image_prefix: _ex_
+    ssh_key: automation
     ipv4_only: true
     ingress: true
 # The controller runs on the management segment, one of the admin sources.

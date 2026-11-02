@@ -1,0 +1,18 @@
+[Unit]
+Description=Cloud node first-boot personalization (host keys + hostname)
+# cloud-init.service: the per-instance hostname must be set before fundament-node-bootstrap
+# reads it, so the <owner>-<name> hostname is in place.
+After=network-online.target cloud-init.service
+Wants=network-online.target
+ConditionPathExists=!/etc/cloud-node/personalized
+# A transient hiccup (a raced dpkg lock, an apt fetch) can make the run fail; the
+# retry timer re-arms until the marker exists (the condition then self-skips).
+OnFailure=fundament-firstboot-retry.timer
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/fundament-node/bootstrap/fundament-node-bootstrap
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,5 @@
+---
+# Options the profile row's binding (bind_cloud_node_image) alone sets; no level may.
+bound:
+  - cloud_node_image_admin_keys
+  - cloud_node_image_sudo_group

@@ -11,7 +11,14 @@ from importlib.metadata import PackageNotFoundError, version
 
 from .aerleon import AerleonExport, aerleon_export
 from .catalogue import load_catalogue, product_catalogue
-from .cloud import NodeTunnel, cloud_templates, node_tunnel, provider_ingress
+from .cloud import (
+    NodeTunnel,
+    cloud_templates,
+    node_tunnel,
+    provider_credential,
+    provider_ingress,
+    provision_inputs,
+)
 from .datasets import (
     backups_on,
     dataset_properties,
@@ -27,7 +34,7 @@ from .datasets import (
     zfs_dataset,
 )
 from .derived import all_flows, rendered_flows
-from .edge import cert_probes, certificates, public_records, publications
+from .edge import cert_probes, certificates, public_dns_inputs, public_records, publications
 from .entities import Catalogue, Host, OsDefinition, OsFamily, PortRange, Site
 from .errors import ModelError
 from .guests import (
@@ -164,7 +171,8 @@ __all__ = [
     "inventory", "key", "known_by", "load_catalogue", "load_site", "load_site_info", "local_users",
     "memory_budget", "monitored_units", "names", "nat", "node_tunnel",
     "observability_contributions", "params_for", "params_redundant", "person_profile", "persons",
-    "pools_on", "presence", "product_catalogue", "profiles", "prompt_guests", "provider_ingress",
+    "pools_on", "presence", "product_catalogue", "profiles", "prompt_guests", "provider_credential",
+    "provider_ingress", "provision_inputs", "public_dns_inputs",
     "providers", "public_records", "publications", "pubkey_only", "realm", "realm_ca",
     "realm_member", "reboot_tiers",
     "rendered_flows", "resolvers", "restorable", "role_list", "root_keys", "routed_segments",

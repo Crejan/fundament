@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ._check import DOTTED
+from .cloud import node_tunnel
 from .datasets import (
     dataset_properties,
     datasets_on,
@@ -35,7 +36,7 @@ from .entities import (
     Site,
 )
 from .errors import ModelError
-from .guests import GuestSpec, Nic, guest
+from .guests import TUNNEL_ROLES, GuestSpec, Nic, guest
 from .hostnet import accept_ra, default_route, routes
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .people import (
@@ -1034,4 +1035,67 @@ def bind_keycloak(site: Site, host: str) -> dict[str, Any]:
         "keycloak_groups": list(fed.groups),
         "keycloak_clients": {c.id: _client_row(c) for c in idp_clients(site)},
         "keycloak_noninteractive": list(idp_noninteractive(site)),
+    }
+
+
+# fundament.cloud: the tunnel hub's firewall, the node image.
+HUB_FIREWALL = "fundament.cloud.cloud_hub_firewall"
+
+
+def _hub_estate(site: Site, host: str) -> Any:
+    return next((e for e in site.cloud.estates.values()
+                 if (a := site.services.get(e.anchor)) is not None and a.provider_host == host),
+                None)
+
+
+def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
+    """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
+    of the estate it anchors, the admin sources, the paths nodes may take through it (the
+    tunnel's destinations) and who may scrape it. IPv4 alone: iptables is the IPv4 rule set."""
+    h = require_host(site, host)
+    wireguard = [i for i in h.interfaces or () if i.type == "wireguard"]
+    ports = [str(i.listen_port) for i in wireguard if i.listen_port]
+    own = host_addresses(site_addresses(site), host)
+    backbone = next((a for role in TUNNEL_ROLES for a in own
+                     if site.segments[a.segment].role == role), None)
+    estate = _hub_estate(site, host)
+    tunnel = node_tunnel(site, estate.name) if estate is not None else None
+    port = _level_value(site, host, f"{HUB_FIREWALL}.cloud_hub_firewall_metrics_port")
+    sources = {s for r in flows_to(site, host) if r.action == "allow" and r.ports is not None
+               and r.proto == "tcp" and r.ports.first <= port <= r.ports.last
+               for s in r.sources}
+    return {
+        "cloud_hub_firewall_wg_ports": ports or Refusal(
+            f"host {host}: no WireGuard interface with a listen_port; the hub's tunnel has no "
+            "public listener to admit"),
+        "cloud_hub_firewall_ssh_interface": backbone.interface if backbone is not None else
+        Refusal(f"host {host}: no attachment on a tunnel segment; SSH is admitted on the tunnel "
+                "only, so a hub without one locks the operator out"),
+        "cloud_hub_firewall_spoke_subnet": tunnel.prefix if tunnel is not None else Refusal(
+            f"host {host}: no estate anchors on this host; the node pool has no prefix"),
+        "cloud_hub_firewall_admin_sources": [p for p in admin_sources(site) if ":" not in p],
+        "cloud_hub_firewall_forward_allow": [
+            {"dest": d.removesuffix("/32"), "from": [tunnel.prefix]}
+            for d in (tunnel.destinations if tunnel is not None else ())],
+        "cloud_hub_firewall_metrics_sources": sorted(p for p in sources if ":" not in p),
+    }
+
+
+def bind_cloud_node_image(site: Site, host: str) -> dict[str, Any]:
+    """The root keys every clone keeps (the automation key, the login key of the estate booking
+    this node class) and the estate's group, which the image grants sudo."""
+    h = require_host(site, host)
+    estate = next((e for e in site.cloud.estates.values() if e.node_class in h.classes), None)
+    if estate is None:
+        refusal = Refusal(f"host {host}: no estate books its node class; the image has no "
+                          "booking key to bake and no group to grant")
+        return {"cloud_node_image_admin_keys": refusal, "cloud_node_image_sudo_group": refusal}
+    node_key = site.node_keys.get(estate.name)
+    keys = [k for k in (site.automation_public, node_key) if k]
+    return {
+        "cloud_node_image_admin_keys": keys if len(keys) == 2 else Refusal(
+            f"host {host}: the public half of the automation key or of the estate "
+            f"{estate.name}'s node key is missing; `fundament secret init` writes them, commit "
+            "the files to the site"),
+        "cloud_node_image_sudo_group": estate.group,
     }

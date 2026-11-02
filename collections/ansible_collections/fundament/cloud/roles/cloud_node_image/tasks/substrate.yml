@@ -1,0 +1,207 @@
+---
+# The node substrate: static bake-time configuration. The per-boot runtime scripts stay node code
+# under /opt/fundament-node; this installs and enables them. The seat helpers are the DCV role's.
+
+# --- 05: substrate hardening residuals ----------------------------------------
+# The user-facing hardening (firewall, key-only sshd, jail) is the base profile's. What is
+# left: mask avahi (a public node needs no mDNS; it listens on udp/5353 + a random high port, and desktop packages pull it in) and turn on
+# unattended security upgrades.
+- name: Install unattended-upgrades
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+
+- name: Mask avahi (a public node needs no mDNS)
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    masked: true
+    state: stopped
+  loop:
+    - avahi-daemon.service
+    - avahi-daemon.socket
+  failed_when: false
+
+- name: Enable periodic unattended security upgrades
+  ansible.builtin.copy:
+    src: 20auto-upgrades
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: '0644'
+
+# --- 15: boot-time NVIDIA Xorg regenerator (install the unit only) -------------
+# The regen script (/opt/fundament-node/central/lib/fundament-nvidia-xorg) runs at EVERY boot,
+# before gdm, to keep xorg.conf's BusID current with the node's GPU. The builder
+# is a CPU instance with no GPU, so we only install + enable the unit here; it
+# does the real work on the booted GPU node.
+- name: Install the boot-time NVIDIA Xorg regen unit
+  ansible.builtin.copy:
+    src: node/central/units/fundament-nvidia-xorg.service
+    dest: /etc/systemd/system/fundament-nvidia-xorg.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable the NVIDIA Xorg regen unit
+  ansible.builtin.systemd:
+    name: fundament-nvidia-xorg.service
+    enabled: true
+    daemon_reload: true
+
+# --- 20: projected identity via libnss-extrausers ------------------------------
+# The booking service PUSHES passwd/group/shadow/keys into /var/lib/extrausers
+# over SSH; this only bakes the NSS/sshd/pam wiring that reads it. A local cache,
+# never a live mount, so auth survives boot and an outage of the site.
+- name: Install the extrausers NSS backend
+  ansible.builtin.apt:
+    name: [libnss-extrausers, rsync]
+    state: present
+
+# 0755: sshd reads AuthorizedKeysFile (these dirs) AS the authenticating user, so
+# every component must be world-traversable. Contents are public (passwd/group +
+# public keys), so this is safe.
+- name: Create the extrausers dirs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /var/lib/extrausers
+    - /var/lib/extrausers/keys
+
+# pam_unix's ACCOUNT phase needs a shadow entry even for key-only login (else
+# getspnam() fails and sshd denies "by PAM account configuration"). Seed empty
+# files so they exist before the first push; the push installs the real ones.
+- name: Seed the empty extrausers databases (before the first push)
+  ansible.builtin.file:
+    path: "/var/lib/extrausers/{{ item.f }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "{{ item.m }}"
+    modification_time: preserve
+    access_time: preserve
+  loop:
+    - { f: passwd, m: '0644' }
+    - { f: group, m: '0644' }
+    - { f: shadow, m: '0600' }
+
+- name: Point libnss-extrausers at /var/lib/extrausers
+  ansible.builtin.copy:
+    src: extrausers.conf
+    dest: /etc/extrausers.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Route passwd/group/shadow through extrausers in nsswitch
+  ansible.builtin.lineinfile:
+    path: /etc/nsswitch.conf
+    regexp: "^{{ item }}:"
+    line: "{{ item }}:         files extrausers"
+  loop: [passwd, group, shadow]
+
+# Projected keys (root-owned dir, StrictModes-safe) PLUS an admin dir the push
+# never rewrites, so a bad/empty projection cannot lock out admin.
+- name: Wire sshd to the projected + admin authorized_keys
+  ansible.builtin.copy:
+    src: 10-cloud-authkeys.conf
+    dest: /etc/ssh/sshd_config.d/10-cloud-authkeys.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: cloud_node_image_authkeys
+
+- name: Reload sshd for the authkeys drop-in
+  ansible.builtin.command:
+    argv: [systemctl, reload, ssh]
+  when: cloud_node_image_authkeys is changed
+  changed_when: true
+
+# Projected users have a homeDirectory but no home on a fresh node; build it on
+# first login (SSH or DCV) from /etc/skel.
+- name: Build projected homes on first login (pam_mkhomedir)
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-session
+    line: "session optional pam_mkhomedir.so skel=/etc/skel umask=0077"
+
+# The per-user scratch path /var/tmp/<user>: /var/tmp is 1777, so the hook's ownership checks are the
+# security part. Directory only: $HOME here is already local disk.
+- name: Install the local scratch hook
+  ansible.builtin.copy:
+    src: fundament-local-state.py
+    dest: /usr/local/sbin/fundament-local-state
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy the quarantine tmpfiles rule
+  ansible.builtin.copy:
+    src: fundament-local-state.tmpfiles.conf
+    dest: /etc/tmpfiles.d/fundament-local-state.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: cloud_node_image_scratch_tmpfiles
+
+- name: Create the quarantine directory now
+  ansible.builtin.command:
+    argv: [systemd-tmpfiles, --create, /etc/tmpfiles.d/fundament-local-state.conf]
+  when: cloud_node_image_scratch_tmpfiles is changed
+  changed_when: true
+
+- name: Create /var/tmp/<user> at session setup
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-session
+    line: "session optional pam_exec.so /usr/local/sbin/fundament-local-state --base-only"
+
+# --- 40: self-service (the estate's group gets full sudo; the install wrapper on PATH) --
+# A node is public, disposable and untrusted; the trust boundary is the
+# node's own firewall + the license reach, not the login. Any apt grant is
+# root-equivalent anyway (dpkg maintainer scripts), so full NOPASSWD is honest,
+# not a falsely-restricted rule. NOPASSWD because projected users are pubkey-only.
+- name: Grant the estate's group full passwordless sudo
+  ansible.builtin.template:
+    src: cloud-self-service.j2
+    dest: /etc/sudoers.d/cloud-self-service
+    owner: root
+    group: root
+    mode: '0440'
+    validate: /usr/sbin/visudo -cf %s
+
+# /usr/local/sbin is not on a non-root PATH; this self-elevating wrapper lets a
+# user run `fundament-node-install <optional-module>` without sudo.
+- name: Install the self-service wrapper
+  ansible.builtin.copy:
+    src: fundament-node-install-wrapper
+    dest: /usr/local/bin/fundament-node-install
+    owner: root
+    group: root
+    mode: '0755'
+
+# --- 70: booking-startup runner (mounts volumes/shares + startup, every boot) --
+# The copy a node boots on before its first prepare. From then on the booking
+# service pushes this same file, so a runner fix does not wait for a re-bake.
+- name: Install the booking-startup runner
+  ansible.builtin.copy:
+    src: node/central/lib/fundament-booking-startup
+    dest: /usr/local/sbin/fundament-booking-startup
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the booking-startup unit
+  ansible.builtin.copy:
+    src: node/central/units/fundament-booking-startup.service
+    dest: /etc/systemd/system/fundament-booking-startup.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable the booking-startup unit
+  ansible.builtin.systemd:
+    name: fundament-booking-startup.service
+    enabled: true
+    daemon_reload: true

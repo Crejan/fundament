@@ -1,0 +1,17 @@
+[Unit]
+Description=fundament: regenerate NVIDIA headless Xorg config for the current GPU BusID
+# Ordered BEFORE the display-manager so gdm starts against a config matching THIS
+# boot's BusID. Regenerated every boot because the golden volume can boot on a
+# different VM / PCI layout, which changes the display-less GPU's BusID; a stale
+# BusID makes X find "no devices" and gdm die. Because gdm starts after this
+# oneshot, a changed BusID is picked up with no gdm restart.
+Before=display-manager.service gdm.service gdm3.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/fundament-node/central/lib/fundament-nvidia-xorg
+
+[Install]
+WantedBy=multi-user.target

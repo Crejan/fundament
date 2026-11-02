@@ -1,0 +1,230 @@
+---
+# Build or refresh the golden node image on the builder, a model host of the class cloud-node. The
+# artefact is a detached OS volume: the provider has no snapshot of a running instance. Billable.
+# Without teardown=true the builder stays powered off and billing, and nothing is deleted by an
+# unattended run. A failed build deletes the builder and its volume unless cleanup=false.
+# ansible-playbook fundament.cloud.build_cloud_node_image -e host=<builder> -e version=<n.n>
+#   [-e from_volume=<id>]    a minor version on an existing volume, instead of the placement's image
+#   [-e teardown=true] [-e cleanup=false] [-e base_contains=cuda]
+- name: Provision the builder
+  hosts: localhost
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    # A driverless stock image is refused before anything bills, so a wrong base leaves no orphan.
+    cloud_base_contains: "{{ base_contains | default('cuda') }}"
+  tasks:
+    - name: Require a version
+      ansible.builtin.assert:
+        that: version | default('') | length > 0
+        fail_msg: Set version=<n.n>.
+
+    - name: Bind the builder's placement
+      ansible.builtin.set_fact:
+        cloud_inputs: "{{ lookup('fundament.cloud.model', 'provision', host) }}"
+
+    - name: Refuse a provider without a driver in this collection
+      ansible.builtin.assert:
+        that: cloud_inputs.driver == 'verda'
+        fail_msg: "{{ host }}: no driver for {{ cloud_inputs.driver }} in fundament.cloud."
+
+    - name: Resolve the base image
+      vars:
+        cloud_client: "{{ lookup('fundament.core.secret', cloud_inputs.token_ref).split(':', 1) }}"
+      fundament.cloud.verda_image_info:
+        client_id: "{{ cloud_client[0] }}"
+        client_secret: "{{ cloud_client[1] }}"
+        api_base: "{{ cloud_inputs.api_base or 'https://api.verda.com/v1' }}"
+        name: "{{ cloud_inputs.inputs.image_name }}"
+      register: cloud_base
+      when: from_volume | default('') | length == 0
+
+    - name: Assert the resolved base carries the driver line
+      ansible.builtin.assert:
+        that: cloud_base_contains in cloud_base.image_type
+        fail_msg: >-
+          The base resolved to the slug '{{ cloud_base.image_type }}', not a {{ cloud_base_contains }}
+          base. Refusing to create a builder on it.
+      when: from_volume | default('') | length == 0
+
+    # The leading character of the prefix hides it from users' volume listings; the provider refuses
+    # `+`. No region and no stamp: identity is the name, and a volume clones across regions.
+    - name: Stamp the template volume's name
+      ansible.builtin.set_fact:
+        cloud_template_name: >-
+          {{ cloud_inputs.image_prefix }} v{{ version }} {{ cloud_inputs.inputs.image_name | replace('+', '-') }}
+
+    - name: Provision the builder, deleted again on any post-create failure
+      block:
+        - name: Create or reuse the builder
+          ansible.builtin.include_role:
+            name: fundament.cloud.verda_provision
+          vars:
+            verda_provision_token: "{{ lookup('fundament.core.secret', cloud_inputs.token_ref) }}"
+            verda_provision_api_base: "{{ cloud_inputs.api_base or 'https://api.verda.com/v1' }}"
+            verda_provision_hostname: "{{ cloud_inputs.inputs.hostname }}"
+            verda_provision_inventory_name: "{{ host }}"
+            verda_provision_instance_type: "{{ cloud_inputs.inputs.instance_type }}"
+            verda_provision_location: "{{ cloud_inputs.inputs.location }}"
+            verda_provision_autoselect: "{{ cloud_inputs.inputs.autoselect }}"
+            verda_provision_is_spot: "{{ cloud_inputs.inputs.is_spot }}"
+            verda_provision_image: "{{ from_volume | default(cloud_base.id) }}"
+            verda_provision_image_type: "{{ '' if from_volume | default('') else cloud_base.image_type }}"
+            verda_provision_description: "{{ cloud_inputs.inputs.description }}"
+            verda_provision_os_volume_size: "{{ cloud_inputs.inputs.os_volume_size }}"
+            verda_provision_os_volume_name: "{{ cloud_template_name }}"
+            verda_provision_ssh_key_name: "{{ cloud_inputs.inputs.ssh_key_name }}"
+            verda_provision_assert_os_volume: true
+      rescue:
+        - name: Delete the failed builder and its volume
+          ansible.builtin.include_role:
+            name: fundament.cloud.verda_provision
+            tasks_from: absent
+          vars:
+            verda_provision_token: "{{ lookup('fundament.core.secret', cloud_inputs.token_ref) }}"
+            verda_provision_api_base: "{{ cloud_inputs.api_base or 'https://api.verda.com/v1' }}"
+            verda_provision_hostname: "{{ cloud_inputs.inputs.hostname }}"
+          when: cleanup | default(true) | bool
+
+        - name: Re-fail with the original error
+          ansible.builtin.fail:
+            msg: >-
+              The builder's provisioning failed at '{{ ansible_failed_task.name }}':
+              {{ ansible_failed_result.msg | default(ansible_failed_result) }}
+
+# A failure here is rescued into the group cloud_bake_failed, so the next play can clean up on the
+# controller: the provider's API and its token are the controller's, never the builder's.
+- name: Converge the builder into a golden node image
+  hosts: "{{ host }}"
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Converge and power off the builder
+      block:
+        # The API says running before sshd answers, and the driver's base images boot slowly.
+        - name: Wait for the builder to accept SSH
+          ansible.builtin.wait_for_connection:
+            delay: 5
+            timeout: 300
+
+        - name: Gather facts once reachable
+          ansible.builtin.setup:
+
+        - name: Apply the image's substrate
+          ansible.builtin.include_role:
+            name: fundament.cloud.cloud_node_image
+
+        - name: Apply the user-facing layer
+          ansible.builtin.include_tasks: tasks/user_layer.yml
+
+        - name: De-personalise, the last step
+          ansible.builtin.include_role:
+            name: fundament.cloud.cloud_node_image
+            tasks_from: depersonalize
+
+        # Marks a complete bake: only now may the report name the volume as a template.
+        - name: Mark the bake complete
+          ansible.builtin.add_host:
+            name: "{{ inventory_hostname }}"
+            groups: cloud_bake_complete
+          changed_when: false
+
+        - name: Power off the builder
+          ansible.builtin.command:
+            argv: [systemctl, poweroff, --no-block]
+          changed_when: true
+          failed_when: false
+      rescue:
+        - name: Show the failure
+          ansible.builtin.debug:
+            msg: >-
+              The build failed at '{{ ansible_failed_task.name }}':
+              {{ ansible_failed_result.msg | default(ansible_failed_result) }}
+
+        - name: Mark the bake failed
+          ansible.builtin.add_host:
+            name: "{{ inventory_hostname }}"
+            groups: cloud_bake_failed
+          changed_when: false
+
+- name: Clean up after a failed bake
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Clean up and re-fail
+      when: groups['cloud_bake_failed'] | default([]) | length > 0
+      block:
+        - name: Delete the failed builder and its volume
+          ansible.builtin.include_role:
+            name: fundament.cloud.verda_provision
+            tasks_from: absent
+          vars:
+            verda_provision_token: "{{ lookup('fundament.core.secret', cloud_inputs.token_ref) }}"
+            verda_provision_api_base: "{{ cloud_inputs.api_base or 'https://api.verda.com/v1' }}"
+            verda_provision_hostname: "{{ cloud_inputs.inputs.hostname }}"
+          when: cleanup | default(true) | bool
+
+        - name: Keep the failed builder for inspection
+          ansible.builtin.debug:
+            msg: >-
+              cleanup=false: {{ cloud_inputs.inputs.hostname }} stays up at {{ verda_provision_public_ip }} and
+              bills. Delete it with fundament.cloud.delete_cloud_vm.
+          when: not (cleanup | default(true) | bool)
+
+        - name: Re-fail
+          ansible.builtin.fail:
+            msg: The bake failed; its error is printed above.
+
+- name: Tear down the builder, keeping the template volume
+  hosts: localhost
+  gather_facts: false
+  vars:
+    cloud_client: "{{ lookup('fundament.core.secret', cloud_inputs.token_ref).split(':', 1) }}"
+    cloud_api_base: "{{ cloud_inputs.api_base or 'https://api.verda.com/v1' }}"
+  tasks:
+    # API-enforced and re-issued on every retry: the in-guest poweroff is fire-and-forget and races the
+    # SSH teardown, and detach is offline-only. A missing instance is a no-op.
+    - name: Shut down the builder and wait until offline
+      fundament.cloud.verda_instance:
+        client_id: "{{ cloud_client[0] }}"
+        client_secret: "{{ cloud_client[1] }}"
+        api_base: "{{ cloud_api_base }}"
+        hostname: "{{ cloud_inputs.inputs.hostname }}"
+        action: shutdown
+      register: cloud_builder
+      retries: 30
+      delay: 10
+      until: (cloud_builder.instance | default({}, true)).status | default('') in ['offline', 'stopped']
+
+    - name: Fail if the builder or its OS volume could not be resolved
+      ansible.builtin.assert:
+        that:
+          - (cloud_builder.instance | default({}, true)).id | default('') | length > 0
+          - (cloud_builder.instance | default({}, true)).os_volume_id | default('') | length > 0
+        fail_msg: "Could not resolve the builder {{ cloud_inputs.inputs.hostname }} or its OS volume."
+
+    - name: Report the next steps, teardown off
+      ansible.builtin.debug:
+        msg:
+          - "{{ cloud_inputs.inputs.hostname }} is baked, de-personalised and powered off, and bills."
+          - "Its OS volume {{ cloud_builder.instance.os_volume_id }} ({{ cloud_template_name }}) is the template."
+          - "Detach it, delete the builder keeping the volume (or re-run with teardown=true), then add the registry row."
+      when: not (teardown | default(false) | bool)
+
+    - name: Detach the template volume, then delete the builder
+      fundament.cloud.verda_instance:
+        client_id: "{{ cloud_client[0] }}"
+        client_secret: "{{ cloud_client[1] }}"
+        api_base: "{{ cloud_api_base }}"
+        hostname: "{{ cloud_inputs.inputs.hostname }}"
+        action: absent_keep_volume
+      register: cloud_torn_down
+      when: teardown | default(false) | bool
+
+    - name: Report the registry row of cloud.yml
+      ansible.builtin.debug:
+        msg: >-
+          Add to cloud.yml templates, then redeploy the booking service: {name: "{{ cloud_template_name }}",
+          version: "{{ version }}", families: [...]}; base {{ cloud_inputs.inputs.image_name or from_volume }}.
+      when: "'cloud_bake_complete' in groups"

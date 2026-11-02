@@ -1,0 +1,89 @@
+---
+# Runs on the builder. De-personalising is the build playbook's last step, tasks/depersonalize.yml.
+- name: Install the baked base packages
+  ansible.builtin.apt:
+    name: "{{ cloud_node_image_base_packages }}"
+    state: present
+    update_cache: true
+
+# copy never prunes: clear first, so the staged tree is exactly the role's.
+- name: Clear the staged tree before re-staging
+  ansible.builtin.file:
+    path: "/opt/fundament-node/{{ item }}"
+    state: absent
+  loop: [bootstrap, central]
+
+- name: Create the staged tree's directory
+  ansible.builtin.file:
+    path: /opt/fundament-node
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Stage the node tree
+  ansible.builtin.copy:
+    src: "node/{{ item }}"
+    dest: /opt/fundament-node/
+    owner: root
+    group: root
+    mode: preserve
+  loop: [bootstrap, central]
+
+- name: Create /etc/cloud-node
+  ansible.builtin.file:
+    path: /etc/cloud-node
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Create the admin keys directory
+  ansible.builtin.file:
+    path: /etc/ssh/cloud-admin-keys
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# The ONLY path consulted for root once the substrate's sshd drop-in landed; de-personalise keeps
+# it. The booking service logs in as root through its key here to push tunnel, identity and
+# startup, so it must not depend on the projection it pushes.
+- name: Bake the admin keys
+  ansible.builtin.template:
+    src: admin-keys.j2
+    dest: /etc/ssh/cloud-admin-keys/root
+    owner: root
+    group: root
+    mode: '0644'
+
+# The desktop pulls in NetworkManager, whose /lib/netplan file sets the global renderer: the uplink
+# would migrate to it, which bounces the NIC mid-install and leaves it dead on a booted node. Pinned
+# from /etc, which outranks /lib, before the desktop's row in phase service.
+- name: Pin the netplan renderer to networkd
+  ansible.builtin.copy:
+    src: 99-cloud-uplink.yaml
+    dest: /etc/netplan/99-cloud-uplink.yaml
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Bake the substrate
+  ansible.builtin.include_tasks: substrate.yml
+
+- name: Install the first-boot units
+  ansible.builtin.copy:
+    src: "node/central/units/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - fundament-firstboot.service
+    - fundament-firstboot-retry.timer
+
+- name: Enable the first-boot unit, which fires on a clone's first boot
+  ansible.builtin.systemd:
+    name: fundament-firstboot.service
+    enabled: true
+    daemon_reload: true

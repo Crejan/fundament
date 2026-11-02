@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry first-boot personalization after a failure
+# Activated only by fundament-firstboot.service's OnFailure= (not enabled at boot).
+# Each failure re-activates it, giving a fixed 30s backoff until the marker exists;
+# once personalized, the re-run's ConditionPathExists self-skips.
+
+[Timer]
+OnActiveSec=30s
+Unit=fundament-firstboot.service
