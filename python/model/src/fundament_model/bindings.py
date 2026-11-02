@@ -46,8 +46,8 @@ from .guests import TUNNEL_ROLES, GuestSpec, Nic, guest
 from .hostnet import accept_ra, default_of, default_route, routes, uplink_of
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
-from .operations import install_layout
 from .netconfig import netplan, pins
+from .operations import install_layout
 from .people import (
     active_accounts,
     active_grants,

@@ -110,7 +110,7 @@ def test_the_projection(site):
     assert hv1["fundament_profiles"] == ["base", "storage", "hypervisor", "network-machine",
                                          "rack"]
     assert hv1["fundament_tier"] == "hypervisor"
-    assert hv1["fundament_roles"][5] == {"role": "example.site.realtime", "phase": "os",
+    assert hv1["fundament_roles"][6] == {"role": "example.site.realtime", "phase": "os",
                                          "tags": []}
     assert hv1["fundament_params"]["example.site.realtime.realtime_isolcpus"] == {
         "value": "2-15", "level": "cpu"}

@@ -90,8 +90,8 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.linux.identity_client", "fundament.linux.login_gate",
         "example.site.dir_client", "fundament.storage.nfs_client", "fundament.linux.ticket_sync",
         "fundament.linux.app_updates", "fundament.workstation.developer",
-        "fundament.workstation.user_proxy", "fundament.network.workstation_network", "fundament.network.ptp",
-        "fundament.network.lldp", "fundament.linux.unattended_updates",
+        "fundament.workstation.user_proxy", "fundament.network.workstation_network",
+        "fundament.network.ptp", "fundament.network.lldp", "fundament.linux.unattended_updates",
         "fundament.linux.ufw_base",
         "fundament.linux.ssh_server", "fundament.linux.fail2ban", "fundament.linux.auditd",
         "fundament.linux.disk_encryption"]
@@ -109,10 +109,11 @@ def test_predicates_select_rows(site, second, copy):
         "fundament.linux.udev_rules",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
-        "fundament.network.network_interfaces", "example.site.journal", "fundament.linux.admin_keys",
+        "fundament.network.network_interfaces", "example.site.journal",
+        "fundament.linux.admin_keys",
         "fundament.linux.app_updates", "fundament.workstation.developer",
-        "fundament.workstation.user_proxy", "fundament.network.workstation_network", "fundament.network.ptp",
-        "fundament.network.lldp", "fundament.linux.unattended_updates",
+        "fundament.workstation.user_proxy", "fundament.network.workstation_network",
+        "fundament.network.ptp", "fundament.network.lldp", "fundament.linux.unattended_updates",
         "fundament.linux.ufw_base", "fundament.linux.ssh_server", "fundament.linux.auditd"]
     copy.replace("catalogue/hardware/generic-desktop.yml",
                  "gpu: {vendor: example-gpu, driver: example-proprietary}\n", "")
