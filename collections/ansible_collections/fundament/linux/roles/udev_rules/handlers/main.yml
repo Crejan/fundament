@@ -1,0 +1,12 @@
+---
+- name: "udev_rules: reload the rules"
+  ansible.builtin.command:
+    argv: [udevadm, control, --reload-rules]
+  changed_when: true
+  listen: "udev_rules: apply the rules"
+
+- name: "udev_rules: trigger the devices"
+  ansible.builtin.command:
+    argv: [udevadm, trigger]
+  changed_when: true
+  listen: "udev_rules: apply the rules"

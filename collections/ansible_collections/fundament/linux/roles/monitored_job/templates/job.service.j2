@@ -1,0 +1,39 @@
+{% set mode = item.schedule.mode | default('') %}
+{% set siblings = monitored_job_units | selectattr('job.name', 'eq', item.job.name) | map(attribute='name') | list %}
+{% set earlier = siblings[:siblings.index(item.name)] %}
+# {{ item.job.description }} - managed by fundament (monitored_job), declared in jobs.yml.
+[Unit]
+Description={{ item.job.description }}{% if mode %} ({{ mode }}){% endif %}
+
+{% if item.job.after | default([]) %}
+After={{ item.job.after | join(' ') }}
+Wants={{ item.job.after | join(' ') }}
+{% endif %}
+{% if earlier %}
+# The schedules of one job share a command, so they must not run at once. One boot can
+# queue two Persistent= catch-up runs; After= makes the later wait.
+After={{ earlier | join('.service ') }}.service
+{% endif %}
+
+[Service]
+Type=oneshot
+Environment=PATH={{ monitored_job_path }}
+ExecStart={{ item.job.command }}{% if mode %} {{ mode }}{% endif %}
+
+{% if item.schedule.timeout is defined %}
+TimeoutStartSec={{ item.schedule.timeout }}
+{% endif %}
+{% if item.job.stop_timeout is defined %}
+TimeoutStopSec={{ item.job.stop_timeout }}
+{% endif %}
+{% if item.job.idle | default(false) %}
+Nice=19
+IOSchedulingClass=idle
+{% endif %}
+# systemd runs ExecStopPost on every outcome, including the SIGKILL, OOM and timeout deaths
+# a trap inside the job never sees. The -: a non-zero ExecStopPost marks a successful run
+# failed, so the job's bookkeeping must not change its verdict. An unwritten metric surfaces
+# as the stale and missing-metric alerts instead.
+Environment=FUNDAMENT_UNIT=%n
+Environment=FUNDAMENT_METRICS_DIR={{ monitored_job_textfile_dir }}
+ExecStopPost=-{{ monitored_job_kit_prefix }}/current/venv/bin/fundament-job-metric

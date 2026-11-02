@@ -1,0 +1,14 @@
+---
+# Every input of udev_rules; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The site's udev rule files
+    description:
+      - Installs the rule files a class or hardware row names, by file name and content,
+        and reloads udev after a change. No rule file ships with the product.
+    options:
+      udev_rules_files:
+        type: dict
+        default: {}
+        description: File name under /etc/udev/rules.d (C(<name>.rules)) to its content; a
+          class or hardware value.

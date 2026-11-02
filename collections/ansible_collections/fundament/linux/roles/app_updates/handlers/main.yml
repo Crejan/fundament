@@ -1,0 +1,4 @@
+---
+- name: "app_updates: reload systemd"
+  ansible.builtin.systemd_service:
+    daemon_reload: true

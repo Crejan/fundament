@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly update of unpinned developer software (code, uv, rustup)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=APP_UPDATES_TEXTFILE_DIR={{ app_updates_textfile_dir }}
+ExecStart=/usr/local/bin/app-updates.sh
+User=root

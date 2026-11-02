@@ -1,0 +1,5 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+app_updates_enabled: true
+app_updates_schedule: weekly
+app_updates_randomized_delay: 1h

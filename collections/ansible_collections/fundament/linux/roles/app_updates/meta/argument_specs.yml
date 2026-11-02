@@ -1,0 +1,26 @@
+---
+# Every input of app_updates; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Weekly refresh of unpinned developer tools
+    description:
+      - A timer that updates VS Code, uv and rustup's stable toolchain where each is
+        present; nothing pinned is touched and no full package upgrade runs.
+    options:
+      app_updates_enabled:
+        type: bool
+        default: true
+        description: Install the timer; false on a host whose uplink is no place to pull
+          updates. A timer already installed stays.
+      app_updates_schedule:
+        type: str
+        default: weekly
+        description: systemd OnCalendar of the run.
+      app_updates_randomized_delay:
+        type: str
+        default: 1h
+        description: Spread across the fleet, so hosts do not hit the mirrors at once.
+      app_updates_textfile_dir:
+        type: path
+        required: true
+        description: The node exporter textfile directory, for the last-run metric. Bound.

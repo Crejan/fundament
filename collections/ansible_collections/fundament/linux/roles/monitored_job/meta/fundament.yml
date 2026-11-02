@@ -1,0 +1,6 @@
+---
+# Options the profile row's binding (bind_monitored_job) alone sets; no level may.
+bound:
+  - monitored_job_jobs
+  - monitored_job_kit_prefix
+  - monitored_job_textfile_dir

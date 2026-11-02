@@ -1,0 +1,12 @@
+{% set mode = item.schedule.mode | default('') %}
+# Managed by fundament (monitored_job).
+[Unit]
+Description={{ item.job.description }}{% if mode %} ({{ mode }}){% endif %} timer
+
+[Timer]
+OnCalendar={{ item.schedule.on_calendar }}
+# A run missed while the host was down happens at the next boot rather than never.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

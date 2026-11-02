@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly timer for developer software updates
+
+[Timer]
+OnCalendar={{ app_updates_schedule }}
+Persistent=true
+RandomizedDelaySec={{ app_updates_randomized_delay }}
+
+[Install]
+WantedBy=timers.target

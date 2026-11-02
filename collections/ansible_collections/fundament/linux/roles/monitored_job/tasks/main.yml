@@ -1,0 +1,63 @@
+---
+# monitored_job: schedule and observe. Overlap between the schedules of one job is handled
+# in the service template; exclusion between two different jobs is not, a job that needs it
+# says so with Conflicts= or keeps a lock of its own.
+
+- name: Start from no units
+  ansible.builtin.set_fact:
+    monitored_job_units: []
+
+- name: Expand each schedule into the unit that carries it
+  ansible.builtin.set_fact:
+    monitored_job_units: >-
+      {{ monitored_job_units + [{
+           'name': item.0.name ~ ('-' ~ item.1.mode if item.1.mode is defined else ''),
+           'job': item.0,
+           'schedule': item.1}] }}
+  loop: "{{ monitored_job_jobs | subelements('schedules') }}"
+  loop_control:
+    label: "{{ item.0.name }}"
+
+- name: Create the textfile directory
+  ansible.builtin.file:
+    path: "{{ monitored_job_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the job services
+  ansible.builtin.template:
+    src: job.service.j2
+    dest: "/etc/systemd/system/{{ item.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ monitored_job_units }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: "monitored_job: reload systemd"
+
+- name: Write the job timers
+  ansible.builtin.template:
+    src: job.timer.j2
+    dest: "/etc/systemd/system/{{ item.name }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ monitored_job_units }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: "monitored_job: reload systemd"
+
+# The timer is enabled, never the service: a timer-driven oneshot with an [Install] section
+# of its own would also run at every boot.
+- name: Enable and start the job timers
+  ansible.builtin.systemd_service:
+    name: "{{ item.name }}.timer"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ monitored_job_units }}"
+  loop_control:
+    label: "{{ item.name }}"

@@ -1,0 +1,17 @@
+---
+- name: Refuse a rule file name udev would not read
+  ansible.builtin.assert:
+    that: udev_rules_files.keys() | reject('match', '^[A-Za-z0-9][A-Za-z0-9._-]*[.]rules\\Z') | list | length == 0
+    fail_msg: "udev_rules_files holds a name that is no <name>.rules: {{ udev_rules_files.keys() | join(', ') }}"
+
+- name: Install the rule files
+  ansible.builtin.template:
+    src: rule.j2
+    dest: "/etc/udev/rules.d/{{ item.key }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ udev_rules_files | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  notify: "udev_rules: apply the rules"

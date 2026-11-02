@@ -1,0 +1,38 @@
+---
+# app_updates: per-tool probes make it a no-op where a tool is absent.
+
+- name: Deploy the app-updates timer
+  when: app_updates_enabled
+  block:
+    - name: Install the script
+      ansible.builtin.copy:
+        src: app-updates.sh
+        dest: /usr/local/bin/app-updates.sh
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Write the service
+      ansible.builtin.template:
+        src: app-updates.service.j2
+        dest: /etc/systemd/system/app-updates.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: "app_updates: reload systemd"
+
+    - name: Write the timer
+      ansible.builtin.template:
+        src: app-updates.timer.j2
+        dest: /etc/systemd/system/app-updates.timer
+        owner: root
+        group: root
+        mode: "0644"
+      notify: "app_updates: reload systemd"
+
+    - name: Enable and start the timer
+      ansible.builtin.systemd_service:
+        name: app-updates.timer
+        enabled: true
+        state: started
+        daemon_reload: true

@@ -1,0 +1,29 @@
+---
+# Every input of monitored_job; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The host's scheduled jobs and their outcome metric
+    description:
+      - Turns each job into a oneshot service and one timer per schedule, with the kit's
+        job-metric program as ExecStopPost; the observability rule pack reads the metric.
+    options:
+      monitored_job_jobs:
+        type: list
+        elements: dict
+        required: true
+        description: The host's jobs from jobs.yml, each C(name), C(description), C(command),
+          C(schedules) (C(on_calendar), optional C(timeout), C(mode)), C(after), C(idle) and
+          optional C(stop_timeout). Bound.
+      monitored_job_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, where the metric program lives. Bound.
+      monitored_job_textfile_dir:
+        type: path
+        required: true
+        description: The node exporter textfile directory. Bound.
+      monitored_job_path:
+        type: str
+        default: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        description: PATH of the job's unit; pinned, since a PATH without /usr/sbin leaves a
+          job's tools unfound and the compiled-in default differs per systemd build.
