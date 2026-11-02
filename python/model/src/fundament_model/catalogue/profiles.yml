@@ -34,6 +34,18 @@ profiles:
     - {role: fundament.linux.disk_encryption, phase: harden, when: encrypted_layout,
        bind: disk_encryption, after: [fundament.linux.host_kit],
        why: "the unseal check is a kit program"}
+    # fundament.edge: the rows run where a service row says, never by a class of its own.
+    - {role: fundament.edge.acme_run_timer, phase: service, when: acme_issuer_node, os: [debian],
+       bind: acme_run_timer}
+    - {role: fundament.edge.acme_issuer, phase: service, when: acme_issuer,
+       os: [debian, ubuntu], bind: acme_issuer}
+    - {role: fundament.edge.acme_cert, phase: service, when: acme_share_consumer,
+       os: [debian, ubuntu], bind: acme_cert}
+    - {role: fundament.edge.nginx_reverse_proxy, phase: service, when: reverse_proxy,
+       os: [debian, ubuntu], bind: nginx_reverse_proxy, after: [fundament.edge.acme_cert],
+       why: "nginx does not start without its certificate"}
+    - {role: fundament.edge.docs_portal, phase: service, when: static_site,
+       os: [debian, ubuntu], bind: docs_portal}
   # A realm member (identity/client.md): the join, the login gate, the ticket sync.
   directory-client:
     - {role: fundament.linux.identity_client, phase: identity, when: realm_member,

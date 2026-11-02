@@ -254,6 +254,7 @@ class ServiceType:
     persons: bool = False  # a provider serves every enabled person (an SMB passdb)
     own_auth: bool = False  # authenticates its own users: `auth: none` is admissible
     trusts_proxy: bool = False  # reads the proxy's forwarded headers
+    oidc_gate: bool = False  # its unit gates an `auth: oidc` publication on the serving host
     tier: str | None = None  # where its providers converge; None: derived (tier_of)
     sso: dict[str, Any] | None = None  # how a provider is an OIDC client of the IdP
     # The IdP engine's client rules: {reserved: ids, service_account_roles: roles}.

@@ -223,7 +223,7 @@ def apt_hits(text: str, apt_text: bool = False) -> list[tuple[str, str]]:
     for line in text.splitlines():
         if _found(_JINJA, line) and _found(APT_SWITCH, _JINJA.sub("", line)):
             hits.append(("apt-insecure", f"templated switch: {' '.join(line.split())}"))
-    if apt_text or _found(APT_TEXT, _JINJA.sub("", text)):
+    if apt_text or _found(APT_TEXT, _JINJA.sub("", text).replace("[::]", "")):
         hits += apt_text_hits(text)
     return hits
 

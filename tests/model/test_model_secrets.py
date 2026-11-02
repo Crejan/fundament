@@ -43,7 +43,8 @@ EXAMPLE_REFS = {
     "site/provider/vault-box/probe-key",
     # the IdP: its own slots, its bind account, every confidential client's secret
     *(f"service/login/{k}" for k in ("db-password", "admin-password", "bootstrap-password")),
-    "account/idp-bind/password", "service/proxy/oidc-client-secret",
+    "account/idp-bind/password", "service/handbook/oidc-client-secret",
+    "service/handbook/cookie-secret", "service/issuer/dns-env",
     "service/wiki/oidc-client-secret", "site/portal/guest/oidc-client-secret",
     "site/relying-party/partner/client-secret",
     # a directory site's persons; alice's profile switches the automation key on; bob
@@ -280,7 +281,7 @@ def test_a_run_gates_the_services_its_hosts_provide(site):
     from fundament_model import run_slots
 
     refs = set(run_slots(site, ["jump"]))
-    assert {"service/wiki/admin-password", "service/proxy/oidc-client-secret",
+    assert {"service/wiki/admin-password", "service/wiki/oidc-client-secret",
             "account/wiki-mirror/ssh-key", "host/jump/ssh-host-key"} <= refs
     assert "service/login/admin-password" not in refs
     # a hub adds its own refs and services

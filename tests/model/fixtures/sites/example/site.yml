@@ -8,7 +8,7 @@ contact: hostmaster@example.org
 mirrors: {debian: "https://mirror.example.org/debian"}
 providers:
   dns-host: {type: public-dns, zone: example.org, driver: rfc2136}
-  certs: {type: acme, directory: "https://acme.example.net/directory", dns: dns-host,
+  certs: {type: acme, directory: "https://acme.example.net/directory", dns: dns-host, dns_hook: dns_nsupdate,
           wildcard: [office]}
   webspace: {type: web-hosting, host: web.example.net, account: site, docroot: /htdocs,
              transport: sftp, keep: [downloads]}

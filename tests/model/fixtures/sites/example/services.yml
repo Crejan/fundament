@@ -32,7 +32,7 @@ wiki:
       aliases: [docs]
       via: proxy
       endpoint: https
-      auth: {oidc: {groups: [team]}}
+      auth: none
       rate_limit: general
       locations: [{path: /admin, return: 404}]
 metrics:
@@ -73,6 +73,17 @@ proxy:
 issuer:
   type: acme-issuer
   provided_by: {host: acme1}
+handbook:
+  type: static-site
+  provided_by: {host: store}
+  segments: [backend]
+  endpoints:
+    http: {port: 8445, proto: tcp}
+  params:
+    sites:
+      guide: {auth: {oidc: {groups: [team]}}, keep_releases: 5}
+  publish:
+    - {names: [handbook], via: proxy, auth: {oidc: {groups: [team]}}, rate_limit: general}
 pages:
   type: static-site
   provided_by: {host: spoke1}

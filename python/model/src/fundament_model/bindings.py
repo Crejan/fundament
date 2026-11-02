@@ -27,6 +27,7 @@ from .datasets import (
     shares_on,
     zfs_dataset,
 )
+from .edge import CERT_MOUNT, certificates, publications
 from .entities import (
     ACCESS_ALL,
     BIND_KIND,
@@ -1098,4 +1099,183 @@ def bind_cloud_node_image(site: Site, host: str) -> dict[str, Any]:
             f"{estate.name}'s node key is missing; `fundament secret init` writes them, commit "
             "the files to the site"),
         "cloud_node_image_sudo_group": estate.group,
+    }
+
+
+# fundament.edge: the proxy, the issuer and its timer, the consumer, the static site.
+ISSUER_TYPE = "acme-issuer"
+PROXY_TYPE = "reverse-proxy"
+STATIC_TYPE = "static-site"
+# Where a pushed certificate lands and how the client names its key; the share's names are the
+# issuer's install step.
+PUSH_DIR = "/etc/nginx/ssl"
+KEY_FILE = {"share": "server.key", "push": "key.pem"}
+HTTP_PORT = 80
+
+
+def _service_of(site: Site, host: str, kind: str) -> Any:
+    return next(s for s in site.services.values()
+                if s.type == kind and host in providers(site, s.name))
+
+
+def _certificate(site: Site, host: str) -> Any:
+    return next((c for c in certificates(site) if c.host == host), None)
+
+
+def _acme_provider(site: Site) -> dict[str, Any]:
+    return next(p for p in site.info.providers.values() if p.get("type") == "acme")
+
+
+def _location(path: str, what: str) -> dict[str, str]:
+    return {"path": path, "return": what}
+
+
+def _vhost_rows(site: Site, pub: Any, service: Any) -> list[dict[str, Any]] | Refusal:
+    """A publication's servers: one per name, then a hidden redirect per alias."""
+    if pub.auth[0] == "basic":
+        return Refusal(f"service {pub.service}: auth basic has no renderer in the proxy; use "
+                       "oidc or network")
+    if len(pub.routes) != 1:
+        return Refusal(f"service {pub.service}: {len(pub.routes)} providers behind one "
+                       "publication; the proxy renders one upstream")
+    route = pub.routes[0]
+    locations: list[dict[str, Any]] = []
+    if pub.root_redirect:
+        locations.append(_location("= /", f"302 {pub.root_redirect}"))
+    locations += [_location(str(loc["path"]), str(loc["return"])) for loc in pub.locations]
+    locations += [{"path": path, "upstream": route.upstream, "rate_limit": rate}
+                  for path, rate in pub.rate_paths]
+    root: dict[str, Any] = {"path": "/", "upstream": route.upstream}
+    if route.rate_limit:
+        root["rate_limit"] = route.rate_limit
+    locations.append(root)
+    common: dict[str, Any] = {}
+    if pub.listen:
+        common["listen_ip"] = pub.listen
+    if pub.auth[0] == "network":
+        common["allow"] = [str(p) for seg in pub.auth[1] for p in
+                           (site.segments[seg].prefix, site.segments[seg].prefix6) if p]
+    rows = [{"server_name": name, "hidden": pub.hidden or n > 0, "locations": locations, **common}
+            for n, name in enumerate(pub.names)]
+    rows += [{"server_name": alias, "hidden": True, **common, "locations": [
+        _location("/", f"301 https://{pub.names[0]}$request_uri")]} for alias in pub.aliases]
+    return rows
+
+
+def bind_nginx_reverse_proxy(site: Site, host: str) -> dict[str, Any]:
+    """The proxy's servers from the publications through it, its redirects, its certificate
+    directory by delivery, and port 80 where a flow admits it."""
+    proxy = _service_of(site, host, PROXY_TYPE)
+    cert = _certificate(site, host)
+    delivery = cert.delivery if cert else None
+    no_cert = Refusal(f"service {proxy.name}: the proxy serves a certificate by share or push; "
+                      f"it has {delivery or 'none'} (tls {proxy.tls})")
+    subpaths: list[dict[str, Any]] = []
+    vhosts: list[dict[str, Any]] | Refusal = []
+    default = ""
+    for pub in publications(site, proxy.name):
+        if pub.default:
+            default = f"https://{pub.names[0]}/"
+        if pub.routes and pub.routes[0].path != "/":
+            subpaths.append({"path": pub.routes[0].path.strip("/"), "name": pub.service,
+                             "upstream": pub.routes[0].upstream, "hidden": pub.hidden})
+            continue
+        rows = _vhost_rows(site, pub, proxy)
+        if isinstance(rows, Refusal):
+            vhosts = rows
+        elif not isinstance(vhosts, Refusal):
+            vhosts += rows
+    if not isinstance(vhosts, Refusal):
+        base = site.info.base_domain
+        vhosts += [{"server_name": f"{name}.{base}", "hidden": True, "locations": [
+            _location("/", f"301 https://{target}.{base}$request_uri")]}
+            for name, target in proxy.params.get("redirects", {}).items()]
+    admitted = any(r.action == "allow" and r.proto in ("tcp", "any") and (
+        r.ports is None or r.ports.first <= HTTP_PORT <= r.ports.last)
+        for r in flows_to(site, host))
+    idp = idp_service(site)
+    public = idp is not None and any(p.listen is None for p in idp.publish)
+    return {
+        "nginx_reverse_proxy_cert_dir": (
+            CERT_MOUNT if delivery == "share" else f"{PUSH_DIR}/{cert.primary}"
+            if delivery == "push" else no_cert),
+        "nginx_reverse_proxy_cert_key_file": KEY_FILE.get(delivery or "", no_cert),
+        "nginx_reverse_proxy_server_name": fqdn(site, host) or host,
+        "nginx_reverse_proxy_proxies": subpaths,
+        "nginx_reverse_proxy_vhosts": vhosts,
+        "nginx_reverse_proxy_http_redirect": admitted,
+        "nginx_reverse_proxy_index_account_url": (
+            idp_issuer(site).account_url + "/" if public else ""),
+        "nginx_reverse_proxy_index_redirect": default,
+    }
+
+
+def bind_acme_cert(site: Site, host: str) -> dict[str, Any]:
+    """The mount the guest gets, and the units of the services its certificate covers."""
+    cert = _certificate(site, host)
+    return {"acme_cert_dir": CERT_MOUNT, "acme_cert_reload_units": list(cert.units)}
+
+
+def bind_acme_issuer(site: Site, host: str) -> dict[str, Any]:
+    """Every certificate the issuer delivers, the CA and the DNS hook of the acme provider."""
+    issuer = _service_of(site, host, ISSUER_TYPE)
+    provider = _acme_provider(site)
+    challenge = provider.get("challenge", "dns-01")
+    placed = site.hosts[host].kind == "container" and site.hosts[host].placement is not None
+    server: str | Refusal = str(provider["directory"]) if placed else Refusal(
+        f"service {issuer.name}: the issuer runs in a container its node's timer starts")
+    return {
+        "acme_issuer_certificates": [{"primary": c.primary, "sans": list(c.sans)}
+                                     for c in certificates(site) if c.issuer == host],
+        "acme_issuer_share_dir": issuer.params["store"],
+        "acme_issuer_server": server,
+        "acme_issuer_dns_hook": str(provider["dns_hook"]) if challenge == "dns-01" else Refusal(
+            f"service {issuer.name}: the issuer speaks dns-01, the provider says {challenge}"),
+        "acme_issuer_dns_env": Lookup(f"service/{issuer.name}/dns-env"),
+        "acme_issuer_key_length": str(provider.get("key_type", "ec-256")),
+        "acme_issuer_contact": str(provider.get("contact") or site.info.contact or ""),
+    }
+
+
+def issuer_guests(site: Site, host: str) -> list[str]:
+    """The issuer containers this node carries, in the site's service order."""
+    return [h for s in site.services.values() if s.type == ISSUER_TYPE
+            for h in providers(site, s.name)
+            if site.hosts[h].kind == "container" and site.hosts[h].placement is not None
+            and site.hosts[h].placement.parent == host]
+
+
+def bind_acme_run_timer(site: Site, host: str) -> dict[str, Any]:
+    """The issuer's guest id."""
+    return {"acme_run_timer_vmid": site.hosts[issuer_guests(site, host)[0]].placement.vmid}
+
+
+def local_sites(service: Any) -> list[str]:
+    """A static-site service's sites it serves itself, not those of an external target."""
+    return [n for n, spec in service.params.get("sites", {}).items() if "target" not in spec]
+
+
+def bind_docs_portal(site: Site, host: str) -> dict[str, Any]:
+    """The one local site, the service's endpoint and publication, and where the publication
+    says `auth: oidc` the gate's IdP, client and groups."""
+    svc = next(s for s in site.services.values() if s.type == STATIC_TYPE
+               and host in providers(site, s.name) and local_sites(s))
+    sites = local_sites(svc)
+    port = next(e.ports.first for e in svc.endpoints if e.name == "http")
+    pub = svc.publish[0] if svc.publish else None
+    gated = pub is not None and pub.auth[0] == "oidc"
+    return {
+        "docs_portal_server_name": (
+            f"{pub.names[0]}.{site.info.base_domain}" if pub else
+            Refusal(f"service {svc.name}: serves a site with no publication")),
+        "docs_portal_site": sites[0] if len(sites) == 1 else Refusal(
+            f"service {svc.name}: one site at the root, it lists {', '.join(sites)}"),
+        "docs_portal_http_port": port,
+        "docs_portal_releases_keep": svc.params["sites"][sites[0]].get("keep_releases", 3),
+        "docs_portal_oidc_issuer": idp_issuer(site).url if gated else "",
+        "docs_portal_client_id": svc.name if gated else "",
+        "docs_portal_client_secret": (
+            Lookup(f"service/{svc.name}/oidc-client-secret") if gated else ""),
+        "docs_portal_cookie_secret": Lookup(f"service/{svc.name}/cookie-secret") if gated else "",
+        "docs_portal_allowed_groups": list(pub.auth[1]) if gated else [],
     }

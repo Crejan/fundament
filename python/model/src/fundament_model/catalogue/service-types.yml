@@ -185,7 +185,11 @@ reverse-proxy:
 acme-issuer:
   description: Obtains the site's ACME certificates and delivers them to their consumers.
   endpoints: {}
-  units: [acme-issuer.timer]
+  units: [acme-run.service]
+  # What the ACME client's DNS hook reads, variable name to value: the one place the DNS
+  # credential reaches a host (edge/acme.md, trap 1).
+  secrets:
+    - {ns: service, key: dns-env, kind: record, gate: stop}
   params:
     # Where the issuer keeps the certificates; a share delivery mounts it from the
     # dataset mounted here into each consumer at the same path.
@@ -195,7 +199,9 @@ static-site:
   description: Serves static sites from released trees.
   endpoints:
     http: {port: 8080, proto: tcp}
-  units: [static-site.service]
+  units: [nginx.service]
+  # A publication's `auth: oidc` gates on the serving host; the proxy stays generic.
+  oidc_gate: true
   params:
     # Site name -> {auth, target, keep_releases}.
     sites: {type: map, default: {}}

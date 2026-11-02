@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from .destinations import destinations
 from .entities import ICMP_FAMILY, INTERNET, Flow, PortRange, Ref, Site
 from .errors import ModelError
-from .idp import gate_proxies, idp_service, sso_services
+from .idp import gate_services, idp_service, sso_services
 from .people import account_hosts, command_blocks, directory_services
 from .query import providers, scrape_via, serving, ssh_service
 from .resolve import Address, site_addresses
@@ -145,7 +145,7 @@ def _idp(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     front_hosts = tuple(providers(site, front.name))
     endpoint = (pub.endpoint or "http") if pub.via == "self" else "https"
     consumers = [(s, providers(site, s)) for s in sso_services(site, confidential=True)]
-    consumers += [(p, providers(site, p)) for p in gate_proxies(site)]
+    consumers += [(p, providers(site, p)) for p in gate_services(site)]
     seen: set[str] = set()  # one flow per consumer host: they all reach the one front
     for consumer, hosts in consumers:
         for host in hosts:

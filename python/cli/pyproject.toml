@@ -54,3 +54,5 @@ exclude = ["**/__pycache__"]
 "../../collections/ansible_collections/fundament/identity" = "fundament_cli/collections/ansible_collections/fundament/identity"
 # fundament.cloud
 "../../collections/ansible_collections/fundament/cloud" = "fundament_cli/collections/ansible_collections/fundament/cloud"
+# fundament.edge
+"../../collections/ansible_collections/fundament/edge" = "fundament_cli/collections/ansible_collections/fundament/edge"

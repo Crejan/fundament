@@ -91,12 +91,6 @@ networks:
     values:
     - name: segment-admin
     - name: segment-remote
-  group-ssh-forwarding-closed:
-    values:
-    - name: segment-remote
-  group-ssh-forwarding-open:
-    values:
-    - name: segment-admin
   group-staff:
     values:
     - name: segment-office
@@ -104,6 +98,12 @@ networks:
   group-visitors:
     values:
     - name: segment-guest
+  group-ssh-forwarding-open:
+    values:
+    - name: segment-admin
+  group-ssh-forwarding-closed:
+    values:
+    - name: segment-remote
   service-files:
     values:
     - address: 192.0.2.66/32
@@ -202,6 +202,9 @@ networks:
     values:
     - address: 192.0.2.67/32
     - address: 2001:db8:0:20::a/128
+  service-handbook:
+    values:
+    - address: 198.51.100.2/32
   service-pages:
     values:
     - address: 198.51.100.138/32
@@ -317,6 +320,9 @@ networks:
     - address: 192.0.2.66/32
     - address: 198.51.100.2/32
     - address: 2001:db8:0:20::66/128
+  flow-proxy-proxy-handbook:
+    values:
+    - address: 198.51.100.2/32
   flow-proxy-proxy-login:
     values:
     - address: 198.51.100.2/32
@@ -324,6 +330,10 @@ networks:
     values:
     - address: 192.0.2.68/32
     - address: 2001:db8:0:20::68/128
+  flow-oidc-handbook:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
   unspecified:
     values:
     - address: 0.0.0.0/32
@@ -390,6 +400,9 @@ services:
   - port: 80
     protocol: tcp
   - port: 443
+    protocol: tcp
+  handbook-tcp:
+  - port: 8445
     protocol: tcp
   pages-tcp:
   - port: 8080
@@ -459,9 +472,15 @@ services:
   flow-command-diag-agent-store-tcp:
   - port: 22
     protocol: tcp
+  flow-proxy-proxy-handbook-tcp:
+  - port: 8445
+    protocol: tcp
   flow-proxy-proxy-login-tcp:
   - port: 8080
     protocol: tcp
   flow-idp-federation-tcp:
   - port: 636
+    protocol: tcp
+  flow-oidc-handbook-tcp:
+  - port: 443
     protocol: tcp

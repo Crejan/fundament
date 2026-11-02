@@ -22,6 +22,7 @@ from . import bindings
 from ._check import ANSIBLE_TAGS, ROLE, Check  # noqa: F401
 from .catalogue import row_key
 from .datasets import backups_on
+from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
 from .idp import idp_service
@@ -145,6 +146,9 @@ def idp_provider(site: Site, host: str) -> bool:
     """The host provides the site's IdP (identity collection)."""
     svc = idp_service(site)
     return svc is not None and host in providers(site, svc.name)
+def _provides_type(site: Site, host: str, kind: str) -> bool:
+    return any(s.type == kind and host in providers(site, s.name)
+               for s in site.services.values())
 
 
 # The facts a profile row's `when` may name: the one vocabulary, the load check reads it.
@@ -170,6 +174,15 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     # identity
     "directory_provider": directory_provider,
     "idp_provider": idp_provider,
+    # fundament.edge
+    "reverse_proxy": lambda site, host: _provides_type(site, host, "reverse-proxy"),
+    "acme_issuer": lambda site, host: _provides_type(site, host, "acme-issuer"),
+    "acme_issuer_node": lambda site, host: bool(bindings.issuer_guests(site, host)),
+    "acme_share_consumer": lambda site, host: any(
+        c.host == host and c.delivery == "share" for c in certificates(site)),
+    "static_site": lambda site, host: any(
+        host in providers(site, s.name) and bindings.local_sites(s)
+        for s in site.services.values() if s.type == "static-site"),
 }
 
 

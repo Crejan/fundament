@@ -27,9 +27,9 @@ def test_the_example_site_loads_every_entity(site):
         "memory": 2048, "vcpus": 2, "disk": 8, "swap": 512, "onboot": None,
         "startup": {"order": 1, "up": 30, "down": None}}
     assert sorted(site.services) == ["anchor", "bastion", "booking", "dhcp", "directory",
-                                     "files", "issuer", "login", "logs", "metrics", "netboot",
-                                     "node-metrics", "pages", "proxy", "resolver", "sshd",
-                                     "time", "wiki"]
+                                     "files", "handbook", "issuer", "login", "logs", "metrics",
+                                     "netboot", "node-metrics", "pages", "proxy", "resolver",
+                                     "sshd", "time", "wiki"]
     assert site.services["bastion"].exposure.segment == "uplink"
     assert sorted(site.groups) == ["admin-sources", "operators", "ssh-forwarding-closed",
                                    "ssh-forwarding-open", "staff", "visitors"]

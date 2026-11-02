@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .derived import COMMAND_ORIGIN, rendered_flows
-from .edge import certificate_share
+from .edge import CERT_MOUNT, certificate_share
 from .entities import MANAGED, Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
 from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
@@ -163,9 +163,9 @@ def guest_mounts(site: Site, host: str) -> list[GuestMount]:
         rows += [(f"volume {vol.name}", vol.mount, r) for r in vol.mounts if r.host == host]
     share = certificate_share(site, host)
     if share is not None:
-        dataset, store = share
+        dataset, directory = share
         rows.append((f"certificates {dataset}", zfs_dataset(site, dataset).mountpoint,
-                     MountRow(host, store, None, True, None, False)))
+                     MountRow(host, CERT_MOUNT, None, True, directory, False)))
     taken = {r.slot for _, _, r in rows if r.slot is not None}
     free = (n for n in range(256) if n not in taken)
     out = []

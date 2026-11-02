@@ -22,7 +22,8 @@ PUBLISH_KEYS = ("aliases", "path", "endpoint", "upstream_tls", "rate_limit", "lo
                 "listen", "hidden", "default")
 # What a provider of each edge type states: required, optional.
 PROVIDER_FIELDS = {
-    "acme": (("directory", "dns"), ("contact", "key_type", "challenge", "wildcard")),
+    # dns_hook: the ACME client's own name for the provider's DNS API.
+    "acme": (("directory", "dns", "dns_hook"), ("contact", "key_type", "challenge", "wildcard")),
     "web-hosting": (("host", "account", "docroot", "transport"), ("keep",)),
     "public-dns": (("zone", "driver"), ("deletes",)),
     "mesh": ((), ("driver", "management")),
@@ -192,11 +193,6 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                 elif not (isinstance(target, str) and DOTTED.fullmatch(target)):
                     problems.append(f"{where}: redirect {name}: target {target!r} is not a "
                                     "name")
-                elif target not in {n for other in site.services.values()
-                                    for pub in other.publish if pub.via == svc.name
-                                    for n in (*pub.names, *pub.aliases)}:
-                    problems.append(f"{where}: redirect {name}: target {target} is no name "
-                                    "the proxy publishes")
         if svc.type == "static-site":
             for name, spec in svc.params.get("sites", {}).items():
                 if not isinstance(spec, dict) or not set(spec) <= set(SITE_KEYS) or (
@@ -237,6 +233,9 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                                 "users or a listen restriction (publishing adds no "
                                 "authentication)")
             if pub.auth[0] == "oidc":
+                if not stype.oidc_gate:
+                    problems.append(f"{here}: auth oidc needs a type that gates on its serving "
+                                    "host (oidc_gate); the proxy adds no authentication")
                 for group in pub.auth[1]:
                     if group not in site.identity.groups:
                         problems.append(f"{here}: oidc group {group} is no identity group")

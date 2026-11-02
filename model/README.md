@@ -251,8 +251,8 @@ optional `timezone` (default `Etc/UTC`), `locale` (default `C.UTF-8`),
 ask for an administrator), `mirrors` (OS family `debian` or `rhel` -> package
 mirror URL; none: the distribution's own), `providers` (name -> `{type,
 ...}` with the type's fields: `public-dns` `{zone, driver, deletes?}`
-(deletes false), `acme` `{directory, dns, contact?, key_type?, challenge?,
-wildcard?}` (`dns` a public-dns provider, `challenge` `dns-01` or
+(deletes false), `acme` `{directory, dns, dns_hook, contact?, key_type?, challenge?,
+wildcard?}` (`dns` a public-dns provider, `dns_hook` the ACME client's name for its API, `challenge` `dns-01` or
 `http-01`), `web-hosting` `{host, account, docroot, transport, keep?}`
 (`sftp` or `rsync`; `keep` the subdirectories other publishers own),
 `mesh` `{driver?, management?}`, `offsite-backup` (below, `backups.yml`),
@@ -470,7 +470,8 @@ required: `none` (only on a type with `own_auth` or with `listen`),
 binds to the proxy's address on a segment; `default` marks a single-purpose
 proxy. A plain upstream runs only on a backend segment or on the proxy
 itself. Type flags: `own_auth` (authenticates its own users),
-`trusts_proxy` (reads the forwarded headers). A type's `publish_defaults:
+`trusts_proxy` (reads the forwarded headers), `oidc_gate` (gates an `auth: oidc`
+publication on its serving host; the proxy adds no authentication). A type's `publish_defaults:
 {locations?, rate_limit?: {paths, class}, root_redirect?, listen_only?:
 [path]}` applies to every publication of it unless the publication says
 otherwise: its locations where the publication names no such path, each
@@ -535,7 +536,7 @@ issues its id.
 
 `idp_clients(site)` derives every client the IdP carries, each with the
 product marker `fundament.managed` (`entities.MANAGED_MARKER`): a gate per
-proxy with an `auth: oidc` publication (redirects to each published name's
+service with an `auth: oidc` publication (redirects to each published name's
 `/oauth2/callback`), a client per service of a type with `sso` (its first
 publication's canonical name and path with the type's callback, or `/*`
 where the type allows a wildcard), one per portal with `sso`

@@ -64,10 +64,10 @@ def test_a_vm_spec(site):
 def test_guest_mounts_keep_declared_slots(site, copy):
     assert guest_mounts(site, "store") == [
         GuestMount(2, "dataset tank/homes", "/tank/homes", "/srv/homes", False, None, True)]
-    # jump receives its certificate by share: the issuer's store, read-only.
+    # jump receives its certificate by share: its own directory of the issuer's store, read-only.
     assert guest_mounts(site, "jump") == [
-        GuestMount(0, "certificates tank/certs", "/tank/certs", "/srv/certificates", True,
-                   None, False),
+        GuestMount(0, "certificates tank/certs", "/tank/certs", "/etc/ssl/acme", True,
+                   "wiki.example.org", False),
         GuestMount(1, "share scratch", "/scratch", "/scratch", True, "shared", False)]
     copy.replace("storage.yml", "mounts: [{host: store, path: /srv/homes, slot: 2, shift: true}]",
                  "mounts: [{host: store, path: /srv/homes, slot: 0}]")

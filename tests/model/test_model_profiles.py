@@ -38,7 +38,9 @@ def test_the_product_table(site):
     assert cat.phases == PHASES
     assert [r.role for r in cat.profiles["base"]] == [f"fundament.linux.{r}" for r in (
         "base", "host_kit", "udev_rules", "admin_keys", "ca_trust", "unattended_updates",
-        "monitored_job", "ufw_base", "ssh_server", "fail2ban", "auditd", "disk_encryption")]
+        "monitored_job", "ufw_base", "ssh_server", "fail2ban", "auditd", "disk_encryption")] + [
+        f"fundament.edge.{r}" for r in (
+            "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")]
     assert [r.role for r in cat.profiles["directory-client"]] == [
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
     assert {r.when for r in cat.profiles["directory-client"]} == {"realm_member"}
@@ -60,6 +62,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.virt.container_state_datasets", "storage", ()),
         RoleEntry("example.site.backup_agent", "storage", ()),  # backups_on hv1
         RoleEntry("example.site.psu_exporter", "storage", ()),  # the board's BMC sensors
+        RoleEntry("fundament.edge.acme_run_timer", "service", ()),  # the issuer's node
         RoleEntry("fundament.virt.lxc_container", "service", ()),  # guests on hv1
         RoleEntry("fundament.virt.proxmox_vm", "service", ()),
         RoleEntry("fundament.linux.monitored_job", "observe", ()),  # its snapshot job
@@ -172,7 +175,7 @@ def test_values_equal_to_a_default_are_reported(site):
      "profile kiosk role example.site.kiosk: phase late is not one of gate, os"),
     ("{role: example.site.kiosk, phase: service}",
      "{role: example.site.kiosk, phase: service, when: has_kiosk}",
-     "when has_kiosk is not one of backups, diag"),
+     "when has_kiosk is not one of acme_issuer, acme_issuer_node"),
     ("{role: example.site.kiosk, phase: service}",
      "{role: fundament.linux.auditd, phase: service, bind: kiosk}",
      "bind kiosk: no binding bind_kiosk in fundament_model.bindings"),

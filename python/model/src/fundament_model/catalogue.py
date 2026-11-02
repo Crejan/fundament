@@ -65,7 +65,7 @@ PRODUCT = resources.files(__package__) / "catalogue"
 DISK_PASSPHRASE = "disk-passphrase"
 TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params", "secrets",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
-             "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
+             "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts")
@@ -159,6 +159,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             observability=contribution_of(c, spec.get("observability"), here),
             persons=c.flag(spec, "persons", here),
             own_auth=c.flag(spec, "own_auth", here),
+            oidc_gate=c.flag(spec, "oidc_gate", here),
             trusts_proxy=c.flag(spec, "trusts_proxy", here),
             tier=c.text(spec, "tier", here, default=None, choices=TYPE_TIERS),
             sso=_sso(c, spec.get("sso"), here),

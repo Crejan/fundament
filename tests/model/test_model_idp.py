@@ -70,12 +70,11 @@ def test_the_site_without_an_idp_has_no_issuer(second):
 
 def test_clients(site):
     by_id = {c.id: c for c in idp_clients(site)}
-    assert set(by_id) == {"proxy", "wiki", "portal-guest", "urn:example:broker", "partner-app"}
+    assert set(by_id) == {"handbook", "wiki", "portal-guest", "urn:example:broker", "partner-app"}
     assert all(c.attributes == {MANAGED_MARKER: "true"} for c in by_id.values())
-    gate = by_id["proxy"]
-    assert gate.redirect_uris == ("https://wiki.example.org/oauth2/callback",
-                                  "https://docs.example.org/oauth2/callback")
-    assert gate.secret_ref == "service/proxy/oidc-client-secret" and gate.groups_claim
+    gate = by_id["handbook"]
+    assert gate.redirect_uris == ("https://handbook.example.org/oauth2/callback",)
+    assert gate.secret_ref == "service/handbook/oidc-client-secret" and gate.groups_claim
     wiki = by_id["wiki"]
     assert (wiki.redirect_uris, wiki.confidential, wiki.service_account_roles) == (
         ("https://wiki.example.org/oidc/callback",), True, ())

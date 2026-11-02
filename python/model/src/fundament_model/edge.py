@@ -11,6 +11,9 @@ from .errors import ModelError
 from .query import endpoint_segments, providers
 from .resolve import host_addresses, site_addresses
 
+# Where a share consumer finds its certificate: the guest's mount and acme_cert's input.
+CERT_MOUNT = "/etc/ssl/acme"
+
 
 @dataclass(frozen=True)
 class Route:
@@ -319,8 +322,9 @@ def push_targets(site: Site) -> list[str]:
 
 
 def certificate_share(site: Site, host: str) -> tuple[str, str] | None:
-    """For a consumer that receives by share: (the issuer's store dataset, its path),
-    the source of the mount the guest gets; None otherwise."""
+    """For a consumer that receives by share: (the issuer's store dataset, the certificate's
+    directory under it), the source of the mount the guest gets, so a consumer sees its own key
+    and no other; None otherwise."""
     cert = next((c for c in certificates(site) if c.host == host), None)
     if cert is None or cert.delivery != "share":
         return None
@@ -329,5 +333,5 @@ def certificate_share(site: Site, host: str) -> tuple[str, str] | None:
     for ds in site.storage.datasets.values():
         for row in ds.mounts:
             if row.host == cert.issuer and row.path == store:
-                return ds.name, store
+                return ds.name, cert.primary
     return None

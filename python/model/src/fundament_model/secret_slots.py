@@ -24,7 +24,7 @@ from .catalogue import PRODUCT
 from .datasets import replicas
 from .entities import PUBLIC_AUTH, Site
 from .errors import ModelError
-from .idp import gate_proxies, idp_clients, idp_service, sso_services
+from .idp import gate_services, idp_clients, idp_service, sso_services
 from .people import (
     account_hosts,
     active_accounts,
@@ -43,7 +43,8 @@ from .yamlio import read_yaml
 ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wireguard": ("host",),
              "wireless": ("host",), "bmc": ("host", "site"), "repository": ("site",),
              "provider": ("site",), "cloud-account": ("site",), "estate": ("site",),
-             "client": ("service",), "portal": ("site",), "relying-party": ("site",),
+             "client": ("service",), "gate": ("service",), "portal": ("site",),
+             "relying-party": ("site",),
              "receiver": ("site",), "person": ("person",),
              "account": ("account",), "command-account": ("account",),
              "certificate": ("site",)}
@@ -281,9 +282,12 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
         for row in rows.get("estate", ()):
             add(SITE, None, _keyed(row, estate.name), f"estate {estate.name}")
     if idp_service(site) is not None:
-        for name in (*sso_services(site, confidential=True), *gate_proxies(site)):
+        for name in (*sso_services(site, confidential=True), *gate_services(site)):
             for row in rows.get("client", ()):
                 add("service", name, _keyed(row, name), f"client {name}")
+        for name in gate_services(site):
+            for row in rows.get("gate", ()):
+                add("service", name, _keyed(row, name), f"gate {name}")
         for seg in site.segments.values():
             if (seg.portal or {}).get("sso"):
                 for row in rows.get("portal", ()):

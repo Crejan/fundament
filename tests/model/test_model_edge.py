@@ -25,13 +25,16 @@ def fails(copy, expected: str) -> None:
 
 
 def test_publications_of_a_proxy(site):
-    pub, idp = publications(site, "proxy")
+    pub, handbook, idp = publications(site, "proxy")
     assert (pub.service, pub.names, pub.aliases) == ("wiki", ("wiki.example.org",),
                                                      ("docs.example.org",))
     # The wiki runs on the proxy's own host: the upstream is loopback, plain is fine.
     assert pub.routes == (Route("/", "http://127.0.0.1:8443", "general",
                                 ({"path": "/admin", "return": 404},)),)
-    assert (pub.auth, pub.trusts_proxy) == (("oidc", ("team",)), True)
+    assert (pub.auth, pub.trusts_proxy) == (("none", None), True)
+    # The gate is the serving host's; the proxy reaches it on the backend, plainly.
+    assert (handbook.auth, handbook.routes[0].upstream) == (
+        ("oidc", ("team",)), "http://198.51.100.2:8445")
     # The IdP's type defaults: its admin console answers 404 off an admin-bound
     # publication, its credential endpoints sit in the auth rate class.
     assert (idp.service, idp.locations, idp.rate_paths) == (
@@ -50,10 +53,11 @@ def test_published_names_join_the_internal_names(site):
 def test_certificates_with_redirects_and_derived_deliveries(site):
     assert certificates(site) == [
         Certificate("jump", "wiki.example.org",
-                    ("docs.example.org", "id.example.org", "old-wiki.example.org"),
+                    ("docs.example.org", "handbook.example.org", "id.example.org",
+                     "old-wiki.example.org"),
                     "share", "acme1", ("nginx.service",)),
         Certificate("spoke1", "pages.example.org", (), "push", "acme1",
-                    ("static-site.service",))]
+                    ("nginx.service",))]
 
 
 def test_public_records(site, second):
@@ -61,7 +65,7 @@ def test_public_records(site, second):
     assert records.zone == "example.org" and records.deletes is False
     assert records.records == (
         Record("wiki", "A", ("198.51.100.194",)), Record("docs", "A", ("198.51.100.194",)),
-        Record("id", "A", ("198.51.100.194",)),
+        Record("handbook", "A", ("198.51.100.194",)), Record("id", "A", ("198.51.100.194",)),
         Record("old-wiki", "A", ("198.51.100.194",)), Record("vpn", "A", ("198.51.100.194",)),
         Record("nodes-gw", "A", (), dynamic="anchor1"),  # the estate's anchor endpoint
         Record("@", "MX", ("10 mail.example.net.",), 3600, 10),
@@ -96,12 +100,15 @@ def test_a_plain_upstream_runs_on_a_backend_segment_or_loopback(copy):
 
 
 @pytest.mark.parametrize("rel, old, new, problem", [
-    ("services.yml", "      auth: {oidc: {groups: [team]}}\n", "",
+    ("services.yml", "      auth: none\n      rate_limit", "      rate_limit",
      "service wiki publication 0: missing auth"),
     ("services.yml", "auth: {oidc: {groups: [team]}}", "auth: none",
      "auth none needs a type that authenticates its own users or a listen restriction"),
     ("services.yml", "auth: {oidc: {groups: [team]}}", "auth: open",
      "auth is none, {oidc: {groups}}, {basic: {slot}} or {network: {segments}}"),
+    ("services.yml", "      auth: none\n      rate_limit",
+     "      auth: {oidc: {groups: [team]}}\n      rate_limit",
+     "auth oidc needs a type that gates on its serving host"),
     ("services.yml", "groups: [team]}}", "groups: [crew]}}", "oidc group crew is no identity"),
     ("services.yml", "      via: proxy\n", "      via: files\n",
      "via files is no reverse-proxy service"),
@@ -131,7 +138,8 @@ def test_edge_refusals(copy, rel, old, new, problem):
 
 def test_acme_needs_a_provider(copy):
     copy.replace("site.yml", '  certs: {type: acme, directory: "https://acme.example.net/'
-                 'directory", dns: dns-host,\n          wildcard: [office]}\n', "")
+                 'directory", dns: dns-host, dns_hook: dns_nsupdate,\n'
+                 '          wildcard: [office]}\n', "")
     fails(copy, "service proxy: tls acme, but site.yml has no acme provider")
 
 
@@ -143,8 +151,6 @@ def test_redirect_names_resolve_like_published_names(site):
 @pytest.mark.parametrize("redirects, problem", [
     ("{old-wiki: Wiki Home}", "redirect old-wiki: target 'Wiki Home' is not a name"),
     ("{Old_Wiki: wiki}", "redirect 'Old_Wiki' is not a name"),
-    ("{old-wiki: nowhere}", "redirect old-wiki: target nowhere is no name the proxy "
-                            "publishes"),
 ])
 def test_redirects_map_names_to_names(copy, redirects, problem):
     copy.replace("services.yml", "params: {redirects: {old-wiki: wiki}}",

@@ -69,6 +69,13 @@ filters:
     destination-port: flow-scrape-store-node-metrics-tcp
     protocol: tcp
     action: accept
+  - name: oidc-handbook-tcp
+    comment: handbook reaches the IdP's public front.
+    source-address: host-store
+    destination-address: flow-oidc-handbook
+    destination-port: flow-oidc-handbook-tcp
+    protocol: tcp
+    action: accept
 - header:
     targets:
       nftables: inet6 input
@@ -101,5 +108,12 @@ filters:
     source-address: host-store
     destination-address: flow-scrape-store-node-metrics
     destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: oidc-handbook-tcp
+    comment: handbook reaches the IdP's public front.
+    source-address: host-store
+    destination-address: flow-oidc-handbook
+    destination-port: flow-oidc-handbook-tcp
     protocol: tcp
     action: accept

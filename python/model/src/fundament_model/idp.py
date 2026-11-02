@@ -19,7 +19,7 @@ from .query import endpoint_segments, name_on, providers
 from .resolve import host_addresses, site_addresses
 
 IDP_TYPE = "idp"
-# Where an OIDC gate on the proxy receives the IdP's answer; the edge's product path.
+# Where an OIDC gate on the serving host receives the IdP's answer; the edge's product path.
 GATE_CALLBACK = "/oauth2/callback"
 
 
@@ -120,10 +120,10 @@ def idp_noninteractive(site: Site) -> tuple[str, ...]:
     return tuple(sorted(active_accounts(site)))
 
 
-def gate_proxies(site: Site) -> list[str]:
-    """The reverse proxies that gate a publication with `auth: oidc`."""
-    return sorted({p.via for s in site.services.values() for p in s.publish
-                   if p.auth[0] == "oidc" and p.via != "self"})
+def gate_services(site: Site) -> list[str]:
+    """The services that gate their own publication with `auth: oidc`."""
+    return sorted(s.name for s in site.services.values()
+                  if any(p.auth[0] == "oidc" for p in s.publish))
 
 
 def sso_services(site: Site, confidential: bool = False) -> list[str]:
@@ -146,18 +146,17 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
     out: list[Client] = []
     has_idp = idp_service(site) is not None
     cat = site.catalogue
-    for proxy in gate_proxies(site):
-        pubs = [p for s in site.services.values() for p in s.publish
-                if p.via == proxy and p.auth[0] == "oidc"]
+    for gate in gate_services(site):
+        pubs = [p for p in site.services[gate].publish if p.auth[0] == "oidc"]
         if not has_idp:
-            problems.append(f"service {proxy}: gates a publication with auth oidc, but the "
+            problems.append(f"service {gate}: gates a publication with auth oidc, but the "
                             "site has no idp service")
         if not has_idp:
             continue
         names = [_fqdn(site, n) for p in pubs for n in (*p.names, *p.aliases)]
         out.append(Client(
-            id=proxy, kind="gate", protocol="oidc", confidential=True,
-            secret_ref=f"service/{proxy}/oidc-client-secret",
+            id=gate, kind="gate", protocol="oidc", confidential=True,
+            secret_ref=f"service/{gate}/oidc-client-secret",
             redirect_uris=tuple(f"https://{n}{GATE_CALLBACK}" for n in dict.fromkeys(names)),
             web_origins=tuple(f"https://{n}" for n in dict.fromkeys(names)),
             post_logout_uris=(), root_url=f"https://{names[0]}", groups_claim=True,
