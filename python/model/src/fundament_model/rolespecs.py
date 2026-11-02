@@ -18,6 +18,7 @@ without the surface check, which reads site-written code the load must not stop 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,11 @@ MAGIC = frozenset({"hostvars", "groups", "group_names", "inventory_hostname",
                    "inventory_hostname_short", "inventory_dir", "inventory_file", "omit",
                    "play_hosts", "playbook_dir", "role_name", "role_names", "role_uuid",
                    "role_path", "environment", "vars"})
+
+
+# home-fix-a: what a site role's `secrets` option may name: a slot key the host's scope holds,
+# a provider's slot (`provider:<name>/<key>`) or a per-person slot set (`persons:<key>`).
+_SECRET = re.compile(r"(provider:[a-z0-9-]+/|persons:)?[a-z0-9-]+(/[a-z0-9-]+)*")
 
 
 def option_problem(role: str, option: str) -> str | None:
@@ -144,7 +150,10 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
     if not isinstance(secrets, dict):
         problems.append(f"{where}: secrets is a mapping of option to slot key")
         secrets = {}
-    for option in secrets:
+    for option, target in secrets.items():
+        if not isinstance(target, str) or not _SECRET.fullmatch(target):
+            problems.append(f"{where}: secrets {option}: {target!r} is a slot key of the host's "
+                            "scope, provider:<name>/<key> or persons:<key>")
         if option not in params or option in per_host or option in bound:
             problems.append(f"{where}: secrets names {option}, which the role does not declare "
                             "or sets another way")

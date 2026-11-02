@@ -229,10 +229,14 @@ def write_site_params(run: Path, site, hosts: Iterable[str]) -> None:
             folder = run / SITE_PARAMS / host
             folder.mkdir(parents=True, exist_ok=True)
             params = folder / f"{entry.role}.yml"
+            # A `persons:` secret is login -> Lookup (home-fix-a): its refs nest the same way.
+            lookups = {k: v for k, v in mine.items() if isinstance(v, Lookup) or (
+                isinstance(v, dict) and v and all(isinstance(x, Lookup) for x in v.values()))}
             params.write_text(params_yaml({k: v for k, v in mine.items()
-                                           if not isinstance(v, Lookup | Refusal)}))
+                                           if k not in lookups and not isinstance(v, Refusal)}))
             secret_refs_path(params).write_text(json.dumps(
-                {k: v.ref for k, v in mine.items() if isinstance(v, Lookup)}))
+                {k: v.ref if isinstance(v, Lookup) else {n: x.ref for n, x in v.items()}
+                 for k, v in lookups.items()}))
 
 
 def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],

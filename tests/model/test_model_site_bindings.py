@@ -4,14 +4,17 @@ the suffix form of a name and a resolver's own resolvers."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
+from fundament_cli.converge.targets import SITE_PARAMS, secret_refs_path, write_site_params
 from fundament_model import ModelError, names
 from fundament_model.bindings import (
+    Lookup,
     bind_nfs_server,
     bind_site_names,
     bind_site_persons,
@@ -21,6 +24,7 @@ from fundament_model.bindings import (
 from fundament_model.edge import publications
 from fundament_model.opnsense import hosts as unbound_hosts
 from fundament_model.profile_table import params_for
+from fundament_model.secret_slots import host_slots
 from fundament_model.servers import resolvers
 
 ROLE = Path("collections/ansible_collections/example/site/roles")
@@ -175,3 +179,68 @@ def test_two_names_meeting_under_a_suffix_at_two_addresses_are_refused(copy):
 def test_a_resolver_asks_its_upstreams_and_never_itself(second):
     assert resolvers(second, "hv1") == ("203.0.113.53",)
     assert resolvers(second, "store") == ("198.51.100.10",)
+
+
+# --- secrets beyond the host's scope ------------------------------------------------------
+
+
+def _samba_role(copy: Any, target: str, bind: str = "bind: [site_persons]") -> None:
+    _site_role(copy, "samba", {"samba_persons": {"type": "dict", "required": True},
+                               "samba_passwords": {"type": "dict", "required": True}},
+               ["samba_persons"])
+    meta = copy.root / ROLE / "samba" / "meta" / "fundament.yml"
+    meta.write_text(yaml.safe_dump({"bound": ["samba_persons"],
+                                    "secrets": {"samba_passwords": target}}))
+    _resolver_row(copy, "example.site.samba", bind)
+
+
+def test_an_smb_service_derives_one_password_per_person_in_its_providers_scope(second):
+    assert host_slots(second, "store") >= {"person/carol/smb-password/smbfiles",
+                                           "person/dave/smb-password/smbfiles"}
+    assert not [r for r in host_slots(second, "hv1") if r.startswith("person/")]
+
+
+def test_a_persons_secret_is_a_map_of_lookups_over_the_bound_persons(copy_two, tmp_path):
+    _samba_role(copy_two, "persons:smb-password/smbfiles")
+    site = copy_two.load()
+    value = params_for(site, "store")["example.site.samba.samba_passwords"].value
+    assert value == {"carol": Lookup("person/carol/smb-password/smbfiles"),
+                     "dave": Lookup("person/dave/smb-password/smbfiles")}
+    write_site_params(tmp_path, site, ["store"])
+    params = tmp_path / SITE_PARAMS / "store" / "example.site.samba.yml"
+    assert "smb-password" not in params.read_text()
+    assert json.loads(secret_refs_path(params).read_text()) == {"samba_passwords": {
+        "carol": "person/carol/smb-password/smbfiles", "dave": "person/dave/smb-password/smbfiles"}}
+
+
+def test_a_persons_secret_needs_the_site_persons_binding_on_its_row(copy_two):
+    _samba_role(copy_two, "persons:smb-password/smbfiles", bind="bind: site_names")
+    with pytest.raises(ModelError, match="its row binds site_persons"):
+        copy_two.load()
+
+
+def test_a_persons_secret_of_a_slot_no_person_has_is_refused(copy_two):
+    _samba_role(copy_two, "persons:smb-password/other")
+    with pytest.raises(ModelError, match="person carol has no slot smb-password/other"):
+        copy_two.load()
+
+
+def test_a_provider_secret_reaches_a_site_role_in_its_hosts_scope(copy_two):
+    _samba_role(copy_two, "provider:overlay/setup-key")
+    site = copy_two.load()
+    assert params_for(site, "store")["example.site.samba.samba_passwords"].value == Lookup(
+        "site/provider/overlay/setup-key")
+    assert "site/provider/overlay/setup-key" in host_slots(site, "store")
+    assert "site/provider/overlay/setup-key" not in host_slots(site, "hv1")
+
+
+def test_a_provider_secret_of_a_slot_no_provider_derives_is_refused(copy_two):
+    _samba_role(copy_two, "provider:overlay/token")
+    with pytest.raises(ModelError, match="provider:overlay/token, which no provider"):
+        copy_two.load()
+
+
+def test_a_secrets_entry_out_of_grammar_is_refused(copy_two):
+    _samba_role(copy_two, "people:smb-password")
+    with pytest.raises(ModelError, match="is a slot key of the host's scope, provider:"):
+        copy_two.load()

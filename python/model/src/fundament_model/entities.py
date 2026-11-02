@@ -126,7 +126,9 @@ PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map", "record", 
 # The namespaces a catalogue slot may derive in, per kind of entry: a type's
 # slot lives per provider host, per service or once per site; a class's per
 # member host or once per site.
-TYPE_SLOT_NS = frozenset({"host", "service", "site"})
+# home-fix-a: `person`: one slot per enabled person and service of the type (the key holds
+# `{service}`), in the scope of the service's providers.
+TYPE_SLOT_NS = frozenset({"host", "service", "site", "person"})
 CLASS_SLOT_NS = frozenset({"host", "site"})
 PROVIDER_TYPES = frozenset({"public-dns", "acme", "web-hosting", "mesh", "offsite-backup",
                             "cloud"})

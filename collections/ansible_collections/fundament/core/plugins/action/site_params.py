@@ -26,11 +26,18 @@ class ActionModule(SecretAction):
                                            "writes the module and the secrets to a temporary file"}
         src = Path(args["src"])
         values = {}
-        for option, ref in json.loads(secret_refs_path(src).read_text(encoding="utf-8")).items():
-            if problem := secret_store.scope_refusal(task_vars, str(parse_ref(ref))):
-                return {"failed": True, "msg": f"site_params: {option}: {problem}"}
-            value = store.get(ref, store.derived(parse_ref(ref)).kind)
-            values[option] = value.decode() if isinstance(value, bytes) else value
+        for option, refs in json.loads(secret_refs_path(src).read_text(encoding="utf-8")).items():
+            # One ref, or login -> ref for a `persons:` option (home-fix-a).
+            nested = isinstance(refs, dict)
+            for name, ref in (refs.items() if nested else ((option, refs),)):
+                if problem := secret_store.scope_refusal(task_vars, str(parse_ref(ref))):
+                    return {"failed": True, "msg": f"site_params: {option}: {problem}"}
+                value = store.get(ref, store.derived(parse_ref(ref)).kind)
+                value = value.decode() if isinstance(value, bytes) else value
+                if nested:
+                    values.setdefault(option, {})[name] = value
+                else:
+                    values[option] = value
         plain = src.read_text(encoding="utf-8")
         text = (("" if plain.strip() == "{}" else plain)
                 + (params_yaml(values) if values else "")) or plain

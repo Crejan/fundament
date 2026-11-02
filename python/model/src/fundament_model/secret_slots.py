@@ -138,11 +138,33 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
 
 
 def _uses_password(site: Site, person: Any) -> bool:
-    """A person's login takes a password, or a type that serves every person (an SMB
-    passdb) is active: the person needs a password of their own."""
+    """A person's login takes a password. A type serving every person (an SMB passdb)
+    derives its own per-service slot (home-fix-a), never a second login password."""
+    return person.login_method in ("password", "key+password")
+
+
+def _person_slots(site: Site, service: str, slot: Slot) -> list[tuple[str, Slot]]:
+    """A type's `ns: person` slot keyed for one service: (login entity, slot) per enabled
+    person; a departed person derives no generate slot, as with the person rows."""
+    key = slot.key.replace("{service}", service)
+    return [(ref_entity(p.login), replace(slot, key=key)) for p in site.persons.values()
+            if p.enabled or slot.gate != "generate"]
+
+
+def person_type_refs(site: Site, host: str) -> set[str]:
+    """The per-person refs of the services the host provides (home-fix-a): the provider of
+    an SMB service reads its persons' passdb passwords."""
     cat = site.catalogue
-    return person.login_method in ("password", "key+password") or any(
-        cat.service_types[t].persons for t in active_types(site) if t in cat.service_types)
+    out = set()
+    for svc in site.services.values():
+        stype = cat.service_types.get(svc.type)
+        if stype is None or host not in providers(site, svc.name):
+            continue
+        for cs in stype.secrets:
+            if cs.ns == "person":
+                out |= {f"person/{login}/{slot.key}"
+                        for login, slot in _person_slots(site, svc.name, cs.slot)}
+    return out
 
 
 def _groups(site: Site, person: Any) -> set[str]:
@@ -224,6 +246,10 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
             elif cs.ns == "service":
                 for svc in services:
                     add("service", svc.name, cs.slot, source, True)
+            elif cs.ns == "person":
+                for svc in services:
+                    for login, slot in _person_slots(site, svc.name, cs.slot):
+                        add("person", login, slot, f"{source} service {svc.name}", True)
             else:
                 for host in sorted({h for s in services for h in providers(site, s.name)}):
                     add("host", host, cs.slot, source, True)
@@ -534,12 +560,19 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[
     command = command | {name for _, block in command_blocks(site) for name, acct in block.items()
                          if acct.source is not None and acct.source.kind == "type"
                          and acct.source.name in types}
+    # home-fix-a: the per-person slots of the host's services, and what its site roles declare
+    # beyond its own scope (`provider:`, `persons:` in meta/fundament.yml), each a relation the
+    # model states, never a wildcard.
+    from .profile_table import site_role_refs  # profile_table reads this module's scope
+
+    declared = person_type_refs(site, host) | site_role_refs(site, host)
     out = set()
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
         if ((ns == "host" and entity == host) or (ns == "service" and entity in services)
                 or (ns == "account" and entity in map(ref_entity, command))
+                or ref in declared
                 or _consumed(site, host, ref)
                 or (ns == "service" and parsed.key == INSTALL_PASSPHRASE and machine
                     and site.services[entity].type == "pxe")

@@ -19,7 +19,7 @@ from typing import Any
 from . import bindings
 
 # ROLE and ANSIBLE_TAGS are the runner's too: a role it resolves, a --tags it passes.
-from ._check import ANSIBLE_TAGS, ROLE, Check  # noqa: F401
+from ._check import ANSIBLE_TAGS, ROLE, Check, ref_entity  # noqa: F401
 from .catalogue import row_key
 from .datasets import backups_on, shares_on
 from .edge import certificates
@@ -31,7 +31,7 @@ from .netboot import bmc_redfish, provided
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .opnsense import served_segments
 from .params import check_value, lookup_problem
-from .people import backend, converged, directory_services, realm_member
+from .people import backend, converged, directory_services, local_users, realm_member
 from .policy import flows_to
 from .query import (
     classes_of,
@@ -44,7 +44,7 @@ from .query import (
     ssh_service,
 )
 from .resolve import host_addresses, site_addresses
-from .secret_slots import host_slots, parse_ref
+from .secret_slots import derive, host_slots, parse_ref
 
 LEVELS = ("binding", "host", "hardware", "cpu", "site-class", "product-class", "default")
 # No bound string spans a line of a configuration file (design note base-roles 1.1).
@@ -367,6 +367,62 @@ def _bound(site: Site, host: str, names: tuple[str, ...], where: str,
     return out
 
 
+def _secret_value(site: Site, host: str, role: Any, row: ProfileRow, option: str,
+                  target: str, c: Check) -> Any:
+    """What a site role's `secrets` option takes (home-fix-a): a `Lookup` of a slot of the
+    host's scope or of a provider's slot, or login -> `Lookup` over the persons the row's
+    `site_persons` binding lists; None with a problem."""
+    label = f"host {host} {role.name}: {option} takes"
+    kind, sep, key = target.partition(":")
+    if not sep:
+        found = _secret_ref(site, host, target)
+        if found is None:
+            c.add(f"{label} the secret {target}, which no class of the host or service it "
+                  "provides declares as one slot")
+            return None
+        return bindings.Lookup(found)
+    slots, shared, _ = derive(site)
+    known = {d.ref for d in slots} | set(shared) | set(shared.values())
+    if kind == "provider":
+        ref = f"site/provider/{key}"
+        if ref not in known:
+            c.add(f"{label} {target}, which no provider of site.yml derives as a slot")
+            return None
+        return bindings.Lookup(ref)
+    if "site_persons" not in row.bind:
+        c.add(f"{label} {target}; its row binds site_persons, which lists the persons it covers")
+        return None
+    out = {}
+    for user in local_users(site, host):
+        if user.kind != "person":
+            continue
+        ref = f"person/{ref_entity(user.name)}/{key}"
+        if ref not in known:
+            c.add(f"{label} {target}: person {user.name} has no slot {key}")
+            return None
+        out[user.name] = bindings.Lookup(ref)
+    return out
+
+
+def site_role_refs(site: Site, host: str) -> set[str]:
+    """The refs the host's site roles declare beyond its own scope (`provider:`, `persons:`),
+    the relation `secret_slots.host_slots` admits them by (home-fix-a)."""
+    cat = site.catalogue
+    out: set[str] = set()
+    for entry in _input_roles(site, host):
+        role = cat.roles[entry.role]
+        if not role.site:
+            continue
+        for target in role.secrets.values():
+            kind, sep, key = target.partition(":")
+            if kind == "provider" and sep:
+                out.add(f"site/provider/{key}")
+            elif kind == "persons" and sep:
+                out |= {f"person/{ref_entity(u.name)}/{key}" for u in local_users(site, host)
+                        if u.kind == "person"}
+    return out
+
+
 def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     """The bound options of every role the host runs, from the earliest row's binding,
     and the problems: a binding's keys other than the role's `bound` set, a value that
@@ -381,13 +437,10 @@ def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     scope: frozenset[str] | None = None
     for entry in _input_roles(site, host):
         role, row = cat.roles[entry.role], rows[entry.role]
-        for option, key in sorted(role.secrets.items()):
-            found = _secret_ref(site, host, key)
-            if found is None:
-                c.add(f"host {host} {role.name}: {option} takes the secret {key}, which no class "
-                      "of the host or service it provides declares as one slot")
-            else:
-                out[f"{role.name}.{option}"] = Param(bindings.Lookup(found), "binding")
+        for option, target in sorted(role.secrets.items()):
+            value = _secret_value(site, host, role, row, option, target, c)
+            if value is not None:
+                out[f"{role.name}.{option}"] = Param(value, "binding")
         if not row.bind:
             continue
         where = f"host {host} {role.name} binding {' '.join(row.bind)}"

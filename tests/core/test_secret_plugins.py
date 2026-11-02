@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import os
 import stat
 from unittest.mock import MagicMock
@@ -321,6 +322,25 @@ def test_site_params_appends_the_secrets_unsafe_and_only_on_the_host(store, monk
     assert stat.S_IMODE(os.stat(dest).st_mode) == 0o600
     assert result["_ansible_no_log"] is True and "7 * 7" not in repr(result)
     assert "7 * 7" not in src.read_text()
+
+
+def test_site_params_resolves_a_persons_map_login_by_login(store, monkeypatch, tmp_path):
+    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
+
+    monkeypatch.setattr(secret_store, "scope_refusal", lambda *_: None)
+    store.put("service/idp/admin-password", b"one")
+    store.put("site/licence", b"two")
+    src = tmp_path / "example.site.samba.yml"
+    src.write_text("{}\n")
+    (tmp_path / "example.site.samba.refs.json").write_text(json.dumps({"samba_passwords": {
+        "alice": "service/idp/admin-password", "bob": "site/licence"}}))
+    dest = tmp_path / "params.yml"
+    plugin = action("site_params", {"src": str(src), "dest": str(dest)})
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars=VARS)
+    assert not result.get("failed"), result
+    assert dest.read_text() == ("samba_passwords:\n  !unsafe 'alice': !unsafe 'one'\n"
+                                "  !unsafe 'bob': !unsafe 'two'\n")
 
 
 def test_site_params_refuses_a_ref_outside_the_hosts_scope(store, monkeypatch, tmp_path):

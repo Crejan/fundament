@@ -205,6 +205,11 @@ smb:
   exports: smb
   # Every enabled person has an SMB account here, whatever the access rules say.
   persons: true
+  # home-fix-a: the account's password, one per person and service; generated, or imported
+  # before the first gate (`fundament secret put`) where a live passdb exists. The role that
+  # sets it reads it; nothing rotates a live login unless this slot is rotated.
+  secrets:
+    - {ns: person, key: "smb-password/{service}", kind: text, gate: generate, generator: password}
   params:
     workgroup: {type: str, default: WORKGROUP}
 
