@@ -17,6 +17,11 @@ anything but success; the run goes on to the next. No source, or a source
 whose listing did not answer, fails the run too: silence is never "nothing to
 back up". The repository is never initialised from here.
 
+A tree source is a directory read live, under its own path, same repository
+and ledger, no snapshot and no group lock: what is no dataset (a cluster's
+configuration, a guest's root filesystem directories). A tree that is a
+dataset's mountpoint is refused at load in favour of the dataset.
+
 A dump source is one file a service writes on demand: the declared command
 runs, the file is backed up under the entry's name as its tag, and it is
 removed once it is safely in the repository. An instance whose guard file is
@@ -159,6 +164,20 @@ def backup_dataset(cfg: dict, repo, commands: dict, dataset: str):
         )
 
 
+def backup_tree(cfg: dict, repo, path: str):
+    """Back one live directory up. The restic result, or why restic was never reached."""
+    if not os.path.isdir(path):
+        return "no such directory"
+    excludes = os.path.join(path, ".backup_excludes")
+    return repo.backup(
+        path,
+        tags=[path],
+        exclude_file=excludes if os.path.isfile(excludes) else None,
+        limit_upload_kib=upload_limit(cfg),
+        timeout=float(cfg["dataset_timeout_sec"]),
+    )
+
+
 def run_dump(cfg: dict, dump: dict) -> int:
     path, target = dump["path"], cfg["target"]
     pairs = backup.ledger(cfg["ledger_file"])
@@ -234,8 +253,8 @@ def _run_dump(cfg: dict, dump: dict, pairs) -> int:
 def run(cfg: dict) -> int:
     if cfg["source"].get("dump"):
         return run_dump(cfg, cfg["source"]["dump"])
-    roots = cfg["source"].get("zfs")
-    if not roots:
+    roots, trees = cfg["source"].get("zfs") or [], cfg["source"].get("tree") or []
+    if not roots and not trees:
         log.error(
             "%s has no source this engine reads: a run that backs up nothing is not a success",
             cfg["name"],
@@ -251,6 +270,7 @@ def run(cfg: dict) -> int:
         except CommandFailed as silent:
             log.error("%s", silent)
             failed += 1
+    datasets += list(trees)  # a tree is a source like a dataset: one pair, one tag
     pairs = backup.ledger(cfg["ledger_file"])
     if not failed:  # a pair is retired only against a listing that answered in full
         for source, old_target in pairs.retain(target, datasets) + pairs.drop_targets([target]):
@@ -269,7 +289,11 @@ def run(cfg: dict) -> int:
                 if index and cfg["group_lock"]:
                     time.sleep(YIELD_SEC)
                 began = time.monotonic()
-                done = backup_dataset(cfg, repo, commands, dataset)
+                done = (
+                    backup_tree(cfg, repo, dataset)
+                    if dataset in trees
+                    else backup_dataset(cfg, repo, commands, dataset)
+                )
                 took = time.monotonic() - began
                 if isinstance(done, str) or done.outcome != restic.OK:
                     if not isinstance(done, str):
@@ -453,6 +477,7 @@ def verify(cfg: dict, dry_run: bool) -> int:
     if declared and cfg["source"].get("dump"):
         return verify_dump(cfg, cfg["source"]["dump"], dry_run)
     if not declared or not roots:
+        # A tree is read live: nothing fixed to compare a restore with, so no verify.
         log.error(
             "%s declares no verify, or has no ZFS source to compare a restore with", cfg["name"]
         )

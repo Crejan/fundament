@@ -20,6 +20,7 @@ from fundament_model import (
     snapshot_policy,
     volumes_on,
 )
+from fundament_model.backup_plan import settings as backup_settings
 from fundament_model.bindings import bind_nfs_server
 from fundament_model.datasets import Restorable
 from fundament_model.guests import guest_mounts
@@ -143,6 +144,15 @@ def test_backups(site, second):
     ("site.yml", "port: 23,", "port: 23, quota: 1T,", "unknown key(s) quota"),
     ("services.yml", "backup: wiki-state", "backup: homes",
      "service wiki: backup homes does not take the service as its source"),
+    # home-fix-a: a tree that is a dataset's mountpoint, a mount row onto the pool's host
+    ("backups.yml", "source: {zfs: [tank/homes]}", "source: {tree: [/tank/homes/]}",
+     "backup homes: tree /tank/homes/ is the mountpoint of dataset tank/homes; back the "
+     "dataset up from its snapshot"),
+    ("backups.yml", "source: {zfs: [tank/homes]}", "source: {tree: [etc/pve]}",
+     "backup homes: tree etc/pve is not an absolute path"),
+    ("storage.yml", "mounts: [{host: acme1, path: /srv/certificates}]",
+     "mounts: [{host: hv1, path: /tank/certs}]",
+     "dataset tank/certs: mount on hv1, the pool's own host, where it is native at /tank/certs"),
 ])
 def test_storage_refusals(copy, rel, old, new, problem):
     copy.replace(rel, old, new)
@@ -226,3 +236,30 @@ def test_a_home_under_a_parent_binds_where_zfs_mounts_it(copy):
     mount = next(m for m in guest_mounts(copy.load(), "store")
                  if m.source == "dataset tank/homes/someone")
     assert mount.host_path == "/tank/people/someone"
+
+
+def test_a_tree_source_loads_and_renders_beside_the_datasets(copy):
+    """home-fix-a: what is no dataset is read live, same repository, no snapshot."""
+    copy.replace("backups.yml", "source: {zfs: [tank/homes]}",
+                 "source: {zfs: [tank/homes], tree: [/etc/pve]}")
+    with pytest.raises(ModelError, match="source is"):
+        copy.load()  # one kind per entry, as before
+    copy.replace("backups.yml", "source: {zfs: [tank/homes], tree: [/etc/pve]}",
+                 "source: {tree: [/etc/pve, /var/lib/x]}")
+    copy.replace("backups.yml", "source: {zfs: [tank]}", "source: {zfs: [tank, tank/homes]}")
+    site = copy.load()
+    flat = backup_settings(site, "hv1", "/m", True)["backups"]["homes"]
+    assert (flat["source"], flat["engine"]) == ({"tree": ["/etc/pve", "/var/lib/x"]}, "restic")
+
+
+def test_a_share_served_by_the_pools_host_is_the_native_mount(copy):
+    """home-fix-a: no mount row of a host onto itself; the export is the dataset's mountpoint."""
+    copy.replace("storage.yml", "    service: files\n    dataset: tank/homes\n    export: /srv/homes",
+                 "    service: files\n    dataset: tank/homes\n    export: /tank/homes")
+    copy.replace("services.yml", "files:\n  type: nfs\n  provided_by: {host: store}",
+                 "files:\n  type: nfs\n  provided_by: {host: hv1}")
+    site = copy.load()
+    assert "/tank/homes" in bind_nfs_server(site, "hv1")["nfs_server_exports"]
+    copy.replace("storage.yml", "export: /tank/homes", "export: /srv/homes")
+    fails(copy, "share homes: dataset tank/homes is native on hv1 at /tank/homes; the export "
+                "is that path")

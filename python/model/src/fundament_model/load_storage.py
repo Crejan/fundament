@@ -7,7 +7,7 @@ from typing import Any
 
 from ._check import NAME, Check
 from ._parse import check_ref, named, ref_of, table
-from .datasets import replicas
+from .datasets import replicas, zfs_dataset
 from .entities import (
     BACKUP_DEFAULT_KEYS,
     DATASET_PROPERTIES,
@@ -336,8 +336,10 @@ def check_storage(c: Check, site: Site) -> None:
             elif host.kind == "vm":
                 c.add(f"dataset {ds.name}: mount on {host.name}, a vm; mount slots are a "
                       "container's")
-            elif host.name != pool.host and (host.placement is None
-                                             or host.placement.parent != pool.host):
+            elif host.name == pool.host:
+                c.add(f"dataset {ds.name}: mount on {host.name}, the pool's own host, where "
+                      f"it is native at {zfs_dataset(site, ds.name).mountpoint}; no mount row")
+            elif host.placement is None or host.placement.parent != pool.host:
                 c.add(f"dataset {ds.name}: mount on {host.name}, which does not run on "
                       f"the pool's host {pool.host}")
     for vol in storage.volumes.values():
@@ -377,8 +379,15 @@ def check_storage(c: Check, site: Site) -> None:
             c.add(f"{where}: service {svc.name} names no segment its clients mount from")
         if share.dataset is not None:
             ds = storage.datasets.get(share.dataset)
+            pool = storage.pools.get(share.dataset.split("/")[0]) if ds else None
             if ds is None:
                 c.add(f"{where}: no dataset {share.dataset}")
+            elif pool is not None and pool.host == svc.provider_host:
+                # Served by the pool's own host: the native mount is the export.
+                native = zfs_dataset(site, ds.name).mountpoint
+                if share.export != native:
+                    c.add(f"{where}: dataset {share.dataset} is native on {svc.provider_host} "
+                          f"at {native}; the export is that path")
             elif not any(m.host == svc.provider_host and m.path == share.export
                          for m in ds.mounts):
                 c.add(f"{where}: dataset {share.dataset} is not mounted at {share.export} "
@@ -414,6 +423,19 @@ def _check_backups(c: Check, site: Site) -> None:
             elif stype is not None and stype.restore is None:
                 c.add(f"{where}: service {value} is a {svc.type}, whose type declares no "
                       "restore")
+        elif kind == "tree":
+            # A tree is read live, a dataset from its snapshot: the modelled one wins.
+            mounted = {zfs_dataset(site, d.name).mountpoint: d.name
+                       for d in site.storage.datasets.values()
+                       if site.storage.pools.get(d.name.split("/")[0]) is not None
+                       and site.storage.pools[d.name.split("/")[0]].host == entry.host}
+            for path in value:
+                if not path.startswith("/"):
+                    c.add(f"{where}: tree {path} is not an absolute path")
+                elif path.rstrip("/") in mounted:
+                    c.add(f"{where}: tree {path} is the mountpoint of dataset "
+                          f"{mounted[path.rstrip('/')]}; back the dataset up from its snapshot "
+                          "(source zfs)")
         tkind, tvalue = entry.target
         if tkind == "restic" and tvalue not in backups.repositories:
             c.add(f"{where}: no repository {tvalue}")
