@@ -180,12 +180,15 @@ class ParamSpec:
 
 @dataclass(frozen=True)
 class RoleSpec:
-    """A role's parameters as its meta/argument_specs.yml declares them (catalogue/roles.yml)."""
+    """A role's parameters as its meta/argument_specs.yml declares them."""
     name: str  # the fully qualified role name
     params: dict[str, ParamSpec]
     per_host: frozenset[str]  # the options a host may set (meta/fundament.yml)
     # The options the row's binding alone sets (meta/fundament.yml `bound`): no level may.
     bound: frozenset[str] = frozenset()
+    # From the site's layer: it runs on its host through fundament.core.site_role, never in
+    # the controller child. `catalogue._merge` sets it; nothing guesses from a namespace.
+    site: bool = False
 
 
 @dataclass(frozen=True)

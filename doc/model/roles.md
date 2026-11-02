@@ -55,21 +55,18 @@ them) a second path to find. Which Ansible types translate and which are
 refused is the README's; a refused type stops the build, so a role whose
 specs the model cannot check never reaches a site.
 
-A site that ships roles of its own builds `<site>/catalogue/roles.yml` with
-the same program, `fundament-catalogue-roles`; without it a site profile
-could name none of the site's roles. A site role named like a product role
-is refused, the layer rule of
-[catalogue.md#two-layers](catalogue.md#two-layers). A site layer without
-the file whose profile rows or class values name roles the product does
-not ship is refused once, naming the command that builds it, before any
-per-row check; a layer that sets values for product roles only needs no
-file.
+A site's own roles are read at load from `<site>/collections/` by
+`rolespecs.read_roles`, the same form without the surface check; nothing is
+generated, and a site's `catalogue/roles.yml` is refused by name
+([site-roles.md#the-load](site-roles.md#the-load)). A site role named like a
+product role is refused, the layer rule of
+[catalogue.md#two-layers](catalogue.md#two-layers).
 
 The resolved value of every option becomes a host variable under the
 option's own name ([inventory.md#the-projection](inventory.md#the-projection)),
 written after the connection and `fundament_*` variables. Two rules keep it
 from overwriting anything, checked by the build and again at load for every
-`roles.yml`, product or site:
+role, product or site:
 
 - every option starts with `<role>_`, the role's short name (the last
   segment of its qualified name), so two roles never share an option;
@@ -173,18 +170,16 @@ the build and at load:
 A role name is a collection role name, `<namespace>.<collection>.<role>`:
 exactly three segments, each a lowercase letter followed by lowercase
 letters, digits or underscores (`profile_table.ROLE`). Checked at load
-for every key of every `roles.yml` layer, every profile row's `role`,
+for every role of every catalogue layer, every profile row's `role`,
 every `after` entry, and every role directory `fundament-catalogue-roles`
 reads; a name that fails is a load refusal naming it, never a silent
 skip. No path, bare name, `..` or `-` passes, so nothing a row names can
 reach `include_role` as a path.
 
-A site role takes the site's own namespace: a site layer role in a
-namespace of the product layer's roles is refused at load, since it would
-pass for product content wherever the namespace decides. Whether a role
-may run is the converge's: it resolves every role in the release's
-collections and refuses one that is not there, so a site role converges
-only once it ships in a collection of the release
+A site role takes the site's own namespace
+([site-roles.md#the-load](site-roles.md#the-load)). Whether a role may run is
+the converge's: a product role must resolve in the release's collections, a
+site role runs on its host and never loads in the child
 ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
 The model checks the shape only, since sites load for more than the
 converge.
@@ -197,10 +192,11 @@ check over a role's own files against the constructs through which a site
 value reaches a second template language, a shell, the controller or
 another host's variables. `rolespecs.collect` runs `surface_problems` over
 every role and every collection playbook
-(`ansible_collections/*/*/playbooks/*.yml`) of every root it builds,
-product and site alike, and writes no `roles.yml` while a problem stands,
-so `make catalogue/roles` and with it `make check` fail, and so does
-`fundament-catalogue-roles` for a site's roles.
+(`ansible_collections/*/*/playbooks/*.yml`) of every root it builds and
+writes no `roles.yml` while a problem stands, so `make catalogue/roles` and
+with it `make check` fail. A site's roles pass the same check, with no
+exception, in the runner and in `fundament-catalogue-roles --site`; for them it
+is no boundary ([site-roles.md#the-tree-check](site-roles.md#the-tree-check)).
 
 Lexical means: a name computed at run time and handed to a construct no
 rule names is beyond it. The check refuses the constructs that take
@@ -344,12 +340,11 @@ reason. `rolesurface.apt_hits` is the matcher over text,
   and placed into `/etc/apt` or `/etc/dpkg` in a second step (a link,
   `copy` with `remote_src`, `mv`, `get_url`, `unarchive`), an `#include`
   in an `apt.conf` part, `Dir::` keys redirecting apt's directories, and
-  `APT_CONFIG` in a task's `environment`. Only content of the release can
-  do this, since a site role converges only once it ships in a release
-  collection
-  ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release));
-  the control is the standing role-surface review item
-  ([The role surface](#the-role-surface)).
+  `APT_CONFIG` in a task's `environment`. For the release's content the
+  control is the standing role-surface review item
+  ([The role surface](#the-role-surface)). A site role can do this too: it is
+  root on its host, and nothing here bounds it
+  ([site-roles.md#what-a-site-role-is](site-roles.md#what-a-site-role-is)).
 - **Module calls** (`rolesurface.APT_CALLS`), in every spelling:
   mapping, `args:`, task-level `args:`, `action:`. Free-form `k=v`
   arguments to `apt`, `package`, `deb822_repository`, `apt_key`,
@@ -420,7 +415,7 @@ site role gets none. It holds thirteen:
 | `fundament.core.host_kit`, `tasks/main.yml` | Prune the uv cache | `shell` | the `umask` wrapper |
 | `fundament.core.host_kit`, `tasks/main.yml` | Probe the installed uv version | `shell` | a templated program, `host_kit_uv_bin`, a canonical absolute path at load and in the role's guard |
 | `fundament.core.host_kit`, `tasks/main.yml` | Publish the build-info metric | `shell` | a templated program, the kit's own entry point under `host_kit_root`, a canonical absolute path |
-| the core collection's `playbooks/converge.yml`, one per tier play (seven) | Apply the roles of the host | `include` | `include_role` of `item.role`: the runner's rows, each checked as a collection role of the release before the play ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)) |
+| the core collection's `playbooks/converge.yml`, one per tier play (seven) | Apply the roles of the host | `include` | `include_role` of `item.run`: the runner's rows, each checked as a collection role of the release before the play ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)) |
 
 A stated limit: the digest covers the task itself, not what encloses it.
 `vars`, `environment` or `become_exe` on a wrapping block, or include vars
@@ -649,11 +644,10 @@ tiers: [operations.md#maintenance](operations.md#maintenance).
 - Its CPU rows in `catalogue/cpus.yml` and role values that follow a board
   or a CPU on those rows.
 - Host `params` only for options a role declares per host.
-- Where it ships its own roles, `catalogue/roles.yml` built by
-  `fundament-catalogue-roles`, regenerated with every change to a role's
-  argument specs; options named with the role's prefix, never like a
-  projected variable; role names in the site's own namespace, shipped in
-  a release collection before a profile that names them can converge.
+- Where it ships its own roles, the tree of
+  [site-roles.md#what-a-site-provides](site-roles.md#what-a-site-provides);
+  options named with the role's prefix, never like a projected variable; role
+  names in the site's own namespace.
 - Row tags that are names and not Ansible's special tags.
 - Site roles that pass [The role surface](#the-role-surface): no
   formatting, delegation, connection keyword, shell form, computed

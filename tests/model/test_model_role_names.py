@@ -64,18 +64,8 @@ def test_an_after_entry_that_is_no_role_name_is_refused(copy):
     fails(copy, "profile kiosk row 0: after: /x/journal not valid name(s)")
 
 
-@pytest.mark.parametrize("key", ["/tmp/evilrole", "evilrole", "example.site.evil-role"])
-def test_a_roles_yml_key_that_is_no_role_name_is_refused(copy, key):
-    roles = copy.data("catalogue/roles.yml")
-    roles[key] = {"params": {}}
-    copy.write("catalogue/roles.yml", roles)
-    fails(copy, f"roles.yml role {key}: not a collection role name")
-
-
 def test_a_site_role_in_the_product_namespace_is_refused(copy):
-    roles = copy.data("catalogue/roles.yml")
-    roles["fundament.core.lectern"] = {"params": {}}
-    copy.write("catalogue/roles.yml", roles)
+    copy.role("fundament.core.lectern", {})
     fails(copy, "role fundament.core.lectern lies in the product's namespace fundament; a "
                 "site role takes the site's own namespace")
 
@@ -89,16 +79,11 @@ def test_a_role_directory_that_is_no_role_name_is_a_problem(tmp_path: Path):
 
 
 def test_the_review_path_role_fails_at_load_site(copy):
-    """Decision 45 (c), the review's r1 case: a roles.yml key that is a path and the row
-    naming it are load refusals naming the key, before anything reaches a runner."""
+    """Decision 45 (c), the review's r1 case: a row naming a path is a load refusal naming
+    the key, before anything reaches a runner."""
     path = "/tmp/fixture/r1/evilrole"
-    roles = copy.data("catalogue/roles.yml")
-    roles[path] = {"params": {}}
-    copy.write("catalogue/roles.yml", roles)
     copy.replace("catalogue/profiles.yml", KIOSK, f"{{role: '{path}', phase: service}}")
     with pytest.raises(ModelError) as caught:
         copy.load()
     problems = caught.value.problems
-    assert f"roles.yml role {path}: not a collection role name " \
-           "<namespace>.<collection>.<role>" in problems
     assert f"profile kiosk row 0: role {path!r} is not a valid name" in problems

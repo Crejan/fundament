@@ -1,0 +1,14 @@
+# Written by fundament.core.site_role for one run. Reproducibility, not a boundary: the role
+# is root on this host.
+[defaults]
+# The one role on the stage.
+roles_path = {{ site_role_stage }}/roles
+# Never exists: a site role uses ansible.builtin only (decision 69).
+collections_path = {{ site_role_stage }}/none
+force_handlers = True
+retry_files_enabled = False
+log_path = {{ site_role_log }}
+# The host's own, by discovery: apt's ansible-core runs on it, and no file here names a path.
+interpreter_python = auto_silent
+# The recap line the outer task reads comes from this callback.
+stdout_callback = default

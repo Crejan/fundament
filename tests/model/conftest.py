@@ -55,6 +55,17 @@ class SiteCopy:
         with (self.root / rel).open("a") as handle:
             handle.write(text)
 
+    def role(self, name: str, options: dict, per_host: tuple[str, ...] = ()) -> None:
+        """Write the site role `name` as a declaration: its argument spec and fundament.yml."""
+        namespace, collection, short = name.split(".")
+        meta = (self.root / "collections" / "ansible_collections" / namespace / collection
+                / "roles" / short / "meta")
+        meta.mkdir(parents=True, exist_ok=True)
+        specs = {k: v if "default" in v else {**v, "required": True} for k, v in options.items()}
+        (meta / "argument_specs.yml").write_text(yaml.safe_dump(
+            {"argument_specs": {"main": {"short_description": "x", "options": specs}}}))
+        (meta / "fundament.yml").write_text(yaml.safe_dump({"per_host": list(per_host)}))
+
     def load(self) -> Site:
         return load_site(self.root)
 

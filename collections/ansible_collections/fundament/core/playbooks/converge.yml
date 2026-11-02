@@ -8,7 +8,9 @@
 # hub_only host runs only hub roles; until roles carry the hub marker (design note 11, open
 # 1) it runs none. The chassis play comes with the virt role. `fundament_run` arrives
 # untrusted (`!unsafe`): its values are read, never rendered. A role is tagged with its
-# row's tags, its phase and its name, the three things --tags may select.
+# row's tags, its phase and its name, the three things --tags may select. A row's `run` is
+# the role itself, or fundament.core.site_role for a site role, which reads the three vars;
+# they are `item`-bound, so that role runs no loop.
 
 - name: Phase 0, pre-flight and secret gates
   hosts: all
@@ -34,8 +36,12 @@
   tasks:
     - name: Apply the roles of the host
       ansible.builtin.include_role:
-        name: "{{ item.role }}"
+        name: "{{ item.run }}"
         apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
+      vars:
+        site_role_name: "{{ item.role }}"
+        site_role_source: "{{ item.source }}"
+        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ item.role }}.yml"
       loop: "{{ fundament_run.tier_roles.appliance | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -50,8 +56,12 @@
   tasks:
     - name: Apply the roles of the host
       ansible.builtin.include_role:
-        name: "{{ item.role }}"
+        name: "{{ item.run }}"
         apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
+      vars:
+        site_role_name: "{{ item.role }}"
+        site_role_source: "{{ item.source }}"
+        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ item.role }}.yml"
       loop: "{{ fundament_run.tier_roles.hypervisor | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -66,8 +76,12 @@
   tasks:
     - name: Apply the roles of the host
       ansible.builtin.include_role:
-        name: "{{ item.role }}"
+        name: "{{ item.run }}"
         apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
+      vars:
+        site_role_name: "{{ item.role }}"
+        site_role_source: "{{ item.source }}"
+        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ item.role }}.yml"
       loop: "{{ fundament_run.tier_roles.identity | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -82,8 +96,12 @@
   tasks:
     - name: Apply the roles of the host
       ansible.builtin.include_role:
-        name: "{{ item.role }}"
+        name: "{{ item.run }}"
         apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
+      vars:
+        site_role_name: "{{ item.role }}"
+        site_role_source: "{{ item.source }}"
+        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ item.role }}.yml"
       loop: "{{ fundament_run.tier_roles.storage | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -98,8 +116,12 @@
   tasks:
     - name: Apply the roles of the host
       ansible.builtin.include_role:
-        name: "{{ item.role }}"
+        name: "{{ item.run }}"
         apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
+      vars:
+        site_role_name: "{{ item.role }}"
+        site_role_source: "{{ item.source }}"
+        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ item.role }}.yml"
       loop: "{{ fundament_run.tier_roles.shared | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -114,8 +136,12 @@
   tasks:
     - name: Apply the roles of the host
       ansible.builtin.include_role:
-        name: "{{ item.role }}"
+        name: "{{ item.run }}"
         apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
+      vars:
+        site_role_name: "{{ item.role }}"
+        site_role_source: "{{ item.source }}"
+        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ item.role }}.yml"
       loop: "{{ fundament_run.tier_roles.client | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:
@@ -130,8 +156,12 @@
   tasks:
     - name: Apply the roles of the host
       ansible.builtin.include_role:
-        name: "{{ item.role }}"
+        name: "{{ item.run }}"
         apply: {tags: "{{ item.tags + [item.phase, item.role] }}"}
+      vars:
+        site_role_name: "{{ item.role }}"
+        site_role_source: "{{ item.source }}"
+        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ item.role }}.yml"
       loop: "{{ fundament_run.tier_roles.hub | default([]) }}"
       loop_control: {label: "{{ item.role }}"}
       when:

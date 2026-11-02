@@ -1,5 +1,5 @@
 ---
-# An invented fixture role: only its declaration exists.
+# An invented fixture role in the shape of a site role.
 argument_specs:
   main:
     short_description: Real-time tuning.

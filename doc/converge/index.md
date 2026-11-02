@@ -10,7 +10,10 @@ hold the contracts), the plugins of `fundament.core`
 revised by
 [../decisions/2026-10-28-converge-runner-fixes.md](../decisions/2026-10-28-converge-runner-fixes.md)
 and
-[../decisions/2026-10-28-converge-runner-fixes-2.md](../decisions/2026-10-28-converge-runner-fixes-2.md).
+[../decisions/2026-10-28-converge-runner-fixes-2.md](../decisions/2026-10-28-converge-runner-fixes-2.md);
+site roles:
+[../decisions/2026-10-30-site-roles.md](../decisions/2026-10-30-site-roles.md).
+One further page: [site_role.md](site_role.md).
 
 ## The command
 
@@ -60,8 +63,8 @@ In order, each step refusing before the next:
    reader reads it.
 6. `load_site`; targets, tier role orders and the tier plan; nothing to
    converge is refused.
-7. Every role of every tier resolved in the release
-   ([Roles from the release](#roles-from-the-release)), then `--tags`
+7. Every role of every tier resolved in the release and the site's own roles
+   checked ([Roles from the release](#roles-from-the-release)), then `--tags`
    against the site; the run's slots
    ([../model/secrets.md#the-slots-of-a-run](../model/secrets.md#the-slots-of-a-run)).
 8. The [configuration](#hermetic-ansible), the run files, the store, the
@@ -241,8 +244,9 @@ commit or an ignored file in the worktree after the check never reaches
 the run. Every reader takes the snapshot: `load_site`, the store's view
 (`open_store`), the seed file's and the agent's public halves, the
 `ssh_config`'s `IdentityFile`, the inventory source and through it the
-plugin, the pre-flight, the gate and every lookup
-(`fundament_run.site_dir`). Writes go to the real checkout: the gate's
+plugin, the pre-flight, the gate, every lookup
+(`fundament_run.site_dir`) and the copy of a [site role](site_role.md) to its
+host. Writes go to the real checkout: the gate's
 public halves through its `public_dir`
 ([../secret-store/ansible.md#secret_gate](../secret-store/ansible.md#secret_gate)),
 `fundament_run.checkout` naming the site directory, and the store opened
@@ -293,7 +297,8 @@ store's path rule.
 `<state>/run/<run-id>`, mode 0700, removed on every exit; `run-id` is UTC
 time and four hex digits (`settings.run_id`). It holds the generated
 configuration, the plugin filter file, the inventory source, `run.yml`,
-`limit`, `ssh_config`, the run's `known_hosts` files and
+`limit`, `ssh_config`, the run's `known_hosts` files, each host's
+[site role params](site_role.md#params) under `site-params/` and
 [the snapshot](#the-snapshot) under `site/`. Removal
 (`settings.remove_run_dir`, the stale-run cleanup too) makes the
 snapshot's directories writable first, so the read-only tree goes with
@@ -348,6 +353,13 @@ comments. The classes and why each is fixed:
 - **Safety.** Debug and the task debugger off, remote files not kept,
   cows off (a `cowsay` on `PATH` would run), host key checking on, force
   handlers.
+- **Facts.** `inject_facts_as_vars` off. A
+  [site role](site_role.md) is root on its host and can replace the Python
+  there, so every later product task on that host returns what it chooses;
+  injected, a forged `ansible_facts` key outranks an inventory variable of the
+  same name (`host_kit_uv_mirror`, say), and `clean_facts` does not remove it.
+  Product roles read `ansible_facts[...]`, `ansible_check_mode` and
+  `ansible_failed_result`, never an injected fact.
 - **Connection.** Ansible's own ssh-agent off (the key would pass through
   a variable), pipelining on (`secret_file` requires it), the ssh
   executable absolute, transfer through ssh only, ssh arguments naming
@@ -413,11 +425,15 @@ plain data ([The inventory plugin](#the-inventory-plugin)).
 
 `include_role` resolves a name it cannot resolve as a collection role as
 a path, and a path would load site Ansible content with its own plugins
-into the process that holds the store. So before any run file is written,
-the store opened or the agent started, `release.role_refusals` checks
-every role of every tier role order (the whole site's, not only the
-targets'), against the release's collection root
-(`release.collection_root`):
+into the process that holds the store. So the child includes only what the
+release holds: each row of `fundament_run.tier_roles` carries `run`, the role
+itself for a product role and `fundament.core.site_role`
+(`targets.SITE_ROLE`) for a site role (`RoleSpec.site`), and `converge.yml`
+includes `item.run`. The name of a site role never reaches `include_role`.
+Before any run file is written, the store opened or the agent started,
+`cli.role_refusals` hands `release.role_refusals` the `run` of every role of
+every tier role order (the whole site's, not only the targets'), checked
+against the release's collection root (`release.collection_root`):
 
 1. the name is a collection role name
    ([../model/roles.md#role-names](../model/roles.md#role-names));
@@ -428,12 +444,21 @@ targets'), against the release's collection root
 4. the role directory exists in that collection;
 5. its real path lies inside the collection root's.
 
-Every refusal is listed with the profiles that name the role, and the run
-stops with exit 2. A site whose profile names a site role therefore does
-not converge, under any limit, until that role ships in a collection of
-the release: site Ansible content is not loaded. The shape is the
-model's at load; the namespace and resolution are the runner's, since
-the model is loaded by more than the converge.
+Every refusal is listed with the profiles that name the role. Then
+`site_role_problems` reads the snapshot's `collections/`
+([../model/site-roles.md#the-tree-check](../model/site-roles.md#the-tree-check)),
+each problem naming its path, whatever the limit and whichever role a profile
+names. Any of these stops the run with exit 2. The shape is the model's at
+load; the namespace, resolution and the tree check are the runner's, since the
+model is loaded by more than the converge.
+
+The boundary is that the child never loads a site role. The site's
+`collections/` is on no search path of the child and the configuration below
+is the same with or without one: the role's code runs on its host
+([site_role.md](site_role.md)). On the controller only product-written
+expressions run, over `item.role`, a checked name, and the inner run's stdout,
+untrusted data. If a defect marked a site role as product, its name would reach
+the checks above and be refused as outside the release.
 
 ## The inventory plugin
 
@@ -735,8 +760,11 @@ Then one play per tier, in the model's `TIERS` order, with
 `hosts: "{{ fundament_run.tiers.<tier> }}"`, facts gathered and
 `force_handlers`. The include loop runs over
 `fundament_run.tier_roles[<tier>]` for the roles in the host's
-`fundament_roles`, tagged through `apply` with the row's tags, its phase
-and its role name, the three things `--tags` may select
+`fundament_roles`, including each row's `run`
+([Roles from the release](#roles-from-the-release)) with the `site_role_*`
+variables a site role's row reads
+([site_role.md](site_role.md)), tagged through `apply` with the row's tags, its
+phase and its role name, the three things `--tags` may select
 ([The command](#the-command)). The host lists come from the runner, not from groups made at run
 time: under the fixed `host_pattern_mismatch=error`, a play on a group
 that never formed (no host of that tier in the run) fails the run, while
@@ -793,7 +821,9 @@ and writes `play.json` (0600, atomic) at the end.
 
 The runner adds site, commit, product versions, executables, targets,
 hubs with their reasons, dropped hubs, refusals (each role outside the
-release with its profiles, a failed merge-back), per contacted host the
+release with its profiles, a site role's name first where its row's `run`
+failed; each problem of the [tree check](../model/site-roles.md#the-tree-check);
+a failed merge-back), per contacted host the
 key its connections accept (`host_trust`, [Host keys](#host-keys)), the probes
 with their fingerprints and outcome (`probes`), first contacts with
 fingerprints and match, host-key scans with the import to make, the
@@ -806,7 +836,11 @@ host), and the first-use list is the last line, where an operator reads
 first. A
 failure before the output directory exists goes to stderr only. The
 gate's public key line stays in `report.json` and is left out of the
-text.
+text. A refused site role stops the run with the line "N problem(s) with the
+site's roles", naming both causes, and "nothing ran". The inner run of a site
+role reaches the report only through the recap's `changed`
+([site_role.md#traps](site_role.md#traps)); its "not evaluated" line in check
+mode stays in the log.
 
 ## What a site provides
 
@@ -815,10 +849,10 @@ text.
 - `site/automation-key` in the store and its public half in `public/`.
 - Every play target's host key imported into its slot; every managed
   host's public half committed, which pins that host from the next run.
-- Every role its profiles name shipped in a collection of the release,
-  site roles under the site's own namespace
-  ([Roles from the release](#roles-from-the-release),
-  [../model/roles.md#role-names](../model/roles.md#role-names)).
+- Every product role its profiles name shipped in a collection of the release
+  ([Roles from the release](#roles-from-the-release)); its own roles under
+  `collections/`, and `ansible-core` reachable from each host that runs one
+  ([../model/site-roles.md#what-a-site-provides](../model/site-roles.md#what-a-site-provides)).
 - No git filter in its checkout's config, git LFS included: a site
   checkout with one is refused by the converge
   ([The second boundary](#the-second-boundary)).
@@ -854,6 +888,8 @@ make test
   `ProxyCommand` under a hostile `$SHELL`.
 - A live play with the `--tags` selection by row tag, phase and role
   name.
+- A site role on a host
+  ([site_role.md#what-the-operator-still-verifies](site_role.md#what-the-operator-still-verifies)).
 - The secret lookup and the gate inside a real play: the host scope, the
   gate's halves landing in the checkout; `fundament.core.controller_files`
   inside a play (its role root comes from the task's role path, tested

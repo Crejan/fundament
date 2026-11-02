@@ -23,10 +23,11 @@ top:
   its own names and never redefines a product type or class, so a product
   upgrade cannot be silently shadowed.
 - A site class may imply product classes; the reverse cannot occur.
-- The same holds for roles (`roles.yml`, generated in both layers) and the
-  profile table (`profiles.yml`): a site adds roles and profiles under its
-  own names, and gives values for any class
-  ([roles.md](roles.md)).
+- The same holds for roles (the product's generated `roles.yml`, a site's read
+  from its `collections/`, [site-roles.md](site-roles.md)) and the profile
+  table (`profiles.yml`): a site adds roles and profiles under its own names,
+  and gives values for any class ([roles.md](roles.md)). The merge sets
+  `RoleSpec.site` from the layer.
 
 `product_catalogue()` is the product alone; `load_catalogue(*site_dirs)`
 always starts from it and merges the given site directories in order;

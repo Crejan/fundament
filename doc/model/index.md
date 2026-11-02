@@ -18,6 +18,7 @@ and
 |---|---|
 | product and site catalogue, typed parameters, the active rule | [catalogue.md](catalogue.md) |
 | role parameters, the profile table, role lists, parameter values, tiers | [roles.md](roles.md) |
+| a site's own roles: layout, load rules, the tree check, what a site role is | [site-roles.md](site-roles.md) |
 | interfaces, host network attributes, hardware profiles | [hosts.md](hosts.md) |
 | play targets, parked hosts, host keys, hubs, the inventory projection | [inventory.md](inventory.md) |
 | service types and bindings, names, DHCP | [services.md](services.md) |
@@ -37,7 +38,8 @@ and
 is a site every query can answer. In order:
 
 0. Links: any link among the layout's directories (`loader.LAYOUT`) and
-   their entries is refused, each by path, before anything is read. A
+   their entries, and anywhere under `collections/`, is refused, each by
+   path, before anything is read. A
    committed link passes a clean-tree check, git tracking only its text,
    and would let a reader read a file no commit holds; a site holds no
    links. `load_site_info` refuses them the same way.
@@ -51,8 +53,9 @@ is a site every query can answer. In order:
    and subdirectories each names; the top level's files are
    `loader.SITE_FILES`, the catalogue's `catalogue.CATALOGUE_FILES`, and
    the others hold one file per entity (revision 4's `cloud.yml` and
-   `people.yml` at the top, `roles.yml`, `profiles.yml` and `cpus.yml` in
-   `catalogue/`, among them). In each, a YAML suffix other than
+   `people.yml` at the top, `profiles.yml` and `cpus.yml` in
+   `catalogue/`, among them; a site's `catalogue/roles.yml` is refused by
+   name, [site-roles.md](site-roles.md)). In each, a YAML suffix other than
    `.yml` in any case, a `.yml` a fixed directory does not name, and a
    directory the layout does not name (nested ones included) are
    refused. Dot files (editor swap files, a desktop's metadata) are
@@ -64,14 +67,22 @@ is a site every query can answer. In order:
    ([../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)).
    The loader reads one file there, the automation key's public half
    ([step 7](#the-automation-keys-public-half)); nothing else under it is
-   read or checked. `loader.layout_reads(rel)` names the files some reader of
+   read or checked. It also names `collections/`, which has its own check, run
+   by the converge and not here
+   ([site-roles.md#the-tree-check](site-roles.md#the-tree-check)).
+   `loader.layout_reads(rel)` names the files some reader of
    the site reads (a named model file, a `*.yml` of a table or hardware
-   directory, a public half), for the converge's check of ignored files
+   directory, a public half, any file under `collections/`), for the
+   converge's check of ignored files
    ([../converge/index.md#the-second-boundary](../converge/index.md#the-second-boundary)).
 3. Every file is parsed into entities, each by its own `load_*` module.
    Parsing refuses shapes and vocabulary; it resolves nothing. Every
    pattern check matches the whole value
-   ([Whole-name patterns](#whole-name-patterns)).
+   ([Whole-name patterns](#whole-name-patterns)). `yamlio.read_yaml` refuses a
+   document that expands past `yamlio.MAX_NODES` nodes, an alias counted at
+   every use, or nests too deep: a walk over it would hang the reader before
+   the store opens. Which readers hold the limit:
+   [site-roles.md#the-tree-check](site-roles.md#the-tree-check).
 4. Addresses and names resolve, then the network, guest, mount, cloud,
    service, DHCP and policy checks run against them.
 5. Staged checks, each only when everything before it passed: identity
@@ -189,7 +200,8 @@ when present.
 | `site.yml` | name, base domain, realm, time zone, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller), [../base/base.md](../base/base.md) |
 | `public/` | the store's public halves, the loader reads the automation key's; the realm CA's file | [The automation key's public half](#the-automation-keys-public-half), [The realm CA's public file](#the-realm-cas-public-file) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
-| `catalogue/profiles.yml`, `cpus.yml`, `roles.yml` | the site's profiles and class values; CPU rows; its own roles' parameters, generated | [roles.md](roles.md) |
+| `catalogue/profiles.yml`, `cpus.yml` | the site's profiles and class values; CPU rows | [roles.md](roles.md) |
+| `collections/` | the site's own roles | [site-roles.md](site-roles.md) |
 | `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [hosts.md](hosts.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
 | `hosts/` | one file per host: interfaces, routes, placement, BIOS policy, role values, login and reach, parked | [hosts.md](hosts.md), [virt.md](virt.md), [inventory.md](inventory.md), [cloud.md](cloud.md) |
 | `services.yml` | bindings with params, forwards, publications, TLS | [services.md](services.md), [edge.md](edge.md), [idp.md](idp.md) |

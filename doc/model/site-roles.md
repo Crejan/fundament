@@ -1,0 +1,172 @@
+# Site roles
+
+What a site may put in a role of its own and what it may not. A site role
+runs on the host it configures, through the product role
+`fundament.core.site_role` ([../converge/site_role.md](../converge/site_role.md));
+the controller child never loads it
+([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
+Code: `fundament_model.site_roles` (the tree check), `catalogue._site_rules`
+(the load rules), `rolespecs.read_roles` (the read path). Decision:
+[../decisions/2026-10-30-site-roles.md](../decisions/2026-10-30-site-roles.md).
+
+## Layout
+
+```
+<site>/collections/ansible_collections/<namespace>/<collection>/roles/<role>/
+```
+
+The shape of the product's collections, read from the
+[snapshot](../converge/index.md#the-snapshot) like all site data. `galaxy.yml`
+is allowed and not required: nothing reads it. A role is named in
+`catalogue/profiles.yml` by its row, as any role is
+([roles.md#the-role-list](roles.md#the-role-list)); it keeps the phase and
+table order of its row, and `after:` is the one way to order it.
+
+A site holds no `catalogue/roles.yml`: one is refused by name, at load. The
+role catalogue is derived from `collections/` at load, since the run reads
+only the checked commit and a generated file would be the same facts twice.
+
+## The load
+
+`load_site` reads a site role's `meta/argument_specs.yml` and
+`meta/fundament.yml` and nothing else of the tree, through
+`rolespecs.read_roles`: data only, since the load also runs in the child's
+inventory plugin, the process that holds the store. `catalogue._merge` sets
+`RoleSpec.site` from the layer the role came from; the runner asks that field
+and never guesses from a namespace.
+
+`catalogue._site_rules` refuses at load:
+
+- a namespace of a product role or in `catalogue.RESERVED_NAMESPACES`
+  (Ansible's own and what a release may ship), since the role would pass for
+  product content wherever a namespace decides;
+- a short name equal to a product role's;
+- an option in a product role's prefix (`<product role short name>_`). Params
+  land as host variables under their own name, so such an option would
+  override an undeclared internal default of that role; the rule also keeps a
+  site off `site_role_source`. A later product role that collides fails at
+  load, naming both, and the site renames;
+- a `bound` declaration, and a `bind` on a profile row of a site role. A site
+  row of a product role stays as it was
+  ([roles.md#bindings](roles.md#bindings)).
+
+The rest of a site role's declaration falls under the rules of every role:
+[roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role),
+[roles.md#role-names](roles.md#role-names).
+
+`loader._links` walks `collections/` too, and every file there counts for
+`loader.layout_reads`, so a link or an ignored file under it is refused
+([index.md#loading](index.md#loading)).
+
+## The tree check
+
+`fundament_model.site_role_problems(site_dir)` runs in the runner, over the
+whole of the snapshot's `collections/`, whatever the limit and whichever role
+a profile names
+([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
+It does not run at load: a stray `library/` must not stop the secret CLI or
+the state report.
+
+An allow-list on paths, read before any file is opened, so a new plugin type
+or a case variant is refused unread:
+
+| Path | Allowed |
+|---|---|
+| Collection top | `galaxy.yml`, `README.md`, `roles/` |
+| Role top | `tasks/`, `handlers/`, `defaults/`, `vars/`, `templates/`, `files/`, `meta/`, `README.md` |
+| `tasks/`, `handlers/`, `defaults/`, `vars/` | files ending `.yml`, `.yaml` or `.json`, subdirectories allowed |
+| `templates/`, `files/` | any plain file, subdirectories allowed |
+| `meta/` | exactly `main.yml`, `argument_specs.yml`, `fundament.yml`; `argument_specs.yml` required |
+| Every path component | `site_roles.COMPONENT`: letters, digits, `.`, `_`, `-`, no leading dot, so no `{{` reaches a controller-side path |
+
+Everything else is refused by path: `library/`, `module_utils/`, every
+`*_plugins/`, collection `plugins/`, `playbooks/`, `meta/runtime.yml`,
+`tests/`, a link. A file without a suffix under `tasks/` is refused although
+Ansible would load it.
+
+Then the content, in the files of `tasks/`, `handlers/`, `defaults/`, `vars/`
+and `meta/`:
+
+- a document that expands past `yamlio.MAX_NODES` or nests too deep;
+- a key of `meta/main.yml` other than `galaxy_info`, `dependencies` and
+  `allow_duplicates` among them;
+- in `tasks/` and `handlers/`: `include_role`, `import_role` (an `action:`
+  naming one too), a task-level `roles:` or `collections:`, through blocks.
+
+Then, when all of that passed,
+[the role surface](roles.md#the-role-surface) with no exception table: no
+`shell`, no `%`, no `pipe` lookup, no `ansible_*` set by a variable, and the
+rest of that list.
+
+None of this is the boundary. The boundary is that the child never loads the
+role; a lexical check of site-written code never was one, and a role is root
+on its host anyway. The check is kept because it costs one table, nothing
+needs a plugin, and it still holds if a defect ever let the child load a site
+role.
+
+**Disagreement, the operator's.** The handoff of aa58db6 says a document past
+the node limit is refused for every reader. The code's readers with the limit
+are `yamlio.read_yaml` and the tree check's own parse of the directories
+above. A file under `files/` or `templates/` that `include_tasks` names is
+parsed only by `rolesurface.file_hits`, without the limit: such a document
+kept the tree check busy in `rolesurface._walk` past a 15 second bound, where
+a harmless file in its place returned at once. This page states the code.
+
+## Check before merging
+
+The converge refuses what this check refuses, so a site runs it first:
+
+```
+fundament-catalogue-roles --site --out .cache/roles.yml <site>/collections
+```
+
+`--site` adds the tree check to the program's surface check; without it the
+program reads a product tree, which holds plugins. `--out` is required and the
+file is not a site file: `.cache/` is a path the site's git ignores, and no
+reader takes the result.
+
+## What a site role is
+
+- **Root on its host, a jump host included.** It reaches that host's files,
+  processes, facts and network, and its own params. It can read what a jump
+  host holds and sits in front of first-use targets behind it
+  ([../converge/index.md#host-keys](../converge/index.md#host-keys)). A site
+  that minds gives its jump hosts no site class.
+- **Out of reach:** the store, the run directory, the agent, the snapshot, the
+  model and any other host's variables.
+- **`ansible.builtin` only.** The inner run's collection path never exists, so
+  a role naming another collection's module fails on the host with Ansible's
+  own error. No load check, since no boundary depends on it. A sysctl is a
+  `copy` of a drop-in and `command: {argv: [sysctl, --system]}`. Written for
+  the host's `ansible-core`, not the controller's: the version is whatever its
+  package sources carry, across the 2.19 templating change.
+- **No secret.** No lookup-shaped value
+  ([roles.md#lookup-shaped-values](roles.md#lookup-shaped-values)), no `bind`,
+  no `bound`, so the stage and the params stay free of secrets. Should a site
+  role ever need one, it gets it through the product's `secret_file` scope as
+  a file on its host before it runs, never the store.
+- **No dependency.** One role, one stage. Shared code between two site roles
+  is copied, or the roles are merged.
+- **No reboot.** `reboot` refuses a local connection. The role writes the
+  distribution's flag (`fundament_host.updates.collect.REBOOT_FLAG`), which
+  `fundament_reboot_required` reports on an apt host
+  ([../host/programs.md](../host/programs.md)); that metric reads no flag on a
+  dnf host. Nothing checks for the module; it fails on the host.
+- **Every mode stated.** The snapshot keeps no mode and the stage holds 0600
+  files, so a `copy` or `template` that states none gets no intended mode.
+  Nothing checks this.
+- **Values through params.** One top-level variable per option, on a param
+  level like any role's ([roles.md#parameter-values](roles.md#parameter-values)),
+  strings never rendered
+  ([../converge/site_role.md#params](../converge/site_role.md#params)). Beyond
+  that: the host's own facts, `ansible_facts[...]` included.
+
+## What a site provides
+
+- Its roles under `collections/` per [Layout](#layout), passing
+  [The tree check](#the-tree-check); no `catalogue/roles.yml`.
+- Rows in `catalogue/profiles.yml`.
+- `ansible-core` reachable from each such host's package sources: `universe`
+  on Ubuntu, which `base_apt_components_ubuntu` includes by default. The host
+  keeps the package after it drops its site roles: a stated limit, no cleanup
+  without a consumer.

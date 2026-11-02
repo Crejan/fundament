@@ -52,6 +52,7 @@ def test_one_play_per_tier_in_the_model_order(plays):
         [task] = play["tasks"]
         assert task["tags"] == "always"
         assert task["loop"] == f"{{{{ fundament_run.tier_roles.{tier} | default([]) }}}}"
+        assert task["ansible.builtin.include_role"]["name"] == "{{ item.run }}"
         assert task["ansible.builtin.include_role"]["apply"] == {
             "tags": "{{ item.tags + [item.phase, item.role] }}"}
         assert "inventory_hostname not in fundament_run.hub_only" in task["when"]
@@ -262,8 +263,8 @@ def test_the_collection_imports_only_the_public_preflight_of_the_runner():
     assert found == {("fundament_cli.converge", "preflight")}, found
 
 
-def test_the_configuration_fixes_fifty_settings(tmp_path):
+def test_the_configuration_fixes_fifty_one_settings(tmp_path):
     from fundament_cli.converge.ansible_cfg import settings
 
     rows = settings(tmp_path, tmp_path, tmp_path, "/usr/bin/ssh")
-    assert len(rows) == 50 and len({(s, k) for s, k, _v, _r in rows}) == 50
+    assert len(rows) == 51 and len({(s, k) for s, k, _v, _r in rows}) == 51

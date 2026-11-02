@@ -81,12 +81,10 @@ tests.
   stale; an installed package without it is refused. Ansible types map to the model's: `str` to `str`, `path` to `path`, `int`,
   `bool`, a `list` of strings to `list`, `choices` to `enum`, a `dict` with
   `options` to `record`, one without to `map`; an option needs a `default` or
-  `required: true`, and any other type is refused. A site that ships roles of
-  its own builds its `catalogue/roles.yml` with the same program; a site
-  catalogue that names roles the product does not ship and has no
-  `roles.yml` is refused once, naming the program. The test session builds
-  the fixture sites' files itself, so a bare `pytest` runs on a fresh
-  checkout. An option
+  `required: true`, and any other type is refused. A site's own roles live
+  under `<site>/collections/ansible_collections/<ns>/<collection>/roles/`; their
+  declarations are read from there at load, and a site's `catalogue/roles.yml`
+  is refused by name. An option
   becomes a host variable under its own name, so it starts with its role's
   short name and `_` (`host_kit_prefix`), is never an `ansible_*`, `fundament_*`
   or Ansible magic variable nor any name the projection or its plugin writes
@@ -144,7 +142,7 @@ reads only the active ones (`active_types`, `active_classes`).
 site adds new names only) and `classes: <class> -> {params}`: in the
 product layer the product's class values (product classes), in a site
 layer the site's class values (any class), `<role>.<option>` keys. A row's
-`role` is in `roles.yml`; `when` is a predicate (`hardware_gpu`,
+`role` is in the role catalogue; `when` is a predicate (`hardware_gpu`,
 `hardware_module`, `hardware_psu_sensors`, `backups`: the host runs backup
 entries, `diag`: its blocks carry diag verbs, `realm_member`); `after`
 lists roles the row follows on one host and needs `why` (and `why` needs

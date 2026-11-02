@@ -1,0 +1,5 @@
+---
+# Under the product's state directory; removed after every run, so nothing else lives there.
+site_role_stage: /var/lib/fundament/site-role
+# Outside the stage: it outlives the run that wrote it.
+site_role_log: /var/log/fundament-site-role.log

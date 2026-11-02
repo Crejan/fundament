@@ -1,15 +1,18 @@
-"""Role parameter declarations: every role's `meta/argument_specs.yml`, read into the
-catalogue's `roles.yml` in the model's declaration form.
+"""Role parameter declarations: every role's `meta/argument_specs.yml`, read in the model's
+declaration form.
 
 `make catalogue/roles` runs `fundament-catalogue-roles --out <file> <root>...` before the
-tests and the wheel, so the loader reads one catalogue file and never a collection tree.
-A root holds `ansible_collections/<namespace>/<collection>/roles/<role>/`; each role's
+tests and the wheel, so an installed package reads one catalogue file and never a collection
+tree. A root holds `ansible_collections/<namespace>/<collection>/roles/<role>/`; each role's
 `main` entry point is its declaration and its optional `meta/fundament.yml` names the
 options a host may set (`per_host`), the options that are URLs (`url`), the URLs whose
 role verifies a signature over what it fetches (`signed`: http admitted, decision 51) and
 the options the profile row's binding alone sets (`bound`). Every role and
 collection playbook passes the role-surface check (`rolesurface`) or nothing is written.
-A site builds its own roles into `<site>/catalogue/roles.yml` the same way.
+A site's roles are read at load with `read_roles` from `<site>/collections`, the same form
+without the surface check, which reads site-written code the load must not stop on
+(`site_roles`). A site checks its tree before merging with
+`fundament-catalogue-roles --site --out <file> <site>/collections`.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from .errors import ModelError
 from .params import url_problem
 from .projected import PROJECTED
 from .rolesurface import surface_problems
+from .site_roles import tree_problems
 from .yamlio import read_yaml
 
 # Ansible's option types and the model's: a dict with sub-options is a record, one
@@ -156,10 +160,9 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
     return entry
 
 
-def collect(*roots: Path) -> dict[str, Any]:
-    """Every role under the roots, by fully qualified name; raises ModelError."""
-    problems: list[str] = []
-    out: dict[str, Any] = {}
+def _read(roots: tuple[Path, ...], problems: list[str]) -> dict[str, tuple[Any, Path, Path]]:
+    """name -> (entry, root, role directory) of every role under the roots."""
+    out: dict[str, tuple[Any, Path, Path]] = {}
     for root in roots:
         base = Path(root) / "ansible_collections"
         if not base.is_dir():
@@ -175,13 +178,32 @@ def collect(*roots: Path) -> dict[str, Any]:
                 continue
             extra_path = role_dir / "meta" / "fundament.yml"
             extra = read_yaml(extra_path) if extra_path.is_file() else None
-            out[name] = role_entry(name, read_yaml(meta), extra, problems)
-            problems += surface_problems(Path(root), role_dir, name)
-        for playbook in sorted(base.glob("*/*/playbooks/*.yml")):
+            out[name] = (role_entry(name, read_yaml(meta), extra, problems), Path(root), role_dir)
+    return out
+
+
+def read_roles(*roots: Path) -> dict[str, Any]:
+    """Every role's declaration under the roots, by fully qualified name: its argument specs
+    and meta/fundament.yml alone, data only; raises ModelError."""
+    problems: list[str] = []
+    out = _read(roots, problems)
+    if problems:
+        raise ModelError(problems)
+    return {name: entry for name, (entry, _, _) in out.items()}
+
+
+def collect(*roots: Path) -> dict[str, Any]:
+    """`read_roles` plus the role-surface check over every role and collection playbook."""
+    problems: list[str] = []
+    out = _read(roots, problems)
+    for name, (_, root, role_dir) in out.items():
+        problems += surface_problems(root, role_dir, name)
+    for root in roots:
+        for playbook in sorted((Path(root) / "ansible_collections").glob("*/*/playbooks/*.yml")):
             problems += surface_problems(Path(root), playbook, None)
     if problems:
         raise ModelError(problems)
-    return out
+    return {name: entry for name, (entry, _, _) in out.items()}
 
 
 def render(roles: dict[str, Any]) -> str:
@@ -192,11 +214,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fundament-catalogue-roles",
         description="Read every role's argument specs into a catalogue roles.yml.")
+    parser.add_argument("--site", action="store_true",
+                        help="the roots are a site's collections/: also the tree check")
     parser.add_argument("--out", required=True, type=Path, help="the roles.yml to write")
     parser.add_argument("roots", nargs="+", type=Path,
                         help="directories holding ansible_collections/")
     args = parser.parse_args(argv)
     try:
+        if args.site and (problems := [p for r in args.roots for p in tree_problems(r)]):
+            raise ModelError(problems)
         text = render(collect(*args.roots))
     except ModelError as exc:
         print(exc, file=sys.stderr)

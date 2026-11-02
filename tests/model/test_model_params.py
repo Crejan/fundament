@@ -17,13 +17,7 @@ from fundament_model.params import bind, parse_specs
 from fundament_model.rolespecs import collect, main, render, role_entry
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURE_ROLES = Path(__file__).resolve().parent / "fixtures" / "roles"
-
-
-def test_the_fixture_sites_carry_the_build_of_the_fixture_roles(sites_dir):
-    text = render(collect(FIXTURE_ROLES))
-    for site in ("example", "example-two"):
-        assert (sites_dir / site / "catalogue" / "roles.yml").read_text() == text
+FIXTURE_ROLES = Path(__file__).resolve().parent / "fixtures" / "sites" / "example" / "collections"
 
 
 def test_the_build_program_is_registered():
@@ -86,8 +80,7 @@ def test_an_option_is_prefixed_by_its_role(option, problem):
 
 
 def test_the_loader_refuses_an_unprefixed_option(copy):
-    _site_roles(copy, {"example.site.evil": {"params": {
-        "ansible_user": {"type": "str", "default": "nobody"}}}})
+    copy.role("example.site.evil", {"ansible_user": {"type": "str", "default": "nobody"}})
     with pytest.raises(ModelError, match=re.escape(
             "role example.site.evil: option ansible_user would set a connection")):
         copy.load()
@@ -159,31 +152,22 @@ def test_an_installed_package_without_the_file_is_refused(tmp_path, monkeypatch)
         "fundament-model wheel `make wheels` builds"]
 
 
-def _site_roles(copy, roles: dict) -> None:
-    data = copy.data("catalogue/roles.yml")
-    data.update(roles)
-    copy.write("catalogue/roles.yml", data)
-
-
-@pytest.mark.parametrize("roles, problem", [
-    ({"fundament.core.host_kit": {"params": {}}},
-     "role fundament.core.host_kit is a product row"),
-    ({"example.other.journal": {"params": {"journal_cap": {"type": "str", "default": "1G"}}}},
-     "option journal_cap is role example.site.journal's already"),
-    ({"example.site.journal2": {"params": {"journal2_cap": {"type": "str", "default": "1G"}},
-                               "per_host": ["journal2_size"]}},
-     "per_host names journal2_size, which the role does not declare"),
-    ({"example.site.other": {"params": {"other_x": {"type": "float"}}}},
-     "type 'float' is not one of"),
+@pytest.mark.parametrize("name, options, per_host, problem", [
+    ("fundament.core.host_kit", {}, (), "role fundament.core.host_kit is a product row"),
+    ("example.other.journal", {"journal_cap": {"type": "str", "default": "1G"}}, (),
+     "option journal_cap is role example.other.journal's already"),
+    ("example.site.journal2", {"journal2_cap": {"type": "str", "default": "1G"}},
+     ("journal2_size",), "per_host names journal2_size, which the role does not declare"),
+    ("example.site.other", {"other_x": {"type": "float"}}, (), "type float has no model type"),
 ])
-def test_bad_site_roles_are_refused(copy, roles, problem):
-    _site_roles(copy, roles)
+def test_bad_site_roles_are_refused(copy, name, options, per_host, problem):
+    copy.role(name, options, per_host)
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy.load()
 
 
 @pytest.mark.parametrize("value, problem", [
-    ("{example.site.nothing.x: 1}", "no role in roles.yml declares example.site.nothing.x"),
+    ("{example.site.nothing.x: 1}", "no role in the catalogue declares example.site.nothing.x"),
     ("{example.site.realtime.realtime_cores: 1}",
      "role example.site.realtime declares no option realtime_cores"),
     ("{example.site.realtime.realtime_governor: turbo}", "'turbo' is not a enum of"),
@@ -255,16 +239,7 @@ def test_a_site_catalogue_without_roles_has_the_products(tmp_path):
     cat = load_catalogue(tmp_path)
     assert set(cat.roles) == {f"fundament.core.{r}" for r in (
         "host_kit", "base", "admin_keys", "fail2ban", "auditd", "unattended_updates",
-        "disk_encryption", "identity_client", "login_gate", "ticket_sync", "ca_trust")}
+        "disk_encryption", "identity_client", "login_gate", "ticket_sync", "ca_trust",
+        "site_role")}
 
 
-def test_a_site_without_its_built_roles_gets_one_refusal_naming_the_way_out(copy):
-    (copy.root / "catalogue" / "roles.yml").unlink()
-    with pytest.raises(ModelError) as caught:
-        copy.load()
-    (problem,) = caught.value.problems
-    root = copy.root.resolve() / "catalogue"
-    assert problem.startswith(f"site catalogue {root}: no roles.yml, and it names roles the "
-                              "product does not ship (example.site.backup_agent, ")
-    assert problem.endswith(f"`fundament-catalogue-roles --out {root / 'roles.yml'} "
-                            "<roles root>`")

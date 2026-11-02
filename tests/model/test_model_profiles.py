@@ -21,7 +21,6 @@ from fundament_model import (
     role_list,
     tier_of,
 )
-from fundament_model import bindings as bindings_module
 from fundament_model._check import Check
 from fundament_model.catalogue import _profiles
 from fundament_model.entities import PHASES
@@ -143,9 +142,7 @@ def test_a_host_value_decides_between_classes(copy):
 
 
 def test_a_required_option_no_level_sets_is_refused(copy):
-    roles = copy.data("catalogue/roles.yml")
-    roles["example.site.edge_agent"]["params"]["edge_agent_token_file"] = {"type": "str"}
-    copy.write("catalogue/roles.yml", roles)
+    copy.role("example.site.edge_agent", {"edge_agent_token_file": {"type": "str"}})
     fails(copy, "host spoke1: example.site.edge_agent.edge_agent_token_file is required and no "
                 "level sets it")
 
@@ -158,14 +155,14 @@ def test_values_equal_to_a_default_are_reported(site):
 
 @pytest.mark.parametrize("old, new, problem", [
     ("{role: example.site.kiosk, phase: service}", "{role: example.site.lectern, phase: service}",
-     "profile kiosk role example.site.lectern: no role example.site.lectern in roles.yml"),
+     "profile kiosk role example.site.lectern: no role example.site.lectern in the catalogue"),
     ("{role: example.site.kiosk, phase: service}", "{role: example.site.kiosk, phase: late}",
      "profile kiosk role example.site.kiosk: phase late is not one of gate, os"),
     ("{role: example.site.kiosk, phase: service}",
      "{role: example.site.kiosk, phase: service, when: has_kiosk}",
      "when has_kiosk is not one of backups, diag"),
     ("{role: example.site.kiosk, phase: service}",
-     "{role: example.site.kiosk, phase: service, bind: kiosk}",
+     "{role: fundament.core.auditd, phase: service, bind: kiosk}",
      "bind kiosk: no binding bind_kiosk in fundament_model.bindings"),
     ("{role: example.site.kiosk, phase: service}",
      "{role: example.site.kiosk, phase: service, after: [example.site.journal]}",
@@ -179,7 +176,7 @@ def test_values_equal_to_a_default_are_reported(site):
      "phases and table order run example.site.diag later"),
     ("{role: example.site.kiosk, phase: service}",
      "{role: example.site.kiosk, phase: service, after: [example.site.nothing], why: x}",
-     "after example.site.nothing: no such role in roles.yml"),
+     "after example.site.nothing: no such role in the catalogue"),
     ("  edge:\n", "  base:\n    - {role: example.site.kiosk, phase: os}\n  edge:\n",
      "profile base is a product row"),
     ("profiles:\n", "phases: [os]\nprofiles:\n",
@@ -204,13 +201,6 @@ def test_the_product_phases_are_the_vocabulary():
     _profiles(c, {"phases": ["os", "gate"], "profiles": {}}, product=True)
     assert c.problems == ["profiles.yml: phases are the product's, in order: "
                           + ", ".join(PHASES)]
-
-
-def test_a_named_binding_must_exist(copy, monkeypatch):
-    monkeypatch.setattr(bindings_module, "bind_kiosk", lambda site, host: {}, raising=False)
-    copy.replace("catalogue/profiles.yml", "{role: example.site.kiosk, phase: service}",
-                 "{role: example.site.kiosk, phase: service, bind: kiosk}")
-    assert copy.load().catalogue.profiles["kiosk"][0].bind == "kiosk"
 
 
 @pytest.mark.parametrize("rel, old, new, problem", [

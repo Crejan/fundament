@@ -195,7 +195,7 @@ def test_a_yaml_file_is_refused_not_ignored(copy, rel):
 @pytest.mark.parametrize("rel, problem", [
     ("hosts/sub/desk9.yml", "hosts/sub is no directory of the layout (none here)"),
     ("host/desk9.yml",
-     "host is no directory of the layout (hosts, attachments, catalogue, public)"),
+     "host is no directory of the layout (hosts, attachments, catalogue, public, collections)"),
     ("catalogue/hw/box.yml", "catalogue/hw is no directory of the layout (hardware)"),
     ("catalogue/slots.yml",
      "catalogue/slots.yml is no model file (service-types.yml, classes.yml, roles.yml, "

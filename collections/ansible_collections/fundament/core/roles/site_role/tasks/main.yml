@@ -1,0 +1,121 @@
+---
+# No loop in this role: its inputs are bound to the outer loop's `item` (converge.yml).
+- name: Install ansible-core for the site role
+  block:
+    - name: Install ansible-core
+      ansible.builtin.package:
+        name: ansible-core
+        state: present
+        # apt's option alone: the other package managers refuse it.
+        install_recommends: "{{ false if ansible_facts['os_family'] == 'Debian' else omit }}"
+      register: site_role_package
+  rescue:
+    - name: Refuse naming the package
+      ansible.builtin.fail:
+        msg: >-
+          site role {{ site_role_name }}: the package ansible-core does not install from this
+          host's package sources (on Ubuntu it lies in universe):
+          {{ ansible_failed_result.msg | default('no message') }}
+
+# Check mode only reports the install above: nothing here can evaluate the role.
+- name: Report the site role as not evaluated
+  ansible.builtin.debug:
+    msg: "site role {{ site_role_name }}: not evaluated; check mode and ansible-core is not installed"
+  when: ansible_check_mode and site_role_package is changed
+
+# The stage is transient and holds no secret (decision 69): written in check mode too, and
+# no change of the host's. A site role's modes are its own: the snapshot keeps none.
+- name: Run the site role on the host
+  when: not (ansible_check_mode and site_role_package is changed)
+  block:
+    - name: Remove any old stage
+      ansible.builtin.file:
+        path: "{{ site_role_stage }}"
+        state: absent
+      check_mode: false
+      changed_when: false
+
+    - name: Create the stage
+      ansible.builtin.file:
+        path: "{{ site_role_stage }}/roles"
+        state: directory
+        mode: "0700"
+      check_mode: false
+      changed_when: false
+
+    - name: Copy the role to the stage
+      ansible.builtin.copy:
+        src: "{{ site_role_source }}/"
+        dest: "{{ site_role_stage }}/roles/{{ site_role_short }}/"
+        mode: "0600"
+        directory_mode: "0700"
+      check_mode: false
+      changed_when: false
+
+    - name: Copy the params to the stage
+      ansible.builtin.copy:
+        src: "{{ site_role_params }}"
+        dest: "{{ site_role_stage }}/params.yml"
+        mode: "0600"
+      check_mode: false
+      changed_when: false
+
+    - name: Write the inner configuration
+      ansible.builtin.template:
+        src: ansible.cfg.j2
+        dest: "{{ site_role_stage }}/ansible.cfg"
+        mode: "0600"
+      check_mode: false
+      changed_when: false
+
+    - name: Write the inner play
+      ansible.builtin.template:
+        src: play.yml.j2
+        dest: "{{ site_role_stage }}/play.yml"
+        mode: "0600"
+      check_mode: false
+      changed_when: false
+
+    # Ansible creates its log under the umask.
+    - name: Keep the inner log private
+      ansible.builtin.file:
+        path: "{{ site_role_log }}"
+        state: touch
+        mode: "0600"
+        access_time: preserve
+        modification_time: preserve
+      check_mode: false
+      changed_when: false
+
+    # Two tasks, not a computed argv: an argv stays a literal list for the surface check.
+    # `changed` from the line after the last recap, never a search of the output: a role can
+    # print changed=1.
+    - name: Run the role in check mode
+      ansible.builtin.command:
+        argv: [ansible-playbook, -i, "{{ inventory_hostname }},", -c, local, -e, "@params.yml", --check, play.yml]
+        chdir: "{{ site_role_stage }}"
+      environment:
+        ANSIBLE_CONFIG: "{{ site_role_stage }}/ansible.cfg"
+      check_mode: false
+      when: ansible_check_mode
+      register: site_role_run
+      changed_when: &site_role_changed >-
+        (site_role_run.stdout.rpartition('PLAY RECAP')[2].splitlines() + ['', ''])[1]
+        is search(' changed=[1-9]')
+
+    - name: Run the role
+      ansible.builtin.command:
+        argv: [ansible-playbook, -i, "{{ inventory_hostname }},", -c, local, -e, "@params.yml", play.yml]
+        chdir: "{{ site_role_stage }}"
+      environment:
+        ANSIBLE_CONFIG: "{{ site_role_stage }}/ansible.cfg"
+      when: not ansible_check_mode
+      register: site_role_run
+      changed_when: *site_role_changed
+  always:
+    - name: Remove the stage
+      ansible.builtin.file:
+        path: "{{ site_role_stage }}"
+        state: absent
+      check_mode: false
+      changed_when: false

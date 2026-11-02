@@ -317,11 +317,8 @@ def test_a_role_option_named_like_a_projected_variable_is_refused(copy, option):
     assert option_problem("example.site.proxmox", option) == (
         f"role example.site.proxmox: option {option} would set a connection, product or magic "
         "variable")
-    # ... and so does the load of a roles.yml written by hand.
-    copy.write("catalogue/roles.yml", {**copy.data("catalogue/roles.yml"),
-                                       "example.site.proxmox": {
-                                           "params": {option: {"type": "int", "default": 1}},
-                                           "per_host": []}})
+    # ... and so does the load of a site role.
+    copy.role("example.site.proxmox", {option: {"type": "int", "default": 1}})
     with pytest.raises(ModelError, match=re.escape(
             f"role example.site.proxmox: option {option} would set a connection")):
         copy.load()

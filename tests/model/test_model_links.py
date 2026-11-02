@@ -51,6 +51,12 @@ def test_a_dot_file_link_is_refused(copy, tmp_path):
     refused(copy, "hosts/.hidden")
 
 
+def test_a_link_in_the_site_collections_is_refused(copy, tmp_path):
+    role = copy.root / "collections" / "ansible_collections" / "example" / "site" / "roles"
+    os.symlink(tmp_path, role / "realtime" / "files")
+    refused(copy, "collections/ansible_collections/example/site/roles/realtime/files")
+
+
 def test_the_unlinked_copy_loads(copy):
     assert load_site(copy.root).info.name == "example"
 
@@ -61,6 +67,7 @@ def test_the_unlinked_copy_loads(copy):
     ("catalogue/roles.yml", True), ("catalogue/other.yml", False),
     ("catalogue/hardware/box.yml", True), ("public/host/h/ssh-host-key.pub", True),
     ("public/x.txt", False), ("doc/index.md", False), ("hosts/sub/x.yml", False),
+    ("collections/ansible_collections/example/site/roles/r/files/x.bin", True),
 ])
 def test_layout_reads(rel, read):
     assert layout_reads(rel) is read

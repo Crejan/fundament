@@ -64,7 +64,8 @@ def test_the_listing_equals_the_projection_plus_the_site_dir(run):
     hostvars = out["_meta"]["hostvars"]
     assert set(hostvars) == set(inv.hosts)
     for host, variables in inv.hosts.items():
-        assert hostvars[host] == {**inv.all_vars, **variables,
+        # ansible_local: Ansible's one fact variable with inject_facts_as_vars off.
+        assert hostvars[host] == {**inv.all_vars, **variables, "ansible_local": {},
                                   "fundament_site_dir": site_dir}, host
     for group, members in inv.groups.items():
         assert sorted(out.get(group, {}).get("hosts", [])) == list(members), group
@@ -80,7 +81,7 @@ def test_the_plugin_projects_only_projected_variables(run):
     for host, variables in plain(json.loads(r.stdout))["_meta"]["hostvars"].items():
         params = {k.rpartition(".")[2] for k in variables.get("fundament_params", {})}
         extra = set(variables) - PROJECTED - params - set(inv.all_vars) - {
-            "fundament_site_dir"}
+            "fundament_site_dir", "ansible_local"}
         assert extra == set(), (host, extra)
 
 

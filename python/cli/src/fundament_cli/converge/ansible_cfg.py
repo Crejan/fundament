@@ -55,7 +55,7 @@ PLUGIN_TYPES = ("action", "become", "cache", "callback", "cliconf", "connection"
 
 def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
         tuple[str, str, str, str]]:
-    """(section, key, value, reason) for every fixed setting, 50 of them: 45 of
+    """(section, key, value, reason) for every fixed setting, 51 of them: 46 of
     ansible-core's base settings, 4 options of the ssh connection plugin and the report
     callback's path. `out` is the run's output
     directory, `ssh` the absolute path of the ssh the runner resolved."""
@@ -102,6 +102,9 @@ def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
          "the projection's interpreter default"),
         ("defaults", "force_handlers", "True",
          "a failed host still runs the handlers its changes notified"),
+        ("defaults", "inject_facts_as_vars", "False",
+         "a site role is root on its host and can forge a later task's ansible_facts; "
+         "injected, a forged fact outranks an inventory variable (no product role reads one)"),
         ("inventory", "enable_plugins", "fundament.core.site",
          "the model is the one inventory; no second source joins"),
         ("inventory", "unparsed_is_failed", "True", "an unreadable source stops the run"),

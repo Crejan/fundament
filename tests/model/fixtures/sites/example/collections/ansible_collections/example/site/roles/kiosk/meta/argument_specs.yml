@@ -1,0 +1,8 @@
+---
+# An invented fixture role: only its declaration exists.
+argument_specs:
+  main:
+    short_description: A kiosk session on a shared display.
+    options:
+      kiosk_idle_minutes: {type: int, default: 10, description: Minutes until the session locks.}
+      kiosk_url: {type: str, default: "", description: The page the kiosk opens; empty is the default page.}

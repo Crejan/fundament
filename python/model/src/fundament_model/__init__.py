@@ -135,6 +135,7 @@ from .query import (
 from .resolve import Address, Name
 from .secret_slots import HostKey, host_keys, host_slots, run_slots
 from .servers import DhcpOptions, dhcp_options, resolvers, search_list, time_servers
+from .site_roles import site_role_problems
 
 try:
     __version__ = version("fundament-model")
@@ -164,7 +165,8 @@ __all__ = [
     "realm_member", "reboot_tiers",
     "rendered_flows", "resolvers", "restorable", "role_list", "root_keys", "routed_segments",
     "routes", "run_slots", "scrape_targets", "search_list", "segments_with_role", "services_on",
-    "share_protocol", "shares_for_class", "shares_on", "snapshot_policy", "tier_of",
+    "share_protocol", "shares_for_class", "shares_on", "site_role_problems", "snapshot_policy",
+    "tier_of",
     "time_servers", "unattached", "unreachable_targets", "uplink", "volumes_on", "vpn_identities",
     "watched_groups", "wireguard_peers", "zfs_dataset",
 ]

@@ -3,7 +3,7 @@
 A declaration is `name -> {type, choices?, default?, fields?}`; without a default it
 is required, and a `record` declares its `fields` in the same form. Service types,
 rule packs and deliveries write declarations in their catalogue entry; a role's are
-read from its `meta/argument_specs.yml` into `catalogue/roles.yml` (`rolespecs`).
+read from its `meta/argument_specs.yml` (`rolespecs`).
 A binding gets every declared parameter back, defaults filled in; values are checked
 against the declared type and nothing undeclared passes. Role values are keyed
 `<role>.<option>` wherever they are written (profile-table classes, hardware and cpu
@@ -340,7 +340,7 @@ def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str,
         role, option = split_key(str(key))
         spec = roles.get(role)
         if spec is None or option not in spec.params:
-            c.add(f"{here}: no role in roles.yml declares {key}" if spec is None
+            c.add(f"{here}: no role in the catalogue declares {key}" if spec is None
                   else f"{here}: role {role} declares no option {option}")
             continue
         if option in spec.bound:

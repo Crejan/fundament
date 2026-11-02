@@ -19,18 +19,14 @@ help: ## List every target with its description
 sync: ## Create or update the dev environment (.venv) from pyproject.toml
 	uv sync
 
-# The role parameter catalogue the model package ships, and the fixture sites' own built
-# from the invented fixture roles; untracked, built from argument specs before any reader.
+# The role parameter catalogue the model package ships; untracked, built from argument specs
+# before any reader.
 ROLES := python/model/src/fundament_model/catalogue/roles.yml
-FIXTURE_ROLES := tests/model/fixtures/roles
 
 .PHONY: catalogue/roles
-catalogue/roles: ## Build catalogue roles.yml from every role's meta/argument_specs.yml (and the fixtures')
+catalogue/roles: ## Build catalogue roles.yml from every role's meta/argument_specs.yml
 	uv sync --locked
 	uv run --locked fundament-catalogue-roles --out $(ROLES) collections
-	for d in tests/model/fixtures/sites/*/catalogue; do \
-	  uv run --locked fundament-catalogue-roles --out $$d/roles.yml $(FIXTURE_ROLES) || exit 1; \
-	done
 
 .PHONY: test
 test: catalogue/roles ## Run the unit tests

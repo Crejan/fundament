@@ -3,10 +3,10 @@
 Two layers. The product catalogue ships in this package (`catalogue/`, read
 through importlib.resources) and holds the product's types and classes, no
 hardware. A site's catalogue is `<site>/catalogue/`, same layout, every file
-optional: its own types, classes and the site's hardware profiles. `roles.yml`, every
-role's parameter declarations, is built from the roles' argument specs (`rolespecs`),
-never written by hand: the product's by `make catalogue/roles`, a site's own roles by the
-same program. The layers
+optional: its own types, classes and the site's hardware profiles. Every role's parameter
+declarations come from its argument specs (`rolespecs`), never written by hand: the
+product's `roles.yml` by `make catalogue/roles`, a site's roles read at load from
+`<site>/collections` (a site holds no `roles.yml`). The layers
 merge product first; a site row named like a product row is refused, so a site
 extends the product and never redefines it. A site class may imply a product
 class.
@@ -492,6 +492,19 @@ def _product_roles(c: Check, root: Path | Traversable) -> Any:
     return read_yaml(path)
 
 
+def _site_role_specs(c: Check, collections: Path) -> Any:
+    """A site's role declarations, argument specs alone: the surface and the tree check read
+    site-written code and belong to the runner (`site_roles`, decision 43's reason)."""
+    if not collections.is_dir():
+        return None
+    try:
+        return rolespecs.read_roles(collections)
+    except ModelError as exc:
+        c.problems += exc.problems
+        return None
+
+
+SITE_COLLECTIONS = "collections"
 TYPES_FILE, CLASSES_FILE, HARDWARE_DIR = "service-types.yml", "classes.yml", "hardware"
 ROLES_FILE, PROFILES_FILE, CPUS_FILE = "roles.yml", "profiles.yml", "cpus.yml"
 # The files a catalogue layer reads.
@@ -513,8 +526,7 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
     if required:
         roles = _product_roles(c, root)
     else:
-        roles_path = root / ROLES_FILE
-        roles = read_yaml(roles_path) if roles_path.is_file() else None
+        roles = _site_role_specs(c, Path(str(root)).parent / SITE_COLLECTIONS)
     cpus = data(CPUS_FILE) if (root / CPUS_FILE).is_file() else None
     table = data(PROFILES_FILE)
     phases, profiles, class_values = (_profiles(c, table, required) if table is not None
@@ -600,7 +612,7 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
     for row in rows:
         at = f"profile {row.profile} role {row.role}"
         if row.role not in cat.roles:
-            c.add(f"{at}: no role {row.role} in roles.yml")
+            c.add(f"{at}: no role {row.role} in the catalogue")
         if row.phase not in cat.phases:
             c.add(f"{at}: phase {row.phase} is not one of {', '.join(cat.phases)}")
         if row.when is not None and row.when not in predicates:
@@ -610,7 +622,7 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
                   "fundament_model.bindings")
         for before in row.after:
             if before not in cat.roles:
-                c.add(f"{at}: after {before}: no such role in roles.yml")
+                c.add(f"{at}: after {before}: no such role in the catalogue")
                 continue
             # A host may get either role from any row that names it, and a role runs at its
             # earliest row: every row of `before` must sort ahead of every row of this role.
@@ -652,7 +664,9 @@ def _merge(c: Check, base: Catalogue, layer: Catalogue, where: str) -> Catalogue
     return replace(base, service_types={**base.service_types, **layer.service_types},
                    classes={**base.classes, **layer.classes},
                    hardware={**base.hardware, **layer.hardware},
-                   roles={**base.roles, **layer.roles}, cpus={**base.cpus, **layer.cpus},
+                   roles={**base.roles,
+                          **{n: replace(r, site=True) for n, r in layer.roles.items()}},
+                   cpus={**base.cpus, **layer.cpus},
                    profiles={**base.profiles, **profiles}, site_class_params=site_values)
 
 
@@ -674,14 +688,15 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
     for directory in dirs:
         root = Path(directory)
         if root.is_dir():
+            if (root / ROLES_FILE).is_file():
+                c.add(f"site catalogue {root}: {ROLES_FILE}: a site's role declarations are "
+                      f"read from its {SITE_COLLECTIONS}/ at load; remove the file")
             layer = _layer(c, root, required=False)
-            _site_roles_built(c, out, layer, root)
             for role in layer.roles.values():  # a default lands as a host variable too
                 for option, spec in role.params.items():
                     lookup_problem(c, spec_defaults(spec),
-                                   f"site catalogue {root} roles.yml {role.name} {option} "
-                                   "default")
-            _site_namespaces(c, layer, root)
+                                   f"site catalogue {root} role {role.name} {option} default")
+            _site_rules(c, out, layer, root)
             out = _merge(c, out, layer, f"site catalogue {root}")
     if c.problems:
         raise ModelError(c.problems)
@@ -691,29 +706,40 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
     return out
 
 
-def _site_namespaces(c: Check, layer: Catalogue, root: Path) -> None:
-    """A site role under a product namespace would pass for product content wherever the
-    namespace decides (the runner's release check): a site names its own."""
-    product = {r.split(".")[0] for r in product_catalogue().roles}
-    for name in sorted(layer.roles):
-        if name.split(".")[0] in product:
-            c.add(f"site catalogue {root}: role {name} lies in the product's namespace "
-                  f"{name.split('.')[0]}; a site role takes the site's own namespace")
+# Besides the namespaces of the product's roles: Ansible's own, and the rest of what a release
+# may ship (community.proxmox; `legacy` as in ansible.legacy), current roles or not.
+RESERVED_NAMESPACES = frozenset({"ansible", "community", "fundament", "legacy"})
 
 
-def _site_roles_built(c: Check, base: Catalogue, layer: Catalogue, root: Path) -> None:
-    """A site layer whose rows and values name roles the product does not ship, and that
-    carries no roles.yml: one refusal naming the way out, not one per row."""
-    if (root / ROLES_FILE).is_file():
-        return
-    named = {r.role for rows in layer.profiles.values() for r in rows}
-    named |= {key.rpartition(".")[0] for values in layer.site_class_params.values()
-              for key in values}
-    missing = sorted(named - set(base.roles))
-    if missing:
-        c.add(f"site catalogue {root}: no roles.yml, and it names roles the product does not "
-              f"ship ({', '.join(missing)}); build it from the site's roles with "
-              f"`fundament-catalogue-roles --out {root / ROLES_FILE} <roles root>`")
+def _site_rules(c: Check, base: Catalogue, layer: Catalogue, root: Path) -> None:
+    """A site role never passes for product content or lands on a product role's variables,
+    and takes nothing a binding writes (decision 69): its namespace and short name are its
+    own, no option lies in a product role's prefix (an undeclared internal default of that
+    role would be overridden), no `bound`, no row of it names a `bind`."""
+    product = [r for r in base.roles.values() if not r.site]
+    spaces = {r.name.split(".")[0] for r in product} | RESERVED_NAMESPACES
+    shorts = {r.name.rpartition(".")[2]: r.name for r in product}
+    where = f"site catalogue {root}"
+    for name, role in sorted(layer.roles.items()):
+        namespace, short = name.split(".")[0], name.rpartition(".")[2]
+        if namespace in spaces:
+            c.add(f"{where}: role {name} lies in the product's namespace {namespace}; a site "
+                  "role takes the site's own namespace")
+        if short in shorts:
+            c.add(f"{where}: role {name} has the short name of the product role {shorts[short]}")
+        for option in sorted(role.params):
+            for other, full in shorts.items():
+                if option.startswith(f"{other}_"):
+                    c.add(f"{where}: role {name} option {option} lies in the prefix of the "
+                          f"product role {full}; rename the option or the role")
+        if role.bound:
+            c.add(f"{where}: role {name} declares bound options "
+                  f"({', '.join(sorted(role.bound))}); a site role takes no binding")
+    for rows in layer.profiles.values():
+        for row in rows:
+            if row.bind is not None and row.role in layer.roles:
+                c.add(f"{where}: profile {row.profile} role {row.role}: bind {row.bind}; a site "
+                      "role takes no binding")
 
 
 def load_catalogue(*dirs: Path | str) -> Catalogue:

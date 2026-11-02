@@ -155,11 +155,10 @@ def test_the_reviewers_payload_is_refused_at_load(copy):
 
 
 def test_a_site_role_default_in_the_lookup_shape_is_refused(copy):
-    """Review L3: a site roles.yml default lands as a host variable like any param."""
-    copy.replace("catalogue/roles.yml", "      default: 10\n",
-                 "      default: \"{{ lookup('pipe', 'id') }}\"\n      type: str\n    x:\n"
-                 "      default: 1\n")
-    with pytest.raises(ModelError, match="roles.yml example.site.backup_agent "
+    """Review L3: a site role's default lands as a host variable like any param."""
+    copy.role("example.site.backup_agent", {"backup_agent_nice": {
+        "type": "str", "default": "{{ lookup('pipe', 'id') }}"}})
+    with pytest.raises(ModelError, match="role example.site.backup_agent "
                                          "backup_agent_nice default: the value is a lookup"):
         copy.load()
 
@@ -185,8 +184,9 @@ def test_the_follow_up_payloads_are_refused_at_load(copy):
 def test_a_record_field_default_in_the_lookup_shape_is_refused(copy):
     """Follow-up L3a: a record's field defaults are filled after the param check; the
     filled value a host gets is checked too."""
-    copy.replace("catalogue/roles.yml", "        irq_affinity:\n          default: ''\n",
-                 "        irq_affinity:\n          default: \"{{ lookup('pipe', 'id') }}\"\n")
+    copy.role("example.site.realtime", {"realtime_tuning": {
+        "type": "dict", "default": {},
+        "options": {"irq_affinity": {"type": "str", "default": "{{ lookup('pipe', 'id') }}"}}}})
     with pytest.raises(ModelError) as caught:
         copy.load()
     assert any("realtime_tuning default: the value is a lookup" in p

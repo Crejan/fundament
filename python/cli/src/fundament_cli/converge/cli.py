@@ -143,15 +143,23 @@ def _stop(child: subprocess.Popen | None) -> None:
         child.wait()
 
 
-def role_refusals(site, roles, root: Path) -> list[str]:
-    """Each tier role that does not resolve in the release, with the profiles naming it."""
+def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
+    """Each tier role whose `run` does not resolve in the release, with the profiles naming
+    it, and every problem of the site's own roles in the snapshot `snap`."""
+    from fundament_model import site_role_problems
+
+    from . import targets
+
+    sources = targets.site_role_sources(site, snap)
     out = []
     for role in sorted({e.role for es in roles.values() for e in es}):
-        for problem in release.role_refusals([role], root):
+        run = targets.SITE_ROLE if role in sources else role
+        for problem in release.role_refusals([run], root):
             rows = sorted({r.profile for rows in site.catalogue.profiles.values()
                            for r in rows if r.role == role})
-            out.append(f"{problem} (profile {', '.join(rows) or '-'})")
-    return out
+            shown = f"{role}: {problem}" if run != role else problem
+            out.append(f"{shown} (profile {', '.join(rows) or '-'})")
+    return out + site_role_problems(snap)
 
 
 def _seed(site, site_dir: Path, store, strict, keys, hosts) -> tuple[list[str], dict, list]:
@@ -270,10 +278,11 @@ def converge(args, facts: dict[str, Any]) -> int:
             facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped)
             roles = targets.tier_roles(site, inv)
             root = release.collection_root()
-            if problems := role_refusals(site, roles, root):
+            if problems := role_refusals(site, roles, root, snap):
                 facts.setdefault("refusals", []).extend(problems)
-                raise Refused(f"{len(problems)} role(s) of the site do not resolve in the "
-                              "release's collections; nothing ran")
+                raise Refused(f"{len(problems)} problem(s) with the site's roles: a role that "
+                              "does not resolve in the release's collections or a site role "
+                              "the checks refuse; nothing ran")
             if refusal := tag_refusal(args.tags, roles):
                 raise Refused(refusal)
             run_hosts = (*chosen.hosts, *chosen.hub_only)
@@ -284,8 +293,10 @@ def converge(args, facts: dict[str, Any]) -> int:
             facts.update(run_id=rid, output=str(out), log=str(out / LOG))
             write_config(run, out, root, tools["ssh"])
             variables = targets.run_vars(snap, site_dir, commit, rid, chosen, roles, plan,
-                                         slots)
+                                         slots, targets.site_role_sources(site, snap),
+                                         run / targets.SITE_PARAMS)
             targets.write_run_files(run, snap, variables, chosen)
+            targets.write_site_params(run, site, chosen.hosts)
             # The view from the snapshot; public halves the gate writes go to the checkout.
             store = open_store(snap, public_root=site_dir / "public")
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))

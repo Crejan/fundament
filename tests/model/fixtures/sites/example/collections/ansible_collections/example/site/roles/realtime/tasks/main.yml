@@ -1,0 +1,8 @@
+---
+# An invented fixture role in the shape of a site role: rendered on its host, modes stated.
+- name: Write the governor drop-in
+  ansible.builtin.template:
+    src: governor.conf.j2
+    dest: /etc/default/fixture-governor
+    mode: "0644"
+  notify: "realtime: apply"

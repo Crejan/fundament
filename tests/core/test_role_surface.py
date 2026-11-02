@@ -651,7 +651,7 @@ def test_the_include_exception_is_the_one_construct(tmp_path):
               / "converge.yml").read_text()
     book.write_text(source)
     assert surface_problems(root, book, None) == []
-    book.write_text(source.replace('name: "{{ item.role }}"', 'name: "{{ item.other }}"', 1))
+    book.write_text(source.replace('name: "{{ item.run }}"', 'name: "{{ item.other }}"', 1))
     problems = surface_problems(root, book, None)
     assert any(": include: " in p and "item.other" in p for p in problems), problems
 

@@ -10,7 +10,7 @@ the play's own expressions read the values without rendering them.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,15 +18,20 @@ from typing import Any
 import yaml
 
 from fundament_model._check import NAME
+from fundament_model.catalogue import SITE_COLLECTIONS
 from fundament_model.entities import MANAGED, PHASES, TIERS
 from fundament_model.inventory import group_name, hubs_of
-from fundament_model.profile_table import RoleEntry, role_list
+from fundament_model.profile_table import RoleEntry, params_for, role_list
 
 from .ansible_cfg import INVENTORY, LIMIT, RUN_VARS
 from .errors import Refused
 
 RUN_VAR = "fundament_run"
 PLUGIN = "fundament.core.site"
+# What runs a site role: it is staged on the host and started there, so the name of a site
+# role never reaches include_role and its code never loads in the child (decision 69).
+SITE_ROLE = "fundament.core.site_role"
+SITE_PARAMS = "site-params"
 
 
 @dataclass(frozen=True)
@@ -131,17 +136,29 @@ def tiers(inv, chosen: Targets) -> dict[str, list[str]]:
     return out
 
 
+def site_role_sources(site, site_dir: Path) -> dict[str, str]:
+    """Each site role -> its directory in the snapshot `site_dir`."""
+    return {name: str(Path(site_dir, SITE_COLLECTIONS, "ansible_collections",
+                           *name.split(".")[:2], "roles", name.split(".")[2]))
+            for name, role in site.catalogue.roles.items() if role.site}
+
+
 def run_vars(site_dir: Path, checkout: Path, commit: str, run_id: str, chosen: Targets,
-             roles, plan, slots: tuple[str, ...]) -> dict[str, Any]:
+             roles, plan, slots: tuple[str, ...], sources: Mapping[str, str],
+             site_params: Path) -> dict[str, Any]:
     """`site_dir` is the run's snapshot of the checked commit, every loader's site;
     `checkout` the operator's site directory, where the gate writes public halves; `slots`
-    is `run_slots(site, targets + hub_only)`, the set the gate takes."""
+    is `run_slots(site, targets + hub_only)`, the set the gate takes; `sources` the site
+    roles (`site_role_sources`). A row's `run` is what converge.yml includes."""
     return {RUN_VAR: {
         "site_dir": str(site_dir), "checkout": str(checkout), "commit": commit,
         "run_id": run_id,
         "targets": list(chosen.hosts), "hub_only": list(chosen.hub_only),
         "hubs": chosen.hubs, "tiers": plan, "slots": list(slots),
-        "tier_roles": {t: [{"role": e.role, "phase": e.phase, "tags": list(e.tags)}
+        "site_params": str(site_params),
+        "tier_roles": {t: [{"role": e.role, "run": SITE_ROLE if e.role in sources else e.role,
+                            "source": sources.get(e.role, ""), "phase": e.phase,
+                            "tags": list(e.tags)}
                            for e in entries] for t, entries in roles.items()}}}
 
 
@@ -162,6 +179,46 @@ def unsafe_yaml(name: str, value: Mapping) -> str:
     surrogate pair, which the YAML loader refuses."""
     return yaml.dump({name: _Unsafe(value)}, Dumper=_Dumper, sort_keys=True,
                      allow_unicode=False, default_flow_style=False)
+
+
+class _UnsafeText(str):
+    """A string the dumper writes under `!unsafe`, a mapping key too."""
+
+
+_Dumper.add_representer(_UnsafeText, lambda d, data: d.represent_scalar("!unsafe", str(data)))
+
+
+def _unsafe_strings(value: Any) -> Any:
+    """`value` with every string tagged and every other scalar plain: ansible-core before
+    2.19 turns an int under `!unsafe` into a string, which argument specs then refuse."""
+    if isinstance(value, str):
+        return _UnsafeText(value)
+    if isinstance(value, Mapping):
+        return {_unsafe_strings(k): _unsafe_strings(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_unsafe_strings(v) for v in value]
+    return value
+
+
+def write_site_params(run: Path, site, hosts: Iterable[str]) -> None:
+    """`<run>/site-params/<host>/<role>.yml` per target host and site role: one top-level
+    variable per option, for the host's `-e @params.yml`. The whole-mapping form of
+    `unsafe_yaml` cannot serve: extra vars must be top-level names. A value is never rendered
+    on the host, as on the controller."""
+    catalogue = site.catalogue
+    for host in hosts:
+        values = params_for(site, host)
+        for entry in role_list(site, host):
+            if not catalogue.roles[entry.role].site:
+                continue
+            prefix = f"{entry.role}."
+            mine = {k[len(prefix):]: _unsafe_strings(p.value) for k, p in values.items()
+                    if k.startswith(prefix)}
+            folder = run / SITE_PARAMS / host
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{entry.role}.yml").write_text(
+                yaml.dump(mine, Dumper=_Dumper, sort_keys=True, allow_unicode=False,
+                          default_flow_style=False))
 
 
 def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],

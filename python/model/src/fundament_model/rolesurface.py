@@ -7,8 +7,8 @@ it is the surface. `str.format`, `%` and `|format` are template languages of the
 reach Python attributes; dunder names and `attr` reach them directly; a delegated task or a
 `connection:` runs where an inventory host or the controller says; a shell reparses its
 argument; `hostvars`, `vars` and the vars lookup reach another host's variables.
-`rolespecs.collect` runs this over every role and every collection playbook, the product's
-and a site's alike, and writes no `roles.yml` while one problem stands.
+`rolespecs.collect` runs this over every role and every collection playbook and writes no
+`roles.yml` while one problem stands; `site_roles` runs it over a site's roles.
 
 It is lexical: a name computed at run time and handed to a construct the rules do not name
 is beyond it. It refuses the constructs that take computed names (a lookup by a computed
@@ -86,13 +86,13 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
         "a templated program: the kit's own entry point under host_kit_root, a canonical "
         "absolute path at load and in the role's guard",
     **{(_CONVERGE, "converge.yml", "include", "Apply the roles of the host", digest,
-        "ansible.builtin.include_role name '{{ item.role }}'"):
+        "ansible.builtin.include_role name '{{ item.run }}'"):
         "the runner's fundament_run rows, each a collection role name of the release "
         "(release.role_refusals, ROLE fullmatch), checked before the play starts"
        # one per tier play, in the playbook's order
-       for digest in ("0a88045a62ac73cc", "3fe485b737a907f3", "580144065f43ef89",
-                      "650939f2b10ef9e0", "6b950dcf3995ae61", "817c28e364068347",
-                      "efcd7afc14d6a6fa")},
+       for digest in ("118a3f2cb2d1c475", "89fb5e73e80bb6a0", "8c42e6c670a6c230",
+                      "9af2dad5dd8116a3", "9c19a532ffc620f3", "b0db78108b5cba51",
+                      "e23badd3628fbd10")},
 }
 
 RULES = {
@@ -393,6 +393,11 @@ _Loader.add_constructor("!unsafe", lambda loader, node: _Unsafe(loader.construct
 _Loader.add_constructor("!vault", lambda loader, node: str(loader.construct_scalar(node)))
 
 
+def role_yaml(text: str) -> Any:
+    """A role's YAML file as this check reads it, `!unsafe` and `!vault` tags included."""
+    return yaml.load(text, Loader=_Loader)  # noqa: S506 - a SafeLoader subclass
+
+
 def _tokens(text: str, expression: bool) -> list[Any]:
     from jinja2 import Environment
 
@@ -621,7 +626,7 @@ def _expression(path: tuple[Any, ...]) -> bool:
     return any(k == "that" and i and keys[i - 1] in ASSERT for i, k in enumerate(keys))
 
 
-def _action_module(arg: Any) -> str:
+def action_module(arg: Any) -> str:
     """The module an `action:`/`local_action:` names, in its string or mapping form."""
     if isinstance(arg, dict):
         return str(arg.get("module", ""))
@@ -646,7 +651,7 @@ def _call_args(mapping: dict, key: Any, arg: Any) -> tuple[str, dict[str, Any]]:
     """The module of one task key and every argument it gets: the mapping or the free-form
     k=v words, a nested `args:`, the task-level `args:`; `action:` names the module inside."""
     if key in ACTIONS:
-        module = _action_module(arg)
+        module = action_module(arg)
         if isinstance(arg, dict):
             args = {k: v for k, v in arg.items() if k != "module"}
         else:
@@ -802,7 +807,7 @@ class _Scan:
                     # k=v words: Ansible's quoting and spacing rules, not the scan's
                     self.hit("apt-insecure", f"{key}: free-form arguments {form(arg)!r}; "
                              "an apt module takes a mapping")
-                called = _action_module(arg) if key in ACTIONS else str(key) if module else ""
+                called = action_module(arg) if key in ACTIONS else str(key) if module else ""
                 if called in WRITERS or called in ROLE_INCLUDES:
                     name, args = _call_args(task, key, arg)
                     if called in WRITERS:
@@ -837,8 +842,8 @@ class _Scan:
     def _key(self, mapping: dict, key: Any, arg: Any) -> None:
         if key in DELEGATES:
             self.hit("delegate", str(key))
-        if key in ACTIONS and _action_module(arg) in SHELLS | COMMANDS:
-            self.hit("shell", f"{key}: {_action_module(arg)}")
+        if key in ACTIONS and action_module(arg) in SHELLS | COMMANDS:
+            self.hit("shell", f"{key}: {action_module(arg)}")
         if key in SHELLS:
             self.hit("shell", str(key))
         elif key in COMMANDS and not (isinstance(arg, dict) and "argv" in arg) and not (
@@ -858,10 +863,10 @@ class _Scan:
             self.hits += [("target", f"{key}: {n}", self.at) for n in names if n in TARGETS]
             self.hits += [("connection", f"{key}: {n}", self.at) for n in names
                           if isinstance(n, str) and n.startswith("ansible_")]
-        if key in VARS_FILES or (key in ACTIONS and _action_module(arg) in VARS_FILES):
+        if key in VARS_FILES or (key in ACTIONS and action_module(arg) in VARS_FILES):
             self.hit("vars-file", str(key) if key in VARS_FILES
-                     else f"{key}: {_action_module(arg)}")
-        if key in APT_CALLS or (key in ACTIONS and _action_module(arg) in APT_CALLS):
+                     else f"{key}: {action_module(arg)}")
+        if key in APT_CALLS or (key in ACTIONS and action_module(arg) in APT_CALLS):
             for detail in _apt_call(mapping, key, arg):
                 self.hit("apt-insecure", detail)
         if key == "loop_control" and isinstance(arg, dict):

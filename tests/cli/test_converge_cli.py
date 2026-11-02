@@ -81,7 +81,7 @@ def world(monkeypatch):
     store.put("site/automation-key", private, "blob")
     monkeypatch.setattr("fundament_secrets.open_store", lambda d, public_root=None: store)
     monkeypatch.setattr(release, "product_checkout", lambda: None)
-    # The fixture profiles name example.site roles: a release that ships them (ruling 2).
+    # A copy of the core collection: a test may take a role out of it.
     fixture_root = fixture_release(top)
     monkeypatch.setattr(release, "collection_root", lambda: fixture_root)
     settings = top / ".config" / "fundament" / "secrets" / "converge"
@@ -104,6 +104,8 @@ CHILD = textwrap.dedent('''
             "env": sorted(k for k in os.environ if k.startswith(("ANSIBLE", "PYTHON"))),
             "environ": dict(os.environ),
             "files": sorted(os.listdir(run)), "agent": os.environ["SSH_AUTH_SOCK"],
+            "site_params": sorted(f for _, _, fs in os.walk(os.path.join(run, "site-params"))
+                                  for f in fs),
             "run_yml": open(os.path.join(run, "run.yml")).read(),
             "ssh_config": open(os.path.join(run, "ssh_config")).read(),
             "seed": open(os.path.join(run, "known_hosts.seed")).read()}
@@ -396,20 +398,41 @@ def test_a_tag_that_selects_nothing_is_refused(world, monkeypatch, capsys):
 
 
 def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypatch, capsys):
-    """Review finding 2: the fixture's example.site roles are no release's; every one is
-    named with the profiles that carry it, and nothing starts."""
-    real = Path(__file__).resolve().parents[2] / "collections"
-    monkeypatch.setattr(release, "collection_root", lambda: real)
+    """Review finding 2: a release without the role a row runs through refuses every row by
+    name, with the profiles that carry it, and nothing starts."""
+    root = release.collection_root()
+    shutil.rmtree(root / "ansible_collections" / "fundament" / "core" / "roles" / "site_role")
     monkeypatch.setattr("fundament_secrets.open_store",
                         lambda d, public_root=None: pytest.fail("store opened"))
     assert converge(str(world["site"]), "--limit", "anchor1") == 2
     err = capsys.readouterr().err
-    assert ("refused: role example.site.journal: namespace example is not in the release's "
-            "collections") in err and "(profile laptop)" in err
-    assert "9 role(s) of the site do not resolve" in err
+    assert "refused: example.site.journal: role fundament.core.site_role: no role directory" in err
+    assert "(profile laptop)" in err
+    assert "9 problem(s) with the site's roles" in err
     # The run directory holds the snapshot the model loads from; it goes with the refusal.
     assert not list((world["state"] / "run").iterdir())
     assert not (world["state"] / "out").exists() or not list((world["state"] / "out").iterdir())
+
+
+def test_a_run_writes_the_params_of_its_site_roles(world, fake_child, capsys):
+    code = converge(str(world["site"]), "--limit", "spoke1", "--no-hubs")
+    assert code == 0, capsys.readouterr().err
+    assert seen(world)["site_params"] == ["example.site.edge_agent.yml"]
+
+
+def test_a_site_role_problem_is_refused_before_the_store(world, monkeypatch, capsys):
+    """The tree check is the runner's: the commit carries a plugin directory, exit 2."""
+    library = (world["site"] / "collections" / "ansible_collections" / "example" / "site"
+               / "roles" / "journal" / "library")
+    library.mkdir()
+    (library / "x.py").write_text("")
+    git(world["site"], "add", "-A")
+    git(world["site"], "commit", "-qm", "a plugin")
+    monkeypatch.setattr("fundament_secrets.open_store",
+                        lambda d, public_root=None: pytest.fail("store opened"))
+    assert converge(str(world["site"]), "--limit", "anchor1") == 2
+    assert "journal/library/x.py: not part of a site role" in capsys.readouterr().err
+    assert not list((world["state"] / "run").iterdir())
 
 
 def test_the_child_environment_carries_no_shell_startup(world, fake_child, monkeypatch):

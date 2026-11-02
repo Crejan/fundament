@@ -1,0 +1,32 @@
+---
+# Every input of site_role; converge.yml sets the first three for a site role's row.
+argument_specs:
+  main:
+    short_description: Stage one site role on its host and run it there
+    description:
+      - Installs ansible-core from the host's package sources, copies the one role and its
+        params to a stage, runs ansible-playbook on the host with a local connection and
+        removes the stage. The role's Jinja and modules run on the host, never in the
+        controller process that holds the store (decision 69).
+    options:
+      site_role_name:
+        type: str
+        required: true
+        description: The site role's fully qualified name.
+      site_role_source:
+        type: path
+        required: true
+        description: The role's directory in the run's snapshot, on the controller.
+      site_role_params:
+        type: path
+        required: true
+        description: The host's params file of this role in the run directory, on the
+          controller.
+      site_role_stage:
+        type: path
+        default: /var/lib/fundament/site-role
+        description: Where the role is staged on the host for the time of its run.
+      site_role_log:
+        type: path
+        default: /var/log/fundament-site-role.log
+        description: The inner run's log on the host, kept across runs, root only.

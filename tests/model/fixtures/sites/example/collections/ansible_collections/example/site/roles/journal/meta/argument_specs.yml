@@ -1,0 +1,8 @@
+---
+# An invented fixture role: only its declaration exists.
+argument_specs:
+  main:
+    short_description: Journal size and forwarding.
+    options:
+      journal_cap: {type: str, default: 1G, description: The journal's size cap.}
+      journal_forward: {type: bool, default: false, description: Forward to the log sink.}

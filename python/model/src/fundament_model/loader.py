@@ -8,6 +8,7 @@ query can answer. All problems are collected and raised as one ModelError.
 from __future__ import annotations
 
 import base64
+import os
 import re
 import stat
 from dataclasses import replace
@@ -24,7 +25,13 @@ from fundament_secrets.store import PUBLIC_DIR
 from ._check import DOTTED, NAME, Check
 from ._parse import data_of, named, ref_of, table, tables_of
 from .bindings import REALM_CA
-from .catalogue import CATALOGUE_FILES, HARDWARE_DIR, extend, product_catalogue
+from .catalogue import (
+    CATALOGUE_FILES,
+    HARDWARE_DIR,
+    SITE_COLLECTIONS,
+    extend,
+    product_catalogue,
+)
 from .entities import (
     MIRROR_FAMILIES,
     PROVIDER_TYPES,
@@ -215,8 +222,9 @@ CATALOGUE_DIR = "catalogue"
 # The layout the loader reads: a directory -> (the files it names, or None for one file per
 # entity; its subdirectories). Nothing else under a site directory is read. PUBLIC_DIR is
 # the secret store's (the public halves it writes on init): named, never read or checked.
+# SITE_COLLECTIONS has its own check (`site_role_problems`), run by the converge, not here.
 LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
-    "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR)),
+    "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR, SITE_COLLECTIONS)),
     **{d: (None, ()) for d in TABLE_DIRS},
     CATALOGUE_DIR: (CATALOGUE_FILES, (HARDWARE_DIR,)),
     f"{CATALOGUE_DIR}/{HARDWARE_DIR}": (None, ()),
@@ -240,15 +248,20 @@ def _links(site_dir: Path) -> list[str]:
             continue
         out += [f"{where}: {path.relative_to(site_dir).as_posix()} is a link; a site holds "
                 "no links" for path in sorted(folder.iterdir()) if path.is_symlink()]
+    for folder, dirs, files in os.walk(site_dir / SITE_COLLECTIONS):
+        out += [f"{where}: {(Path(folder) / name).relative_to(site_dir).as_posix()} is a link; "
+                "a site holds no links" for name in sorted(dirs + files)
+                if (Path(folder) / name).is_symlink()]
     return out
 
 
 def layout_reads(rel: str) -> bool:
     """Whether a reader of the site reads the file at `rel` (relative to the site
     directory, `/`-separated): a named model file, a `*.yml` of a table or hardware
-    directory, a public half. The converge refuses such a file when git ignores it."""
+    directory, a public half, any file of the site's collections. The converge refuses such
+    a file when git ignores it."""
     folder, _, name = rel.rpartition("/")
-    if rel == REALM_CA:
+    if rel == REALM_CA or rel.startswith(f"{SITE_COLLECTIONS}/"):
         return True
     if folder == PUBLIC_DIR or folder.startswith(f"{PUBLIC_DIR}/"):
         return name.endswith(".pub")
