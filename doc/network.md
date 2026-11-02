@@ -39,11 +39,42 @@ on one port fails the binding. A host with no uplink is a refusal. A port with n
 user's: `workstation_network` grants NetworkManager's actions to one group, and the uplink's profile is
 root-owned.
 
+Inputs. `network_interfaces`, bound by `bind_network_interfaces`: `_pins`, `_netplan`, `_uplink`; by level:
+`_bond_parameters`, `_unmanage_bmc_nic`. `interface_pinning`: `_pins` (bound by `bind_interface_pinning` on
+a hypervisor, passed by `network_interfaces` otherwise), `_match_type`, `_remove_installer_links`,
+`_rebuild_initramfs`. `workstation_network`: `_group`.
+
+Traps:
+
+- A bond's MAC is pinned to member 0's, or the lease, the reservation and the directory record move across
+  reboots.
+- A rename applies on the next reboot, never live; on a host without a console drive it from the BMC's
+  serial. A stale `10-<old>.link` matching the MAC outranks the new pin, so orphans go.
+- A typo in a MAC renders a `.link` udev ignores, and the netplan names a NIC that never appears: refused.
+  A driver not yet loaded is no failure.
+- A non-critical uplink lets NetworkManager drop the lease during the apply. `netplan apply` drops the
+  session: async, reset, wait, read the job; check mode skips it.
+- A secondary stanza is `optional`, or an unplugged cable holds the boot. `dhcp` there is IPv4 only: an
+  advertisement on an experiment port must not add a default route.
+- A cutover of the uplink to a bond wants a dead man's switch (an `at` job restoring the old netplan).
+
 ## ptp
 
 `ptp_shared_role` and `ptp_shared_port` place the host on the shared segment: a class sets `client`, the
 serving host's own row `master`, so no role compares a host's name. `ptp_ports` adds ports beyond it.
 No port, nothing installed. chrony keeps `CLOCK_REALTIME`; a client port needs a hardware clock.
+
+Inputs: `ptp_shared_role`, `ptp_shared_port`, `ptp_ports`, `ptp_domain`, `ptp_priority1`, `ptp_priority2`
+per host; `ptp_utc_offset`, `ptp_step_threshold` by level.
+
+Traps:
+
+- A PHC runs the PTP scale, leading UTC by `ptp_utc_offset`: a camera stamp is not wall clock. ptp4l, phc2sys
+  and chrony read that one value and must agree.
+- A running instance proves nothing; the servo state in its journal does (`s2`, an offset in ns).
+- The tools' `step_threshold 0.0` steps at start only, and a servo that loses lock never returns.
+- A port without a link gets no entry: some drivers' PHC has no valid tick rate there. A bond has no PHC.
+- `pmc` needs `-s /var/run/ptp4l-<port>`. UDP 319 and 320 must be open.
 
 ## lldp
 
@@ -51,17 +82,43 @@ lldpd, LLDP only, with an exporter in the fast collector tier. `bind_lldp` leave
 gives a `role`. `lldp_collector_dir` must match the node exporter's runner: without that runner
 `lldp.prom` is never written.
 
+Inputs: bound `lldp_system_description`, `lldp_textfile_dir`, `lldp_interface_pattern`; `lldp_collector_dir`
+by level. Trap: `_present{interface} 0` is what an alert reads; the `_info` series vanishes with the neighbour.
+
 ## Tunnels
 
 `wireguard_spoke` writes the operator's wg-quick file verbatim from `host/<host>/wireguard-config` and
 never makes a key; the peers in the model's `interfaces` are not read for it. `wg_fallback_ssh` opens
 public SSH while one peer's handshake is absent, enforced on every tick against the firewall's own answer.
 
+Inputs. `wireguard_spoke`: bound `_config`; `_interface`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
+bound `_kit_prefix`, `_textfile_dir`; `_grace`, `_interval`, `_port`, `_comment` and the paths by level.
+Metrics: `wg_fallback_open{interface,port}`, `wg_fallback_handshake_age_seconds{interface}`.
+
+Traps:
+
+- An outbound dial needs no inbound rule, so the spoke can be the first role on a public address;
+  `flush_handlers` puts a changed tunnel in place before anything later depends on it.
+- One peer decides: a hub carries others. An empty key would hold the door open, so it is refused.
+- A role that deletes the `ufw` rule is survivable: the next tick reads the firewall back. The state stays on
+  `/run`, so a reboot re-derives the door. A command that does not answer reads as a shut door.
+- A failed metric write fails the run: a stale `wg_fallback_open 0` would hide an open door.
+
 ## The export receiver
 
 `opnsense_config_repo` keeps a bare repository for the appliance's os-git-backup push, behind one key, one
 source and one forced command. `bind_opnsense_config_repo` reads the public half of the site's one
 firewall's `config-push-key` and its management address; two firewalls or none is a refusal.
+
+Inputs: per host `_dataset`, `_home`; bound `_pubkey`, `_from`, `_kit_prefix`; `_user`, `_shell` by level.
+
+Traps:
+
+- The export carries IPsec and CA private keys: `sharedRepository 0600`, since receive-pack writes under the
+  login umask. A dataset outside the backup chain hosts the export and backs it up nowhere.
+- The plugin force-pushes; the reflog is what recovers a diverged history.
+- The home stays root-owned, it holds the grant. Ownership is taken with `go-rwx`, not set, or every push
+  reports a change. `safe.directory` goes through git: `ini_file` drops another entry.
 
 ## The appliance
 
@@ -102,6 +159,33 @@ one-way properties are flows with `deny` in the right order class.
 
 Not verified against an appliance: alias naming, the `first:last` port form, `icmptype` values and
 `IPV6-ICMP`. No play of this collection has run.
+
+Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
+`_patches`, `_subnets`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`; by level `_tag`,
+`_timeout`; with `-e` `_target_confirmed`, `_takeover`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
+`_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
+`_root_password_hash`, `_root_authorized_keys`, `_probe_host`, `_firmware_subscription`; per host the
+firmware switches and `_dns_servers`. `opnsense_captive_portal`: bound `_url`, `_api_key`, `_api_secret`,
+`_portals`; per host `_delegate`, `_validate_certs`.
+
+Traps:
+
+- `setBase` upserts a caller's uuid, so `add<Item>` is never called. `isUUID` takes version 4 only, hence the
+  forced nibbles; Ansible's `to_uuid` is rejected.
+- A miss answers 200 with the model's defaults, so an item without a description could never be told from
+  an unset one. A validation failure is HTTP 200 with result `failed`.
+- `no_log` would hide why a call failed; `opnsense_failures` reports a safe subset, never the arguments or a
+  message that may quote a value.
+- A select field reads back as a map, a multi-valued one in OPNsense's order and separator: compared as sets.
+  `sequence` is sent, never compared. A key called `get` or `update` is dict's method to Jinja.
+- The image has no Python, and discovery hangs instead of failing: before the reboot everything is `raw`. A
+  box that is OPNsense without a config stops the run, never a re-seed.
+- A seeded gateway that fails validation is deleted by a migration, to syslog only: the default route is
+  checked afterwards. A subscription in the seed makes the package set disagree with the repository, so
+  `business.yml` runs apart; `firmware update` detaches and reboots, and nothing may follow it.
+- A portal's `service/reconfigure` drops every session, so it is never called. Logout has two phases: the
+  IdP's session first, the stock `access/logoff/<zone>` last, with no navigation after it.
+- The live uuids of an appliance converged by other code read as foreign: expect a takeover on the first run.
 
 ## What a site provides
 
@@ -149,3 +233,30 @@ Not verified against an appliance: alias naming, the `first:last` port form, `ic
 
 By hand: link a portal template to its zone once in the GUI, and start the portal service off-hours; a
 start disconnects every session.
+
+## What went to the site
+
+| Unit | Why | What it would need to move here |
+|---|---|---|
+| Carrying another site's reservations and overrides onto a travelling segment | It reads one site's appliance export and renumbers by its octets | The export as an input, and a model of a site that mirrors another's segment |
+| An offline plan against an exported config | The same export reader | The same; `--check` against the box is the product's plan |
+
+Dropped: the retirement of an earlier LLDP timer, which no new host carries.
+
+The rules of a travelling site are data: the site writes them as flows with `deny` in an order class. Nothing
+of the source's hand-written policy file is in the product.
+
+## What virt still has to port
+
+The source's hypervisor guards read its port rows; `fundament.virt.proxmox` has none of them today. If it
+keeps them, each is a query over `interfaces` and its binding:
+
+| Guard | What it says |
+|---|---|
+| Outside port, outside tag | The port and tag the main bridge takes outside |
+| Trunk tags | Every other tagged bridge, for the check that a site's trunk shares no VLAN and no NIC with its main side |
+| Used ports | The physical ports that carry the host's network; one outside it is cabled to nothing |
+| One interface | One interface's address out of the address map, by name or network |
+
+The first three guard a one-way property: a tag or a NIC shared between the sides puts one
+segment on the other's wire. Nothing else enforces it.
