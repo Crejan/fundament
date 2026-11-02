@@ -3,7 +3,7 @@
 # The security origins per distribution; vendor repositories (a hypervisor's own) are
 # never on the list (updates 3.7). ${distro_codename} is unattended-upgrades' own
 # substitution of the running release.
-unattended_updates_origins:
+unattended_updates_security_origins:
   Ubuntu:
     - origin=Ubuntu,archive=${distro_codename}-security
     - origin=UbuntuESMApps,archive=${distro_codename}-apps-security

@@ -1,0 +1,19 @@
+# The operating systems the product stands behind (decision 72). A site's catalogue/os.yml
+# adds its own; a key in neither is refused.
+# families: the shipped collection that supports the family, if any, and the distributions a
+# host of it may report (ansible_facts['distribution']).
+# definitions: an OS by the key a host writes; `release` is a string, at the precision the
+# distribution promises, and what the gate compares.
+families:
+  debian: {collection: fundament.linux, distributions: [Debian]}
+  ubuntu: {collection: fundament.linux, distributions: [Ubuntu]}
+  rhel: {collection: fundament.linux, distributions: [RedHat, Rocky, AlmaLinux]}
+  freebsd: {distributions: [FreeBSD]}
+definitions:
+  debian-12: {family: debian, release: "12"}
+  debian-13: {family: debian, release: "13"}
+  ubuntu-22.04-server: {family: ubuntu, release: "22.04", variant: server}
+  ubuntu-24.04-server: {family: ubuntu, release: "24.04", variant: server}
+  rhel-9: {family: rhel, release: "9"}
+  freebsd-14: {family: freebsd, release: "14"}
+  freebsd-15: {family: freebsd, release: "15"}

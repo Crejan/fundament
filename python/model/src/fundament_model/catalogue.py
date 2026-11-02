@@ -1,4 +1,4 @@
-"""The catalogue: service types, host classes, hardware profiles, role parameters.
+"""The catalogue: service types, host classes, hardware profiles, role parameters, the OS table.
 
 Two layers. The product catalogue ships in this package (`catalogue/`, read
 through importlib.resources) and holds the product's types and classes, no
@@ -25,12 +25,14 @@ from typing import Any
 from fundament_secrets.slots import parse_slot
 
 from . import bindings, rolespecs
-from ._check import ANSIBLE_TAGS, LOGIN, NAME, ROLE, Check
+from ._check import ANSIBLE_TAGS, LOGIN, NAME, OS_KEY, ROLE, Check
+from ._parse import named, table
 from .entities import (
     BIOS_KEYS,
     CLASS_SLOT_NS,
     FIRMWARE,
     HOST_KINDS,
+    MANAGED,
     PHASES,
     PRESENCE,
     RATE_CLASSES,
@@ -45,6 +47,8 @@ from .entities import (
     EndpointSpec,
     HardwareProfile,
     HostClass,
+    OsDefinition,
+    OsFamily,
     ProfileRow,
     RoleSpec,
     ServiceType,
@@ -53,6 +57,7 @@ from .errors import ModelError
 from .load_identity import accounts_of, command_accounts_of, deliveries_of, grants_of
 from .load_ops import contribution_of
 from .params import lookup_problem, parse_specs, role_values, spec_defaults
+from .query import expand_classes
 from .site_roles import COLLECTIONS
 from .yamlio import read_yaml
 
@@ -291,10 +296,14 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
         for kind in kinds or ():
             if kind not in HOST_KINDS:
                 c.add(f"{here}: kind {kind} is not one of {', '.join(sorted(HOST_KINDS))}")
+        raw_profiles = spec.get("profiles")
+        by_family = raw_profiles if isinstance(raw_profiles, dict) else {}
         out[str(name)] = HostClass(
             name=str(name), description=str(spec["description"]), kinds=kinds,
             implies=c.names(spec, "implies", here), guests=c.flag(spec, "guests", here),
-            profiles=c.names(spec, "profiles", here, pattern=NAME),
+            profiles=() if by_family else c.names(spec, "profiles", here, pattern=NAME),
+            os_profiles={str(family): c.names(by_family, family, f"{here} profiles", pattern=NAME)
+                         for family in by_family},
             secrets=_slots(c, spec.get("secrets"), here, CLASS_SLOT_NS),
             grants=grants_of(c, spec.get("grants"), here, origin=here),
             command_accounts=command_accounts_of(c, spec.get("command_accounts"), here, here),
@@ -373,7 +382,7 @@ def _cpus(c: Check, data: Any) -> dict[str, Cpu]:
     return out
 
 
-ROW_KEYS = ("tags", "when", "after", "why", "bind")
+ROW_KEYS = ("tags", "when", "after", "why", "bind", "os")
 # A binding's name is the rest of a Python function name bind_<name>, like a role's.
 BINDING = re.compile(r"[a-z][a-z0-9_]*")
 
@@ -421,7 +430,7 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
                 tags=tuple(t for t in tags if t not in ANSIBLE_TAGS),
                 when=c.text(row, "when", at, default=None),
                 after=after, why=why, bind=c.text(row, "bind", at, default=None, pattern=BINDING),
-                position=position))
+                position=position, os=c.names(row, "os", at, pattern=NAME)))
             position += 1
         profiles[str(name)] = tuple(out)
     classes: dict[str, dict[str, Any]] = {}
@@ -508,8 +517,43 @@ def _site_role_specs(c: Check, collections: Path) -> Any:
 
 TYPES_FILE, CLASSES_FILE, HARDWARE_DIR = "service-types.yml", "classes.yml", "hardware"
 ROLES_FILE, PROFILES_FILE, CPUS_FILE = "roles.yml", "profiles.yml", "cpus.yml"
+OS_FILE = "os.yml"
 # The files a catalogue layer reads.
-CATALOGUE_FILES = (TYPES_FILE, CLASSES_FILE, ROLES_FILE, PROFILES_FILE, CPUS_FILE)
+CATALOGUE_FILES = (TYPES_FILE, CLASSES_FILE, ROLES_FILE, PROFILES_FILE, CPUS_FILE, OS_FILE)
+# A site writes these and the controller renders them in the gate's message: no brace, percent
+# or hash, so no Jinja whatever a later reader does. `distributions` fits all of Ansible's names.
+OS_DISTRIBUTION = re.compile(r"[A-Za-z0-9][A-Za-z0-9 !_./+-]*")
+OS_RELEASE = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def _os(c: Check, data: Any, product: bool
+        ) -> tuple[dict[str, OsFamily], dict[str, OsDefinition]]:
+    """os.yml of one layer. A product family states its collection, if any; a site's family
+    never does, and may say `like` and `also_runs`. `_merge` and `_validate` do the rest."""
+    families: dict[str, OsFamily] = {}
+    definitions: dict[str, OsDefinition] = {}
+    if not c.mapping(data, OS_FILE, (), ("families", "definitions")):
+        return families, definitions
+    for name, raw in table(c, data, "families", OS_FILE):
+        where = f"{OS_FILE} family {name}"
+        keys = ((("distributions",), ("collection",)) if product
+                else ((), ("distributions", "like", "also_runs")))
+        if named(c, name, where) and c.mapping(raw, where, *keys):
+            families[name] = OsFamily(
+                name=name, collection=c.text(raw, "collection", where, default=None),
+                distributions=c.names(raw, "distributions", where, pattern=OS_DISTRIBUTION),
+                like=c.text(raw, "like", where, default=None, pattern=NAME),
+                also_runs=c.names(raw, "also_runs", where, pattern=ROLE))
+    for name, raw in table(c, data, "definitions", OS_FILE):
+        where = f"{OS_FILE} definition {name}"
+        if not OS_KEY.fullmatch(str(name)):
+            c.add(f"{where}: not a valid key")
+        elif c.mapping(raw, where, ("family", "release"), ("variant",)):
+            definitions[name] = OsDefinition(
+                name=name, family=c.text(raw, "family", where, pattern=NAME) or "",
+                release=c.text(raw, "release", where, pattern=OS_RELEASE) or "",
+                variant=c.text(raw, "variant", where, default=None, pattern=NAME))
+    return families, definitions
 
 
 def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
@@ -532,6 +576,8 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
     table = data(PROFILES_FILE)
     phases, profiles, class_values = (_profiles(c, table, required) if table is not None
                                       else ((), {}, {}))
+    os_data = data(OS_FILE)
+    families, definitions = _os(c, os_data, required) if os_data is not None else ({}, {})
     hardware = {}
     folder = root / HARDWARE_DIR
     if folder.is_dir():
@@ -546,7 +592,8 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
         hardware=hardware, roles=_roles(c, roles, "roles.yml") if roles is not None else {},
         cpus=_cpus(c, cpus) if cpus is not None else {}, phases=phases, profiles=profiles,
         class_params=class_values if required else {},
-        site_class_params={} if required else class_values)
+        site_class_params={} if required else class_values,
+        os_families=families, os_definitions=definitions)
 
 
 def _validate(c: Check, cat: Catalogue) -> None:
@@ -581,6 +628,41 @@ def _validate(c: Check, cat: Catalogue) -> None:
         if profile.cpu is not None and profile.cpu not in cat.cpus:
             c.add(f"hardware {profile.name}: cpu {profile.cpu} is no row of cpus.yml")
     _validate_table(c, cat)
+    _validate_os(c, cat)
+
+
+def _validate_os(c: Check, cat: Catalogue) -> None:
+    """The merged table: what a family names exists and says what it claims to."""
+    families = cat.os_families
+    managed = cat.classes.get(MANAGED)
+    rows = [r for table_rows in cat.profiles.values() for r in table_rows]
+    for family in families.values():
+        where = f"{OS_FILE} family {family.name}"
+        if family.like is not None:
+            target = families.get(family.like)
+            if target is None or target.site or target.collection is None:
+                c.add(f"{where}: like {family.like} is no product family with a collection; "
+                      "without like the family gets what the site's classes name")
+        if family.collection is not None and managed is not None and (
+                family.name not in managed.os_profiles):
+            c.add(f"{where}: no base profile: class {MANAGED} has no key for it")
+        for role in family.also_runs:
+            mine = [r for r in rows if r.role == role]
+            if role not in cat.roles:
+                c.add(f"{where}: also_runs {role}: no such role in the catalogue")
+            elif not any(r.os and family.name not in r.os and family.like not in r.os
+                         for r in mine):
+                c.add(f"{where}: also_runs {role}: no row of it excludes the family; delete "
+                      "the entry")
+    stated: dict[tuple[str, str, str | None], str] = {}
+    for definition in cat.os_definitions.values():
+        where = f"{OS_FILE} definition {definition.name}"
+        if definition.family not in families:
+            c.add(f"{where}: family {definition.family} is in no os.yml")
+        triple = (definition.family, definition.release, definition.variant)
+        other = stated.setdefault(triple, definition.name)
+        if other != definition.name:
+            c.add(f"{where}: states what {other} states; delete what the product now ships")
 
 
 def row_key(cat: Catalogue, row: ProfileRow) -> tuple[int, int]:
@@ -634,12 +716,21 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
                     row_key(cat, r) for r in by_role[row.role])):
                 c.add(f"{at}: after {before} ({row.why}), but the phases and table order run "
                       f"{before} later; move one of the rows")
+        for word in row.os:
+            if word not in cat.os_families:
+                c.add(f"{at}: os {word} is no family of os.yml")
     for cls in cat.classes.values():
-        for profile in cls.profiles:
+        for profile in (*cls.profiles, *(p for ps in cls.os_profiles.values() for p in ps)):
             if profile not in cat.profiles:
                 c.add(f"class {cls.name}: profile {profile} is in no profiles.yml")
-    for level, table in (("product", cat.class_params), ("site", cat.site_class_params)):
-        for cls, values in table.items():
+        for word in cls.os_profiles:
+            if word not in cat.os_families:
+                c.add(f"class {cls.name}: profiles: {word} is no family of os.yml")
+        if cls.os_profiles and MANAGED not in expand_classes(cat, (cls.name,)):
+            c.add(f"class {cls.name}: profiles by family on a class that does not imply "
+                  f"{MANAGED}: the mapping can never apply, no other host states an OS it reads")
+    for level, layer in (("product", cat.class_params), ("site", cat.site_class_params)):
+        for cls, values in layer.items():
             where = f"profiles.yml {level} class {cls}"
             if cls not in cat.classes:
                 c.add(f"{where}: no class {cls}")
@@ -664,13 +755,38 @@ def _merge(c: Check, base: Catalogue, layer: Catalogue, where: str) -> Catalogue
         for key in sorted(set(site_values.get(cls, {})) & set(values)):
             c.add(f"{where}: class {cls} value {key} is set by another site layer already")
         site_values.setdefault(cls, {}).update(values)
+    families = dict(base.os_families)
+    for name, family in layer.os_families.items():
+        other = families.get(name)
+        if other is None:
+            if not family.distributions:
+                c.add(f"{where}: os family {name}: missing distributions, what a host of it "
+                      "may report")
+            families[name] = replace(family, site=True)
+        elif other.site or other.also_runs:
+            c.add(f"{where}: os family {name} is stated by another site layer already")
+        elif family.like is not None or family.distributions:
+            c.add(f"{where}: os family {name} is the product's; a site adds also_runs here, "
+                  "and definitions beside it")
+        else:
+            families[name] = replace(other, also_runs=family.also_runs)
+    definitions = dict(base.os_definitions)
+    for name, definition in layer.os_definitions.items():
+        other = definitions.get(name)
+        if other is not None:
+            c.add(f"{where}: os definition {name} is stated by another site layer already"
+                  if other.site else
+                  f"{where}: os definition {name} is a product row; delete what the product "
+                  "now ships")
+        definitions[name] = replace(definition, site=True)
     return replace(base, service_types={**base.service_types, **layer.service_types},
                    classes={**base.classes, **layer.classes},
                    hardware={**base.hardware, **layer.hardware},
                    roles={**base.roles,
                           **{n: replace(r, site=True) for n, r in layer.roles.items()}},
                    cpus={**base.cpus, **layer.cpus},
-                   profiles={**base.profiles, **profiles}, site_class_params=site_values)
+                   profiles={**base.profiles, **profiles}, site_class_params=site_values,
+                   os_families=families, os_definitions=definitions)
 
 
 @cache

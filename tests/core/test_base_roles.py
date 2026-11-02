@@ -221,6 +221,30 @@ def test_the_origins_are_security_only_and_clear_the_vendors_first(projected, fa
     assert 'Automatic-Reboot "false"' in text
 
 
+def test_a_distribution_without_origins_is_refused_unless_named(projected):
+    """Decision 68: another distribution's origins match nothing, a host that looks patched
+    and is not."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    [guard] = [t for t in _trusted(_role("unattended_updates") / "tasks" / "main.yml")
+               if t["name"] == "Refuse a distribution without security origins"]
+    table = _trusted(_role("unattended_updates") / "vars" / "main.yml")
+
+    def holds(distribution: str, origins: list) -> bool:
+        templar = Templar(loader=DataLoader(), variables={
+            **table, "unattended_updates_origins": origins,
+            "ansible_facts": {"distribution": distribution}})
+        return all(templar.evaluate_conditional(c)
+                   for c in guard["ansible.builtin.assert"]["that"])
+
+    assert holds("Ubuntu", []) and holds("Debian", [])
+    assert not holds("Sundial Linux", [])
+    assert holds("Sundial Linux", ["origin=Sundial,archive=security"])
+    hv = {**projected["example"].hosts["hv1"], "unattended_updates_origins": ["origin=X"]}
+    assert '"origin=X";' in render("unattended_updates", "52fundament-unattended-upgrades.j2", hv)
+
+
 def test_the_empty_oncalendar_precedes_the_window(projected):
     for inv in projected.values():
         for hv in inv.hosts.values():

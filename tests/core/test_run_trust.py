@@ -29,7 +29,7 @@ def converge_apply() -> str:
     """The apply expression converge.yml carries, read from the playbook itself."""
     play = yaml.safe_load((ROOT / "collections" / "ansible_collections" / "fundament" /
                            "core" / "playbooks" / "converge.yml").read_text())
-    exprs = {p["tasks"][0]["ansible.builtin.include_role"]["apply"]["tags"]
+    exprs = {p["tasks"][-1]["ansible.builtin.include_role"]["apply"]["tags"]
              for p in play[1:]}
     assert exprs == {APPLY}
     return APPLY

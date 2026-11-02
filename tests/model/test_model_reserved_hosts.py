@@ -17,7 +17,7 @@ from fundament_model.load_net import NOT_ROUTABLE
 
 ROOT = Path(__file__).resolve().parents[2]
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
-HOST = ('kind: machine\nclasses: [managed]\ninterfaces:\n'
+HOST = ('kind: machine\nos: debian-12\nclasses: [managed]\ninterfaces:\n'
         '  - {name: eth0, type: ethernet, mac: "02:00:00:00:0a:09"}\n')
 
 

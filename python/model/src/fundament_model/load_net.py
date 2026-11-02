@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ._check import DOTTED, NAME, Check
+from ._check import DOTTED, NAME, OS_KEY, Check
 from ._parse import named, pointers_of, prefix_of
 from .addressing import host_address
 from .entities import (
@@ -35,7 +35,7 @@ from .entities import (
 from .load_cloud import cloud_placement_of
 from .load_virt import placement_of
 from .params import role_values
-from .query import expand_classes
+from .query import expand_classes, os_unknown
 from .yamlio import read_yaml
 
 
@@ -398,7 +398,8 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
 
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
-             "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked")
+             "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
+             "os")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -453,7 +454,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         params=_params(c, data.get("params"), where),
         login=_login(c, data.get("login"), where),
         reach=_reach(c, data.get("reach"), where),
-        parked=c.flag(data, "parked", where), cloud=cloud)
+        parked=c.flag(data, "parked", where), cloud=cloud,
+        os=c.text(data, "os", where, default=None, pattern=OS_KEY))
 
 
 def validate_hosts(c: Check, site: Site) -> None:
@@ -485,6 +487,23 @@ def validate_hosts(c: Check, site: Site) -> None:
             c.add(f"{where}: a BIOS policy needs the host's hardware profile")
         role_values(c, cat.roles, host.params, where, per_host=True)
         managed = MANAGED in expand_classes(cat, host.classes)
+        if host.os is None:
+            if managed:
+                c.add(f"{where}: managed, so it states os: <definition> "
+                      f"({', '.join(sorted(cat.os_definitions))})")
+        elif host.os not in cat.os_definitions:
+            c.add(os_unknown(cat, host.os, where))
+        elif managed:
+            family = cat.os_families[cat.os_definitions[host.os].family]
+            for cls in sorted(expand_classes(cat, host.classes)):
+                spec = cat.classes.get(cls)
+                # A family nothing ships and nothing resembles gets what the site's classes
+                # name; every other one must find its key.
+                if spec and spec.os_profiles and (
+                        family.collection is not None or family.like is not None
+                ) and family.name not in spec.os_profiles and family.like not in spec.os_profiles:
+                    c.add(f"{where}: class {cls} has profiles for "
+                          f"{', '.join(sorted(spec.os_profiles))}, none for family {family.name}")
         if managed and (host.login is not None or host.reach is not None):
             c.add(f"{where}: login and reach are for a play target outside the converge; a "
                   "managed host is reached as root by the converge")

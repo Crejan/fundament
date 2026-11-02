@@ -1,4 +1,5 @@
 kind: machine
+os: debian-12
 classes: [hypervisor]
 hardware: generic-server
 interfaces:

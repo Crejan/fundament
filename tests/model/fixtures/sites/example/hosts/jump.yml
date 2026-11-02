@@ -1,4 +1,5 @@
 kind: container
+os: debian-12
 classes: [bastion]
 interfaces:
   - {name: net0, type: ethernet, mac: "02:00:00:00:02:02"}

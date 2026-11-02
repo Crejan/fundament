@@ -1,5 +1,6 @@
 # A cloud VM that dials the appliance's WireGuard hub and books the estate's nodes.
 kind: cloud_vm
+os: debian-12
 classes: [edge-node]
 presence: ephemeral
 interfaces:

@@ -47,6 +47,13 @@ argument_specs:
         required: true
         description: The host kit's prefix, whose current venv carries the restart pass;
           bound from the host kit's input.
+      unattended_updates_origins:
+        type: list
+        elements: str
+        default: []
+        description: The Origins-Pattern entries of a Debian-family distribution, in place of
+          the role's table; required for a distribution the table does not hold, which the
+          role refuses otherwise. A class value.
       unattended_updates_exclude:
         type: list
         elements: str

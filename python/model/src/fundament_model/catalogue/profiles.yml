@@ -2,7 +2,7 @@
 # Rows sort by phase, then by their place in the table (product rows, then a site's);
 # `after` names roles a row must follow, with `why`, and the loader refuses a table
 # whose sort breaks one. `when` is a model predicate, `bind` a binding in
-# fundament_model.bindings. `classes` holds the product's class values of role options.
+# fundament_model.bindings, `os` the OS families a row runs on, refused elsewhere. `classes` holds the product's class values of role options.
 # Every other profile arrives with the unit that ships its roles.
 phases: [gate, os, access, identity, storage, service, observe, harden]
 profiles:
@@ -28,12 +28,14 @@ profiles:
   # A realm member (identity/client.md): the join, the login gate, the ticket sync.
   directory-client:
     - {role: fundament.linux.identity_client, phase: identity, when: realm_member,
-       bind: identity_client, after: [fundament.linux.admin_keys],
+       os: [debian, ubuntu], bind: identity_client, after: [fundament.linux.admin_keys],
        why: "root's key source is final before the client changes how sshd authenticates"}
-    - {role: fundament.linux.login_gate, phase: identity, when: realm_member, bind: login_gate,
+    - {role: fundament.linux.login_gate, phase: identity, when: realm_member,
+       os: [debian, ubuntu], bind: login_gate,
        after: [fundament.linux.identity_client, fundament.linux.host_kit],
        why: "the gate falls through to pam_sss, which the client puts in place; the gate is a kit program"}
-    - {role: fundament.linux.ticket_sync, phase: service, when: realm_member, bind: ticket_sync,
+    - {role: fundament.linux.ticket_sync, phase: service, when: realm_member,
+       os: [debian, ubuntu], bind: ticket_sync,
        after: [fundament.linux.identity_client, fundament.linux.host_kit],
        why: "needs the join and the kit, and, for sharing, the home mount, which phase storage places first"}
 classes:

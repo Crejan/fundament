@@ -272,6 +272,8 @@ class HostClass:
     guests: bool  # a host of this class may carry containers and VMs
     profiles: tuple[str, ...]
     secrets: tuple[CatalogueSlot, ...]
+    # The mapping form of `profiles`: family -> profiles, the family's or its `like`'s.
+    os_profiles: dict[str, tuple[str, ...]] = field(default_factory=dict)
     grants: dict[str, Grant] = field(default_factory=dict)
     command_accounts: dict[str, CommandAccount] = field(default_factory=dict)
     accounts: dict[str, Account] = field(default_factory=dict)
@@ -324,6 +326,27 @@ class ProfileRow:
     why: str | None  # the reason for `after`
     bind: str | None  # the binding (bind_<name>) that supplies its model-derived inputs
     position: int  # product rows in file order, then site rows
+    os: tuple[str, ...] = ()  # the families it runs on, refused elsewhere; empty: any
+
+
+@dataclass(frozen=True)
+class OsDefinition:
+    """An operating system by the key a host writes; its media are `Image` rows."""
+    name: str
+    family: str
+    release: str  # the distribution's own number, at the precision it promises
+    variant: str | None = None
+    site: bool = False  # `catalogue._merge` sets it: the site's own statement
+
+
+@dataclass(frozen=True)
+class OsFamily:
+    name: str
+    collection: str | None  # the shipped collection supporting it; None: none ships
+    distributions: tuple[str, ...]  # what a host of it may report as its distribution fact
+    like: str | None = None  # a product family with a collection; only on a site's family
+    also_runs: tuple[str, ...] = ()  # roles whose rows' `os` the site lifts for this family
+    site: bool = False  # `catalogue._merge` sets it: the site's own statement
 
 
 @dataclass(frozen=True)
@@ -338,6 +361,8 @@ class Catalogue:
     # Class values of role options: the product's (product classes) and the site's (any).
     class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
     site_class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
+    os_families: dict[str, OsFamily] = field(default_factory=dict)
+    os_definitions: dict[str, OsDefinition] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -493,6 +518,7 @@ class Host:
     reach: str | None = None  # the carrier host
     parked: bool = False  # kept in the model, reached by no converge
     cloud: CloudPlacement | None = None  # a cloud_vm's booking
+    os: str | None = None  # an OS definition's key; required on a managed host
 
 
 @dataclass(frozen=True)
@@ -846,7 +872,7 @@ class PveStorage:
 class Image:
     name: str
     kind: str
-    family: str
+    os: str | None  # an OS definition's key; None: a vendor image of an unmanaged guest
     arch: str
     source: str
     version: str | None
@@ -854,7 +880,6 @@ class Image:
     cloud_init: str
     ostype: str | None
     secure_boot: bool  # the image boots with Secure Boot on
-    classes: tuple[str, ...] = ()  # the default of a guest of its kind with one of these
 
 
 @dataclass(frozen=True)

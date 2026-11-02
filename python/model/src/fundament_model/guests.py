@@ -7,7 +7,7 @@ from typing import Any
 
 from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import certificate_share
-from .entities import Host, Image, MountRow, Site, ZfsPool
+from .entities import MANAGED, Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
 from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
 from .resolve import host_addresses, site_addresses
@@ -116,11 +116,23 @@ def prompt_pools(site: Site, host: Host) -> list[str]:
 
 
 def image_candidates(site: Site, host: Host) -> list[str]:
-    """The images whose classes the guest has (implied included) and whose kind its
-    kind boots: a container a template, a VM any other."""
-    have = expand_classes(site.catalogue, host.classes)
-    return [i.name for i in site.virt.images.values() if have & set(i.classes)
+    """The images of the guest's OS whose kind its kind boots: a container a template, a VM
+    any other."""
+    return [i.name for i in site.virt.images.values() if i.os == host.os
             and (i.kind == "template") == (host.kind == "container")]
+
+
+def image_of(site: Site, host: Host) -> Image | None:
+    """The guest's medium: the one its placement names, else on a managed guest the one image
+    of its OS. An unmanaged guest that names none has none; the load refuses a managed guest's
+    bad choice."""
+    images = site.virt.images
+    if host.placement.image is not None:
+        return images.get(host.placement.image)
+    if host.os is None or MANAGED not in expand_classes(site.catalogue, host.classes):
+        return None
+    found = image_candidates(site, host)
+    return images[found[0]] if len(found) == 1 else None
 
 
 def onboot(site: Site, host: Host) -> bool:
@@ -180,7 +192,7 @@ def guest(site: Site, host: str) -> GuestSpec:
         memory=chassis.get("memory"), vcpus=chassis.get("vcpus"), disk=chassis.get("disk"),
         swap=chassis.get("swap"), onboot=onboot(site, h), startup=chassis.get("startup"),
         storage=place.storage, efi_storage=place.efi_storage,
-        image=site.virt.images.get(place.image or next(iter(image_candidates(site, h)), "")),
+        image=image_of(site, h),
         nics=tuple(nics), mounts=tuple(guest_mounts(site, host)),
         options=dict(place.vm or place.container))
 

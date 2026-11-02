@@ -1,5 +1,6 @@
 # The tunnel anchor booked nodes dial; the booking host is its one management peer.
 kind: machine
+os: debian-12
 classes: [managed]
 interfaces:
   - {name: eth0, type: ethernet, mac: "02:00:00:00:0a:01"}

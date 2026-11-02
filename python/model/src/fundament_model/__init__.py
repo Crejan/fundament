@@ -28,13 +28,14 @@ from .datasets import (
 )
 from .derived import all_flows, rendered_flows
 from .edge import cert_probes, certificates, public_records, publications
-from .entities import Catalogue, Host, PortRange, Site
+from .entities import Catalogue, Host, OsDefinition, OsFamily, PortRange, Site
 from .errors import ModelError
 from .guests import (
     cluster_peers,
     connection,
     guest,
     guest_mounts,
+    image_of,
     memory_budget,
 )
 from .hostnet import (
@@ -126,6 +127,8 @@ from .query import (
     home_mounts,
     hosts_with_class,
     names,
+    os_like,
+    os_of,
     providers,
     scrape_targets,
     segments_with_role,
@@ -145,7 +148,8 @@ except PackageNotFoundError:  # imported from the source tree before `uv sync` i
 __all__ = [
     "Address", "AerleonExport", "Catalogue", "Client", "DhcpOptions", "Export", "Federation",
     "Finding", "Host", "HostKey", "Hub", "Inventory", "Issuer", "LocalUser", "ModelError", "Mount",
-    "Name", "Nat", "NodeTunnel", "Param", "PersonProfile", "PortRange", "ProjectedPerson",
+    "Name", "Nat", "NodeTunnel", "OsDefinition", "OsFamily", "Param", "PersonProfile",
+    "PortRange", "ProjectedPerson",
     "RoleEntry", "Rule", "ScrapeTarget", "Site", "accept_ra", "active_classes",
     "active_deliveries", "active_types", "address", "addresses", "admin_sources", "aerleon_export",
     "all_flows", "backend", "backups_on", "cert_probes", "certificates", "classes_of",
@@ -154,7 +158,7 @@ __all__ = [
     "diag_nouns", "egress", "endpoints", "entity_keys", "estate_persons", "expected_up",
     "export_options", "exports_on", "flows_between_segments", "flows_to", "gateway", "grants_on",
     "guest", "guest_mounts", "hbac", "home_mounts", "host_keys", "host_slots",
-    "hosts_with_class", "hubs_of",
+    "hosts_with_class", "hubs_of", "image_of", "os_like", "os_of",
     "idp_clients", "idp_federation", "idp_issuer", "idp_noninteractive", "idp_recovery_group",
     "infopipe_readers", "install_layout",
     "inventory", "key", "known_by", "load_catalogue", "load_site", "load_site_info", "local_users",

@@ -14,13 +14,26 @@
       - unattended_updates_stack_patterns | length == 0 or unattended_updates_stack_command | length > 0
       - (unattended_updates_stack_timeout | string) is match('^[0-9]+\\Z') and unattended_updates_stack_timeout | int > 0
       - (unattended_updates_unit_timeout | string) is match('^[0-9]+\\Z') and unattended_updates_unit_timeout | int > 0
+      - unattended_updates_origins | reject('match', '^[ !#-~]+\\Z') | list | length == 0
       - unattended_updates_kernel_hold.series == '' or unattended_updates_kernel_hold.series is match('^[0-9]+([.][0-9]+)*\\Z')
     fail_msg: >-
       unattended_updates inputs out of grammar: OS family {{ ansible_facts['os_family'] }},
       kit prefix {{ unattended_updates_kit_prefix }}, stack command
       {{ unattended_updates_stack_command }} (a canonical absolute program, set when stack
       patterns are), patterns {{ unattended_updates_exclude + unattended_updates_stack_patterns }},
-      kernel series {{ unattended_updates_kernel_hold.series }}
+      kernel series {{ unattended_updates_kernel_hold.series }}, origins
+      {{ unattended_updates_origins }} (printable, no double quote)
+
+# Another distribution's origins match nothing: a host that looks patched and is not.
+- name: Refuse a distribution without security origins
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] in unattended_updates_security_origins or unattended_updates_origins | length > 0
+    fail_msg: >-
+      distribution {{ ansible_facts['distribution'] }} is not in the role's table of security
+      origins ({{ unattended_updates_security_origins | list | join(', ') }}); name its
+      origins in unattended_updates_origins
+  when: ansible_facts['os_family'] == 'Debian'
 
 - name: Install the updater
   ansible.builtin.package:

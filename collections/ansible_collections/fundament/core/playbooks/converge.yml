@@ -34,6 +34,20 @@
   gather_facts: true
   force_handlers: true
   tasks:
+    # The model and the host agree before any role; a play's own task, since phase 0 gathers
+    # no facts and a role's row would be skipped by --tags. The appended dot separates 12
+    # from 120 and 24.04 from 24.10.
+    - name: Refuse a host whose OS is not the model's
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] in fundament_os.distributions
+          - (ansible_facts['distribution_version'] ~ '.').startswith(fundament_os.release ~ '.')
+        fail_msg: >-
+          host {{ fundament_host }}: the model says {{ fundament_os.name }}
+          (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.run }}"
@@ -54,6 +68,20 @@
   gather_facts: true
   force_handlers: true
   tasks:
+    # The model and the host agree before any role; a play's own task, since phase 0 gathers
+    # no facts and a role's row would be skipped by --tags. The appended dot separates 12
+    # from 120 and 24.04 from 24.10.
+    - name: Refuse a host whose OS is not the model's
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] in fundament_os.distributions
+          - (ansible_facts['distribution_version'] ~ '.').startswith(fundament_os.release ~ '.')
+        fail_msg: >-
+          host {{ fundament_host }}: the model says {{ fundament_os.name }}
+          (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.run }}"
@@ -74,6 +102,20 @@
   gather_facts: true
   force_handlers: true
   tasks:
+    # The model and the host agree before any role; a play's own task, since phase 0 gathers
+    # no facts and a role's row would be skipped by --tags. The appended dot separates 12
+    # from 120 and 24.04 from 24.10.
+    - name: Refuse a host whose OS is not the model's
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] in fundament_os.distributions
+          - (ansible_facts['distribution_version'] ~ '.').startswith(fundament_os.release ~ '.')
+        fail_msg: >-
+          host {{ fundament_host }}: the model says {{ fundament_os.name }}
+          (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.run }}"
@@ -94,6 +136,20 @@
   gather_facts: true
   force_handlers: true
   tasks:
+    # The model and the host agree before any role; a play's own task, since phase 0 gathers
+    # no facts and a role's row would be skipped by --tags. The appended dot separates 12
+    # from 120 and 24.04 from 24.10.
+    - name: Refuse a host whose OS is not the model's
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] in fundament_os.distributions
+          - (ansible_facts['distribution_version'] ~ '.').startswith(fundament_os.release ~ '.')
+        fail_msg: >-
+          host {{ fundament_host }}: the model says {{ fundament_os.name }}
+          (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.run }}"
@@ -114,6 +170,20 @@
   gather_facts: true
   force_handlers: true
   tasks:
+    # The model and the host agree before any role; a play's own task, since phase 0 gathers
+    # no facts and a role's row would be skipped by --tags. The appended dot separates 12
+    # from 120 and 24.04 from 24.10.
+    - name: Refuse a host whose OS is not the model's
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] in fundament_os.distributions
+          - (ansible_facts['distribution_version'] ~ '.').startswith(fundament_os.release ~ '.')
+        fail_msg: >-
+          host {{ fundament_host }}: the model says {{ fundament_os.name }}
+          (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.run }}"
@@ -134,6 +204,20 @@
   gather_facts: true
   force_handlers: true
   tasks:
+    # The model and the host agree before any role; a play's own task, since phase 0 gathers
+    # no facts and a role's row would be skipped by --tags. The appended dot separates 12
+    # from 120 and 24.04 from 24.10.
+    - name: Refuse a host whose OS is not the model's
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] in fundament_os.distributions
+          - (ansible_facts['distribution_version'] ~ '.').startswith(fundament_os.release ~ '.')
+        fail_msg: >-
+          host {{ fundament_host }}: the model says {{ fundament_os.name }}
+          (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.run }}"
@@ -154,6 +238,20 @@
   gather_facts: true
   force_handlers: true
   tasks:
+    # The model and the host agree before any role; a play's own task, since phase 0 gathers
+    # no facts and a role's row would be skipped by --tags. The appended dot separates 12
+    # from 120 and 24.04 from 24.10.
+    - name: Refuse a host whose OS is not the model's
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] in fundament_os.distributions
+          - (ansible_facts['distribution_version'] ~ '.').startswith(fundament_os.release ~ '.')
+        fail_msg: >-
+          host {{ fundament_host }}: the model says {{ fundament_os.name }}
+          (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
     - name: Apply the roles of the host
       ansible.builtin.include_role:
         name: "{{ item.run }}"

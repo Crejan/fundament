@@ -1,4 +1,5 @@
 # A retired desktop the model keeps for its re-enrolment: no converge reaches it.
 kind: machine
+os: debian-12
 classes: [workstation]
 parked: true

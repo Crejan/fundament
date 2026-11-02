@@ -16,6 +16,7 @@ from .entities import (
     Catalogue,
     Endpoint,
     Host,
+    OsDefinition,
     Service,
     ServiceType,
     Site,
@@ -96,6 +97,27 @@ def expand_classes(catalogue: Catalogue, classes: tuple[str, ...] | list[str]) -
 
 def classes_of(site: Site, host: str) -> frozenset[str]:
     return expand_classes(site.catalogue, require_host(site, host).classes)
+
+
+def os_of(site: Site, host: str) -> OsDefinition | None:
+    """The definition the host declares; nothing derives it, an image follows it."""
+    return site.catalogue.os_definitions.get(require_host(site, host).os or "")
+
+
+def os_like(site: Site, host: str) -> str | None:
+    """The product family whose rows and mappings the host's family takes: its `like`, else
+    the family itself. Model-side only; on the host the facts stay the truth."""
+    definition = os_of(site, host)
+    if definition is None:
+        return None
+    return site.catalogue.os_families[definition.family].like or definition.family
+
+
+def os_unknown(catalogue: Catalogue, key: str, where: str) -> str:
+    """The refusal of a key in neither table, for a host and an image alike."""
+    return (f"{where}: os {key} is no definition (there are "
+            f"{', '.join(sorted(catalogue.os_definitions))}); a site may add one in "
+            "catalogue/os.yml")
 
 
 def hosts_with_class(site: Site, cls: str) -> list[str]:

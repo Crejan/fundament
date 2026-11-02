@@ -1,0 +1,15 @@
+# The site's own statements: a family like a product family, one that takes the identity rows on
+# itself, one like nothing, and a release of a product family the product does not list yet.
+families:
+  sundial: {like: ubuntu, distributions: [Sundial Linux]}
+  duskos:
+    like: rhel
+    distributions: [DuskOS]
+    also_runs: [fundament.linux.identity_client, fundament.linux.login_gate,
+                fundament.linux.ticket_sync]
+  nimbus: {distributions: [NimbusBSD]}
+definitions:
+  sundial-22: {family: sundial, release: "22"}
+  duskos-41: {family: duskos, release: "41"}
+  nimbus-7.6: {family: nimbus, release: "7.6"}
+  ubuntu-26.04-server: {family: ubuntu, release: "26.04", variant: server}

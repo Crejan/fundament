@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from fundament_cli.converge import release
+from fundament_model import product_catalogue
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = "fundament_cli/collections/ansible_collections/fundament/core"
@@ -35,6 +36,26 @@ def wheel(tmp_path_factory) -> Path:
                    cwd=ROOT)
     (built,) = out.glob("*.whl")
     return built
+
+
+def test_the_wheel_carries_every_product_role(wheel, tmp_path):
+    """Without force-include a source checkout still passes, and only an installed release
+    breaks."""
+    with zipfile.ZipFile(wheel) as archive:
+        archive.extractall(tmp_path)
+    root = tmp_path / "fundament_cli" / "collections"
+    assert release.role_refusals(product_catalogue().roles, root) == []
+
+
+def test_every_collection_of_the_os_table_is_in_the_release():
+    """And a family without one is known, nothing shipped; product keys follow the convention."""
+    cat = product_catalogue()
+    named = {f.collection for f in cat.os_families.values() if f.collection is not None}
+    assert named == {"fundament.linux"}
+    base = release.collection_root() / "ansible_collections"
+    assert all((base / c.replace(".", "/") / "galaxy.yml").is_file() for c in named)
+    for key, row in cat.os_definitions.items():
+        assert key == "-".join(filter(None, (row.family, row.release, row.variant)))
 
 
 def test_the_wheel_carries_the_core_collection(wheel):

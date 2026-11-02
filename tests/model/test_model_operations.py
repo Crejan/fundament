@@ -146,7 +146,8 @@ def test_operations_refusals(copy, rel, old, new, problem):
 def test_the_identity_tier_reboots_last(copy):
     # dir1 becomes converged: the directory's provider joins store (the IdP's) in the
     # identity tier, rebooted after the shared services it precedes in the converge.
-    copy.replace("hosts/dir1.yml", "kind: container\n", "kind: container\nclasses: [bastion]\n")
+    copy.replace("hosts/dir1.yml", "kind: container\n",
+                 "kind: container\nos: debian-12\nclasses: [bastion]\n")
     assert reboot_tiers(copy.load()) == (("desk1",), ("anchor1", "jump", "spoke1"),
                                          ("dir1", "store"))
 

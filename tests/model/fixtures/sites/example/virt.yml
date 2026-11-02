@@ -5,16 +5,14 @@ storages:
 images:
   debian-ct:
     kind: template
-    family: debian
+    os: debian-12
     arch: amd64
     source: http://images.example.org/debian-12-standard.tar.zst
     version: "12"
     cloud_init: none
-    # The bastion containers' image, unless a placement names another.
-    classes: [bastion]
   debian-cloud:
     kind: cloud
-    family: debian
+    os: debian-12
     arch: amd64
     source: http://images.example.org/debian-12-generic.qcow2
     version: "12"

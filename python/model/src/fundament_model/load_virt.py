@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ._check import NAME, Check
+from ._check import NAME, OS_KEY, Check
 from ._parse import named, table
 from .entities import (
     CLOUD_INIT,
@@ -14,6 +14,7 @@ from .entities import (
     FIRMWARE,
     IMAGE_KINDS,
     MACHINES,
+    MANAGED,
     STORAGE_TYPES,
     VM_DEFAULTS,
     Cluster,
@@ -24,8 +25,8 @@ from .entities import (
     Site,
     Virt,
 )
-from .guests import image_candidates, memory_budget, node_pool, prompt_pools
-from .query import expand_classes
+from .guests import image_candidates, image_of, memory_budget, node_pool, prompt_pools
+from .query import expand_classes, os_unknown
 from .resolve import Address, host_addresses
 
 # A guest's size, in the units NetBox and Infrahub take whole numbers in:
@@ -176,8 +177,8 @@ def virt_of(c: Check, data: Any) -> Virt:
     for name, raw in table(c, data, "images", "virt.yml"):
         where = f"image {name}"
         if not named(c, name, where) or not c.mapping(
-                raw, where, ("kind", "family", "arch", "source", "cloud_init"),
-                ("version", "sha256", "ostype", "secure_boot", "classes")):
+                raw, where, ("kind", "arch", "source", "cloud_init"),
+                ("os", "version", "sha256", "ostype", "secure_boot")):
             continue
         sha = c.text(raw, "sha256", where, default=None)
         if sha is not None and not _SHA256.fullmatch(sha):
@@ -186,12 +187,11 @@ def virt_of(c: Check, data: Any) -> Virt:
         dialect = c.text(raw, "cloud_init", where, choices=CLOUD_INIT)
         if kind and dialect:
             images[name] = Image(
-                name=name, kind=kind, family=c.text(raw, "family", where, pattern=NAME) or "",
+                name=name, kind=kind, os=c.text(raw, "os", where, default=None, pattern=OS_KEY),
                 arch=c.text(raw, "arch", where) or "", source=c.text(raw, "source", where) or "",
                 version=str(raw["version"]) if raw.get("version") is not None else None,
                 sha256=sha, cloud_init=dialect, ostype=c.text(raw, "ostype", where, default=None),
-                secure_boot=c.flag(raw, "secure_boot", where),
-                classes=c.names(raw, "classes", where, pattern=NAME))
+                secure_boot=c.flag(raw, "secure_boot", where))
     for name, raw in table(c, data, "clusters", "virt.yml"):
         where = f"cluster {name}"
         if named(c, name, where) and c.mapping(raw, where, ("members", "master", "link"),
@@ -238,27 +238,30 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
         if locked and place.chassis.get("onboot"):
             problems.append(f"{where}: onboot on pool {locked[0]}, which a hand unlocks after "
                             "every boot (key: prompt); leave onboot out")
-        name = place.image
-        if name is None:
+        managed = MANAGED in expand_classes(cat, host.classes)
+        image = image_of(site, host)
+        if place.image is not None and image is None:
+            problems.append(f"{where}: image {place.image} is no image of virt.yml")
+        elif place.image is None and image is None and managed and host.os is not None:
             found = image_candidates(site, host)
-            if len(found) > 1:
-                problems.append(f"{where}: images {', '.join(found)} are both the default of "
-                                "its classes; name one in the placement")
-            name = found[0] if len(found) == 1 else None
-        if name is not None:
-            image = virt.images.get(name)
-            if image is None:
-                problems.append(f"{where}: image {name} is no image of virt.yml")
-            elif (host.kind == "container") != (image.kind == "template"):
+            problems.append(f"{where}: os {host.os}: images {', '.join(found)} all fit; name one "
+                            "in the placement" if found else
+                            f"{where}: os {host.os}: no image of virt.yml has that os and a kind "
+                            f"a {host.kind} boots; add one or name one in the placement")
+        elif image is not None:
+            if managed and host.os is not None and image.os != host.os:
+                problems.append(f"{where}: os {host.os}, but image {image.name} has "
+                                + (f"os {image.os}" if image.os else "no os")
+                                + "; a managed guest's image carries its os")
+            if (host.kind == "container") != (image.kind == "template"):
                 problems.append(f"{where}: image {image.name} is a {image.kind}; a container "
                                 "takes a template, a vm any other kind")
             elif place.vm.get("secure_boot") and not image.secure_boot:
                 problems.append(f"{where}: secure_boot on, but image {image.name} does not "
                                 "boot with it")
     for image in virt.images.values():
-        for cls in image.classes:
-            if cls not in cat.classes:
-                problems.append(f"image {image.name}: class {cls} is not in the catalogue")
+        if image.os is not None and image.os not in cat.os_definitions:
+            problems.append(os_unknown(cat, image.os, f"image {image.name}"))
     for store in virt.storages.values():
         where = f"pve storage {store.name}"
         if store.type == "zfspool":

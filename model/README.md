@@ -61,7 +61,8 @@ tests.
   endpoints are on), `boot_files` (firmware -> file a boot provider hands out
   through DHCP), and the blocks below.
 - `classes.yml` - per class: `description`, optional `profiles`
-  (profile-table entries), `kinds` (host kinds it applies to), `implies`
+  (profile-table entries: a list, or a mapping of OS family to list on a class
+  implying `managed`; a family takes its key, else its `like`'s), `kinds` (host kinds it applies to), `implies`
   (classes it includes), `guests` (a host of the class carries containers and
   VMs) and the blocks below. A class declares no parameters: a parameter is
   declared once, at its role.
@@ -109,6 +110,25 @@ tests.
   boards that carry it share, for values that follow the CPU, not the board.
   Site rows; the product ships none.
 - `profiles.yml` - the profile table (below).
+- `os.yml` - `families` and `definitions`, below.
+
+### Operating systems
+
+`os.yml`, both layers. `definitions`: key -> `{family, release, variant?}`,
+what a host and an image write as `os`; `release` is a string (a bare `22.10`
+would read as `22.1`), and two rows may not state one family, release and
+variant. `families`, product layer: name -> `{collection?, distributions}`; no
+`collection` means known, nothing shipped. `distributions` is what a host may
+report as its distribution fact. A site adds a family as `{distributions, like?,
+also_runs?}`, where `like` names a product family with a collection and decides
+which rows and mappings apply, never a branch inside a role; under a product
+family's name it may state `also_runs` only, and definitions beside it. A family
+without `collection` and `like` gets what the site's classes name, and a managed
+host on it that runs no role is refused. `also_runs` lifts a row's `os` for the
+family and nothing else; a name no row excludes is refused. `os_of(site, host)`
+is the definition the host declares, `os_like(site, host)` its `like` or family.
+The converge's tier plays refuse a host whose facts disagree with its
+`fundament_os`, projected on managed hosts.
 
 Blocks on a type or a class. A block is **active** while its type has a
 provider or its class a host (implied classes count); what consumes a block
@@ -138,7 +158,7 @@ reads only the active ones (`active_types`, `active_classes`).
 
 `profiles.yml`, both layers: `phases` (the product's only, exactly `gate`,
 `os`, `access`, `identity`, `storage`, `service`, `observe`, `harden`),
-`profiles: name -> [{role, phase, tags?, when?, after?, why?, bind?}]` (a
+`profiles: name -> [{role, phase, tags?, when?, after?, why?, bind?, os?}]` (a
 site adds new names only) and `classes: <class> -> {params}`: in the
 product layer the product's class values (product classes), in a site
 layer the site's class values (any class), `<role>.<option>` keys. A row's
@@ -147,7 +167,9 @@ layer the site's class values (any class), `<role>.<option>` keys. A row's
 entries, `diag`: its blocks carry diag verbs, `realm_member`); `after`
 lists roles the row follows on one host and needs `why` (and `why` needs
 `after`); `bind` names `bind_<name>(site, host)` in
-`fundament_model.bindings`, which comes with its role. Rows sort by phase,
+`fundament_model.bindings`, which comes with its role; `os` lists the families
+the row runs on and is refused, not skipped, on any other (its `like` and
+`also_runs` admit one). Rows sort by phase,
 then table position (product rows in file order, then the site's); the
 loader refuses an `after` that some host's sort could break (every row of
 the earlier role must sort ahead of every row of the later one) and a class
@@ -188,7 +210,7 @@ group tiers.
 
 ```
 site.yml                   identity of the site
-catalogue/                 the site's own types, classes, hardware profiles
+catalogue/                 the site's own types, classes, hardware profiles, operating systems
 collections/               the site's own roles, run on their hosts (ansible_collections/<ns>/<collection>/roles/<role>/)
 segments.yml               address plan
 attachments/<segment>.yml  who holds which index on a segment
@@ -354,6 +376,8 @@ container or VM `placement`, and:
   a segment with a pool. `retired` keeps a name so nobody takes it; nobody
   answers it. `public` marks a name at a `public` segment that is also a
   public record.
+- `os`: an OS definition's key; required on a host with `managed`, optional on
+  any other, where it is checked and no gate reads it.
 - `placement`: `{parent, vmid, chassis?, storage?, efi_storage?, image?,
   ...}`; the parent is a machine of a class with `guests` and holds an
   attachment on every segment the guest is on (the bridge); vmids are
@@ -362,7 +386,9 @@ container or VM `placement`, and:
   true or false (left out: true); `startup` is `{order, up?, down?}`.
   `storage` and `efi_storage` name storages of `virt.yml` the parent is a
   node of; `image` an image there (a container takes a `template`, a VM any
-  other kind). A VM takes `firmware` (`efi`), `secure_boot` (false; the
+  other kind), on a managed guest one carrying the guest's `os`; left out, a
+  managed guest takes the one image of its `os` and kind, none or several
+  refused, and an unmanaged guest has no image. A VM takes `firmware` (`efi`), `secure_boot` (false; the
   image must boot with it), `machine` (`q35` or `i440fx`), `cpu` (`host`),
   `cpu_affinity` (a core set like `0-7,16-23`), `balloon` (true), `agent`
   (true), `serial` (false), `pci` (a subset of the parent's
@@ -885,13 +911,11 @@ the source; `shift` maps ids for an unprivileged guest.
   `zfspool` storage spans its nodes: every node carries a pool of that name
   (its `name` on the host), and a path is a declared dataset of each node's
   pool.
-- `images`: name -> `{kind, family, arch, source, cloud_init, version?,
-  sha256?, ostype?, secure_boot?, classes?}`: `kind` is `template`, `cloud`,
+- `images`: name -> `{kind, arch, source, cloud_init, os?, version?,
+  sha256?, ostype?, secure_boot?}`: `os` is an OS definition's key, left out only
+  on a vendor image of an unmanaged guest; `version` the artefact's own; `kind` is `template`, `cloud`,
   `appliance` or `iso`; `cloud_init` is `pve`, `nocloud` or `none`;
-  `secure_boot` says the image boots with Secure Boot on (default false);
-  `classes` makes it the default image of a guest of its kind (a container a
-  template, a VM any other) with one of them, implied included, that names no
-  image; two candidates are refused.
+  `secure_boot` says the image boots with Secure Boot on (default false).
 - `clusters`: name -> `{members, master, link, ha?, qdevice?}`: every member
   holds an address on the `link` segment and is in one cluster only;
   `master` is the member the others join; `qdevice` a `qnetd` service. No

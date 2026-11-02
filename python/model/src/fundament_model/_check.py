@@ -12,6 +12,8 @@ _LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
 NAME = re.compile(rf"{_LABEL}")
 DOTTED = re.compile(rf"{_LABEL}(\.{_LABEL})*")
 MAC = re.compile(r"([0-9a-f]{2}:){5}[0-9a-f]{2}")
+# An OS definition's key: dots for a release (`NAME` has none), no brace, percent or hash.
+OS_KEY = re.compile(r"[a-z0-9][a-z0-9.-]*[a-z0-9]")
 # A collection role's fully qualified name, Ansible's charset per segment and exactly three
 # segments: a path, a bare name or a `..` never reaches include_role (C2).
 ROLE = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")

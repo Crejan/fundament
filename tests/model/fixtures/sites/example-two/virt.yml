@@ -1,6 +1,14 @@
 storages:
   local: {type: lvmthin, backing: pve/data, nodes: [hv1, hv2]}
   vmdata: {type: zfspool, backing: tank, nodes: [hv1, hv2]}
+images:
+  debian-ct:
+    kind: template
+    os: debian-12
+    arch: amd64
+    source: http://images.example.org/debian-12-standard.tar.zst
+    version: "12"
+    cloud_init: none
 clusters:
   pair:
     members: [hv1, hv2]

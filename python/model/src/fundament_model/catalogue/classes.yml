@@ -1,12 +1,12 @@
 # Host classes: what a host is for. A host lists its classes; a class may
 # imply others (every converged host is `managed`), restrict the host kinds
 # it applies to, and allow guests. `profiles` name the profile-table entries
-# (profiles.yml) that bind the class to roles; a class names only profiles
-# that ship rows.
+# (profiles.yml) that bind the class to roles, as a list or per OS family; a
+# class names only profiles that ship rows.
 
 managed:
   description: A host the product converges.
-  profiles: [base]
+  profiles: {debian: [base], ubuntu: [base], rhel: [base]}
   # The controller's automation key, root's on every host (base/baseline.md 2); pinned:
   # hosts trust its public half, so `put --replace` is refused (decision 53).
   secrets:

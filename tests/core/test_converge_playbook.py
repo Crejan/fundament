@@ -49,13 +49,50 @@ def test_one_play_per_tier_in_the_model_order(plays):
         f"{{{{ fundament_run.tiers.{t} }}}}" for t in TIERS]
     for play, tier in zip(tiers, TIERS, strict=True):
         assert play["force_handlers"] is True and play["gather_facts"] is True
-        [task] = play["tasks"]
+        [gate, task] = play["tasks"]
+        assert gate["tags"] == "always" and "ansible.builtin.assert" in gate
         assert task["tags"] == "always"
         assert task["loop"] == f"{{{{ fundament_run.tier_roles.{tier} | default([]) }}}}"
         assert task["ansible.builtin.include_role"]["name"] == "{{ item.run }}"
         assert task["ansible.builtin.include_role"]["apply"] == {
             "tags": "{{ item.tags + [item.phase, item.role] }}"}
         assert "inventory_hostname not in fundament_run.hub_only" in task["when"]
+
+
+@pytest.mark.parametrize("distribution, version, distributions, release, holds", [
+    ("Debian", "12.5", ["Debian"], "12", True),
+    ("Debian", "12", ["Debian"], "12", True),
+    ("Debian", "13.1", ["Debian"], "12", False),
+    ("Debian", "120.1", ["Debian"], "12", False),  # the appended dot is the trap
+    ("Ubuntu", "24.04", ["Ubuntu"], "24.04", True),
+    ("Ubuntu", "24.10", ["Ubuntu"], "24.04", False),
+    ("Debian", "NA", ["Debian"], "12", False),
+    ("Rocky", "9.4", ["RedHat", "Rocky", "AlmaLinux"], "9", True),
+    ("Ubuntu", "24.04", ["Debian"], "24.04", False),
+])
+def test_the_gate_holds_model_and_host_to_each_other(distribution, version, distributions,
+                                                     release, holds):
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    loader = DataLoader()
+    plays = loader.load_from_file(str(CORE / "playbooks" / "converge.yml"),
+                                  trusted_as_template=True)
+    variables = {"ansible_facts": {"distribution": distribution,
+                                   "distribution_version": version},
+                 "fundament_os": {"distributions": distributions, "release": release}}
+    templar = Templar(loader=loader, variables=variables)
+    gates = [p["tasks"][0]["ansible.builtin.assert"]["that"] for p in plays[1:]]
+    assert all(g == gates[0] for g in gates)
+    assert all(templar.evaluate_conditional(c) for c in gates[0]) is holds
+
+
+def test_core_holds_no_host_side_content():
+    """The boundary: no role in core, and a core module only documents the action of its name,
+    so the next host module does not land there."""
+    assert not (CORE / "roles").exists()
+    modules = {p.name for p in (CORE / "plugins" / "modules").glob("*.py")}
+    assert modules == {p.name for p in (CORE / "plugins" / "action").glob("*.py")}
 
 
 def test_the_playbook_names_no_host():

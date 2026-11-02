@@ -363,22 +363,3 @@ def test_a_declared_ssh_flow_equal_to_a_caller_flow_loads_and_counts(copy):
     site = copy.load()
     assert "command-diag-agent-hv1" in {f.name for f in rendered_flows(site)}
     assert connection(site, "hv1") == Connection("ssh", "192.0.2.10", None)
-
-
-def test_a_class_image_is_a_guests_default(site):
-    assert guest(site, "jump").image.name == "debian-ct"  # bastion, no image of its own
-    assert guest(site, "store").image.name == "debian-ct"  # named in its placement
-    assert guest(site, "acme1").image is None  # no class of its has an image
-
-
-def test_two_default_images_are_refused(copy):
-    copy.append("virt.yml", "  debian-ct2:\n    kind: template\n    family: debian\n"
-                            "    arch: amd64\n    source: http://images.example.org/d.tar.zst\n"
-                            "    cloud_init: none\n    classes: [bastion]\n")
-    fails(copy, "container jump: images debian-ct, debian-ct2 are both the default of its "
-                "classes; name one in the placement")
-
-
-def test_an_image_names_known_classes(copy):
-    copy.replace("virt.yml", "    classes: [bastion]", "    classes: [lectern]")
-    fails(copy, "image debian-ct: class lectern is not in the catalogue")

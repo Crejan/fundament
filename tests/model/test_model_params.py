@@ -110,7 +110,7 @@ def test_the_program_writes_once_and_reports_problems(tmp_path, capsys):
 
 
 def _product_without_roles(tmp_path):
-    for name in ("service-types.yml", "classes.yml", "profiles.yml"):
+    for name in ("service-types.yml", "classes.yml", "profiles.yml", "os.yml"):
         (tmp_path / name).write_text((PRODUCT / name).read_text())
     return tmp_path
 

@@ -5,7 +5,6 @@
 - name: Refuse inputs the role cannot honour
   ansible.builtin.assert:
     that:
-      - ansible_facts['os_family'] == 'Debian'
       - login_gate_realm is match(login_gate_realm_pattern)
       - login_gate_max_authtime_age > 0
       - login_gate_renewable_lifetime > 0
@@ -17,7 +16,7 @@
       - login_gate_kit_prefix is match(login_gate_path)
       - login_gate_addresses | reject('match', login_gate_address) | list | length == 0
     fail_msg: >-
-      login_gate runs on the Debian family only and takes the realm, positive windows, a
+      login_gate takes the realm, positive windows, a
       canonical kit prefix and the public-key-only logins as unique login names with root
       first; got {{ login_gate_realm }}, {{ login_gate_max_authtime_age }},
       {{ login_gate_renewable_lifetime }}, {{ login_gate_kit_prefix }},

@@ -26,12 +26,14 @@ from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .params import check_value, lookup_problem
-from .people import backend, realm_member
+from .people import backend, converged, realm_member
 from .policy import flows_to
 from .query import (
     classes_of,
     endpoints,
     expand_classes,
+    os_like,
+    os_of,
     providers,
     require_host,
     ssh_service,
@@ -129,10 +131,17 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
 
 
 def profiles(site: Site, host: str) -> tuple[str, ...]:
-    """The profiles of every class the host has, implied ones included, in table order."""
+    """The profiles of every class the host has, implied ones included, in table order: a
+    class's list, and from its family mapping the family's key, else its `like`'s."""
     cat = site.catalogue
-    names = {p for cls in classes_of(site, host) if cls in cat.classes
-             for p in cat.classes[cls].profiles}
+    definition, like = os_of(site, host), os_like(site, host)
+    family = definition.family if definition else None
+    names: set[str] = set()
+    for cls in classes_of(site, host):
+        spec = cat.classes.get(cls)
+        if spec is not None:
+            names.update(spec.profiles)
+            names.update(spec.os_profiles.get(family, spec.os_profiles.get(like, ())))
     return tuple(p for p in cat.profiles if p in names)
 
 
@@ -290,9 +299,30 @@ def params_for(site: Site, host: str) -> dict[str, Param]:
     return resolve(site, host)[0]
 
 
+def _os_problems(site: Site, host: str) -> list[str]:
+    """A row is refused on a family that neither it, its `like` nor its `also_runs` admits,
+    not skipped: a silently absent login path is what decision 55 refuses. A family nothing
+    ships and nothing resembles must run what a class names: a converge that does nothing
+    reads as converged."""
+    definition = os_of(site, host)
+    if definition is None or site.hosts[host].parked or not converged(site, host):
+        return []
+    family = site.catalogue.os_families[definition.family]
+    out = [f"host {host}: role {row.role} runs on {', '.join(row.os)}, the host's family is "
+           f"{family.name}; also_runs in the site's catalogue/os.yml takes it on"
+           for row in _rows(site, host)
+           if row.os and family.name not in row.os and family.like not in row.os
+           and row.role not in family.also_runs]
+    if family.collection is None and family.like is None and not role_list(site, host):
+        out.append(f"host {host}: family {family.name}: no class names a profile for it, so "
+                   "it would run no role")
+    return out
+
+
 def check_table(site: Site) -> list[str]:
     """Every host's role list and values resolve; run once by the loader."""
-    return [p for host in sorted(site.hosts) for p in resolve(site, host)[1]]
+    return [p for host in sorted(site.hosts)
+            for p in (*_os_problems(site, host), *resolve(site, host)[1])]
 
 
 def params_redundant(site: Site) -> list[str]:

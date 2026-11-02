@@ -22,13 +22,13 @@ from .errors import ModelError
 from .guests import connection
 from .operations import tier_of
 from .params import SECRET_PLUGIN
-from .people import directory_services, realm_member
+from .people import converged, directory_services, realm_member
 from .policy import routed_segments
 from .profile_table import binding_refusals, params_for, profiles, role_list
 
 # Every name this module writes for a host is in PROJECTED, which no role option may take.
 from .projected import PROJECTED as PROJECTED
-from .query import expand_classes, providers, require_host, scrape_targets, serving
+from .query import expand_classes, os_of, providers, require_host, scrape_targets, serving
 from .resolve import host_addresses, router, site_addresses
 
 # The remote connection that runs a guest's tasks through `pct` on its node, and the
@@ -250,6 +250,11 @@ def _host_vars(site: Site, host: str
                             for e in role_list(site, host)]})
     if h.hardware:
         out["fundament_hardware"] = h.hardware
+    definition = os_of(site, host)
+    if definition is not None and converged(site, host):  # the gate's one input
+        out["fundament_os"] = {
+            "name": definition.name, "family": definition.family, "release": definition.release,
+            "distributions": list(site.catalogue.os_families[definition.family].distributions)}
     if h.placement is not None:
         out["fundament_parent"] = h.placement.parent
     params = params_for(site, host)

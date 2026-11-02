@@ -4,7 +4,7 @@ argument_specs:
   main:
     short_description: The host joins the realm and takes users, keys, sudo and tickets from it
     description:
-      - Debian family only. Asserts the host's name is the model's FQDN (base writes it),
+      - Written for the Debian family; the profile rows' os refuses others at load. Asserts the host's name is the model's FQDN (base writes it),
         unenrols a half-failed enrolment or one without the model's principal, joins with
         the host's one-time join password and the realm CA as the only trusted CA; it
         never retries a join. Every run proves the keytab by a ticket for the host
