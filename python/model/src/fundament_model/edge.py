@@ -9,7 +9,7 @@ from typing import Any
 from .entities import Publication, Service, Site
 from .errors import ModelError
 from .query import endpoint_segments, providers
-from .resolve import host_addresses, site_addresses
+from .resolve import extra_fqdn, host_addresses, site_addresses
 
 # Where a share consumer finds its certificate: the guest's mount and acme_cert's input.
 CERT_MOUNT = "/etc/ssl/acme"
@@ -100,7 +100,7 @@ def _proxy(site: Site, proxy: str) -> Service:
 def _upstream(site: Site, svc: Service, pub: Publication, proxy_host: str) -> list[str]:
     addrs = site_addresses(site)
     ep = next(e for e in svc.endpoints if e.name == (pub.endpoint or "http"))
-    scheme = "http" if pub.upstream_tls == "none" else "https"
+    scheme = "http" if pub.upstream_tls in ("none", "plain") else "https"
     held = {a.segment for a in host_addresses(addrs, proxy_host)}
     out = []
     for host in providers(site, svc.name):
@@ -267,7 +267,7 @@ def public_records(site: Site) -> PublicRecords | None:
                         out.append(Record(name, "A", (), dynamic=host.name))
                     continue
                 rec = next(a for a in host_addresses(addrs, host.name) if a.segment == extra.at)
-                add(_fqdn(site, extra.name), rec.address, rec.address6)
+                add(extra_fqdn(site, extra, rec) or "", rec.address, rec.address6)
     for estate in site.cloud.estates.values():
         # The anchor's address is the provider's and changes on a rebuild: the record is
         # the stable name nodes dial (cloud/service-vm.md trap 9), its value the driver's.

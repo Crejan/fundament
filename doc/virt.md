@@ -39,7 +39,10 @@ Inputs, bound by `bind_proxmox`: `proxmox_network_managed`, `proxmox_network` (t
 `proxmox_dns_search`, `proxmox_ha_off` (no cluster, or a cluster without `ha`), `proxmox_passthrough`,
 `proxmox_pool_properties`, `proxmox_nat` (masquerades of the backend segments it gateways, forwards
 through it, one row per source), `proxmox_unlock` (passphrase pools and the vmids to start after them),
-`proxmox_mask_nfs_server` (a guest serves NFS), `proxmox_kit_prefix`. The rest: see
+`proxmox_mask_nfs_server` (a guest serves NFS), `proxmox_kit_prefix`, `proxmox_wakeonlan_mac` (the
+MAC of the port `fundament.linux.boot` sets wake-on-LAN on, for a board with `wol`; the role records it
+in the node config with `pvenode config set --wakeonlan`, the tool's own mechanism, so a peer's
+`pvenode wakeonlan <node>` knows where to send; empty records nothing). The rest: see
 [What a site provides](#what-a-site-provides).
 
 Traps:

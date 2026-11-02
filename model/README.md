@@ -163,7 +163,8 @@ reads only the active ones (`active_types`, `active_classes`).
 `profiles.yml`, both layers: `phases` (the product's only, exactly `gate`,
 `os`, `access`, `identity`, `storage`, `service`, `observe`, `harden`),
 `profiles: name -> [{role, phase, tags?, when?, after?, why?, bind?, os?}]`
-(`bind` a name or a list of names; asite adds new names only) and `classes: <class> -> {params}`: in the
+(`bind` a name or a list of names; a
+site adds new names only) and `classes: <class> -> {params}`: in the
 product layer the product's class values (product classes), in a site
 layer the site's class values (any class), `<role>.<option>` keys. A row's
 `role` is in the role catalogue; `when` is a predicate (`hardware_gpu`,
@@ -337,6 +338,8 @@ container or VM `placement`, and:
 - `kernel_hold`: `{series, reason}`: the kernel series the host stays on.
 - `console`: `{via}`: the site host whose serial port this host's console
   hangs on; recorded, rendered by nothing.
+- `names`: `[{name, at?, retired?, public?, zoned?}]`: extra names under the
+  base domain, or under the attachment's zone where `zoned`.
 - `kernel`: `{flavour, isolated_cpus, cmdline: {add, remove}}`: what the host boots; also on a class
   (`flavour`, `cmdline`), a CPU row (`isolated_cpus`, `cmdline`) and a hardware row (`cmdline`).
 - `network_managed` (default true): false leaves a cold spare's installer

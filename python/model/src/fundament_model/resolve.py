@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from ._check import DOTTED
 from .addressing import hex_octet_address6, host_address, interface_address6
@@ -160,6 +161,15 @@ def _suffixes(site: Site) -> list[str]:
     return out
 
 
+def extra_fqdn(site: Site, extra: Any, rec: Address) -> str | None:
+    """An extra name at its attachment: under the segment's zone where `zoned`, else under
+    the base domain; None for a zoned name on a segment without a zone (home-fix-a2)."""
+    zone = site.segments[rec.segment].zone
+    if extra.zoned:
+        return f"{extra.name}.{zone}.{site.info.base_domain}" if zone else None
+    return f"{extra.name}.{site.info.base_domain}"
+
+
 def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], list[str]]:
     """Every name the site answers. An attachment on a segment with a zone is
     <label>.<zone>.<base>; `plain` adds <label>.<base>; a host's extra names
@@ -221,7 +231,11 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
             if extra.public and site.segments[hits[0].segment].role != "public":
                 problems.append(f"{where}: a public name sits at a segment with role public")
                 continue
-            add(f"{extra.name}.{base}", hits[0], where, extra.retired, extra.public)
+            fqdn = extra_fqdn(site, extra, hits[0])
+            if fqdn is None:
+                problems.append(f"{where}: zoned, but segment {hits[0].segment} has no zone")
+                continue
+            add(fqdn, hits[0], where, extra.retired, extra.public)
     for svc in site.services.values():
         for pub in svc.publish:
             host = svc.provider_host if pub.via == "self" else (
@@ -237,9 +251,10 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
                 if own and isinstance(name, str) and DOTTED.fullmatch(name):
                     add(f"{name}.{base}", own[0], f"service {svc.name} redirect {name}")
     # home-fix-a: under a suffix a host's FQDN is its label alone (`<host>.<suffix>`, not
-    # `<host>.<zone>.<suffix>`); its names on further zoned segments derive nothing there, and
-    # every other name under the base keeps its relative part. Two names that meet under a
-    # suffix at one owner and address are one; at two, the suffix cannot answer.
+    # `<host>.<zone>.<suffix>`); its names on further zoned segments derive nothing there.
+    # home-fix-a2: every other name under the base is its first label too (`nas.home.<base>`
+    # answers as `nas.<suffix>`). Two names that meet under a suffix at one owner and address
+    # are one; at two, the suffix cannot answer.
     for suffix in _suffixes(site):
         short: dict[str, Name] = {}
         for name in list(out):
@@ -247,8 +262,7 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
                 continue
             if name.fqdn in zoned and name.fqdn not in fqdns:
                 continue  # the label's FQDN is on another segment
-            rel = fqdns.get(name.fqdn) or name.fqdn[:-len(base) - 1]
-            fqdn = f"{rel}.{suffix}"
+            fqdn = f"{name.fqdn.split('.')[0]}.{suffix}"
             other = short.get(fqdn.lower())
             if other is not None:
                 if (other.owner, other.address) != (name.owner, name.address):

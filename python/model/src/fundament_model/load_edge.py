@@ -297,7 +297,8 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                 elif (pub.upstream_tls == "none" and host != proxy_host
                       and site.segments[rec.segment].role != "backend"):
                     problems.append(f"{here}: a plain upstream runs on a backend segment or "
-                                    "on the proxy itself; say upstream_tls")
+                                    "on the proxy itself; say upstream_tls (plain: the segment "
+                                    "carries it in clear and the site accepts that)")
     if not problems:
         for cert in certificates(site):
             if cert.delivery == "share" and certificate_share(site, cert.host) is None:

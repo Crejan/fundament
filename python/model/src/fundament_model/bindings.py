@@ -643,8 +643,12 @@ def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
     cluster = next((c for c in site.virt.clusters.values() if host in c.members), None)
     late = prompt_guests(site, host)
     guests = guests_on(site, host, "container") + guests_on(site, host, "vm")
+    # home-fix-a2: the MAC `pvenode wakeonlan` sends to: the port boot sets wake-on-LAN on.
+    port, _ = wol_port(site, host)
+    mac = next((i.mac for i in h.interfaces or () if i.name == port and i.mac), "")
     return {
         "proxmox_network_managed": h.network_managed,
+        "proxmox_wakeonlan_mac": mac.lower(),
         "proxmox_network": proxmox_network(site, host),
         "proxmox_dns_servers": list(resolvers(site, host)),
         "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],

@@ -30,6 +30,11 @@ argument_specs:
         elements: str
         default: []
         description: The search list of /etc/resolv.conf. Bound.
+      proxmox_wakeonlan_mac:
+        type: str
+        default: ""
+        description: The MAC the node config's wakeonlan records, what C(pvenode wakeonlan)
+          sends to (the board's C(wol), the default route's port); empty records nothing. Bound.
       proxmox_ha_off:
         type: bool
         default: true

@@ -80,6 +80,21 @@
   failed_when: false
   when: proxmox_ha_off
 
+# The tool's own record of the MAC a peer node wakes this one by (`pvenode wakeonlan`); the NIC
+# setting itself is fundament.linux.boot's.
+- name: Read the node config
+  ansible.builtin.command:
+    argv: [pvenode, config, get]
+  register: _proxmox_node_config
+  changed_when: false
+  when: proxmox_wakeonlan_mac != ''
+
+- name: Record the wake-on-LAN MAC in the node config
+  ansible.builtin.command:
+    argv: [pvenode, config, set, --wakeonlan, "{{ proxmox_wakeonlan_mac }}"]
+  changed_when: true
+  when: proxmox_wakeonlan_mac != '' and proxmox_wakeonlan_mac not in (_proxmox_node_config.stdout | lower)
+
 - name: Device passthrough
   ansible.builtin.include_tasks: passthrough.yml
   when: proxmox_passthrough | length > 0

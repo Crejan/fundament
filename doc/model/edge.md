@@ -23,7 +23,10 @@ Two rules are load-bearing and checked at load:
   cannot end up public and unauthenticated by omission.
 - **A plain upstream** (no TLS between proxy and service) is admitted only
   on a `backend` segment or on the proxy's own host (loopback);
-  `insecure` upstream TLS is an explicit value.
+  `insecure` upstream TLS is an explicit value. `upstream_tls: plain`
+  acknowledges the hop on any segment: the segment carries the upstream in
+  clear and the site accepts that (a one-segment site has no backend); the
+  binding passes the upstream unchanged and every consumer takes it.
 
 `publications(site, proxy)` is what a proxy renders: every publication
 through it, the upstream resolved on a segment the proxy holds an address

@@ -102,9 +102,10 @@ names:
 Under each suffix a `dns` binding lists in its `suffixes` parameter a
 host's FQDN answers as `<label>.<suffix>` (never `<label>.<zone>.<suffix>`);
 its names on further zoned segments derive nothing there, and every other
-name under the base domain (an extra name, a published name) keeps its
-relative part. Two names meeting under a suffix at one owner and address
-are one; at two the load refuses them. Published and redirect names join
+name under the base domain (an extra name, zoned or not, a published name)
+answers as its first label too (`nas.home.<base>` and `pve.home.<base>` as
+`nas.<suffix>`, `pve.<suffix>`). Two names meeting under a suffix at one
+owner and address are one; at two the load refuses them. Published and redirect names join
 `names()` at the proxy's address
 ([edge.md#what-a-publication-contributes](edge.md#what-a-publication-contributes)).
 `query.live_names` is every name less the retired ones, what every

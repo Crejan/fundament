@@ -81,7 +81,9 @@ ORDERS = ("early", "normal", "late")  # rule order classes, in rendering order
 TLS_MODES = frozenset({"none", "acme", "internal-ca", "provider"})
 # How an ACME certificate reaches its consumer: share and push derive, self is declared.
 DELIVERIES = frozenset({"share", "push", "self"})
-UPSTREAM_TLS = frozenset({"none", "internal-ca", "insecure"})
+# `plain` (home-fix-a2): the segment carries the upstream in clear and the site accepts that;
+# `none` is refused off a backend segment, `plain` passes unchanged.
+UPSTREAM_TLS = frozenset({"none", "plain", "internal-ca", "insecure"})
 RATE_CLASSES = frozenset({"general", "auth"})
 AUTH_KINDS = frozenset({"oidc", "basic", "network"})
 RECORD_TYPES = frozenset({"A", "AAAA", "CNAME", "MX", "TXT", "SRV", "CAA", "NS"})
@@ -511,10 +513,13 @@ class Interface:
 
 @dataclass(frozen=True)
 class ExtraName:
-    name: str  # relative to the base domain
+    name: str  # relative to the base domain, or to the segment's zone where `zoned`
     at: str | None
     retired: bool  # kept so it is never handed out again; answered by nobody
     public: bool  # also a public record; the name sits at a public segment
+    # home-fix-a2: the name lands under the zone of its attachment's segment, like the
+    # attachment's own name; off, it lands under the base domain (a realm's CA name).
+    zoned: bool = False
 
 
 @dataclass(frozen=True)

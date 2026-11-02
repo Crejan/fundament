@@ -119,6 +119,15 @@ hosts, which breaks keytabs. Cost: a multi-homed host whose wanted name is
 not on its first zoned attachment needs its segments reordered, until a
 declared attribute exists.
 
+A host's extra name (`names: [{name, at?, retired?, public?, zoned?}]`) lands
+under the base domain, `<name>.<base domain>` (a dotted name is a relative
+part there: `pub.docs`); with `zoned: true` it lands under the zone of its
+attachment's segment, `<name>.<zone>.<base domain>`, exactly like the
+attachment's own name, and is refused at a segment without a zone. The
+realm's CA name stays unzoned, the directory's convention. Under a `dns`
+suffix every name answers as its first label
+([services.md#names](services.md#names)).
+
 `query.name_on(site, host, segment)` is the host's name on one segment,
 `<host>.<zone>.<base domain>`, `None` where the segment has no zone: the
 one formatter of a segment name outside the resolver. The share server's
