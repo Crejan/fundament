@@ -27,6 +27,8 @@ separate repository holding the model data, pinned to a fundament release.
   host kit and its programs.
 - [doc/edge.md](doc/edge.md) - the collection `fundament.edge`: the reverse proxy, the ACME
   issuer and consumer, the static site portal.
+- [doc/network.md](doc/network.md) - the collection `fundament.network`: pins, netplan, LLDP, PTP,
+  tunnels, and the firewall appliance over its API.
 - [doc/virt.md](doc/virt.md) - the collection `fundament.virt`: Proxmox nodes, LXC and
   KVM guests, Incus.
 - [doc/identity.md](doc/identity.md) - the collection `fundament.identity`: the directory

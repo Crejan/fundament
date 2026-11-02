@@ -51,10 +51,9 @@ workstation:
   description: A user's machine, reached over the network.
   kinds: [machine, vm]
   implies: [directory-client]
-  profiles: {debian: [network-endpoint], ubuntu: [network-endpoint], rhel: []}
   # Switched off at night and on leave: a missing scrape is no incident.
   presence: on-demand
-  profiles: [workstation]
+  profiles: [workstation, network-endpoint]
   # fundament.linux: the MOK pair per host, which a site points at one key with shared_slots,
   # and the password MokManager asks for at the import (enroll 3.10). No generator: the
   # certificate must be the key's.

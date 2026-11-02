@@ -59,6 +59,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.linux.host_kit", "os", ()),
         RoleEntry("fundament.linux.boot", "os", ()),
         RoleEntry("fundament.linux.udev_rules", "os", ()),
+        RoleEntry("fundament.network.interface_pinning", "os", ()),
         RoleEntry("fundament.virt.proxmox", "os", ()),
         RoleEntry("example.site.realtime", "os", ()),
         RoleEntry("fundament.linux.admin_keys", "access", ()),
@@ -73,6 +74,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.virt.lxc_container", "service", ()),  # guests on hv1
         RoleEntry("fundament.virt.proxmox_vm", "service", ()),
         RoleEntry("fundament.linux.monitored_job", "observe", ()),  # its snapshot job
+        RoleEntry("fundament.network.lldp", "observe", ()),
         RoleEntry("example.site.diag", "observe", ()),  # after the PSU exporter, by phase
         RoleEntry("fundament.linux.unattended_updates", "harden", ()),
         RoleEntry("fundament.linux.fail2ban", "harden", ()),
@@ -82,19 +84,20 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.linux.udev_rules",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
-        "example.site.journal",
+        "fundament.network.network_interfaces", "example.site.journal",
         "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.admin_keys",
         # A site row on a product predicate sorts after the product rows of its phase.
         "fundament.linux.identity_client", "fundament.linux.login_gate",
         "example.site.dir_client", "fundament.storage.nfs_client", "fundament.linux.ticket_sync",
         "fundament.linux.app_updates", "fundament.workstation.developer",
-        "fundament.workstation.user_proxy", "fundament.linux.unattended_updates",
+        "fundament.workstation.user_proxy", "fundament.network.workstation_network", "fundament.network.ptp",
+        "fundament.network.lldp", "fundament.linux.unattended_updates",
         "fundament.linux.ufw_base",
         "fundament.linux.ssh_server", "fundament.linux.fail2ban", "fundament.linux.auditd",
         "fundament.linux.disk_encryption"]
-    assert role_list(site, "desk1")[9].tags == ("drivers",)
+    assert role_list(site, "desk1")[10].tags == ("drivers",)
     assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "storage",
-                                       "laptop")
+                                       "network-machine", "network-endpoint", "laptop")
 
 
 def test_predicates_select_rows(site, second, copy):
@@ -106,9 +109,10 @@ def test_predicates_select_rows(site, second, copy):
         "fundament.linux.udev_rules",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
-        "example.site.journal", "fundament.linux.admin_keys",
+        "fundament.network.network_interfaces", "example.site.journal", "fundament.linux.admin_keys",
         "fundament.linux.app_updates", "fundament.workstation.developer",
-        "fundament.workstation.user_proxy", "fundament.linux.unattended_updates",
+        "fundament.workstation.user_proxy", "fundament.network.workstation_network", "fundament.network.ptp",
+        "fundament.network.lldp", "fundament.linux.unattended_updates",
         "fundament.linux.ufw_base", "fundament.linux.ssh_server", "fundament.linux.auditd"]
     copy.replace("catalogue/hardware/generic-desktop.yml",
                  "gpu: {vendor: example-gpu, driver: example-proprietary}\n", "")

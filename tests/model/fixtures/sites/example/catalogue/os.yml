@@ -10,7 +10,9 @@ families:
                 fundament.linux.dkms_signing, fundament.linux.app_updates,
                 fundament.storage.nfs_client, fundament.workstation.realtime_limits,
                 fundament.workstation.rt_tools, fundament.workstation.developer,
-                fundament.workstation.user_proxy]
+                fundament.workstation.user_proxy,
+                fundament.network.network_interfaces, fundament.network.workstation_network,
+                fundament.network.ptp]
   nimbus: {distributions: [NimbusBSD]}
 definitions:
   sundial-22: {family: sundial, release: "22"}

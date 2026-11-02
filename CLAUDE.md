@@ -30,7 +30,7 @@ site's inventory needs it, never designed ahead.
   `meta/argument_specs.yml` and a README of a dozen lines (what it does, its
   inputs, its traps).
 - `doc/` - `model/` the site file reference, `converge/` the operator's guide,
-  `secret-store/`, one page per collection (`core.md`, `linux.md`).
+  `secret-store/`, one page per collection (`core.md`, `linux.md`, `network.md`).
 - `tests/` - contract tests, with fixture sites that name nobody.
 - `tools/` - stdlib-only programs make and the hooks run: `guard.py`, `worktree.py`.
 - `.claude/` - tracked: `skills/fundament/` the repository plugin (the builder, the

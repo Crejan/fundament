@@ -10,7 +10,8 @@ argument_specs:
         type: dict
         default: {}
         description: Final name -> {mac, or driver with type, or original_name; description,
-          rx_usecs, tx_usecs}. Never a bond, a bridge or a BMC's own NIC.
+          rx_usecs, tx_usecs}. Never a bond, a bridge or a BMC's own NIC. Bound on a hypervisor; a
+          caller passes it otherwise.
       interface_pinning_match_type:
         type: bool
         default: false

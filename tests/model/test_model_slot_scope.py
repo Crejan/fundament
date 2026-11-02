@@ -37,7 +37,9 @@ def test_the_projection_records_its_own_lookups(second):
                                    "service/netboot/install-root-hash"},
                            "lab1": {"ansible_become_password": "host/lab1/become-password"},
                            "desk1": {"dkms_signing_key": "host/desk1/dkms-mok-key",
-                                     "dkms_signing_certificate": "host/desk1/dkms-mok-cert"}}
+                                     "dkms_signing_certificate": "host/desk1/dkms-mok-cert"},
+                           "fw": {"opnsense_converge_api_key": "host/fw/api-key",
+                                  "opnsense_converge_api_secret": "host/fw/api-secret"}}
     assert inv.hosts["lab1"]["ansible_become_password"] == lookup_expression(
         "host/lab1/become-password") == \
         "{{ lookup('fundament.core.secret', 'host/lab1/become-password') }}"

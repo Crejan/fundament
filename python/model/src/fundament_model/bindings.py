@@ -44,8 +44,7 @@ from .entities import (
 )
 from .errors import ModelError
 from .guests import TUNNEL_ROLES, GuestSpec, Nic, guest
-from .hostnet import accept_ra, default_route, routes
-from .hostnet import default_of, uplink_of
+from .hostnet import accept_ra, default_of, default_route, routes, uplink_of
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
 from .operations import install_layout
@@ -78,7 +77,6 @@ from .query import (
     require_host,
     shares_for_class,
 )
-from .query import gateway as gateway_of
 from .resolve import host_addresses, site_addresses
 from .servers import resolvers, search_list, time_servers
 
@@ -546,8 +544,10 @@ def bind_dkms_signing(site: Site, host: str) -> dict[str, Any]:
 
 def guests_on(site: Site, node: str, kind: str) -> list[str]:
     """The guests of that kind placed on the node, in vmid order."""
+    # A router VM is an appliance by kind and a VM to its node.
+    kinds = (kind, "appliance") if kind == "vm" else (kind,)
     found = [h for h in site.hosts.values()
-             if h.kind == kind and h.placement and h.placement.parent == node]
+             if h.kind in kinds and h.placement and h.placement.parent == node]
     return [h.name for h in sorted(found, key=lambda h: h.placement.vmid)]
 
 
@@ -1684,6 +1684,12 @@ def bind_network_interfaces(site: Site, host: str) -> dict[str, Any]:
             "network_interfaces_uplink": up}
 
 
+def bind_interface_pinning(site: Site, host: str) -> dict[str, Any]:
+    """A hypervisor's pins; its interfaces file is the proxmox role's."""
+    require_host(site, host)
+    return {"interface_pinning_pins": pins(site, host)}
+
+
 def bind_lldp(site: Site, host: str) -> dict[str, Any]:
     """The advertised description, the kit's textfile directory, and the pattern leaving out the
     ports the model gives a role: a mis-patched fieldbus link stays invisible by design."""
@@ -1757,7 +1763,7 @@ def bind_opnsense_bootstrap(site: Site, host: str) -> dict[str, Any]:
     h = require_host(site, host)
     addrs = site_addresses(site)
     out = default_of(site, h, addrs)
-    gateway = gateway_of(site, out.segment)[0] if out is not None else None
+    next_hop = gateway(site, out.segment)[0] if out is not None else None
     carrier = next((a.address for a in host_addresses(addrs, h.reach or "")
                     if out is not None and a.segment == out.segment), None)
     mgmt = next((a for a in host_addresses(addrs, host)
@@ -1772,7 +1778,7 @@ def bind_opnsense_bootstrap(site: Site, host: str) -> dict[str, Any]:
         "opnsense_bootstrap_timezone": site.info.timezone,
         "opnsense_bootstrap_webgui_port": _gui_port(site, host),
         "opnsense_bootstrap_interfaces": {"nics": opnsense.seed_interfaces(site, host)},
-        "opnsense_bootstrap_wan_gateway": gateway or Refusal(
+        "opnsense_bootstrap_wan_gateway": next_hop or Refusal(
             f"host {host}: no default route; the box would have no path off its segments"),
         "opnsense_bootstrap_admin_source": carrier or Refusal(
             f"host {host}: its carrier (reach) holds no address on the default route's segment; "

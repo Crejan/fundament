@@ -104,6 +104,9 @@ profiles:
   # fundament.virt: a Proxmox node, then what it carries; the guests converge themselves in
   # their own tier after this one (hypervisor/lxc/vm specs).
   hypervisor:
+    # network collection: the pins before the interfaces file that names them.
+    - {role: fundament.network.interface_pinning, phase: os, when: network_managed, os: [debian],
+       bind: interface_pinning}
     - {role: fundament.virt.proxmox, phase: os, os: [debian], bind: proxmox,
        after: [fundament.linux.base, fundament.linux.host_kit],
        why: "the command line editor runs on the kit's interpreter"}
@@ -235,6 +238,10 @@ classes:
       fundament.linux.base.base_journal_cap: 8G
       fundament.linux.base.base_set_hostname: false
       fundament.linux.base.base_hosts_loopback: false
+      # network collection: the Proxmox installer's convention, its links, and a rebuild.
+      fundament.network.interface_pinning.interface_pinning_match_type: true
+      fundament.network.interface_pinning.interface_pinning_remove_installer_links: true
+      fundament.network.interface_pinning.interface_pinning_rebuild_initramfs: true
   # fundament.workstation: a booked node's seat: lean, reached over a public path, whose users have
   # no password, so no lock they could not open and a local sudo rule.
   cloud-node:
