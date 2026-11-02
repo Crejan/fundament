@@ -4,6 +4,7 @@ the runner's own facts and the play's `play.json`; the exit code."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,15 @@ ACCEPTED = {
     ssh.MISMATCH: "none: it presents neither its public half nor its carried line; "
                   "refused before the play",
 }
+
+
+# A site's text (a value in a refusal) must not drive the operator's terminal or forge a report
+# line: within a line a newline is escaped too, and only `text` writes line ends.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def _escaped(match: re.Match[str]) -> str:
+    return f"\\x{ord(match.group(0)):02x}"
 
 
 def read_play(path: Path) -> dict[str, Any] | None:
@@ -89,7 +99,7 @@ def text(report: dict[str, Any]) -> str:
     if report.get("first_use"):  # last, where an operator reads first
         lines.append("trusted on first use (no public half, nothing carried; check their "
                      "fingerprints out of band): " + ", ".join(report["first_use"]))
-    return "\n".join(lines) + "\n"
+    return "\n".join(_CONTROL.sub(_escaped, line) for line in lines) + "\n"
 
 
 def write(out: Path, report: dict[str, Any]) -> str:

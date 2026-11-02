@@ -7,7 +7,8 @@ dependencies = [
     # The site model: the inventory, the targets, the host keys, the unreachable targets and
     # the run's slots it derives; 0.7.0: the bundled roles declare bound options, which the
     # model's bindings set and an older model refuses; 0.7.1: the role surface refuses
-    # variables files and every insecure apt spelling (decision 53).
+    # variables files and every insecure apt spelling (decision 53); 0.10.0: RoleSpec.site,
+    # site_role_problems and read_roles, a site's roles run on their host (decision 69).
     "fundament-model>=0.10.0",
     # The store: the automation key, the host-key slots, the hermetic git of the boundary
     # check; 0.3.5: an imported pair value writes its public half, which the model reads

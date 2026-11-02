@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -24,12 +25,16 @@ from .rolesurface import (
     ACTIONS,
     ROLE_INCLUDES,
     TASK_LISTS,
+    Deadline,
     action_module,
-    role_yaml,
+    include_target,
     surface_problems,
 )
-from .yamlio import expansion_problem
+from .yamlio import RoleLoader, load_bounded
 
+# The whole tree check: a real role takes milliseconds, and no list of slow inputs can be
+# complete, so one clock bounds them all (a site commit must not stall every converge).
+DEADLINE_SECONDS = 30.0
 COLLECTIONS = "collections"
 ANSIBLE_COLLECTIONS = "ansible_collections"
 # A path component: plain, so no `{{` reaches a controller-side path, never a dot file.
@@ -97,22 +102,33 @@ def _path_problems(root: Path) -> Iterator[str]:
 
 
 def _parsed(path: Path, rel: str, problems: list[str]) -> Any:
-    """The data of a role's YAML file; a document no reader may walk is a problem."""
+    """The data of a role's YAML file; one that does not parse is a problem naming it."""
     try:
-        text = path.read_text(encoding="utf-8")
-        problem = expansion_problem(yaml.compose(text, Loader=yaml.SafeLoader))
-        if problem is None:
-            return role_yaml(text)
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
-        problem = f"unreadable ({str(exc).splitlines()[0]})"
-    except RecursionError:
-        problem = "it nests too deep"
-    problems.append(f"{rel}: {problem}")
-    return None
+        return load_bounded(path, RoleLoader)
+    except Deadline:
+        raise Deadline(rel) from None
+    except (OSError, ValueError, yaml.YAMLError) as exc:  # UnicodeDecodeError is a ValueError
+        problems.append(f"{rel}: unreadable ({str(exc).splitlines()[0]})")
+        return None
 
 
-def _task_refusals(data: Any) -> Iterator[str]:
-    """A role runs alone on its stage: no other role, no collection search (Q3)."""
+def _escapes(target: Any, path: Path, role_dir: Path) -> bool:
+    """Does an existing file a task include may resolve to lie outside tasks/ and handlers/?
+    Ansible also looks beside the role's own directories, so `files/x.yml` counts. Everything
+    else stays with the task rules, which the surface check applies to these two only."""
+    if not isinstance(target, str):
+        return False
+    inside = [str(role_dir / d) + os.sep for d in ("tasks", "handlers")]
+    for base in (path.parent, role_dir / "tasks", role_dir):
+        found = os.path.normpath(base / target)
+        if os.path.exists(found) and not found.startswith(tuple(inside)):
+            return True
+    return False
+
+
+def _task_refusals(data: Any, path: Path, role_dir: Path) -> Iterator[str]:
+    """A role runs alone on its stage: no other role, no collection search (Q3); and its task
+    files are tasks/ and handlers/, the ones these rules read."""
     if not isinstance(data, list):
         return
     for task in data:
@@ -120,11 +136,13 @@ def _task_refusals(data: Any) -> Iterator[str]:
             continue
         for key, arg in task.items():
             if key in ("collections", "roles"):
-                yield f"{key}:"
+                yield f"{key}: in a site role: no role dependency, no other role, no collections"
             elif key in ROLE_INCLUDES or (key in ACTIONS and action_module(arg) in ROLE_INCLUDES):
-                yield str(key)
+                yield f"{key} in a site role: no role dependency, no other role, no collections"
+            elif _escapes(include_target(key, arg), path, role_dir):
+                yield f"{key} of a file outside tasks/ and handlers/"
         for key in TASK_LISTS:
-            yield from _task_refusals(task.get(key))
+            yield from _task_refusals(task.get(key), path, role_dir)
 
 
 def _role_problems(root: Path, role_dir: Path, name: str) -> list[str]:
@@ -139,8 +157,8 @@ def _role_problems(root: Path, role_dir: Path, name: str) -> list[str]:
             data = _parsed(path, path.relative_to(root).as_posix(), problems)
             shown = path.relative_to(root).as_posix()
             if sub in ("tasks", "handlers"):
-                problems += [f"{shown}: {refused} in a site role: no role dependency, no other "
-                             "role, no collections" for refused in _task_refusals(data)]
+                problems += [f"{shown}: {refused}"
+                             for refused in _task_refusals(data, path, role_dir)]
             elif path == role_dir / "meta" / "main.yml" and isinstance(data, dict):
                 problems += [f"{shown}: key {key}: a site role's meta/main.yml holds "
                              f"{', '.join(sorted(META_KEYS))} only"
@@ -150,9 +168,7 @@ def _role_problems(root: Path, role_dir: Path, name: str) -> list[str]:
     return surface_problems(root, role_dir, name)
 
 
-def tree_problems(root: Path | str) -> list[str]:
-    """Every problem of the tree at `root`, a site's `collections/`, each naming its path."""
-    root = Path(root)
+def _tree(root: Path) -> list[str]:
     problems = list(_path_problems(root))
     if problems:  # the role checks read files; nothing outside the allow-list is opened
         return problems
@@ -165,6 +181,25 @@ def tree_problems(root: Path | str) -> list[str]:
             continue
         problems += _role_problems(root, role_dir, name)
     return problems
+
+
+def tree_problems(root: Path | str, seconds: float = DEADLINE_SECONDS) -> list[str]:
+    """Every problem of the tree at `root`, a site's `collections/`, each naming its path.
+    Bounded by the clock: the main thread's SIGALRM, which interrupts a regex mid-scan; the
+    runner and `fundament-catalogue-roles` run this there and use no other alarm."""
+    def expired(_signum, _frame):
+        raise Deadline("the walk of the tree")
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        return _tree(Path(root))
+    except Deadline as exc:
+        return [f"{exc}: the tree check did not end within {seconds:g} seconds, here; a real "
+                "role takes milliseconds"]
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def site_role_problems(site_dir: Path | str) -> list[str]:

@@ -18,19 +18,16 @@ from typing import Any
 import yaml
 
 from fundament_model._check import NAME
-from fundament_model.catalogue import SITE_COLLECTIONS
-from fundament_model.entities import MANAGED, PHASES, TIERS
+from fundament_model.entities import MANAGED, PHASES, SITE_ROLE, TIERS
 from fundament_model.inventory import group_name, hubs_of
 from fundament_model.profile_table import RoleEntry, params_for, role_list
+from fundament_model.site_roles import COLLECTIONS
 
 from .ansible_cfg import INVENTORY, LIMIT, RUN_VARS
 from .errors import Refused
 
 RUN_VAR = "fundament_run"
 PLUGIN = "fundament.core.site"
-# What runs a site role: it is staged on the host and started there, so the name of a site
-# role never reaches include_role and its code never loads in the child (decision 69).
-SITE_ROLE = "fundament.core.site_role"
 SITE_PARAMS = "site-params"
 
 
@@ -137,8 +134,10 @@ def tiers(inv, chosen: Targets) -> dict[str, list[str]]:
 
 
 def site_role_sources(site, site_dir: Path) -> dict[str, str]:
-    """Each site role -> its directory in the snapshot `site_dir`."""
-    return {name: str(Path(site_dir, SITE_COLLECTIONS, "ansible_collections",
+    """Each site role -> its directory in the snapshot `site_dir`. A row of one runs through
+    SITE_ROLE: staged on the host and started there, so its name never reaches include_role
+    and its code never loads in the child (decision 69)."""
+    return {name: str(Path(site_dir, COLLECTIONS, "ansible_collections",
                            *name.split(".")[:2], "roles", name.split(".")[2]))
             for name, role in site.catalogue.roles.items() if role.site}
 

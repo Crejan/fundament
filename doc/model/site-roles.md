@@ -33,7 +33,10 @@ only the checked commit and a generated file would be the same facts twice.
 `rolespecs.read_roles`: data only, since the load also runs in the child's
 inventory plugin, the process that holds the store. `catalogue._merge` sets
 `RoleSpec.site` from the layer the role came from; the runner asks that field
-and never guesses from a namespace.
+and never guesses from a namespace. Both files go through the bounded reader
+([index.md#loading](index.md#loading)). A file in a shape the declaration's
+reader cannot take is a load problem naming the role's `meta/`, never a foreign
+exception; a file that does not parse or passes a limit is one naming the file.
 
 `catalogue._site_rules` refuses at load:
 
@@ -52,7 +55,9 @@ and never guesses from a namespace.
 
 The rest of a site role's declaration falls under the rules of every role:
 [roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role),
-[roles.md#role-names](roles.md#role-names).
+[roles.md#role-names](roles.md#role-names). A row names a site role or a product
+role, never the runner of site roles
+([roles.md#the-role-list](roles.md#the-role-list)).
 
 `loader._links` walks `collections/` too, and every file there counts for
 `loader.layout_reads`, so a link or an ignored file under it is refused
@@ -87,11 +92,16 @@ Ansible would load it.
 Then the content, in the files of `tasks/`, `handlers/`, `defaults/`, `vars/`
 and `meta/`:
 
-- a document that expands past `yamlio.MAX_NODES` or nests too deep;
+- a document the bounded reader refuses
+  ([index.md#loading](index.md#loading));
 - a key of `meta/main.yml` other than `galaxy_info`, `dependencies` and
   `allow_duplicates` among them;
 - in `tasks/` and `handlers/`: `include_role`, `import_role` (an `action:`
-  naming one too), a task-level `roles:` or `collections:`, through blocks.
+  naming one too), a task-level `roles:` or `collections:`, through blocks;
+- in `tasks/` and `handlers/`: a task include (its own key or `action:`) of an
+  existing file that may resolve outside those two directories. Ansible also
+  looks beside the role's own directories, so `files/x.yml` counts. Such a file
+  would escape the rules above, which read these two only.
 
 Then, when all of that passed,
 [the role surface](roles.md#the-role-surface) with no exception table: no
@@ -104,13 +114,23 @@ on its host anyway. The check is kept because it costs one table, nothing
 needs a plugin, and it still holds if a defect ever let the child load a site
 role.
 
-**Disagreement, the operator's.** The handoff of aa58db6 says a document past
-the node limit is refused for every reader. The code's readers with the limit
-are `yamlio.read_yaml` and the tree check's own parse of the directories
-above. A file under `files/` or `templates/` that `include_tasks` names is
-parsed only by `rolesurface.file_hits`, without the limit: such a document
-kept the tree check busy in `rolesurface._walk` past a 15 second bound, where
-a harmless file in its place returned at once. This page states the code.
+### The deadline
+
+`site_roles.tree_problems` runs under one wall clock,
+`site_roles.DEADLINE_SECONDS`. A real role takes milliseconds, no list of slow
+inputs can be complete, and a site commit must not stall every converge. The
+`find -exec` reading of an argv stays exponential, and the regexes run over text
+up to the `size` ceiling ([roles.md#the-role-surface](roles.md#the-role-surface));
+the clock holds both. Past it the check returns one problem, naming the file it
+was in (or the walk of the tree, outside any file), and the converge refuses with
+the others.
+
+It is the main thread's `SIGALRM`, which interrupts a regex mid-scan, so the
+function runs on the main thread and with no other alarm; the runner and
+`fundament-catalogue-roles --site` do. `rolesurface.Deadline` is a
+`BaseException`, so no handler on the way takes it for a failure of the file in
+hand. The clock does not reach the load: there the reader's limits and the load's
+budget hold alone ([index.md#loading](index.md#loading)).
 
 ## Check before merging
 
@@ -124,6 +144,11 @@ fundament-catalogue-roles --site --out .cache/roles.yml <site>/collections
 program reads a product tree, which holds plugins. `--out` is required and the
 file is not a site file: `.cache/` is a path the site's git ignores, and no
 reader takes the result.
+
+Stated limits: without `--site` the program has no deadline, being for the
+product's own tree, and with it the clock covers the tree check, not the
+program's own surface pass after a tree that passed. Its problems go to stderr
+raw: the escaping of [the report](../converge/index.md#the-report) does not apply.
 
 ## What a site role is
 
@@ -150,8 +175,10 @@ reader takes the result.
 - **No reboot.** `reboot` refuses a local connection. The role writes the
   distribution's flag (`fundament_host.updates.collect.REBOOT_FLAG`), which
   `fundament_reboot_required` reports on an apt host
-  ([../host/programs.md](../host/programs.md)); that metric reads no flag on a
-  dnf host. Nothing checks for the module; it fails on the host.
+  ([../host/programs.md](../host/programs.md)). On a dnf host nothing reads the
+  flag a site role writes
+  ([../decisions/2026-10-30-site-roles.md#open](../decisions/2026-10-30-site-roles.md#open)).
+  Nothing checks for the module; it fails on the host.
 - **Every mode stated.** The snapshot keeps no mode and the stage holds 0600
   files, so a `copy` or `template` that states none gets no intended mode.
   Nothing checks this.
@@ -165,7 +192,11 @@ reader takes the result.
 
 - Its roles under `collections/` per [Layout](#layout), passing
   [The tree check](#the-tree-check); no `catalogue/roles.yml`.
-- Rows in `catalogue/profiles.yml`.
+- Rows in `catalogue/profiles.yml`, none naming `fundament.core.site_role`.
+- Task includes that stay inside `tasks/` and `handlers/`; YAML files within
+  the reader's limits and the load's budget
+  ([index.md#loading](index.md#loading)); text under `templates/` and `files/`
+  within the `size` ceiling.
 - `ansible-core` reachable from each such host's package sources: `universe`
   on Ubuntu, which `base_apt_components_ubuntu` includes by default. The host
   keeps the package after it drops its site roles: a stated limit, no cleanup

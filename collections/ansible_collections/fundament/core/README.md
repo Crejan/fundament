@@ -7,6 +7,7 @@ with its controller-side plugins.
 | Plugin | Kind | Documentation |
 |---|---|---|
 | `host_kit` | role | `doc/host/kit.md` |
+| `site_role` | role | `doc/converge/site_role.md` |
 | `secret` | lookup | `doc/secret-store/ansible.md` |
 | `secret_file`, `secret_put`, `secret_init`, `secret_gate` | action | `doc/secret-store/ansible.md` |
 | `site` | inventory | `doc/converge/index.md#the-inventory-plugin` |

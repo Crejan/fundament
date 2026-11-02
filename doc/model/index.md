@@ -78,11 +78,35 @@ is a site every query can answer. In order:
 3. Every file is parsed into entities, each by its own `load_*` module.
    Parsing refuses shapes and vocabulary; it resolves nothing. Every
    pattern check matches the whole value
-   ([Whole-name patterns](#whole-name-patterns)). `yamlio.read_yaml` refuses a
-   document that expands past `yamlio.MAX_NODES` nodes, an alias counted at
-   every use, or nests too deep: a walk over it would hang the reader before
-   the store opens. Which readers hold the limit:
-   [site-roles.md#the-tree-check](site-roles.md#the-tree-check).
+   ([Whole-name patterns](#whole-name-patterns)). `yamlio.load_bounded` is the
+   one reader of a site's YAML: the load (`read_yaml`), the tree check, the
+   surface check and `fundament-catalogue-roles`, with and without `--site`. It
+   refuses, naming the file:
+   - before anything is parsed, a file past its ceiling (`yamlio.MAX_BYTES`, for
+     a role's two declaration files `yamlio.MAX_META_BYTES`: they are read at
+     every load whether a row names the role or not);
+   - before anything is parsed, within one `load_site`, the file that takes the
+     load past `yamlio.MAX_LOAD_BYTES` (`yamlio.load_budget`). It counts the
+     files under the site directory only, and each load apart: the runner's and
+     the child's;
+   - a composed document past `yamlio.MAX_NODES` nodes or `yamlio.MAX_CHARS`
+     scalar characters, an alias counted at every use;
+   - a document nested past `yamlio.MAX_DEPTH`, naming the first keys down to the
+     deepest level, since every later walker recurses (`yaml.dump` of a site
+     role's params among them);
+   - a mapping key holding a newline or a NUL, since a key lands in problems and
+     report lines as it stands.
+
+   The load also runs in the child's inventory plugin, the process that holds
+   the store, so no commit may stop it for long. A test holds every other parser
+   in `python/` and `collections/` to a short list, by `ast`: the build hook, the
+   secret CLI's operator input and a plugin's own documentation, none of them a
+   site file. Stated limits: the test reads import forms and `yaml.<name>`
+   attributes, so `importlib`, `__import__`, `sys.modules`, `getattr`,
+   ansible-core's own readers and `tools/` are beyond it, and nothing uses them
+   for this today; `load_bounded` opens what it is given, so a FIFO at a file's
+   path blocks a load of the operator's own working tree. A converge reads the
+   snapshot, and git holds no FIFO.
 4. Addresses and names resolve, then the network, guest, mount, cloud,
    service, DHCP and policy checks run against them.
 5. Staged checks, each only when everything before it passed: identity
@@ -118,7 +142,9 @@ slot `loader.AUTOMATION_KEY`, read from `<site>/public/<slot>.pub`
 (the store's `PUBLIC_DIR`, one home). A link or a non-directory at any
 component below the site (`public/`, `public/site`) is a load problem, as
 it would hand the loader a file from elsewhere; the leaf is `lstat`ed: a
-link or anything but a regular file is a load problem, and so is content that is
+link or anything but a regular file is a load problem, and so is a file past
+`yamlio.MAX_BYTES`, refused by name before it is read, since `SSH_KEY` has no
+length (its own ceiling, outside the load's budget), and content that is
 not one whole SSH public key line (`load_identity.SSH_KEY`, full match,
 one trailing newline allowed). An absent file is `None`, never a problem:
 the secret CLI loads the site before `init` writes the half.
@@ -139,8 +165,8 @@ read, one canonical base64 string; `people.realm_ca(site)` is the
 query. `.pem`, not `.pub`, so the store's walk of public halves never
 takes it for an orphan; top-level under `public/`, so it collides with no
 namespace directory of the store. The read follows the automation key's
-rules (no link on any component, a regular file, ASCII). The file is
-checked whole:
+rules (no link on any component, a regular file, the ceiling, ASCII). The file
+is checked whole:
 
 - certificate blocks and whitespace only, as a full match of the text:
   the reader skips text outside blocks, so this policy is the model's;

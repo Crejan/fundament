@@ -178,6 +178,13 @@ class ParamSpec:
     signed: bool = False
 
 
+# What runs a site role on its host. Its input is a controller path the runner writes, so the
+# product's own roles that only the runner may start have one home here: no profile row names
+# one (decision 70).
+SITE_ROLE = "fundament.core.site_role"
+RUNNER_ROLES = frozenset({SITE_ROLE})
+
+
 @dataclass(frozen=True)
 class RoleSpec:
     """A role's parameters as its meta/argument_specs.yml declares them."""

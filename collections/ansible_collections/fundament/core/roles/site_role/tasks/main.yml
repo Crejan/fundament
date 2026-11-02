@@ -1,5 +1,15 @@
 ---
 # No loop in this role: its inputs are bound to the outer loop's `item` (converge.yml).
+# The role takes a controller path, so it checks its shape: an empty one makes the copy below
+# walk the controller from `/`. The load refuses a row that could get there (decision 70).
+- name: Refuse a source that is no site role's directory
+  ansible.builtin.assert:
+    that:
+      - site_role_source is match('/.*/collections/ansible_collections/[^/]+/[^/]+/roles/[^/]+\\Z')
+      - not (site_role_source is search('/[.][.](/|\\Z)'))
+    fail_msg: "site role {{ site_role_name }}: {{ site_role_source }} is no site role's directory"
+    quiet: true
+
 - name: Install ansible-core for the site role
   block:
     - name: Install ansible-core
@@ -35,6 +45,16 @@
       check_mode: false
       changed_when: false
 
+    # A directory the product's other roles keep at this mode; `file` would give it the
+    # stage's mode when it creates it as a parent.
+    - name: Create the stage's parent
+      ansible.builtin.file:
+        path: "{{ site_role_stage | dirname }}"
+        state: directory
+        mode: "0755"
+      check_mode: false
+      changed_when: false
+
     - name: Create the stage
       ansible.builtin.file:
         path: "{{ site_role_stage }}/roles"
@@ -47,6 +67,8 @@
       ansible.builtin.copy:
         src: "{{ site_role_source }}/"
         dest: "{{ site_role_stage }}/roles/{{ site_role_short }}/"
+        # Site bytes stay bytes on the controller: no vault parser reads them.
+        decrypt: false
         mode: "0600"
         directory_mode: "0700"
       check_mode: false
@@ -56,6 +78,7 @@
       ansible.builtin.copy:
         src: "{{ site_role_params }}"
         dest: "{{ site_role_stage }}/params.yml"
+        decrypt: false
         mode: "0600"
       check_mode: false
       changed_when: false

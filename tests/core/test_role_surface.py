@@ -723,10 +723,11 @@ def test_a_changed_exempted_task_no_longer_matches(tmp_path, anchor, added):
 
 
 def test_the_digest_sees_merge_keys_and_aliases():
-    from fundament_model.rolesurface import _Loader, task_digest
+    from fundament_model.rolesurface import task_digest
+    from fundament_model.yamlio import RoleLoader
 
-    plain = yaml.load("{name: t, a: 1, b: 2}", Loader=_Loader)
-    merged = yaml.load("x: &x {a: 1}\nt: {<<: *x, name: t, b: 2}", Loader=_Loader)["t"]
+    plain = yaml.load("{name: t, a: 1, b: 2}", Loader=RoleLoader)
+    merged = yaml.load("x: &x {a: 1}\nt: {<<: *x, name: t, b: 2}", Loader=RoleLoader)["t"]
     assert task_digest(plain) == task_digest(merged)
     assert task_digest(plain) != task_digest({**plain, "vars": {"y": 1}})
 

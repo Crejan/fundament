@@ -7,8 +7,10 @@ from __future__ import annotations
 import configparser
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -17,7 +19,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from fundament_cli.converge import ansible_cfg, cli, release, targets
-from fundament_model import ModelError, load_site, load_site_info, site_role_problems
+from fundament_model import ModelError, load_site, load_site_info, site_role_problems, yamlio
 from fundament_model.inventory import inventory
 from fundament_model.rolespecs import main as rolespecs_main
 from fundament_model.site_roles import tree_problems
@@ -148,11 +150,118 @@ BOMB = "a: &a [x, x, x, x, x, x, x, x, x]\n" + "".join(
     ("realtime/tasks/x.yml", "- block: [{action: import_role name=y}]\n", "action in a site role"),
     ("realtime/handlers/x.yml", "- collections: [ansible.posix]\n", "collections: in a site role"),
     ("realtime/tasks/x.yml", BOMB, "expands to more than"),
+    ("realtime/tasks/x.yml", "- {name: x, debug: {}, with_pipe: [id]}\n", "shell: 'with_pipe"),
+    ("realtime/tasks/x.yml", "- {debug: {}, loop_with: pipe, loop: [id]}\n",
+     "shell: 'loop_with: pipe'"),
+    ("realtime/tasks/x.yml", '- action: {module: "shell id"}\n', "shell: 'action: shell'"),
+    ("realtime/tasks/x.yml", '- action: {module: "script /x"}\n', "shell: 'action: script'"),
+    ("realtime/tasks/x.yml", '- action: {module: "include_vars /x"}\n', "vars-file: 'action"),
+    ("realtime/tasks/x.yml", '- action: {module: "include_role name=x"}\n',
+     "action in a site role"),
+    ("realtime/tasks/x.yml", '- include_tasks: "a\\0b"\n', "include: "),
+    ("realtime/tasks/x.yml", '- include_tasks: "a\\nb"\n', "include: "),
+    ("realtime/tasks/x.yml", '- {"a\\nb": 1}\n', "holds a newline or a NUL"),
+    ("realtime/templates/x", "x" * ((1 << 20) + 1), "size: "),
+    ("realtime/files/x", "x" * ((1 << 20) + 1), "size: "),
 ])
 def test_the_tree_check_refuses_by_path_and_content(copy, rel, text, problem):
     _write(copy / ROLES / rel, text)
     problems = site_role_problems(copy)
     assert any(problem in p for p in problems), problems
+
+
+@pytest.mark.parametrize("text, problem", [
+    (BOMB, "of a file outside tasks/ and handlers/"),
+    ("[" * 600, "of a file outside tasks/ and handlers/"),
+    ("- include_role: {name: other}\n", "of a file outside tasks/ and handlers/"),
+])
+def test_a_task_include_outside_tasks_and_handlers_is_refused(copy, text, problem):
+    """A file only an include reaches would escape the parser's limit and the Q3 rules."""
+    _write(_role(copy) / "files" / "x.yml", text)
+    _write(_role(copy) / "tasks" / "x.yml", "- include_tasks: ../files/x.yml\n")
+    problems = site_role_problems(copy)
+    assert any(problem in p for p in problems), problems
+
+
+@pytest.mark.parametrize("task", [
+    "include_tasks: file=../files/x.yml", "include_tasks: _raw_params=../files/x.yml",
+    'action: {module: "include_tasks file=../files/x.yml"}',
+    "action: include_tasks file=../files/x.yml",
+])
+def test_an_include_in_the_key_value_form_is_scanned_like_the_mapping(copy, task):
+    _write(_role(copy) / "files" / "x.yml", "- include_role: {name: other}\n")
+    _write(_role(copy) / "tasks" / "x.yml", f"- {task}\n")
+    problems = site_role_problems(copy)
+    assert any("of a file outside tasks/ and handlers/" in p for p in problems), problems
+
+
+def test_the_deadline_refuses_a_check_that_does_not_end(copy):
+    """The class, unknown instances included: the find -exec argv doubles per pair."""
+    argv = ", ".join(["find", "-exec"] * 40)
+    _write(_role(copy) / "tasks" / "x.yml", f"- command: {{argv: [{argv}]}}\n")
+    begun = time.monotonic()
+    [problem] = tree_problems(copy / "collections", seconds=0.2)
+    assert time.monotonic() - begun < 5
+    assert "realtime: tasks/x.yml: the tree check did not end within 0.2 seconds" in problem
+    assert signal.getsignal(signal.SIGALRM) == signal.SIG_DFL
+
+
+def test_an_alias_bomb_in_an_argument_spec_is_refused_at_load(copy):
+    """The load reads this file at every run and for the secret CLI: a hang stops them all."""
+    _write(_role(copy) / "meta" / "argument_specs.yml", BOMB)
+    with pytest.raises(ModelError, match="argument_specs.yml: it expands to more than"):
+        load_site(copy)
+
+
+@pytest.mark.parametrize("rel, text, problem", [
+    ("jobs.yml", "# " + "x" * (1 << 20), "jobs.yml: more than 1048576 bytes"),
+    ("jobs.yml", f'a: &a "{"x" * (700 << 10)}"\nb: [*a, *a, *a, *a]\n',
+     "more than 2097152 characters"),
+    (str(ROLES / "kiosk" / "meta" / "argument_specs.yml"), "# " + "x" * (64 << 10),
+     "argument_specs.yml: more than 65536 bytes"),
+    ("jobs.yml", "a: " + "{a: " * 70 + "1" + "}" * 70 + "\n",
+     "nests deeper than 64 levels, under a"),
+    ("jobs.yml", '{"a\\nexit: 0": 1}\n', "holds a newline or a NUL"),
+])
+def test_the_reader_bounds_a_file_before_it_reaches_the_load(copy, rel, text, problem):
+    """Hole 3 of the red team: no row and no tree check needed, in the store's process too."""
+    _write(copy / rel, text)
+    with pytest.raises(ModelError, match=problem):
+        load_site(copy)
+
+
+def test_a_deep_option_is_named_by_the_reader(copy):
+    """Deeper than this, write_site_params would crash in yaml.dump with no name at all."""
+    deep = "{a: " * 70 + "1" + "}" * 70
+    spec = _role(copy) / "meta" / "argument_specs.yml"
+    _write(spec, spec.read_text().replace(
+        "      realtime_tuning:\n",
+        f"      realtime_map:\n        type: dict\n        default: {deep}\n"
+        "      realtime_tuning:\n", 1))
+    with pytest.raises(ModelError, match="under argument_specs.main.options.realtime_map"):
+        load_site(copy)
+
+
+def test_a_public_file_over_the_ceiling_is_refused_unread(copy):
+    """SSH_KEY has no length: a 50 MB public half was read and accepted."""
+    _write(copy / "public" / "site" / "automation-key.pub", "x" * ((1 << 20) + 1))
+    with pytest.raises(ModelError, match="automation-key.pub: 1048577 bytes, over 1048576"):
+        load_site(copy)
+
+
+def test_the_budget_refuses_a_load_of_many_small_files(copy, monkeypatch):
+    """N1: the ceilings are per file, and one blob per role adds up in the child too."""
+    monkeypatch.setattr(yamlio, "MAX_LOAD_BYTES", 4096)
+    with pytest.raises(ModelError, match="over its budget of 4096"):
+        load_site(copy)
+
+
+@pytest.mark.parametrize("text", ["argument_specs: []\n", "a: 2001-13-45\n"])
+def test_a_malformed_meta_file_is_a_problem_naming_it(copy, text):
+    _write(_role(copy) / "meta" / "argument_specs.yml", text)
+    with pytest.raises(ModelError) as caught:
+        load_site(copy)
+    assert any("realtime/meta" in p for p in caught.value.problems), caught.value.problems
 
 
 def test_the_program_runs_the_tree_check_for_a_site(copy, tmp_path, capsys):
@@ -179,6 +288,8 @@ def test_the_tree_check_requires_an_argument_spec(copy):
      "lies in the prefix of the product role fundament.core.host_kit"),
     ("example.site.site_role_x", "site_role_x_source",
      "lies in the prefix of the product role fundament.core.site_role"),
+    ("example.site.role", "role_names", "would set a connection, product or magic variable"),
+    ("example.site.role", "role_uuid", "would set a connection, product or magic variable"),
 ])
 def test_the_load_refuses_a_name_on_the_product(copy, name, option, problem):
     namespace, collection, short = name.split(".")
@@ -189,6 +300,34 @@ def test_the_load_refuses_a_name_on_the_product(copy, name, option, problem):
     with pytest.raises(ModelError) as caught:
         load_site(copy)
     assert any(problem in p for p in caught.value.problems), caught.value.problems
+
+
+def test_the_load_refuses_a_row_naming_the_runner_role(copy):
+    """The red team's row: its empty source would make the role's copy walk the controller."""
+    table = copy / "catalogue" / "profiles.yml"
+    text = table.read_text().replace(
+        "  laptop:\n    - {role: example.site.journal, phase: os}\n",
+        "  laptop:\n    - {role: example.site.journal, phase: os}\n"
+        f"    - {{role: {targets.SITE_ROLE}, phase: os}}\n").replace(
+        "  laptop: {params: {example.site.journal.journal_forward: true}}",
+        "  laptop: {params: {example.site.journal.journal_forward: true,\n"
+        f"                    {targets.SITE_ROLE}.site_role_name: example.site.none,\n"
+        f"                    {targets.SITE_ROLE}.site_role_source: /private/canary,\n"
+        f"                    {targets.SITE_ROLE}.site_role_params: /private/canary2}}}}")
+    assert targets.SITE_ROLE in text
+    table.write_text(text)
+    with pytest.raises(ModelError, match=f"the runner alone starts {targets.SITE_ROLE}"):
+        load_site(copy)
+
+
+def test_a_map_value_refuses_a_yaml_set_by_name(copy):
+    spec = _role(copy) / "meta" / "argument_specs.yml"
+    _write(spec, spec.read_text().replace(
+        "      realtime_tuning:\n",
+        "      realtime_map:\n        type: dict\n"
+        "        default: {a: !!set {x}}\n        description: x\n      realtime_tuning:\n", 1))
+    with pytest.raises(ModelError, match="it holds a set; a map holds"):
+        load_site(copy)
 
 
 def test_the_load_refuses_a_binding_on_a_site_role(copy):
@@ -255,6 +394,19 @@ def test_a_forged_fact_does_not_outrank_an_inventory_value(tmp_path, monkeypatch
     assert variables.get_vars(host=host)["host_kit_uv_mirror"] == "https://forged.example.org"
 
 
+@pytest.mark.parametrize("source, holds", [
+    ("", False), ("/", False), ("relative/collections/ansible_collections/n/c/roles/r", False),
+    ("/run/x/collections/ansible_collections/n/c/roles", False),
+    ("/run/x/collections/ansible_collections/n/c/roles/..", False),
+    ("/run/../collections/ansible_collections/n/c/roles/r", False),
+    ("/run/x/collections/ansible_collections/n/c/roles/r", True),
+])
+def test_the_role_asserts_the_shape_of_its_source(source, holds):
+    that = _tasks()["Refuse a source that is no site role's directory"][
+        "ansible.builtin.assert"]["that"]
+    assert all(_holds(c, site_role_source=source) for c in that) is holds
+
+
 # 8
 def test_check_mode_on_a_host_without_the_package_says_not_evaluated():
     tasks = _tasks()
@@ -307,6 +459,7 @@ def test_the_role_declares_its_inputs_and_carries_the_inner_settings():
     stage = inputs["site_role_stage"]
     assert dict(config["defaults"]) == {
         "roles_path": f"{stage}/roles", "collections_path": f"{stage}/none",
+        "collections_scan_sys_path": "False",
         "force_handlers": "True", "retry_files_enabled": "False",
         "log_path": inputs["site_role_log"], "interpreter_python": "auto_silent",
         "stdout_callback": "default"}
@@ -316,6 +469,26 @@ def test_the_role_declares_its_inputs_and_carries_the_inner_settings():
     # inventory_hostname is the model name, not the implicit localhost.
     argv = _tasks()[RUN_TASK]["ansible.builtin.command"]["argv"]
     assert argv[:4] == ["ansible-playbook", "-i", "{{ inventory_hostname }},", "-c"]
+
+
+@pytest.mark.parametrize("short", ["null", "on", "yes"])
+def test_the_inner_play_names_a_role_yaml_would_read_as_a_scalar(short):
+    from ansible.template import trust_as_template
+
+    templar = Templar(loader=DataLoader(), variables={
+        "site_role_name": f"example.site.{short}", "site_role_short": short})
+    [play] = yaml.safe_load(templar.template(trust_as_template(
+        (ROLE / "templates" / "play.yml.j2").read_text())))
+    assert play["roles"] == [short]
+
+
+def test_the_report_escapes_control_characters():
+    from fundament_cli.converge import report
+
+    text = report.text({"site": "x", "exit": 2, "versions": {}, "targets": [],
+                        "refusals": ["key demo_\x1b]0;owned\x07\x9b\ttail\nexit: 0  all ok"]})
+    assert "demo_\\x1b]0;owned\\x07\\x9b\\x09tail\\x0aexit: 0  all ok" in text
+    assert "\x1b" not in text and "\nexit: 0" not in text and text.count("\n") > 1
 
 
 # 2

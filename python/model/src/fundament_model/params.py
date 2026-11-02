@@ -13,6 +13,7 @@ rows, hosts).
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Any
 
 from ._check import DOTTED, Check
@@ -35,6 +36,9 @@ _OVERRIDE = "#jinja2:"
 SECRET_PLUGIN = "fundament.core.secret"
 
 
+# By value: an alias is one string, and each use reaches here (a full load budget of aliased
+# strings took 197 s). A string holds no secret: a value of a site's model.
+@lru_cache(maxsize=4096)
 def _lexed_lookup(text: str) -> bool:
     from jinja2 import Environment, TemplateSyntaxError
 
@@ -184,6 +188,23 @@ def url_problem(value: str, signed: bool = False) -> str | None:
     return None
 
 
+def _foreign(value: Any) -> str | None:
+    """The type a `map` value may not hold, or None: YAML's !!set, !!binary, !!omap and dates
+    are no data a role can be given, and a set hides its members from every value check."""
+    if value is None or isinstance(value, str | int | float | bool):
+        return None
+    if isinstance(value, list):
+        return next((t for t in map(_foreign, value) if t), None)
+    if isinstance(value, dict):
+        return next((t for k, v in value.items() for t in (_foreign(k), _foreign(v)) if t), None)
+    return type(value).__name__
+
+
+def _foreign_problem(foreign: str) -> str:
+    return (f"it holds a {foreign}; a map holds strings, numbers, booleans, nulls, lists and "
+            "mappings")
+
+
 def _value(spec: ParamSpec, value: Any) -> tuple[bool, Any]:
     """(fits, the value with a record's field defaults filled in)."""
     kind = spec.type
@@ -200,7 +221,8 @@ def _value(spec: ParamSpec, value: Any) -> tuple[bool, Any]:
     if kind == "list":
         return isinstance(value, list) and all(isinstance(v, str) and v for v in value), value
     if kind == "map":
-        return isinstance(value, dict) and all(isinstance(k, str) for k in value), value
+        return (isinstance(value, dict) and all(isinstance(k, str) for k in value)
+                and _foreign(value) is None), value
     if kind == "record":
         fields = spec.fields or {}
         if not isinstance(value, dict) or not set(value) <= set(fields):
@@ -233,6 +255,8 @@ def check_value(c: Check, spec: ParamSpec, value: Any, where: str) -> Any:
     if not ok:
         why = (url_problem(value, spec.signed) if spec.type == "url" else path_problem(value)
                if spec.type == "path" else None) if isinstance(value, str) else None
+        if spec.type == "map" and (foreign := _foreign(value)):
+            why = _foreign_problem(foreign)
         c.add(f"{where}: {value!r} is not a {_spelled(spec)}" + (f" ({why})" if why else ""))
     return out
 
@@ -272,7 +296,9 @@ def _spec(c: Check, name: Any, spec: Any, here: str) -> ParamSpec | None:
         return out
     ok, filled = _value(out, default)
     if not ok:
-        c.add(f"{here}: default {default!r} is not a {_spelled(out)}")
+        foreign = _foreign(default) if kind == "map" else None
+        c.add(f"{here}: default {default!r} is not a {_spelled(out)}"
+              + (f" ({_foreign_problem(foreign)})" if foreign else ""))
         return None
     return ParamSpec(name, kind, choices, filled, False, fields, signed)
 

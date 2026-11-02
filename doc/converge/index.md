@@ -842,6 +842,16 @@ role reaches the report only through the recap's `changed`
 ([site_role.md#traps](site_role.md#traps)); its "not evaluated" line in check
 mode stays in the log.
 
+`report.text` escapes control characters in each line, as `\xNN`, and writes the
+line ends itself: site text (a value in a refusal) must not drive the operator's
+terminal or forge a report line. A newline inside a message shows as `\x0a`, so a
+multi-line error message is one line; `report.json` keeps it. Stated limits: a
+bidirectional override (U+202E) is no control character here and stays in a line
+as it stands; and the warnings path is ansible-core's. A module result's
+`warnings`, which a site role can forge on its host after replacing the Python
+there, reach the console through Ansible's own display, unescaped; the product
+filters nothing there.
+
 ## What a site provides
 
 - The site checkout as a clean clone on `main`, run from by the operator

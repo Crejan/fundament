@@ -97,7 +97,10 @@ without a default is required. `map` joins the scalar types because some
 parameters are tables (a proxy's redirects, a static site's sites);
 `record` because some are structures with named fields (the IdP's WebAuthn
 and session settings), each field declared in the same form and defaulted
-on binding. `str` admits the empty string, as Ansible does. The type
+on binding. `str` admits the empty string, as Ansible does. A `map` holds
+strings, ints, floats, booleans, nulls, lists and mappings, at every depth and
+in nested keys: YAML's sets, binaries, ordered maps and dates are no data a role
+can be given, and a set hides its members from every value check. The type
 vocabulary: [model/README.md#catalogue](../../model/README.md#catalogue).
 
 Who declares, and where the values are:

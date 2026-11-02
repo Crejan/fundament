@@ -38,6 +38,18 @@ from typing import Any
 
 import yaml
 
+from .yamlio import MAX_BYTES, RoleLoader, UnsafeText, load_bounded
+
+# Text the scan reads from templates/ and files/: 5 MB of template tokens peaked at 1 GB, so
+# this holds it to some 200 MB. Binary files stay skipped, whatever their size.
+MAX_TEXT = MAX_BYTES
+
+
+class Deadline(BaseException):
+    """The check ran out of time (`site_roles`); it names the file in hand. No Exception: no
+    handler on the way may take it for a failure of that file."""
+
+
 # (owner, path in the role, rule id, task name, task digest, form) -> why the hit is safe.
 # The owner is the role FQCN or the playbook path under the root; the task is the
 # innermost task (or play) the hit sits in, by name and by task_digest of the whole task
@@ -96,6 +108,8 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
 }
 
 RULES = {
+    "size": "a text file too long to scan, under templates/ or files/; a role's own are far "
+            "smaller, and the scan costs memory by the token",
     "lex": "a string Jinja cannot tokenize, or a #jinja2: header that changes its delimiters",
     "format-call": ".format or .format_map: str.format reads attributes of its arguments",
     "format-filter": "the format filter: printf formatting of a value",
@@ -112,16 +126,16 @@ RULES = {
                   "included",
     "hostvars": "hostvars other than hostvars[inventory_hostname]: another host's variables "
                 "template in that host's context (decision 49)",
-    "vars": "the vars magic or the vars lookup: a variable named by a computed string, "
-            "another host's hostvars included",
+    "vars": "the vars magic or the vars lookup (with_vars too): a variable named by a computed "
+            "string, another host's hostvars included",
     "target": "a magic name (inventory_hostname, hostvars, vars, groups, ...) assigned by "
               "set, for, with, macro, loop_var, register, vars or set_fact",
     "shell": "shell, raw, script, a command without argv, an action naming one, an argv that "
              "is not a literal list or whose program is templated, an argv that runs a "
              "shell (with or without -c), su, runuser, ssh, watch or an interpreter on an "
              "inline program (behind sudo, env, nice, timeout, find -exec, uv run, uvx and "
-             "the other wrappers too), or the pipe or lines lookup: a shell reparses its "
-             "argument",
+             "the other wrappers too), or the pipe or lines lookup (with_pipe, with_lines too): "
+             "a shell reparses its argument",
     "include": "an include whose path is templated or leaves the role, or a role included "
                "by a templated or non-literal name",
     "regex-anchor": "a match or search pattern ending in $, which admits a trailing newline; "
@@ -164,7 +178,7 @@ _ON = r"[\"']?\s*[=:]\s*[\"']?(yes|true|with|on|enable|0*[1-9][0-9]*|0x0*[1-9a-f
 _OFF = (r"[\"']?\s*[=:]?\s*[\"']?(no|false|without|off|disable|0+|0x0+)(?![0-9a-z])")
 # dpkg's force flags beyond the conf* choice, in apt.conf (Dpkg::Options "--force-all"),
 # an argv (-o Dpkg::Options::=--force-bad-verify) and a dpkg.cfg.d line (force-all).
-_DPKG_FORCE = r"(?<![a-z])(--force-|^\s*force-)(?!conf(def|old|new|miss|ask)\b)[a-z]"
+_DPKG_FORCE = r"(?<![a-z])(--force-|^[^\S\n]*force-)(?!conf(def|old|new|miss|ask)\b)[a-z]"
 APT_INSECURE = re.compile(
     r"trusted" + _ON + r"|allow[-_]?insecure|allow[-_]?weak|"
     r"allow[-_]?downgrade[-_]?to[-_]?insecure|allow[-_]?unauthenticated|force[-_]?yes|"
@@ -180,8 +194,8 @@ APT_SWITCH = re.compile(
     r"--force-", re.IGNORECASE)
 # Text that is apt configuration: an apt.conf key, a deb822 field, a one-line source.
 APT_TEXT = re.compile(
-    r"::|^\s*(types|uris|suites|components|signed-by|enabled|architectures|trusted)\s*:|"
-    r"^\s*deb(-src)?\s", re.IGNORECASE | re.MULTILINE)
+    r"::|^[^\S\n]*(types|uris|suites|components|signed-by|enabled|architectures|trusted)\s*:|"
+    r"^[^\S\n]*deb(-src)?\s", re.IGNORECASE | re.MULTILINE)
 _BRACKET = re.compile(r"\[[^\]]*\]")
 _JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.DOTALL)
 # dpkg's --force-<thing> flags that only choose between configuration file versions; every
@@ -378,24 +392,6 @@ LONG_INLINE = frozenset({"--command", "--eval", "--exec"})
 SHELL_LOOKUPS = frozenset({"pipe", "lines"})
 OVERRIDE = "#jinja2:"
 REGEX_TESTS = frozenset({"match", "search", "regex_search"})
-
-
-class _Unsafe(str):
-    """A `!unsafe` value: Ansible never renders it, so it is not scanned."""
-
-
-class _Loader(yaml.SafeLoader):
-    pass
-
-
-_Loader.add_constructor("!unsafe", lambda loader, node: _Unsafe(loader.construct_scalar(node))
-                        if isinstance(node, yaml.ScalarNode) else _Unsafe(""))
-_Loader.add_constructor("!vault", lambda loader, node: str(loader.construct_scalar(node)))
-
-
-def role_yaml(text: str) -> Any:
-    """A role's YAML file as this check reads it, `!unsafe` and `!vault` tags included."""
-    return yaml.load(text, Loader=_Loader)  # noqa: S506 - a SafeLoader subclass
 
 
 def _tokens(text: str, expression: bool) -> list[Any]:
@@ -626,11 +622,15 @@ def _expression(path: tuple[Any, ...]) -> bool:
     return any(k == "that" and i and keys[i - 1] in ASSERT for i, k in enumerate(keys))
 
 
+def _action_words(arg: Any) -> list[str]:
+    """[module, rest of the words] of an `action:`: its string, or a mapping's `module`, which
+    Ansible splits the same way (`{module: "shell id"}` is `shell` with `id`)."""
+    return str(arg.get("module", "") if isinstance(arg, dict) else arg).split(None, 1)
+
+
 def action_module(arg: Any) -> str:
     """The module an `action:`/`local_action:` names, in its string or mapping form."""
-    if isinstance(arg, dict):
-        return str(arg.get("module", ""))
-    return str(arg).split(None, 1)[0] if isinstance(arg, str) and arg.strip() else ""
+    return next(iter(_action_words(arg)), "") if isinstance(arg, dict | str) else ""
 
 
 def _kv(text: str) -> dict[str, str]:
@@ -652,10 +652,8 @@ def _call_args(mapping: dict, key: Any, arg: Any) -> tuple[str, dict[str, Any]]:
     k=v words, a nested `args:`, the task-level `args:`; `action:` names the module inside."""
     if key in ACTIONS:
         module = action_module(arg)
-        if isinstance(arg, dict):
-            args = {k: v for k, v in arg.items() if k != "module"}
-        else:
-            args = _kv(str(arg).split(None, 1)[1]) if len(str(arg).split(None, 1)) > 1 else {}
+        args = {k: v for k, v in arg.items() if k != "module"} if isinstance(arg, dict) else {}
+        args.update(_kv("".join(_action_words(arg)[1:])))
     else:
         module = str(key)
         args = dict(arg) if isinstance(arg, dict) else _kv(arg) if isinstance(arg, str) else {}
@@ -744,9 +742,23 @@ def _environment_refusals(arg: Any) -> list[str]:
     return out
 
 
-def _include_file(arg: Any) -> Any:
+def include_target(key: Any, arg: Any) -> Any:
+    """The file a task include names, in every form: its own key, or `action:` as a mapping
+    or as words; None for any other key."""
+    if key in TASK_INCLUDES:
+        return include_file(arg)
+    if key in ACTIONS and action_module(arg) in TASK_INCLUDES:
+        words = _action_words(arg)[1:]
+        return include_file(words[0] if words else arg)
+    return None
+
+
+def include_file(arg: Any) -> Any:
     if isinstance(arg, dict):
         return arg.get("file", arg.get("_raw_params"))
+    if isinstance(arg, str):  # Ansible reads `file=...` words in the string form too
+        words = _kv(arg)
+        return words.get("file", words.get("_raw_params", arg))
     return arg
 
 
@@ -765,7 +777,8 @@ class _Scan:
         self.hits.append((rule, detail, self.at))
 
     def _include(self, key: str, value: Any) -> None:
-        if not isinstance(value, str) or not value or _templated(value):
+        if not isinstance(value, str) or not value or _templated(value) \
+                or "\n" in value or "\0" in value:
             self.hit("include", f"{key}: {value!r}")
             return
         inside = os.path.realpath(self.role_dir)
@@ -842,6 +855,15 @@ class _Scan:
     def _key(self, mapping: dict, key: Any, arg: Any) -> None:
         if key in DELEGATES:
             self.hit("delegate", str(key))
+        # The lookup of that name, in a loop: with_<name>, and the key Ansible rewrites it to.
+        if key == "loop_with" or (isinstance(key, str) and key.startswith("with_")):
+            plugin = _plugin(str(arg) if key == "loop_with" else key.removeprefix("with_"))
+            if plugin == "vars":
+                self.hit("vars", f"{key}: {plugin}")
+            elif plugin in SHELL_LOOKUPS:
+                self.hit("shell", f"{key}: {plugin}")
+            elif key == "loop_with" and _templated(plugin):
+                self.hit("lookup", f"{key}: {plugin}")
         if key in ACTIONS and action_module(arg) in SHELLS | COMMANDS:
             self.hit("shell", f"{key}: {action_module(arg)}")
         if key in SHELLS:
@@ -874,8 +896,8 @@ class _Scan:
                           for k in ("loop_var", "index_var") if arg.get(k) in TARGETS]
         if key == "register" and isinstance(arg, str) and arg in TARGETS:
             self.hit("target", f"register: {arg}")
-        if key in TASK_INCLUDES:
-            self._include(str(key), _include_file(arg))
+        if key in TASK_INCLUDES or (key in ACTIONS and action_module(arg) in TASK_INCLUDES):
+            self._include(str(key), include_target(key, arg))
         if key in ROLE_INCLUDES:
             role = arg.get("name") if isinstance(arg, dict) else arg
             if not isinstance(role, str) or not role or _templated(role):
@@ -910,9 +932,9 @@ def task_digest(task: Any) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def _task(data: Any, path: tuple[Any, ...]) -> tuple[str, str]:
+def _task(data: Any, path: tuple[Any, ...], digests: dict[int, str]) -> tuple[str, str]:
     """(name, digest) of the innermost task or play on `path` (a mapping that is a list
-    item), or ("", "") outside any."""
+    item), or ("", "") outside any; `digests` holds each task's once, by identity."""
     found: Any = None
     node = data
     for step in path:
@@ -927,7 +949,9 @@ def _task(data: Any, path: tuple[Any, ...]) -> tuple[str, str]:
     if found is None:
         return "", ""
     name = found.get("name")
-    return (name if isinstance(name, str) else ""), task_digest(found)
+    if id(found) not in digests:
+        digests[id(found)] = task_digest(found)
+    return (name if isinstance(name, str) else ""), digests[id(found)]
 
 
 def file_hits(path: Path, kind: str, role_dir: Path | None = None, *,
@@ -943,15 +967,19 @@ def file_hits(path: Path, kind: str, role_dir: Path | None = None, *,
             text = path.read_text(encoding="utf-8", errors="strict")
         except UnicodeDecodeError:
             return [], []  # a wheel or another binary carries no apt source
+        if path.stat().st_size > MAX_TEXT:
+            return [("size", f"{path.stat().st_size} bytes, over {MAX_TEXT}", "", "")], []
         return [(r, d, "", "") for r, d in apt_hits(text)], []
-    text = path.read_text(encoding="utf-8", errors="strict")
     if kind == "template":
+        if path.stat().st_size > MAX_TEXT:
+            return [("size", f"{path.stat().st_size} bytes, over {MAX_TEXT}", "", "")], []
+        text = path.read_text(encoding="utf-8", errors="strict")
         apt_text = apt_text or path.suffix in (".sources", ".list") \
             or path.name.endswith((".sources.j2", ".list.j2"))
         return [(r, d, "", "") for r, d in jinja_hits(text) + apt_hits(text, apt_text)], []
     try:
-        data = yaml.load(text, Loader=_Loader)  # noqa: S506 - a SafeLoader subclass
-    except yaml.YAMLError as exc:
+        data = load_bounded(path, RoleLoader)
+    except (yaml.YAMLError, ValueError) as exc:
         first = str(exc).splitlines()[0]
         return [("lex", f"does not parse as YAML: {first}", "", "")], []
     scan = _Scan(path, role_dir or path.parent)
@@ -968,12 +996,21 @@ def file_hits(path: Path, kind: str, role_dir: Path | None = None, *,
         scan.hits += [("target", str(n), ()) for n in data if n in TARGETS]
         scan.hits += [("connection", str(n), ()) for n in data if n in CONNECTION_KEYS
                       or (isinstance(n, str) and n.startswith("ansible_"))]
+    # By value: an alias is one string, read at every use.
+    apt: dict[str, list[tuple[str, str]]] = {}
+    jinja: dict[tuple[str, bool], list[tuple[str, str]]] = {}
     for where, value in _walk(data):
         if isinstance(value, str):  # an unsafe value is never rendered, but still written
-            scan.hits += [(r, d, where) for r, d in apt_hits(value)]
-        if isinstance(value, str) and not isinstance(value, _Unsafe):
-            scan.hits += [(r, d, where) for r, d in jinja_hits(value, _expression(where))]
-    return [(r, d, *_task(data, at)) for r, d, at in scan.hits], scan.includes
+            if value not in apt:
+                apt[value] = apt_hits(value)
+            scan.hits += [(r, d, where) for r, d in apt[value]]
+        if isinstance(value, str) and not isinstance(value, UnsafeText):
+            key = (value, _expression(where))
+            if key not in jinja:
+                jinja[key] = jinja_hits(*key)
+            scan.hits += [(r, d, where) for r, d in jinja[key]]
+    digests: dict[int, str] = {}
+    return [(r, d, *_task(data, at, digests)) for r, d, at in scan.hits], scan.includes
 
 
 def apt_template(source: str, writes: list[tuple[str | None, bool]]) -> bool:
@@ -1022,7 +1059,9 @@ def surface_problems(root: Path, target: Path, name: str | None) -> list[str]:
             path.resolve().relative_to((base / "templates").resolve()).as_posix(), writes)
         try:
             hits, includes = file_hits(path, kind, base, apt_text=apt_text, writes=writes)
-        except (OSError, UnicodeDecodeError) as exc:
+        except Deadline:
+            raise Deadline(f"{owner}: {inner}") from None
+        except (OSError, ValueError, RecursionError) as exc:
             problems.append(f"{owner}: {inner}: lex: unreadable ({exc})")
             continue
         for included in includes:
@@ -1040,4 +1079,4 @@ def surface_problems(root: Path, target: Path, name: str | None) -> list[str]:
                  "nothing; delete it or restore the exempted form"
                  for (who, inner, rule, task, digest, form_) in sorted(EXCEPTIONS)
                  if who == owner and (who, inner, rule, task, digest, form_) not in used]
-    return sorted(set(problems), key=problems.index)
+    return list(dict.fromkeys(problems))

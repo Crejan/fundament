@@ -30,7 +30,7 @@ from .params import url_problem
 from .projected import PROJECTED
 from .rolesurface import surface_problems
 from .site_roles import tree_problems
-from .yamlio import read_yaml
+from .yamlio import MAX_META_BYTES, read_yaml
 
 # Ansible's option types and the model's: a dict with sub-options is a record, one
 # without a table of names; a float, a raw value or a list of mappings has no model type.
@@ -43,8 +43,8 @@ SCALARS = {"str": "str", "path": "path", "int": "int", "bool": "bool"}
 RESERVED_PREFIXES = ("ansible_", "fundament_")
 MAGIC = frozenset({"hostvars", "groups", "group_names", "inventory_hostname",
                    "inventory_hostname_short", "inventory_dir", "inventory_file", "omit",
-                   "play_hosts", "playbook_dir", "role_name", "role_path", "environment",
-                   "vars"})
+                   "play_hosts", "playbook_dir", "role_name", "role_names", "role_uuid",
+                   "role_path", "environment", "vars"})
 
 
 def option_problem(role: str, option: str) -> str | None:
@@ -177,8 +177,13 @@ def _read(roots: tuple[Path, ...], problems: list[str]) -> dict[str, tuple[Any, 
                                 "<namespace>.<collection>.<role> (lowercase, digits, _)")
                 continue
             extra_path = role_dir / "meta" / "fundament.yml"
-            extra = read_yaml(extra_path) if extra_path.is_file() else None
-            out[name] = (role_entry(name, read_yaml(meta), extra, problems), Path(root), role_dir)
+            try:
+                extra = (read_yaml(extra_path, MAX_META_BYTES) if extra_path.is_file()
+                         else None)
+                specs = read_yaml(meta, MAX_META_BYTES)
+                out[name] = (role_entry(name, specs, extra, problems), Path(root), role_dir)
+            except (AttributeError, TypeError, ValueError) as exc:  # a shape role_entry assumes
+                problems.append(f"{role_dir}/meta: malformed ({type(exc).__name__}: {exc})")
     return out
 
 

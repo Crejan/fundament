@@ -218,7 +218,12 @@ Scanned:
 
 `files/` ships verbatim and is scanned for the `apt-insecure` rule only
 (text files; a binary such as a wheel is skipped), since what it writes
-onto a host is what apt reads. The task rules
+onto a host is what apt reads. A file under `templates/` or a text file under
+`files/` past `rolesurface.MAX_TEXT` gets the `size` rule and no scan, since the
+scan costs memory by the token. A template is measured before it is read, so a
+binary one past the ceiling gets the same rule; one below it is `lex: unreadable`.
+A stated limit: the ceiling is per file, and six templates at it peak near 900 MB.
+The task rules
 (delegation, connection, shell, include, target) apply to every scanned
 YAML file, defaults and vars included. Jinja's own lexer reads each
 string, as an expression under `when`, `changed_when`, `failed_when`,
@@ -236,20 +241,27 @@ it:
 | `dunder` | a name or string literal starting `__` |
 | `attr` | the `attr` filter |
 | `computed-call` | a call of a subscript whose key is not one literal or `inventory_hostname` |
-| `lookup` | a `lookup` or `query` whose plugin is not a plain literal |
+| `size` | a file under `templates/` or a text file under `files/` past `rolesurface.MAX_TEXT` |
+| `lookup` | a `lookup` or `query` whose plugin is not a plain literal, a templated `loop_with` |
 | `delegate` | `delegate_to`, `local_action`, `delegate_facts` ([No delegation](../converge/index.md#no-delegation)) |
 | `connection` | the `connection` keyword, and any `ansible_*` set by a task's `vars:`, `set_fact` (both forms), or a top-level name of defaults or vars |
 | `hostvars` | `hostvars` other than `hostvars[inventory_hostname]`, after a dot too, and the string literal `'hostvars'` |
-| `vars` | the name `vars` (not after a dot), and a lookup or query of the `vars` plugin |
+| `vars` | the name `vars` (not after a dot), and a lookup or query of the `vars` plugin, `with_vars` and `loop_with: vars` too |
 | `target` | a magic name (`inventory_hostname`, `hostvars`, `vars`, `groups` and the rest) assigned by `set`, `for`, `with`, `macro`, `call`, `set_fact`, a task's `vars:`, `loop_var`, `index_var`, `register`, or a top-level name of defaults or vars |
-| `shell` | `shell`, `raw`, `script`, `command` without `argv`, an `action:` or `local_action:` naming one of them, the `pipe` and `lines` lookups, an argv that is not a literal list or whose program is templated, and an argv that runs a shell (with or without `-c`), `su`, `runuser`, `ssh`, `watch` or an interpreter on an inline program, behind any wrapper, `find -exec`, `uv run` or `uvx` ([Inline programs](#inline-programs)) |
-| `include` | an include whose path is templated or leaves the role; a templated, absolute or `..` `tasks_from`, `vars_from`, `defaults_from` or `handlers_from`; an `include_role` or `import_role` whose name is templated or not a literal string |
+| `shell` | `shell`, `raw`, `script`, `command` without `argv`, an `action:` or `local_action:` naming one of them, the `pipe` and `lines` lookups (`with_pipe`, `with_lines` and `loop_with:` of either too), an argv that is not a literal list or whose program is templated, and an argv that runs a shell (with or without `-c`), `su`, `runuser`, `ssh`, `watch` or an interpreter on an inline program, behind any wrapper, `find -exec`, `uv run` or `uvx` ([Inline programs](#inline-programs)) |
+| `include` | an include whose path is templated, holds a newline or a NUL, or leaves the role, in the forms `rolesurface.include_target` reads (its own key, `file=...`, `_raw_params=...`, `action:`); a templated, absolute or `..` `tasks_from`, `vars_from`, `defaults_from` or `handlers_from`; an `include_role` or `import_role` whose name is templated or not a literal string |
 | `regex-anchor` | a `match`, `search` or `regex_search` literal ending in `$`, which admits a trailing newline |
 | `apt-insecure` | an apt switch that skips the signature check or the metadata's checks ([apt-insecure](#apt-insecure)), in role YAML (`!unsafe` values included), templates and `files/` |
 | `vars-file` | `include_vars` in every spelling (`action:` included), `vars_files`, `vars_from` (on `import_role`, `include_role` and a play's `roles:` entry), `vars_prompt`, and a role include whose `public` is not false, read through `args:` and `action:` too |
 | `validate` | a `validate:` of a write that is not a literal string, does not start with an absolute program, or runs a shell ([Inline programs](#inline-programs)) |
 | `environment` | a task's `environment:` that is not a literal mapping, a templated name, and, literal or not, a name the loader, libc, an interpreter, a library or a shell takes code, a search path, options or trust from (`rolesurface.ENV_REFUSED`, among them `LD_*`, `*_PRELOAD`, `PATH`, `PYTHON*`, `OPENSSL_*`, `GLIBC_TUNABLES`, `PERL5*`, `NODE_OPTIONS`, `GIT_*`, `LOCPATH`, the shells' and the CA bundles' names); values may be templated |
 | `args` | in every task, block and play of a task list: a module's or action's arguments given as a template string, a task's `args:` or `vars:` that is not a mapping, a templated key in a module's arguments, `args:` or `vars:`; `module_defaults` anywhere, roles and collection playbooks alike; in defaults, vars and meta a templated top-level key |
+
+An `action:` or `local_action:` is read as Ansible splits it: a string, or a
+mapping's `module`, whose first word is the module and whose other words are its
+arguments. So `action: {module: "shell id"}` meets the rules of `shell`, and the
+same holds for `script`, `include_role`, `include_vars` and `include_tasks`, of
+which `script` and `include_vars` read on the controller.
 
 Why `vars-file`: variables from another file, a prompt or another role's
 scope (a public include exports the included role's variables to the
@@ -455,6 +467,12 @@ those ([../converge/index.md#the-command](../converge/index.md#the-command)).
    then the site's.
 4. Each role once, at its earliest row.
 
+No row of any layer names a role of `entities.RUNNER_ROLES`, today
+`fundament.core.site_role`: the load refuses it. That role takes a controller
+path the runner writes, and a row of its own would hand it an empty source
+([../converge/site_role.md#order-of-a-converge](../converge/site_role.md#order-of-a-converge)).
+A class value for it without a row reaches no host.
+
 `after` is checked table-wide, not per host: every row of the earlier role
 must sort ahead of every row of the later one. A per-host check would pass a
 table that one future host's combination of profiles breaks; the table-wide
@@ -596,7 +614,9 @@ The lexer, not a pattern over the delimiters, decides where a template
 region ends, so a `}}` inside a string literal does not end one;
 `fundament-model` requires Jinja2 for it (`python/model/pyproject.toml`).
 Plain text and Jinja without those names reach the role as data.
-Go-template text (alert text with `{{ $labels.x }}` or
+The lexer's verdict is memoized by value (`params._lexed_lookup`), since an alias
+is one string and each use reaches it; the strings are values of a site's model
+and hold no secret. Go-template text (alert text with `{{ $labels.x }}` or
 `{{ with query "..." }}`) is refused as well, the first as
 untokenizable; a role that takes such text needs its own opt-in
 ([../decisions/2026-10-28-converge-runner-fixes-2.md#open](../decisions/2026-10-28-converge-runner-fixes-2.md#open)).

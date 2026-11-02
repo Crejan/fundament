@@ -138,7 +138,7 @@ def test_l1_a_backup_repository_keyed_with_a_newline_is_refused(tmp_path):
     assert "  offsite: {" in backups
     (site / "backups.yml").write_text(backups.replace(
         "  offsite: {", '  "spare\\n": {provider: vault-box, path: /repos/spare}\n  offsite: {', 1))
-    with pytest.raises(ModelError, match=r"'spare\\n' is not a valid name"):
+    with pytest.raises(ModelError, match=r"backups.yml: the key 'spare\\n' holds a newline"):
         load_site(site)
 
 
@@ -147,7 +147,8 @@ def test_l1_a_service_keyed_with_a_newline_is_refused(tmp_path):
     with open(site / "services.yml", "a") as f:
         f.write('"node-metrics2\\n":\n  type: node-exporter\n  provided_by: {class: managed}\n'
                 '  monitoring: {via: [admin, office, remote]}\n')
-    with pytest.raises(ModelError, match=r"'node-metrics2\\n' is not a valid name"):
+    with pytest.raises(ModelError,
+                       match=r"services.yml: the key 'node-metrics2\\n' holds a newline"):
         load_site(site)
 
 

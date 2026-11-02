@@ -28,7 +28,6 @@ from .bindings import REALM_CA
 from .catalogue import (
     CATALOGUE_FILES,
     HARDWARE_DIR,
-    SITE_COLLECTIONS,
     extend,
     product_catalogue,
 )
@@ -59,7 +58,8 @@ from .profile_table import check_table
 from .resolve import resolve_addresses, resolve_names
 from .secret_slots import derive
 from .servers import check_servers
-from .yamlio import read_yaml
+from .site_roles import COLLECTIONS
+from .yamlio import MAX_BYTES, load_budget, read_yaml
 
 # The managed class's slot whose public half the runner's agent and root's key file share.
 AUTOMATION_KEY = "site/automation-key"
@@ -134,7 +134,8 @@ def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
                   f"directory; a site holds the {what} under plain directories")
             return None
     try:
-        mode = path.lstat().st_mode
+        status = path.lstat()
+        mode = status.st_mode
     except FileNotFoundError:
         return None
     except OSError as exc:
@@ -143,6 +144,9 @@ def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
     if not stat.S_ISREG(mode):
         c.add(f"site {site_dir.name}: {rel} is not a regular file (a link or a directory); "
               f"a site holds the {what} as a file")
+        return None
+    if status.st_size > MAX_BYTES:  # a key is a line and a CA a few KB; SSH_KEY has no length
+        c.add(f"site {site_dir.name}: {rel}: {status.st_size} bytes, over {MAX_BYTES}")
         return None
     try:
         return path.read_text(encoding="ascii")
@@ -222,9 +226,9 @@ CATALOGUE_DIR = "catalogue"
 # The layout the loader reads: a directory -> (the files it names, or None for one file per
 # entity; its subdirectories). Nothing else under a site directory is read. PUBLIC_DIR is
 # the secret store's (the public halves it writes on init): named, never read or checked.
-# SITE_COLLECTIONS has its own check (`site_role_problems`), run by the converge, not here.
+# COLLECTIONS has its own check (`site_role_problems`), run by the converge, not here.
 LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
-    "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR, SITE_COLLECTIONS)),
+    "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR, COLLECTIONS)),
     **{d: (None, ()) for d in TABLE_DIRS},
     CATALOGUE_DIR: (CATALOGUE_FILES, (HARDWARE_DIR,)),
     f"{CATALOGUE_DIR}/{HARDWARE_DIR}": (None, ()),
@@ -248,7 +252,7 @@ def _links(site_dir: Path) -> list[str]:
             continue
         out += [f"{where}: {path.relative_to(site_dir).as_posix()} is a link; a site holds "
                 "no links" for path in sorted(folder.iterdir()) if path.is_symlink()]
-    for folder, dirs, files in os.walk(site_dir / SITE_COLLECTIONS):
+    for folder, dirs, files in os.walk(site_dir / COLLECTIONS):
         out += [f"{where}: {(Path(folder) / name).relative_to(site_dir).as_posix()} is a link; "
                 "a site holds no links" for name in sorted(dirs + files)
                 if (Path(folder) / name).is_symlink()]
@@ -261,7 +265,7 @@ def layout_reads(rel: str) -> bool:
     directory, a public half, any file of the site's collections. The converge refuses such
     a file when git ignores it."""
     folder, _, name = rel.rpartition("/")
-    if rel == REALM_CA or rel.startswith(f"{SITE_COLLECTIONS}/"):
+    if rel == REALM_CA or rel.startswith(f"{COLLECTIONS}/"):
         return True
     if folder == PUBLIC_DIR or folder.startswith(f"{PUBLIC_DIR}/"):
         return name.endswith(".pub")
@@ -299,6 +303,11 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site
     (`product`, for tests; the package's own by default) with the site's
     `catalogue/` merged on top. Raises ModelError naming every problem."""
     site_dir = Path(site_dir).resolve()
+    with load_budget(site_dir):
+        return _load_site(site_dir, product)
+
+
+def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
     if not site_dir.is_dir():
         raise ModelError([f"site {site_dir}: no such directory"])
     if links := _links(site_dir):

@@ -35,6 +35,7 @@ from .entities import (
     PRESENCE,
     RATE_CLASSES,
     REVOKE_BY,
+    RUNNER_ROLES,
     SHARE_PROTOCOLS,
     TYPE_SLOT_NS,
     TYPE_TIERS,
@@ -52,6 +53,7 @@ from .errors import ModelError
 from .load_identity import accounts_of, command_accounts_of, deliveries_of, grants_of
 from .load_ops import contribution_of
 from .params import lookup_problem, parse_specs, role_values, spec_defaults
+from .site_roles import COLLECTIONS
 from .yamlio import read_yaml
 
 PRODUCT = resources.files(__package__) / "catalogue"
@@ -504,7 +506,6 @@ def _site_role_specs(c: Check, collections: Path) -> Any:
         return None
 
 
-SITE_COLLECTIONS = "collections"
 TYPES_FILE, CLASSES_FILE, HARDWARE_DIR = "service-types.yml", "classes.yml", "hardware"
 ROLES_FILE, PROFILES_FILE, CPUS_FILE = "roles.yml", "profiles.yml", "cpus.yml"
 # The files a catalogue layer reads.
@@ -526,7 +527,7 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
     if required:
         roles = _product_roles(c, root)
     else:
-        roles = _site_role_specs(c, Path(str(root)).parent / SITE_COLLECTIONS)
+        roles = _site_role_specs(c, Path(str(root)).parent / COLLECTIONS)
     cpus = data(CPUS_FILE) if (root / CPUS_FILE).is_file() else None
     table = data(PROFILES_FILE)
     phases, profiles, class_values = (_profiles(c, table, required) if table is not None
@@ -613,6 +614,8 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
         at = f"profile {row.profile} role {row.role}"
         if row.role not in cat.roles:
             c.add(f"{at}: no role {row.role} in the catalogue")
+        if row.role in RUNNER_ROLES:
+            c.add(f"{at}: the runner alone starts {row.role}; no profile names it")
         if row.phase not in cat.phases:
             c.add(f"{at}: phase {row.phase} is not one of {', '.join(cat.phases)}")
         if row.when is not None and row.when not in predicates:
@@ -690,7 +693,7 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
         if root.is_dir():
             if (root / ROLES_FILE).is_file():
                 c.add(f"site catalogue {root}: {ROLES_FILE}: a site's role declarations are "
-                      f"read from its {SITE_COLLECTIONS}/ at load; remove the file")
+                      f"read from its {COLLECTIONS}/ at load; remove the file")
             layer = _layer(c, root, required=False)
             for role in layer.roles.values():  # a default lands as a host variable too
                 for option, spec in role.params.items():

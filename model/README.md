@@ -188,7 +188,8 @@ group tiers.
 
 ```
 site.yml                   identity of the site
-catalogue/                 the site's own types, classes, hardware profiles, roles
+catalogue/                 the site's own types, classes, hardware profiles
+collections/               the site's own roles, run on their hosts (ansible_collections/<ns>/<collection>/roles/<role>/)
 segments.yml               address plan
 attachments/<segment>.yml  who holds which index on a segment
 hosts/<host>.yml           one file per host

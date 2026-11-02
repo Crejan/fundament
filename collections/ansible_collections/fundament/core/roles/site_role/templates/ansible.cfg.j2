@@ -5,6 +5,7 @@
 roles_path = {{ site_role_stage }}/roles
 # Never exists: a site role uses ansible.builtin only (decision 69).
 collections_path = {{ site_role_stage }}/none
+collections_scan_sys_path = False
 force_handlers = True
 retry_files_enabled = False
 log_path = {{ site_role_log }}
