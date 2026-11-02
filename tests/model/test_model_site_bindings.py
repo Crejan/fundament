@@ -231,7 +231,8 @@ def test_a_provider_secret_reaches_a_site_role_in_its_hosts_scope(copy_two):
     assert params_for(site, "store")["example.site.samba.samba_passwords"].value == Lookup(
         "site/provider/overlay/setup-key")
     assert "site/provider/overlay/setup-key" in host_slots(site, "store")
-    assert "site/provider/overlay/setup-key" not in host_slots(site, "hv1")
+    # hv1 peers in the mesh and reads the slot by that relation (home-fix-b); hv2 does not.
+    assert "site/provider/overlay/setup-key" not in host_slots(site, "hv2")
 
 
 def test_a_provider_secret_of_a_slot_no_provider_derives_is_refused(copy_two):
