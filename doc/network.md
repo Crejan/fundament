@@ -132,7 +132,9 @@ binding; the inventory projects the values; the playbooks run the roles, each wi
 | `fundament.network.opnsense_converge` | Policy from the model; `--check` first |
 | `fundament.network.opnsense_portal` | Upload the portal templates |
 
-No CLI verb runs them yet. A router VM is created by `proxmox_vm`: an appliance with a `placement` counts
+`fundament play` runs them ([converge/index.md#fundament-play](converge/index.md#fundament-play)). A
+site's appliance specifics are data, never a site role: the items, settings and patches the playbooks
+take ([model/site-roles.md](model/site-roles.md)). A router VM is created by `proxmox_vm`: an appliance with a `placement` counts
 among its node's VMs. Interfaces of the seed: the keyed ethernet ports in order, entry N the guest's
 vtnetN; append, never insert.
 

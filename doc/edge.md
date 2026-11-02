@@ -21,8 +21,7 @@ The rows follow the service rows: a host gets no edge class, only a service. The
 |---|---|---|
 | `publish_docs` | `host`, `docs_publish_site`, `docs_publish_tree`, `docs_publish_revision` (optional) | Packs a built tree on the controller, unpacks it into `<root>/incoming`, calls the promote program |
 
-The CLI does not wire the playbook yet: `ansible-playbook fundament.edge.publish_docs` with the
-site's inventory. Order on a new site: IdP client and secrets, issuer, proxy (certificate, names),
+[`fundament play`](converge/index.md#fundament-play) runs it as `edge.publish_docs`. Order on a new site: IdP client and secrets, issuer, proxy (certificate, names),
 portal host, public record, first publish.
 
 ## nginx_reverse_proxy

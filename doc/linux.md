@@ -572,7 +572,9 @@ Inputs: `site_role_name`, `site_role_source`, `site_role_params` (from `converge
 
 Order: assert the source's shape (an empty source would make the copy walk the controller
 from `/`); install `ansible-core`, without recommends; a fresh stage, 0700; copy the one role
-and its params with `decrypt: false`; `ansible.cfg` and `play.yml` from product templates; touch
+with `decrypt: false`, its params through `fundament.core.site_params`, which resolves its
+secrets ([model/site-roles.md#values-from-the-model](model/site-roles.md#values-from-the-model));
+`ansible.cfg` and `play.yml` from product templates; touch
 the log 0600; the inner run with `-i "<host>,"`, `-c local`, `-e @params.yml`, `--check` under
 the outer check mode; in `always`, the stage removed.
 

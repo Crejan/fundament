@@ -22,6 +22,7 @@ from fundament_model import (
 )
 from fundament_model.bindings import bind_nfs_server
 from fundament_model.datasets import Restorable
+from fundament_model.guests import guest_mounts
 
 
 def fails(copy, expected: str) -> None:
@@ -212,3 +213,16 @@ def test_sync_false_renders_async(copy):
     host = site.services[site.storage.shares["homes"].service].provider_host
     line = bind_nfs_server(site, host)["nfs_server_exports"]["/srv/homes"]["options"]
     assert line == "rw,async,no_subtree_check,root_squash,crossmnt,sec=krb5p"
+
+
+def test_a_home_under_a_parent_binds_where_zfs_mounts_it(copy):
+    """How a site states a received home on the file server: a dataset row with a mount row."""
+    copy.replace("storage.yml",
+                 "    mounts: [{host: store, path: /srv/homes, slot: 2, shift: true}]\n",
+                 "    properties: {mountpoint: /tank/people}\n"
+                 "    mounts: [{host: store, path: /srv/homes, slot: 2, shift: true}]\n"
+                 "  tank/homes/someone:\n    received: true\n"
+                 "    mounts: [{host: store, path: /srv/homes/someone}]\n")
+    mount = next(m for m in guest_mounts(copy.load(), "store")
+                 if m.source == "dataset tank/homes/someone")
+    assert mount.host_path == "/tank/people/someone"

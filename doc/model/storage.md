@@ -42,7 +42,26 @@ ZFS `quota`, anywhere else a `refquota`.
 
 A `received` dataset is created by its first `zfs receive`, never by the
 converge. `homes` marks the parent of the per-person homes, one per pool
-host.
+host. A dataset without a `mountpoint` of its own mounts below its nearest
+ancestor's, as ZFS inherits it.
+
+The product discovers no home on a node and derives no per-person bind. A home
+that must reach the file server by itself, typically one received from another
+site, is stated as a dataset under the parent, with a mount row into the file
+server's home tree:
+
+```
+tank/data/homes/someone:
+  received: true
+  mounts: [{host: files, path: /home/someone}]
+```
+
+The share that exports that tree may name no `dataset`, since its directory is
+the guest's own and the homes arrive through mount rows; the server's snapshot
+primer then has no home root (`nfs_server_home_root` empty). The login keeps
+its realm's spelling in the path ([people.md](people.md#logins)). A received
+home's source must exist before the guest starts: `lxc_container` refuses until it
+has arrived ([../virt.md#lxc_container](../virt.md#lxc_container)).
 
 ## Snapshots
 

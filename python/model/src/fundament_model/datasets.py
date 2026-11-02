@@ -62,7 +62,20 @@ def zfs_dataset(site: Site, dataset: str) -> ZfsDataset:
         raise ModelError([f"no dataset or pool {dataset} in site {site.info.name}"])
     name = f"{pool.zpool}/{path}" if path else pool.zpool
     props = ds.properties if ds is not None else {}
-    return ZfsDataset(dataset, pool.host, name, props.get("mountpoint", f"/{name}"))
+    return ZfsDataset(dataset, pool.host, name, props.get("mountpoint") or _inherited(
+        site, dataset) or f"/{name}")
+
+
+def _inherited(site: Site, dataset: str) -> str | None:
+    """Below the nearest ancestor that sets a mountpoint, as ZFS inherits it; a received
+    dataset takes it too, since no converge sets its own."""
+    parts = dataset.split("/")
+    for n in range(len(parts) - 1, 1, -1):
+        above = site.storage.datasets.get("/".join(parts[:n]))
+        mountpoint = above.properties.get("mountpoint") if above is not None else None
+        if mountpoint:
+            return "/".join([mountpoint.rstrip("/"), *parts[n:]])
+    return None
 
 
 def datasets_on(site: Site, host: str) -> list[Dataset]:

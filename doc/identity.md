@@ -23,7 +23,7 @@ Lookup scope: a role reads a slot only if it is derived for its host. A director
 the identity accounts, every member's `join-password` and the certificate slots; an IdP provider also
 reads its clients' secrets and its bind password. A hub of a limited run gates those slots as well.
 
-Playbooks, under `playbooks/`; none is wired into the CLI yet:
+Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#fundament-play):
 
 | Playbook | Variables | What it does |
 |---|---|---|

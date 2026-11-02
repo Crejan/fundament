@@ -677,7 +677,8 @@ matches `source-interface` on the host. `targets` maps `input` and
 ### identity.yml
 
 - `realm`: `{ticket: {max_life, max_renew}, reauth_after?, auth_types?,
-  default_shell?, cert_profiles?, id_range?, hbac?}`; durations like `18h`, `7d`;
+  default_shell?, cert_profiles?, id_range?, hbac?, domain?}`; `domain`, a member's
+  name in the realm (`../doc/model/people.md#realms-domain`); durations like `18h`, `7d`;
   `reauth_after` defaults to `max_life`, `auth_types` to `[password,
   passkey]`, `default_shell` to `/bin/bash`; `cert_profiles`: name -> `{id,
   description, display_name?, eku?, acl?, requires_group?}`; `hbac` is

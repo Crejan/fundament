@@ -422,7 +422,7 @@ def test_a_host_with_a_public_half_is_strict_from_the_seed(world, fake_child, mo
     assert rep["first_use"] == ["hv1"]
     err = capsys.readouterr().err.splitlines()
     assert "host key accepted for anchor1: its public half" in err
-    assert err[-1].startswith("trusted on first use") and err[-1].endswith(": store")
+    assert err[-1].startswith("trusted on first use") and err[-1].endswith(": hv1")
 
 
 def test_an_impostor_is_refused_before_the_play(world, fake_child, monkeypatch, capsys):

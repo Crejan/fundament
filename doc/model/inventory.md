@@ -249,7 +249,6 @@ refuses the empty value. The refusals the base profile's bindings make:
   before the gate passes.
 - `parked` on a host it keeps but no longer converges.
 
-Not built: no `pct` connection or ProxyCommand through a carrier ran; the
-converge refuses a `pct` target
-([../converge/index.md#convergeyml](../converge/index.md#convergeyml)); the
+Not verified: no `pct` connection or ProxyCommand through a carrier ran
+([../converge/index.md#a-pct-guest](../converge/index.md#a-pct-guest)). Not built: the
 secret CLI and the state report do not print the findings yet.

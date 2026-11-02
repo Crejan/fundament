@@ -48,9 +48,7 @@ exception; a file that does not parse or passes a limit is one naming the file.
   override an undeclared internal default of that role; the rule also keeps a
   site off `site_role_source`. A later product role that collides fails at
   load, naming both, and the site renames;
-- a `bound` declaration, and a `bind` on a profile row of a site role. A site
-  row of a product role stays as it was
-  ([roles.md#bindings](roles.md#bindings)).
+- a `secrets` entry on a product role: its slot reaches it through its binding.
 
 The rest of a site role's declaration falls under the rules of every role:
 [roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role),
@@ -164,11 +162,14 @@ raw: the escaping of [the report](../converge/index.md#the-report) does not appl
   `copy` of a drop-in and `command: {argv: [sysctl, --system]}`. Written for
   the host's `ansible-core`, not the controller's: the version is whatever its
   package sources carry, across the 2.19 templating change.
-- **No secret.** No lookup-shaped value
-  ([roles.md#lookup-shaped-values](roles.md#lookup-shaped-values)), no `bind`,
-  no `bound`, so the stage and the params stay free of secrets. Should a site
-  role ever need one, it gets it through the product's `secret_file` scope as
-  a file on its host before it runs, never the store.
+- **No lookup.** A lookup-shaped value stays refused
+  ([roles.md#lookup-shaped-values](roles.md#lookup-shaped-values)); a secret
+  arrives by [its class](#values-from-the-model).
+- **Not on an appliance.** A `firewall` host runs no site role: it is not
+  `managed`, and FreeBSD on OPNsense has no path for `ansible-core`. The
+  controller configures it through the product's appliance roles, and a site's
+  appliance specifics are data
+  ([../network.md#the-appliance](../network.md#the-appliance)).
 - **No dependency.** One role, one stage. Shared code between two site roles
   is copied, or the roles are merged.
 - **No reboot.** `reboot` refuses a local connection. The role writes the
@@ -185,6 +186,35 @@ raw: the escaping of [the report](../converge/index.md#the-report) does not appl
   strings never rendered
   ([../linux.md#site_role](../linux.md#site_role)). Beyond
   that: the host's own facts, `ansible_facts[...]` included.
+
+## Values from the model
+
+A site role reads no model, so two rows of `meta/fundament.yml` hand it what its
+site need not restate. Both are written by nothing else: no level sets them.
+
+- **`bound: [<role>_<key>]`, with `bind: <binding>` on its profile row.** The
+  option takes `<key>` of that product binding, on each host of the row; only the
+  keys it declares. `verify_realm`, say, with `bind: identity_client` declares
+  `verify_realm_identity_client_realm`. A key the binding lacks is a load
+  problem; an input the binding refuses for a host refuses that host, as for a
+  product role. The binding's keys are the bindings' contract
+  (`fundament_model.bindings`), so a product rename fails at load.
+- **`secrets: {<option>: <slot key>}`.** The option takes the slot of that key
+  in its host's scope (`secret_slots.host_slots`): a slot a class of the host or
+  a service it provides declares, the host's own first. None, or several of
+  which none is its own, is a load problem. The site declares the slot in
+  `catalogue/classes.yml` as any class's; a binding's `Lookup` reaches a site role
+  the same way.
+
+A secret stays out of the run directory and the snapshot: the runner writes its
+ref beside the params (`<role>.refs.json`), since the gate has not run yet, and
+`fundament.core.site_params`, product code in the child, resolves it after the gate and
+writes the whole file over pipelining, every string `!unsafe`. On the host it lies
+in the stage, 0600 under a root 0700 directory, for the time of the run; a killed
+run leaves it until the next run's first step. A site role is root on its host
+and the secret is the host's, so nothing here is a boundary but C2: no site-written
+line runs on the controller. Mark a task `no_log` that would print one: the inner
+log is on the host. A `blob` arrives as text and fails if it is not UTF-8.
 
 ## What a site provides
 

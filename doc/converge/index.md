@@ -42,6 +42,8 @@ KILL), merges first contacts back into the carried known-hosts file, stops the
 agent and removes the run directory. A runner killed with SIGKILL leaves its run
 directory; the next run treats it as stale, and the key lifetime bounds the agent.
 
+[`fundament play`](#fundament-play) shares all of this but the plan.
+
 ### Exit codes
 
 | Code | Meaning |
@@ -53,6 +55,53 @@ directory; the next run treats it as stale, and the key lifetime bounds the agen
 | 4 | the store is locked, denied or unreachable, or another run holds the site's run lock |
 
 The code comes first from phase 0, else from `ansible-playbook`.
+
+## fundament play
+
+```
+fundament play SITE_DIR <collection>.<playbook> [-e key=value]... [--check]
+fundament play --list
+```
+
+Runs a lifecycle playbook of a product collection: enrolling, the appliance, a restore, publishing,
+the cloud's. One verb, no wrapper per playbook; `--list` names them with each file's first comment
+line, and each collection's page says what it reads (`-e host=<name>`, `-e fundament_firewall=<host>`).
+Code: `cli.run_playbook`, which the converge runs too, and `play.py`, a `Plan` of what differs.
+
+The same as a converge, in the same order: the boundary, settings, the lock, the snapshot,
+`load_site`, the release's dependencies, the store, the agent, the host-key files and `ssh_config`,
+the report, the teardown, the exit codes. A playbook loads no site role, so neither role check runs.
+
+What it does not do:
+
+- **No phase 0.** No pre-flight and no secret gate: a slot a playbook reads holds a value already, or
+  the lookup fails naming it. Run a converge first where one is due.
+- **No limit.** The hosts are the playbook's. A value it reads as a host pattern is passed as written,
+  so name one host.
+- **Probes** only the hosts a `-e` value names, and their jumps and nodes. Every other host stays under
+  its strict `ssh_config` block and a changed key fails at its first task, not before the play.
+
+`-e` outranks every projected variable, so a key is a lower-case name and refused when it is
+Ansible's (`ansible_*`, reserved and magic names) or written by the projection on any host: exit 2.
+Every value is a string under `!unsafe`, in `<run>/play.yml`, so it never renders.
+
+## A pct guest
+
+A container the rules admit no ssh to is reached through its node, as `guests.connection` says
+([../model/virt.md#connection](../model/virt.md#connection)): connection
+`community.proxmox.proxmox_pct_remote`. A guest with an ssh flow takes ssh; its first contact is still
+`pct`, since `lxc_container` bootstraps it on its node before the first ssh
+([../virt.md#lxc_container](../virt.md#lxc_container)), so the node comes first.
+
+That plugin is paramiko's, which reads the operator's `~/.ssh`. The configuration's
+`paramiko_connection` section keeps it on the run's trust: a `proxy_command` running the run's `ssh`
+with its `ssh_config`, so the node's key is judged as any host's, with the session inside that hop
+checking and recording no key and searching none. The agent holds the one key. A node's sshd must
+admit local forwarding, which `ssh_server` does. The report names the node, not the guest. A guest
+whose node has no connection is a finding with the node's reason.
+
+Not verified: these options were read back through ansible-core's configuration; no `pct` connection
+ran.
 
 ## The boundary
 
@@ -124,7 +173,7 @@ on them.
 
 `<state>/run/<run-id>`, 0700, removed on every exit. It holds the generated
 configuration, the inventory source, `run.yml`, `limit`, `ssh_config`, the run's
-`known_hosts` files, each host's site role params and the snapshot. The agent socket
+`known_hosts` files, each host's site role params (a secret's ref, never its value) and the snapshot. The agent socket
 and control paths live apart under `~/.local/state/fundament/secrets/.s/`, short
 enough for `sun_path`; a home too long is refused.
 
@@ -304,7 +353,7 @@ without facts, `any_errors_fatal`, tagged `always`:
    - a tier differing from `fundament_run.tiers`;
    - a target or `hub_only` host in `unreachable_targets` or with a refused input
      ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs));
-   - a target without `ansible_host`; a `pct` target: that transport is not shipped;
+   - a target without `ansible_host`;
    - `fundament_run.slots` other than `run_slots` recomputed from the model;
    - a play target whose host-key slot is in the run's slots and empty.
 

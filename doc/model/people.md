@@ -138,6 +138,30 @@ written in Python: the product's `cloud-booking` declares `cloud` with its
 `automation_key` parameter, and the person slots read it by name from
 `slots.yml` ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)).
 
+## Logins
+
+A person's or account's login is a POSIX name, `_check.LOGIN`: a lowercase letter or `_`, then
+lowercase letters, digits, `_` or `-`, at most 32. A restored realm's logins are kept as they are,
+and that spelling reaches the realm, paths and sudo rules. A secret ref segment is a slug, so the
+refs carry `_check.ref_entity(login)`, the login with outer `_` and `-` gone and inner `_` as `-`:
+`svc_x` has `account/svc-x/password`, and its public half lies under `public/account/svc-x/`. Two
+logins of one kind with one slug, or a login with none (`___`), are refused at load.
+
+A login a catalogue entry names (an IdP's bind account) is the catalogue's: a site's account of
+another spelling is a different account.
+
+## Realm's domain
+
+`realm.domain` names a realm member's name in the realm, `query.realm_name(site, host)`:
+`<host>.<domain>`; without it, the host's FQDN on its segment. It is a fact of the realm, since a
+restored realm's principals cannot be renamed. Everything that names a principal or the
+directory's certificate binds to it: the directory's hostname, its member list and hostgroups, the
+client's join and servers, `nfs/<host>`, the `server` of a share with `sec: krb5*`, the IdP's
+federation URL, a member's `base_fqdn`. The segment name stays and resolves; the resolver answers
+the realm name too, at the attachment of the host's FQDN, unless a `plain` row or another row says it
+already. `realm(site).domain` is the domain, else the site's base domain. On a site without a
+directory, `domain` is refused.
+
 ## Realm and access
 
 `realm(site)` returns the ticket policy, its defaults and `id_range`; `hbac(site)` one

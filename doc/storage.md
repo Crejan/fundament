@@ -20,7 +20,7 @@ site's file server is a container, another's the pool host.
 
 | Playbook | Variables | What |
 |---|---|---|
-| `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; not yet a CLI verb |
+| `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; [`fundament play`](converge/index.md#fundament-play) |
 
 These roles use builtin modules only (`nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands):
 they were ported before the release vendored `community.general` and `ansible.posix`, and need neither.

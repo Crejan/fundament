@@ -14,6 +14,7 @@ collection. Options of each plugin: `ansible-doc`.
 | `site` | inventory | [converge/index.md#the-inventory-plugin](converge/index.md#the-inventory-plugin) |
 | `preflight` | action | [converge/index.md#convergeyml](converge/index.md#convergeyml) |
 | `controller_files` | action | [below](#controller_files) |
+| `site_params` | action | [model/site-roles.md#values-from-the-model](model/site-roles.md#values-from-the-model) |
 | `report` | callback | [converge/index.md#the-report](converge/index.md#the-report) |
 | `converge` | playbook | [converge/index.md#convergeyml](converge/index.md#convergeyml) |
 

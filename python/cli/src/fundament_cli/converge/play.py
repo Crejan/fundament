@@ -56,6 +56,7 @@ def playbooks(root: Path) -> dict[str, str]:
 def extra_vars(pairs: list[str]) -> dict[str, str]:
     """The shape of `-e`, before anything loads; Ansible's own names are refused here too."""
     from ansible.vars.reserved import is_reserved_name
+
     from fundament_model.rolespecs import MAGIC
 
     out: dict[str, str] = {}

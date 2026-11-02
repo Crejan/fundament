@@ -46,8 +46,7 @@ The source's other playbooks: `provision_booking` is `provision` plus the bookin
 table is the booking service's ([What the booking service needs](#what-the-booking-service-needs));
 `cloud` (a dropped vendor's workstations over a dynamic inventory) has no successor.
 
-None is wired into the CLI yet: `ansible-playbook` with the site's inventory source, under a store the
-controller can open and the run's SSH identity.
+All run by [`fundament play`](converge/index.md#fundament-play).
 
 ## verda_provision
 

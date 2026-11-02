@@ -147,6 +147,9 @@ option without `signed` stays https only.
 
 ### Bound options
 
+A site role also takes `secrets`, and its `bound` names `<role>_<binding's key>`:
+[site-roles.md#values-from-the-model](site-roles.md#values-from-the-model).
+
 `bound: [option]` in `meta/fundament.yml` names the options the role's
 profile row's binding alone sets ([Bindings](#bindings)). Each is declared
 in `meta/argument_specs.yml` like any other, `required: true` or with a
