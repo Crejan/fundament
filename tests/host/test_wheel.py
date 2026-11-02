@@ -48,7 +48,8 @@ def test_pyproject_contract():
         "fundament-updates-collect": "fundament_host.updates.collect:main",
         "fundament-restart-pass": "fundament_host.updates.restart:main",
         "fundament-disk-unseal": "fundament_host.disks:main",
-        "fundament-krb-sync": "fundament_host.identity.sync:main"}
+        "fundament-krb-sync": "fundament_host.identity.sync:main",
+        "fundament-job-metric": "fundament_host.jobmetric:main"}
     assert "version" not in project.get("dynamic", [])
 
 
