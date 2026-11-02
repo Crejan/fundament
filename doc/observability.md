@@ -67,6 +67,59 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
   `nut` and `log_pull` run on the kit's interpreter; a rebuilt kit changes the daemons' unit files
   through the build id they carry, and the handler restarts them.
 
+## Agreed with fundament.storage
+
+- **Metric names are the producer's.** Off-site quota: `offsite_account_present`,
+  `offsite_account_quota_bytes`, `offsite_account_used_bytes`, `offsite_quota_last_run`,
+  `offsite_quota_last_success`, `offsite_total_available_bytes`, `offsite_total_used_bytes`.
+  Restore test: `fundament_restore_test_*`. The `zfs-backup` pack and dashboard read exactly
+  these; the probe's unit is `fundament-offsite-quota.service`.
+- **Backup pairs.** The `backup` pack selects `target="<kind>:<name>"`, the storage program's
+  label, and reads `settings.stale_after` and `settings.runbook`.
+- **Runner paths.** `/etc/node_exporter/collectors/{fast,slow}`,
+  `/usr/local/bin/node-exporter-run-collectors`, `node-exporter-collectors@.service`,
+  `node-exporter-collectors-{fast,slow}.timer`. The textfile directory is the kit's.
+- **Registration.** Storage registers `slow/nfsd`, `slow/zfs-status` and `slow/restore-test` as
+  its own scripts, so the `nfs` type declares no collector. `nfsd_exporter` asserts the runner and
+  names `node_exporter` in its row's `after`; the backup role, in phase `storage`, creates the
+  tier directory and asserts nothing.
+- **Failed units.** Backup units reach the alert through `operations.monitored_units`, which both
+  `prometheus_watched_units` and `node_exporter_systemd_units` read.
+
+## Departures from the source
+
+- **`delivery` label.** Routing reads a label the pack sets, not alert names, so the routing
+  template knows no domain.
+- **Release binaries.** Version, URL and sha256 per role in `vars/main.yml`, amd64; installed when
+  the installed version differs. The source fetched without a checksum and only when the binary
+  was absent, so a raised version never landed. The Grafana and Loki apt packages stay unpinned.
+- **Bridge restart by build id.** The bridges and `topology_exporter` carry the kit's live build
+  in their unit file, so a rebuilt kit restarts them through the handler. `restart_stale` is not
+  used.
+- **Dashboards vendored.** The two the source downloaded ship at the same revisions.
+- **Rule packs.** One file per producer, active set only, stale files removed; the source's
+  literal hosts come from the contributing entry's first host. The two cloud-host packs merged
+  into `HostDown` and `fallback-ssh`. `disk-unseal` is new: the catalogue named it, the source
+  had none.
+- **ansible-core only.** `grafana.ini` is rendered whole, modules load through `modprobe` and
+  `modules-load.d`, firewalld rules through `firewall-cmd`, reconcile durations are integer
+  seconds. The collection needs no controller collection beyond ansible-core.
+
+## What was validated
+
+No play has run. On a copy of the fixture with every service declared, `bound_values` ran for
+every role and the templates rendered under `StrictUndefined`.
+
+| Validated by | What |
+|---|---|
+| `promtool check rules` | all sixteen rule packs, as rendered |
+| `promtool check config --syntax-only` | `prometheus.yml` |
+| `amtool check-config` | `alertmanager.yml`; its template glob matched nothing there, so the mail template was not parsed |
+| rendered, YAML parsed | the other `.yml` templates |
+| rendered only | the mail template, units, timers, shell wrappers, the JSON settings, `grafana.ini`, `ups.conf` |
+| not rendered | `psu_exporter/modules-load.conf.j2` (a task variable) |
+| not executed | every task and handler, the bridges, `nut`'s programs, the diag install |
+
 ## Traps
 
 - **Reload and restart lie.** `ExecReload` is a HUP and `Restart=always` hides a rejected config:

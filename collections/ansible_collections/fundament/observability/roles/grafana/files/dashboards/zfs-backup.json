@@ -36,7 +36,7 @@
       "id": 2,
       "type": "stat",
       "title": "Off-site backup age",
-      "description": "Time since the last restic run to rsync.net. RED on stale (>9h) OR no data.",
+      "description": "Time since the last restic run to the offsite store. RED on stale (>9h) OR no data.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
@@ -172,7 +172,7 @@
       "id": 9,
       "type": "table",
       "title": "Backup coverage per dataset (age since last)",
-      "description": "Local = newest sanoid snapshot. USB = last syncoid to an external pool. Off-site = last restic to rsync.net. USB and Off-site are reported per dataset, children included. Empty USB/Off-site cells mean that job has not run since the metric was added - they fill on the next nightly USB / 3-hourly restic run.",
+      "description": "Local = newest sanoid snapshot. USB = last syncoid to an external pool. Off-site = last restic to the offsite store. USB and Off-site are reported per dataset, children included. Empty USB/Off-site cells mean that job has not run since the metric was added - they fill on the next nightly USB / 3-hourly restic run.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 14, "w": 24, "x": 0, "y": 8 },
       "targets": [
@@ -275,12 +275,12 @@
     {
       "id": 13,
       "type": "stat",
-      "title": "rsync.net quota probe",
-      "description": "Whether the weekly probe reached rsync.net. On failure the previous sample is carried forward, so the usage panels keep showing real but ageing numbers - this is the panel that says how old they are.",
+      "title": "Offsite store quota probe",
+      "description": "Whether the weekly probe reached the offsite store. On failure the previous sample is carried forward, so the usage panels keep showing real but ageing numbers - this is the panel that says how old they are.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 28 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "min(rsyncnet_quota_last_success)", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "min(offsite_quota_last_success)", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -300,11 +300,11 @@
       "id": 14,
       "type": "stat",
       "title": "Highest quota usage",
-      "description": "Fullest rsync.net account as a fraction of its ZFS quota. Accounts with no quota (0 = unlimited) are excluded, matching RsyncnetQuotaHigh. YELLOW is that alert's threshold (0.8); once the quota is reached, that account's backups start failing.",
+      "description": "Fullest the offsite store account as a fraction of its ZFS quota. Accounts with no quota (0 = unlimited) are excluded, matching RsyncnetQuotaHigh. YELLOW is that alert's threshold (0.8); once the quota is reached, that account's backups start failing.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 28 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max(rsyncnet_account_used_bytes / (rsyncnet_account_quota_bytes > 0))", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max(offsite_account_used_bytes / (offsite_account_quota_bytes > 0))", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -322,7 +322,7 @@
     {
       "id": 15,
       "type": "timeseries",
-      "title": "rsync.net usage per account",
+      "title": "Offsite store usage per account",
       "description": "The reason the probe exists: a full quota otherwise announces itself as a failed backup. The slope here gives weeks of warning that RsyncnetQuotaHigh cannot - it only fires once 80% is already reached. A series that stops rising while the probe reports OK means that account stopped receiving backups. An account whose dataset is missing on the server drops out entirely and raises RsyncnetAccountMissing.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 9, "w": 24, "x": 0, "y": 32 },
@@ -341,19 +341,19 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_account_used_bytes", "legendFormat": "{{account}} used" },
-        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_account_quota_bytes > 0", "legendFormat": "{{account}} quota" }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "offsite_account_used_bytes", "legendFormat": "{{account}} used" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "offsite_account_quota_bytes > 0", "legendFormat": "{{account}} quota" }
       ]
     },
     {
       "id": 17,
       "type": "stat",
-      "title": "rsync.net capacity left",
+      "title": "Offsite store capacity left",
       "description": "Free space in the whole booked account (10 TB), not in any one quota. Per-account quotas divide this up; they cannot enlarge it. YELLOW and RED match RsyncnetSpaceLow and RsyncnetSpaceCritical - the remedy for both is a larger booking, so the warning is sized to cover the lead time on an order.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 41 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_total_available_bytes", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "offsite_total_available_bytes", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -369,7 +369,7 @@
     {
       "id": 18,
       "type": "timeseries",
-      "title": "rsync.net capacity trend",
+      "title": "Offsite store capacity trend",
       "description": "The slope that decides when to order. RsyncnetSpaceExhaustionForecast extrapolates this over 7 days; a single large first backup bends it for a week without anything being wrong.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 18, "x": 6, "y": 41 },
@@ -386,21 +386,21 @@
         "tooltip": { "mode": "single", "sort": "none" }
       },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_total_available_bytes", "legendFormat": "free" },
-        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_total_used_bytes", "legendFormat": "used" }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "offsite_total_available_bytes", "legendFormat": "free" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "offsite_total_used_bytes", "legendFormat": "used" }
       ]
     },
     {
       "id": 16,
       "type": "table",
-      "title": "rsync.net accounts: how full",
-      "description": "The question the graph above cannot answer at a glance: who is close to their quota. Sorted fullest first. Usage is red past 0.95 and yellow past prometheus_rsyncnet_quota_warn_ratio (0.8), the same threshold RsyncnetQuotaHigh fires on, so a red row here and a firing alert always agree. Accounts with no quota (0 = unlimited) show no usage figure - they cannot fill up, only the pool can. Employee accounts come from onboard_employee.yml and hold the Atticus Mac backups; nothing in this repo prunes them.",
+      "title": "Offsite store accounts: how full",
+      "description": "The question the graph above cannot answer at a glance: who is close to their quota. Sorted fullest first. Usage is red past 0.95 and yellow past prometheus_offsite_quota_warn_ratio (0.8), the same threshold RsyncnetQuotaHigh fires on, so a red row here and a firing alert always agree. Accounts with no quota (0 = unlimited) show no usage figure - they cannot fill up, only the pool can. Employee accounts come from onboard_employee.yml and hold the Atticus Mac backups; nothing in this repo prunes them.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 12, "w": 24, "x": 0, "y": 45 },
       "targets": [
-        { "refId": "Used", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (rsyncnet_account_used_bytes)", "format": "table", "instant": true },
-        { "refId": "Quota", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (rsyncnet_account_quota_bytes)", "format": "table", "instant": true },
-        { "refId": "Usage", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (rsyncnet_account_used_bytes / (rsyncnet_account_quota_bytes > 0))", "format": "table", "instant": true }
+        { "refId": "Used", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (offsite_account_used_bytes)", "format": "table", "instant": true },
+        { "refId": "Quota", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (offsite_account_quota_bytes)", "format": "table", "instant": true },
+        { "refId": "Usage", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (offsite_account_used_bytes / (offsite_account_quota_bytes > 0))", "format": "table", "instant": true }
       ],
       "transformations": [
         { "id": "merge", "options": {} },

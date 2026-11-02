@@ -185,10 +185,10 @@ groups:
           summary: "Last scrub of {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} reported {{ '{{ $value }}' }} unrepairable error(s)"
           description: >-
             `zpool status -v {{ '{{ $labels.pool }}' }}` lists the affected
-            files. Restore them from USB or rsync.net.
+            files. Restore them from USB or the offsite store.
 
-  - name: rsyncnet_quota_alerts
-    # From the weekly rsync.net quota probe on {{ item.value.host }}.
+  - name: offsite_quota_alerts
+    # From the weekly offsite quota probe on {{ item.value.host }}.
     # No absence guard: the probe is only installed once the operator has
     # created its SSH key, so an absent series means "not set up yet", not
     # "broken".
@@ -196,14 +196,14 @@ groups:
       - alert: RsyncnetQuotaHigh
         # Accounts with quota 0 (unlimited) are excluded by the second term.
         expr: |
-          (rsyncnet_account_used_bytes / rsyncnet_account_quota_bytes) > {{ item.value.offsite_quota_warn_ratio }}
-          and on(account, instance) rsyncnet_account_quota_bytes > 0
+          (offsite_account_used_bytes / offsite_account_quota_bytes) > {{ item.value.offsite_quota_warn_ratio }}
+          and on(account, instance) offsite_account_quota_bytes > 0
         for: 1h
         labels:
           severity: warning
         annotations:
-          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
-          summary: "rsync.net account {{ '{{ $labels.account }}' }} is at {{ '{{ $value | humanizePercentage }}' }} of its quota"
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/offsite-full.md"
+          summary: "The offsite store account {{ '{{ $labels.account }}' }} is at {{ '{{ $value | humanizePercentage }}' }} of its quota"
           description: >-
             Raise the ZFS quota on {{ '{{ $labels.account }}' }} or prune its
             repo. Once the quota is reached the account's backups start failing.
@@ -213,26 +213,26 @@ groups:
       # remedy is a commercial one, so the warning has to arrive with enough
       # lead time to place an order.
       - alert: RsyncnetSpaceLow
-        expr: rsyncnet_total_available_bytes < {{ item.value.offsite_free_warn_bytes }}
+        expr: offsite_total_available_bytes < {{ item.value.offsite_free_warn_bytes }}
         for: 6h
         labels:
           severity: warning
         annotations:
-          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
-          summary: "rsync.net has {{ '{{ $value | humanize1024 }}' }}B left of its booked capacity"
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/offsite-full.md"
+          summary: "The offsite store has {{ '{{ $value | humanize1024 }}' }}B left of its booked capacity"
           description: >-
             Sum of every account, snapshots included. Raising or lowering a
             per-account quota does not change this number - only booking more
             storage does.
 
       - alert: RsyncnetSpaceCritical
-        expr: rsyncnet_total_available_bytes < {{ item.value.offsite_free_critical_bytes }}
+        expr: offsite_total_available_bytes < {{ item.value.offsite_free_critical_bytes }}
         for: 1h
         labels:
           severity: critical
         annotations:
-          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
-          summary: "rsync.net is nearly full: {{ '{{ $value | humanize1024 }}' }}B left"
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/offsite-full.md"
+          summary: "The offsite store is nearly full: {{ '{{ $value | humanize1024 }}' }}B left"
           description: >-
             At this point the next backup of any source can fail, including
             the offsite account. Book more storage now.
@@ -242,14 +242,14 @@ groups:
       # ordering storage is not an operation with a five-minute turnaround.
       - alert: RsyncnetSpaceExhaustionForecast
         expr: |
-          predict_linear(rsyncnet_total_available_bytes[7d], {{ item.value.offsite_forecast_days * 86400 }}) < 0
-          and rsyncnet_total_available_bytes > {{ item.value.offsite_free_warn_bytes }}
+          predict_linear(offsite_total_available_bytes[7d], {{ item.value.offsite_forecast_days * 86400 }}) < 0
+          and offsite_total_available_bytes > {{ item.value.offsite_free_warn_bytes }}
         for: 12h
         labels:
           severity: warning
         annotations:
-          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
-          summary: "rsync.net is on course to fill within {{ item.value.offsite_forecast_days }} days"
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/offsite-full.md"
+          summary: "The offsite store is on course to fill within {{ item.value.offsite_forecast_days }} days"
           description: >-
             Extrapolated from the last 7 days. Silenced while RsyncnetSpaceLow is
             already firing, so the two do not report the same thing twice. A
@@ -258,37 +258,37 @@ groups:
 
       - alert: RsyncnetAccountMissing
         # A configured backup account with no dataset on the server: either
-        # setup_rsyncnet.yml has not been run since the account was added, or
+        # the offsite account setup has not been run since the account was added, or
         # the dataset was removed under it.
-        expr: rsyncnet_account_present == 0
+        expr: offsite_account_present == 0
         for: 1h
         labels:
           severity: warning
         annotations:
-          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
-          summary: "rsync.net backup account {{ '{{ $labels.account }}' }} has no dataset on the server"
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/offsite-full.md"
+          summary: "The offsite store backup account {{ '{{ $labels.account }}' }} has no dataset on the server"
           description: "Create it on the backup server."
 
       - alert: RsyncnetQuotaProbeFailing
-        expr: rsyncnet_quota_last_success == 0
+        expr: offsite_quota_last_success == 0
         for: 6h
         labels:
           severity: warning
         annotations:
-          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
-          summary: "rsync.net quota probe on {{ '{{ $labels.instance }}' }} cannot reach the backup server"
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/offsite-full.md"
+          summary: "The offsite store quota probe on {{ '{{ $labels.instance }}' }} cannot reach the backup server"
           description: >-
             The used/quota series are stale. Check `systemctl status
-            rsyncnet-quota.service` on {{ '{{ $labels.instance }}' }}
+            fundament-offsite-quota.service` on {{ '{{ $labels.instance }}' }}
 
       - alert: RsyncnetQuotaProbeStale
-        expr: time() - rsyncnet_quota_last_run > {{ item.value.offsite_quota_stale_seconds }}
+        expr: time() - offsite_quota_last_run > {{ item.value.offsite_quota_stale_seconds }}
         for: 1h
         labels:
           severity: warning
         annotations:
-          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
-          summary: "rsync.net quota probe on {{ '{{ $labels.instance }}' }} has not run in {{ (item.value.offsite_quota_stale_seconds | int / 86400) | round | int }}+ days"
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/offsite-full.md"
+          summary: "The offsite store quota probe on {{ '{{ $labels.instance }}' }} has not run in {{ (item.value.offsite_quota_stale_seconds | int / 86400) | round | int }}+ days"
 
   - name: restore_test_alerts
     # Backups are only proven by a restore. Nothing automates the restore; the
@@ -307,7 +307,7 @@ groups:
           summary: "No successful restore test in the last {{ (item.value.restore_test_max_age_seconds | int / 86400) | round | int }} days on {{ '{{ $labels.instance }}' }}"
           description: >-
             The quarterly restore test is overdue. Restore a dataset from USB
-            and from rsync.net, confirm the data, then append one line to
+            and from the offsite store, confirm the data, then append one line to
             {{ item.value.restore_test_log_path }} on {{ '{{ $labels.instance }}' }}:
             "YYYY-MM-DD | what was restored | duration | ok | notes".
 
