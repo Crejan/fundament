@@ -37,7 +37,7 @@ def refused(key: str, value: object, match: str) -> None:
     ("ansible_ssh_common_args", "-o ProxyCommand=touch /tmp/x",
      "the projection writes no such connection variable"),
     ("ansible_python_interpreter", "/tmp/evil",
-     "the projection writes no such connection variable"),
+     "is not what the projection writes there"),
     ("ansible_become_password", "plain-not-recorded",
      "only as the lookup the projection recorded"),
     ("_ansible_ansiballz_debugpy_config", {"host": "192.0.2.9", "port": 5678},
