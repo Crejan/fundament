@@ -11,13 +11,17 @@ profiles:
     # First: everything after it may need curl, the name and the time.
     - {role: fundament.linux.base, phase: os, bind: base}
     - {role: fundament.linux.host_kit, phase: os}
+    # The kernel and the boot line, on a host that owns its kernel; packages need base's sources.
+    - {role: fundament.linux.boot, phase: os, when: own_kernel, bind: boot,
+       after: [fundament.linux.base], why: "packages need the sources base owns"}
     # A slot for the site's rule files; no file by default.
     - {role: fundament.linux.udev_rules, phase: os}
     - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
     # A host outside the realm whose service talks TLS to the directory (certificates 3.5).
     - {role: fundament.linux.ca_trust, phase: identity, when: realm_ca_consumer, bind: ca_trust}
     - {role: fundament.linux.unattended_updates, phase: harden, bind: unattended_updates,
-       after: [fundament.linux.host_kit], why: "the restart pass is a kit program"}
+       after: [fundament.linux.host_kit, fundament.linux.boot],
+       why: "the restart pass is a kit program; the hold covers the metas this run installed"}
     # The scheduled jobs of jobs.yml; after the service phase, whose roles ship the scripts.
     - {role: fundament.linux.monitored_job, phase: observe, when: host_jobs, bind: monitored_job,
        after: [fundament.linux.host_kit], why: "the job metric is a kit program"}
@@ -32,8 +36,8 @@ profiles:
     # Last: a failed probe stops a host otherwise converged, and its one initramfs
     # rebuild follows every earlier kernel or hook change (design note D1).
     - {role: fundament.linux.disk_encryption, phase: harden, when: encrypted_layout,
-       bind: disk_encryption, after: [fundament.linux.host_kit],
-       why: "the unseal check is a kit program"}
+       bind: disk_encryption, after: [fundament.linux.host_kit, fundament.linux.boot],
+       why: "the unseal check is a kit program; its rebuild covers a kernel this run installed"}
     # fundament.edge: the rows run where a service row says, never by a class of its own.
     - {role: fundament.edge.acme_run_timer, phase: service, when: acme_issuer_node, os: [debian],
        bind: acme_run_timer}
@@ -69,11 +73,19 @@ profiles:
        why: "needs the join and the kit, and, for sharing, the home mount, which phase storage places first"}
   # fundament.linux: what a user's machine gets beside its directory client.
   workstation:
-    - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu]}
+    # Not under a realtime flavour: its tools are the generic kernel's.
+    - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu], when: stock_kernel}
     # Before the driver roles of phase os, whose modules DKMS signs on build.
     - {role: fundament.linux.dkms_signing, phase: os, os: [debian, ubuntu], bind: dkms_signing}
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
        after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+    # fundament.workstation: every machine people build on; RT rights on the plain kernel too.
+    - {role: fundament.workstation.realtime_limits, phase: os, os: [debian, ubuntu]}
+    - {role: fundament.workstation.rt_tools, phase: os, os: [debian, ubuntu]}
+    - {role: fundament.workstation.developer, phase: service, os: [debian, ubuntu]}
+    - {role: fundament.workstation.user_proxy, phase: service, os: [debian, ubuntu],
+       bind: user_proxy, after: [fundament.linux.host_kit],
+       why: "the textfile directory is the kit's"}
   # fundament.storage: on whichever host holds a pool, serves or mounts a share or makes a
   # backup, a fact of the model and not of a class: one site's file server is a container,
   # another's the pool host. Before the hypervisor's rows: its datasets need the pool's key.
@@ -140,6 +152,35 @@ profiles:
     - {role: fundament.cloud.cloud_node_image, phase: os, os: [ubuntu], bind: cloud_node_image}
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
        after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+  # fundament.workstation: a machine with a seat: the desktop, the GPU, DCV.
+  desktop:
+    - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu]}
+    - {role: fundament.workstation.kde_desktop, phase: os, os: [ubuntu]}
+    - {role: fundament.workstation.nvidia_desktop, phase: os, os: [ubuntu], when: hardware_nvidia,
+       after: [fundament.linux.dkms_signing, fundament.linux.boot],
+       why: "DKMS signs on build, for the kernel boot installed"}
+    - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
+    - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
+       after: [fundament.workstation.gnome_desktop, fundament.linux.host_kit],
+       why: "gdm's files and the verifier's interpreter exist first"}
+    - {role: fundament.workstation.desktop_kiosk, phase: service, os: [ubuntu],
+       after: [fundament.workstation.gnome_desktop], why: "dconf comes with the desktop"}
+    - {role: fundament.workstation.dcv_exporter, phase: observe, os: [ubuntu], bind: dcv_exporter,
+       after: [fundament.workstation.dcv_server], why: "the seat helpers call it"}
+  # fundament.workstation: the host a realtime workload runs on, headless; the kernel is boot's.
+  realtime:
+    - {role: fundament.workstation.realtime_tuning, phase: os, os: [debian, ubuntu],
+       bind: realtime_tuning, after: [fundament.linux.boot], why: "the set is the kernel's"}
+    - {role: fundament.workstation.ethercat_cap, phase: service, os: [debian, ubuntu]}
+  # fundament.workstation: the license manager DCV checks out from.
+  license-server:
+    - {role: fundament.workstation.dcv_license_server, phase: service, os: [debian, ubuntu],
+       bind: dcv_license_server}
+  # fundament.workstation: the booking-managed peers, on the host that owns the licensing tunnel.
+  license-tunnel:
+    - {role: fundament.workstation.license_peers, phase: service, os: [debian, ubuntu],
+       bind: license_peers, after: [fundament.linux.host_kit],
+       why: "the helper runs on the kit's interpreter"}
 classes:
   # A cluster node keeps its short installer name, maps it to the node's address and
   # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).

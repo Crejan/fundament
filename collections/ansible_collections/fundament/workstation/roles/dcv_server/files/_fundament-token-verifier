@@ -1,0 +1,101 @@
+"""Local DCV auth-token verifier.
+
+Listens on 127.0.0.1. NICE DCV server is configured to call us via
+auth-token-verifier=http://127.0.0.1:<port>/verify when a client presents an
+authToken. We accept the token only if it matches the reservation file at
+/run/fundament/reservation.json (written by fundament-claim-seat-helper) and its
+"expires" has not passed.
+
+"expires" is the TOKEN's TTL, not a seat lease: seat ownership ends only on an
+explicit release. An expired token means the owner re-runs fundament-claim-seat for
+a fresh URL; their session is untouched.
+
+Every way of not being able to tell is a denial: a reservation that is not
+the object the helper writes, a file root cannot read, a token that is not
+ASCII. The port is loopback, but every local user can reach it, so the
+listener is the host library's: a peer that sends nothing is timed out and a body is
+bounded before it is read.
+
+Runs on the host kit's interpreter, named by the unit, which also passes:
+  FUNDAMENT_LISTEN_PORT      port to listen on
+  FUNDAMENT_RESERVATION_FILE path to the reservation file
+"""
+
+import hmac
+import json
+import math
+import time
+import urllib.parse
+from xml.sax.saxutils import escape
+
+from fundament_host import env, journal
+from fundament_host.server import Handler, serve
+
+log = journal("fundament-token-verifier")
+
+LISTEN_PORT = env("FUNDAMENT_LISTEN_PORT", 9999)
+RESERVATION_FILE = env("FUNDAMENT_RESERVATION_FILE", "/run/fundament/reservation.json")
+
+
+def verify_token(token):
+    """(linux_user, error); on success error is None."""
+    if not token:
+        return None, "missing token"
+    try:
+        with open(RESERVATION_FILE, encoding="utf-8") as handle:
+            res = json.load(handle)
+    except FileNotFoundError:
+        return None, "no active reservation"
+    except (OSError, ValueError) as unreadable:
+        log.error("%s is not readable: %s", RESERVATION_FILE, unreadable)
+        return None, "no active reservation"
+    if not isinstance(res, dict) or not res:
+        return None, "no active reservation"
+    expires, expected, user = res.get("expires", 0), res.get("token", ""), res.get("user", "")
+    # json reads NaN, Infinity and 1e999, and none of them is ever in the past.
+    if isinstance(expires, bool) or not isinstance(expires, (int, float)) or not math.isfinite(expires):
+        return None, "reservation has no usable expiry"
+    if expires < time.time():
+        return None, "connect token expired - re-run fundament-claim-seat for a fresh URL"
+    if not expected or not isinstance(expected, str):
+        return None, "reservation has no token"
+    # Constant-time, and over bytes: compare_digest raises on a str that is not
+    # ASCII. surrogatepass, because a lone surrogate (which json and a form
+    # body both can carry) does not encode otherwise.
+    if not hmac.compare_digest(token.encode("utf-8", "surrogatepass"), expected.encode("utf-8", "surrogatepass")):
+        return None, "token does not match reservation"
+    if not user or not isinstance(user, str):
+        return None, "reservation has no user"
+    return user, None
+
+
+class Verifier(Handler):
+    server_version = "fundament-token-verifier/3.0"
+    max_body = 8192  # three form fields; DCV sends a few hundred bytes
+
+    def do_POST(self):  # noqa: N802 - http.server API
+        if self.path != "/verify":
+            self.reply(404, "not found\n")
+            return
+        body = self.body()
+        if body is None:
+            return
+        params = urllib.parse.parse_qs(body.decode("utf-8", errors="replace"))
+        session_id = params.get("sessionId", [""])[0]
+        client_addr = params.get("clientAddress", [""])[0]
+
+        user, err = verify_token(params.get("authenticationToken", [""])[0])
+        # %r for what the caller sent: with %s a newline in sessionId is a second
+        # journal entry, and "auth OK: user=root" is what it would say.
+        if user:
+            log.info("auth OK: user=%s session=%r client=%r", user, session_id, client_addr)
+            xml = '<auth result="yes"><username>%s</username></auth>' % escape(user)
+        else:
+            log.warning("auth DENIED: %s session=%r client=%r", err, session_id, client_addr)
+            xml = '<auth result="no"><message>%s</message></auth>' % escape(err)
+        self.reply(200, xml.encode("utf-8", "xmlcharrefreplace"), "text/xml")
+
+
+if __name__ == "__main__":  # the seat-claim harness imports this file; only the unit runs it
+    log.info("reservation=%s", RESERVATION_FILE)
+    serve(Verifier, LISTEN_PORT)

@@ -1,0 +1,34 @@
+---
+# Every input of realtime_tuning; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Realtime host tuning
+    description:
+      - What keeps isolated CPUs clean beside the realtime kernel (fundament.linux.boot) - IRQ and
+        workqueue pinning, watchdogs, governor and caps, low-latency fieldbus ports, the sudo rule
+        for shielding.
+    options:
+      realtime_tuning_isolated_cpus:
+        type: list
+        elements: str
+        default: []
+        description: The isolated logical CPU ids; the rest are the housekeeping CPUs. Bound.
+      realtime_tuning_port_glob:
+        type: str
+        default: ""
+        description: A shell glob under /sys/class/net naming the low-latency ports, for instance
+          C(fb*); empty tunes none. A class value.
+      realtime_tuning_ring_size:
+        type: int
+        default: 4096
+        description: RX and TX ring size of those ports; a smaller default overflows the RX FIFO
+          under load.
+      realtime_tuning_max_freq:
+        type: str
+        default: ""
+        description: cpufrequtils MAX_SPEED, for instance C(3500MHz); empty is no cap. A CPU value.
+      realtime_tuning_power_limit_w:
+        type: int
+        default: 0
+        description: The CPU's PL1 in watts, set through RAPL at boot where the firmware exposes
+          none; 0 leaves the firmware's. A hardware value.

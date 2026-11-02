@@ -1,0 +1,7 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+realtime_tuning_isolated_cpus: []
+realtime_tuning_port_glob: ""
+realtime_tuning_ring_size: 4096
+realtime_tuning_max_freq: ""
+realtime_tuning_power_limit_w: 0

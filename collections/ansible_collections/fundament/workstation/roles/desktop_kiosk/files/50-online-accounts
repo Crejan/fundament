@@ -1,0 +1,17 @@
+# GNOME Online Accounts loads no
+# provider at all.
+#
+# The Enterprise Login provider ("kerberos") is the reason. goa-identity-service
+# enrols whatever FILE ccache it finds as an account of its own, and once that
+# ticket expires it retries EnsureCredentials() against a keyring that never
+# holds a password for a pam_sss login. Every retry appends to
+# /tmp/krb5cc_<uid>; a FILE ccache never compacts, and past a few MB sssd stops
+# renewing the ticket with no line at the default debug level, which kills the
+# krb5p home.
+#
+# The key is a whitelist with no "everything except one". The desktop is a DCV seat, not a mail client.
+#
+# GOA 3.56 (GNOME 49) drops these GSettings for /etc/goa.conf. Noble ships
+# 3.50; past that release this file stops doing anything, silently.
+[org/gnome/online-accounts]
+whitelisted-providers=['']

@@ -1,0 +1,5 @@
+---
+- name: "realtime_limits: reload sysctl"
+  ansible.builtin.command:
+    argv: [sysctl, --system]
+  changed_when: true

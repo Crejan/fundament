@@ -1,0 +1,13 @@
+---
+# Every input of workstation_tools; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Desktop development headers
+    description:
+      - GUI and OpenGL headers for a desktop endpoint; the compiler is developer's.
+    options:
+      workstation_tools_packages:
+        type: list
+        elements: str
+        default: ["libgtk-3-dev", "freeglut3-dev", "libglfw3-dev", "libgl1-mesa-dev", "libglu1-mesa-dev"]
+        description: The header packages; a class value.

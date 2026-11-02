@@ -1,0 +1,60 @@
+#!/bin/bash
+# /usr/local/bin/fundament-claim-seat
+#
+# Reserve THIS workstation for yourself and obtain a DCV connect URL.
+#
+# The user authenticates simply by being logged into the workstation -
+# the privileged helper derives identity from $SUDO_UID (set by sudo
+# post-authentication, can't be spoofed by argv) and creates a reservation
+# file with a random connect token. The local DCV token verifier accepts
+# any token that matches that file.
+#
+# Anti-spoofing: the helper accepts no argv and refuses to run for any
+# user other than the sudo invoker. See _fundament-claim-seat-helper.
+
+set -euo pipefail
+
+err() { echo "Error: $*" >&2; exit 1; }
+
+command -v jq   >/dev/null || err "jq is required (apt install jq)"
+command -v sudo >/dev/null || err "sudo is required"
+
+echo "Setting up reservation on $(hostname -f)..."
+set +e
+HELPER_OUT=$(sudo -n /usr/local/sbin/_fundament-claim-seat-helper)
+HELPER_RC=$?
+set -e
+
+if (( HELPER_RC != 0 )); then
+    echo "Error: claim helper exited with status $HELPER_RC." >&2
+    if ! sudo -n -l /usr/local/sbin/_fundament-claim-seat-helper >/dev/null 2>&1; then
+        echo "Hint: you have no passwordless sudo for the claim helper - check your seat group membership." >&2
+    fi
+    exit "$HELPER_RC"
+fi
+
+jq -e . >/dev/null 2>&1 <<< "$HELPER_OUT" \
+    || err "claim helper returned no usable reservation: ${HELPER_OUT:-<empty>}"
+
+USER_NAME=$(jq -r '.user'    <<< "$HELPER_OUT")
+HOST=$(jq -r      '.host'    <<< "$HELPER_OUT")
+EXPIRES=$(jq -r   '.expires' <<< "$HELPER_OUT")
+TOKEN=$(jq -r     '.token'   <<< "$HELPER_OUT")
+
+WEB_URL="https://$HOST:8443/?authToken=$TOKEN#console"
+NATIVE_URL="dcv://$HOST:8443/?authToken=$TOKEN#console"
+
+# OSC 8 hyperlink: \033]8;;URL\033\\TEXT\033]8;;\033\\
+# Modern terminals (iTerm2, WezTerm, Kitty, Ghostty, GNOME Terminal, recent
+# Apple Terminal) render this as a clickable link. Older terminals just see
+# the visible URL text and ignore the escapes.
+hyperlink() { printf '\033]8;;%s\033\\%s\033]8;;\033\\' "$1" "$2"; }
+
+echo
+echo "✓ Reserved $HOST for $USER_NAME. Connect URL valid until $(date -d "@$EXPIRES" '+%H:%M %Z')"
+echo "  The reservation itself does not expire - run fundament-release-seat when you are done."
+echo
+echo
+printf '    '
+hyperlink "$NATIVE_URL" "$NATIVE_URL"
+printf '\n\n'

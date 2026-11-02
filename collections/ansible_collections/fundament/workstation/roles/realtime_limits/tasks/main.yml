@@ -1,0 +1,18 @@
+---
+# Rights only; the kernel is fundament.linux.boot's.
+- name: Configure the RT resource limits
+  ansible.builtin.copy:
+    src: limits-99-realtime.conf
+    dest: /etc/security/limits.d/99-realtime.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure the kernel parameters for RT development
+  ansible.builtin.copy:
+    src: sysctl-99-realtime.conf
+    dest: /etc/sysctl.d/99-realtime.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "realtime_limits: reload sysctl"

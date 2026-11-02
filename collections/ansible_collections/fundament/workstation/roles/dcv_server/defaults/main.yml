@@ -1,0 +1,15 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+dcv_server_license_endpoint: ""
+dcv_server_login_mode: password_greeter
+dcv_server_manager_account: ""
+dcv_server_session_owner: ""
+dcv_server_package_url: https://cdn.ni-sp.com/dcv-ubuntu2404-x86_64.2025.0.tgz
+dcv_server_package_sha256: ""
+dcv_server_token_verifier_port: 9999
+dcv_server_token_ttl: 28800
+dcv_server_idle_timeout: 1080
+dcv_server_host_mode: fqdn
+dcv_server_seat_sudoers: false
+dcv_server_disable_quic: false
+dcv_server_install_xfce: true

@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply CPU sysfs parameters for RT workloads
+After=sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/set-cpu-parameters
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

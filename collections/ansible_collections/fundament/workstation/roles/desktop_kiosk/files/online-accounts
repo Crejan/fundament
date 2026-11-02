@@ -1,0 +1,3 @@
+# Locked, so a user cannot add the
+# provider back and refill their own ccache.
+/org/gnome/online-accounts/whitelisted-providers

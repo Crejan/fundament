@@ -161,7 +161,7 @@ def test_the_node_tunnel(site):
     ("cloud.yml", "    automation_keys: true\n", "    automation_keys: true\n    standby: sw1\n",
      "estate lab: standby sw1 is a device; the booking service moves to a"),
     ("cloud.yml", "    node_class: cloud-node\n", "    node_class: workstation\n",
-     "estate lab: node_class workstation admits no cloud_vm (machine)"),
+     "estate lab: node_class workstation admits no cloud_vm (machine, vm)"),
     ("segments.yml", "  prefix: 198.51.100.64/27\n", "  prefix: 198.51.100.64/30\n",
      "segment nodes: prefix 198.51.100.64/30 leaves no node address beyond the anchor's and "
      "the management peer's"),

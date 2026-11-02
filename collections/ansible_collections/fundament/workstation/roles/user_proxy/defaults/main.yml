@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+user_proxy_collector_dir: "/etc/node_exporter/collectors/fast"

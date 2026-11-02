@@ -1,0 +1,306 @@
+---
+# Install, dcv.conf, the verifier, the seat helpers, the coupling with gdm.
+
+# seat.conf is sourced by root's helpers, and the names reach sudoers.
+- name: Refuse inputs out of grammar
+  ansible.builtin.assert:
+    that:
+      - dcv_server_seat_group is match('^[a-z_][a-z0-9_-]*\\Z')
+      - dcv_server_manager_account is match('^([a-z_][a-z0-9_-]*)?\\Z')
+      - dcv_server_session_owner is match('^([a-z_][a-z0-9_-]*)?\\Z')
+      - dcv_server_license_endpoint is match('^([0-9]+@[a-z0-9.-]+)?\\Z')
+      - dcv_server_package_sha256 is match('^([0-9a-f]{64})?\\Z')
+      - (dcv_server_token_ttl | string) is match('^[0-9]+\\Z')
+      - (dcv_server_idle_timeout | string) is match('^[0-9]+\\Z')
+      - (dcv_server_token_verifier_port | string) is match('^[0-9]+\\Z')
+    fail_msg: >-
+      dcv_server inputs out of grammar: group {{ dcv_server_seat_group }}, manager
+      {{ dcv_server_manager_account }}, owner {{ dcv_server_session_owner }}, license
+      {{ dcv_server_license_endpoint }}
+
+- name: Ask whether DCV is installed
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${db:Status-Abbrev}\\n", nice-dcv-server, nice-xdcv]
+  register: dcv_server_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install DCV
+  when: dcv_server_installed.stdout_lines | select('match', '^ii') | list | length != 2
+  block:
+    - name: Create the download directory
+      ansible.builtin.file:
+        path: /tmp/dcv
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Download the DCV bundle
+      ansible.builtin.get_url:
+        url: "{{ dcv_server_package_url }}"
+        dest: /tmp/dcv/dcv.tgz
+        checksum: "{{ ('sha256:' + dcv_server_package_sha256) if dcv_server_package_sha256 else omit }}"
+        mode: "0600"
+
+    - name: Extract the DCV bundle
+      ansible.builtin.unarchive:
+        src: /tmp/dcv/dcv.tgz
+        dest: /tmp/dcv/
+        remote_src: true
+
+    - name: Find the bundle's packages
+      ansible.builtin.find:
+        paths: /tmp/dcv
+        patterns: "*.deb"
+        recurse: true
+      register: dcv_server_debs
+
+    - name: Install the bundle's packages
+      ansible.builtin.command:
+        argv: "{{ ['apt-get', 'install', '-y'] + (dcv_server_debs.files | map(attribute='path') | list) }}"
+      changed_when: true
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+- name: Enable and start DCV
+  ansible.builtin.systemd_service:
+    name: dcvserver
+    enabled: true
+    state: started
+
+# An endpoint that does not resolve surfaces only at `dcv create-session`, as RLM -17, the same
+# code as a dead license server. Name the cause here instead.
+- name: Resolve the license endpoint
+  ansible.builtin.command:
+    argv: [getent, ahosts, "{{ dcv_server_license_endpoint | regex_replace('^.*@', '') }}"]
+  register: dcv_server_license_dns
+  changed_when: false
+  failed_when: dcv_server_license_dns.rc not in [0, 2]
+  check_mode: false
+  when: "'@' in dcv_server_license_endpoint"
+
+- name: Require a DNS record for the license endpoint
+  ansible.builtin.assert:
+    that: dcv_server_license_dns.rc == 0
+    fail_msg: >-
+      {{ dcv_server_license_endpoint | regex_replace('^.*@', '') }} does not resolve on
+      {{ ansible_facts['hostname'] }}. Add its DNS record before licensing DCV against it.
+  when: "'@' in dcv_server_license_endpoint"
+
+# Whole: an edit in place would need an ini tool the controller does not have.
+- name: Write dcv.conf
+  ansible.builtin.template:
+    src: dcv.conf.j2
+    dest: /etc/dcv/dcv.conf
+    owner: root
+    group: dcv
+    mode: "0644"
+  notify: "dcv_server: restart dcvserver"
+
+- name: Hide the gdm user list at the greeter
+  ansible.builtin.lineinfile:
+    path: /etc/gdm3/greeter.dconf-defaults
+    regexp: '^#?\s*disable-user-list='
+    insertafter: '^\[org/gnome/login-screen\]'
+    line: disable-user-list=true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "dcv_server: restart gdm"
+
+- name: Install what the token verifier and the claim CLI use
+  ansible.builtin.apt:
+    name: [jq, openssl]
+    state: present
+
+# gdm_autologin: the claim helper sets gdm's AutomaticLogin with it.
+- name: Install crudini for autologin seat claims
+  ansible.builtin.apt:
+    name: crudini
+    state: present
+  when: dcv_server_login_mode == 'gdm_autologin'
+
+- name: Deploy the token verifier
+  ansible.builtin.copy:
+    src: _fundament-token-verifier
+    dest: /usr/local/sbin/_fundament-token-verifier
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "dcv_server: restart the token verifier"
+
+- name: Deploy the token verifier's unit
+  ansible.builtin.template:
+    src: fundament-token-verifier.service.j2
+    dest: /etc/systemd/system/fundament-token-verifier.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "dcv_server: restart the token verifier"
+
+- name: Enable and start the token verifier
+  ansible.builtin.systemd_service:
+    name: fundament-token-verifier
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Create the seat directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/usr/local/lib/fundament, /etc/fundament]
+
+# Before the helpers, which source it.
+- name: Deploy the seat library
+  ansible.builtin.copy:
+    src: seat/fundament-seat-lib.sh
+    dest: /usr/local/lib/fundament/seat-lib.sh
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the seat flavour
+  ansible.builtin.template:
+    src: seat.conf.j2
+    dest: /etc/fundament/seat.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy _fundament-claim-seat-helper
+  ansible.builtin.copy:
+    src: seat/_fundament-claim-seat-helper
+    dest: /usr/local/sbin/_fundament-claim-seat-helper
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy fundament-claim-seat
+  ansible.builtin.copy:
+    src: seat/fundament-claim-seat
+    dest: /usr/local/bin/fundament-claim-seat
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy _fundament-release-seat-helper
+  ansible.builtin.copy:
+    src: seat/_fundament-release-seat-helper
+    dest: /usr/local/sbin/_fundament-release-seat-helper
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy fundament-release-seat
+  ansible.builtin.copy:
+    src: seat/fundament-release-seat
+    dest: /usr/local/bin/fundament-release-seat
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy _fundament-server-claim-helper
+  ansible.builtin.copy:
+    src: seat/_fundament-server-claim-helper
+    dest: /usr/local/sbin/_fundament-server-claim-helper
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy _fundament-server-release-helper
+  ansible.builtin.copy:
+    src: seat/_fundament-server-release-helper
+    dest: /usr/local/sbin/_fundament-server-release-helper
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Allow the seat group to run the claim and release helpers
+  ansible.builtin.template:
+    src: seat-sudoers.j2
+    dest: /etc/sudoers.d/fundament-dcv-seat
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  when: dcv_server_seat_sudoers
+
+- name: Deploy the recovery script
+  ansible.builtin.copy:
+    src: fix_dcv.sh
+    dest: /usr/local/bin/fix_dcv.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Place the profile snippets
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "/etc/profile.d/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - {src: fix-dcv-alias.sh, dest: fix-dcv.sh}
+    - {src: dcv-firefox-input.sh, dest: dcv-firefox-input.sh}
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Configure sudo for a named console owner
+  ansible.builtin.template:
+    src: dcv-sudoers.j2
+    dest: /etc/sudoers.d/dcv
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  when: dcv_server_session_owner | length > 0
+
+- name: Install XFCE for virtual sessions
+  ansible.builtin.apt:
+    name: [xfce4, xfce4-terminal]
+    state: present
+  when: dcv_server_install_xfce
+
+- name: Deploy the XFCE init script
+  ansible.builtin.template:
+    src: dcv-xfce-init.sh.j2
+    dest: /etc/dcv/dcv-xfce-init.sh
+    owner: root
+    group: root
+    mode: "0755"
+  when: dcv_server_install_xfce
+
+- name: Create the unit drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [gdm3, dcvserver]
+
+# After an unclean stop the sockets stay and the next X server cannot take :0.
+- name: Clean the X11 sockets before gdm starts
+  ansible.builtin.copy:
+    src: gdm-cleanup.conf
+    dest: /etc/systemd/system/gdm3.service.d/cleanup.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "dcv_server: reload systemd"
+
+- name: Stop and start dcvserver with gdm
+  ansible.builtin.copy:
+    src: gdm-dependency.conf
+    dest: /etc/systemd/system/dcvserver.service.d/gdm-dependency.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "dcv_server: reload systemd"

@@ -1,0 +1,53 @@
+---
+# Squid is on the host so that a person who needs a forward proxy has one to start. Nothing here
+# runs it: no service, no allowlist. The configuration a user copies is the role's whole contract.
+- name: Install squid
+  ansible.builtin.apt:
+    name: squid
+    state: present
+  register: user_proxy_install
+
+# The package starts its unit with the vendor's configuration, which holds port 3128 against the
+# instance a user would start. Only on the install run: a proxy someone deliberately started stays
+# up across a re-run.
+- name: Stop the proxy the package install started
+  ansible.builtin.systemd_service:
+    name: squid.service
+    state: stopped
+  when: user_proxy_install.changed
+
+- name: Keep the packaged proxy out of boot
+  ansible.builtin.systemd_service:
+    name: squid.service
+    enabled: false
+
+- name: Provide the configuration a user copies
+  ansible.builtin.copy:
+    src: user-proxy.conf.example
+    dest: /etc/squid/user-proxy.conf.example
+    owner: root
+    group: root
+    mode: "0644"
+
+# Nobody has to declare that they started a proxy: the collector reads the listening sockets.
+- name: Deploy the running-instances collector
+  ansible.builtin.template:
+    src: squid-instances-exporter.sh.j2
+    dest: /usr/local/bin/squid-instances-exporter.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the collector registry
+  ansible.builtin.file:
+    path: "{{ user_proxy_collector_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Register the instances collector
+  ansible.builtin.file:
+    src: /usr/local/bin/squid-instances-exporter.sh
+    dest: "{{ user_proxy_collector_dir }}/squid-instances"
+    state: link

@@ -1,0 +1,32 @@
+---
+# Every input of nvidia_desktop; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The NVIDIA driver on a physical GPU
+    description:
+      - Installs the vendor's driver from its .run file, signed through DKMS, lifts the NVENC and FBC
+        session limits, and writes Xorg's configuration. Never reboots; raises the reboot flag.
+    options:
+      nvidia_desktop_driver_version:
+        type: str
+        default: 580.178.04
+        description: The full driver version; only one both patch scripts list. A release pin; refresh
+          the scripts from upstream together.
+      nvidia_desktop_driver_url:
+        type: str
+        default: ""
+        description: The installer's URL; empty takes the vendor's for the version.
+      nvidia_desktop_prime:
+        type: bool
+        default: false
+        description: A hybrid-GPU laptop, selected with prime-select; no xorg.conf. A hardware value.
+      nvidia_desktop_customedid:
+        type: bool
+        default: false
+        description: Force the shipped EDID onto the outputs, on a headless host with a bad dummy
+          plug. Never on a host with a real panel. A hardware value.
+      nvidia_desktop_customedid_targets:
+        type: list
+        elements: str
+        default: [DFP-0, DFP-1, DFP-2, DFP-3, DFP-4, DFP-5, DFP-6, DFP-7, DFP-8, DFP-9, DFP-10, DFP-11, DFP-12, DFP-13, DFP-14, DFP-15]
+        description: The driver's output names, not RandR's; an absent slot is a no-op.

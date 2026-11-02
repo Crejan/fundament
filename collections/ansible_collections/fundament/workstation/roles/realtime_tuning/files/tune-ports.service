@@ -1,0 +1,11 @@
+[Unit]
+Description=Tune the fieldbus ports for low-latency RT
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tune-ports.sh
+
+[Install]
+WantedBy=multi-user.target

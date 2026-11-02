@@ -1,0 +1,43 @@
+---
+# Written to a temporary file first, so xorg.conf changes, and gdm restarts, only on a difference.
+- name: Generate the wanted xorg.conf
+  ansible.builtin.command:
+    argv: [nvidia-xconfig, --allow-empty-initial-configuration, -o, /run/fundament-xorg.conf]
+  changed_when: false
+
+- name: Install the dummy plug's EDID
+  ansible.builtin.copy:
+    src: dcv-dummyplug-edid.bin
+    dest: "{{ nvidia_desktop_edid }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "nvidia_desktop: restart the display manager"
+  when: nvidia_desktop_customedid
+
+- name: Force the EDID onto the outputs
+  ansible.builtin.lineinfile:
+    path: /run/fundament-xorg.conf
+    insertafter: '^\s*Identifier\s+"Device0"'
+    regexp: '^\s*Option\s+"CustomEDID"'
+    line: >-
+      {{ '    Option         "CustomEDID" "' ~ (nvidia_desktop_customedid_targets
+         | product([nvidia_desktop_edid]) | map('join', ':') | join(';')) ~ '"' }}
+  changed_when: false
+  when: nvidia_desktop_customedid
+
+- name: Update xorg.conf
+  ansible.builtin.copy:
+    src: /run/fundament-xorg.conf
+    dest: /etc/X11/xorg.conf
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "nvidia_desktop: restart the display manager"
+
+- name: Remove the temporary xorg.conf
+  ansible.builtin.file:
+    path: /run/fundament-xorg.conf
+    state: absent
+  changed_when: false

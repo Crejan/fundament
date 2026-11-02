@@ -1,0 +1,10 @@
+[Unit]
+Description=Pin device IRQs and workqueues to system CPUs for RT
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rt-irq-affinity.sh
+
+[Install]
+WantedBy=multi-user.target

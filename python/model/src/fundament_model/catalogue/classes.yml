@@ -48,7 +48,7 @@ hypervisor:
 
 workstation:
   description: A user's machine, reached over the network.
-  kinds: [machine]
+  kinds: [machine, vm]
   implies: [directory-client]
   # Switched off at night and on leave: a missing scrape is no incident.
   presence: on-demand
@@ -60,6 +60,32 @@ workstation:
     - {ns: host, key: dkms-mok-key, kind: blob, gate: stop}
     - {ns: host, key: dkms-mok-cert, kind: blob, gate: stop}
     - {ns: host, key: mok-enroll-password, kind: text, gate: generate, generator: password}
+
+# fundament.workstation
+desktop:
+  description: A workstation with a seat - the desktop, the GPU driver, DCV.
+  implies: [workstation]
+  profiles: [desktop]
+
+realtime:
+  description: A headless machine for realtime workloads, on the realtime kernel.
+  kinds: [machine]
+  implies: [workstation]
+  profiles: [realtime]
+  # The boot line every such machine shares; the isolated set and the pstate token follow the CPU.
+  kernel:
+    flavour: realtime
+    cmdline: {add: [nosmt, processor.max_cstate=0, skew_tick=1, tsc=reliable, rcu_nocb_poll]}
+
+license-server:
+  description: Serves DCV's license; the license is bound to its NIC's MAC.
+  implies: [managed]
+  profiles: [license-server]
+
+license-tunnel:
+  description: Owns the tunnel the booked nodes reach their license through.
+  implies: [managed]
+  profiles: [license-tunnel]
 
 bastion:
   description: The SSH jump host.

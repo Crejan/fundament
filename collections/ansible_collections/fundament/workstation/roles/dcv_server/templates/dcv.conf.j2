@@ -1,0 +1,20 @@
+# fundament dcv_server: written whole. The keys the vendor's file leaves commented keep their
+# defaults; what a site changes is an input.
+[license]
+{% if dcv_server_license_endpoint %}
+license-file = "{{ dcv_server_license_endpoint }}"
+{% endif %}
+
+[session-management]
+{% if dcv_server_session_owner or dcv_server_login_mode == 'gdm_autologin' %}
+create-session = false
+{% endif %}
+
+[security]
+auth-token-verifier = "http://127.0.0.1:{{ dcv_server_token_verifier_port }}/verify"
+
+[connectivity]
+{% if dcv_server_disable_quic %}
+enable-quic-frontend = false
+{% endif %}
+idle-timeout = {{ dcv_server_idle_timeout }}

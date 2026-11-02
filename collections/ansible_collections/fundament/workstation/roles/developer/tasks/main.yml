@@ -1,0 +1,110 @@
+---
+- name: Install the toolchain
+  ansible.builtin.apt:
+    name: "{{ developer_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Read the system git configuration
+  ansible.builtin.command:
+    argv: [git, config, --system, --get, "{{ item.key }}"]
+  loop: "{{ developer_git_config | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: developer_git_now
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Configure git for NFS-backed working trees
+  ansible.builtin.command:
+    argv: [git, config, --system, "{{ item.item.key }}", "{{ item.item.value }}"]
+  loop: "{{ developer_git_now.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  changed_when: true
+  when: item.stdout | trim != item.item.value
+
+- name: Download the Microsoft key
+  ansible.builtin.get_url:
+    url: https://packages.microsoft.com/keys/microsoft.asc
+    dest: /usr/share/keyrings/microsoft.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Remove the older VS Code repository files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/vscode.list
+    - /etc/apt/sources.list.d/packages_microsoft_com_repos_code.list
+
+- name: Add the VS Code repository
+  ansible.builtin.copy:
+    src: vscode.sources
+    dest: /etc/apt/sources.list.d/vscode.sources
+    owner: root
+    group: root
+    mode: "0644"
+  register: developer_vscode_repo
+
+- name: Update the apt cache after adding the repository
+  ansible.builtin.apt:
+    update_cache: true
+  when: developer_vscode_repo.changed
+
+- name: Install VS Code
+  ansible.builtin.apt:
+    name: code
+    state: present
+
+# The vendors' installers, once; their updates are app_updates'.
+- name: Download the uv installer
+  ansible.builtin.get_url:
+    url: https://astral.sh/uv/install.sh
+    dest: /usr/local/share/uv-install.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install uv
+  ansible.builtin.command:
+    argv: [/usr/local/share/uv-install.sh]
+    creates: /usr/local/bin/uv
+  environment:
+    INSTALLER_NO_MODIFY_PATH: "1"
+    UV_INSTALL_DIR: /usr/local/bin
+
+- name: Download the rustup installer
+  ansible.builtin.get_url:
+    url: https://sh.rustup.rs
+    dest: /usr/local/share/rustup-init.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install rustup system-wide
+  ansible.builtin.command:
+    argv: [/usr/local/share/rustup-init.sh, -y, --no-modify-path]
+    creates: /usr/local/cargo/bin/rustup
+  environment:
+    RUSTUP_HOME: /usr/local/rustup
+    CARGO_HOME: /usr/local/cargo
+
+- name: Link the rust tools
+  ansible.builtin.file:
+    src: "/usr/local/cargo/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+  loop: [rustup, rustc, cargo]
+
+- name: Install the stable toolchain as default
+  ansible.builtin.command:
+    argv: [/usr/local/bin/rustup, default, stable]
+    creates: /usr/local/rustup/toolchains/stable-x86_64-unknown-linux-gnu
+  environment:
+    RUSTUP_HOME: /usr/local/rustup
+    CARGO_HOME: /usr/local/cargo

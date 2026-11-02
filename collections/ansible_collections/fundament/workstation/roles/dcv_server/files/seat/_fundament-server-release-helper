@@ -1,0 +1,64 @@
+#!/bin/bash
+# /usr/local/sbin/_fundament-server-release-helper
+#
+# Server-side release helper. Invoked by dcv-manager via SSH as the manager account:
+#
+#     ssh <manager>@<workstation> sudo /usr/local/sbin/_fundament-server-release-helper
+#
+# Trust model: only the the manager account service account is authorized via the IPA
+# sudo rule. dcv-manager has already verified the requesting user owns
+# the reservation (or is releasing on behalf of someone the user is
+# authorized to release for). This helper is the inverse of
+# _fundament-server-claim-helper.
+#
+# It takes NO ownership check, which makes it the force-release path for a seat
+# whose owner is gone: reservations never expire, so nothing else frees one.
+
+set -eEuo pipefail
+
+FAILED_EXPLAINED=0
+err() { FAILED_EXPLAINED=1; echo "Error: $*" >&2; exit 1; }
+
+# Never abort without a reason on stderr.
+on_err() {
+    [[ $FAILED_EXPLAINED == 1 ]] && return 0
+    FAILED_EXPLAINED=1
+    echo "Error: server release helper aborted at line $2: $3 (exit $1)" >&2
+}
+trap 'on_err $? $LINENO "$BASH_COMMAND"' ERR
+
+FUNDAMENT_LIB=/usr/local/lib/fundament/seat-lib.sh
+[ -r "$FUNDAMENT_LIB" ] || err "missing $FUNDAMENT_LIB (re-run the dcv_server role)"
+# shellcheck source=fundament-seat-lib.sh
+. "$FUNDAMENT_LIB"
+
+FUNDAMENT_MANAGER_ACCOUNT=
+FUNDAMENT_SEAT_GROUP=
+[ -r /etc/fundament/seat.conf ] && . /etc/fundament/seat.conf
+[[ -n "$FUNDAMENT_MANAGER_ACCOUNT" ]] || err "this host names no seat manager account"
+[[ "${SUDO_USER:-}" == "$FUNDAMENT_MANAGER_ACCOUNT" ]] || err "must be invoked via sudo by $FUNDAMENT_MANAGER_ACCOUNT (got SUDO_USER=${SUDO_USER:-<unset>})"
+
+# Serialize release against claim to close the shared-state TOCTOU race
+# (both helpers share this lock + fd).
+install -d -m 0755 -o root -g root /run/fundament
+exec 9>/run/fundament/claim.lock
+flock -w 10 9 || err "could not acquire seat-claim lock (another claim/release in progress)"
+
+# Close the DCV console session (no-op if absent).
+dcv close-session console 2>/dev/null || true
+
+# Disable gdm autologin.
+fundament_disable_autologin
+
+# Drop the reservation file.
+rm -f /run/fundament/reservation.json
+
+# Refresh Prometheus textfile-collector metric immediately.
+/usr/local/bin/dcv-exporter.sh 2>/dev/null || true
+
+flock -u 9
+
+# Restart gdm so any active X session ends and autologin is cleared.
+systemctl restart gdm3 || err "gdm3 restart failed"
+
+echo "released"

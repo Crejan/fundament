@@ -1,0 +1,106 @@
+---
+# The vendor's .run file, signed with the MOK dkms_signing places. A driver change ends the console
+# session; no gate stands before it on a full converge.
+- name: Blacklist nouveau
+  ansible.builtin.copy:
+    src: blacklist-nouveau.conf
+    dest: /etc/modprobe.d/blacklist-nouveau.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: nvidia_desktop_nouveau
+
+- name: Update the initramfs
+  ansible.builtin.command:
+    argv: [update-initramfs, -u]
+  changed_when: true
+  notify: "nvidia_desktop: raise the reboot flag"
+  when: nvidia_desktop_nouveau.changed
+
+- name: Ask whether nouveau is loaded
+  ansible.builtin.stat:
+    path: /sys/module/nouveau
+  register: nvidia_desktop_nouveau_loaded
+
+# The installer refuses while nouveau holds the GPU. A wanted state one reboot away is no failure:
+# the flag says so, and the converge after the reboot goes on from here.
+- name: Raise the reboot flag while nouveau holds the GPU
+  ansible.builtin.file:
+    path: /var/run/reboot-required
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+  when: nvidia_desktop_nouveau_loaded.stat.exists
+
+- name: Report that the driver waits for the reboot
+  ansible.builtin.debug:
+    msg: "{{ ansible_facts['hostname'] }}: nouveau is loaded; the NVIDIA driver installs on the converge after the next reboot"
+  when: nvidia_desktop_nouveau_loaded.stat.exists
+
+- name: End the role until the reboot
+  ansible.builtin.meta: end_role
+  when: nvidia_desktop_nouveau_loaded.stat.exists
+
+- name: Ask which driver is installed
+  ansible.builtin.command:
+    argv: [nvidia-smi, --query-gpu=driver_version, --format=csv,noheader]
+  register: nvidia_desktop_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install the driver
+  ansible.builtin.include_tasks: driver.yml
+  when: nvidia_desktop_installed.stdout_lines | default([''], true) | first | trim != nvidia_desktop_driver_version
+
+- name: Install nvtop
+  ansible.builtin.apt:
+    name: nvtop
+    state: present
+
+- name: Ship the session limit patches
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/opt/nvidia/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [patch.sh, patch-fbc.sh]
+
+# The marker carries the driver version: the installer replaces the libraries, so a patch applied to
+# the previous driver does not count.
+- name: Apply the session limit patches
+  ansible.builtin.include_tasks: patch.yml
+  loop: [nvenc, fbc]
+  loop_control:
+    loop_var: nvidia_desktop_patch
+
+- name: Install nvidia-prime
+  ansible.builtin.apt:
+    name: nvidia-prime
+    state: present
+  when: nvidia_desktop_prime
+
+- name: Ask which GPU is selected
+  ansible.builtin.command:
+    argv: [prime-select, query]
+  register: nvidia_desktop_prime_now
+  changed_when: false
+  check_mode: false
+  when: nvidia_desktop_prime
+
+- name: Select the NVIDIA GPU
+  ansible.builtin.command:
+    argv: [prime-select, nvidia]
+  changed_when: true
+  notify: "nvidia_desktop: raise the reboot flag"
+  when:
+    - nvidia_desktop_prime
+    - "'nvidia' not in nvidia_desktop_prime_now.stdout"
+
+- name: Write Xorg's configuration
+  ansible.builtin.include_tasks: xorg.yml
+  when: not nvidia_desktop_prime

@@ -1,0 +1,53 @@
+# A forward proxy you start yourself, for devices on a segment with no route
+# out. Nothing on this host starts one for you.
+#
+#   cp /etc/squid/user-proxy.conf.example ~/proxy.conf
+#   $EDITOR ~/proxy.conf              # the two numbered blocks below
+#   squid -k parse -f ~/proxy.conf    # syntax check; a bad line is fatal
+#   squid -N -f ~/proxy.conf          # runs in this terminal, Ctrl-C ends it
+#
+# No root and no sudo: port 3128 is unprivileged and every path below is one
+# you own.
+
+http_port 3128
+
+# 1. WHO MAY USE IT. Your device segment and nothing wider. The address here is
+# an example, so as shipped this line serves nobody.
+acl devices src 192.0.2.0/24
+
+# 2. WHAT IT MAY REACH. One exact host name per line; a leading dot
+# (.example.org) matches every subdomain, which is a far wider grant. An HTTPS
+# path can never be allowlisted - the proxy only ever sees the host name.
+acl allowed dstdomain archive.ubuntu.com
+acl allowed dstdomain security.ubuntu.com
+acl allowed dstdomain ports.ubuntu.com
+acl allowed dstdomain conda.anaconda.org
+acl allowed dstdomain pixi.sh
+acl allowed dstdomain prefix.dev
+#acl allowed dstdomain pypi.org
+#acl allowed dstdomain files.pythonhosted.org
+
+acl Safe_ports port 80
+acl Safe_ports port 443
+acl SSL_ports port 443
+
+# Order is the policy: the denies first, then one allow that needs both a
+# source and a destination match, then the close.
+http_access deny manager
+http_access deny to_localhost
+http_access deny to_linklocal
+http_access deny !Safe_ports
+http_access deny CONNECT !SSL_ports
+http_access allow devices allowed
+http_access deny all
+
+# State a normal user may write: no PID file, no disk cache, both logs into the
+# terminal the proxy runs in. For a background run point them at files you own
+# instead - a detached squid has no terminal to write to.
+pid_filename none
+cache deny all
+netdb_filename none
+coredump_dir /tmp
+access_log stdio:/dev/stdout
+cache_log /dev/stderr
+forwarded_for delete

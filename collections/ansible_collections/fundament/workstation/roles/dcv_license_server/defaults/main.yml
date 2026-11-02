@@ -1,0 +1,6 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+dcv_license_server_user: rlm
+dcv_license_server_log: /var/log/rlm.log
+dcv_license_server_bundle_url: https://support.reprisesoftware.com/wp-content/uploads/2025/v17-1/rlm.v17.1BL1-x64_l1.admin.tar.gz
+dcv_license_server_bundle_sha256: d0c5d2be8937ac75561ba3207ed3a2748e65c1d66fdde6d4fe82232bf4396d66

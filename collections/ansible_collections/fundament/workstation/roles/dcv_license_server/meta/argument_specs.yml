@@ -1,0 +1,38 @@
+---
+# Every input of dcv_license_server; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The DCV license server
+    description:
+      - Reprise RLM under its own account and unit, with the site's signed license and ISV settings.
+    options:
+      dcv_license_server_license:
+        type: str
+        required: true
+        no_log: true
+        description: The signed license file, a lazy lookup of the service's slot. Bound.
+      dcv_license_server_isv_settings:
+        type: str
+        required: true
+        no_log: true
+        description: The ISV settings C(nice.set), a lazy lookup of the service's slot. Bound.
+      dcv_license_server_port:
+        type: int
+        required: true
+        description: The RLM port, the service's C(rlm) endpoint. Bound.
+      dcv_license_server_user:
+        type: str
+        default: rlm
+        description: The service account.
+      dcv_license_server_log:
+        type: path
+        default: /var/log/rlm.log
+        description: RLM's debug log.
+      dcv_license_server_bundle_url:
+        type: str
+        default: https://support.reprisesoftware.com/wp-content/uploads/2025/v17-1/rlm.v17.1BL1-x64_l1.admin.tar.gz
+        description: The RLM administration bundle; a bump means a new URL and hash and removing the binary.
+      dcv_license_server_bundle_sha256:
+        type: str
+        default: d0c5d2be8937ac75561ba3207ed3a2748e65c1d66fdde6d4fe82232bf4396d66
+        description: The bundle's checksum.

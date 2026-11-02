@@ -1,0 +1,31 @@
+---
+# Works with binaries on a network mount, where setcap is not possible.
+- name: Refuse inputs out of grammar
+  ansible.builtin.assert:
+    that:
+      - ethercat_cap_group is match('^[a-z_][a-z0-9_-]*\\Z')
+      - ethercat_cap_port_glob is match('^[A-Za-z0-9_.\\[\\]-]+\\Z')
+    fail_msg: "ethercat_cap inputs out of grammar: {{ ethercat_cap_group }}, {{ ethercat_cap_port_glob }}"
+
+- name: Install capsh and ethtool
+  ansible.builtin.apt:
+    name: [libcap2-bin, ethtool]
+    state: present
+
+- name: Install the wrappers
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [ethercat-shell, ethercat-run]
+
+- name: Configure sudo for the wrappers and the port tuning
+  ansible.builtin.template:
+    src: ethercat-cap.j2
+    dest: /etc/sudoers.d/ethercat-cap
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

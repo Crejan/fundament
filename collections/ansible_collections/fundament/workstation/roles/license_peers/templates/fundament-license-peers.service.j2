@@ -1,0 +1,21 @@
+# Replay the booking-managed peers after the interface comes up: `wg set`
+# peers are runtime-only, and a reboot must not depend on the booking host
+# being alive - running sessions lose their license otherwise.
+#
+# PartOf: a RESTART of wg-quick drops every runtime peer too, and only
+# wg0.conf's own come back. Any provisioning run that changes the WireGuard
+# config does that, far more often than a reboot. PartOf propagates the
+# restart here, so the peers are replayed with it.
+[Unit]
+Description=Replay booking-managed WireGuard peers
+After=wg-quick@wg0.service
+Requires=wg-quick@wg0.service
+PartOf=wg-quick@wg0.service
+
+[Service]
+Type=oneshot
+SyslogIdentifier=fundament-license-peers
+ExecStart={{ license_peers_kit_prefix }}/current/venv/bin/python -I /usr/local/sbin/fundament-license-peers replay
+
+[Install]
+WantedBy=multi-user.target

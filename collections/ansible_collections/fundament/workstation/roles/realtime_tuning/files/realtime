@@ -1,0 +1,7 @@
+# Real-time development commands - no password required
+# CPU shielding
+ALL ALL=(root) NOPASSWD: /usr/bin/cset
+# RT scheduling for any process
+ALL ALL=(root) NOPASSWD: /usr/bin/chrt
+# CPU affinity
+ALL ALL=(root) NOPASSWD: /usr/bin/taskset

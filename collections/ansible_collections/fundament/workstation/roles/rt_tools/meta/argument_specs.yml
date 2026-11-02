@@ -1,0 +1,13 @@
+---
+# Every input of rt_tools; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: RT diagnostics
+    description:
+      - RT latency, tracing and serial tools for hosts whose users have RT development rights.
+    options:
+      rt_tools_packages:
+        type: list
+        elements: str
+        default: ["rt-tests", "trace-cmd", "stress-ng", "minicom", "picocom", "bpftrace", "tcpdump"]
+        description: cyclictest and hackbench, tracing, serial consoles, wake jitter over the sched tracepoints, the fieldbus cycle off the wire; a class value.

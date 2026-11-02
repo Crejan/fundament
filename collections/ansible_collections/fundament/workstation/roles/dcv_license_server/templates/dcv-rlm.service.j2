@@ -1,0 +1,21 @@
+# Reprise License Manager for NICE DCV. A systemd unit in place of the init.d
+# script the DCV admin guide ships; same command, run as the rlm account.
+[Unit]
+Description=NICE DCV Reprise License Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ dcv_license_server_user }}
+Group={{ dcv_license_server_user }}
+# -nows: no web UI. -dlog + appends to the log. -c: the license directory.
+ExecStart=/opt/nice/rlm/rlm -c /opt/nice/rlm/license -nows -dlog +{{ dcv_license_server_log }}
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

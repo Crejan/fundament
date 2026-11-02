@@ -1,0 +1,73 @@
+---
+# Every input of dcv_server; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The NICE DCV server
+    description:
+      - Installs NICE DCV, writes dcv.conf, couples it with gdm, runs the local token verifier and
+        ships the host half of the seat protocol (claim and release helpers).
+    options:
+      dcv_server_license_endpoint:
+        type: str
+        default: ""
+        description: C(<port>@<name>) of the host's license server; empty runs unlicensed. Bound.
+      dcv_server_login_mode:
+        type: str
+        choices: [password_greeter, gdm_autologin]
+        default: password_greeter
+        description: A realm member logs in at the greeter (minting the home's ticket); a host
+          without a directory is logged in by the claim. Bound.
+      dcv_server_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose interpreter runs the verifier. Bound.
+      dcv_server_seat_group:
+        type: str
+        required: true
+        description: The group entitled to claim a seat; a class value.
+      dcv_server_manager_account:
+        type: str
+        default: ""
+        description: The account a seat manager calls the server helpers as; empty refuses them.
+      dcv_server_session_owner:
+        type: str
+        default: ""
+        description: A named console owner, who may run dcv as root and for whom DCV creates no
+          automatic session; empty on a claimed seat.
+      dcv_server_package_url:
+        type: str
+        default: https://cdn.ni-sp.com/dcv-ubuntu2404-x86_64.2025.0.tgz
+        description: The DCV bundle.
+      dcv_server_package_sha256:
+        type: str
+        default: ""
+        description: The bundle's checksum; empty checks nothing.
+      dcv_server_token_verifier_port:
+        type: int
+        default: 9999
+        description: The verifier's loopback port.
+      dcv_server_token_ttl:
+        type: int
+        default: 28800
+        description: Seconds a connect token lives; the seat itself is held until released.
+      dcv_server_idle_timeout:
+        type: int
+        default: 1080
+        description: Minutes before DCV drops an idle client.
+      dcv_server_host_mode:
+        type: str
+        choices: [fqdn, public_ip]
+        default: fqdn
+        description: What the connect URL names; a cloud node's public address.
+      dcv_server_seat_sudoers:
+        type: bool
+        default: false
+        description: Write the local sudo rule for the seat group; off where the directory holds it.
+      dcv_server_disable_quic:
+        type: bool
+        default: false
+        description: TCP only; QUIC throughput is bound by round-trip time over a public path.
+      dcv_server_install_xfce:
+        type: bool
+        default: true
+        description: Install XFCE for virtual sessions.

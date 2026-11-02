@@ -1,0 +1,8 @@
+---
+# Options the profile row's binding (bind_dcv_license_server) alone sets; no level may.
+bound:
+  - dcv_license_server_license
+  - dcv_license_server_isv_settings
+  - dcv_license_server_port
+url:
+  - dcv_license_server_bundle_url

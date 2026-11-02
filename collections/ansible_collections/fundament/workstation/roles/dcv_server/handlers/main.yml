@@ -1,0 +1,20 @@
+---
+- name: "dcv_server: restart dcvserver"
+  ansible.builtin.systemd_service:
+    name: dcvserver
+    state: restarted
+
+- name: "dcv_server: restart the token verifier"
+  ansible.builtin.systemd_service:
+    name: fundament-token-verifier
+    state: restarted
+    daemon_reload: true
+
+- name: "dcv_server: restart gdm"
+  ansible.builtin.systemd_service:
+    name: gdm3
+    state: restarted
+
+- name: "dcv_server: reload systemd"
+  ansible.builtin.systemd_service:
+    daemon_reload: true

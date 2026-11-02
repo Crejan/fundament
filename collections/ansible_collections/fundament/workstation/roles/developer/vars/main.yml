@@ -1,0 +1,7 @@
+---
+# preloadIndex and untrackedCache cut the per-file lstat round trips that dominate git status on an
+# NFS working tree. fsmonitor stays off: inotify cannot see writes made by another client.
+developer_git_config:
+  core.preloadIndex: "true"
+  core.untrackedCache: "true"
+  core.fsmonitor: "false"

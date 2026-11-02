@@ -21,6 +21,8 @@ separate repository holding the model data, pinned to a fundament release.
   public zone, the hub's firewall, the node image.
 - [doc/storage.md](doc/storage.md) - the collection `fundament.storage`: pools, shares, backups,
   and what a site provides for them.
+- [doc/workstation.md](doc/workstation.md) - the collection `fundament.workstation`: desktops, the
+  GPU driver, DCV, realtime development.
 - [doc/linux.md](doc/linux.md) - the collection `fundament.linux`: the host roles, the
   host kit and its programs.
 - [doc/edge.md](doc/edge.md) - the collection `fundament.edge`: the reverse proxy, the ACME

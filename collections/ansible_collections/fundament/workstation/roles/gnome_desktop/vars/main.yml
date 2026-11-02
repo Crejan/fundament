@@ -1,0 +1,4 @@
+---
+gnome_desktop_packages:
+  full: [ubuntu-desktop, gnome-session, dbus-x11]
+  minimal: [ubuntu-desktop-minimal, dbus-x11]

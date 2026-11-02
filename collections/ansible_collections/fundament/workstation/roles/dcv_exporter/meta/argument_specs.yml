@@ -1,0 +1,17 @@
+---
+# Every input of dcv_exporter; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: DCV metrics
+    description:
+      - The textfile collector of DCV's sessions and the seat's reservation, refreshed by the fast
+        tier and at once by every claim and release helper.
+    options:
+      dcv_exporter_textfile_dir:
+        type: path
+        required: true
+        description: The node exporter's textfile directory. Bound.
+      dcv_exporter_collector_dir:
+        type: path
+        default: /etc/node_exporter/collectors/fast
+        description: The fast tier's collector registry.

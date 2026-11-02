@@ -1,0 +1,10 @@
+---
+- name: Install minimal KDE Plasma
+  ansible.builtin.apt:
+    name: kde-plasma-desktop
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  environment:
+    NEEDRESTART_MODE: l
+    DEBIAN_FRONTEND: noninteractive

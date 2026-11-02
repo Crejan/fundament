@@ -1,0 +1,5 @@
+---
+nvidia_desktop_edid: /etc/X11/dcv-dummyplug-edid.bin
+nvidia_desktop_url: >-
+  {{ nvidia_desktop_driver_url or ('https://download.nvidia.com/XFree86/Linux-x86_64/'
+     ~ nvidia_desktop_driver_version ~ '/NVIDIA-Linux-x86_64-' ~ nvidia_desktop_driver_version ~ '.run') }}

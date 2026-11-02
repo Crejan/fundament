@@ -1,0 +1,4 @@
+---
+# Options the profile row's binding alone sets; no level may.
+bound:
+  - license_peers_kit_prefix

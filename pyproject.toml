@@ -54,3 +54,6 @@ known-first-party = ["fundament_cli", "fundament_host", "fundament_iso", "fundam
 "collections/ansible_collections/fundament/enroll/roles/pxe_server/files/install_finish.py" = ["E501", "UP031"]
 "python/iso/src/fundament_iso/build.py" = ["E501"]
 "tests/enroll/*" = ["E501", "E402", "E741"]
+# fundament.workstation: a program moved from the source as it is.
+"python/host/src/fundament_host/server.py" = ["E501"]
+"tests/workstation/*.py" = ["E501", "UP031"]

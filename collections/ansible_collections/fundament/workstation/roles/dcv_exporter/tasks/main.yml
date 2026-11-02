@@ -1,0 +1,23 @@
+---
+# The script stays at this path: the claim and release helpers call it directly.
+- name: Deploy the DCV collector
+  ansible.builtin.template:
+    src: dcv-exporter.sh.j2
+    dest: /usr/local/bin/dcv-exporter.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the collector registry
+  ansible.builtin.file:
+    path: "{{ dcv_exporter_collector_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Register the DCV collector
+  ansible.builtin.file:
+    src: /usr/local/bin/dcv-exporter.sh
+    dest: "{{ dcv_exporter_collector_dir }}/dcv"
+    state: link

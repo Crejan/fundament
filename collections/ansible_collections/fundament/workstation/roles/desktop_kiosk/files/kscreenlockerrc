@@ -1,0 +1,4 @@
+[Daemon][$i]
+Autolock=false
+LockOnResume=false
+LockGrace=0

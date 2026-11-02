@@ -45,6 +45,8 @@ from .errors import ModelError
 from .guests import TUNNEL_ROLES, GuestSpec, Nic, guest
 from .hostnet import accept_ra, default_route, routes
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
+from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
+from .operations import install_layout
 from .people import (
     active_accounts,
     active_grants,
@@ -178,7 +180,7 @@ def hosts_address(site: Site, host: str) -> str | Refusal:
 
 
 def bind_base(site: Site, host: str) -> dict[str, Any]:
-    """Name, mirrors, time and locale, chrony's servers, a machine's consoles, and the
+    """Name, mirrors, time and locale, chrony's servers, and the
     address of the hosts line where the class keeps no loopback line."""
     h = require_host(site, host)
     where = f"host {host} base"
@@ -203,10 +205,7 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
                 for prefix in (seg.prefix, seg.prefix6):
                     if prefix is not None and str(prefix) not in allow:
                         allow.append(str(prefix))
-    hw = _hardware(site, host)
     machine = h.kind == "machine"
-    consoles = [_checked(c, _CONSOLE, f"{where} console") for c in hw.consoles] \
-        if machine and hw is not None else []
     return {
         "base_host_name": host,
         "base_fqdn": fqdn(site, host) or "",
@@ -220,7 +219,6 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
         "base_time_upstream": upstream,
         "base_time_allow": allow,
         "base_machine": machine,
-        "base_consoles": consoles,
     }
 
 
@@ -1559,3 +1557,102 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
             Lookup(f"service/{svc.name}/oidc-client-secret") if idp else ""),
         "meshcentral_oidc_admin_groups": list(svc.params.get("admin_groups", [])),
     }
+# fundament.linux.boot
+BOOT = "fundament.linux.boot"
+
+
+def bind_boot(site: Site, host: str) -> dict[str, Any]:
+    """What the host boots and how it shows it. A broken statement is refused at load
+    (`machine.check_kernels`)."""
+    h = require_host(site, host)
+    hw = _hardware(site, host)
+    machine = h.kind == "machine"
+    consoles = [_checked(c, _CONSOLE, f"host {host} boot console") for c in hw.consoles] \
+        if machine and hw is not None else []
+    wanted = kernel_row(site, host)
+    return {
+        "boot_line": boot_line(site, host, _level_value(site, host, f"{BOOT}.boot_console_speed")),
+        "boot_machine": machine,
+        "boot_consoles": consoles,
+        "boot_hypervisor": carries_guests(site, host),
+        "boot_kernel": wanted or {},
+        "boot_isolated_cpus": [str(c) for c in isolated_cpus(site, host)],
+        "boot_encrypted": install_layout(site, host) == "encrypted",
+    }
+
+
+# fundament.workstation
+DCV_TYPE = "dcv"
+DCV_LICENSE_TYPE = "dcv-license"
+DCV_LICENSE_FILE = "license-file"
+DCV_ISV_SETTINGS = "isv-settings"
+
+
+def _rlm_port(svc: Any) -> int | None:
+    return next((e.ports.first for e in svc.endpoints if e.name == "rlm" and e.ports), None)
+
+
+def _kit_prefix(site: Site, host: str) -> Any:
+    return _level_value(site, host, f"{HOST_KIT}.host_kit_prefix")
+
+
+def _textfile_dir(site: Site, host: str) -> Any:
+    return _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir")
+
+
+def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
+    """The license endpoint of the host's `dcv` service, by name so that moving the license
+    server is a DNS edit; a realm member logs in at the greeter, which mints its home's ticket."""
+    require_host(site, host)
+    named = [s.params.get("license") for s in site.services.values()
+             if s.type == DCV_TYPE and host in providers(site, s.name)]
+    endpoint: Any = ""
+    if named and named[0]:
+        license_service = site.services.get(named[0])
+        if license_service is None or license_service.type != DCV_LICENSE_TYPE:
+            endpoint = Refusal(f"host {host}: dcv license {named[0]} is no {DCV_LICENSE_TYPE} "
+                               "service")
+        else:
+            serving = providers(site, license_service.name)
+            name = fqdn(site, serving[0]) if serving else None
+            port = _rlm_port(license_service)
+            endpoint = f"{port}@{name}" if name and port else Refusal(
+                f"host {host}: dcv license {named[0]} has no provider with an FQDN")
+    return {"dcv_server_license_endpoint": endpoint,
+            "dcv_server_login_mode": "password_greeter" if realm_member(site, host)
+            else "gdm_autologin",
+            "dcv_server_kit_prefix": _kit_prefix(site, host)}
+
+
+def bind_dcv_exporter(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"dcv_exporter_textfile_dir": _textfile_dir(site, host)}
+
+
+def bind_user_proxy(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"user_proxy_textfile_dir": _textfile_dir(site, host)}
+
+
+def bind_license_peers(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"license_peers_kit_prefix": _kit_prefix(site, host)}
+
+
+def bind_realtime_tuning(site: Site, host: str) -> dict[str, Any]:
+    return {"realtime_tuning_isolated_cpus": [str(c) for c in isolated_cpus(site, host)]}
+
+
+def bind_dcv_license_server(site: Site, host: str) -> dict[str, Any]:
+    """The service's two slots, which a second instance points at one license with shared_slots."""
+    serving = [s for s in site.services.values()
+               if s.type == DCV_LICENSE_TYPE and host in providers(site, s.name)]
+    if not serving:
+        why = f"host {host}: no {DCV_LICENSE_TYPE} service names this host"
+        return {"dcv_license_server_license": Refusal(why),
+                "dcv_license_server_isv_settings": Refusal(why),
+                "dcv_license_server_port": Refusal(why)}
+    svc = serving[0]
+    return {"dcv_license_server_license": Lookup(f"service/{svc.name}/{DCV_LICENSE_FILE}"),
+            "dcv_license_server_isv_settings": Lookup(f"service/{svc.name}/{DCV_ISV_SETTINGS}"),
+            "dcv_license_server_port": _rlm_port(svc)}

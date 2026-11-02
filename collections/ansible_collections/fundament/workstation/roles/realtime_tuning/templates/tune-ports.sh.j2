@@ -1,0 +1,21 @@
+#!/bin/bash
+# Tune the fieldbus ports for low-latency RT networking.
+
+for iface in /sys/class/net/{{ realtime_tuning_port_glob }}; do
+    iface=$(basename "$iface")
+
+    # Disable interrupt coalescing (minimum latency)
+    ethtool -C "$iface" rx-usecs 0 tx-usecs 0 2>/dev/null
+    ethtool -C "$iface" adaptive-rx off adaptive-tx off 2>/dev/null
+
+    # Maximise RX/TX ring to absorb bursts (avoids MAC RX FIFO overflow)
+    ethtool -G "$iface" rx {{ realtime_tuning_ring_size }} tx {{ realtime_tuning_ring_size }} 2>/dev/null
+
+    # Disable offloading (removes batching/buffering latency)
+    ethtool -K "$iface" gro off gso off tso off 2>/dev/null
+
+    # Energy Efficient Ethernet wakes the PHY per frame: microseconds of jitter
+    ethtool --set-eee "$iface" eee off 2>/dev/null
+
+    echo "Tuned $iface for RT"
+done

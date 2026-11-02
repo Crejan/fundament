@@ -1,0 +1,4 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+gnome_desktop_profile: "full"
+gnome_desktop_chrome: true

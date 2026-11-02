@@ -1,0 +1,82 @@
+---
+- name: List the installed packages
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${binary:Package} ${db:Status-Abbrev}\\n"]
+  register: nvidia_desktop_packages
+  changed_when: false
+  check_mode: false
+
+- name: Purge the distribution's NVIDIA packages
+  ansible.builtin.apt:
+    name: "{{ nvidia_desktop_purge }}"
+    state: absent
+    purge: true
+    autoremove: true
+  vars:
+    nvidia_desktop_purge: >-
+      {{ nvidia_desktop_packages.stdout_lines | select('search', ' ii ?$') | map('split', ' ')
+         | map('first') | map('regex_replace', ':amd64$', '')
+         | select('match', '^(nvidia-|linux-modules-nvidia-|libnvidia-|xserver-xorg-video-nvidia-)') | list }}
+  when: nvidia_desktop_purge | length > 0
+
+- name: Install the kernel headers and the build dependencies
+  ansible.builtin.apt:
+    name:
+      - "linux-headers-{{ ansible_facts['kernel'] }}"
+      - build-essential
+      - pkg-config
+      - libglvnd-dev
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the driver's directory
+  ansible.builtin.file:
+    path: /opt/nvidia
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the installer
+  ansible.builtin.get_url:
+    url: "{{ nvidia_desktop_url }}"
+    dest: /opt/nvidia/nvidia-installer.run
+    force: true
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install with the display manager down
+  block:
+    - name: Leave the graphical target
+      ansible.builtin.command:
+        argv: [systemctl, isolate, multi-user.target]
+      changed_when: true
+
+    - name: Unload the NVIDIA modules
+      ansible.builtin.command:
+        argv: [rmmod, "{{ item }}"]
+      changed_when: false
+      failed_when: false
+      loop: [nvidia_drm, nvidia_modeset, nvidia_uvm, nvidia]
+
+    # The open module, built by DKMS, signed with the site's MOK. PREEMPT_RT's presence is known here.
+    - name: Run the installer
+      ansible.builtin.command:
+        argv:
+          - /opt/nvidia/nvidia-installer.run
+          - --dkms
+          - --silent
+          - -M=open
+          - --module-signing-secret-key=/root/dkms-mok/mok.priv
+          - --module-signing-public-key=/root/dkms-mok/mok.der
+      changed_when: true
+      environment:
+        IGNORE_PREEMPT_RT_PRESENCE: "1"
+      notify: "nvidia_desktop: raise the reboot flag"
+  always:
+    - name: Return to the graphical target
+      ansible.builtin.command:
+        argv: [systemctl, isolate, graphical.target]
+      changed_when: true

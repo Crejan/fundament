@@ -1,0 +1,88 @@
+---
+# base already put needrestart in list mode, so no install here restarts sshd.
+- name: Install the desktop for profile {{ gnome_desktop_profile }}
+  ansible.builtin.apt:
+    name: "{{ gnome_desktop_packages[gnome_desktop_profile] }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+- name: Install GDM3
+  ansible.builtin.apt:
+    name: gdm3
+    state: present
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+- name: Remove LightDM
+  ansible.builtin.apt:
+    name: [lightdm, lightdm-gtk-greeter]
+    state: absent
+    purge: true
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+# Xorg only: DCV's console session captures the real X server; autologin off, a Kerberos home
+# needs the password at the greeter.
+- name: Write the GDM configuration
+  ansible.builtin.copy:
+    src: custom.conf
+    dest: /etc/gdm3/custom.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "gnome_desktop: restart gdm"
+
+- name: Set the default display manager
+  ansible.builtin.copy:
+    src: default-display-manager
+    dest: /etc/X11/default-display-manager
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable and start GDM3
+  ansible.builtin.systemd_service:
+    name: gdm3
+    enabled: true
+    state: started
+
+- name: Set the default target to graphical
+  ansible.builtin.file:
+    src: /lib/systemd/system/graphical.target
+    dest: /etc/systemd/system/default.target
+    state: link
+
+- name: Install Firefox
+  ansible.builtin.apt:
+    name: firefox
+    state: present
+
+- name: Download the Chrome signing key
+  ansible.builtin.get_url:
+    url: https://dl.google.com/linux/linux_signing_key.pub
+    dest: /usr/share/keyrings/google-chrome.asc
+    owner: root
+    group: root
+    mode: "0644"
+  when: gnome_desktop_chrome
+
+- name: Add the Chrome repository
+  ansible.builtin.deb822_repository:
+    name: google-chrome
+    types: deb
+    uris: https://dl.google.com/linux/chrome/deb/
+    suites: stable
+    components: main
+    architectures: amd64
+    signed_by: /usr/share/keyrings/google-chrome.asc
+  when: gnome_desktop_chrome
+
+- name: Install Google Chrome
+  ansible.builtin.apt:
+    name: google-chrome-stable
+    state: present
+    update_cache: true
+  when: gnome_desktop_chrome

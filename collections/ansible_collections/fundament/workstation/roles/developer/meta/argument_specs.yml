@@ -1,0 +1,13 @@
+---
+# Every input of developer; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The developer toolchain
+    description:
+      - build-essential, cmake, git, VS Code, uv and rustup, system-wide.
+    options:
+      developer_packages:
+        type: list
+        elements: str
+        default: ["build-essential", "pkg-config", "cmake", "curl", "git", "git-lfs", "libusb-1.0-0-dev", "libudev-dev"]
+        description: The toolchain packages; a class value.

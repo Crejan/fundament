@@ -1,0 +1,16 @@
+---
+# Every input of user_proxy; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Squid a person can start
+    description:
+      - Installs Squid, keeps its unit off and ships the configuration a user copies; a collector reports the instances running.
+    options:
+      user_proxy_textfile_dir:
+        type: path
+        required: true
+        description: The node exporter's textfile directory. Bound.
+      user_proxy_collector_dir:
+        type: path
+        default: "/etc/node_exporter/collectors/fast"
+        description: The fast tier's collector registry.

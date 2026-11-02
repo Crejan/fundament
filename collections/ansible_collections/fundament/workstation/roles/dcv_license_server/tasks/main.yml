@@ -1,0 +1,93 @@
+---
+- name: Create the rlm group
+  ansible.builtin.group:
+    name: "{{ dcv_license_server_user }}"
+    system: true
+
+- name: Create the rlm service account
+  ansible.builtin.user:
+    name: "{{ dcv_license_server_user }}"
+    group: "{{ dcv_license_server_user }}"
+    system: true
+    home: /opt/nice/rlm
+    shell: /sbin/nologin
+    comment: RLM License Server
+    create_home: false
+
+- name: Create the RLM directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ dcv_license_server_user }}"
+    group: "{{ dcv_license_server_user }}"
+    mode: '0755'
+  loop:
+    - /opt/nice/rlm
+    - /opt/nice/rlm/license
+
+# Fetched by the VM, extracted only when the rlm binary is absent (a version
+# bump means bumping the URL and removing the binary, or a new host).
+- name: Download the RLM Administration Bundle
+  ansible.builtin.get_url:
+    url: "{{ dcv_license_server_bundle_url }}"
+    dest: /opt/nice/rlm/rlm-bundle.tar.gz
+    checksum: "sha256:{{ dcv_license_server_bundle_sha256 }}"
+    owner: "{{ dcv_license_server_user }}"
+    group: "{{ dcv_license_server_user }}"
+    mode: '0644'
+
+# The bundle is flat (README, rlm, rlmutil, ... at the top level, no
+# enclosing directory) - no --strip-components.
+- name: Extract the RLM bundle
+  ansible.builtin.unarchive:
+    src: /opt/nice/rlm/rlm-bundle.tar.gz
+    dest: /opt/nice/rlm/
+    remote_src: true
+    owner: "{{ dcv_license_server_user }}"
+    group: "{{ dcv_license_server_user }}"
+    creates: /opt/nice/rlm/rlm
+
+- name: Deploy the ISV settings (nice.set)
+  no_log: true
+  ansible.builtin.copy:
+    content: "{{ dcv_license_server_isv_settings }}"
+    dest: /opt/nice/rlm/nice.set
+    owner: "{{ dcv_license_server_user }}"
+    group: "{{ dcv_license_server_user }}"
+    mode: '0644'
+
+- name: Deploy the RLM license file
+  no_log: true
+  ansible.builtin.copy:
+    content: "{{ dcv_license_server_license }}"
+    dest: /opt/nice/rlm/license/nice-dcv.lic
+    owner: "{{ dcv_license_server_user }}"
+    group: "{{ dcv_license_server_user }}"
+    mode: '0644'
+  notify: "dcv_license_server: reload the license"
+
+- name: Create the RLM log file
+  ansible.builtin.file:
+    path: "{{ dcv_license_server_log }}"
+    state: touch
+    owner: "{{ dcv_license_server_user }}"
+    group: "{{ dcv_license_server_user }}"
+    mode: '0644'
+    modification_time: preserve
+    access_time: preserve
+
+- name: Install the RLM systemd unit
+  ansible.builtin.template:
+    src: dcv-rlm.service.j2
+    dest: /etc/systemd/system/dcv-rlm.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: "dcv_license_server: restart RLM"
+
+- name: Enable and start RLM
+  ansible.builtin.systemd_service:
+    name: dcv-rlm.service
+    enabled: true
+    state: started
+    daemon_reload: true

@@ -27,6 +27,7 @@ from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
 from .idp import idp_service
 from .netboot import bmc_redfish, provided
+from .machine import isolated_flavour
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .params import check_value, lookup_problem
 from .people import backend, converged, directory_services, realm_member
@@ -192,6 +193,11 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "bmc_redfish": bmc_redfish,
     "pxe_provider": lambda site, host: bool(provided(site, host, "pxe")),
     "remote_console_provider": lambda site, host: bool(provided(site, host, "remote-console")),
+    # fundament.linux.boot and fundament.workstation
+    "own_kernel": kernel_audit,
+    "stock_kernel": lambda site, host: not isolated_flavour(site, host),
+    "hardware_nvidia": lambda site, host: bool(
+        (hw := _hardware(site, host)) and hw.gpu and hw.gpu.get("vendor") == "nvidia"),
 }
 
 

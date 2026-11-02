@@ -1,0 +1,114 @@
+#!/bin/bash
+# DCV Session Exporter for node_exporter textfile collector
+# Emits both DCV session state and reservation state. Called from a
+# systemd timer for periodic refresh AND directly by all claim/release
+# helpers (CLI + server-side) so the next Prometheus scrape sees fresh
+# state immediately after a mutation.
+
+OUTPUT="{{ dcv_exporter_textfile_dir }}/dcv.prom"
+TMP="${OUTPUT}.tmp"
+RES_FILE=/run/fundament/reservation.json
+
+# --- DCV server status ------------------------------------------------------
+if command -v dcv &>/dev/null; then
+  DCV_INSTALLED=1
+else
+  DCV_INSTALLED=0
+fi
+
+if systemctl is-active --quiet dcvserver 2>/dev/null; then
+  DCV_RUNNING=1
+else
+  DCV_RUNNING=0
+fi
+
+SESSIONS=$(dcv list-sessions 2>/dev/null | grep "^Session:" || true)
+
+# --- reservation state -------------------------------------------------
+# A reservation is held until an explicit release; `expires` is the connect
+# token's TTL only, so it never decides whether the seat is taken.
+RES_USER=""
+RES_HOST=""
+RES_EMAIL=""
+RES_NAME=""
+RES_SHARED=""        # newline-separated emails, exported as one row each
+RES_EXPIRES=0
+RES_ACTIVE=0
+
+# Prometheus label values can't contain unescaped backslash, double quote
+# or newline. Escape each per the exposition format spec.
+prom_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/$/\\n/' | tr -d '\n' | sed 's/\\n$//'
+}
+
+if [ -r "$RES_FILE" ] && command -v jq >/dev/null 2>&1; then
+  RES_USER=$(jq -r '.user // ""'    "$RES_FILE" 2>/dev/null || echo "")
+  RES_HOST=$(jq -r '.host // ""'    "$RES_FILE" 2>/dev/null || echo "")
+  RES_EMAIL=$(jq -r '.email // ""'  "$RES_FILE" 2>/dev/null || echo "")
+  RES_NAME=$(jq -r '.name // ""'    "$RES_FILE" 2>/dev/null || echo "")
+  RES_SHARED=$(jq -r '.shared_with // [] | .[]' "$RES_FILE" 2>/dev/null || true)
+  RES_EXPIRES=$(jq -r '.expires // 0' "$RES_FILE" 2>/dev/null || echo 0)
+  if [ -n "$RES_USER" ]; then
+    RES_ACTIVE=1
+  fi
+fi
+
+{
+  echo '# HELP dcv_server_installed Whether DCV server is installed'
+  echo '# TYPE dcv_server_installed gauge'
+  echo "dcv_server_installed ${DCV_INSTALLED}"
+  echo '# HELP dcv_server_running Whether DCV server service is active'
+  echo '# TYPE dcv_server_running gauge'
+  echo "dcv_server_running ${DCV_RUNNING}"
+  echo '# HELP dcv_sessions_total Number of active DCV sessions'
+  echo '# TYPE dcv_sessions_total gauge'
+  echo '# HELP dcv_session_info DCV session information (value always 1 when present)'
+  echo '# TYPE dcv_session_info gauge'
+
+  count=0
+  if [ -n "$SESSIONS" ]; then
+    while read -r line; do
+      sid=$(echo "$line" | sed "s/.*'\([^']*\)'.*/\1/")
+      owner=$(echo "$line" | sed 's/.*owner:\([^ ]*\).*/\1/')
+      stype=$(echo "$line" | sed 's/.*type:\([^)]*\).*/\1/')
+      echo "dcv_session_info{session_id=\"${sid}\",owner=\"${owner}\",type=\"${stype}\"} 1"
+      count=$((count + 1))
+    done <<< "$SESSIONS"
+  fi
+
+  echo "dcv_sessions_total ${count}"
+
+  echo '# HELP fundament_reservation_active 1 if the seat is reserved (reservations do not expire).'
+  echo '# TYPE fundament_reservation_active gauge'
+  if [ "$RES_ACTIVE" -eq 1 ]; then
+    # Always emit user/host/email/name labels (empty string when unset) so the
+    # label set is stable for Prometheus - relabel rules see the same shape
+    # regardless of whether the claim came from the CLI or the web flow.
+    printf 'fundament_reservation_active{user="%s",host="%s",email="%s",name="%s"} 1\n' \
+        "$(prom_escape "$RES_USER")" \
+        "$(prom_escape "$RES_HOST")" \
+        "$(prom_escape "$RES_EMAIL")" \
+        "$(prom_escape "$RES_NAME")"
+  else
+    echo 'fundament_reservation_active{user="",host="",email="",name=""} 0'
+  fi
+  echo '# HELP fundament_reservation_expires_timestamp Unix expiry of the connect token, NOT of the reservation (0 if none).'
+  echo '# TYPE fundament_reservation_expires_timestamp gauge'
+  printf 'fundament_reservation_expires_timestamp %d\n' "$RES_EXPIRES"
+
+  # One row per shared_with entry, only when the reservation is active.
+  echo '# HELP fundament_reservation_share One row per shared_with entry (active reservations only).'
+  echo '# TYPE fundament_reservation_share gauge'
+  if [ "$RES_ACTIVE" -eq 1 ] && [ -n "$RES_SHARED" ]; then
+    while IFS= read -r SHAREE; do
+      [ -z "$SHAREE" ] && continue
+      printf 'fundament_reservation_share{owner="%s",sharee_email="%s"} 1\n' \
+          "$(prom_escape "$RES_EMAIL")" \
+          "$(prom_escape "$SHAREE")"
+    done <<EOF
+$RES_SHARED
+EOF
+  fi
+} > "$TMP"
+
+mv "$TMP" "$OUTPUT"

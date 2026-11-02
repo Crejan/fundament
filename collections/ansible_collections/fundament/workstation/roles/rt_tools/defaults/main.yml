@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+rt_tools_packages: ["rt-tests", "trace-cmd", "stress-ng", "minicom", "picocom", "bpftrace", "tcpdump"]

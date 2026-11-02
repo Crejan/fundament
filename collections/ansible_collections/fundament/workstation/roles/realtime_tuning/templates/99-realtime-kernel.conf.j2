@@ -1,0 +1,17 @@
+# Lockup watchdogs stay on; their per-CPU threads run only on housekeeping CPUs
+kernel.watchdog = 1
+kernel.watchdog_cpumask = {{ realtime_tuning_housekeeping | join(',') }}
+
+# Disable hung task detection
+kernel.hung_task_timeout_secs = 0
+
+# Prevent timer migration to isolated CPUs
+kernel.timer_migration = 0
+
+# VM tuning for RT
+vm.swappiness = 10
+vm.stat_interval = 120
+
+# NAPI polling inside recv/epoll bills the NIC poll to the receiver as system time
+net.core.busy_poll = 0
+net.core.busy_read = 0

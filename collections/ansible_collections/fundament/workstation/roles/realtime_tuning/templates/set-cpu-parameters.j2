@@ -1,0 +1,11 @@
+#!/bin/bash
+# Apply CPU sysfs parameters that can't be set in BIOS / kernel cmdline.
+set -eu
+PL1_W={{ realtime_tuning_power_limit_w }}
+PATH_PL1=/sys/class/powercap/intel-rapl/intel-rapl:0/constraint_0_power_limit_uw
+if [ ! -w "$PATH_PL1" ]; then
+  echo "set-cpu-parameters: $PATH_PL1 not writable; skipping PL1" >&2
+else
+  echo $((PL1_W * 1000000)) > "$PATH_PL1"
+  echo "set-cpu-parameters: PL1 set to ${PL1_W}W"
+fi

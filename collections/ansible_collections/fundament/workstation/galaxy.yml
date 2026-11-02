@@ -1,0 +1,15 @@
+---
+namespace: fundament
+name: workstation
+version: 0.1.0
+readme: README.md
+authors:
+  - fundament
+description: The roles of a person's machine - desktops, the GPU driver, DCV and realtime development.
+license:
+  - MIT
+tags:
+  - infrastructure
+dependencies:
+  fundament.core: ">=0.11.0,<0.12.0"
+  fundament.linux: ">=0.1.0,<0.2.0"

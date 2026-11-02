@@ -1,0 +1,125 @@
+---
+# The kernel and the line are fundament.linux.boot's; this is the rest of what a realtime host runs
+# under. Housekeeping from the host's CPUs: vcpus, never nproc, which isolcpus shrinks.
+- name: Refuse inputs out of grammar
+  ansible.builtin.assert:
+    that:
+      - realtime_tuning_port_glob is match('^[A-Za-z0-9_.*-]*\\Z')
+      - realtime_tuning_max_freq is match('^([0-9]+(MHz|GHz|kHz)?)?\\Z')
+    fail_msg: >-
+      realtime_tuning inputs out of grammar: ports {{ realtime_tuning_port_glob }}, frequency
+      {{ realtime_tuning_max_freq }}
+
+- name: Derive the housekeeping CPUs
+  ansible.builtin.set_fact:
+    realtime_tuning_housekeeping: >-
+      {{ range(ansible_facts['processor_vcpus'] | int) | list | difference(realtime_tuning_isolated_cpus | map('int') | list) }}
+
+- name: Install the shielding, frequency and port tools
+  ansible.builtin.apt:
+    name: [cpuset, cpufrequtils, ethtool]
+    state: present
+
+- name: Configure the governor and the frequency cap
+  ansible.builtin.template:
+    src: cpufrequtils.j2
+    dest: /etc/default/cpufrequtils
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "realtime_tuning: restart cpufrequtils"
+
+- name: Deploy the CPU parameter script
+  ansible.builtin.template:
+    src: set-cpu-parameters.j2
+    dest: /usr/local/sbin/set-cpu-parameters
+    owner: root
+    group: root
+    mode: "0755"
+  when: realtime_tuning_power_limit_w > 0
+
+- name: Deploy the CPU parameter unit
+  ansible.builtin.copy:
+    src: set-cpu-parameters.service
+    dest: /etc/systemd/system/set-cpu-parameters.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: realtime_tuning_power_limit_w > 0
+  notify: "realtime_tuning: reload systemd"
+
+- name: Enable and start the CPU parameter unit
+  ansible.builtin.systemd_service:
+    name: set-cpu-parameters
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: realtime_tuning_power_limit_w > 0
+
+- name: Configure the watchdogs and network polling
+  ansible.builtin.template:
+    src: 99-realtime-kernel.conf.j2
+    dest: /etc/sysctl.d/99-realtime-kernel.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "realtime_tuning: reload sysctl"
+
+- name: Stop irqbalance
+  ansible.builtin.systemd_service:
+    name: irqbalance
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Remove what a headless realtime host has no use for
+  ansible.builtin.apt:
+    name: [snapd, gnome-software-plugin-snap, wpasupplicant]
+    state: absent
+    purge: true
+  failed_when: false
+
+- name: Deploy the IRQ pinning script
+  ansible.builtin.template:
+    src: rt-irq-affinity.sh.j2
+    dest: /usr/local/bin/rt-irq-affinity.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the IRQ pinning unit
+  ansible.builtin.copy:
+    src: rt-irq-affinity.service
+    dest: /etc/systemd/system/rt-irq-affinity.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "realtime_tuning: enable the IRQ pinning"
+
+- name: Deploy the port tuning script
+  ansible.builtin.template:
+    src: tune-ports.sh.j2
+    dest: /usr/local/bin/tune-ports.sh
+    owner: root
+    group: root
+    mode: "0755"
+  when: realtime_tuning_port_glob | length > 0
+
+- name: Deploy the port tuning unit
+  ansible.builtin.copy:
+    src: tune-ports.service
+    dest: /etc/systemd/system/tune-ports.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: realtime_tuning_port_glob | length > 0
+  notify: "realtime_tuning: enable the port tuning"
+
+- name: Configure sudo for the RT commands
+  ansible.builtin.copy:
+    src: realtime
+    dest: /etc/sudoers.d/realtime
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

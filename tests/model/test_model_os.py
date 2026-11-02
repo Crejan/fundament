@@ -24,7 +24,9 @@ from fundament_model.catalogue import _validate_os
 from fundament_model.entities import OsFamily
 
 IDENTITY = [f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
-WORKSTATION = [f"fundament.linux.{r}" for r in ("performance", "dkms_signing", "app_updates")]
+WORKSTATION = [f"fundament.linux.{r}" for r in ("performance", "dkms_signing", "app_updates")] + [
+    f"fundament.workstation.{r}"
+    for r in ("realtime_limits", "rt_tools", "developer", "user_proxy")]
 RHEL_CT = ("  rhel-ct: {kind: template, os: rhel-9, arch: amd64, "
            "source: http://images.example.org/r.tar.zst, cloud_init: none}\n")
 

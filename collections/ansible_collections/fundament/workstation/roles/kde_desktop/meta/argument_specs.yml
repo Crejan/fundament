@@ -1,0 +1,8 @@
+---
+# Every input of kde_desktop; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The KDE Plasma desktop
+    description:
+      - Installs minimal KDE Plasma beside GNOME; desktop_kiosk locks it down.
+    options: {}

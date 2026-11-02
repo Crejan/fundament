@@ -1,0 +1,89 @@
+---
+# A DCV seat: no logout, no user switch, a lock only on idle. XFCE, KDE and logind stay locked out
+# entirely; GNOME is the session these hosts run, and there the lock is the one event that
+# re-authenticates a sitting user.
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/dconf/profile
+    - /etc/dconf/db/local.d/locks
+    - /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+    - /etc/systemd/logind.conf.d
+
+- name: Create the dconf user profile
+  ansible.builtin.copy:
+    src: dconf-user-profile
+    dest: /etc/dconf/profile/user
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Lock the GNOME screen on idle
+  ansible.builtin.template:
+    src: 00-lockscreen.j2
+    dest: /etc/dconf/db/local.d/00-lockscreen
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Place the kiosk's files
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    # Why no provider at all, and what goa does to a FILE ccache: the file itself.
+    - {src: 50-online-accounts, dest: /etc/dconf/db/local.d/50-online-accounts}
+    - {src: lockscreen, dest: /etc/dconf/db/local.d/locks/lockscreen}
+    - {src: online-accounts, dest: /etc/dconf/db/local.d/locks/online-accounts}
+    - {src: xfce4-screensaver.xml, dest: /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-screensaver.xml}
+    - {src: xfce4-session.xml, dest: /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml}
+    - {src: kscreenlockerrc, dest: /etc/xdg/kscreenlockerrc}
+    - {src: kglobalshortcutsrc, dest: /etc/xdg/kglobalshortcutsrc}
+    - {src: kdeglobals, dest: /etc/xdg/kdeglobals}
+    - {src: kde-screenlocker.service, dest: /etc/systemd/user/kde-screenlocker.service}
+    - {src: no-lock.conf, dest: /etc/systemd/logind.conf.d/no-lock.conf}
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Install the no-op KDE screen locker
+  ansible.builtin.copy:
+    src: kscreenlocker_greet
+    dest: /usr/local/bin/kscreenlocker_greet
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Divert the real KDE screen locker
+  ansible.builtin.command:
+    argv:
+      - dpkg-divert
+      - --local
+      - --rename
+      - --divert
+      - /usr/lib/kscreenlocker_greet.distrib
+      - --add
+      - /usr/lib/kscreenlocker_greet
+    creates: /usr/lib/kscreenlocker_greet.distrib
+
+- name: Link the no-op KDE screen locker
+  ansible.builtin.file:
+    src: /usr/local/bin/kscreenlocker_greet
+    dest: /usr/lib/kscreenlocker_greet
+    state: link
+    force: true
+
+# The compiled database is what GNOME reads; the keyfiles are only its input. As a handler this is
+# one failure away from never running: a converge that dies before handlers flush leaves them
+# uncompiled, and the next run finds them correct and notifies nothing. Recompiling is cheap.
+- name: Rebuild the dconf database
+  ansible.builtin.command:
+    argv: [dconf, update]
+  changed_when: false

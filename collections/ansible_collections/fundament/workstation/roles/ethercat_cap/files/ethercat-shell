@@ -1,0 +1,3 @@
+#!/bin/bash
+# Open a shell with CAP_NET_RAW for EtherCAT
+exec capsh --keep=1 --user="$SUDO_USER" --inh=cap_net_raw,cap_sys_nice --addamb=cap_net_raw,cap_sys_nice -- -c 'exec bash'

@@ -1,0 +1,26 @@
+# The desktop locks after
+# {{ desktop_kiosk_lock_idle_seconds }}s without input, and not before: a DCV
+# seat must not lock under the person using it, but one left behind must not
+# stand open either, and the unlock is what mints a fresh Kerberos ticket.
+#
+# The delay is the sum of two keys. idle-delay is how long until GNOME calls
+# the session idle, lock-delay how much longer until it locks; the second is 0,
+# so the whole wait is the first.
+#
+# ubuntu-lock-on-suspend stays false. Suspend and lid are logind's here
+# (files/no-lock.conf sets HandleLidSwitch=ignore, IdleAction=ignore), and a
+# laptop closing its lid is a different decision from a desk going quiet.
+[org/gnome/desktop/lockdown]
+disable-lock-screen=false
+
+[org/gnome/desktop/screensaver]
+lock-enabled=true
+idle-activation-enabled=true
+lock-delay=uint32 0
+ubuntu-lock-on-suspend=false
+
+[org/gnome/desktop/session]
+idle-delay=uint32 {{ desktop_kiosk_lock_idle_seconds }}
+
+[org/gnome/shell]
+disable-lock-screen=false

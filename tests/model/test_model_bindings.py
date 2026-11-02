@@ -123,11 +123,12 @@ def test_bind_base(site, second):
     assert get["base_fqdn"] == Param("hv1.admin.example.org", "binding")
     assert get["base_hosts_address"].value == "192.0.2.10"
     assert get["base_mirror_debian"].value == "https://mirror.example.org/debian"
-    assert get["base_consoles"].value == ["ttyS1", "tty0"] and get["base_machine"].value
+    assert get["base_machine"].value
+    assert get["boot_consoles"].value == ["ttyS1", "tty0"]
     assert get["base_time_upstream"].value == [] and get["base_time_allow"].value == []
     assert get["base_time_servers"].value  # the firewall's ntp addresses
     fw_sources = bindings_module.bind_base(site, "jump")
-    assert fw_sources["base_consoles"] == [] and not fw_sources["base_machine"]
+    assert not fw_sources["base_machine"]
     # A provider follows its upstream and serves its endpoints' segments.
     hv = bindings_module.bind_base(second, "hv1")
     assert hv["base_time_allow"] == ["198.51.100.0/26", "2001:db8:1:10::/64"]

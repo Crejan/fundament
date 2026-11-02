@@ -1,0 +1,12 @@
+---
+# Every input of desktop_kiosk; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Single-user desktop lockdown
+    description:
+      - No logout, no user switch, a lock only on idle; XFCE, KDE and logind locked out, no GNOME Online Accounts provider.
+    options:
+      desktop_kiosk_lock_idle_seconds:
+        type: int
+        default: 7200
+        description: Idle seconds before the desktop locks; the unlock re-authenticates and mints a fresh ticket, so this bounds how stale a seat's credential gets. 0 turns the lock off, as a node whose users have no password needs. A class value.

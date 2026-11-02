@@ -1,0 +1,18 @@
+---
+# RLM re-reads its licenses in place; only the binary or the unit needs a restart. -c <dir> (or no
+# -c) makes rlmutil resolve the server through the license's HOST line, whose name is Reprise's
+# placeholder; port@localhost reaches the running daemon directly.
+- name: "dcv_license_server: reload the license"
+  ansible.builtin.command:
+    argv:
+      - /opt/nice/rlm/rlmutil
+      - rlmreread
+      - -c
+      - "{{ dcv_license_server_port }}@localhost"
+  changed_when: true
+
+- name: "dcv_license_server: restart RLM"
+  ansible.builtin.systemd_service:
+    name: dcv-rlm.service
+    state: restarted
+    daemon_reload: true

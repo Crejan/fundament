@@ -1,0 +1,17 @@
+---
+# No reboot handler: the flag carries it to the reboot actions, as fundament.linux.boot's does.
+- name: "nvidia_desktop: raise the reboot flag"
+  ansible.builtin.file:
+    path: /var/run/reboot-required
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+
+- name: "nvidia_desktop: restart the display manager"
+  ansible.builtin.systemd_service:
+    name: gdm3
+    state: restarted
+    daemon_reload: true

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Pin all device IRQs and workqueues to the housekeeping CPUs, keeping the isolated CPUs clean.
+
+HOUSEKEEPING="{{ realtime_tuning_housekeeping | join(' ') }}"
+
+# Hex, a comma every 32 bits, as the kernel's mask files take it.
+nibbles=()
+top=0
+for cpu in $HOUSEKEEPING; do
+    nibbles[cpu / 4]=$(( ${nibbles[cpu / 4]:-0} | (1 << (cpu % 4)) ))
+    top=$(( cpu / 4 > top ? cpu / 4 : top ))
+done
+SYSTEM_CPUS=""
+for (( i = top; i >= 0; i-- )); do
+    SYSTEM_CPUS+=$(printf '%x' "${nibbles[i]:-0}")
+    if (( i > 0 && i % 8 == 0 )); then SYSTEM_CPUS+=","; fi
+done
+
+# Pin all IRQs
+for irq in $(ls /proc/irq/ | grep -E '^[0-9]+$'); do
+    if [ -f /proc/irq/$irq/smp_affinity ]; then
+        echo $SYSTEM_CPUS > /proc/irq/$irq/smp_affinity 2>/dev/null
+    fi
+done
+
+# Pin workqueues to system CPUs
+if [ -f /sys/devices/virtual/workqueue/cpumask ]; then
+    echo $SYSTEM_CPUS > /sys/devices/virtual/workqueue/cpumask 2>/dev/null
+fi
+for wq in /sys/bus/workqueue/devices/*/cpumask; do
+    echo $SYSTEM_CPUS > "$wq" 2>/dev/null
+done

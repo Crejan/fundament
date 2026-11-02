@@ -1,0 +1,8 @@
+---
+# Every input of realtime_limits; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: RT resource limits
+    description:
+      - The rtprio, memlock and nice limits and the RT-throttling sysctl, for RT scheduling without root.
+    options: {}

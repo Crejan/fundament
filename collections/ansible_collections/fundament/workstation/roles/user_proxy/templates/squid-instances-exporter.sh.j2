@@ -1,0 +1,57 @@
+#!/bin/bash
+# Running Squid instances, for the node_exporter textfile collector.
+#
+# There is no unit to watch: squid.service stays disabled and a proxy exists
+# only while a person runs one. Listening sockets are the source of truth - a
+# user's config sits in an NFS home that root cannot read (krb5p), so the port
+# is taken from the kernel, not from any file.
+set -u
+export LC_ALL=C
+
+OUTPUT="{{ user_proxy_textfile_dir }}/squid-instances.prom"
+TMP="${OUTPUT}.$$.tmp"
+
+prom_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\n'
+}
+
+emit() {
+  echo '# HELP fundament_squid_instance_start_time_seconds Start time of a Squid process holding a listening socket, labelled with who runs it and where.'
+  echo '# TYPE fundament_squid_instance_start_time_seconds gauge'
+
+  local count=0 seen=" " state rq sq local_addr peer users addr port pid user start key
+
+  # One row per user and port: a master and its kid share each socket, and one
+  # `http_port` usually listens on v4 and v6 - both are one proxy, not two or
+  # four. The address label is the first socket seen, which only differs from
+  # a wildcard when someone pinned an address. ss quotes the process name.
+  while read -r state rq sq local_addr peer users; do
+    port=${local_addr##*:}
+    addr=${local_addr%:*}
+    [ -n "$port" ] || continue
+
+    pid=$(printf '%s' "$users" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -n | head -n1)
+    [ -n "$pid" ] || continue
+    [ -d "/proc/$pid" ] || continue
+
+    user=$(stat -c %U "/proc/$pid" 2>/dev/null) || continue
+    key=" ${user}|${port} "
+    case "$seen" in *"$key"*) continue ;; esac
+    seen="${seen}${key}"
+
+    start=$(date -d "$(ps -o lstart= -p "$pid" 2>/dev/null)" +%s 2>/dev/null) || continue
+    [ -n "$start" ] || continue
+
+    printf 'fundament_squid_instance_start_time_seconds{user="%s",address="%s",port="%s",pid="%s"} %s\n' \
+      "$(prom_escape "$user")" "$(prom_escape "$addr")" "$(prom_escape "$port")" "$pid" "$start"
+    count=$((count + 1))
+  done < <(ss -H -ltnp 2>/dev/null | grep -F '"squid"')
+
+  # Always emitted, including as 0: a host that reports "none running" is a
+  # different thing from a host whose collector never ran.
+  echo '# HELP fundament_squid_instances Squid processes currently listening on this host.'
+  echo '# TYPE fundament_squid_instances gauge'
+  echo "fundament_squid_instances ${count}"
+}
+
+emit > "$TMP" && chmod 0644 "$TMP" && mv "$TMP" "$OUTPUT" || rm -f "$TMP"

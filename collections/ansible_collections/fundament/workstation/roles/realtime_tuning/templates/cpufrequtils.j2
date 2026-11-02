@@ -1,0 +1,4 @@
+GOVERNOR="performance"
+{% if realtime_tuning_max_freq | length > 0 %}
+MAX_SPEED="{{ realtime_tuning_max_freq }}"
+{% endif %}

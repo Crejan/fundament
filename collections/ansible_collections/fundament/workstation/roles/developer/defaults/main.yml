@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+developer_packages: ["build-essential", "pkg-config", "cmake", "curl", "git", "git-lfs", "libusb-1.0-0-dev", "libudev-dev"]

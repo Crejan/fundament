@@ -1,0 +1,147 @@
+# fundament.workstation
+
+The roles of a person's machine and what serves it. Rows, phases, predicates and `after` reasons live in
+`python/model/src/fundament_model/catalogue/profiles.yml`; options of each role in its
+`meta/argument_specs.yml`. Kernel and boot line: [linux.md#boot](linux.md#boot).
+
+| Class | Implies | What it adds |
+|---|---|---|
+| `workstation` | `directory-client` | `performance` (stock kernel only), `dkms_signing`, `app_updates` from linux; `realtime_limits`, `rt_tools`, `developer`, `user_proxy` |
+| `desktop` | `workstation` | A seat: `gnome_desktop`, `kde_desktop`, `nvidia_desktop` (predicate `hardware_nvidia`), `workstation_tools`, `dcv_server`, `desktop_kiosk`, `dcv_exporter`. Ubuntu only |
+| `realtime` | `workstation` | Headless, `kernel: {flavour: realtime}` and the shared tokens; `realtime_tuning`, `ethercat_cap` |
+| `license-server` | `managed` | `dcv_license_server` |
+| `license-tunnel` | `managed` | `license_peers` |
+
+`workstation` admits `machine` and `vm`. `realtime` admits `machine`.
+
+## Order on a seat
+
+`boot` (kernel) -> `dkms_signing` -> the desktops -> `nvidia_desktop` (phase `os`) -> `identity_client`
+(phase `identity`) -> `dcv_server` and `desktop_kiosk` (phase `service`) -> `dcv_exporter` (phase
+`observe`). DCV before the home mount would also work, since nothing here needs the directory at install
+time; the seat helpers need it at claim time.
+
+## nvidia_desktop
+
+The vendor's `.run` file, the open module, DKMS, signed with `/root/dkms-mok`; the NVENC and FBC session
+limit patches, each marked once per driver version; nvtop; `prime-select` on a laptop, else `nvidia-xconfig`
+into a temporary file copied over `xorg.conf` only on a difference.
+
+The source rebooted in this role; no role of the product does. While nouveau holds the GPU the role raises
+the reboot flag and ends, and the converge after the reboot installs. A new driver raises the flag too; the
+role returns to `graphical.target` itself. A driver change ends the console session, and nothing gates it on
+a live seat until the seat satellite exists.
+
+Pick a version both patch scripts list; refresh them from upstream together. CustomEDID only where every
+output is a dummy plug: a bad plug advertises no 1080p, DCV's mode requests fail with BadMatch and the head
+collapses to 1280x800.
+
+## dcv_server
+
+Installs the bundle when `nice-dcv-server` and `nice-xdcv` are not both there, so an installed host is never
+upgraded by a new URL. `dcv.conf` is written whole; the source edited it by key, which needs an ini tool the
+controller does not have. The vendor's file holds only comments for what this leaves unset.
+
+Traps:
+
+- `dcvserver` is `PartOf=gdm3`: a gdm restart ends the console session (`custom.conf`, `xorg.conf`, an EDID
+  rollout, the release helper). What heals uses `start`, never `restart`.
+- A `dcv.conf` change restarts `dcvserver`, dropping every session and leaving the seat claimed and empty, as
+  the source's did.
+- An unresolvable license endpoint surfaces only at `dcv create-session`, as RLM -17, the code of a dead
+  server: the role resolves it first and fails naming the record.
+- Only a console session on the real Xorg gets NVENC and FBC; a virtual session encodes in software.
+- A Kerberos home needs the password greeter: `dcv_server_login_mode` derives from realm membership. Users
+  without a password need autologin, and `desktop_kiosk_lock_idle_seconds: 0`, or the screen locks with
+  nothing to unlock it.
+- QUIC's throughput is window over round-trip time: set `dcv_server_disable_quic` on a public path.
+
+### The seat protocol, host half
+
+`fundament-claim-seat` and `fundament-release-seat` for a logged-in user, `_fundament-claim-seat-helper` and
+`_fundament-release-seat-helper` through sudo, identity from `$SUDO_UID`, no argv; `_fundament-server-claim-helper`
+and `_fundament-server-release-helper` for a seat manager calling as `dcv_server_manager_account` (empty refuses
+them). Shared: `/usr/local/lib/fundament/seat-lib.sh`, `/etc/fundament/seat.conf`, `/run/fundament/reservation.json`.
+
+`fundament-token-verifier` listens on loopback and is what DCV asks: it accepts a token matching the reservation
+while unexpired, and names the session's user. A seat is held until released; `expires` is the connect token's.
+The seat manager and the probe that gates updates are a later satellite.
+
+## dcv_license_server
+
+RLM under its own account, `/opt/nice/rlm`, a unit in place of the vendor's init script. The license and the ISV
+settings come from the service's slots; a change reloads in place, a restart only for the binary or the unit.
+
+Traps: RLM binds to the NIC's MAC. A daemon on another MAC starts and refuses every checkout: write the signed MAC
+on the host's port. Without an `ISV ... port=` in the license the vendor daemon takes a random port no flow can
+name. The bundle is extracted only when the binary is absent; a version bump also removes the binary.
+
+## dcv_exporter, user_proxy
+
+Textfile collectors under `/etc/node_exporter/collectors/fast`, whose runner is `fundament.observability`'s. A
+reservation's labels stay stable with empty strings; the proxy collector reads listening sockets, since a user's
+configuration may sit where root cannot read, and emits 0, so "none" differs from "never ran".
+
+## desktop_kiosk, gnome_desktop, kde_desktop
+
+A single-user seat: no logout, no user switch, a lock on idle only, since the unlock is what re-authenticates and
+mints a fresh ticket. GNOME Online Accounts loads no provider: it enrols a FILE ccache as an account and, once that
+ticket expires, appends to it until sssd stops renewing. The dconf database compiles on every run, never by a handler
+a failed run would lose. `custom.conf` is written whole with Wayland and autologin off.
+
+## realtime_limits, rt_tools, realtime_tuning, ethercat_cap
+
+`realtime_limits` gives every login RT scheduling; `rt_tools` the diagnostics. `realtime_tuning` is what the source's
+realtime kernel role did beside the kernel: IRQs and workqueues pinned to the housekeeping CPUs at boot, watchdogs on
+them, governor and cap, PL1 through RAPL, irqbalance off, low-latency ports. Housekeeping is the host's CPUs minus the
+isolated set, never declared. `ethercat_cap` gives one group CAP_NET_RAW through wrappers that work on a network mount,
+where `setcap` cannot, and the port tuning by sudo with the setters spelled out.
+
+## license_peers
+
+The booking-managed peers on the host owning the licensing `wg0`. `wg set` peers are runtime-only, a wg-quick restart
+drops them and running sessions lose their license; so the replay unit is `PartOf` wg-quick and the role replays on every
+converge. It only touches peers its own file has listed. Runs after `wg0` exists: the tunnel's owner is
+`fundament.network`.
+
+## What a site provides
+
+| Input | Set in | What it is | In the source |
+|---|---|---|---|
+| Class `desktop`, `realtime`, `license-server`, `license-tunnel` | `hosts/<name>.yml` | What the host is for | Inventory groups |
+| Hardware row `gpu: {vendor: nvidia, driver: ...}` | `catalogue/hardware/` | Selects `nvidia_desktop` | A group of GPU hosts |
+| `kernel.isolated_cpus` | CPU row or host | The set to isolate; follows the core count | Per CPU group, in one whole cmdline string |
+| `kernel.cmdline.add` | hardware, CPU, class, host | The site's own tokens, such as a `pstate` driver on a CPU row and `nomodeset` on a headless board | Same strings |
+| `dcv_server_seat_group` (str, required) | class | Who may claim a seat; in the directory, or local with `dcv_server_seat_sudoers` | A directory group |
+| `dcv_server_seat_sudoers` (bool, default false) | class | Local sudo rule for the helpers; a realm site keeps a directory rule instead | On cloud nodes |
+| Directory sudo rule for the seat group | directory | Runs `/usr/local/sbin/_fundament-claim-seat-helper` and the release helper, without a password | A rule of the directory server |
+| Service of type `dcv` with `params: {license: <service>}` | `services.yml` | Names the seat's license service; without it DCV runs unlicensed. Flows to it give the viewers port 8443 tcp and udp | A scalar per group, and hand-written firewall rules |
+| Service of type `dcv-license` | `services.yml` | The license server, with flows from the seats to `rlm` and `isv` | A scalar per group |
+| An FQDN for the license host, resolvable from the seats | `hosts/`, DNS | The endpoint is `<rlm>@<fqdn>`, so moving it is a DNS edit | One DNS name |
+| Slots `service/<license>/license-file`, `isv-settings` | store; a second instance points at the first with `secrets:` | The signed license and `nice.set`, gate stop. The license's `HOST` port must be 5053 and its `ISV` port 5054, or the site overrides the endpoints | Two files |
+| The licensed MAC on the license host's port | `hosts/<name>.yml` | RLM's host id; the model refuses one MAC on two hosts, so two instances on separate L2 domains need the operator's call | The container's MAC |
+| `dcv_server_token_ttl` (int, default 28800) | class | Connect token lifetime, seconds | 8 h on desktops, a day on cloud nodes |
+| `dcv_server_idle_timeout` (int, default 1080) | class | Minutes before an idle client drops | 18 h |
+| `dcv_server_host_mode` (`fqdn`, `public_ip`) | class | What the connect URL names | Public address on cloud nodes |
+| `dcv_server_disable_quic` (bool, default false) | class | TCP only over a public path | On cloud nodes |
+| `dcv_server_install_xfce` (bool, default true) | class | XFCE for virtual sessions | Off on cloud nodes |
+| `dcv_server_session_owner` (str, default empty) | host | A named console owner, sudo for `dcv` | One person's account, on some hosts |
+| `dcv_server_manager_account` (str, default empty) | class | The account a seat manager calls the server helpers as; the satellite sets it | A service account |
+| `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum | The same URL |
+| `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome` (bool) | class | Desktop size, Chrome | Minimal without Chrome on cloud nodes |
+| `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords | 2 h, 0 on cloud nodes |
+| `nvidia_desktop_driver_version` (str) | class | Only a version both patch scripts list | A pin |
+| `nvidia_desktop_prime`, `nvidia_desktop_customedid`, `_customedid_targets` | hardware row | A hybrid laptop; a bad dummy plug | Per host |
+| `realtime_tuning_port_glob` (str, default empty) | class | The low-latency ports under `/sys/class/net`, such as `fb*` | The site's port prefix |
+| `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports | 4096 |
+| `realtime_tuning_max_freq` (str, default empty) | CPU row | cpufrequtils `MAX_SPEED`; a cap with thermal headroom | Per CPU |
+| `realtime_tuning_power_limit_w` (int, default 0) | hardware row | PL1 where the firmware exposes none | Per board |
+| `ethercat_cap_group` (str, required) | class | The fieldbus group, curated in the directory | A directory group |
+| `ethercat_cap_port_glob` (str, required) | class | A sudoers glob of the ports, such as `fb[0-9]` | The site's port prefix |
+| `license_peers_booking_key` (str, required) | host | The booking service's SSH public key | A public file |
+| `license_peers_management_public_key` (str, required) | host | Its WireGuard public key | A public file |
+| `license_peers_management_address` (str, required) | host | Its address inside the tunnel | A scalar |
+
+## Not run on a host
+
+No role here has run against a real host from the agent sandbox. Verification is the acceptance site.

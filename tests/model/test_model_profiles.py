@@ -37,7 +37,7 @@ def test_the_product_table(site):
     cat = product_catalogue()
     assert cat.phases == PHASES
     assert [r.role for r in cat.profiles["base"]] == [f"fundament.linux.{r}" for r in (
-        "base", "host_kit", "udev_rules", "admin_keys", "ca_trust", "unattended_updates",
+        "base", "host_kit", "boot", "udev_rules", "admin_keys", "ca_trust", "unattended_updates",
         "monitored_job", "ufw_base", "ssh_server", "fail2ban", "auditd", "disk_encryption")] + [
         f"fundament.edge.{r}" for r in (
             "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")] + [
@@ -56,6 +56,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
     assert role_list(site, "hv1") == (
         RoleEntry("fundament.linux.base", "os", ()),
         RoleEntry("fundament.linux.host_kit", "os", ()),
+        RoleEntry("fundament.linux.boot", "os", ()),
         RoleEntry("fundament.linux.udev_rules", "os", ()),
         RoleEntry("fundament.virt.proxmox", "os", ()),
         RoleEntry("example.site.realtime", "os", ()),
@@ -76,18 +77,21 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.linux.fail2ban", "harden", ()),
         RoleEntry("fundament.linux.auditd", "harden", ()))  # no encrypted class: no disk role
     assert [e.role for e in role_list(site, "desk1")] == [
-        "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.udev_rules",
+        "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",
+        "fundament.linux.udev_rules",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
+        "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "example.site.journal",
         "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.admin_keys",
         # A site row on a product predicate sorts after the product rows of its phase.
         "fundament.linux.identity_client", "fundament.linux.login_gate",
         "example.site.dir_client", "fundament.storage.nfs_client", "fundament.linux.ticket_sync",
-        "fundament.linux.app_updates", "fundament.linux.unattended_updates",
+        "fundament.linux.app_updates", "fundament.workstation.developer",
+        "fundament.workstation.user_proxy", "fundament.linux.unattended_updates",
         "fundament.linux.ufw_base",
         "fundament.linux.ssh_server", "fundament.linux.fail2ban", "fundament.linux.auditd",
         "fundament.linux.disk_encryption"]
-    assert role_list(site, "desk1")[6].tags == ("drivers",)
+    assert role_list(site, "desk1")[9].tags == ("drivers",)
     assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "storage",
                                        "laptop")
 
@@ -97,10 +101,13 @@ def test_predicates_select_rows(site, second, copy):
     assert not realm_member(second, "desk1")  # a local site has no realm to join
     # The second site's board has no GPU: the kiosk row stays out.
     assert [e.role for e in role_list(second, "desk1")] == [
-        "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.udev_rules",
+        "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",
+        "fundament.linux.udev_rules",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
+        "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "example.site.journal", "fundament.linux.admin_keys",
-        "fundament.linux.app_updates", "fundament.linux.unattended_updates",
+        "fundament.linux.app_updates", "fundament.workstation.developer",
+        "fundament.workstation.user_proxy", "fundament.linux.unattended_updates",
         "fundament.linux.ufw_base", "fundament.linux.ssh_server", "fundament.linux.auditd"]
     copy.replace("catalogue/hardware/generic-desktop.yml",
                  "gpu: {vendor: example-gpu, driver: example-proprietary}\n", "")

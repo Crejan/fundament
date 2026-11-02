@@ -1,0 +1,16 @@
+---
+# Every input of ethercat_cap; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: EtherCAT capabilities for a group
+    description:
+      - CAP_NET_RAW through restricted wrappers, and ethtool setters and link up or down on the fieldbus ports, for one group.
+    options:
+      ethercat_cap_group:
+        type: str
+        required: true
+        description: The group whose members get the wrappers; its members are the directory's or the host's. A class value.
+      ethercat_cap_port_glob:
+        type: str
+        required: true
+        description: A sudoers glob naming the fieldbus ports, for instance C(fb[0-9]); no blank, no star. A class value.

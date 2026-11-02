@@ -413,3 +413,23 @@ remote-console:
     admin_groups: {type: list, default: []}
   sso: {protocol: oidc, callback: /auth-oidc-callback, groups: true,
         backchannel_logout: false, session_revoke: {by: login}}
+
+# fundament.workstation
+dcv:
+  description: A NICE DCV seat; names the license service it checks out from.
+  endpoints:
+    https: {port: 8443, proto: tcp}
+    quic: {port: 8443, proto: udp}
+  units: [dcvserver.service]
+  params:
+    license: {type: str, default: ""}
+
+dcv-license:
+  description: Reprise RLM for DCV. Both ports must equal the signed license file's HOST and ISV lines.
+  endpoints:
+    rlm: {port: 5053, proto: tcp}
+    isv: {port: 5054, proto: tcp}
+  units: [dcv-rlm.service]
+  secrets:
+    - {ns: service, key: license-file, kind: blob, gate: stop}
+    - {ns: service, key: isv-settings, kind: blob, gate: stop}

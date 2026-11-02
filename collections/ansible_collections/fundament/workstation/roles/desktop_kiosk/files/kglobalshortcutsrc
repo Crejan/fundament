@@ -1,0 +1,3 @@
+[ksmserver]
+Lock Session=none,Meta+L,Lock Session
+Log Out=none,none,Log Out

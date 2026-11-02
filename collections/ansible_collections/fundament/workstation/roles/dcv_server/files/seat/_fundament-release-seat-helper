@@ -1,0 +1,77 @@
+#!/bin/bash
+# /usr/local/sbin/_fundament-release-seat-helper
+#
+# Underscore prefix: not user-callable; invoked only via sudo from
+# /usr/local/bin/fundament-release-seat.
+#
+# Releases the seat reservation if the SUDO-invoking user owns it. Removes
+# /run/fundament/reservation.json, closes the DCV console session, disables gdm
+# autologin, and restarts gdm so any live X session ends. Identity comes ONLY
+# from $SUDO_UID. Argv is rejected. Seat group is read from /etc/fundament/seat.conf
+# (default ent-dcv = lab).
+
+set -eEuo pipefail
+
+FAILED_EXPLAINED=0
+err() { FAILED_EXPLAINED=1; echo "Error: $*" >&2; exit 1; }
+
+# Never abort without a reason on stderr.
+on_err() {
+    [[ $FAILED_EXPLAINED == 1 ]] && return 0
+    FAILED_EXPLAINED=1
+    echo "Error: release helper aborted at line $2: $3 (exit $1)" >&2
+}
+trap 'on_err $? $LINENO "$BASH_COMMAND"' ERR
+
+FUNDAMENT_LIB=/usr/local/lib/fundament/seat-lib.sh
+[ -r "$FUNDAMENT_LIB" ] || err "missing $FUNDAMENT_LIB (re-run the dcv_server role)"
+# shellcheck source=fundament-seat-lib.sh
+. "$FUNDAMENT_LIB"
+
+FUNDAMENT_SEAT_GROUP=
+[ -r /etc/fundament/seat.conf ] && . /etc/fundament/seat.conf
+[[ -n "$FUNDAMENT_SEAT_GROUP" ]] || err "/etc/fundament/seat.conf names no seat group (re-run the dcv_server role)"
+
+[[ "${SUDO_UID:-}" =~ ^[0-9]+$ ]] || err "must be invoked via sudo"
+[[ $# -eq 0 ]] || err "no arguments accepted"
+
+CALLER=$(getent passwd "$SUDO_UID" | cut -d: -f1) || true
+[[ -n "${CALLER:-}" ]] || err "cannot resolve SUDO_UID=$SUDO_UID"
+[[ "${SUDO_USER:-}" == "$CALLER" ]] || err "SUDO_USER/SUDO_UID mismatch"
+
+if ! id -nG "$CALLER" 2>/dev/null | tr ' ' '\n' | grep -qx "$FUNDAMENT_SEAT_GROUP"; then
+    err "$CALLER is not in $FUNDAMENT_SEAT_GROUP group"
+fi
+
+# Serialize release against claim to close the shared-state TOCTOU race
+# (both helpers share this lock + fd).
+install -d -m 0755 -o root -g root /run/fundament
+exec 9>/run/fundament/claim.lock
+flock -w 10 9 || err "could not acquire seat-claim lock (another claim/release in progress)"
+
+RES_FILE=/run/fundament/reservation.json
+if [[ -f "$RES_FILE" ]]; then
+    OWNER=$(jq -r '.user // empty' "$RES_FILE" 2>/dev/null || echo "")
+    if [[ -n "$OWNER" && "$OWNER" != "$CALLER" ]]; then
+        err "reservation belongs to $OWNER, not $CALLER (cannot release someone else's seat)"
+    fi
+fi
+
+# Close the DCV console session (no-op if absent).
+dcv close-session console 2>/dev/null || true
+
+# Disable gdm autologin.
+fundament_disable_autologin
+
+rm -f "$RES_FILE"
+
+# Refresh Prometheus textfile-collector metric immediately (no-op where the
+# exporter is not installed, e.g. cloud nodes).
+/usr/local/bin/dcv-exporter.sh 2>/dev/null || true
+
+flock -u 9
+
+# Restart gdm so the autologin is cleared and any active X session terminates.
+systemctl restart gdm3 || err "gdm3 restart failed"
+
+echo "released"

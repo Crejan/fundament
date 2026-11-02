@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+desktop_kiosk_lock_idle_seconds: 7200

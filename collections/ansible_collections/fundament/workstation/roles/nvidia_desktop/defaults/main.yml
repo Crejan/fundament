@@ -1,0 +1,8 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+# Floor 580.126.09: the first 580 whose open module builds on Ubuntu 6.8.0-147 and later.
+nvidia_desktop_driver_version: 580.178.04
+nvidia_desktop_driver_url: ""
+nvidia_desktop_prime: false
+nvidia_desktop_customedid: false
+nvidia_desktop_customedid_targets: [DFP-0, DFP-1, DFP-2, DFP-3, DFP-4, DFP-5, DFP-6, DFP-7, DFP-8, DFP-9, DFP-10, DFP-11, DFP-12, DFP-13, DFP-14, DFP-15]

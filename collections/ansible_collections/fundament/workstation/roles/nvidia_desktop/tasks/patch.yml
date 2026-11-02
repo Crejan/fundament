@@ -1,0 +1,38 @@
+---
+- name: Ask whether the {{ nvidia_desktop_patch }} patch is applied
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -qx
+      - "{{ nvidia_desktop_patch }} patched {{ nvidia_desktop_driver_version }}"
+      - /var/log/nvidia-patch.log
+  register: nvidia_desktop_patched
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Apply the NVENC patch
+  ansible.builtin.command:
+    argv: [/opt/nvidia/patch.sh]
+  changed_when: true
+  when:
+    - nvidia_desktop_patch == 'nvenc'
+    - nvidia_desktop_patched.rc != 0
+
+- name: Apply the FBC patch
+  ansible.builtin.command:
+    argv: [/opt/nvidia/patch-fbc.sh]
+  changed_when: true
+  when:
+    - nvidia_desktop_patch == 'fbc'
+    - nvidia_desktop_patched.rc != 0
+
+- name: Record the {{ nvidia_desktop_patch }} patch
+  ansible.builtin.lineinfile:
+    path: /var/log/nvidia-patch.log
+    line: "{{ nvidia_desktop_patch }} patched {{ nvidia_desktop_driver_version }}"
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  when: nvidia_desktop_patched.rc != 0
