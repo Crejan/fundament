@@ -167,11 +167,11 @@ class Repo:
             int(summary.get("files_new", 0)) + int(summary.get("files_changed", 0)),
             int(summary.get("dirs_new", 0)) + int(summary.get("dirs_changed", 0)), result)
 
-    def forget(self, keep: Mapping[str, int], *, prune: bool = True, dry_run: bool = False,
+    def forget(self, keep: Mapping[str, int | str], *, prune: bool = True, dry_run: bool = False,
                max_repack: str | None = None, timeout: float | None = None) -> Result:
         args = ["forget"]
         for policy, count in keep.items():
-            args += [f"--keep-{policy}", str(int(count))]
+            args += [f"--keep-{policy}", str(count)]  # `within` takes a duration
         if prune:
             args.append("--prune")
         if dry_run:

@@ -29,6 +29,5 @@ def newest_snapshot(tool: Tool, dataset: str, *, prefix: str = "",
                            "-d", 1, dataset)
     except CommandFailed as failure:
         return Tool._take(default, failure)
-    matching = [line for line in lines
-                if line.startswith(dataset + "@") and line.split("@", 1)[1].startswith(prefix)]
+    matching = [line for line in lines if line.partition("@")[2].startswith(prefix)]
     return matching[-1] if matching else None
