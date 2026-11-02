@@ -1,0 +1,9 @@
+[Unit]
+Description=SMART %i self-test on all scannable devices
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/smart-selftest.sh %i
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=600

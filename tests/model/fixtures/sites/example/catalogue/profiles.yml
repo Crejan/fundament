@@ -12,11 +12,11 @@ profiles:
   rack:
     - {role: example.site.realtime, phase: os}
     - {role: example.site.vault_agent, phase: storage, when: backups}
-    - {role: example.site.diag, phase: observe, when: diag,
-       after: [example.site.psu_exporter], why: "the diag verbs read the PSU exporter's file"}
-    - {role: example.site.psu_exporter, phase: storage, when: hardware_psu_sensors}
+    - {role: example.site.site_diag, phase: observe, when: diag,
+       after: [example.site.site_psu], why: "the diag verbs read the PSU exporter's file"}
+    - {role: example.site.site_psu, phase: storage, when: hardware_psu_sensors}
 classes:
   workstation: {params: {example.site.journal.journal_cap: 2G}}
   laptop: {params: {example.site.journal.journal_forward: true}}
   rack-server: {params: {example.site.realtime.realtime_governor: powersave,
-                         example.site.diag.diag_timeout: 60}}
+                         example.site.site_diag.site_diag_timeout: 60}}

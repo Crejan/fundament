@@ -143,7 +143,7 @@ def test_the_tree_check_refuses_by_path_and_content(copy, rel, text, problem):
 
 
 def test_the_tree_check_requires_an_argument_spec(copy):
-    (_role(copy, "diag") / "meta" / "argument_specs.yml").unlink()
+    (_role(copy, "site_diag") / "meta" / "argument_specs.yml").unlink()
     assert any("no meta/argument_specs.yml" in p for p in tree_problems(copy / "collections"))
 
 

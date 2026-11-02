@@ -1,0 +1,287 @@
+# Rule pack nfs-server.
+#
+# Thresholds are anchored to measured baselines of the first site, not round numbers. On a
+# 0.16ms LAN against a 200GbE server with a 99.7%-hit ARC, healthy per-op
+# server RTT measured 0.41ms (READ) and 2.4ms (WRITE); retransmissions and
+# major timeouts measured zero on healthy mounts.
+#
+# node_exporter's mountstats names are counter-intuitive and verified here:
+#   response_time_seconds_total = server RTT      (mountstats field 7)
+#   request_time_seconds_total  = execute time    (mountstats field 8)
+#   queue_time_seconds_total    = client-side wait for an RPC slot (field 6)
+# RTT high = the server is slow. Queue high = the client is self-inflicting.
+#
+# NFSv4 state operations (SEQUENCE, TEST_STATEID) are per-client, not per-mount:
+# the kernel reports the same client-wide counter in EVERY submount stanza, so
+# `sum` across the crossmnt submounts multiplies them. Those rules use `max`.
+
+groups:
+  - name: nfs_client_alerts
+    rules:
+      - alert: NfsClientTestStateidStorm
+        # After a state revocation RFC 5661 obliges the client to find the
+        # revoked state with TEST_STATEID; a kernel bug turns that into an
+        # unbounded loop. Healthy steady state is 0/s, and a one-shot recovery
+        # is bounded by the delegations held, so any sustained rate is the bug.
+        expr: max by (instance, mountaddr) (rate(node_mountstats_nfs_operations_requests_total{operation="TEST_STATEID"}[5m])) > 50
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-alert.md"
+          summary: 'NFS TEST_STATEID storm on {{ '{{ $labels.instance }}' }} ({{ '{{ printf "%.0f" $value }}' }}/s)'
+          description: >-
+            The client is looping on TEST_STATEID against
+            {{ '{{ $labels.mountaddr }}' }} after a state revocation. Confirm
+            with `nfsstat -c` (test_stateid share of all calls). Remounting or
+            rebooting the client clears it; see doc/admin/runbooks/data/nfs-alert.md.
+
+      - alert: NfsClientMajorTimeouts
+        # A major timeout means every retransmission for an RPC was exhausted:
+        # this is the "server not responding, timed out" dmesg flood. On a
+        # wired 0.16ms LAN this must be exactly zero. 0.05/s tolerates an
+        # isolated blip inside the rate window; a real storm sits far above.
+        expr: sum by (instance, export) (rate(node_mountstats_nfs_operations_major_timeouts_total[5m])) > 0.05
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-slow.md"
+          summary: "NFS major timeouts on {{ '{{ $labels.instance }}' }} ({{ '{{ $labels.export }}' }})"
+          description: >-
+            RPCs are exhausting their retransmissions. Check the mount's timeo=
+            and whether the server is actually slow (compare server RTT vs queue time
+            on the NFS per-client dashboard).
+
+      - alert: NfsClientHighRetransRatio
+        # Restricted to operations the kernel really does account per-mount;
+        # client-wide state ops would be counted once per submount.
+        # A healthy krb5p mount on this LAN retransmits ~0%. 5% sustained for
+        # 15m means the client's timeo is firing under load rather than the
+        # network dropping packets.
+        expr: |
+          (
+            sum by (instance, export) (rate(node_mountstats_nfs_operations_transmissions_total{operation=~"READ|WRITE|COMMIT|GETATTR|ACCESS|LOOKUP"}[5m]))
+            -
+            sum by (instance, export) (rate(node_mountstats_nfs_operations_requests_total{operation=~"READ|WRITE|COMMIT|GETATTR|ACCESS|LOOKUP"}[5m]))
+          )
+          /
+          sum by (instance, export) (rate(node_mountstats_nfs_operations_requests_total{operation=~"READ|WRITE|COMMIT|GETATTR|ACCESS|LOOKUP"}[5m]))
+          > 0.05
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-slow.md"
+          summary: 'NFS retransmission ratio {{ '{{ printf "%.1f" $value }}' }} on {{ '{{ $labels.instance }}' }} ({{ '{{ $labels.export }}' }})'
+
+      - alert: NfsMountHighReadRtt
+        # Server-side READ latency. Measured healthy: 0.41ms with ARC at 99.7%.
+        # 10ms is ~25x that and would mean reads are missing ARC and hitting
+        # the raidz2. The activity guard keeps near-idle mounts, where a couple
+        # of slow ops skew the average, from alerting.
+        expr: |
+          (
+            sum by (instance, export) (rate(node_mountstats_nfs_operations_response_time_seconds_total{operation="READ"}[5m]))
+            /
+            sum by (instance, export) (rate(node_mountstats_nfs_operations_requests_total{operation="READ"}[5m]))
+          ) > 0.010
+          and
+          sum by (instance, export) (rate(node_mountstats_nfs_operations_requests_total{operation="READ"}[5m])) > 5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-slow.md"
+          summary: 'NFS read RTT {{ '{{ printf "%.3f" $value }}' }}s on {{ '{{ $labels.instance }}' }} ({{ '{{ $labels.export }}' }})'
+          description: >-
+            Server-side read latency, not client queueing. If this fires for
+            many clients at once, look at the file server and the ARC hit rate.
+
+      - alert: NfsMountHighWriteRtt
+        # Measured healthy: 2.4ms. Writes are synchronous through krb5p and the
+        # ZFS ZIL, so the baseline is higher and noisier than reads; 25ms is
+        # ~10x rather than ~25x, because write-path saturation on the server is the
+        # failure mode actually seen here and a wider margin would miss it.
+        expr: |
+          (
+            sum by (instance, export) (rate(node_mountstats_nfs_operations_response_time_seconds_total{operation="WRITE"}[5m]))
+            /
+            sum by (instance, export) (rate(node_mountstats_nfs_operations_requests_total{operation="WRITE"}[5m]))
+          ) > 0.025
+          and
+          sum by (instance, export) (rate(node_mountstats_nfs_operations_requests_total{operation="WRITE"}[5m])) > 5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-slow.md"
+          summary: 'NFS write RTT {{ '{{ printf "%.3f" $value }}' }}s on {{ '{{ $labels.instance }}' }} ({{ '{{ $labels.export }}' }})'
+          description: >-
+            Server-side write latency. Check the server write path (ZIL, pool) and
+            whether one client is driving a write storm.
+
+      - alert: NfsMountQueueTimeHigh
+        # Queue time is how long an RPC waited on the CLIENT for a free slot,
+        # before the server ever saw it. This is the "is it the server or the client"
+        # discriminator: server RTT here is 0.4-2.4ms, so >100ms of queueing
+        # means the client has far more outstanding IO than its nconnect
+        # transports can carry. That is a local write storm (an IDE indexer or
+        # a build tree on an NFS home), not a server fault, and no amount of
+        # server capacity fixes it. 30m avoids paging on a legitimate burst
+        # such as a large checkout.
+        expr: |
+          (
+            sum by (instance, export) (rate(node_mountstats_nfs_operations_queue_time_seconds_total{operation=~"READ|WRITE"}[5m]))
+            /
+            sum by (instance, export) (rate(node_mountstats_nfs_operations_requests_total{operation=~"READ|WRITE"}[5m]))
+          ) > 0.100
+          and
+          sum by (instance, export) (rate(node_mountstats_nfs_operations_requests_total{operation=~"READ|WRITE"}[5m])) > 5
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-slow.md"
+          summary: 'NFS client-side queueing {{ '{{ printf "%.3f" $value }}' }}s on {{ '{{ $labels.instance }}' }}'
+          description: >-
+            RPCs are queueing on the client, not waiting on the server. Find the local
+            process driving the IO; the server is not the bottleneck.
+
+  - name: nfs_server_alerts
+    rules:
+      - alert: NfsdClientCourtesyStuck
+        # The NFSv4 courteous server keeps an expired client's state for up to
+        # 24h and only destroys it on conflict, so a dead client silently holds
+        # delegations. Two laptops sat like this for 47h holding 1118
+        # delegations and nothing surfaced it.
+        # A client that reboots or blips returns within a 90s lease, so a
+        # courtesy state that survives 2h is a client that is not coming back.
+        # 2h is far above normal reconnect and far below the 24h auto-destroy,
+        # leaving room to act before a conflicting open blocks another user.
+        expr: nfsd_client_courtesy == 1
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-alert.md"
+          summary: "NFSv4 client {{ '{{ $labels.client }}' }} stuck in courtesy state"
+          description: >-
+            {{ '{{ $labels.client }}' }} ({{ '{{ $labels.addr }}' }}) has an
+            expired lease but nfsd still holds its state. If the host is gone
+            for good, release it with
+            `echo expire > /proc/fs/nfsd/clients/<id>/ctl` on the server.
+
+      - alert: NfsdClientCallbackDown
+        # A confirmed (live) client whose backchannel is down cannot be told to
+        # return a delegation. nfsd must revoke instead, and revocation is what
+        # drives the client into the TEST_STATEID loop above. This is the
+        # upstream cause alert: catching it here prevents the storm.
+        # The collector runs on the 15min slow tier, so 1h is four samples and
+        # a single missed run cannot fire it.
+        expr: nfsd_client_callback_up == 0 and nfsd_client_courtesy == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-alert.md"
+          summary: "NFSv4 backchannel to {{ '{{ $labels.client }}' }} is down"
+          description: >-
+            The server cannot recall delegations from
+            {{ '{{ $labels.client }}' }} ({{ '{{ $labels.addr }}' }}) and will
+            revoke them instead, which can push the client into a TEST_STATEID
+            loop. Check that the server can reach the client's callback port.
+
+      - alert: NfsdClientAdminRevokedStates
+        # Never normal: state was forcibly revoked and the client must recover.
+        expr: nfsd_client_admin_revoked_states > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-alert.md"
+          summary: "NFSv4 client {{ '{{ $labels.client }}' }} has admin-revoked states"
+
+      # Absence guards. Every one of them is gated on the producing host being
+      # scraped (`up == 1`): a metric is also absent when the scrape fails, and
+      # an unreachable host is HostDown's story, not five guard alerts. The
+      # `{instance=...}` matcher is what gives absent() a label set, so these
+      # alerts are attributable and reachable by the HostDown inhibition.
+      - alert: NfsdNotServing
+        # Replaces the old NfsUnreachable, which alerted on probe_success{job="nfs"}
+        # from a blackbox exporter that does not exist in this deployment and so
+        # could never fire. /proc/net/rpc/nfsd disappears when nfsd is not
+        # running, taking these metrics with it. The server being down is HostDown's
+        # job; this covers nfsd dying while the container stays up.
+        expr: |
+          absent(node_nfsd_server_rpcs_total{instance="{{ item.value.host }}"})
+          and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/home-permission-denied.md"
+          summary: "nfsd is not serving on {{ item.value.host }}"
+
+      - alert: NfsdClientMetricsMissing
+        expr: |
+          absent(nfsd_clients_total{instance="{{ item.value.host }}"})
+          and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-alert.md"
+          summary: "nfsd per-client metrics are absent on {{ item.value.host }} - exporter not running"
+
+      - alert: NfsdExporterStale
+        # Slow tier runs every 15min; >1h means four missed runs. Carries
+        # instance from the series; a failed scrape makes the series stale
+        # rather than old, so this cannot fire on an unreachable host.
+        expr: time() - node_textfile_mtime_seconds{file=~".*nfsd_clients.prom"} > 3600
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-alert.md"
+          summary: "nfsd exporter on {{ '{{ $labels.instance }}' }} is stale (>1h)"
+
+      - alert: NfsClientMountstatsMissing
+        # The mountstats collector is opt-in via node_exporter_extra_args; a
+        # node_exporter re-render that drops the flag would take every client
+        # NFS alert with it and leave no trace. Fleet-wide by nature: gated on
+        # at least one client being scraped, so it cannot fire when the
+        # clients are merely unreachable.
+        expr: |
+          absent(node_mountstats_nfs_total_read_bytes_total)
+          and on() (count(up{job="workstation"} == 1) > 0)
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-slow.md"
+          summary: "NFS client mountstats metrics are absent fleet-wide"
+
+  - name: nfs_storage_alerts
+    rules:
+      - alert: ZfsArcHitRateLow
+        # Pinned to no host: the file server's container shares its hypervisor's kernel and
+        # reports the identical ARC counters, so an unpinned rule alerts twice
+        # for one cache. 90% is far below the sustained 99.7%, which keeps a
+        # nightly scan from tripping it.
+        expr: |
+          (
+            rate(node_zfs_arc_hits[15m])
+            /
+            (rate(node_zfs_arc_hits[15m]) + rate(node_zfs_arc_misses[15m]))
+          ) < 0.90
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-slow.md"
+          summary: '{{ '{{ $labels.instance }}' }} ZFS ARC hit rate {{ '{{ printf "%.2f" $value }}' }} (normally >0.99)'
+          description: >-
+            The ARC is missing often enough that reads are reaching the pool.
+            Look for a client walking a large tree on an NFS home; that evicts
+            the cache for everyone.

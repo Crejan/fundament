@@ -1,0 +1,11 @@
+---
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: Forwards the host's logs to the site's log sink
+  license: MIT
+  min_ansible_version: '2.18'
+  platforms:
+  - name: Debian
+    versions:
+    - all

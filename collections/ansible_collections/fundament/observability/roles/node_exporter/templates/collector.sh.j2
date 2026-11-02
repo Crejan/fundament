@@ -1,0 +1,3 @@
+#!/bin/sh
+# fundament node_exporter: runs a contributed kit program for the tier runner.
+exec {{ node_exporter_kit_prefix }}/current/venv/bin/{{ item.value.entry }} --out {{ node_exporter_textfile_dir }}/{{ item.key }}.prom

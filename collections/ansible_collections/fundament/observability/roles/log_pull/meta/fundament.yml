@@ -1,0 +1,6 @@
+---
+bound:
+- log_pull_kit_prefix
+- log_pull_metrics_dir
+- log_pull_sources
+- log_pull_key

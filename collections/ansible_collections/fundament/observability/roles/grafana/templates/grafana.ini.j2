@@ -1,0 +1,33 @@
+# fundament grafana: the whole file; the package's own holds only comments.
+[server]
+http_port = {{ grafana_port }}
+root_url = {{ grafana_root_url }}
+serve_from_sub_path = true
+
+[security]
+admin_user = {{ grafana_admin_user }}
+admin_password = {{ grafana_admin_password }}
+{% if grafana_oauth_realm_url %}
+
+# A moved identity provider gives users a new subject, and the login collides on the mail.
+# Safe with a single trusted provider that owns unique, verified addresses.
+[auth]
+oauth_allow_insecure_email_lookup = true
+
+[auth.generic_oauth]
+enabled = true
+name = {{ grafana_oauth_name }}
+allow_sign_up = true
+client_id = {{ grafana_oauth_client_id }}
+client_secret = {{ grafana_oauth_client_secret }}
+# `groups` is not requested: a realm without that client scope answers invalid_scope. The
+# claim comes from a mapper on the client's dedicated scope, unconditionally.
+scopes = openid profile email
+auth_url = {{ grafana_oauth_realm_url }}/protocol/openid-connect/auth
+token_url = {{ grafana_oauth_realm_url }}/protocol/openid-connect/token
+api_url = {{ grafana_oauth_realm_url }}/protocol/openid-connect/userinfo
+signout_redirect_url = {{ grafana_oauth_realm_url }}/protocol/openid-connect/logout
+role_attribute_path = {{ grafana_oauth_role_attribute_path }}
+role_attribute_strict = false
+use_pkce = true
+{% endif %}

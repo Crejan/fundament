@@ -1,0 +1,5 @@
+# fundament diag: the dispatcher's runtime state.
+d /run/diag 0755 root root -
+d /run/diag/locks 0700 {{ diag_account }} {{ diag_account }} -
+d /run/diag/probe 0700 root root -
+f /run/diag/locks/probe.lock 0644 {{ diag_account }} {{ diag_account }} -

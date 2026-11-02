@@ -1,0 +1,152 @@
+---
+argument_specs:
+  main:
+    short_description: The UPS over SNMP, its textfile metrics and the dual-supply halt decision
+    options:
+      nut_kit_prefix:
+        type: path
+        description: The host kit's prefix; programs run on its interpreter. Bound.
+        default: /opt/fundament
+      nut_textfile_dir:
+        type: path
+        description: The kit's textfile directory. Bound.
+        default: /var/lib/node_exporter/textfile
+      nut_packages:
+        type: list
+        description: NUT and its SNMP driver.
+        elements: str
+        default:
+        - nut
+        - nut-snmp
+      nut_ups_name:
+        type: str
+        description: Addressed as <name>@localhost.
+        default: battery
+      nut_ups_desc:
+        type: str
+        description: Free text in ups.conf.
+        default: UPS
+      nut_snmp_host:
+        type: str
+        description: The management card's address. Bound.
+        required: true
+      nut_snmp_version:
+        type: str
+        description: The SNMP version.
+        default: v3
+      nut_snmp_mibs:
+        type: str
+        description: 'Pinned: auto matches the first MIB, verifying nothing.'
+        default: ietf
+      nut_snmp_pollfreq:
+        type: int
+        description: Driver poll interval, seconds.
+        default: 15
+      nut_snmp_sec_level:
+        type: str
+        description: authPriv, or authNoPriv.
+        default: authPriv
+      nut_snmp_sec_name:
+        type: str
+        description: The read-only account on the card. Bound.
+        default: nut
+      nut_snmp_auth_protocol:
+        type: str
+        description: SHA or MD5.
+        default: SHA
+      nut_snmp_priv_protocol:
+        type: str
+        description: AES or DES.
+        default: AES
+      nut_snmp_auth_password:
+        type: str
+        description: A store lookup. Bound.
+        required: true
+      nut_snmp_priv_password:
+        type: str
+        description: A store lookup; empty with authNoPriv. Bound.
+        default: ''
+      nut_battery_charge_low:
+        type: int
+        description: Charge percent at which LB asserts.
+        default: 60
+      nut_battery_runtime_low:
+        type: int
+        description: Runtime seconds at which LB asserts.
+        default: 300
+      nut_lib_dir:
+        type: path
+        description: Both programs.
+        default: /usr/local/lib/fundament-nut
+      nut_settings_file:
+        type: path
+        description: What both programs read.
+        default: /etc/nut/fundament-nut.json
+      nut_decide_interval:
+        type: int
+        description: The whole reaction time the host adds.
+        default: 30
+      nut_psu_collector_seconds:
+        type: int
+        description: The cadence psu.prom is rewritten at, the fast tier's.
+        default: 60
+      nut_decide_state_file:
+        type: path
+        description: 'tmpfs: never outlives the situation.'
+        default: /run/nut-decide.state
+      nut_decide_halting_file:
+        type: path
+        description: The halt-in-progress sentinel.
+        default: /run/nut-decide.halting
+      nut_decide_debounce_seconds:
+        type: int
+        description: Confirmation re-read before a halt.
+        default: 20
+      nut_decide_debounce_min_charge:
+        type: int
+        description: Below this the confirmation is skipped.
+        default: 10
+      nut_upsc_command:
+        type: path
+        description: A relative path is refused.
+        default: /usr/bin/upsc
+      nut_upsc_timeout:
+        type: int
+        description: A slow answer reads as cannot tell.
+        default: 10
+      nut_halt_timeout:
+        type: int
+        description: Bound on the halt command.
+        default: 30
+      nut_decide_start_timeout:
+        type: int
+        description: Must exceed the worst-case path; the role asserts it.
+        default: 180
+      nut_halt_command:
+        type: str
+        description: The arm switch. Bound.
+        default: ''
+      nut_mains_psu:
+        type: str
+        description: PSU index of the mains-fed supply; empty reads as cannot tell. Bound.
+        default: ''
+      nut_dryrun_marker:
+        type: path
+        description: Would-have-halted events.
+        default: /var/lib/nut/shutdown-dryrun
+      nut_declined_marker:
+        type: path
+        description: Declined events.
+        default: /var/lib/nut/shutdown-declined
+      nut_shutdown_hook:
+        type: path
+        description: The distribution's hook.
+        default: /usr/lib/systemd/system-shutdown/nutshutdown
+      nut_shutdown_hook_diverted:
+        type: path
+        description: Where the diversion parks it.
+        default: /usr/lib/nut/nutshutdown.diverted
+      nut_collector_tier:
+        type: str
+        description: On battery the state moves in seconds.
+        default: fast

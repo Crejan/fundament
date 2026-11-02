@@ -66,6 +66,9 @@ _UMASK = ("the umask wrapper sh -c 'umask 022 && exec \"$0\" \"$@\"': the script
 _HOST_KIT = "fundament.linux.host_kit"
 _CONVERGE = "ansible_collections/fundament/core/playbooks/converge.yml"
 EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
+    ("fundament.observability.grafana", "templates/grafana.ini.j2", "apt-insecure", "", "",
+     "allow_insecure"):
+        "the dashboard server's ini option oauth_allow_insecure_email_lookup, no apt switch",
     (_HOST_KIT, "tasks/env.yml", "shell",
      "Sync the {{ host_kit_env_name }} environment from its lock", "ecb58fe944eaf735",
      "{{ ['sh', '-c', 'umask 022 && exec \"$0\" \"$@\"', host_kit_uv_bin, 'sync', "
@@ -1095,7 +1098,7 @@ def apt_template(source: str, writes: list[tuple[str | None, bool]]) -> bool:
     destination outside /etc/apt and /etc/dpkg."""
     mine = [safe for src, safe in writes if src == source]
     computed = [safe for src, safe in writes if src is None]
-    return not mine or not all(mine + computed)
+    return not (mine or computed) or not all(mine + computed)
 
 
 def _files(role_dir: Path) -> Iterator[tuple[Path, str]]:

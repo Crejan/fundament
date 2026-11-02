@@ -1,0 +1,87 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 0,
+  "schemaVersion": 39,
+  "tags": ["network", "lldp", "topology"],
+  "time": { "from": "now-5m", "to": "now" },
+  "refresh": "30s",
+  "timezone": "browser",
+  "title": "Network Topology (live, LLDP)",
+  "uid": "fundament-network-topology-live",
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "nodeGraph",
+      "title": "Network Topology (live, LLDP)",
+      "description": "Hosts and switches auto-discovered from LLDP. Edges label the host NIC and the switch port. Host nodes go orange on a degraded bond, red when down. Refresh to pick up re-cabling.",
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "000000004" },
+      "gridPos": { "h": 22, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "nodes": { "mainStatUnit": "", "secondaryStatUnit": "" },
+        "edges": { "mainStatUnit": "" }
+      },
+      "targets": [
+        {
+          "refId": "nodes",
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "000000004" },
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "parser": "backend",
+          "url": "/topology",
+          "url_options": { "method": "GET" },
+          "root_selector": "nodes",
+          "columns": [
+            { "selector": "id", "text": "id", "type": "string" },
+            { "selector": "title", "text": "title", "type": "string" },
+            { "selector": "subTitle", "text": "subTitle", "type": "string" },
+            { "selector": "mainStat", "text": "mainStat", "type": "string" },
+            { "selector": "secondaryStat", "text": "secondaryStat", "type": "string" },
+            { "selector": "color", "text": "color", "type": "string" },
+            { "selector": "arc__up", "text": "arc__up", "type": "number" },
+            { "selector": "arc__degraded", "text": "arc__degraded", "type": "number" },
+            { "selector": "arc__down", "text": "arc__down", "type": "number" }
+          ]
+        },
+        {
+          "refId": "edges",
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "000000004" },
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "parser": "backend",
+          "url": "/topology",
+          "url_options": { "method": "GET" },
+          "root_selector": "edges",
+          "columns": [
+            { "selector": "id", "text": "id", "type": "string" },
+            { "selector": "source", "text": "source", "type": "string" },
+            { "selector": "target", "text": "target", "type": "string" },
+            { "selector": "mainStat", "text": "mainStat", "type": "string" }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed" }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "arc__up" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "arc__degraded" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "arc__down" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          }
+        ]
+      }
+    }
+  ]
+}

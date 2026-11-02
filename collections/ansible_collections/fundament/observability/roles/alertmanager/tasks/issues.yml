@@ -1,0 +1,41 @@
+---
+- name: Install the gh CLI
+  ansible.builtin.package:
+    name: gh
+    state: present
+
+- name: Deploy the issue bridge
+  ansible.builtin.copy:
+    src: alert-github-webhook
+    dest: /usr/local/bin/alert-github-webhook
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "alertmanager: restart the issue bridge"
+
+# systemd reads an EnvironmentFile as root before it drops to the unit's User.
+- name: Deploy the issue bridge's token
+  ansible.builtin.template:
+    src: github-webhook.env.j2
+    dest: /etc/alert-github-webhook.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: "alertmanager: restart the issue bridge"
+
+- name: Deploy the issue bridge's unit
+  ansible.builtin.template:
+    src: alert-github-webhook.service.j2
+    dest: /etc/systemd/system/alert-github-webhook.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "alertmanager: restart the issue bridge"
+
+- name: Enable and start the issue bridge
+  ansible.builtin.systemd_service:
+    name: alert-github-webhook
+    enabled: true
+    state: started
+    daemon_reload: true

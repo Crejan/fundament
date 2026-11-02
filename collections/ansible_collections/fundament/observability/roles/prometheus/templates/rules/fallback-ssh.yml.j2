@@ -1,0 +1,23 @@
+# Rule pack fallback-ssh.
+#
+# The admin-access posture of the cloud VMs. The scrape itself runs over
+# the WireGuard backbone, so a host whose tunnel is down is not reporting at all
+# and HostDown is the signal for that case. What is left
+# for this rule is the state that IS observable and is the dangerous one: the
+# tunnel is up, and the fallback door is still open.
+
+groups:
+  - name: verda_access_alerts
+    rules:
+      - alert: WgFallbackSshOpen
+        # fundament.network.wg_fallback_ssh shuts the door within one tick of the handshake
+        # returning, so a still-open door on a scrapeable host means the close
+        # is failing - public SSH is exposed with no outage to justify it.
+        expr: wg_fallback_open == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/recovery/01-doors-that-still-open.md"
+          summary: "Public SSH is open on cloud VM {{ '{{ $labels.instance }}' }}"
+          description: "wg_fallback_open=1 on {{ '{{ $labels.instance }}' }} while the host is scrapeable over WireGuard - the tunnel-loss door did not close."

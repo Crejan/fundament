@@ -1,0 +1,16 @@
+# Rule pack watchdog: fires always, its absence is the signal. Severity `watchdog` matches
+# only the weekly route.
+groups:
+  - name: watchdog
+    rules:
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: watchdog
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/monitoring/alert-did-not-arrive.md"
+          summary: "Monitoring pipeline alive (weekly dead man's switch)"
+          description: >-
+            Posted once a week: the metrics server, the alerting service and the chat
+            path all work. If it does not arrive, monitoring is blind: check prometheus,
+            alertmanager and alert-zulip-webhook on the metrics host.

@@ -1,0 +1,26 @@
+---
+# The settings both programs read: a projection of the inputs, not a knob.
+nut_shutdown_decide_cmd: "{{ nut_lib_dir }}/nut-shutdown-decide.py"
+nut_exporter_cmd: "{{ nut_lib_dir }}/nut-exporter.py"
+nut_psu_metrics_file: "{{ nut_textfile_dir }}/psu.prom"
+# Cannot tell past 2.5 collector runs: one missed run is routine, a second a stopped collector.
+nut_psu_max_age_seconds: "{{ ((nut_psu_collector_seconds | int) * 5 / 2) | int }}"
+nut_settings:
+  ups_name: "{{ nut_ups_name }}"
+  upsc_command: "{{ nut_upsc_command }}"
+  mains_psu: "{{ nut_mains_psu }}"
+  halt_command: "{{ nut_halt_command }}"
+  psu_metrics_file: "{{ nut_psu_metrics_file }}"
+  psu_max_age: "{{ nut_psu_max_age_seconds | int }}"
+  halting_file: "{{ nut_decide_halting_file }}"
+  state_file: "{{ nut_decide_state_file }}"
+  declined_marker: "{{ nut_declined_marker }}"
+  dryrun_marker: "{{ nut_dryrun_marker }}"
+  debounce_seconds: "{{ nut_decide_debounce_seconds | int }}"
+  debounce_min_charge: "{{ nut_decide_debounce_min_charge | int }}"
+  runtime_low: "{{ nut_battery_runtime_low | int }}"
+  upsc_timeout: "{{ nut_upsc_timeout | int }}"
+  halt_timeout: "{{ nut_halt_timeout | int }}"
+  textfile_dir: "{{ nut_textfile_dir }}"
+  shutdown_hook: "{{ nut_shutdown_hook }}"
+nut_settings_file: /etc/nut/fundament-nut.json

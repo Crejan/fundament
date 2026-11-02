@@ -1,0 +1,5 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+syslog_client_server_port: 514
+syslog_client_transport: plain-tcp
+syslog_client_forward_mode: all

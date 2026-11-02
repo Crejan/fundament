@@ -1,0 +1,10 @@
+---
+# Installs the released package and wires its dispatcher, in the order its README gives.
+- name: Say why nothing is installed
+  ansible.builtin.debug:
+    msg: diag_wheel is empty, so this host carries no diag dispatcher; the site names a release.
+  when: diag_wheel | length == 0
+
+- name: Install and wire the package
+  ansible.builtin.include_tasks: wire.yml
+  when: diag_wheel | length > 0

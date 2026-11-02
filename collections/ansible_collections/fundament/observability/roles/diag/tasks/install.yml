@@ -1,0 +1,21 @@
+---
+- name: Create the venv on the kit's interpreter
+  ansible.builtin.command:
+    argv: [/usr/local/bin/uv, venv, --clear, --python, "{{ diag_kit_prefix }}/current/venv/bin/python", /opt/diag-tools/venv]
+  environment:
+    UV_CACHE_DIR: /opt/diag-tools/.uv-cache
+    UV_PYTHON_DOWNLOADS: never
+
+- name: Install the wheel
+  ansible.builtin.command:
+    argv: [/usr/local/bin/uv, pip, install, --no-deps, --no-index, --python, /opt/diag-tools/venv/bin/python, "/opt/diag-tools/{{ diag_wheel | basename }}"]
+  environment:
+    UV_CACHE_DIR: /opt/diag-tools/.uv-cache
+
+- name: Record what is installed
+  ansible.builtin.copy:
+    content: "{{ diag_wheel_sha256 }}\n"
+    dest: /opt/diag-tools/venv/.wheel-sha256
+    owner: root
+    group: root
+    mode: "0644"

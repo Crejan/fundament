@@ -1,0 +1,85 @@
+---
+argument_specs:
+  main:
+    short_description: Mirrors the logs of hosts that cannot forward, into the archive
+    options:
+      log_pull_kit_prefix:
+        type: path
+        description: The host kit's prefix; programs run on its interpreter. Bound.
+        default: /opt/fundament
+      log_pull_metrics_dir:
+        type: path
+        description: The kit's textfile directory. Bound.
+        default: /var/lib/node_exporter/textfile
+      log_pull_sources:
+        type: dict
+        description: Source -> {host, user, port, remote, dir, include}. Bound.
+        default: {}
+      log_pull_key:
+        type: str
+        description: The puller's private key, a store lookup. Bound.
+        required: true
+      log_pull_cmd:
+        type: path
+        description: The program.
+        default: /usr/local/lib/fundament-log-pull/fundament-log-pull
+      log_pull_settings_file:
+        type: path
+        description: What it reads.
+        default: /etc/fundament/log-pull.json
+      log_pull_key_dest:
+        type: path
+        description: Its own key, not the automation key.
+        default: /root/.ssh/id_log_pull
+      log_pull_known_hosts:
+        type: path
+        description: BatchMode refuses an unknown host key.
+        default: /root/.ssh/known_hosts_log_pull
+      log_pull_archive_dir:
+        type: path
+        description: The aggregator's tree.
+        default: /var/log/remote
+      log_pull_archive_owner:
+        type: str
+        description: Owner of the mirror, as rsyslog's.
+        default: syslog
+      log_pull_archive_group:
+        type: str
+        description: Group of the mirror, as rsyslog's.
+        default: adm
+      log_pull_archive_file_mode:
+        type: str
+        description: File mode of the mirror.
+        default: '0640'
+      log_pull_archive_dir_mode:
+        type: str
+        description: Directory mode of the mirror.
+        default: '0750'
+      log_pull_interval:
+        type: str
+        description: Bounds what an unreachable source can lose.
+        default: hourly
+      log_pull_randomized_delay:
+        type: int
+        description: The sources share the scrape path.
+        default: 300
+      log_pull_connect_timeout:
+        type: int
+        description: Seconds.
+        default: 15
+      log_pull_io_timeout:
+        type: int
+        description: A stalled transfer fails instead of holding the unit.
+        default: 300
+      log_pull_timeout:
+        type: int
+        description: The whole run's budget.
+        default: 900
+      log_pull_rsync_command:
+        type: path
+        description: 'Absolute: a timer''s PATH is not a shell''s.'
+        default: /usr/bin/rsync
+      log_pull_ssh_command:
+        type: path
+        description: rsync's -e, absolute too.
+        default: /usr/bin/ssh

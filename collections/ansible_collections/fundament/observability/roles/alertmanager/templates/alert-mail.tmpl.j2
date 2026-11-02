@@ -1,0 +1,19 @@
+{% raw %}{{/* fundament alertmanager. */}}
+{{/* Compact plain-text bodies: a group can hold every host in the fleet. */}}
+
+{{ define "alert.alerts" }}{{ range . }}- {{ .Labels.alertname }} [{{ .Labels.severity }}] {{ if .Labels.instance }}{{ .Labels.instance }}{{ else }}fleet{{ end }}
+  {{ if .Annotations.summary }}{{ .Annotations.summary }}{{ else }}{{ .Labels.alertname }}{{ end }}
+{{ if .Annotations.runbook_url }}  runbook: {{ .Annotations.runbook_url }}
+{{ end }}{{ end }}{{ end }}
+
+{{ define "alert.text" }}{{ len .Alerts.Firing }} firing, {{ len .Alerts.Resolved }} resolved.
+{{ if .Alerts.Firing }}
+FIRING
+{{ template "alert.alerts" .Alerts.Firing }}{{ end }}{{ if .Alerts.Resolved }}
+RESOLVED
+{{ template "alert.alerts" .Alerts.Resolved }}{{ end }}
+Alerting: {% endraw %}{{ alertmanager_ui_url }}{% raw %}
+{{ end }}
+
+{{ define "alert.digest.subject" }}{{ len .Alerts.Firing }} open, {{ len .Alerts.Resolved }} resolved{{ end }}
+{% endraw %}

@@ -1,0 +1,87 @@
+---
+argument_specs:
+  main:
+    short_description: The host exporter and the two-tier textfile collector runner
+    options:
+      node_exporter_port:
+        type: int
+        description: The port the exporter defines.
+        default: 9100
+      node_exporter_textfile_dir:
+        type: path
+        description: The kit's textfile directory. Bound.
+        default: /var/lib/node_exporter/textfile
+      node_exporter_kit_prefix:
+        type: path
+        description: The host kit's prefix; programs run on its interpreter. Bound.
+        default: /opt/fundament
+      node_exporter_allow_from:
+        type: list
+        description: Scrape source addresses a firewalld host admits. Bound.
+        elements: str
+        default: []
+      node_exporter_systemd_units:
+        type: str
+        description: Regex of the monitored units; empty leaves the collector off. Bound.
+        default: ''
+      node_exporter_listen_address:
+        type: str
+        description: The listen address; a cloud VM's is its tunnel address. Bound.
+        default: :9100
+      node_exporter_restart:
+        type: str
+        description: Restart= of a listener that binds one address. Bound.
+        default: ''
+      node_exporter_collectors:
+        type: dict
+        description: Collector name -> {tier, entry}, entry a kit program taking --out. Bound.
+        default: {}
+      node_exporter_extra_args:
+        type: list
+        description: Extra exporter arguments, such as filesystem excludes on a pool host.
+        elements: str
+        default: []
+      node_exporter_after:
+        type: str
+        description: After= of the unit.
+        default: network-online.target
+      node_exporter_wants:
+        type: str
+        description: Wants= of the unit.
+        default: network-online.target
+      node_exporter_collectors_fast_boot:
+        type: str
+        description: OnBootSec of the fast tier.
+        default: 1min
+      node_exporter_collectors_fast_interval:
+        type: str
+        description: OnUnitActiveSec of the fast tier.
+        default: 60s
+      node_exporter_collectors_fast_timeout:
+        type: str
+        description: A cap per collector; a hung one is killed.
+        default: 45s
+      node_exporter_collectors_slow_boot:
+        type: str
+        description: OnBootSec of the slow tier.
+        default: 2min
+      node_exporter_collectors_slow_interval:
+        type: str
+        description: OnUnitActiveSec of the slow tier.
+        default: 15min
+      node_exporter_collectors_slow_jitter:
+        type: str
+        description: De-syncs the fleet's slow tier.
+        default: 60s
+      node_exporter_collectors_slow_timeout:
+        type: str
+        description: A dataset walk needs far longer than the fast cap.
+        default: 300s
+      node_exporter_collectors_slow_nice:
+        type: int
+        description: Never contend with a live backup.
+        default: 19
+      node_exporter_collectors_slow_ioclass:
+        type: str
+        description: Idle IO, for the same reason.
+        default: idle

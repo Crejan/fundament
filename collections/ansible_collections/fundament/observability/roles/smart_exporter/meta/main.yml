@@ -1,0 +1,11 @@
+---
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: SMART health as a slow-tier collector, and self-test timers
+  license: MIT
+  min_ansible_version: '2.18'
+  platforms:
+  - name: Debian
+    versions:
+    - all

@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: The GPU exporter, a live scrape target
+    options:
+      nvidia_gpu_exporter_port:
+        type: int
+        description: The service endpoint's port. Bound.
+        default: 9835

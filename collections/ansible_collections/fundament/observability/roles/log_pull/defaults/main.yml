@@ -1,0 +1,19 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+log_pull_kit_prefix: /opt/fundament
+log_pull_metrics_dir: /var/lib/node_exporter/textfile
+log_pull_sources: {}
+log_pull_cmd: /usr/local/lib/fundament-log-pull/fundament-log-pull
+log_pull_known_hosts: /root/.ssh/known_hosts_log_pull
+log_pull_archive_dir: /var/log/remote
+log_pull_archive_owner: syslog
+log_pull_archive_group: adm
+log_pull_archive_file_mode: '0640'
+log_pull_archive_dir_mode: '0750'
+log_pull_interval: hourly
+log_pull_randomized_delay: 300
+log_pull_connect_timeout: 15
+log_pull_io_timeout: 300
+log_pull_timeout: 900
+log_pull_rsync_command: /usr/bin/rsync
+log_pull_ssh_command: /usr/bin/ssh

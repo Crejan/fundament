@@ -1,0 +1,153 @@
+---
+# The host exporter and the runner every collector registers into.
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] == 'x86_64'
+      - node_exporter_collectors.values() | map(attribute='tier') | difference(['fast', 'slow']) | length == 0
+    fail_msg: The release pin is amd64, and a collector's tier is fast or slow.
+
+- name: Read the installed node_exporter version
+  ansible.builtin.command:
+    argv: [/usr/local/bin/node_exporter, --version]
+  register: node_exporter_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install node_exporter when the version differs
+  ansible.builtin.include_tasks: install.yml
+  when:
+    - not ansible_check_mode
+    - (node_exporter_installed.stdout | default('') ~ node_exporter_installed.stderr | default(''))
+      is not search('version ' ~ node_exporter_release.version ~ ' ')
+
+- name: Create the textfile directory
+  ansible.builtin.file:
+    path: "{{ node_exporter_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the collector registry
+  ansible.builtin.file:
+    path: "/etc/node_exporter/collectors/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [fast, slow]
+
+- name: Deploy the collector runner
+  ansible.builtin.copy:
+    src: node-exporter-run-collectors
+    dest: /usr/local/bin/node-exporter-run-collectors
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the runner unit
+  ansible.builtin.template:
+    src: node-exporter-collectors@.service.j2
+    dest: /etc/systemd/system/node-exporter-collectors@.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create the slow tier's drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/node-exporter-collectors@slow.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the slow tier's drop-in
+  ansible.builtin.template:
+    src: node-exporter-collectors-slow-dropin.conf.j2
+    dest: /etc/systemd/system/node-exporter-collectors@slow.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the runner timers
+  ansible.builtin.template:
+    src: "node-exporter-collectors-{{ item }}.timer.j2"
+    dest: "/etc/systemd/system/node-exporter-collectors-{{ item }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [fast, slow]
+
+# A kit program takes the file it writes: the wrapper is what the runner executes.
+- name: Register the contributed collectors
+  ansible.builtin.template:
+    src: collector.sh.j2
+    dest: "/etc/node_exporter/collectors/{{ item.value.tier }}/{{ item.key }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ node_exporter_collectors | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Enable and start the runner timers
+  ansible.builtin.systemd_service:
+    name: "node-exporter-collectors-{{ item }}.timer"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [fast, slow]
+
+# So metrics exist before the first timer.
+- name: Prime the collector tiers once
+  ansible.builtin.systemd_service:
+    name: "node-exporter-collectors@{{ item }}.service"
+    state: started
+  loop: [fast, slow]
+
+- name: Create the node_exporter account
+  ansible.builtin.user:
+    name: node_exporter
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Deploy the node_exporter unit
+  ansible.builtin.template:
+    src: node_exporter.service.j2
+    dest: /etc/systemd/system/node_exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "node_exporter: restart"
+
+- name: Look for firewalld
+  ansible.builtin.stat:
+    path: /usr/bin/firewall-cmd
+  register: node_exporter_firewalld
+
+# A UFW host carries the scrape in its rule list, from the flows.
+- name: Admit the scrape source now (firewalld)
+  ansible.builtin.command:
+    argv: [firewall-cmd, "--add-rich-rule=rule family=\"ipv4\" source address=\"{{ item }}\" port port=\"{{ node_exporter_port }}\" protocol=\"tcp\" accept"]
+  loop: "{{ node_exporter_allow_from | reject('search', ':') | list }}"
+  register: node_exporter_runtime_rule
+  changed_when: "'ALREADY_ENABLED' not in node_exporter_runtime_rule.stderr"
+  when: node_exporter_firewalld.stat.exists
+
+- name: Admit the scrape source at boot (firewalld)
+  ansible.builtin.command:
+    argv: [firewall-cmd, --permanent, "--add-rich-rule=rule family=\"ipv4\" source address=\"{{ item }}\" port port=\"{{ node_exporter_port }}\" protocol=\"tcp\" accept"]
+  loop: "{{ node_exporter_allow_from | reject('search', ':') | list }}"
+  register: node_exporter_permanent_rule
+  changed_when: "'ALREADY_ENABLED' not in node_exporter_permanent_rule.stderr"
+  when: node_exporter_firewalld.stat.exists
+
+- name: Enable and start node_exporter
+  ansible.builtin.systemd_service:
+    name: node_exporter
+    enabled: true
+    state: started
+    daemon_reload: true

@@ -1,0 +1,124 @@
+#!/bin/bash
+# fundament psu_exporter. Power-supply state for the
+# node_exporter textfile collector. Two transports: the board's own BMC over
+# /dev/ipmi0, or a CP2112 SMBus bridge where the supplies have no path to the
+# BMC at all. Families are emitted CONTIGUOUSLY - the collector rejects
+# interleaved ones - so every row is classified first and published afterwards.
+set -u
+
+OUTPUT="{{ psu_exporter_textfile_dir }}/psu.prom"
+TMP="${OUTPUT}.$$.tmp"
+
+PSU_PMBUS_ADAPTER="{{ psu_exporter_pmbus_adapter }}"
+export PSU_PMBUS_ADAPTER
+
+. "{{ psu_exporter_pmbus_lib }}"
+. "{{ psu_exporter_ipmi_lib }}"
+
+# The bridge wins where it is fitted. On those boards the BMC still answers
+# for the supplies, but answers `ns` to every row, which reads as a healthy
+# supply that is simply not being watched.
+BACKEND=pmbus
+ROWS=$(psu_pmbus_lines)
+RC=$?
+if [ "$RC" -ne 0 ]; then
+  BACKEND=ipmi
+  ROWS=$(psu_ipmi_lines)
+  RC=$?
+  # Neither transport answered, so name neither.
+  [ "$RC" -eq 0 ] || BACKEND=none
+fi
+
+# No interface (rc 1) and a board with no power-supply sensors (rc 0, no rows)
+# are both "nothing to report" rather than a fault, so a single-supply desktop
+# stays silent. Only a failed query (rc 2) is a collector failure.
+SUCCESS=1
+[ "$RC" -eq 2 ] && SUCCESS=0
+
+# Whole-machine draw, independent of the transport above: on a board whose BMC
+# has no power-supply telemetry at all this is the only power reading there is,
+# and it is not a per-supply number, so it is its own family.
+CHASSIS_WATTS=$(psu_ipmi_chassis_watts) || CHASSIS_WATTS=""
+
+# The label is the PSU index, not the sensor name or the bus address: the
+# boards name their sensors differently and one of them spreads a supply over
+# several rows, so only the index makes them comparable. roles/nut's halt
+# decision reads psu_ac_ok{psu=...} out of this file - see its README.
+INDEX=()
+PRESENT=()
+AC_OK=()
+FAILURE=()
+VOLTS=()
+WATTS=()
+TEMPS=()
+FANS=()
+
+if [ "$RC" -eq 0 ]; then
+  while IFS='|' read -r idx present ac_ok failure vin pin temp fan; do
+    [ -n "$idx" ] || continue
+    INDEX+=("$idx")
+    PRESENT+=("$present")
+    AC_OK+=("$ac_ok")
+    FAILURE+=("$failure")
+    VOLTS+=("$vin")
+    WATTS+=("$pin")
+    TEMPS+=("$temp")
+    FANS+=("$fan")
+  done <<< "$ROWS"
+fi
+
+# An empty value means this transport does not measure it; the row is skipped
+# rather than published as a zero.
+emit_family() {
+  local metric=$1 help=$2 i
+  shift 2
+  local values=("$@")
+  echo "# HELP ${metric} ${help}"
+  echo "# TYPE ${metric} gauge"
+  # Indices, not a counted loop. Bash's array-length syntax opens with the
+  # two characters Jinja reads as a comment, and this file is a template.
+  for i in "${!INDEX[@]}"; do
+    [ -n "${values[$i]}" ] || continue
+    printf '%s{psu="%s"} %s\n' "$metric" "${INDEX[$i]}" "${values[$i]}"
+  done
+  return 0
+}
+
+{
+  echo "# HELP psu_collector_success Whether the power-supply query succeeded (1) or failed (0)."
+  echo "# TYPE psu_collector_success gauge"
+  echo "psu_collector_success ${SUCCESS}"
+
+  echo "# HELP psu_collector_backend Which transport read the supplies on this host."
+  echo "# TYPE psu_collector_backend gauge"
+  echo "psu_collector_backend{backend=\"${BACKEND}\"} 1"
+
+  echo "# HELP psu_collector_last_run_seconds Unix time this collector last ran."
+  echo "# TYPE psu_collector_last_run_seconds gauge"
+  echo "psu_collector_last_run_seconds $(date +%s)"
+
+  echo "# HELP psu_chassis_input_watts Whole-chassis input power, where the board reports it."
+  echo "# TYPE psu_chassis_input_watts gauge"
+  [ -n "$CHASSIS_WATTS" ] && echo "psu_chassis_input_watts ${CHASSIS_WATTS}"
+
+  emit_family psu_present \
+    'Power supply reports presence detected.' ${PRESENT[@]+"${PRESENT[@]}"}
+  emit_family psu_ac_ok \
+    'Power supply has its input feed (0 = input lost or out of range).' \
+    ${AC_OK[@]+"${AC_OK[@]}"}
+  emit_family psu_failure \
+    'Power supply reports a failure or a predictive failure.' \
+    ${FAILURE[@]+"${FAILURE[@]}"}
+  emit_family psu_input_volts \
+    'Power supply input voltage, where the transport measures it.' \
+    ${VOLTS[@]+"${VOLTS[@]}"}
+  emit_family psu_input_watts \
+    'Power supply input power, where the transport measures it.' \
+    ${WATTS[@]+"${WATTS[@]}"}
+  emit_family psu_temperature_celsius \
+    'Power supply temperature, where the transport measures it.' \
+    ${TEMPS[@]+"${TEMPS[@]}"}
+  emit_family psu_fan_rpm \
+    'Power supply fan speed, where the transport measures it.' \
+    ${FANS[@]+"${FANS[@]}"}
+} > "$TMP" && chmod 0644 "$TMP" && mv "$TMP" "$OUTPUT" || rm -f "$TMP"

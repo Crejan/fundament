@@ -1,0 +1,8 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+log_pull_source_home: /var/lib/log-pull
+log_pull_source_rrsync: /usr/bin/rrsync
+log_pull_source_read_groups: []
+log_pull_source_key: ''
+log_pull_source_from: ''
+log_pull_source_expiry_days: 365

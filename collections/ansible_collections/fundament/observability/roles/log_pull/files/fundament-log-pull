@@ -1,0 +1,238 @@
+"""Mirror the log directory of a host that must not forward.
+
+Deployed by roles/log_pull on the site's log sink. One caller,
+`fundament-log-pull.timer`, one execution context, root, and the interpreter
+fundament.linux.host_kit builds. Every run opens the connection outward and rsyncs
+the served directory into the archive tree rsyslog writes, so the mirrored
+files inherit that tree's ownership, snapshots and backups. The far side runs
+no code of ours: its forced command is `rrsync -ro <dir>`
+(roles/log_pull_source).
+
+Nothing is remembered between runs but the time of each source's last success,
+read back out of the textfile this program publishes: rsync compares the two
+trees itself, so a run that failed or was killed is corrected by the next one.
+
+`--delete` is deliberately absent: the archive is the copy that is kept.
+`--inplace` keeps the inode promtail tails; rsync's write-and-rename reads as
+a rotation there and ships the whole file to Loki again.
+
+Settings are the JSON roles/log_pull renders, named by LOG_PULL_SETTINGS in
+the unit. `timeout` is the budget of the whole run: each rsync gets what is
+left of it, so the run ends by its own clock with every source in the metric.
+"""
+
+from __future__ import annotations
+
+import os
+import signal
+import sys
+import time
+
+from fundament_host import (CommandFailed, env, journal, load_settings, metric,
+                       parse_metrics, tool, write_metrics)
+
+DEFAULT_SETTINGS = "/etc/fundament/log-pull.json"
+
+# metrics_file is empty on purpose: the role always renders one, so an empty
+# one is a settings file that was not read, and that fails the run.
+DEFAULTS = {
+    "metrics_file": "",
+    "jobs": [],
+    "timeout": 900,
+    "rsync_command": "/usr/bin/rsync",
+    "ssh_command": "/usr/bin/ssh",
+}
+
+# The alert rules' contract (roles/prometheus, log_pull_rules): name, help, key.
+FAMILIES = [
+    ("log_pull_last_run_seconds", "Unix time of the last mirror attempt", "last_run"),
+    ("log_pull_last_success", "Whether the last mirror attempt succeeded (1=ok, 0=fail)", "ok"),
+    ("log_pull_last_success_seconds", "Unix time of the last mirror that succeeded", "last_success"),
+    ("log_pull_duration_seconds", "How long the last mirror attempt took", "duration"),
+    # Nothing here deletes and the source's rotation decides, so what a source
+    # occupies in the archive is a thing to watch.
+    ("log_pull_archive_bytes", "Bytes the mirrored directory occupies in the archive", "bytes"),
+]
+# What a run carries over from the last textfile: the time of the last success
+# always, the archive's size when there is no time left to measure it again.
+CARRIED = {"log_pull_last_success_seconds": "last_success", "log_pull_archive_bytes": "bytes"}
+
+log = journal("fundament-log-pull")
+
+
+def previously(path: str) -> dict:
+    """What each source published last time, by source: the time of its last
+    success has to outlive a failed run, and it is kept in the file the
+    freshness alert already reads."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            published = parse_metrics(handle.read())
+    except FileNotFoundError:
+        return {}  # a first run
+    except (OSError, ValueError) as unreadable:
+        log.warning("%s unreadable, every source reads as never mirrored: %s", path, unreadable)
+        return {}
+    carried: dict = {}
+    for m in published:
+        if m.name in CARRIED and m.value is not None:
+            carried.setdefault(m.labels.get("source", ""), {})[CARRIED[m.name]] = int(m.value)
+    return carried
+
+
+def ssh_command(job: dict, ssh: str = DEFAULTS["ssh_command"]) -> str:
+    """rsync's `-e`. BatchMode so a prompt is an error, the job's own
+    known_hosts so a changed host key stops the mirror, IdentitiesOnly so no
+    agent or default key is tried instead."""
+    return " ".join([
+        ssh,
+        "-i", job["key"],
+        "-p", str(job.get("port", 22)),
+        "-o", "IdentitiesOnly=yes",
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", "UserKnownHostsFile=%s" % job["known_hosts"],
+        "-o", "ConnectTimeout=%d" % int(job.get("connect_timeout", 15)),
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=4",
+    ])
+
+
+def rsync_args(job: dict, ssh: str = DEFAULTS["ssh_command"]) -> list:
+    """The mirror. No -a: the source's uid and modes mean nothing here, so the
+    archive's own are forced. --safe-links refuses a symlink out of the served
+    directory. Never --append beside --inplace: the source truncates its live
+    file on rotation. `include` is an ALLOW-LIST - rsync takes the first rule
+    that matches, so the patterns precede the catch-all exclude."""
+    rules = ["--include=%s" % pattern for pattern in job.get("include") or []]
+    if rules:
+        rules.append("--exclude=*")
+    return [
+        "--recursive",
+        "--times",
+        "--links",
+        "--safe-links",
+        "--inplace",
+        "--perms",
+        "--chmod=D%s,F%s" % (job.get("dir_mode", "0750"), job.get("file_mode", "0640")),
+        "--chown=%s:%s" % (job["owner"], job["group"]),
+        "--timeout=%d" % int(job.get("io_timeout", 300)),
+        "--itemize-changes",
+    ] + rules + [
+        "-e", ssh_command(job, ssh),
+        "%s@%s:%s" % (job["user"], job["host"], job.get("remote", "/")),
+        job["dest"].rstrip("/") + "/",
+    ]
+
+
+def archive_bytes(path: str) -> int:
+    """Apparent size, not blocks."""
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def sample(job: dict, started: float, ok: bool, before: dict, size: int | None = None) -> dict:
+    """`size` is given where the archive must not be walked again: after a
+    stop signal, when the textfile has seconds left to be written in."""
+    return {
+        "source": str(job.get("name", "unknown")),
+        "last_run": int(started),
+        "ok": int(ok),
+        "last_success": int(started) if ok else before.get("last_success", 0),
+        "duration": round(time.time() - started, 1),
+        "bytes": archive_bytes(str(job.get("dest", ""))) if size is None else size,
+    }
+
+
+def mirror(job: dict, cfg: dict, left: float) -> bool:
+    """One rsync inside what is left of the run's budget. Every way of not
+    mirroring is a line at warning and False, never an exception: the sources
+    after this one still have to be tried and all of them published."""
+    name = job.get("name", "unknown")
+    try:
+        if left <= 0:
+            raise CommandFailed([cfg["rsync_command"]], why="not started: the run's budget is spent")
+        os.makedirs(job["dest"], exist_ok=True)
+        done = tool(cfg["rsync_command"], timeout=left).run(*rsync_args(job, str(cfg["ssh_command"])))
+    except (CommandFailed, OSError, KeyError, TypeError, ValueError) as broken:
+        log.warning("%s: %s: %s", name, type(broken).__name__, broken)
+        return False
+    for line in done.stdout.splitlines():
+        log.info("%s: %s", name, line)
+    if done.timed_out:
+        log.warning("%s: rsync killed after %ds, the rest of the run's budget", name, left)
+    elif not done.started:
+        log.warning("%s: rsync could not be started: %s", name, done.stderr)
+    elif not done.ok:
+        # The line the runbook reads the exit code from (23, 255).
+        log.warning("%s: rsync exited %d: %s", name, done.returncode, done.stderr.strip() or "no message")
+    return done.ok
+
+
+def unfinished(jobs: list, done: int, in_hand: int, started: float, ok, before: dict) -> list:
+    """The samples of the sources a stopped run did not get to sample, without
+    walking an archive: sizes are carried from the last textfile. `ok` is the
+    answer of the rsync of `jobs[in_hand]` and of no other source: a signal
+    that lands after that source was sampled finds `in_hand` already behind
+    `done`, and the next source, which nobody mirrored, is a failure."""
+    samples = []
+    for index in range(done, len(jobs)):
+        carried = before.get(jobs[index].get("name", ""), {})
+        answered = index == in_hand and ok is not None
+        samples.append(sample(jobs[index], started if answered else time.time(), bool(ok) if answered else False,
+                              carried, size=carried.get("bytes", 0)))
+    return samples
+
+
+def _terminate(_signum, _frame):
+    raise SystemExit(143)
+
+
+if __name__ == "__main__":
+    settings_file = env("LOG_PULL_SETTINGS", DEFAULT_SETTINGS)
+    cfg = load_settings(settings_file, DEFAULTS)
+    if not cfg["metrics_file"]:
+        log.error("%s names no metrics_file; nothing was mirrored and nothing says so", settings_file)
+        sys.exit(1)
+    jobs = cfg["jobs"] or []
+    if not jobs:
+        log.info("no jobs configured in %s", settings_file)
+        sys.exit(0)
+
+    # A stop or a reboot mid-run must land in the metric as a failure instead
+    # of leaving the previous run's success standing.
+    signal.signal(signal.SIGTERM, _terminate)
+
+    before = previously(cfg["metrics_file"])
+    deadline = time.monotonic() + float(cfg["timeout"])
+    results = []
+    # The source in hand, by index: `ok` is its rsync's answer, None until it
+    # has one, and it belongs to jobs[in_hand] whatever a signal interrupts.
+    in_hand, started, ok = -1, time.time(), None
+    try:
+        for index, job in enumerate(jobs):
+            in_hand, started, ok = index, time.time(), None
+            ok = mirror(job, cfg, deadline - time.monotonic())
+            results.append(sample(job, started, ok, before.get(job.get("name", ""), {})))
+    except SystemExit:
+        log.warning("terminated with %d of %d sources mirrored",
+                    len(results) + (in_hand == len(results) and bool(ok)), len(jobs))
+    # From here to the textfile nothing walks an archive: systemd's SIGKILL is
+    # TimeoutStopSec away.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    results += unfinished(jobs, len(results), in_hand, started, ok, before)
+
+    try:
+        write_metrics(cfg["metrics_file"], [
+            metric(family, help_text, result[key], {"source": result["source"]})
+            for family, help_text, key in FAMILIES for result in results])
+    except (OSError, ValueError) as unwritten:
+        # The textfile is the only evidence of the mirror's state.
+        log.error("metrics %s not written: %s", cfg["metrics_file"], unwritten)
+        sys.exit(1)
+    sys.exit(0 if all(result["ok"] for result in results) else 1)

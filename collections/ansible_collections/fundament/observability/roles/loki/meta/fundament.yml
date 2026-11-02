@@ -1,0 +1,4 @@
+---
+bound:
+- loki_retention_period
+- loki_alertmanager_url

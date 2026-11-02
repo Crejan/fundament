@@ -1,0 +1,15 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+grafana_port: 3000
+grafana_prometheus_url: ''
+grafana_alertmanager_url: ''
+grafana_loki_url: ''
+grafana_topology_exporter_url: ''
+grafana_dashboards: []
+grafana_admin_user: admin
+grafana_oauth_realm_url: ''
+grafana_oauth_client_id: ''
+grafana_oauth_client_secret: ''
+grafana_oauth_role_attribute_path: ''
+grafana_oauth_name: Single sign-on
+grafana_root_url: '%(protocol)s://%(domain)s:%(http_port)s/grafana/'

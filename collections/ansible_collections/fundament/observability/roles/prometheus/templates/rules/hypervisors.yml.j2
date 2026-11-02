@@ -1,0 +1,14 @@
+# Rule pack hypervisors. A cold spare is normally off, so an AND over all of them is
+# permanently half-true: this asks whether any serves. It carries no instance, and the
+# inhibit exceptions name it.
+groups:
+  - name: hypervisor_alerts
+    rules:
+      - alert: NoHypervisorServing
+        expr: absent(up{job="node", instance=~"{{ prometheus_hypervisors | join('|') }}"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/host-down.md"
+          summary: "No hypervisor is reachable - the guests have no host"

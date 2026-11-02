@@ -1,0 +1,3 @@
+{% if diag_key %}
+command="{{ diag_sbin }}/diag-dispatch agent",restrict,expiry-time="{{ now(utc=true, fmt='%Y') | int + (diag_expiry_days | int // 365) }}1231"{% if diag_from %},from="{{ diag_from }}"{% endif %} {{ diag_key }}
+{% endif %}

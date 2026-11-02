@@ -1,0 +1,8 @@
+---
+# The release pin: a version lands with its checksum.
+prometheus_release:
+  version: "3.2.1"
+  url: https://github.com/prometheus/prometheus/releases/download/v3.2.1/prometheus-3.2.1.linux-amd64.tar.gz
+  sha256: a622e3007c9109a7f470e1433cbd29bf392596715cf7eea8b81b37fa9d26b7be
+# The rule packs this role carries a template for; a contribution outside it is reported.
+prometheus_shipped_packs: ['backup', 'directory-access', 'disk-unseal', 'fallback-ssh', 'hypervisors', 'jobs', 'log-pull', 'network', 'nfs-server', 'node', 'psu', 'smart', 'updates', 'ups', 'watchdog', 'zfs-backup']

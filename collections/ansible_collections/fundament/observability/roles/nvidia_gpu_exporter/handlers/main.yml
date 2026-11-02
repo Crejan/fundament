@@ -1,0 +1,6 @@
+---
+- name: "nvidia_gpu_exporter: restart"
+  ansible.builtin.systemd_service:
+    name: nvidia_gpu_exporter
+    state: restarted
+    daemon_reload: true

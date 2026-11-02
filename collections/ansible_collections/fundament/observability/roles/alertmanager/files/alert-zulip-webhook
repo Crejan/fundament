@@ -1,0 +1,747 @@
+"""Alertmanager webhook receiver that posts alert groups into a Zulip channel.
+
+Deployed by roles/alertmanager; one caller, alert-zulip-webhook.service, on
+the interpreter fundament.linux.host_kit builds. Settings are the JSON the role
+renders, named by ALERT_ZULIP_CONFIG in the unit.
+
+One notification group becomes one Zulip message. The body reproduces the
+`alert.text` definition in the role's templates/alert-mail.tmpl.j2; the
+two are edited together or the chat copy stops matching the digest mail.
+
+Beside that event path a reconcile thread compares Zulip's unresolved topics
+against Alertmanager's own active set, so a resolve that never arrived cannot
+leave a thread open for good.
+"""
+
+import collections
+import configparser
+import json
+import logging
+import re
+import sys
+import threading
+import time
+import urllib.parse
+from base64 import b64encode
+
+from fundament_host import Handler, env, http_request, journal, load_settings, serve
+
+DEFAULT_CONFIG = "/etc/alertmanager/zulip-webhook.json"
+# Every key the role renders. None has a default that would be right: a shim
+# posting to a guessed channel is worse than one that says what it lacks.
+CONFIG_KEYS = ("stream", "subscribers", "ungrouped_topic", "ui_url",
+               "alertmanager_url", "reconcile_interval_sec",
+               "reconcile_grace_sec", "reconcile_skip_alertnames",
+               "digest_severities", "listen_port", "timeout", "zuliprc")
+# Alertmanager's whole active set in one answer; a fleet-wide outage is when
+# it is largest and when a cut-off answer would close live threads.
+ALERTS_MAX_BYTES = 16 << 20
+# Zulip's own resolved-topic marker: U+2714 and a space, the
+# RESOLVED_TOPIC_PREFIX of zerver/lib/topic.py. Escaped to keep this file ASCII.
+RESOLVED_PREFIX = "\u2714 "
+# Zulip 12.1 MAX_TOPIC_NAME_LENGTH, less the marker, so resolving a topic at the
+# cap does not truncate it.
+TOPIC_MAX = 60 - len(RESOLVED_PREFIX)
+# Topics the state cache holds: one per severity/alertname pair.
+TOPIC_STATE_MAX = 256
+# What topic_for writes, read backwards: a Prometheus alertname, optionally
+# behind its severity. Deliberately narrower than "anything with a colon" so a
+# topic a human started in the channel is not mistaken for an alert thread.
+SEVERITY_RE = re.compile(r"[a-z][a-z0-9_]*")
+ALERTNAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# Posted after the move, into the thread it closed, so it says why it ended.
+RECONCILE_NOTE = ("**Resolved by reconciliation.** Alertmanager lists no "
+                  "active alert for this topic.")
+
+# The journal tag is the unit's SyslogIdentifier; this names the logger.
+log = journal("alert-zulip-webhook")
+
+
+class OneLine(logging.Filter):
+    """Alert names, labels and the request line `log_message` below writes
+    arrive from outside, and
+    journald files every line of a message as an entry of its own at the
+    priority its first characters claim: a newline in one would be a second,
+    well-formed entry of the sender's choosing. Control characters are spelled
+    out before a record leaves."""
+
+    def filter(self, record):
+        record.msg = re.sub(r"[\x00-\x1f\x7f]", lambda found: "\\x%02x" % ord(found.group()),
+                            record.getMessage())
+        record.args = None
+        return True
+
+
+log.addFilter(OneLine())
+
+
+class ApiFailed(RuntimeError):
+    """A call that got no usable answer. `status` is the HTTP code where the
+    server answered and None where nothing did, so "no such channel" is a
+    number and never a match on the message."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+def read_zuliprc(path):
+    """email, key and site from the zuliprc Zulip hands out for a bot.
+
+    INI, not TOML: the values are unquoted, so tomllib refuses the file. No
+    inline comment prefixes and no interpolation, so a key containing # or %
+    survives verbatim.
+    """
+    parser = configparser.ConfigParser(interpolation=None)
+    if not parser.read(path, encoding="utf-8"):
+        raise RuntimeError(f"{path}: missing or unreadable")
+    if not parser.has_section("api"):
+        raise RuntimeError(f"{path}: no [api] section, so it is not a zuliprc")
+    missing = [k for k in ("email", "key", "site") if not parser["api"].get(k)]
+    if missing:
+        raise RuntimeError(f"{path}: [api] lacks {', '.join(missing)}")
+    return (parser["api"]["email"], parser["api"]["key"],
+            parser["api"]["site"])
+
+
+def label_for(payload, name):
+    """A group label, falling back to the notification's common labels.
+
+    commonLabels holds only what every alert in the group agrees on, so the
+    fallback can never describe a group with one member's value.
+    """
+    for source in ("groupLabels", "commonLabels"):
+        value = (payload.get(source) or {}).get(name)
+        if value:
+            return value
+    return ""
+
+
+def topic_for(payload, ungrouped):
+    """`severity: alertname`, so one alert group is one thread for good.
+
+    A route grouping by nothing has no group key and can hold several
+    severities at once, so it gets the ungrouped topic rather than a severity
+    borrowed from one of its alerts.
+    """
+    if not (payload.get("groupLabels") or {}):
+        return ungrouped
+    alertname = label_for(payload, "alertname")
+    if not alertname:
+        return ungrouped
+    severity = label_for(payload, "severity")
+    topic = f"{severity}: {alertname}" if severity else alertname
+    return topic[:TOPIC_MAX]
+
+
+def group_resolved(payload):
+    """Whether the whole group cleared. One firing alert left means no."""
+    alerts = payload.get("alerts") or []
+    if any(alert.get("status") == "firing" for alert in alerts):
+        return False
+    return payload.get("status") == "resolved"
+
+
+def render_alerts(alerts):
+    lines = []
+    for alert in alerts:
+        labels = alert.get("labels") or {}
+        annotations = alert.get("annotations") or {}
+        name = labels.get("alertname", "")
+        lines.append(f"- **{name}** [{labels.get('severity', '')}] "
+                     f"{labels.get('instance') or 'fleet'}")
+        lines.append(f"  {annotations.get('summary') or name}")
+        if annotations.get("runbook_url"):
+            lines.append(f"  runbook: {annotations['runbook_url']}")
+    return lines
+
+
+def render(payload, ui_url):
+    alerts = payload.get("alerts") or []
+    firing = [a for a in alerts if a.get("status") == "firing"]
+    resolved = [a for a in alerts if a.get("status") == "resolved"]
+    lines = [f"**{len(firing)} firing, {len(resolved)} resolved.**"]
+    if firing:
+        lines += ["", "**FIRING**"] + render_alerts(firing)
+    if resolved:
+        lines += ["", "**RESOLVED**"] + render_alerts(resolved)
+    lines += ["", f"Alerting: {ui_url}"]
+    return "\n".join(lines)
+
+
+def ask(what, url, config, **request):
+    """One HTTP exchange, as JSON or ApiFailed. Redirects are not followed: a
+    redirected POST arrives as a GET, which Zulip answers with success and no
+    message id."""
+    answer = http_request(url, timeout=config["timeout"], **request)
+    if not answer.answered:
+        raise ApiFailed(f"{what}: {answer.error}")
+    if not answer.ok:
+        cut = " (cut off)" if answer.truncated else ""
+        raise ApiFailed(f"{what}: HTTP {answer.status}{cut} "
+                        f"{answer.text[:200]!r}", answer.status)
+    try:
+        return answer.json()
+    except ValueError:
+        raise ApiFailed(f"{what}: HTTP {answer.status} with a body that is "
+                        f"not JSON {answer.text[:200]!r}") from None
+
+
+def api_call(config, site, auth, path, params, post, method=None):
+    """One Zulip API call; the body back, or ApiFailed."""
+    query = urllib.parse.urlencode(params)
+    url = site.rstrip("/") + "/api/v1/" + path
+    if not post and query:
+        url = f"{url}?{query}"
+    body = ask(path, url, config, method=method or ("POST" if post else "GET"),
+               data=query.encode("utf-8") if post else None,
+               headers={"Authorization": "Basic " + auth})
+    if not isinstance(body, dict) or body.get("result") != "success":
+        said = body.get("msg", body) if isinstance(body, dict) else body
+        raise ApiFailed(f"{path}: Zulip said {said!r}")
+    return body
+
+
+def channel_id(config, site, auth):
+    """The configured channel's id, or None when Zulip has no such channel.
+
+    A missing channel is a 400 from get_stream_id, not a transport failure, so
+    only that answer means "create it"; anything else propagates and leaves the
+    channel alone. The id is what the topic list is addressed by.
+    """
+    try:
+        body = api_call(config, site, auth, "get_stream_id",
+                        {"stream": config["stream"]}, post=False)
+    except ApiFailed as failed:
+        if failed.status == 400:
+            return None
+        raise
+    return body.get("stream_id")
+
+
+def ensure_channel(config, site, auth, email):
+    """Create the channel private, once, and never touch it again.
+
+    Create-if-missing only, answering with the channel id. An existing channel
+    is left exactly as it is: its subscriber list is hand-managed in Zulip after
+    creation, so this must never re-assert `principals`, which would re-add
+    somebody who was deliberately removed. Failure is one warning and no
+    exception - the caller posts either way, because the channel usually exists
+    and needs nothing from us.
+
+    The bot subscribes itself along with the configured principals: Zulip
+    subscribes only the principals of a create call, and an unsubscribed sender
+    can neither post into a private channel nor list its topics.
+    """
+    try:
+        found = channel_id(config, site, auth)
+        if found is not None:
+            return found
+        principals = [email] + [s for s in config["subscribers"] if s != email]
+        api_call(config, site, auth, "users/me/subscriptions", {
+            "subscriptions": json.dumps([{"name": config["stream"]}]),
+            "principals": json.dumps(principals),
+            "invite_only": "true",
+        }, post=True)
+        log.info("event=zulip-channel-created stream=%s subscribers=%s",
+                 config["stream"], len(principals))
+        return channel_id(config, site, auth)
+    except Exception as exc:
+        log.warning("event=zulip-ensure-failed error=%s", exc)
+        return None
+
+
+def post_message(config, site, auth, topic, content):
+    """Post, and hand back the id of the message, which resolving moves."""
+    return api_call(config, site, auth, "messages", {
+        "type": "stream",
+        "to": config["stream"],
+        "topic": topic,
+        "content": content,
+    }, post=True).get("id")
+
+
+def move_topic(config, site, auth, message_id, topic):
+    """Rename a whole topic by moving one of its messages to `topic`.
+
+    Adding the marker resolves, stripping it unresolves, and 12.1 treats both
+    as a resolve: `can_resolve_topics_group` governs them, and the check returns
+    before the topic-edit time limit, so a months-old thread still moves.
+    """
+    api_call(config, site, auth, f"messages/{message_id}", {
+        "topic": topic,
+        "propagate_mode": "change_all",
+    }, post=True, method="PATCH")
+
+
+def closed_topic_id(config, site, auth, stream_id, topic):
+    """Newest message in the resolved twin of `topic`, or None if there is none.
+
+    One `topics` call answers both questions the reopen needs - whether the
+    twin is there, and an id inside it - and needs nothing but the subscription
+    posting already needs. The answer is the whole topic list, which for this
+    channel is one entry per alert group and never paginates.
+    """
+    body = api_call(config, site, auth, f"users/me/{stream_id}/topics", {},
+                    post=False)
+    closed = RESOLVED_PREFIX + topic
+    for entry in body.get("topics") or []:
+        if entry.get("name") == closed:
+            return entry.get("max_id")
+    return None
+
+
+def open_topics(config, site, auth, stream_id):
+    """Every topic in the channel that is not marked resolved, newest id first."""
+    body = api_call(config, site, auth, f"users/me/{stream_id}/topics", {},
+                    post=False)
+    return [entry for entry in body.get("topics") or []
+            if not (entry.get("name") or "").startswith(RESOLVED_PREFIX)]
+
+
+def topic_timestamp(config, site, auth, stream_id, topic):
+    """Unix time of the topic's newest message, or None when it has none.
+
+    The topic list carries no time, so the age a resolve is held back by comes
+    from the message itself - which survives a restart of this service, unlike
+    anything the shim could remember.
+    """
+    narrow = [{"operator": "channel", "operand": stream_id},
+              {"operator": "topic", "operand": topic}]
+    body = api_call(config, site, auth, "messages", {
+        "anchor": "newest",
+        "num_before": 1,
+        "num_after": 0,
+        "narrow": json.dumps(narrow),
+        "apply_markdown": "false",
+    }, post=False)
+    messages = body.get("messages") or []
+    return messages[-1].get("timestamp") if messages else None
+
+
+def active_alerts(config):
+    """Label sets Alertmanager currently holds as active.
+
+    Silenced and inhibited count as active: a muted problem is still a problem,
+    and closing its thread would claim it is over. Alertmanager drops expired
+    alerts from this endpoint by itself, so what comes back is the live set.
+    """
+    query = urllib.parse.urlencode({"active": "true", "silenced": "true",
+                                    "inhibited": "true",
+                                    "unprocessed": "false"})
+    url = config["alertmanager_url"].rstrip("/") + "/api/v2/alerts?" + query
+    body = ask("alertmanager", url, config, max_bytes=ALERTS_MAX_BYTES)
+    if not isinstance(body, list):
+        raise ApiFailed(f"alertmanager: answered {type(body).__name__}, "
+                        "not the list of alerts")
+    return [alert.get("labels") or {} for alert in body]
+
+
+def parse_topic(name, ungrouped):
+    """The labels topic_for encoded, {} for the ungrouped topic, None if neither.
+
+    The inverse of topic_for, so reconciliation matches a thread to an alert by
+    the labels its title carries and needs no state of its own. A name this
+    cannot read is left alone rather than guessed at.
+    """
+    if name == ungrouped:
+        return {}
+    if len(name) >= TOPIC_MAX:
+        # topic_for truncates at the cap, so the alertname may be a fragment.
+        return None
+    severity, sep, alertname = name.partition(": ")
+    if not sep:
+        severity, alertname = "", name
+    if not ALERTNAME_RE.fullmatch(alertname):
+        return None
+    if sep and not SEVERITY_RE.fullmatch(severity):
+        return None
+    return {"severity": severity, "alertname": alertname} if sep \
+        else {"alertname": alertname}
+
+
+def topic_is_active(labels, alerts, digest_severities):
+    """Whether any active alert answers to what the topic name claims.
+
+    The empty label set is the shared topic of the era before every alert got
+    its own thread; it stands for the whole digest, so it is active while any
+    alert of a digest severity is.
+    """
+    if not labels:
+        return any(re.fullmatch(digest_severities, alert.get("severity") or "")
+                   for alert in alerts)
+    return any(all(alert.get(key) == value for key, value in labels.items())
+               for alert in alerts)
+
+
+class TopicState:
+    """What the shim knows about Zulip's copy of each topic.
+
+    Two facts, because a topic has two halves and they are not the same
+    question. `closed` is about the resolved twin (`RESOLVED_PREFIX + topic`):
+    True when it exists, False when it does not, None until a lookup or a move
+    of ours has said, and it is what a firing group consults before reopening.
+    `pending` is about the plain name: True when a message of ours sits under
+    it, so a resolve is owed for that thread, and False only right after a
+    resolve moved it away. Every post lands under the plain name - a resolved
+    notification's own copy included - so the twin existing never means the
+    thread the reader is looking at is closed.
+
+    Zulip owns the truth; this is the cache that keeps a firing alert from
+    asking again on every notification, and a restart costs one lookup per
+    topic that fires. An unknown topic starts `pending`: a resolve too many
+    costs one move, a resolve too few leaves the thread open for good.
+
+    Bounded to TOPIC_STATE_MAX, oldest first: the live set is one entry per
+    severity/alertname pair, and evicting one costs one extra lookup. `busy` is
+    the claim - it is what stops two threads handling the same group from both
+    moving the topic - and every path that takes it hands it back.
+    """
+
+    def __init__(self, limit=TOPIC_STATE_MAX):
+        self.limit = limit
+        self._lock = threading.Lock()
+        self._topics = collections.OrderedDict()
+
+    def _slot(self, topic):
+        slot = self._topics.get(topic)
+        if slot is None:
+            slot = {"closed": None, "message_id": None, "busy": False,
+                    "warned": False, "pending": True}
+            self._topics[topic] = slot
+            while len(self._topics) > self.limit:
+                self._topics.popitem(last=False)
+        return slot
+
+    def begin_firing(self, topic):
+        """What a firing group owes this topic: reopen it, look it up, or nothing."""
+        with self._lock:
+            slot = self._slot(topic)
+            if slot["busy"] or slot["closed"] is False:
+                return None, None
+            slot["busy"] = True
+            # Closed without an id to move is not a state this writes, but a
+            # lookup answers both halves anyway, so it is the safe fallback.
+            if slot["closed"] and slot["message_id"] is not None:
+                return "reopen", slot["message_id"]
+            return "lookup", None
+
+    def looked_up(self, topic, max_id):
+        """Record what Zulip answered; the id back when a reopen is owed."""
+        with self._lock:
+            slot = self._slot(topic)
+            slot["warned"] = False
+            if max_id is None:
+                slot.update(closed=False, message_id=None, busy=False)
+                return None
+            slot.update(closed=True, message_id=max_id)
+            return max_id
+
+    def lookup_failed(self, topic):
+        """Hand the claim back, unknown as before; True if it deserves a warning."""
+        with self._lock:
+            slot = self._slot(topic)
+            slot["busy"] = False
+            warn = not slot["warned"]
+            slot["warned"] = True
+            return warn
+
+    def reopened(self, topic):
+        """The twin is gone: its messages carry the plain name again."""
+        with self._lock:
+            self._slot(topic).update(closed=False, message_id=None, busy=False,
+                                     warned=False, pending=True)
+
+    def release_reopen(self, topic):
+        """The move failed, so the twin still stands. Warn once until it moves."""
+        with self._lock:
+            slot = self._slot(topic)
+            slot["busy"] = False
+            warn = not slot["warned"]
+            slot["warned"] = True
+            return warn
+
+    def owe_resolve(self, topic):
+        """The plain name holds messages, so that thread owes a resolve.
+
+        Two callers know it: a post of ours that landed under the plain name -
+        which neither creates nor removes the twin - and Zulip's own
+        unresolved-topic list, which outranks anything cached.
+        """
+        with self._lock:
+            self._slot(topic)["pending"] = True
+
+    def claim_resolve(self, topic, message_id):
+        """Take the right to resolve, or False when nothing is owed one.
+
+        Refused only when the last resolve of ours already moved everything
+        that had arrived under the plain name - a second thread racing the same
+        notification, or a notification that added nothing to move.
+        """
+        with self._lock:
+            slot = self._slot(topic)
+            if not slot["pending"]:
+                return False
+            slot.update(closed=True, message_id=message_id, pending=False)
+            return True
+
+    def release_resolve(self, topic):
+        """The move failed, so there is no twin; True if it deserves a warning."""
+        with self._lock:
+            slot = self._slot(topic)
+            slot.update(closed=False, message_id=None, pending=True)
+            warn = not slot["warned"]
+            slot["warned"] = True
+            return warn
+
+
+class WebhookHandler(Handler):
+    config = {}
+    site = ""
+    auth = ""
+    email = ""
+    # Zulip itself holds whether the channel exists; the id is only a memo, so
+    # one existence check serves every later alert. A restart drops it and
+    # costs one more check, never a second channel. None also means "not
+    # established yet", so a failed check is retried rather than latched. The
+    # lock keeps two simultaneous alerts from both creating a channel.
+    stream_id = None
+    ensure_lock = threading.Lock()
+    topics = TopicState()
+
+    @classmethod
+    def ensure_once(cls):
+        with cls.ensure_lock:
+            if cls.stream_id is None:
+                cls.stream_id = ensure_channel(cls.config, cls.site, cls.auth,
+                                               cls.email)
+
+    def do_POST(self):
+        body = self.body()
+        if body is None:
+            return
+        # Answered before Zulip is dialled: Alertmanager's notification
+        # pipeline must never wait on chat or retry into it because chat is
+        # sick.
+        self.reply(200, "OK")
+        try:
+            payload = json.loads(body)
+            self.ensure_once()
+            topic = topic_for(payload, self.config["ungrouped_topic"])
+            resolved = group_resolved(payload)
+            if not resolved:
+                self.reopen_once(topic)
+            message_id = self.post_plain(topic,
+                                         render(payload, self.config["ui_url"]))
+        except Exception as exc:
+            log.warning("event=zulip-post-failed error=%s", exc)
+            return
+        if resolved:
+            self.resolve_once(topic, message_id)
+
+    @classmethod
+    def post_plain(cls, topic, content):
+        """Post under the plain topic name and record the resolve it owes.
+
+        The one door to the thread the reader watches, so no path can leave a
+        message under the plain name that the cache believes is already closed.
+        """
+        message_id = post_message(cls.config, cls.site, cls.auth, topic,
+                                  content)
+        cls.topics.owe_resolve(topic)
+        return message_id
+
+    @classmethod
+    def reopen_once(cls, topic):
+        """Unresolve the topic this group is about to post into.
+
+        Runs before the post so the alert lands in a thread that is already
+        open, and never raises into it: a channel id we do not have, a lookup
+        that fails or a move Zulip refuses all end here, and the post goes to
+        the plain name, which is the right degraded answer.
+        """
+        if cls.stream_id is None:
+            return
+        action, message_id = cls.topics.begin_firing(topic)
+        if action == "lookup":
+            message_id = cls.look_up(topic)
+            if message_id is None:
+                return
+        elif action != "reopen":
+            return
+        try:
+            move_topic(cls.config, cls.site, cls.auth, message_id, topic)
+            cls.topics.reopened(topic)
+            log.info("event=zulip-topic-reopened topic=%s", topic)
+        except Exception as exc:
+            if cls.topics.release_reopen(topic):
+                log.warning("event=zulip-reopen-failed topic=%s error=%s",
+                            topic, exc)
+
+    @classmethod
+    def look_up(cls, topic):
+        """Ask Zulip for the resolved twin. Once per topic, not once per alert."""
+        try:
+            max_id = closed_topic_id(cls.config, cls.site, cls.auth,
+                                     cls.stream_id, topic)
+        except Exception as exc:
+            if cls.topics.lookup_failed(topic):
+                log.warning("event=zulip-topic-lookup-failed topic=%s error=%s",
+                            topic, exc)
+            return None
+        return cls.topics.looked_up(topic, max_id)
+
+    @classmethod
+    def resolve_once(cls, topic, message_id, event="zulip-topic-resolved"):
+        """Close the thread. Runs after the post and never raises into it.
+
+        `event` names who closed it: the notification path or reconciliation.
+        Both go through here so the cache learns of the move either way.
+        """
+        if message_id is None:
+            log.info("event=zulip-resolve-skipped topic=%s reason=no-message-id",
+                     topic)
+            return False
+        if not cls.topics.claim_resolve(topic, message_id):
+            return False
+        try:
+            move_topic(cls.config, cls.site, cls.auth, message_id,
+                       RESOLVED_PREFIX + topic)
+            log.info("event=%s topic=%s", event, topic)
+            return True
+        except Exception as exc:
+            if cls.topics.release_resolve(topic):
+                log.warning("event=zulip-resolve-failed topic=%s error=%s",
+                            topic, exc)
+            return False
+
+    def log_message(self, fmt, *args):
+        log.info("event=request %s", fmt % args)
+
+
+class Reconciler(threading.Thread):
+    """Periodically closes topics no active alert answers for any more.
+
+    The notification path can only close a thread it hears a resolve for, and a
+    resolve is missed whenever Alertmanager restarts, chat is down, or a
+    grouping change renames the group key. Zulip's unresolved-topic list and
+    Alertmanager's active set are both authoritative and both survive a restart
+    of this service, so the repair needs no state of its own.
+
+    Runs in-process rather than as a timer unit: closing a topic behind the
+    running shim's back would leave its cache claiming the thread is open, and
+    the next firing would start a second one beside the resolved thread.
+    """
+
+    def __init__(self, handler):
+        super().__init__(daemon=True)
+        self.handler = handler
+        self.interval = int(handler.config["reconcile_interval_sec"])
+        # A firing group is not notified before its group_wait, and nothing
+        # reconciliation sees is newer than its own period, so a thread younger
+        # than either may legitimately have no alert behind it yet.
+        self.grace = max(self.interval,
+                         int(handler.config["reconcile_grace_sec"]))
+        self.severities = handler.config["digest_severities"]
+        self.skip = set(handler.config["reconcile_skip_alertnames"])
+
+    def run(self):
+        while True:
+            time.sleep(self.interval)
+            self.tick()
+
+    def tick(self):
+        """One run that cannot raise: the event path must survive a sick run."""
+        try:
+            self.once()
+        except Exception as exc:
+            log.warning("event=zulip-reconcile-failed error=%s", exc)
+
+    def stream_id(self):
+        """The channel id, looked up read-only; the first alert creates it."""
+        if self.handler.stream_id is None:
+            self.handler.stream_id = channel_id(
+                self.handler.config, self.handler.site, self.handler.auth)
+        return self.handler.stream_id
+
+    def once(self):
+        handler = self.handler
+        stream_id = self.stream_id()
+        if stream_id is None:
+            log.info("event=zulip-reconcile-skipped reason=no-channel")
+            return
+        alerts = active_alerts(handler.config)
+        topics = open_topics(handler.config, handler.site, handler.auth,
+                             stream_id)
+        resolved = skipped = 0
+        for entry in topics:
+            outcome = self.consider(stream_id, entry, alerts)
+            resolved += outcome == "resolved"
+            skipped += outcome == "skipped"
+        log.info("event=zulip-reconcile active=%d open=%d resolved=%d "
+                 "skipped=%d", len(alerts), len(topics), resolved, skipped)
+
+    def consider(self, stream_id, entry, alerts):
+        """One topic: `resolved`, `skipped`, or `active` when an alert holds it."""
+        handler = self.handler
+        topic = entry.get("name") or ""
+        labels = parse_topic(topic, handler.config["ungrouped_topic"])
+        if labels is None:
+            log.info("event=zulip-reconcile-skipped topic=%s reason=unparseable",
+                     topic)
+            return "skipped"
+        if labels.get("alertname") in self.skip:
+            log.info("event=zulip-reconcile-skipped topic=%s reason=never-closed",
+                     topic)
+            return "skipped"
+        if topic_is_active(labels, alerts, self.severities):
+            return "active"
+        stamp = topic_timestamp(handler.config, handler.site, handler.auth,
+                                stream_id, topic)
+        if stamp is None or time.time() - stamp < self.grace:
+            log.info("event=zulip-reconcile-skipped topic=%s reason=too-young",
+                     topic)
+            return "skipped"
+        # Zulip lists the thread as unresolved, which outranks the cache: a
+        # resolve of ours that never landed must not veto this one.
+        handler.topics.owe_resolve(topic)
+        if not handler.resolve_once(topic, entry.get("max_id"),
+                                    "zulip-reconcile-resolved"):
+            return "skipped"
+        # The note follows the move, into the thread it closed. Posted first it
+        # would repeat every run for as long as the move kept failing, and it
+        # would claim an outcome the run had not reached yet.
+        post_message(handler.config, handler.site, handler.auth,
+                     RESOLVED_PREFIX + topic, RECONCILE_NOTE)
+        return "resolved"
+
+
+if __name__ == "__main__":
+    config_file = env("ALERT_ZULIP_CONFIG", DEFAULT_CONFIG)
+    config = load_settings(config_file, {})
+    lacking = [key for key in CONFIG_KEYS if key not in config]
+    if lacking:
+        log.error("%s lacks %s", config_file, ", ".join(lacking))
+        sys.exit(1)
+    try:
+        email, key, site = read_zuliprc(config["zuliprc"])
+    except RuntimeError as unusable:
+        log.error("%s", unusable)
+        sys.exit(1)
+    WebhookHandler.config = config
+    WebhookHandler.site = site
+    WebhookHandler.email = email
+    WebhookHandler.auth = b64encode(
+        f"{email}:{key}".encode("utf-8")).decode("ascii")
+    # A daemon thread that sleeps first: a port that cannot be bound ends the
+    # process before it has done anything.
+    Reconciler(WebhookHandler).start()
+    log.info("event=listening port=%s stream=%s reconcile=%ss",
+             config["listen_port"], config["stream"],
+             config["reconcile_interval_sec"])
+    try:
+        serve(WebhookHandler, config["listen_port"])
+    except OSError as unbound:
+        log.error("event=listen-failed port=%s error=%s",
+                  config["listen_port"], unbound)
+        sys.exit(1)

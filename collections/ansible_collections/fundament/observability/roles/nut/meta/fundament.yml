@@ -1,0 +1,10 @@
+---
+bound:
+- nut_kit_prefix
+- nut_textfile_dir
+- nut_snmp_host
+- nut_snmp_sec_name
+- nut_snmp_auth_password
+- nut_snmp_priv_password
+- nut_halt_command
+- nut_mains_psu

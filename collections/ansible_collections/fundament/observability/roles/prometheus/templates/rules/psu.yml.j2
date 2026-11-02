@@ -1,0 +1,81 @@
+# Rule pack psu.
+#
+# Metrics come from roles/psu_exporter, on every host whose supplies can be
+# read at all - through the board's BMC, or through an SMBus bridge where the
+# supplies have no path to it.
+# No absence guard anywhere below: each rule needs its own series to exist, so
+# a host that stops being scraped reports HostDown or LabHostDown and nothing
+# here fires label-less. A board with no power-supply sensors publishes no
+# series at all and is silent by construction, which is what keeps the
+# single-supply desktops out of these rules.
+
+groups:
+  - name: psu_alerts
+    rules:
+      - alert: PsuRedundancyLost
+        # Counted over the discovered sensors, not the present ones: a supply
+        # that was pulled stops reporting presence, and that is exactly the
+        # case this has to catch rather than count itself out of.
+        expr: |
+          (psu_present == 0 or psu_ac_ok == 0)
+          and on(instance) (count by(instance) (psu_present) >= 2)
+        for: {{ item.value.psu_redundancy_for }}
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/psu-alert.md"
+          summary: "{{ '{{ $labels.instance }}' }} has lost power-supply redundancy ({{ '{{ $labels.psu }}' }})"
+          description: >-
+            One supply of a multi-supply host is gone or has no input feed. The
+            host is still up on the remaining one, and a second fault now takes
+            it down without warning.
+
+      - alert: PsuMultipleFeedsLost
+        # Fleet-wide and label-less on purpose: the point is that the loss
+        # spans hosts. Naming the circuit is the runbook's job, not a
+        # label's - the supply index is not a strand.
+        expr: count(psu_ac_ok == 0) >= 2
+        for: {{ item.value.psu_multiple_feeds_for }}
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/psu-alert.md"
+          summary: "{{ '{{ $value }}' }} power supplies across the site have lost their input feed"
+          description: >-
+            One supply losing its feed is a cabling or supply fault and rides
+            the digest. Several at once is a shared cause - a tripped breaker
+            or a dead circuit - and each affected host is now running on its
+            last supply.
+
+      - alert: PsuFailure
+        # The supply's own verdict, failure or predictive failure. Warning,
+        # like the redundancy alert it usually accompanies: the host runs on
+        # its other supply, and both supplies dead is HostDown, not this.
+        expr: psu_failure == 1
+        for: {{ item.value.psu_failure_for }}
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/psu-alert.md"
+          summary: "Power supply {{ '{{ $labels.psu }}' }} on {{ '{{ $labels.instance }}' }} reports a failure"
+          description: >-
+            One supply reports a failure or a predictive failure; the host is
+            running on the other one. Read the sensors as the runbook
+            describes for that board and replace that supply.
+
+      - alert: PsuCollectorFailing
+        # The query itself failed, on whichever transport this host uses.
+        # Long `for`: an in-band read that times out under load is not an
+        # outage, and this must not compete with the alerts that mean
+        # something.
+        expr: psu_collector_success == 0
+        for: {{ item.value.psu_collector_failing_for }}
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/psu-alert.md"
+          summary: "Power-supply metrics on {{ '{{ $labels.instance }}' }} cannot be read"
+          description: >-
+            While this is firing the other two rules are blind on this host.
+            Check which transport the host uses via psu_collector_backend and
+            follow the runbook for that one.

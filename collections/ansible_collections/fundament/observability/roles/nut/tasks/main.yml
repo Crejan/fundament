@@ -1,0 +1,200 @@
+---
+# Read the UPS card over SNMPv3 and halt cleanly on battery plus low charge.
+
+- name: Assert UPS credentials are provided
+  ansible.builtin.assert:
+    that:
+      - nut_snmp_auth_password | length > 0
+      - nut_snmp_priv_password | length > 0 or nut_snmp_sec_level == 'authNoPriv'
+    fail_msg: >-
+      The ups service's snmp-auth-password slot is empty, or snmp-priv-password with
+      authPriv.
+
+# The worst-case decision: two UPS reads, the debounce between them, and the
+# halt. The supply reads are file reads. systemd kills the unit at
+# TimeoutStartSec.
+- name: Assert the decision fits inside the systemd start timeout
+  ansible.builtin.assert:
+    that:
+      - >-
+        ((nut_upsc_timeout | int) * 2) + (nut_decide_debounce_seconds | int)
+        + (nut_halt_timeout | int) < (nut_decide_start_timeout | int)
+    fail_msg: >-
+      nut_decide_start_timeout is not above the worst-case decision path.
+      Raise it, or lower nut_upsc_timeout, nut_decide_debounce_seconds or
+      nut_halt_timeout.
+
+- name: Assert the live collector timer matches the interval the bound is derived from
+  ansible.builtin.assert:
+    that:
+      - >-
+        ((nut_fast_cadence | regex_search('([0-9]+)min', '\\1') | default(['0'], true) | first | int) * 60
+         + (nut_fast_cadence | regex_search('([0-9]+)s\\b', '\\1') | default(['0'], true) | first | int))
+        == (nut_psu_collector_seconds | int)
+    fail_msg: >-
+      node-exporter-collectors-fast.timer runs at {{ nut_fast_cadence }}, but
+      nut_psu_max_age_seconds derives from {{ nut_psu_collector_seconds }}s. Converge
+      node_exporter here: psu.prom would be older than the bound on every second decision.
+
+- name: Install NUT and the SNMP driver
+  ansible.builtin.apt:
+    name: "{{ nut_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configure NUT mode (standalone)
+  ansible.builtin.template:
+    src: nut.conf.j2
+    dest: /etc/nut/nut.conf
+    owner: root
+    group: nut
+    mode: '0640'
+  notify:
+    - "nut: restart the driver"
+    - "nut: restart the server"
+
+- name: Configure the UPS driver (ups.conf)
+  diff: false
+  ansible.builtin.template:
+    src: ups.conf.j2
+    dest: /etc/nut/ups.conf
+    owner: root
+    group: nut
+    mode: '0640'
+  notify:
+    - "nut: restart the driver"
+    - "nut: restart the server"
+
+- name: Configure upsd (upsd.conf)
+  ansible.builtin.template:
+    src: upsd.conf.j2
+    dest: /etc/nut/upsd.conf
+    owner: root
+    group: nut
+    mode: '0640'
+  notify: "nut: restart the server"
+
+- name: Configure upsd's account list (upsd.users)
+  ansible.builtin.template:
+    src: upsd.users.j2
+    dest: /etc/nut/upsd.users
+    owner: root
+    group: nut
+    mode: '0640'
+  notify: "nut: restart the server"
+
+# The hook runs `upsdrvctl shutdown` when it finds POWERDOWNFLAG, which powers
+# the UPS itself off. A local diversion also catches the reinstall.
+- name: Divert the NUT power-down hook out of the shutdown path
+  ansible.builtin.command:
+    argv:
+      - dpkg-divert
+      - --local
+      - --rename
+      - --divert
+      - "{{ nut_shutdown_hook_diverted }}"
+      - --add
+      - "{{ nut_shutdown_hook }}"
+  register: nut_hook_divert
+  changed_when: "'Adding' in nut_hook_divert.stdout"
+
+- name: Assert the power-down hook is gone from the shutdown path
+  ansible.builtin.stat:
+    path: "{{ nut_shutdown_hook }}"
+  register: nut_hook_stat
+  failed_when: nut_hook_stat.stat.exists
+
+# The two scripts are static; everything that varies per host lives here, so
+# both stay runnable off the host and under test in tests/unit.
+- name: Render the NUT settings both scripts read
+  ansible.builtin.copy:
+    content: "{{ nut_settings | to_nice_json }}\n"
+    dest: /etc/nut/fundament-nut.json
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Ensure the script directory exists
+  ansible.builtin.file:
+    path: "{{ nut_lib_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy the shutdown decider
+  ansible.builtin.copy:
+    src: nut-shutdown-decide.py
+    dest: "{{ nut_shutdown_decide_cmd }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Deploy the decision timer units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - nut-shutdown-decide.service
+    - nut-shutdown-decide.timer
+  notify: "nut: restart the decision timer"
+
+- name: Deploy the UPS textfile collector
+  ansible.builtin.copy:
+    src: nut-exporter.py
+    dest: "{{ nut_exporter_cmd }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Ensure the collector registry directory exists
+  ansible.builtin.file:
+    path: "/etc/node_exporter/collectors/{{ nut_collector_tier }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Register the UPS collector with the node_exporter runner
+  ansible.builtin.template:
+    src: nut-collector.sh.j2
+    dest: "/etc/node_exporter/collectors/{{ nut_collector_tier }}/nut"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Enable and start the NUT services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - nut-driver-enumerator.service
+    - nut-server.service
+
+- name: Enable and start the decision timer
+  ansible.builtin.systemd:
+    name: nut-shutdown-decide.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+
+# The timer is the halt path now, so it has to be live and running the new
+# decider before upsmon is taken away.
+- name: Take the new configuration into use before upsmon is masked
+  ansible.builtin.meta: flush_handlers
+
+# upsmon's privilege split is why the decision moved off it: NOTIFYCMD runs as
+# `nut`, which can read neither /dev/ipmi0 nor call shutdown. Masked, not just
+# disabled, so a nut-client upgrade cannot start it again.
+- name: Stop, disable and mask upsmon
+  ansible.builtin.systemd:
+    name: nut-monitor.service
+    state: stopped
+    enabled: false
+    masked: true
+    daemon_reload: true

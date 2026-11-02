@@ -1,0 +1,168 @@
+---
+argument_specs:
+  main:
+    short_description: Alert routing, inhibits, receivers and the chat and issue bridges
+    options:
+      alertmanager_port:
+        type: int
+        description: The port the server defines.
+        default: 9093
+      alertmanager_external_url:
+        type: str
+        description: 'Loopback on purpose: only its path half is used.'
+        default: http://localhost:9093/alertmanager/
+      alertmanager_ui_url:
+        type: str
+        description: Where a reader acts on an alert. Bound.
+        default: ''
+      alertmanager_kit_prefix:
+        type: path
+        description: The host kit's prefix; programs run on its interpreter. Bound.
+        default: /opt/fundament
+      alertmanager_smtp_smarthost:
+        type: str
+        description: The mail relay, host:port; empty sends no mail. Bound.
+        default: ''
+      alertmanager_smtp_from:
+        type: str
+        description: The sender of alert mail. Bound.
+        default: ''
+      alertmanager_email_to:
+        type: list
+        description: The digest's recipients; empty is no digest. Bound.
+        elements: str
+        default: []
+      alertmanager_user_emails:
+        type: dict
+        description: Login -> mail, for alerts routed to one person. Bound.
+        default: {}
+      alertmanager_group_by:
+        type: list
+        description: One topic per group; never instance.
+        elements: str
+        default:
+        - alertname
+        - severity
+      alertmanager_critical_group_wait:
+        type: str
+        description: A critical posts at once.
+        default: 30s
+      alertmanager_critical_group_interval:
+        type: str
+        description: Critical group interval.
+        default: 5m
+      alertmanager_critical_repeat_interval:
+        type: str
+        description: Critical repeat.
+        default: 4h
+      alertmanager_digest_severities:
+        type: str
+        description: What waits, so a blip reaches nobody.
+        default: warning|info|notice
+      alertmanager_digest_group_wait:
+        type: str
+        description: Digest wait.
+        default: 1h
+      alertmanager_digest_repeat_interval:
+        type: str
+        description: Digest repeat.
+        default: 24h
+      alertmanager_digest_group_interval:
+        type: str
+        description: The digest mail's cadence.
+        default: 24h
+      alertmanager_digest_subject_prefix:
+        type: str
+        description: Subject prefix of the digest mail.
+        default: '[ALERT DIGEST]'
+      alertmanager_chat_digest_group_interval:
+        type: str
+        description: Carries a resolve into chat.
+        default: 5m
+      alertmanager_immediate_group_wait:
+        type: str
+        description: 'delivery=immediate: posts while it happens.'
+        default: 30s
+      alertmanager_immediate_group_interval:
+        type: str
+        description: delivery=immediate group interval.
+        default: 5m
+      alertmanager_immediate_repeat_interval:
+        type: str
+        description: A long outage posts once, not every interval.
+        default: 12h
+      alertmanager_watchdog_group_wait:
+        type: str
+        description: Watchdog wait.
+        default: 1m
+      alertmanager_watchdog_group_interval:
+        type: str
+        description: Watchdog group interval.
+        default: 168h
+      alertmanager_watchdog_repeat_interval:
+        type: str
+        description: The weekly proof of the path.
+        default: 168h
+      alertmanager_github_repo:
+        type: str
+        description: owner/name of the issue bridge; empty leaves it off. Bound.
+        default: ''
+      alertmanager_github_token:
+        type: str
+        description: The issue bridge's token, a store lookup. Bound.
+        default: ''
+      alertmanager_github_webhook_port:
+        type: int
+        description: The issue bridge's loopback port.
+        default: 9094
+      alertmanager_github_token_file:
+        type: path
+        description: GH_TOKEN, root 0600; outside every diag read prefix.
+        default: /etc/alert-github-webhook.env
+      alertmanager_zulip_stream:
+        type: str
+        description: The channel of the chat bridge; empty leaves it off. Bound.
+        default: ''
+      alertmanager_zulip_subscribers:
+        type: list
+        description: Seeded when the bridge creates the channel, and only then. Bound.
+        elements: str
+        default: []
+      alertmanager_zulip_rc:
+        type: str
+        description: The bot's zuliprc, a store lookup. Bound.
+        default: ''
+      alertmanager_zulip_ungrouped_topic:
+        type: str
+        description: Topic of a notification with no group key.
+        default: digest
+      alertmanager_zulip_webhook_port:
+        type: int
+        description: The chat bridge's loopback port.
+        default: 9095
+      alertmanager_zulip_timeout:
+        type: int
+        description: Seconds per chat call.
+        default: 10
+      alertmanager_zulip_config_file:
+        type: path
+        description: The bridge's settings; no secret.
+        default: /etc/alertmanager/zulip-webhook.json
+      alertmanager_zulip_rc_file:
+        type: path
+        description: The bot credential, alertmanager's alone.
+        default: /etc/alertmanager/zuliprc
+      alertmanager_zulip_reconcile_interval:
+        type: int
+        description: Repairs a topic whose resolve never arrived.
+        default: 900
+      alertmanager_zulip_reconcile_grace:
+        type: int
+        description: The longest group_wait of a chat route.
+        default: 3600
+      alertmanager_zulip_reconcile_skip_alertnames:
+        type: list
+        description: It leaves the active set exactly when monitoring dies.
+        elements: str
+        default:
+        - Watchdog

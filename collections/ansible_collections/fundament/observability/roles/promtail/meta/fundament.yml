@@ -1,0 +1,3 @@
+---
+bound:
+- promtail_loki_url

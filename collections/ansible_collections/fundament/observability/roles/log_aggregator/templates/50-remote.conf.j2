@@ -1,0 +1,25 @@
+# fundament log_aggregator
+
+# Enable UDP reception
+module(load="imudp")
+input(type="imudp" port="{{ log_aggregator_udp_port }}")
+
+# Enable TCP reception
+module(load="imtcp")
+input(type="imtcp" port="{{ log_aggregator_tcp_port }}")
+
+# Store remote logs in per-host directories
+template(name="RemoteHost" type="string"
+    string="{{ log_aggregator_remote_log_dir }}/%HOSTNAME%/%PROGRAMNAME%.log")
+
+if $fromhost-ip != '127.0.0.1' then {
+    action(type="omfile"
+           dynaFile="RemoteHost"
+           dirCreateMode="0750"
+           fileCreateMode="0640"
+           dirOwner="syslog"
+           dirGroup="adm"
+           fileOwner="syslog"
+           fileGroup="adm")
+    stop
+}

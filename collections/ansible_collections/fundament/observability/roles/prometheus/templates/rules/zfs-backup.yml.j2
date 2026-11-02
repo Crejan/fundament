@@ -1,0 +1,337 @@
+# Rule pack zfs-backup.
+
+groups:
+  - name: zfs_backup_alerts
+    rules:
+      - alert: ZfsDatasetUnprotected
+        # A dataset under a backup root that is neither a backup source nor on
+        # the zfs_backup_ignore list. Catches config drift (new dataset added,
+        # never wired into backups).
+        expr: zfs_dataset_unprotected == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/backup-leg-stopped.md"
+          summary: "ZFS dataset {{ '{{ $labels.dataset }}' }} has no backup coverage"
+          description: "Give it a container_state_datasets entry on {{ '{{ $labels.instance }}' }}, or destroy it if it is retired."
+
+      # Dataset-quota alerts: read straight from `zfs list`, so unlike
+      # HighDiskUsage they fire whether or not the dataset is mounted, and
+      # they cover the homes PARENT quota, which statfs never approaches
+      # until it is exhausted (each child's own refquota is smaller and
+      # trips HighHomeUsage first).
+      - alert: ZfsDatasetRefquotaHigh
+        # Per-user homes are excluded: 80-95% there is HomeUsageUserWarning's
+        # user-only band, and the admin hears at 95% via HighHomeUsage.
+        expr: (zfs_dataset_referenced_bytes{dataset!~"{{ item.value.home_dataset_regex }}"} / zfs_dataset_refquota_bytes{dataset!~"{{ item.value.home_dataset_regex }}"}) > {{ item.value.zfs_dataset_quota_warn_ratio }}
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/disk-fills.md"
+          summary: "ZFS dataset {{ '{{ $labels.dataset }}' }} on {{ '{{ $labels.instance }}' }} is at {{ '{{ $value | humanizePercentage }}' }} of its refquota"
+          description: "Writes to the dataset fail once it reaches 100%. Free space in it, or raise zfs.refquota on its container_state_datasets entry."
+
+      - alert: ZfsDatasetQuotaHigh
+        expr: (zfs_dataset_used_bytes / zfs_dataset_quota_bytes) > {{ item.value.zfs_dataset_quota_warn_ratio }}
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/disk-fills.md"
+          summary: "ZFS dataset {{ '{{ $labels.dataset }}' }} on {{ '{{ $labels.instance }}' }} is at {{ '{{ $value | humanizePercentage }}' }} of its quota"
+          description: "The quota covers the dataset and its children, so a child is what usually fills it. On the homes parent, that is the per-user datasets together."
+
+      - alert: ZfsSourceNoSnapshot
+        # A configured backup source with zero snapshots — nothing for syncoid
+        # or restic to ship.
+        expr: zfs_dataset_last_snapshot_timestamp == 0 and on(dataset, instance) zfs_dataset_is_backup_source == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/backup-leg-stopped.md"
+          summary: "Backup source {{ '{{ $labels.dataset }}' }} has no snapshots"
+
+      - alert: ZfsSourceSnapshotStale
+        expr: (time() - zfs_dataset_last_snapshot_timestamp) > 90000 and zfs_dataset_last_snapshot_timestamp > 0 and on(dataset, instance) zfs_dataset_is_backup_source == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/backup-leg-stopped.md"
+          summary: "Newest snapshot of {{ '{{ $labels.dataset }}' }} is older than 25h"
+
+      - alert: ZfsUsbScrubOverdue
+        # Per pool: one stale pool is one unverified copy, whatever another is
+        # doing. The series come from `fundament-backup check usb`, which scrubs
+        # each attached pool while it has it imported; the status collector
+        # cannot, because the pool is exported again by the time it runs.
+        # No scrub_in_progress guard, unlike ZfsScrubOverdue: the series is
+        # written after the scrub has ended, and a scrub that was cancelled at
+        # its deadline keeps the completion its pool had, so the pool ages into
+        # this alert. A pool away on rotation ages too: bring it back inside
+        # the threshold. A pool that never completed a scrub has no series;
+        # its failed check is MonitoredJobFailed.
+        expr: |
+          (time() - zfs_pool_last_scrub_timestamp{instance="{{ item.value.host }}", pool=~"{{ item.value.zfs_scrub_exclude_pool_regex }}"}) > {{ item.value.zfs_usb_scrub_max_age_seconds }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/zfs-pool-degraded.md"
+          summary: "USB backup pool {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} has not been scrubbed in {{ (item.value.zfs_usb_scrub_max_age_seconds | int / 86400) | round | int }}+ days"
+          description: >-
+            The scrub is `fundament-backup check usb`, monthly, for whichever pools
+            are attached. `journalctl -u backup-usb-check.service` says whether
+            it ran, was cancelled at its deadline ("did not finish inside"), or
+            the pool was away on rotation at the time.
+
+      # Absence guards: a vanished metric (exporter down, file unreadable)
+      # yields no series, so the threshold alerts above can never fire. These
+      # catch "no data" explicitly - otherwise blind looks healthy. All are
+      # scoped to the backup host and gated on it being scraped, so a broken
+      # scrape or a down host reports HostDown instead of three guard alerts.
+      - alert: ZfsBackupMetricsMissing
+        expr: |
+          absent(zfs_dataset_is_backup_source{instance="{{ item.value.host }}"})
+          and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/backup-leg-stopped.md"
+          summary: "ZFS backup coverage metrics are absent on {{ item.value.host }} - exporter not running"
+
+      - alert: ZfsBackupExporterStale
+        # Exporter runs every 15m; alert if its textfile hasn't been rewritten.
+        expr: time() - node_textfile_mtime_seconds{file=~".*zfs_backup_status.prom"} > 3600
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/backup-leg-stopped.md"
+          summary: "Backup-status exporter on {{ '{{ $labels.instance }}' }} is stale (>1h)"
+
+  - name: zfs_pool_alerts
+    # Pool-level health from the zfs-status collector. Only IMPORTED pools
+    # produce series, so a rotated-out USB drive reports nothing rather than
+    # alerting.
+    rules:
+      - alert: ZfsPoolNotOnline
+        # DEGRADED/FAULTED/SUSPENDED. Critical: the pool holds every home
+        # and all container state, and redundancy is already spent.
+        expr: zfs_pool_online == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/zfs-pool-degraded.md"
+          summary: "ZFS pool {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} is not ONLINE"
+          description: >-
+            Run `zpool status -v {{ '{{ $labels.pool }}' }}`. Replace the failed
+            device before a second one goes - RAIDZ2 survives two, not three.
+
+      - alert: ZfsPoolErrors
+        # Any non-zero READ/WRITE/CKSUM counter. Warning, not critical: the pool
+        # is still ONLINE and serving, so this is a next-morning "look at this
+        # disk", while the acute case is covered by ZfsPoolNotOnline.
+        expr: (zfs_pool_read_errors + zfs_pool_write_errors + zfs_pool_checksum_errors) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/zfs-pool-degraded.md"
+          summary: "ZFS pool {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} reports I/O or checksum errors"
+          description: >-
+            `zpool status -v {{ '{{ $labels.pool }}' }}` shows non-zero error
+            counters. Identify the device, then clear with `zpool clear` once the
+            cause is understood - clearing first destroys the evidence.
+
+      - alert: ZfsScrubOverdue
+        # Gated on scrub_in_progress: while a scrub runs, zpool status replaces
+        # the "last completed" line, so the timestamp drops to 0 and would
+        # otherwise alert for the whole duration of a healthy scrub.
+        # A pool that has never been scrubbed reports 0 and fires immediately.
+        expr: |
+          (time() - zfs_pool_last_scrub_timestamp{pool!~"{{ item.value.zfs_scrub_exclude_pool_regex }}"}) > {{ item.value.zfs_scrub_max_age_seconds }}
+          and on(pool, instance) zfs_pool_scrub_in_progress == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/zfs-pool-degraded.md"
+          summary: "ZFS pool {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} has not been scrubbed in {{ (item.value.zfs_scrub_max_age_seconds | int / 86400) | round | int }}+ days"
+          description: >-
+            The scrub trigger is the distribution's, not ours:
+            /etc/cron.d/zfsutils-linux scrubs every ONLINE pool on the second
+            Sunday. Check that the cron still carries a scrub line, that
+            /usr/lib/zfs-linux/scrub is executable, and that
+            `zfs get org.debian:periodic-scrub {{ '{{ $labels.pool }}' }}` is not
+            `disable`. Then scrub by hand: `zpool scrub
+            {{ '{{ $labels.pool }}' }}`.
+
+      - alert: ZfsScrubFoundErrors
+        # The last completed scrub could not repair everything, i.e. a file has
+        # lost redundancy. Warning: the data loss already happened, so waking
+        # someone changes nothing; the fix is restore-from-backup at leisure.
+        expr: zfs_pool_last_scrub_errors > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/zfs-pool-degraded.md"
+          summary: "Last scrub of {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} reported {{ '{{ $value }}' }} unrepairable error(s)"
+          description: >-
+            `zpool status -v {{ '{{ $labels.pool }}' }}` lists the affected
+            files. Restore them from USB or rsync.net.
+
+  - name: rsyncnet_quota_alerts
+    # From the weekly rsync.net quota probe on {{ item.value.host }}.
+    # No absence guard: the probe is only installed once the operator has
+    # created its SSH key, so an absent series means "not set up yet", not
+    # "broken".
+    rules:
+      - alert: RsyncnetQuotaHigh
+        # Accounts with quota 0 (unlimited) are excluded by the second term.
+        expr: |
+          (rsyncnet_account_used_bytes / rsyncnet_account_quota_bytes) > {{ item.value.offsite_quota_warn_ratio }}
+          and on(account, instance) rsyncnet_account_quota_bytes > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
+          summary: "rsync.net account {{ '{{ $labels.account }}' }} is at {{ '{{ $value | humanizePercentage }}' }} of its quota"
+          description: >-
+            Raise the ZFS quota on {{ '{{ $labels.account }}' }} or prune its
+            repo. Once the quota is reached the account's backups start failing.
+
+      # Per-account quotas are a fairness mechanism inside the booked capacity;
+      # this is the capacity itself. Nothing on the server side fixes it - the
+      # remedy is a commercial one, so the warning has to arrive with enough
+      # lead time to place an order.
+      - alert: RsyncnetSpaceLow
+        expr: rsyncnet_total_available_bytes < {{ item.value.offsite_free_warn_bytes }}
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
+          summary: "rsync.net has {{ '{{ $value | humanize1024 }}' }}B left of its booked capacity"
+          description: >-
+            Sum of every account, snapshots included. Raising or lowering a
+            per-account quota does not change this number - only booking more
+            storage does.
+
+      - alert: RsyncnetSpaceCritical
+        expr: rsyncnet_total_available_bytes < {{ item.value.offsite_free_critical_bytes }}
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
+          summary: "rsync.net is nearly full: {{ '{{ $value | humanize1024 }}' }}B left"
+          description: >-
+            At this point the next backup of any source can fail, including
+            the offsite account. Book more storage now.
+
+      # The trend, not the level. A steady climb reaches the ceiling on a known
+      # date; a threshold alone only says "soon" once it is already late, and
+      # ordering storage is not an operation with a five-minute turnaround.
+      - alert: RsyncnetSpaceExhaustionForecast
+        expr: |
+          predict_linear(rsyncnet_total_available_bytes[7d], {{ item.value.offsite_forecast_days * 86400 }}) < 0
+          and rsyncnet_total_available_bytes > {{ item.value.offsite_free_warn_bytes }}
+        for: 12h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
+          summary: "rsync.net is on course to fill within {{ item.value.offsite_forecast_days }} days"
+          description: >-
+            Extrapolated from the last 7 days. Silenced while RsyncnetSpaceLow is
+            already firing, so the two do not report the same thing twice. A
+            one-off large ingest skews it for a week - check the per-account
+            trend before ordering.
+
+      - alert: RsyncnetAccountMissing
+        # A configured backup account with no dataset on the server: either
+        # setup_rsyncnet.yml has not been run since the account was added, or
+        # the dataset was removed under it.
+        expr: rsyncnet_account_present == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
+          summary: "rsync.net backup account {{ '{{ $labels.account }}' }} has no dataset on the server"
+          description: "Create it on the backup server."
+
+      - alert: RsyncnetQuotaProbeFailing
+        expr: rsyncnet_quota_last_success == 0
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
+          summary: "rsync.net quota probe on {{ '{{ $labels.instance }}' }} cannot reach the backup server"
+          description: >-
+            The used/quota series are stale. Check `systemctl status
+            rsyncnet-quota.service` on {{ '{{ $labels.instance }}' }}
+
+      - alert: RsyncnetQuotaProbeStale
+        expr: time() - rsyncnet_quota_last_run > {{ item.value.offsite_quota_stale_seconds }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/rsyncnet-full.md"
+          summary: "rsync.net quota probe on {{ '{{ $labels.instance }}' }} has not run in {{ (item.value.offsite_quota_stale_seconds | int / 86400) | round | int }}+ days"
+
+  - name: restore_test_alerts
+    # Backups are only proven by a restore. Nothing automates the restore; the
+    # operator performs it and appends a line to the restore-test log, which the
+    # restore-test collector turns into a freshness metric.
+    rules:
+      - alert: RestoreTestOverdue
+        # Also covers "never performed": the metric is 0 then, so the age is
+        # time() itself and the alert fires on the first evaluation.
+        expr: time() - fundament_restore_test_last_success_timestamp > {{ item.value.restore_test_max_age_seconds }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/services/restore-test.md"
+          summary: "No successful restore test in the last {{ (item.value.restore_test_max_age_seconds | int / 86400) | round | int }} days on {{ '{{ $labels.instance }}' }}"
+          description: >-
+            The quarterly restore test is overdue. Restore a dataset from USB
+            and from rsync.net, confirm the data, then append one line to
+            {{ item.value.restore_test_log_path }} on {{ '{{ $labels.instance }}' }}:
+            "YYYY-MM-DD | what was restored | duration | ok | notes".
+
+      - alert: RestoreTestLogMalformed
+        # A line the collector could not parse is silently not counted as a
+        # test - which would hide an overdue test behind a typo.
+        expr: fundament_restore_test_malformed_lines > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/services/restore-test.md"
+          summary: "{{ '{{ $value }}' }} unparsable line(s) in the restore-test log on {{ '{{ $labels.instance }}' }}"
+          description: >-
+            Fix {{ item.value.restore_test_log_path }}. Each entry must read
+            "YYYY-MM-DD | what was restored | duration | ok|fail | notes".
+
+      - alert: RestoreTestMetricsMissing
+        expr: |
+          absent(fundament_restore_test_last_success_timestamp{instance="{{ item.value.host }}"})
+          and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/services/restore-test.md"
+          summary: "Restore-test metrics are absent on {{ item.value.host }} - collector not running"

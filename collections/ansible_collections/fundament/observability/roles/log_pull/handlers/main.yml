@@ -1,0 +1,6 @@
+---
+- name: "log_pull: restart the timer"
+  ansible.builtin.systemd_service:
+    name: fundament-log-pull.timer
+    state: restarted
+    daemon_reload: true

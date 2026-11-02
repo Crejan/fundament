@@ -1,0 +1,65 @@
+---
+argument_specs:
+  main:
+    short_description: The metrics server, its scrape config and the active rule packs
+    options:
+      prometheus_port:
+        type: int
+        description: The port the server defines.
+        default: 9090
+      prometheus_retention:
+        type: str
+        description: TSDB retention by time. Bound.
+        default: 90d
+      prometheus_retention_size:
+        type: str
+        description: TSDB retention by size; empty is no cap. Bound.
+        default: 20GB
+      prometheus_scrape_interval:
+        type: str
+        description: Scrape and evaluation interval.
+        default: 15s
+      prometheus_alertmanager_target:
+        type: str
+        description: host:port of the alerting service; empty is none. Bound.
+        default: ''
+      prometheus_scrape_jobs:
+        type: dict
+        description: 'Job -> {path, targets: [{target, labels}]}, from scrape_targets. Bound.'
+        default: {}
+      prometheus_rule_packs:
+        type: dict
+        description: Active pack id -> its parameters and `host`. Bound.
+        default: {}
+      prometheus_expected_up:
+        type: list
+        description: Hosts a missing scrape is an incident for. Bound.
+        elements: str
+        default: []
+      prometheus_on_demand:
+        type: list
+        description: Hosts switched off as a matter of course, informational when down. Bound.
+        elements: str
+        default: []
+      prometheus_hypervisors:
+        type: list
+        description: Hosts that may carry guests. Bound.
+        elements: str
+        default: []
+      prometheus_watched_units:
+        type: str
+        description: Regex of every monitored unit in the site. Bound.
+        default: ''
+      prometheus_jobs:
+        type: dict
+        description: 'Job -> {host, description, runbook, schedules: [{unit, stem, stale_after,
+          stale_seconds}]}. Bound.'
+        default: {}
+      prometheus_backups:
+        type: dict
+        description: Backup -> {host, target, stale_after, stale_seconds, runbook, check}. Bound.
+        default: {}
+      prometheus_runbook_base:
+        type: str
+        description: The site's runbook location; packs carry relative paths. Bound.
+        default: doc

@@ -1,0 +1,245 @@
+# Rule pack directory-access.
+#
+# Drift detection over roles/ipa_access_exporter on `directory`. The shape of
+# every membership rule is "the set now, set-differenced against the set one
+# lookback ago"; the alert therefore names the group and the user that changed
+# rather than reporting a count.
+#
+# Scrape gaps are the whole difficulty here, because an absent series and a
+# removed membership look identical. Three guards, in order:
+#   1. The exporter fails a scrape outright (HTTP 500) when its LDAP query
+#      fails, so a broken directory yields up=0 and NO series - never an empty
+#      but successful membership set.
+#   2. The current side is read through max_over_time(...[settle]), so one
+#      missed scrape cannot empty it, and the reference side through
+#      max_over_time(...[window] offset lookback), so a gap shorter than the
+#      window cannot empty that either.
+#   3. Each rule is ANDed with an up{} condition covering the side that could
+#      be falsely empty. Before the exporter has a full lookback of history,
+#      the reference guard has no data and every rule stays silent, which is
+#      the correct cold-start behaviour.
+
+groups:
+  - name: ipa_access_alerts
+    rules:
+      - alert: IpaPrivilegedGroupMemberAdded
+        # Privilege escalation. Legitimate during an admin handover, and then
+        # it is still the one membership change worth reading the same day.
+        expr: |
+          (
+              max_over_time(ipa_group_member{group=~"{{ item.value.ipa_privileged_group_regex }}"}[{{ item.value.ipa_drift_settle }}])
+            unless
+              max_over_time(ipa_group_member{group=~"{{ item.value.ipa_privileged_group_regex }}"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }})
+          )
+          and on() (avg_over_time(up{job="ipa_access"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }}) > 0.5)
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/access-drift-alert.md"
+          summary: "{{ '{{ $labels.user }}' }} was added to the privileged IPA group {{ '{{ $labels.group }}' }}"
+          description: >-
+            Effective membership of {{ '{{ $labels.group }}' }} gained
+            {{ '{{ $labels.user }}' }} within the last {{ item.value.ipa_drift_lookback }}.
+            If you did not do this, treat it as a directory compromise.
+
+      - alert: IpaGroupMemberAdded
+        expr: |
+          (
+              max_over_time(ipa_group_member{group!~"{{ item.value.ipa_privileged_group_regex }}"}[{{ item.value.ipa_drift_settle }}])
+            unless
+              max_over_time(ipa_group_member{group!~"{{ item.value.ipa_privileged_group_regex }}"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }})
+          )
+          and on() (avg_over_time(up{job="ipa_access"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }}) > 0.5)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/access-drift-alert.md"
+          summary: "{{ '{{ $labels.user }}' }} was added to the IPA group {{ '{{ $labels.group }}' }}"
+          description: >-
+            Expected on the day you onboard someone - the onboarding seeds
+            role and entitlement groups. Unexpected otherwise.
+
+      - alert: IpaGroupMemberRemoved
+        # Guarded on the CURRENT side: the reference set exists by definition,
+        # what could be falsely empty is now. min_over_time == 1 demands an
+        # unbroken up across the settle window before absence is believed.
+        expr: |
+          (
+              max_over_time(ipa_group_member[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }})
+            unless
+              max_over_time(ipa_group_member[{{ item.value.ipa_drift_settle }}])
+          )
+          and on() (min_over_time(up{job="ipa_access"}[{{ item.value.ipa_drift_settle }}]) == 1)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/access-drift-alert.md"
+          summary: "{{ '{{ $labels.user }}' }} lost membership of the IPA group {{ '{{ $labels.group }}' }}"
+          description: >-
+            Expected on the day you offboard someone. Otherwise it is a loss of
+            access someone will report as breakage within the hour.
+
+      - alert: IpaWatchedGroupMissing
+        # The exporter reports 0 for a configured group that does not exist. A
+        # renamed or deleted group would otherwise silently empty every
+        # membership series under it and read as a mass removal.
+        expr: max_over_time(ipa_group_present[{{ item.value.ipa_drift_settle }}]) == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/access-drift-alert.md"
+          summary: "IPA group {{ '{{ $labels.group }}' }} is watched by the exporter but does not exist"
+          description: >-
+            Either the group was renamed or deleted in IPA, or
+            ipa_access_exporter_groups still names an old one.
+
+      - alert: IpaUserReEnabled
+        # Offboarding disables the account; nothing re-enables it. A 0 -> 1
+        # transition is either a deliberate return or a reversal of a
+        # revocation, and both are worth reading.
+        expr: |
+          (min_over_time(ipa_user_enabled[{{ item.value.ipa_drift_settle }}]) == 1)
+          and
+          (max_over_time(ipa_user_enabled[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }}) == 0)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/access-drift-alert.md"
+          summary: "IPA account {{ '{{ $labels.user }}' }} was re-enabled"
+          description: >-
+            The account was disabled {{ item.value.ipa_drift_lookback }} ago and is
+            active now. Confirm it was you.
+
+      - alert: IpaCaDown
+        # The failure the expiry rules above cannot see: the CA is reachable,
+        # unexpired and not issuing. No up{} guard - ipa_ca_up exists only on a
+        # scrape that succeeded, so a `directory` that is wholly down takes the
+        # series away instead of zeroing it, and pages as HostDown.
+        expr: ipa_ca_up == 0
+        for: {{ item.value.ipa_ca_down_for }}
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/ca-not-answering.md"
+          summary: "The Dogtag CA on directory is not answering"
+          description: >-
+            No certificate issuance, no OCSP and no CRL renewal while this
+            holds, and nothing else reports it: the unit can read active with
+            the webapp gone. ipa_ca_probe_http_code carries what the probe got.
+
+      - alert: IpaCrlExpired
+        # The second half of the same failure, and the one with a blast radius
+        # outside this host: past nextUpdate every relying party is checking
+        # revocation against a document that is no longer valid.
+        expr: (ipa_crl_next_update_seconds - time()) < 0
+        for: {{ item.value.ipa_crl_expired_for }}
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/ca-not-answering.md"
+          summary: "The published IPA CRL is past its next update"
+          description: >-
+            The CA has not published a CRL in time. ipa_crl_this_update_seconds
+            says when it last managed one; if IpaCaDown is firing too, that is
+            the cause and this resolves with it.
+
+      - alert: IpaCertificateExpiringSoon
+        # Disjoint from the critical rule below, so the two never both fire and
+        # no inhibition is needed. status="valid" excludes already-expired and
+        # revoked certificates left behind on user entries.
+        expr: |
+          (ipa_certificate_not_after_seconds{kind=~"user|host",status="valid"} - time()) < {{ item.value.ipa_cert_warn_seconds }}
+          and
+          (ipa_certificate_not_after_seconds{kind=~"user|host",status="valid"} - time()) >= {{ item.value.ipa_cert_critical_seconds }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/certificate-expiring.md"
+          summary: "Dogtag certificate for {{ '{{ $labels.holder }}' }} expires in under {{ (item.value.ipa_cert_warn_seconds | int / 86400) | round(0, 'floor') | int }} days"
+          description: >-
+            serial {{ '{{ $labels.serial }}' }}, kind {{ '{{ $labels.kind }}' }}.
+            Renewal needs the holder present - see the runbook.
+
+      - alert: IpaCertificateExpiringCritical
+        expr: |
+          (ipa_certificate_not_after_seconds{kind=~"user|host",status="valid"} - time()) < {{ item.value.ipa_cert_critical_seconds }}
+          and
+          (ipa_certificate_not_after_seconds{kind=~"user|host",status="valid"} - time()) > 0
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/certificate-expiring.md"
+          summary: "Dogtag certificate for {{ '{{ $labels.holder }}' }} expires in under {{ (item.value.ipa_cert_critical_seconds | int / 86400) | round(0, 'floor') | int }} days"
+          description: >-
+            serial {{ '{{ $labels.serial }}' }}, kind {{ '{{ $labels.kind }}' }}.
+            A user certificate that lapses takes the VPN with it.
+
+      - alert: IpaCaCertificateExpiring
+        # The trust root. Long horizon on purpose: renewing it means reissuing
+        # everything it signed and re-trusting the fleet, which is a project.
+        # status="valid" matches the other cert rules: an expired root would
+        # otherwise alert forever once past its own notAfter.
+        expr: (ipa_certificate_not_after_seconds{kind="ca",status="valid"} - time()) < {{ item.value.ipa_ca_cert_warn_seconds }}
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/certificate-expiring.md"
+          summary: "Dogtag CA certificate {{ '{{ $labels.holder }}' }} expires within {{ (item.value.ipa_ca_cert_warn_seconds | int / 86400) | round(0, 'floor') | int }} days"
+          description: >-
+            Nothing in this repository renews the CA. Everything it signed dies
+            with it - VPN, internal HTTPS, NFS service certs.
+
+      - alert: IpaTrustAnchorCertificateExpiring
+        # kind="trust" is the third-party chain le_cert.yml adds to
+        # /etc/ipa/ca.crt so IPA-internal clients can verify the LE HTTP cert
+        # (ISRG Root X1 and the current intermediates) - not the Dogtag CA.
+        # These self-heal: acme_issuer rotates the leaf, and both le_cert.yml
+        # and ipa-le-cert-reinstall.sh.j2 install any chain member that isn't
+        # already trusted. Short horizon and info severity because this is a
+        # heads-up, not a task.
+        expr: (ipa_certificate_not_after_seconds{kind="trust",status="valid"} - time()) < {{ item.value.ipa_cert_warn_seconds }}
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/certificate-expiring.md"
+          summary: "Trust anchor {{ '{{ $labels.holder }}' }} expires within {{ (item.value.ipa_cert_warn_seconds | int / 86400) | round(0, 'floor') | int }} days"
+          description: >-
+            Not the Dogtag CA - a third-party cert IPA trusts to verify the
+            LE chain on directory. See the runbook before doing anything.
+
+      - alert: IpaAccessExporterDown
+        # Not an absence guard: up{} exists for a configured target whether or
+        # not the exporter answers, so this cannot fire label-less. A `directory`
+        # HostDown inhibits it (same instance label).
+        expr: up{job="ipa_access"} == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/access-drift-alert.md"
+          summary: "The IPA access exporter on directory is unreachable"
+          description: >-
+            While it is down there is no membership history and no drift
+            detection, and the gap becomes a hole in the audit record.
+
+      - alert: IpaAccessExporterDegraded
+        expr: ipa_access_exporter_source_success == 0
+        for: {{ item.value.ipa_exporter_degraded_for }}
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/access/access-drift-alert.md"
+          summary: "The IPA access exporter cannot read its {{ '{{ $labels.source }}' }} source"
+          description: >-
+            Expiry reporting continues. With the CRL unreadable a revoked but
+            unexpired certificate reads as valid, which is noise in the expiry
+            alerts, not silence.

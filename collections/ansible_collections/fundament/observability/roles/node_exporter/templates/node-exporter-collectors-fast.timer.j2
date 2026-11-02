@@ -1,0 +1,11 @@
+[Unit]
+Description=node_exporter fast textfile collectors
+
+[Timer]
+Unit=node-exporter-collectors@fast.service
+OnBootSec={{ node_exporter_collectors_fast_boot }}
+OnUnitActiveSec={{ node_exporter_collectors_fast_interval }}
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

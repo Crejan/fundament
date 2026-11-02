@@ -1,7 +1,0 @@
----
-# An invented fixture role: only its declaration exists.
-argument_specs:
-  main:
-    short_description: The diag toolkit.
-    options:
-      diag_timeout: {type: int, default: 30, description: Seconds a verb may run.}

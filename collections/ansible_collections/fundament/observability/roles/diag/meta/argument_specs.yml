@@ -1,0 +1,53 @@
+---
+argument_specs:
+  main:
+    short_description: Installs the released diag package and wires its dispatcher
+    options:
+      diag_wheel:
+        type: str
+        description: 'The package: a wheel path on the controller, or an https URL.'
+        default: ''
+      diag_wheel_sha256:
+        type: str
+        description: Its sha256.
+        default: ''
+      diag_kit_prefix:
+        type: path
+        description: The host kit's prefix; programs run on its interpreter. Bound.
+        default: /opt/fundament
+      diag_textfile_dir:
+        type: path
+        description: The kit's textfile directory. Bound.
+        default: /var/lib/node_exporter/textfile
+      diag_account:
+        type: str
+        description: The dispatcher's account, the model's command account. Bound.
+        default: diag-agent
+      diag_nouns:
+        type: list
+        description: The nouns this host carries. Bound.
+        elements: str
+        default:
+        - sys
+        - net
+        - fs
+      diag_identities:
+        type: dict
+        description: Identity -> {nouns}, narrowing it. Bound.
+        default: {}
+      diag_key:
+        type: str
+        description: The agent's public key line; empty means no agent. Bound.
+        default: ''
+      diag_from:
+        type: str
+        description: from= of the key line, comma-separated. Bound.
+        default: ''
+      diag_expiry_days:
+        type: int
+        description: Lifetime of the key line. Bound.
+        default: 365
+      diag_policy:
+        type: dict
+        description: Further settings of the package's policy file, as `diag policy` lists them.
+        default: {}

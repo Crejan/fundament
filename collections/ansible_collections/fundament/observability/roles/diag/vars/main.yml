@@ -1,0 +1,5 @@
+---
+# The layout the package's defaults assume (its README, "For a provisioning product").
+diag_prefix: /opt/diag-tools
+diag_sbin: /usr/local/sbin
+diag_home: "/var/lib/{{ diag_account }}"

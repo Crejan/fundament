@@ -1,0 +1,45 @@
+# Rule pack smart.
+#
+# Metrics come from roles/smart_exporter (smartmon.prom textfile). These rules
+# cover the SELF-TEST surface only: whether the drive was asked to re-read its
+# own media recently, and what it found. Attribute thresholds (reallocated
+# sectors, NVMe wear) live with the disk-health panels, not here.
+
+groups:
+  - name: smart_selftest_alerts
+    rules:
+      - alert: SmartSelfTestFailed
+        # The drive's own verdict on its newest self-test. Warning, not
+        # critical: a single failing member of a RAIDZ2 or a workstation's boot
+        # SSD is a "replace this week" job, and the acute cases (pool degraded,
+        # host down) already page on their own.
+        expr: smartmon_selftest_last_failed == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smartselftestfailed"
+          summary: "SMART self-test failed on {{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }})"
+          description: >-
+            Run `smartctl -a /dev/{{ '{{ $labels.device }}' }}` on
+            {{ '{{ $labels.instance }}' }} and plan a replacement. Self-test
+            status code is exposed as smartmon_selftest_last_status.
+
+      - alert: SmartSelfTestOverdue
+        # Power-on hours is the only clock the ATA self-test log carries, so a
+        # drive that is switched off ages towards the threshold more slowly
+        # than the calendar does.
+        expr: |
+          (smartmon_power_on_hours - on(instance, device) smartmon_selftest_last_lifetime_hours) > {{ item.value.smart_selftest_max_power_on_hours }}
+          and on(instance, device) smartmon_selftest_supported == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smartselftestoverdue"
+          summary: 'No SMART self-test on {{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }}) for {{ '{{ printf "%.0f" $value }}' }} power-on hours'
+          description: >-
+            smart-selftest-short.timer has not produced a completed self-test on
+            this device. Check `systemctl status smart-selftest-short.timer` and
+            the journal of smart-selftest@short.service on
+            {{ '{{ $labels.instance }}' }}.

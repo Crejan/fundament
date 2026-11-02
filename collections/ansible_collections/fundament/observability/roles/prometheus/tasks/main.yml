@@ -1,0 +1,100 @@
+---
+# The metrics server: its config from the derived targets, exactly the active rule packs.
+- name: Refuse a platform the release pin does not cover
+  ansible.builtin.assert:
+    that: ansible_facts['architecture'] == 'x86_64'
+    fail_msg: The release pin is amd64.
+
+- name: Create the prometheus account
+  ansible.builtin.user:
+    name: prometheus
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Create the prometheus directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: prometheus
+    group: prometheus
+    mode: "0755"
+  loop:
+    - /etc/prometheus
+    - /etc/prometheus/rules
+    - /var/lib/prometheus
+
+- name: Read the installed prometheus version
+  ansible.builtin.command:
+    argv: [/usr/local/bin/prometheus, --version]
+  register: prometheus_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install prometheus when the version differs
+  ansible.builtin.include_tasks: install.yml
+  when:
+    - not ansible_check_mode
+    - (prometheus_installed.stdout | default('') ~ prometheus_installed.stderr | default(''))
+      is not search('version ' ~ prometheus_release.version ~ ' ')
+
+- name: Deploy the server configuration
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: prometheus
+    group: prometheus
+    mode: "0644"
+    validate: /usr/local/bin/promtool check config %s
+  notify: "prometheus: reload"
+
+- name: Report the rule packs this role carries no template for
+  ansible.builtin.debug:
+    msg: "Rule packs without a template, not rendered: {{ prometheus_rule_packs.keys() | difference(prometheus_shipped_packs) | join(', ') }}"
+  when: prometheus_rule_packs.keys() | difference(prometheus_shipped_packs) | length > 0
+
+- name: Deploy the active rule packs
+  ansible.builtin.template:
+    src: "rules/{{ item.key }}.yml.j2"
+    dest: "/etc/prometheus/rules/{{ item.key }}.yml"
+    owner: prometheus
+    group: prometheus
+    mode: "0644"
+    validate: /usr/local/bin/promtool check rules %s
+  loop: "{{ prometheus_rule_packs | dict2items | selectattr('key', 'in', prometheus_shipped_packs) | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  notify: "prometheus: reload"
+
+- name: List the rule files on the host
+  ansible.builtin.find:
+    paths: /etc/prometheus/rules
+    patterns: "*.yml"
+  register: prometheus_rule_files
+
+- name: Remove the rule files of packs no longer active
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ prometheus_rule_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: (item.path | basename | splitext | first) not in prometheus_rule_packs
+  notify: "prometheus: reload"
+
+- name: Deploy the prometheus unit
+  ansible.builtin.template:
+    src: prometheus.service.j2
+    dest: /etc/systemd/system/prometheus.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "prometheus: restart"
+
+- name: Enable and start prometheus
+  ansible.builtin.systemd_service:
+    name: prometheus
+    enabled: true
+    state: started
+    daemon_reload: true

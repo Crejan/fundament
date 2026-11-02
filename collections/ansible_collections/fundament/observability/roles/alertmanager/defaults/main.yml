@@ -1,0 +1,41 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+alertmanager_port: 9093
+alertmanager_external_url: http://localhost:9093/alertmanager/
+alertmanager_ui_url: ''
+alertmanager_kit_prefix: /opt/fundament
+alertmanager_smtp_smarthost: ''
+alertmanager_smtp_from: ''
+alertmanager_email_to: []
+alertmanager_user_emails: {}
+alertmanager_group_by:
+- alertname
+- severity
+alertmanager_critical_group_wait: 30s
+alertmanager_critical_group_interval: 5m
+alertmanager_critical_repeat_interval: 4h
+alertmanager_digest_severities: warning|info|notice
+alertmanager_digest_group_wait: 1h
+alertmanager_digest_repeat_interval: 24h
+alertmanager_digest_group_interval: 24h
+alertmanager_digest_subject_prefix: '[ALERT DIGEST]'
+alertmanager_chat_digest_group_interval: 5m
+alertmanager_immediate_group_wait: 30s
+alertmanager_immediate_group_interval: 5m
+alertmanager_immediate_repeat_interval: 12h
+alertmanager_watchdog_group_wait: 1m
+alertmanager_watchdog_group_interval: 168h
+alertmanager_watchdog_repeat_interval: 168h
+alertmanager_github_repo: ''
+alertmanager_github_token: ''
+alertmanager_github_webhook_port: 9094
+alertmanager_zulip_stream: ''
+alertmanager_zulip_subscribers: []
+alertmanager_zulip_rc: ''
+alertmanager_zulip_ungrouped_topic: digest
+alertmanager_zulip_webhook_port: 9095
+alertmanager_zulip_timeout: 10
+alertmanager_zulip_reconcile_interval: 900
+alertmanager_zulip_reconcile_grace: 3600
+alertmanager_zulip_reconcile_skip_alertnames:
+- Watchdog

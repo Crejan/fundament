@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: SMART health as a slow-tier collector, and self-test timers
+    options:
+      smart_exporter_textfile_dir:
+        type: path
+        description: The kit's textfile directory. Bound.
+        default: /var/lib/node_exporter/textfile
+      smart_exporter_selftest_short_schedule:
+        type: str
+        description: The weekly short test.
+        default: Sun *-*-* 04:00:00
+      smart_exporter_selftest_long_schedule:
+        type: str
+        description: The monthly long test.
+        default: '*-*-01 05:00:00'
+      smart_exporter_selftest_randomized_delay:
+        type: int
+        description: De-syncs the fleet.
+        default: 1800

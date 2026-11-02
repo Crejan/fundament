@@ -1,0 +1,24 @@
+[Unit]
+Description=Prometheus Node Exporter
+After={{ node_exporter_after }}
+Wants={{ node_exporter_wants }}
+
+[Service]
+User=node_exporter
+Group=node_exporter
+Type=simple
+ExecStart=/usr/local/bin/node_exporter \
+  --web.listen-address={{ node_exporter_listen_address }} \
+  --collector.textfile.directory={{ node_exporter_textfile_dir }} \
+  --collector.cpu.info \
+  --collector.bonding{% if node_exporter_systemd_units %} \
+  --collector.systemd \
+  --collector.systemd.unit-include={{ node_exporter_systemd_units }}{% endif %}{% for arg in node_exporter_extra_args %} \
+  {{ arg }}{% endfor %}
+
+{% if node_exporter_restart | length > 0 %}
+Restart={{ node_exporter_restart }}
+RestartSec=5
+{% endif %}
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,32 @@
+---
+# Restart order matters: driver, then upsd.
+# "nut: restart the driver" is two steps, and both are needed. The enumerator
+# reconciles systemd instances against the device list in ups.conf, so it
+# creates or removes nut-driver@<name> when a device is added or dropped - and
+# reports "no changes to reconcile" for anything else, leaving a running
+# driver on its old configuration. A changed threshold or MIB only takes
+# effect when the instance itself is restarted.
+
+- name: Reconcile the nut driver units
+  ansible.builtin.systemd:
+    name: nut-driver-enumerator.service
+    state: restarted
+    daemon_reload: true
+  listen: "nut: restart the driver"
+
+- name: Restart the nut driver instance
+  ansible.builtin.systemd:
+    name: "nut-driver@{{ nut_ups_name }}.service"
+    state: restarted
+  listen: "nut: restart the driver"
+
+- name: "nut: restart the server"
+  ansible.builtin.systemd:
+    name: nut-server.service
+    state: restarted
+
+- name: "nut: restart the decision timer"
+  ansible.builtin.systemd:
+    name: nut-shutdown-decide.timer
+    state: restarted
+    daemon_reload: true

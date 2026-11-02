@@ -1,0 +1,6 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+promtail_port: 9080
+promtail_data_dir: /var/lib/promtail
+promtail_scrape_paths:
+- /var/log/remote/*/*.log

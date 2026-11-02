@@ -1,0 +1,223 @@
+# Rule pack ups.
+#
+# Metrics come from roles/nut's textfile collector on {{ item.value.host }}.
+# The UPS feeds PSU-A only and PSU-B is on direct mains, so `OB` means the mains
+# supply is gone rather than that the UPS has failed - and a failed UPS is
+# invisible to everything except these rules. Nothing here acts: the halt is
+# nut-shutdown-decide's decision, on the host itself.
+
+groups:
+  - name: ups_alerts
+    rules:
+      - alert: UpsOnBattery
+        expr: nut_ups_status_flag{flag="OB"} == 1
+        for: {{ item.value.ups_onbattery_for }}
+        labels:
+          severity: warning
+          delivery: immediate
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "UPS on {{ '{{ $labels.instance }}' }} is running on battery"
+          description: >-
+            Mains power to the rack is gone. Remaining charge is
+            nut_battery_charge_percent, remaining runtime
+            nut_battery_runtime_seconds.
+
+      - alert: UpsOnBatteryProlonged
+        # The same condition held longer. A separate name rather than an
+        # escalation in place: both post, and the inhibition only silences
+        # equal alertnames, so this one never swallows the warning.
+        expr: nut_ups_status_flag{flag="OB"} == 1
+        for: {{ item.value.ups_onbattery_critical_for }}
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "UPS on {{ '{{ $labels.instance }}' }} has been on battery for {{ item.value.ups_onbattery_critical_for }}"
+          description: >-
+            This is a real power cut. The host halts on its own once the charge
+            reaches nut_battery_charge_low, and only if the shutdown is armed -
+            check nut_shutdown_armed.
+
+      - alert: UpsLowBattery
+        # Half the halt condition. No `for`: by the time one elapsed the host
+        # could already be halting.
+        expr: nut_ups_status_flag{flag="LB"} == 1
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "UPS on {{ '{{ $labels.instance }}' }} reports low battery"
+          description: >-
+            With OB also set, the next decider run halts the host unless the
+            mains-fed supply still has AC. Save what is running on the guests;
+            there is no second warning after this one.
+
+      - alert: UpsBatteryNeedsReplacement
+        # The UPS's own verdict on its battery. Warning: it protects nothing
+        # any more, but it protects nothing tomorrow morning too.
+        expr: nut_ups_status_flag{flag="RB"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "UPS on {{ '{{ $labels.instance }}' }} wants its battery replaced"
+
+      - alert: UpsOverloaded
+        expr: nut_ups_status_flag{flag="OVER"} == 1
+        for: {{ item.value.ups_onbattery_for }}
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "UPS on {{ '{{ $labels.instance }}' }} is overloaded"
+          description: >-
+            Load is nut_ups_load_percent. An overloaded UPS drops the load
+            instead of carrying it through the next cut.
+
+      - alert: UpsFault
+        expr: nut_ups_status_flag{flag=~"{{ item.value.ups_fault_flag_regex }}"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "UPS on {{ '{{ $labels.instance }}' }} reports {{ '{{ $labels.flag }}' }}"
+
+      - alert: UpsInputVoltageOutOfRange
+        # Gated on OB: on battery the input is 0 V by definition, which is the
+        # power cut already reported above, not a supply-quality problem.
+        expr: |
+          (nut_input_voltage_volts < {{ item.value.ups_input_voltage_min }} or nut_input_voltage_volts > {{ item.value.ups_input_voltage_max }})
+          and on(instance, ups) nut_ups_status_flag{flag="OB"} == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: 'Mains input at {{ '{{ $labels.instance }}' }} is {{ '{{ printf "%.0f" $value }}' }} V'
+
+      - alert: UpsShutdownDeclined
+        # The UPS emptied while the mains-fed supply still had AC, so the halt
+        # was declined and the host stayed up - by design. It still means a
+        # circuit tripped and the UPS now has no runtime left for the next cut.
+        expr: nut_shutdown_declined_triggered == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "A UPS halt on {{ '{{ $labels.instance }}' }} was declined - the mains supply still had AC"
+          description: >-
+            The UPS circuit failed on its own, not the mains. Find the tripped
+            breaker and let the UPS recharge. The marker stays until it is
+            deleted by hand.
+
+      - alert: UpsProtectionExhausted
+        # The decider's live verdict, not a marker: the host is carried by a
+        # feed with nothing left behind it - the UPS discharging or empty while
+        # the mains supply holds, or a flat battery under a UPS that is back
+        # online. No halt is due, and a single further fault is an unclean loss
+        # of the hypervisor. Resolves itself when the battery recovers.
+        expr: nut_power_protection_exhausted == 1
+        for: {{ item.value.ups_protection_exhausted_for }}
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "Power protection on {{ '{{ $labels.instance }}' }} is exhausted - the next fault is an unclean loss"
+          description: >-
+            Find the failed circuit and let the UPS recharge.
+            nut_battery_charge_percent and nut_ups_status_flag say which half
+            of the pair is gone.
+
+      - alert: UpsShutdownDryRunTriggered
+        # The decider reached a halt while disarmed. Warning, not critical:
+        # UpsLowBattery already carries the acute half, and this is the record
+        # that the path fired and that the host did not halt.
+        expr: nut_shutdown_dryrun_triggered == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "The UPS shutdown dry run on {{ '{{ $labels.instance }}' }} has fired"
+          description: >-
+            The decider found the mains supply without AC and would have
+            halted, but no halt command is armed. Either the live test
+            happened, or a real dual-circuit failure met a disarmed host. The
+            marker stays until it is deleted by hand.
+
+  - name: ups_reporting_alerts
+    # Absence and staleness. Only UpsMetricsMissing is scoped to
+    # {{ item.value.host }} and gated on it being scraped - it is the one
+    # written with absent(), so without the gate an unreachable host would
+    # report a broken collector instead of HostDown. The rest carry the real
+    # labels of a metric that is being scraped, and their `for` exceeds the
+    # staleness window, so an unreachable host cannot fire them.
+    rules:
+      - alert: UpsNotReporting
+        # `upsc` failed: the driver is not talking to the card, so charge,
+        # runtime and every status flag are stale from here on. Warning, since
+        expr: nut_upsc_success == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "NUT on {{ '{{ $labels.instance }}' }} cannot read the UPS"
+          description: >-
+            Check `upsc {{ '{{ $labels.ups }}' }}@localhost` and
+            `journalctl -u nut-server`. A wrong SNMPv3 identity presents the
+            same way as an unreachable card.
+
+      - alert: UpsMetricsStale
+        # One rule for both textfiles on the UPS host, because the halt reads
+        # one of each: nut.prom carries the state the rules above are written
+        # against, psu.prom the supply reading the decider consults. A second
+        # rule for psu.prom would fire on every BMC host in the fleet, for a
+        # fact that only decides a halt here.
+        expr: |
+          time() - node_textfile_mtime_seconds{instance="{{ item.value.host }}", file=~".*(nut|psu).prom"}
+          > {{ item.value.ups_stale_seconds }}
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "{{ '{{ $labels.file }}' }} on {{ '{{ $labels.instance }}' }} has stopped being rewritten"
+          description: >-
+            The halt decision reads both files. Past nut_psu_max_age_seconds
+            the decider stops believing psu.prom and reads the supply as
+            "cannot tell", which leans towards halting.
+
+      - alert: UpsDeciderNotRunning
+        # The timer is the only trigger there is. Stale means nothing is
+        # deciding the halt at all; 0 means it has never run.
+        expr: time() - nut_decide_last_run_seconds > {{ item.value.ups_decider_stale_seconds }}
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "The UPS halt decider on {{ '{{ $labels.instance }}' }} has stopped running"
+          description: >-
+            Check `systemctl status nut-shutdown-decide.timer` and the journal
+            of nut-shutdown-decide.service.
+
+      - alert: UpsMetricsMissing
+        expr: |
+          absent(nut_upsc_success{instance="{{ item.value.host }}"})
+          and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/mains-or-ups.md"
+          summary: "UPS metrics are absent on {{ item.value.host }} - collector not running"
+          description: >-
+            No UPS rule above can fire while this is true. Check the symlink in
+            /etc/node_exporter/collectors/ and the journal of
+            node-exporter-collectors@fast.service.

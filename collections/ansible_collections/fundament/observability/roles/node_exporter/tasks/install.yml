@@ -1,0 +1,26 @@
+---
+# The release pin is vars/main.yml: version, url and sha256 land together, so a raised
+# version lands on a host that already has a binary.
+- name: Download node_exporter
+  ansible.builtin.get_url:
+    url: "{{ node_exporter_release.url }}"
+    dest: "/tmp/node_exporter-{{ node_exporter_release.version }}.tar.gz"
+    checksum: "sha256:{{ node_exporter_release.sha256 }}"
+    mode: "0600"
+
+- name: Extract node_exporter
+  ansible.builtin.unarchive:
+    src: "/tmp/node_exporter-{{ node_exporter_release.version }}.tar.gz"
+    dest: /tmp
+    remote_src: true
+
+- name: Install the node_exporter binaries
+  ansible.builtin.copy:
+    src: "/tmp/node_exporter-{{ node_exporter_release.version }}.linux-amd64/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+    remote_src: true
+  loop: [node_exporter]
+  notify: "node_exporter: restart"

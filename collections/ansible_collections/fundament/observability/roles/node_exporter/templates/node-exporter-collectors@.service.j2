@@ -1,0 +1,13 @@
+[Unit]
+Description=node_exporter textfile collectors (%i tier)
+
+[Service]
+Type=oneshot
+User=root
+# The runner bounds each collector with its own `timeout` and always exits 0,
+# so let the aggregate run as long as its collectors need rather than have
+# systemd kill it at the 90s oneshot default.
+TimeoutStartSec=infinity
+Environment=NODE_EXPORTER_COLLECTOR_TIMEOUT={{ node_exporter_collectors_fast_timeout }}
+Environment=NODE_EXPORTER_TEXTFILE_DIR={{ node_exporter_textfile_dir }}
+ExecStart=/usr/local/bin/node-exporter-run-collectors %i

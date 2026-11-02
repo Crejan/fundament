@@ -1,0 +1,5 @@
+---
+bound:
+- syslog_client_server
+- syslog_client_server_port
+- syslog_client_transport

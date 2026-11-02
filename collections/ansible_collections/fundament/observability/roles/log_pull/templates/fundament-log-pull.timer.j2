@@ -1,0 +1,12 @@
+# fundament log_pull. Persistent so a container that was down
+# over a run catches up on boot instead of waiting for the next hour.
+[Unit]
+Description=Periodic mirror of the logs of hosts that cannot forward
+
+[Timer]
+OnCalendar={{ log_pull_interval }}
+RandomizedDelaySec={{ log_pull_randomized_delay }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

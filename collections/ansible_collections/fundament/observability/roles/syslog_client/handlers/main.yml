@@ -1,0 +1,5 @@
+---
+- name: "syslog_client: restart rsyslog"
+  ansible.builtin.systemd_service:
+    name: rsyslog
+    state: restarted

@@ -1,0 +1,12 @@
+# Rule pack disk-unseal. Producer: fundament.linux.disk_encryption, written at converge.
+groups:
+  - name: disk_unseal_alerts
+    rules:
+      - alert: DiskUnsealFailing
+        expr: fundament_disk_unseal_state{state!="ok"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-unseal.md"
+          summary: "Disk {{ '{{ $labels.device }}' }} on {{ '{{ $labels.instance }}' }} does not unseal: {{ '{{ $labels.state }}' }}"

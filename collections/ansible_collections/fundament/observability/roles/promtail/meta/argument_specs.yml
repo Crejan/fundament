@@ -1,0 +1,23 @@
+---
+argument_specs:
+  main:
+    short_description: Ships the log archive's tree to the log store
+    options:
+      promtail_port:
+        type: int
+        description: Local /metrics and /ready, not ingestion.
+        default: 9080
+      promtail_data_dir:
+        type: path
+        description: The positions file.
+        default: /var/lib/promtail
+      promtail_loki_url:
+        type: str
+        description: The log store's push URL. Bound.
+        required: true
+      promtail_scrape_paths:
+        type: list
+        description: What it tails.
+        elements: str
+        default:
+        - /var/log/remote/*/*.log

@@ -1,0 +1,64 @@
+---
+# Ships the log archive's tree to the log store.
+
+- name: Ensure the keyring directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add the Grafana signing key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+
+- name: Add the Grafana repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+    state: present
+    filename: grafana
+
+- name: Install promtail
+  ansible.builtin.apt:
+    name: promtail
+    state: present
+    update_cache: true
+
+- name: Ensure the promtail group exists
+  ansible.builtin.group:
+    name: promtail
+    system: true
+
+# The archive's files are 0640 syslog:adm.
+- name: Set the primary group and join adm
+  ansible.builtin.user:
+    name: promtail
+    group: promtail
+    groups: adm
+    append: true
+  notify: "promtail: restart"
+
+- name: Ensure the state directory exists
+  ansible.builtin.file:
+    path: "{{ promtail_data_dir }}"
+    state: directory
+    owner: promtail
+    group: promtail
+    mode: "0750"
+
+- name: Deploy the promtail configuration
+  ansible.builtin.template:
+    src: promtail-config.yml.j2
+    dest: /etc/promtail/config.yml
+    owner: promtail
+    group: promtail
+    mode: "0640"
+  notify: "promtail: restart"
+
+- name: Enable and start promtail
+  ansible.builtin.systemd_service:
+    name: promtail
+    enabled: true
+    state: started
+    daemon_reload: true

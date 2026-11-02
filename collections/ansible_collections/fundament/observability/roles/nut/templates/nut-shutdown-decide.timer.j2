@@ -1,0 +1,13 @@
+# fundament nut. The only trigger for the halt decision.
+# AccuracySec, because systemd's default minute of slack would swallow the
+# interval whole.
+[Unit]
+Description=Periodic re-evaluation of the NUT dual-PSU halt decision
+
+[Timer]
+OnBootSec={{ nut_decide_interval }}s
+OnUnitActiveSec={{ nut_decide_interval }}s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

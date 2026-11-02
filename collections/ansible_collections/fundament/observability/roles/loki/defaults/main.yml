@@ -1,0 +1,6 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+loki_port: 3100
+loki_data_dir: /var/lib/loki
+loki_retention_period: 720h
+loki_alertmanager_url: ''

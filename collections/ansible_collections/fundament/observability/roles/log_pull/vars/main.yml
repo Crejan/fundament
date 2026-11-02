@@ -1,0 +1,6 @@
+---
+# The sources with their name, the metric's `source` label: a mapping cannot carry a name
+# twice, which would make the exporter drop the whole textfile.
+log_pull_jobs: "{{ log_pull_sources.values() | list }}"
+log_pull_key_dest: /root/.ssh/id_log_pull
+log_pull_settings_file: /etc/fundament/log-pull.json

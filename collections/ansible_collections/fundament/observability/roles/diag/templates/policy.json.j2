@@ -1,0 +1,1 @@
+{{ {'nouns': diag_nouns, 'principal': diag_account, 'principal_home': diag_home, 'textfile_dir': diag_textfile_dir, 'kit_prefix': diag_prefix, 'kit_python': diag_prefix ~ '/venv/bin/python'} | combine(diag_policy) | to_nice_json }}

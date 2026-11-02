@@ -1,0 +1,12 @@
+[Unit]
+Description=node_exporter slow textfile collectors
+
+[Timer]
+Unit=node-exporter-collectors@slow.service
+OnBootSec={{ node_exporter_collectors_slow_boot }}
+OnUnitActiveSec={{ node_exporter_collectors_slow_interval }}
+RandomizedDelaySec={{ node_exporter_collectors_slow_jitter }}
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

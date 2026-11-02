@@ -1,0 +1,70 @@
+---
+# The log store, from the same repository as the dashboard server.
+
+- name: Ensure the keyring directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add the Grafana signing key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+
+- name: Add the Grafana repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+    state: present
+    filename: grafana
+
+- name: Install loki
+  ansible.builtin.apt:
+    name: loki
+    state: present
+    update_cache: true
+
+# The package creates the user but no group, so the data tree would have no real owner.
+- name: Ensure the loki group exists
+  ansible.builtin.group:
+    name: loki
+    system: true
+
+- name: Put the loki user in it
+  ansible.builtin.user:
+    name: loki
+    group: loki
+  notify: "loki: restart"
+
+- name: Ensure the data directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: loki
+    group: loki
+    mode: "0750"
+  loop:
+    - "{{ loki_data_dir }}"
+    - "{{ loki_data_dir }}/chunks"
+    - "{{ loki_data_dir }}/rules"
+    - "{{ loki_data_dir }}/tsdb-shipper-active"
+    - "{{ loki_data_dir }}/tsdb-shipper-cache"
+    - "{{ loki_data_dir }}/compactor"
+    - "{{ loki_data_dir }}/wal"
+
+- name: Deploy the loki configuration
+  ansible.builtin.template:
+    src: loki-config.yml.j2
+    dest: /etc/loki/config.yml
+    owner: loki
+    group: loki
+    mode: "0640"
+  notify: "loki: restart"
+
+- name: Enable and start loki
+  ansible.builtin.systemd_service:
+    name: loki
+    enabled: true
+    state: started
+    daemon_reload: true

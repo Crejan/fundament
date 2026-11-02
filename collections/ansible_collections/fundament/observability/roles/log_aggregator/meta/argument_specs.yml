@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: Receives remote syslog and files it per host
+    options:
+      log_aggregator_tcp_port:
+        type: int
+        description: The sink's endpoint port. Bound.
+        default: 514
+      log_aggregator_udp_port:
+        type: int
+        description: UDP intake for appliances.
+        default: 514
+      log_aggregator_remote_log_dir:
+        type: path
+        description: The archive, one directory per host.
+        default: /var/log/remote
+      log_aggregator_retention_days:
+        type: int
+        description: Logrotate generations kept. Bound.
+        default: 90

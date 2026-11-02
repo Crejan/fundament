@@ -1,0 +1,58 @@
+---
+- name: Refuse a bot credential the bridge cannot read
+  ansible.builtin.assert:
+    that:
+      - alertmanager_zulip_subscribers | length > 0
+      - alertmanager_zulip_rc is search('(?m)^\\s*\\[api\\]\\s*\\Z') or alertmanager_zulip_rc is search('\\[api\\]')
+      - alertmanager_zulip_rc is search('(?m)^\\s*email\\s*=\\s*\\S')
+      - alertmanager_zulip_rc is search('(?m)^\\s*key\\s*=\\s*\\S')
+      - alertmanager_zulip_rc is search('(?m)^\\s*site\\s*=\\s*\\S')
+    fail_msg: >-
+      The chat receiver needs at least one subscriber (its identity group's persons with a
+      mail address) and the bot's zuliprc with an [api] section carrying email, key and site.
+    quiet: true
+  no_log: true
+
+- name: Deploy the chat bridge
+  ansible.builtin.copy:
+    src: alert-zulip-webhook
+    dest: /usr/local/bin/alert-zulip-webhook
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "alertmanager: restart the chat bridge"
+
+- name: Deploy the chat bridge's settings
+  ansible.builtin.template:
+    src: zulip-webhook.json.j2
+    dest: /etc/alertmanager/zulip-webhook.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "alertmanager: restart the chat bridge"
+
+- name: Deploy the bot credential
+  ansible.builtin.copy:
+    content: "{{ alertmanager_zulip_rc }}"
+    dest: /etc/alertmanager/zuliprc
+    owner: alertmanager
+    group: alertmanager
+    mode: "0600"
+  no_log: true
+  notify: "alertmanager: restart the chat bridge"
+
+- name: Deploy the chat bridge's unit
+  ansible.builtin.template:
+    src: alert-zulip-webhook.service.j2
+    dest: /etc/systemd/system/alert-zulip-webhook.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "alertmanager: restart the chat bridge"
+
+- name: Enable and start the chat bridge
+  ansible.builtin.systemd_service:
+    name: alert-zulip-webhook
+    enabled: true
+    state: started
+    daemon_reload: true

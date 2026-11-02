@@ -1,0 +1,184 @@
+{
+  "id": null,
+  "uid": "ipa-access",
+  "title": "FreeIPA Access State",
+  "tags": ["ipa", "identity", "directory"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": { "from": "now-7d", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Exporter freshness",
+      "description": "Time since the exporter last rebuilt its view of IPA. Everything else here is only as current as this number - a stale exporter means membership drift is happening unobserved, not that none is happening.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max(ipa_access_exporter_generated_timestamp_seconds)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 3600 }, { "color": "red", "value": 7200 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Sources failing",
+      "description": "Collection sources the exporter could not read. A partial scrape is the dangerous case: groups still report members, but absence no longer means removal.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(ipa_access_exporter_source_success == 0) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Enabled users",
+      "description": "IPA users not disabled. Offboarding is ipa user-disable, so this falling by one is what a completed offboarding looks like from here.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(ipa_user_enabled == 1) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "noValue": "NO DATA" }, "overrides": [] },
+      "options": { "colorMode": "none", "graphMode": "area", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Nearest certificate expiry",
+      "description": "Time until the soonest-expiring certificate the exporter tracks. Covers the Dogtag-issued service and user VPN certs; see IpaCertificateExpiringSoon and IpaCertificateExpiringCritical for the alert thresholds.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "min(ipa_certificate_not_after_seconds{status=\"valid\"}) - time()", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 1209600 }, { "color": "green", "value": 2592000 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Certificates by expiry",
+      "description": "Sorted soonest first. The 20-year Dogtag root and the 2-year caIPAserviceCert issues both land here, which is the only place their dates are recorded outside the CA itself.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "ipa_certificate_not_after_seconds - time()", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "instance": true, "job": true, "serial": true }, "renameByName": { "holder": "Holder", "kind": "Kind", "status": "Status", "Value": "Expires in" } } },
+        { "id": "sortBy", "options": { "fields": {}, "sort": [ { "field": "Expires in", "desc": false } ] } }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "auto" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Expires in" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 1209600 }, { "color": "green", "value": 2592000 } ] } } ] }
+        ]
+      },
+      "options": { "showHeader": true }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Watched group sizes",
+      "description": "One line per watched group. A step here is exactly what IpaGroupMemberAdded and IpaGroupMemberRemoved fire on - this panel is where you see which group moved and when, after the alert tells you that something did.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 0, "showPoints": "auto", "lineInterpolation": "stepAfter" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": [ "last" ], "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count by (group) (ipa_group_member)", "legendFormat": "{{group}}" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Group membership",
+      "description": "Current direct members per watched group. Nested memberships are reported separately as ipa_group_nested and are not folded in here - a user can hold an entitlement through a nested group without appearing in this table.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 12, "w": 12, "x": 0, "y": 13 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "ipa_group_member", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "instance": true, "job": true, "Value": true }, "renameByName": { "group": "Group", "user": "User" } } },
+        { "id": "sortBy", "options": { "fields": {}, "sort": [ { "field": "Group", "desc": false } ] } }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "align": "auto" } }, "overrides": [] },
+      "options": { "showHeader": true }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Nested groups",
+      "description": "Group-in-group edges. These are how the role-*/ent-* taxonomy grants entitlements, so an unexpected edge here widens access without changing any group's direct membership.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 12, "w": 12, "x": 12, "y": 13 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "ipa_group_nested", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "instance": true, "job": true, "Value": true }, "renameByName": { "group": "Group", "member": "Nested member" } } },
+        { "id": "sortBy", "options": { "fields": {}, "sort": [ { "field": "Group", "desc": false } ] } }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "align": "auto" } }, "overrides": [] },
+      "options": { "showHeader": true }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Disabled users",
+      "description": "Users present in IPA but disabled. A name reappearing as enabled raises IpaUserReEnabled - that is the offboarding-reversal signal.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 25 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "ipa_user_enabled == 0", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "instance": true, "job": true, "Value": true }, "renameByName": { "user": "User" } } }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "align": "auto" } }, "overrides": [] },
+      "options": { "showHeader": true }
+    }
+  ]
+}

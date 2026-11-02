@@ -1,0 +1,16 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+diag_wheel: ''
+diag_wheel_sha256: ''
+diag_kit_prefix: /opt/fundament
+diag_textfile_dir: /var/lib/node_exporter/textfile
+diag_account: diag-agent
+diag_nouns:
+- sys
+- net
+- fs
+diag_identities: {}
+diag_key: ''
+diag_from: ''
+diag_expiry_days: 365
+diag_policy: {}

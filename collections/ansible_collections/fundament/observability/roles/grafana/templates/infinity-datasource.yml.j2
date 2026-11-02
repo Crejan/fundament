@@ -1,0 +1,16 @@
+# fundament.
+# Infinity datasource feeds the Node Graph topology panel from the local
+# topology-exporter (LLDP/bond shaping into nodes+edges JSON).
+apiVersion: 1
+
+datasources:
+  - name: Topology (Infinity)
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    url: {{ grafana_topology_exporter_url }}
+    isDefault: false
+    editable: false
+    uid: "000000004"
+    jsonData:
+      # Query base URL; per-panel queries append /topology and pick nodes/edges.
+      global_queries: []

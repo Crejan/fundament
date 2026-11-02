@@ -1,0 +1,177 @@
+#!/bin/bash
+# SMART disk-health exporter for the node_exporter textfile collector.
+# Runs `smartctl` (JSON) once per physical disk and emits smartmon_* metrics.
+# Metric families are emitted CONTIGUOUSLY (HELP/TYPE then all samples of that
+# family) — the textfile collector rejects a file with interleaved families.
+# Written atomically via a temp file + mv.
+set -u
+
+OUTPUT="${SMART_TEXTFILE_DIR:-{{ smart_exporter_textfile_dir }}}/smartmon.prom"
+TMP="${OUTPUT}.$$.tmp"
+
+command -v smartctl >/dev/null 2>&1 || exit 0
+command -v jq >/dev/null 2>&1 || exit 0
+
+prom_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\n'
+}
+
+# Discover devices ("name<TAB>type" per line) from smartctl --scan.
+mapfile -t DEVS < <(smartctl --scan -j 2>/dev/null \
+  | jq -r '.devices[]? | "\(.name)\t\(.type)"')
+
+# Query each device once; cache its JSON.
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+declare -a NAMES TYPES JSONS STJSONS
+N=0
+for line in "${DEVS[@]:-}"; do
+  [ -z "$line" ] && continue
+  dev=${line%%$'\t'*}
+  typ=${line#*$'\t'}
+  [ -z "$dev" ] && continue
+  smartctl -j -H -A -i "$dev" -d "$typ" > "$WORK/$N.json" 2>/dev/null
+  # Self-test capability (-c) and log (-l selftest) in a SEPARATE query on
+  # purpose: a device that refuses either must not be able to take the health
+  # query down with it. An empty file here costs only the selftest_* metrics.
+  smartctl -j -c -l selftest "$dev" -d "$typ" > "$WORK/$N.st.json" 2>/dev/null
+  NAMES[$N]=$(basename "$dev")
+  TYPES[$N]=$typ
+  JSONS[$N]="$WORK/$N.json"
+  STJSONS[$N]="$WORK/$N.st.json"
+  N=$((N + 1))
+done
+
+jqv() { jq -r "$1 // empty" "$2" 2>/dev/null; }
+
+# Emit a simple per-device numeric family from a jq path.
+emit_num() {
+  local metric=$1 type=$2 path=$3 help=$4 d v
+  echo "# HELP smartmon_${metric} ${help}"
+  echo "# TYPE smartmon_${metric} ${type}"
+  for ((d = 0; d < N; d++)); do
+    v=$(jqv "$path" "${JSONS[$d]}")
+    [ -n "$v" ] && printf 'smartmon_%s{device="%s"} %s\n' \
+      "$metric" "$(prom_escape "${NAMES[$d]}")" "$v"
+  done
+}
+
+# Same, but reading the self-test JSON.
+emit_st() {
+  local metric=$1 type=$2 path=$3 help=$4 d v
+  echo "# HELP smartmon_${metric} ${help}"
+  echo "# TYPE smartmon_${metric} ${type}"
+  for ((d = 0; d < N; d++)); do
+    v=$(jqv "$path" "${STJSONS[$d]}")
+    [ -n "$v" ] && printf 'smartmon_%s{device="%s"} %s\n' \
+      "$metric" "$(prom_escape "${NAMES[$d]}")" "$v"
+  done
+}
+
+# Emit a SATA/ATA attribute raw value selected by attribute id.
+emit_ata() {
+  local id=$1 metric=$2 help=$3 d v
+  echo "# HELP smartmon_${metric} ${help}"
+  echo "# TYPE smartmon_${metric} gauge"
+  for ((d = 0; d < N; d++)); do
+    v=$(jq -r --argjson id "$id" \
+      '.ata_smart_attributes.table[]? | select(.id==$id) | .raw.value' \
+      "${JSONS[$d]}" 2>/dev/null | head -n1)
+    [ -n "$v" ] && printf 'smartmon_%s{device="%s"} %s\n' \
+      "$metric" "$(prom_escape "${NAMES[$d]}")" "$v"
+  done
+}
+
+# --- self-test log ----------------------------------------------------------
+# ATA and NVMe report self-tests in different shapes, so each expression tries
+# ATA first and falls back to NVMe. Age is measured in DRIVE POWER-ON HOURS, not
+# wall clock: that is the only clock the ATA log carries, and it is the right
+# one - a powered-off drive cannot be tested.
+JQ_SELFTEST_SUPPORTED='(if (.ata_smart_data.capabilities.self_tests_supported // false)
+   or (.nvme_self_test_log != null) then 1 else 0 end)'
+
+JQ_SELFTEST_HOURS='((.ata_smart_self_test_log.standard.table[0].lifetime_hours
+   // .nvme_self_test_log.table[0].power_on_hours) // 0)'
+
+JQ_SELFTEST_STATUS='((.ata_smart_self_test_log.standard.table[0].status.value
+   // .nvme_self_test_log.table[0].self_test_result.value) // 0)'
+
+# ATA: prefer the explicit `passed` flag; otherwise status >= 3 is a failure
+# (0 completed clean, 1 aborted by host, 2 interrupted, 15 still running).
+# NVMe: result 5-8 are the failure codes; 1-4 and 9 are aborts.
+JQ_SELFTEST_FAILED='(if (.ata_smart_self_test_log.standard.table[0] // null) != null then
+     (.ata_smart_self_test_log.standard.table[0].status
+      | if (.passed != null) then (if .passed then 0 else 1 end)
+        elif (.value // 0) == 15 then 0
+        elif (.value // 0) >= 3 then 1
+        else 0 end)
+   elif (.nvme_self_test_log.table[0] // null) != null then
+     ((.nvme_self_test_log.table[0].self_test_result.value // 0)
+      | if . >= 5 and . <= 8 then 1 else 0 end)
+   else 0 end)'
+
+{
+  now=$(date +%s)
+  echo '# HELP smartmon_smartctl_run Unix timestamp of the last smartctl run.'
+  echo '# TYPE smartmon_smartctl_run gauge'
+  for ((d = 0; d < N; d++)); do
+    printf 'smartmon_smartctl_run{device="%s"} %s\n' \
+      "$(prom_escape "${NAMES[$d]}")" "$now"
+  done
+
+  echo '# HELP smartmon_device_info SMART device metadata (always 1).'
+  echo '# TYPE smartmon_device_info gauge'
+  for ((d = 0; d < N; d++)); do
+    j=${JSONS[$d]}
+    printf 'smartmon_device_info{device="%s",type="%s",model="%s",serial="%s",firmware="%s"} 1\n' \
+      "$(prom_escape "${NAMES[$d]}")" "$(prom_escape "${TYPES[$d]}")" \
+      "$(prom_escape "$(jqv '.model_name' "$j")")" \
+      "$(prom_escape "$(jqv '.serial_number' "$j")")" \
+      "$(prom_escape "$(jqv '.firmware_version' "$j")")"
+  done
+
+  echo '# HELP smartmon_device_smart_healthy SMART overall-health assessment (1=passed, 0=failed).'
+  echo '# TYPE smartmon_device_smart_healthy gauge'
+  for ((d = 0; d < N; d++)); do
+    v=$(jq -r 'if .smart_status.passed==true then 1 elif .smart_status.passed==false then 0 else empty end' \
+      "${JSONS[$d]}" 2>/dev/null)
+    [ -n "$v" ] && printf 'smartmon_device_smart_healthy{device="%s"} %s\n' \
+      "$(prom_escape "${NAMES[$d]}")" "$v"
+  done
+
+  emit_num temperature_celsius gauge '.temperature.current' \
+    'Current drive temperature in degrees Celsius.'
+  emit_num power_on_hours gauge '.power_on_time.hours' \
+    'Drive power-on time in hours.'
+
+  # NVMe health log
+  emit_num nvme_percentage_used gauge '.nvme_smart_health_information_log.percentage_used' \
+    'NVMe estimated endurance used (percent).'
+  emit_num nvme_available_spare_percent gauge '.nvme_smart_health_information_log.available_spare' \
+    'NVMe available spare (percent).'
+  emit_num nvme_media_errors counter '.nvme_smart_health_information_log.media_errors' \
+    'NVMe media and data-integrity errors.'
+  emit_num nvme_critical_warning gauge '.nvme_smart_health_information_log.critical_warning' \
+    'NVMe critical-warning bitmask (0=ok).'
+
+  emit_st selftest_supported gauge "$JQ_SELFTEST_SUPPORTED" \
+    'Device accepts SMART self-tests (1) or does not (0).'
+  emit_st selftest_last_lifetime_hours gauge "$JQ_SELFTEST_HOURS" \
+    'Drive power-on hours at the newest self-test log entry (0 = never tested).'
+  emit_st selftest_last_status gauge "$JQ_SELFTEST_STATUS" \
+    'Raw status/result code of the newest self-test log entry (0 = completed without error).'
+  emit_st selftest_last_failed gauge "$JQ_SELFTEST_FAILED" \
+    'Newest self-test log entry reports a failure (1) or does not (0).'
+
+  # SATA/ATA attributes (the ones worth alerting on)
+  emit_ata 5   reallocated_sector_count 'ATA reallocated sectors (raw).'
+  emit_ata 197 current_pending_sector   'ATA current pending sectors (raw).'
+  emit_ata 198 offline_uncorrectable    'ATA offline uncorrectable sectors (raw).'
+  emit_ata 199 udma_crc_error_count     'ATA UDMA CRC errors (raw).'
+
+  # Guarantee a zero exit for the group: the emit_* helpers end on a `[ -n ]`
+  # test that is false when the last device lacks the attribute (e.g. ATA
+  # attrs on an NVMe), which would otherwise fail the `&& mv` below and drop
+  # the whole file.
+  true
+} > "$TMP" && mv "$TMP" "$OUTPUT" || rm -f "$TMP"

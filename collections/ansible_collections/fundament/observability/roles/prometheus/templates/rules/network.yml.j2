@@ -1,0 +1,26 @@
+# Rule pack network.
+
+groups:
+  - name: network_alerts
+    rules:
+      - alert: BondDegraded
+        # A bond member link is down while the host stays up — silent capacity
+        # / redundancy loss.
+        expr: (node_bonding_slaves - node_bonding_active) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/network/link-or-bond-down.md"
+          summary: "Bond on {{ '{{ $labels.instance }}' }} degraded: a member link is down ({{ '{{ $labels.master }}' }})"
+
+      - alert: LLDPNeighborLost
+        # A local interface that previously had an LLDP neighbour now reports
+        # none. Warning only (no page) — re-patching is expected operationally.
+        expr: node_network_lldp_neighbor_present == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/network/link-or-bond-down.md"
+          summary: "LLDP neighbour lost on {{ '{{ $labels.instance }}' }}:{{ '{{ $labels.interface }}' }}"

@@ -1,0 +1,13 @@
+{{ log_aggregator_remote_log_dir }}/*/*.log {
+    daily
+    rotate {{ log_aggregator_retention_days }}
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 syslog adm
+    sharedscripts
+    postrotate
+        /usr/lib/rsyslog/rsyslog-rotate
+    endscript
+}

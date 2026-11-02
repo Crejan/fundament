@@ -1,0 +1,91 @@
+# Rule pack node: host down, disk, memory, CPU, failed units. Producer: node_exporter.
+{% set p = item.value %}
+groups:
+  - name: host_alerts
+    rules:
+{% if prometheus_expected_up %}
+      - alert: HostDown
+        expr: up{job="node", instance=~"{{ prometheus_expected_up | join('|') }}"} == 0 or up{job="prometheus"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/host-down.md"
+          summary: "Host {{ '{{ $labels.instance }}' }} is down"
+{% endif %}
+{% if prometheus_on_demand %}
+      # Switched off as a matter of course and carrying no shared service: it waits
+      # with the digest instead of alerting at once.
+      - alert: OnDemandHostDown
+        expr: up{job="node", instance=~"{{ prometheus_on_demand | join('|') }}"} == 0
+        for: 30m
+        labels:
+          severity: info
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/host-down.md"
+          summary: "Host {{ '{{ $labels.instance }}' }} is unreachable"
+{% endif %}
+      # Real local filesystems only: a network filesystem would alert once per client
+      # when the server's home fills, and per-user home datasets have their own rules.
+      - alert: HighDiskUsage
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|fuse.*|nfs.*|cifs|autofs"{% if p.home_mount_regex %}, mountpoint!~"{{ p.home_mount_regex }}"{% endif %}} / node_filesystem_size_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|fuse.*|nfs.*|cifs|autofs"{% if p.home_mount_regex %}, mountpoint!~"{{ p.home_mount_regex }}"{% endif %}}) * 100 > {{ 100 - p.disk_free_percent }}
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/disk-fills.md"
+          summary: "Disk usage above {{ 100 - p.disk_free_percent }}% on {{ '{{ $labels.instance }}' }} ({{ '{{ $labels.mountpoint }}' }})"
+{% if p.home_mount_regex %}
+      - alert: HighHomeUsage
+        expr: (1 - node_filesystem_avail_bytes{fstype="zfs", mountpoint=~"{{ p.home_mount_regex }}"} / node_filesystem_size_bytes{fstype="zfs", mountpoint=~"{{ p.home_mount_regex }}"}) * 100 > 95
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/disk-fills.md"
+          summary: "Home dataset above 95% full: {{ '{{ $labels.mountpoint }}' }} on {{ '{{ $labels.instance }}' }}"
+      # Routed to the user: the `user` label comes from the mountpoint's last component.
+      - alert: HomeUsageUserWarning
+        expr: label_replace((1 - node_filesystem_avail_bytes{fstype="zfs", mountpoint=~"{{ p.home_mount_regex }}"} / node_filesystem_size_bytes{fstype="zfs", mountpoint=~"{{ p.home_mount_regex }}"}) * 100 > 80, "user", "$1", "mountpoint", ".*/([^/]+)")
+        for: 1h
+        labels:
+          severity: notice
+          delivery: person
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/disk-fills.md"
+          summary: 'Your home directory is {{ '{{ printf "%.0f" $value }}' }}% full'
+          description: >-
+            Your home directory ({{ '{{ $labels.mountpoint }}' }}) is
+            {{ '{{ printf "%.0f" $value }}' }}% full. Once it reaches your
+            quota, new files can no longer be written and automatic backups may
+            be affected. Please remove files you no longer need, or ask an
+            administrator for a larger quota.
+{% endif %}
+      - alert: HighMemoryUsage
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory usage above 90% on {{ '{{ $labels.instance }}' }}"
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 90
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU usage above 90% on {{ '{{ $labels.instance }}' }}"
+{% if prometheus_watched_units %}
+  - name: service_alerts
+    rules:
+      # The exporter's systemd collector emits only the monitored units, so the two
+      # cannot drift; the matcher covers an exporter still running unrestricted.
+      - alert: SystemdServiceFailed
+        expr: node_systemd_unit_state{state="failed", name=~"{{ prometheus_watched_units }}"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/when-it-breaks.md"
+          summary: "Service {{ '{{ $labels.name }}' }} failed on {{ '{{ $labels.instance }}' }}"
+{% endif %}

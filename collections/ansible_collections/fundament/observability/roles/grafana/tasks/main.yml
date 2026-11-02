@@ -1,0 +1,156 @@
+---
+# The dashboard server: exactly the active dashboards, vendored, no downloads.
+- name: Install the repository's prerequisites
+  ansible.builtin.apt:
+    name: [apt-transport-https]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure the keyring directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add the Grafana signing key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+
+- name: Add the Grafana repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+    state: present
+    filename: grafana
+
+- name: Install grafana
+  ansible.builtin.apt:
+    name: grafana
+    state: present
+    update_cache: true
+
+# A bind mount lands root-owned over the package's directory.
+- name: Own the data directory
+  ansible.builtin.file:
+    path: /var/lib/grafana
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0750"
+  notify: "grafana: restart"
+
+- name: Deploy the metrics datasource
+  ansible.builtin.template:
+    src: datasource.yml.j2
+    dest: /etc/grafana/provisioning/datasources/prometheus.yml
+    owner: grafana
+    group: grafana
+    mode: "0640"
+  when: grafana_prometheus_url | length > 0
+  notify: "grafana: restart"
+
+- name: Deploy the log store datasource
+  ansible.builtin.template:
+    src: loki-datasource.yml.j2
+    dest: /etc/grafana/provisioning/datasources/loki.yml
+    owner: grafana
+    group: grafana
+    mode: "0640"
+  when: grafana_loki_url | length > 0
+  notify: "grafana: restart"
+
+- name: Deploy the alerting datasource
+  ansible.builtin.template:
+    src: alertmanager-datasource.yml.j2
+    dest: /etc/grafana/provisioning/datasources/alertmanager.yml
+    owner: grafana
+    group: grafana
+    mode: "0640"
+  when: grafana_alertmanager_url | length > 0
+  notify: "grafana: restart"
+
+- name: Deploy the dashboard provider
+  ansible.builtin.template:
+    src: dashboard-provider.yml.j2
+    dest: /etc/grafana/provisioning/dashboards/default.yml
+    owner: grafana
+    group: grafana
+    mode: "0640"
+  notify: "grafana: restart"
+
+- name: Create the dashboards directory
+  ansible.builtin.file:
+    path: /var/lib/grafana/dashboards
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0755"
+
+- name: Report the dashboards this role carries no file for
+  ansible.builtin.debug:
+    msg: "Dashboards without a file, not rendered: {{ grafana_dashboards | difference(grafana_shipped_dashboards) | join(', ') }}"
+  when: grafana_dashboards | difference(grafana_shipped_dashboards) | length > 0
+
+- name: Deploy the active dashboards
+  ansible.builtin.copy:
+    src: "dashboards/{{ item }}.json"
+    dest: "/var/lib/grafana/dashboards/{{ item }}.json"
+    owner: grafana
+    group: grafana
+    mode: "0644"
+  loop: "{{ grafana_dashboards | intersect(grafana_shipped_dashboards) }}"
+  notify: "grafana: restart"
+
+- name: List the dashboards on the host
+  ansible.builtin.find:
+    paths: /var/lib/grafana/dashboards
+    patterns: "*.json"
+  register: grafana_dashboard_files
+
+- name: Remove the dashboards no longer active
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ grafana_dashboard_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: (item.path | basename | splitext | first) not in grafana_dashboards
+  notify: "grafana: restart"
+
+# The node graph's plugin needs the internet at converge, as the source's does.
+- name: Install the node graph's datasource plugin
+  ansible.builtin.command:
+    argv: [grafana, cli, --homepath, /usr/share/grafana, plugins, install, yesoreyeram-infinity-datasource]
+  register: grafana_infinity_plugin
+  changed_when: "'already installed' not in grafana_infinity_plugin.stdout"
+  when: grafana_topology_exporter_url | length > 0
+  notify: "grafana: restart"
+
+- name: Deploy the node graph's datasource
+  ansible.builtin.template:
+    src: infinity-datasource.yml.j2
+    dest: /etc/grafana/provisioning/datasources/infinity.yml
+    owner: grafana
+    group: grafana
+    mode: "0640"
+  when: grafana_topology_exporter_url | length > 0
+  notify: "grafana: restart"
+
+# Only the admin password's first value takes effect: the server then keeps it in its database.
+- name: Write the server's configuration
+  ansible.builtin.template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+    owner: root
+    group: grafana
+    mode: "0640"
+  no_log: true
+  notify: "grafana: restart"
+
+- name: Enable and start grafana
+  ansible.builtin.systemd_service:
+    name: grafana-server
+    enabled: true
+    state: started

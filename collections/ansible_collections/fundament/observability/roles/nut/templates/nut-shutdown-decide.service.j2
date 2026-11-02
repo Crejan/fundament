@@ -1,0 +1,18 @@
+# fundament nut. TimeoutStartSec above the worst-case path,
+# or systemd SIGKILLs the decision half-made and the next fire hits the wall.
+#
+# SyslogIdentifier is where `journalctl -t nut` comes from now: the decider
+# writes its lines to stderr with systemd's own priority prefix, because the
+# environment fundament.linux.host_kit builds carries no python3-systemd to set an
+# identity from inside the process. Changing it changes the runbook.
+[Unit]
+Description=Re-evaluate the NUT dual-PSU halt decision
+Documentation=file://{{ nut_shutdown_decide_cmd }}
+After=nut-server.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec={{ nut_decide_start_timeout }}s
+SyslogIdentifier=nut
+Environment=NUT_SETTINGS={{ nut_settings_file }}
+ExecStart={{ nut_kit_prefix }}/current/venv/bin/python {{ nut_shutdown_decide_cmd }}

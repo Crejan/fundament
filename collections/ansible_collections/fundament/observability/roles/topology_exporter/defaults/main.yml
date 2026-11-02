@@ -1,0 +1,7 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+topology_exporter_kit_prefix: /opt/fundament
+topology_exporter_prometheus_url: http://localhost:9090/prometheus
+topology_exporter_listen_addr: 0.0.0.0
+topology_exporter_listen_port: 8088
+topology_exporter_iface_prefixes: lan,sfp,qsfp

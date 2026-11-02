@@ -1,0 +1,420 @@
+{
+  "id": null,
+  "uid": "zfs-backup-status",
+  "title": "ZFS Backup Status",
+  "tags": ["zfs", "backup", "hypervisor"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "1m",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": { "list": [] },
+  "annotations": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Exporter freshness",
+      "description": "Age of the backup-status metrics file on the hypervisor. RED on stale OR no data — if this is red, every other panel below is blind and not trustworthy.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - node_textfile_mtime_seconds{instance=~\".+\", file=~\".*zfs_backup_status.prom\"}", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 1800 }, { "color": "red", "value": 3600 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Off-site backup age",
+      "description": "Time since the last restic run to rsync.net. RED on stale (>9h) OR no data.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max(fundament_job_last_run{unit=\"backup-offsite.service\"})", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 14400 }, { "color": "red", "value": 32400 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "USB backup age",
+      "description": "Time since the last nightly syncoid to a USB pool. RED on stale (>49h) OR no data.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - min(fundament_backup_last_success_timestamp_seconds{target=~\"zpool_class:.*\"})", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 90000 }, { "color": "red", "value": 176400 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Off-site result",
+      "description": "Whether the last restic run succeeded. RED on failure OR no data.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "fundament_job_last_success{unit=\"backup-offsite.service\"}", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "NO DATA",
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "FAILED", "color": "red", "index": 0 } } },
+            { "type": "value", "options": { "1": { "text": "OK", "color": "green", "index": 1 } } },
+            { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 2 } } }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Unprotected datasets",
+      "description": "Datasets under a backup root that are neither a source nor on the ignore list. Trust this only when Exporter freshness is green.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 4 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(zfs_dataset_unprotected == 1) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Backup sources tracked",
+      "description": "Number of configured backup sources the exporter sees (expected 6). RED on no data = exporter blind.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 4 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(zfs_dataset_is_backup_source)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Last off-site run",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 4 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max(fundament_job_last_run{unit=\"backup-offsite.service\"}) * 1000", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "dateTimeFromNow", "noValue": "never", "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] } },
+        "overrides": []
+      },
+      "options": { "colorMode": "none", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Last USB run",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 4 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "min(fundament_backup_last_success_timestamp_seconds{target=~\"zpool_class:.*\"}) * 1000", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "dateTimeFromNow", "noValue": "never", "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] } },
+        "overrides": []
+      },
+      "options": { "colorMode": "none", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Backup coverage per dataset (age since last)",
+      "description": "Local = newest sanoid snapshot. USB = last syncoid to an external pool. Off-site = last restic to rsync.net. USB and Off-site are reported per dataset, children included. Empty USB/Off-site cells mean that job has not run since the metric was added - they fill on the next nightly USB / 3-hourly restic run.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 14, "w": 24, "x": 0, "y": 8 },
+      "targets": [
+        { "refId": "LocalAge", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(dataset) (zfs_dataset_last_snapshot_timestamp > 0)", "format": "table", "instant": true },
+        { "refId": "UsbAge", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(dataset) (label_replace(fundament_backup_last_success_timestamp_seconds{target=~\"zpool_class:.*\"}, \"dataset\", \"$1\", \"source\", \"(.*)\"))", "format": "table", "instant": true },
+        { "refId": "ResticAge", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(dataset) (label_replace(fundament_backup_last_success_timestamp_seconds{target=\"restic:f_the hypervisor\"}, \"dataset\", \"$1\", \"source\", \"(.*)\"))", "format": "table", "instant": true },
+        { "refId": "Size", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(dataset) (zfs_dataset_used_bytes)", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "instance": true, "job": true },
+            "indexByName": {},
+            "renameByName": {
+              "dataset": "Dataset",
+              "Value #LocalAge": "Local snapshot",
+              "Value #UsbAge": "USB",
+              "Value #ResticAge": "Off-site",
+              "Value #Size": "Used"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "auto", "cellOptions": { "type": "color-background", "mode": "basic" }, "filterable": true },
+          "unit": "s",
+          "noValue": "—",
+          "mappings": [ { "type": "special", "options": { "match": "null+nan", "result": { "text": "— never", "color": "#808080", "index": 0 } } } ]
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Dataset" }, "properties": [ { "id": "custom.cellOptions", "value": { "type": "auto" } }, { "id": "custom.width", "value": 320 } ] },
+          { "matcher": { "id": "byName", "options": "Local snapshot" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 7200 }, { "color": "red", "value": 90000 } ] } } ] },
+          { "matcher": { "id": "byName", "options": "USB" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 90000 }, { "color": "red", "value": 176400 } ] } } ] },
+          { "matcher": { "id": "byName", "options": "Off-site" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 14400 }, { "color": "red", "value": 32400 } ] } } ] },
+          { "matcher": { "id": "byName", "options": "Used" }, "properties": [ { "id": "unit", "value": "bytes" }, { "id": "custom.cellOptions", "value": { "type": "auto" } } ] }
+        ]
+      },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Dataset", "desc": false } ] }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Unprotected datasets (no backup, not ignored)",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 22 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "zfs_dataset_unprotected == 1", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "instance": true, "job": true, "Value": true }, "renameByName": { "dataset": "Dataset" } } }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "align": "auto" } }, "overrides": [] },
+      "options": { "showHeader": true }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Scrub age (data pools)",
+      "description": "Age of the oldest completed scrub. The trigger is the distribution's /etc/cron.d/zfsutils-linux (second Sunday), not this repo - see operations.md#zfsscruboverdue. RED matches ZfsScrubOverdue at 40d. The pool filter mirrors prometheus_zfs_scrub_exclude_pool_regex: the USB pools are exported between runs, so this cron never sees one; zfs-backup-usb.sh scrubs them inside the nightly run and ZfsUsbScrubOverdue watches that.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 28 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - min(zfs_pool_last_scrub_timestamp{pool!~\"backup_.*\"} > 0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 2592000 }, { "color": "red", "value": 3456000 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Restore test age",
+      "description": "Time since the last successful quarterly restore test. RED matches RestoreTestOverdue at 100d. An untested restore path is an assumption, not a backup.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 28 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max(fundament_restore_test_last_success_timestamp > 0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NEVER RUN",
+          "mappings": [ { "type": "special", "options": { "match": "null+nan", "result": { "text": "NEVER RUN", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 6480000 }, { "color": "red", "value": 8640000 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "rsync.net quota probe",
+      "description": "Whether the weekly probe reached rsync.net. On failure the previous sample is carried forward, so the usage panels keep showing real but ageing numbers - this is the panel that says how old they are.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 28 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "min(rsyncnet_quota_last_success)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "NO DATA",
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "FAILING", "color": "red", "index": 0 } } },
+            { "type": "value", "options": { "1": { "text": "OK", "color": "green", "index": 1 } } },
+            { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 2 } } }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Highest quota usage",
+      "description": "Fullest rsync.net account as a fraction of its ZFS quota. Accounts with no quota (0 = unlimited) are excluded, matching RsyncnetQuotaHigh. YELLOW is that alert's threshold (0.8); once the quota is reached, that account's backups start failing.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 28 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max(rsyncnet_account_used_bytes / (rsyncnet_account_quota_bytes > 0))", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "noValue": "NO QUOTA SET",
+          "mappings": [ { "type": "special", "options": { "match": "null+nan", "result": { "text": "NO QUOTA SET", "color": "#808080", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.8 }, { "color": "red", "value": 0.95 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "rsync.net usage per account",
+      "description": "The reason the probe exists: a full quota otherwise announces itself as a failed backup. The slope here gives weeks of warning that RsyncnetQuotaHigh cannot - it only fires once 80% is already reached. A series that stops rising while the probe reports OK means that account stopped receiving backups. An account whose dataset is missing on the server drops out entirely and raises RsyncnetAccountMissing.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 32 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10, "showPoints": "never" }
+        },
+        "overrides": [
+          { "matcher": { "id": "byRegexp", "options": ".* quota" }, "properties": [ { "id": "custom.fillOpacity", "value": 0 }, { "id": "custom.lineStyle", "value": { "fill": "dash", "dash": [ 10, 10 ] } } ] }
+        ]
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_account_used_bytes", "legendFormat": "{{account}} used" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_account_quota_bytes > 0", "legendFormat": "{{account}} quota" }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "rsync.net capacity left",
+      "description": "Free space in the whole booked account (10 TB), not in any one quota. Per-account quotas divide this up; they cannot enlarge it. YELLOW and RED match RsyncnetSpaceLow and RsyncnetSpaceCritical - the remedy for both is a larger booking, so the warning is sized to cover the lead time on an order.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 41 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_total_available_bytes", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 322122547200 }, { "color": "green", "value": 1099511627776 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "rsync.net capacity trend",
+      "description": "The slope that decides when to order. RsyncnetSpaceExhaustionForecast extrapolates this over 7 days; a single large first backup bends it for a week without anything being wrong.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 18, "x": 6, "y": 41 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_total_available_bytes", "legendFormat": "free" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "rsyncnet_total_used_bytes", "legendFormat": "used" }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "rsync.net accounts: how full",
+      "description": "The question the graph above cannot answer at a glance: who is close to their quota. Sorted fullest first. Usage is red past 0.95 and yellow past prometheus_rsyncnet_quota_warn_ratio (0.8), the same threshold RsyncnetQuotaHigh fires on, so a red row here and a firing alert always agree. Accounts with no quota (0 = unlimited) show no usage figure - they cannot fill up, only the pool can. Employee accounts come from onboard_employee.yml and hold the Atticus Mac backups; nothing in this repo prunes them.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 45 },
+      "targets": [
+        { "refId": "Used", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (rsyncnet_account_used_bytes)", "format": "table", "instant": true },
+        { "refId": "Quota", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (rsyncnet_account_quota_bytes)", "format": "table", "instant": true },
+        { "refId": "Usage", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(account) (rsyncnet_account_used_bytes / (rsyncnet_account_quota_bytes > 0))", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "instance": true, "job": true }, "indexByName": {}, "renameByName": { "account": "Account", "Value #Used": "Used", "Value #Quota": "Quota", "Value #Usage": "Usage" } } }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "auto" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Used" }, "properties": [ { "id": "unit", "value": "bytes" } ] },
+          { "matcher": { "id": "byName", "options": "Quota" }, "properties": [ { "id": "unit", "value": "bytes" }, { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "unlimited", "color": "#808080", "index": 0 } } } ] } ] },
+          { "matcher": { "id": "byName", "options": "Usage" }, "properties": [ { "id": "unit", "value": "percentunit" }, { "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "noValue", "value": "—" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.8 }, { "color": "red", "value": 0.95 } ] } } ] }
+        ]
+      },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Usage", "desc": true } ] }
+    }
+  ]
+}

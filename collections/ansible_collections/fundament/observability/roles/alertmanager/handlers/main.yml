@@ -1,0 +1,31 @@
+---
+- name: "alertmanager: restart the service"
+  listen: "alertmanager: restart"
+  ansible.builtin.systemd_service:
+    name: alertmanager
+    state: restarted
+    daemon_reload: true
+
+# Type=simple with Restart=always: systemctl returns success even when the new process
+# exits on a rejected config. Ask the process.
+- name: "alertmanager: verify it serves again"
+  listen: "alertmanager: restart"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ alertmanager_port }}{{ alertmanager_path }}/-/healthy"
+    status_code: [200]
+  register: alertmanager_health_check
+  retries: 5
+  delay: 2
+  until: (alertmanager_health_check.status | default(0)) == 200
+
+- name: "alertmanager: restart the issue bridge"
+  ansible.builtin.systemd_service:
+    name: alert-github-webhook
+    state: restarted
+    daemon_reload: true
+
+- name: "alertmanager: restart the chat bridge"
+  ansible.builtin.systemd_service:
+    name: alert-zulip-webhook
+    state: restarted
+    daemon_reload: true

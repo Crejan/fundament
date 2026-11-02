@@ -1,0 +1,37 @@
+# Rule pack updates. Producer: fundament-updates-collect.
+groups:
+  - name: package_updates
+    rules:
+      - alert: SecurityUpdatesPending
+        expr: fundament_security_updates_pending > 0
+        for: 24h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $value }}' }} security updates pending on {{ '{{ $labels.instance }}' }}"
+      # Informational, long fuse so routine pending updates are not noisy.
+      - alert: PackageUpdatesPending
+        expr: fundament_updates_pending > 0
+        for: 7d
+        labels:
+          severity: info
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $value }}' }} package updates pending on {{ '{{ $labels.instance }}' }}"
+      - alert: RebootRequired
+        expr: fundament_reboot_required == 1
+        for: 24h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $labels.instance }}' }} needs a reboot to finish applying updates"
+      - alert: UpdatesOverdue
+        expr: time() - fundament_last_package_transaction_timestamp > {{ item.value.overdue_seconds }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $labels.instance }}' }} has not been updated in {{ (item.value.overdue_seconds | int / 86400) | int }}+ days"

@@ -1,0 +1,33 @@
+# /etc/promtail/config.yml
+# fundament promtail: ships /var/log/remote/<host>/<program>.log to Loki.
+
+server:
+  http_listen_port: {{ promtail_port }}
+  grpc_listen_port: 0
+
+positions:
+  filename: {{ promtail_data_dir }}/positions.yaml
+
+clients:
+  - url: {{ promtail_loki_url }}
+
+scrape_configs:
+  - job_name: rsyslog-remote
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: rsyslog-remote
+{% for path in promtail_scrape_paths %}
+          __path__: {{ path }}
+{% endfor %}
+    pipeline_stages:
+      # Pull `host` and `program` out of the file path. rsyslog writes
+      # /var/log/remote/<HOSTNAME>/<PROGRAMNAME>.log so a single regex
+      # over the `filename` label gives us both labels for free.
+      - regex:
+          source: filename
+          expression: '/var/log/remote/(?P<host>[^/]+)/(?P<program>[^/]+)\.log'
+      - labels:
+          host:
+          program:

@@ -1,0 +1,177 @@
+{
+  "id": null,
+  "uid": "fundament-cloud-backup",
+  "title": "Cloud Backup + Host Health",
+  "tags": ["cloud", "backup", "restic"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": { "list": [] },
+  "annotations": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Hosts reachable",
+      "description": "Cloud VMs whose node_exporter answers the scrape over the WG backbone. RED if any target is down.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(up{job=\"node\"} == 1) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 3 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Backups OK",
+      "description": "Count of cloud services whose last restic backup succeeded. Services still awaiting their first backup metric are not counted.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count((fundament_job_last_success{unit=~\"backup-[a-z]+[.]service\", job=\"node\"}) == 1) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Failed backups",
+      "description": "Count of cloud services whose last restic backup FAILED. RED on 1+.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count((fundament_job_last_success{unit=~\"backup-[a-z]+[.]service\", job=\"node\"}) == 0) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Oldest backup age",
+      "description": "Age of the least-recently-run cloud backup. RED when stale (>28h) OR no data.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - min(fundament_job_last_run{unit=~\"backup-[a-z]+[.]service\", job=\"node\"})", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 90000 }, { "color": "red", "value": 100800 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Per-service backup + host status",
+      "description": "One row per cloud service. Host = node_exporter reachable over WG. Last backup / Result / Last run come from the restic textfile metric; a service whose backup has not run yet shows empty cells (it fills on the first backup).",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 4 },
+      "targets": [
+        { "refId": "Host", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(service) (up{job=\"node\"})", "format": "table", "instant": true },
+        { "refId": "Age", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(service) (fundament_job_last_run{unit=~\"backup-[a-z]+[.]service\", job=\"node\"})", "format": "table", "instant": true },
+        { "refId": "Result", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(service) (fundament_job_last_success{unit=~\"backup-[a-z]+[.]service\", job=\"node\"})", "format": "table", "instant": true },
+        { "refId": "LastRun", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(service) (fundament_job_last_run{unit=~\"backup-[a-z]+[.]service\", job=\"node\"}) * 1000", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "job": true, "instance": true },
+            "indexByName": {},
+            "renameByName": {
+              "service": "Service",
+              "Value #Host": "Host",
+              "Value #Age": "Last backup (age)",
+              "Value #Result": "Result",
+              "Value #LastRun": "Last run"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "auto", "cellOptions": { "type": "color-background", "mode": "basic" }, "filterable": true },
+          "noValue": "— never"
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Service" }, "properties": [ { "id": "custom.cellOptions", "value": { "type": "auto" } }, { "id": "custom.width", "value": 200 } ] },
+          { "matcher": { "id": "byName", "options": "Host" }, "properties": [
+            { "id": "mappings", "value": [
+              { "type": "value", "options": { "1": { "text": "UP", "color": "green", "index": 0 } } },
+              { "type": "value", "options": { "0": { "text": "DOWN", "color": "red", "index": 1 } } }
+            ] },
+            { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "basic" } }
+          ] },
+          { "matcher": { "id": "byName", "options": "Last backup (age)" }, "properties": [
+            { "id": "unit", "value": "s" },
+            { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 90000 }, { "color": "red", "value": 100800 } ] } }
+          ] },
+          { "matcher": { "id": "byName", "options": "Result" }, "properties": [
+            { "id": "mappings", "value": [
+              { "type": "value", "options": { "1": { "text": "OK", "color": "green", "index": 0 } } },
+              { "type": "value", "options": { "0": { "text": "FAILED", "color": "red", "index": 1 } } }
+            ] },
+            { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "basic" } }
+          ] },
+          { "matcher": { "id": "byName", "options": "Last run" }, "properties": [
+            { "id": "unit", "value": "dateTimeFromNow" },
+            { "id": "custom.cellOptions", "value": { "type": "auto" } }
+          ] }
+        ]
+      },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Service", "desc": false } ] }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Backup age over time (per service)",
+      "description": "Seconds since each service's last restic backup run. Sawtooth resets to ~0 at each successful daily run; a rising line that does not reset means backups have stopped.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 16 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(service) (fundament_job_last_run{unit=~\"backup-[a-z]+[.]service\", job=\"node\"})", "legendFormat": "{{service}}" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "drawStyle": "line", "lineInterpolation": "linear", "fillOpacity": 10, "showPoints": "never" },
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 100800 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "calcs": [] }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    }
+  ]
+}

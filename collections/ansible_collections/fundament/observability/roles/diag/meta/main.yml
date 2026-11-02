@@ -1,0 +1,11 @@
+---
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: Installs the released diag package and wires its dispatcher
+  license: MIT
+  min_ansible_version: '2.18'
+  platforms:
+  - name: Debian
+    versions:
+    - all

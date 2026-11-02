@@ -1,0 +1,11 @@
+---
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: The UPS over SNMP, its textfile metrics and the dual-supply halt decision
+  license: MIT
+  min_ansible_version: '2.18'
+  platforms:
+  - name: Debian
+    versions:
+    - all

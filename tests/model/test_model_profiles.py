@@ -46,15 +46,22 @@ def test_the_product_table(site):
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
     assert {r.when for r in cat.profiles["directory-client"]} == {"realm_member"}
     assert cat.classes["managed"].os_profiles == {
-        "debian": ("base", "storage", "network-machine"),
-        "ubuntu": ("base", "storage", "network-machine"), "rhel": ("base", "storage")}
+        "debian": ("base", "storage", "network-machine", "observability"),
+        "ubuntu": ("base", "storage", "network-machine", "observability"),
+        "rhel": ("base", "storage", "observability")}
     assert cat.classes["directory-client"].profiles == ("directory-client",)
     # The site's rows sort after the product's.
-    assert min(r.position for r in site.catalogue.profiles["kiosk"]) >= len(cat.profiles["base"])
+    assert min(r.position for r in site.catalogue.profiles["kiosk"]) >= sum(
+        len(rows) for rows in cat.profiles.values())
+
+
+def _without_hubs(entries):
+    """The list without the observability rows, which every managed host grows."""
+    return tuple(e for e in entries if not e.role.startswith("fundament.observability."))
 
 
 def test_a_host_role_list_in_phase_then_table_order(site):
-    assert role_list(site, "hv1") == (
+    assert _without_hubs(role_list(site, "hv1")) == (
         RoleEntry("fundament.linux.base", "os", ()),
         RoleEntry("fundament.linux.host_kit", "os", ()),
         RoleEntry("fundament.linux.boot", "os", ()),
@@ -68,18 +75,18 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.storage.backup", "storage", ()),
         RoleEntry("fundament.virt.container_state_datasets", "storage", ()),
         RoleEntry("example.site.vault_agent", "storage", ()),  # backups_on hv1
-        RoleEntry("example.site.psu_exporter", "storage", ()),  # the board's BMC sensors
+        RoleEntry("example.site.site_psu", "storage", ()),  # the board's BMC sensors
         RoleEntry("fundament.edge.acme_run_timer", "service", ()),  # the issuer's node
         RoleEntry("fundament.enroll.pxe_server", "service", ()),
         RoleEntry("fundament.virt.lxc_container", "service", ()),  # guests on hv1
         RoleEntry("fundament.virt.proxmox_vm", "service", ()),
         RoleEntry("fundament.linux.monitored_job", "observe", ()),  # its snapshot job
         RoleEntry("fundament.network.lldp", "observe", ()),
-        RoleEntry("example.site.diag", "observe", ()),  # after the PSU exporter, by phase
+        RoleEntry("example.site.site_diag", "observe", ()),  # after the PSU exporter, by phase
         RoleEntry("fundament.linux.unattended_updates", "harden", ()),
         RoleEntry("fundament.linux.fail2ban", "harden", ()),
         RoleEntry("fundament.linux.auditd", "harden", ()))  # no encrypted class: no disk role
-    assert [e.role for e in role_list(site, "desk1")] == [
+    assert [e.role for e in _without_hubs(role_list(site, "desk1"))] == [
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",
         "fundament.linux.udev_rules",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
@@ -104,7 +111,7 @@ def test_predicates_select_rows(site, second, copy):
     assert realm_member(site, "desk1") and not realm_member(site, "hv1")
     assert not realm_member(second, "desk1")  # a local site has no realm to join
     # The second site's board has no GPU: the kiosk row stays out.
-    assert [e.role for e in role_list(second, "desk1")] == [
+    assert [e.role for e in _without_hubs(role_list(second, "desk1"))] == [
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",
         "fundament.linux.udev_rules",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
@@ -120,7 +127,7 @@ def test_predicates_select_rows(site, second, copy):
     copy.replace("catalogue/hardware/generic-server.yml", "sensors: true", "sensors: false")
     loaded = copy.load()
     assert "example.site.gpu_driver" not in [e.role for e in role_list(loaded, "desk1")]
-    assert "example.site.psu_exporter" not in [e.role for e in role_list(loaded, "hv1")]
+    assert "example.site.site_psu" not in [e.role for e in role_list(loaded, "hv1")]
 
 
 def test_a_role_two_profiles_list_runs_once(copy):
@@ -139,7 +146,7 @@ def test_values_and_their_levels(site, second):
     assert hv1["example.site.realtime.realtime_isolcpus"] == Param("2-15", "cpu")
     assert hv1["example.site.realtime.realtime_tuning"] == Param(
         {"irq_affinity": "", "latency_us": 20}, "hardware")  # a record, filled in
-    assert hv1["example.site.diag.diag_timeout"] == Param(60, "site-class")
+    assert hv1["example.site.site_diag.site_diag_timeout"] == Param(60, "site-class")
     assert hv1["example.site.vault_agent.vault_agent_nice"] == Param(10, "default")
     desk = params_for(site, "desk1")
     assert desk["example.site.journal.journal_cap"] == Param("4G", "host")  # over 2G
@@ -206,9 +213,9 @@ def test_values_equal_to_a_default_are_reported(site):
      "{role: example.site.kiosk, phase: service, why: because}",
      "profile kiosk row 0: after names the roles it follows and why the reason"),
     ("{role: example.site.kiosk, phase: service}",
-     "{role: example.site.kiosk, phase: os, after: [example.site.diag], why: reads it}",
-     "profile kiosk role example.site.kiosk: after example.site.diag (reads it), but the "
-     "phases and table order run example.site.diag later"),
+     "{role: example.site.kiosk, phase: os, after: [example.site.site_diag], why: reads it}",
+     "profile kiosk role example.site.kiosk: after example.site.site_diag (reads it), but the "
+     "phases and table order run example.site.site_diag later"),
     ("{role: example.site.kiosk, phase: service}",
      "{role: example.site.kiosk, phase: service, after: [example.site.nothing], why: x}",
      "after example.site.nothing: no such role in the catalogue"),

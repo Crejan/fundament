@@ -1,0 +1,129 @@
+---
+# The puller, its key and the timer. No state of its own: rsync compares the trees.
+- name: Install rsync
+  ansible.builtin.package:
+    name: rsync
+    state: present
+
+- name: Ensure the settings and key directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ log_pull_settings_file | dirname }}", mode: '0755' }
+    - { path: "{{ log_pull_key_dest | dirname }}", mode: '0700' }
+  loop_control:
+    label: "{{ item.path }}"
+
+# The far side pins this key's public half to a read-only rrsync in one directory.
+- name: Deploy the puller key
+  ansible.builtin.copy:
+    content: "{{ log_pull_key }}\n"
+    dest: /root/.ssh/id_log_pull
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: true
+
+# Read from THIS host, not the control node: it is the one that has to reach the
+# source, so a keyscan that comes back empty is the first proof the path is not
+# open yet - and the message below is what says where to look.
+- name: Read each source's SSH host key
+  ansible.builtin.command:
+    argv: [ssh-keyscan, -T, "{{ log_pull_connect_timeout }}", -t, ed25519, -p, "{{ item.port }}", "{{ item.host }}"]
+  register: log_pull_keyscan
+  changed_when: false
+  failed_when: false
+  loop: "{{ log_pull_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Require every source to have answered the keyscan
+  ansible.builtin.assert:
+    that: item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | list | length > 0
+    fail_msg: >-
+      {{ item.item.host }} did not answer an ssh-keyscan from this host. The path to a
+      source that cannot dial in needs the firewall's rules for this host's source address,
+      and the far side must admit the translated address on its ssh port.
+  loop: "{{ log_pull_keyscan.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Pin each source's host key
+  ansible.builtin.known_hosts:
+    name: "{{ item.item.host }}"
+    key: "{{ item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | first }}"
+    path: "{{ log_pull_known_hosts }}"
+    state: present
+  loop: "{{ log_pull_keyscan.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+# The per-host directories of the archive tree, owned exactly as rsyslog's
+# dynaFile creates them, so one dataset and one reader cover both.
+- name: Create the archive directory of each source
+  ansible.builtin.file:
+    path: "{{ log_pull_archive_dir }}/{{ item.dir }}"
+    state: directory
+    owner: "{{ log_pull_archive_owner }}"
+    group: "{{ log_pull_archive_group }}"
+    mode: "{{ log_pull_archive_dir_mode }}"
+  loop: "{{ log_pull_jobs }}"
+  loop_control:
+    label: "{{ item.dir }}"
+
+# The puller runs before roles/node_exporter on a first bootstrap, so it cannot
+# assume the collector directory is already there.
+- name: Ensure the textfile collector directory exists
+  ansible.builtin.file:
+    path: "{{ log_pull_metrics_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Render the puller settings
+  ansible.builtin.template:
+    src: log-pull.json.j2
+    dest: /etc/fundament/log-pull.json
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Ensure the puller's directory exists
+  ansible.builtin.file:
+    path: "{{ log_pull_cmd | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the puller
+  ansible.builtin.copy:
+    src: fundament-log-pull
+    dest: "{{ log_pull_cmd }}"
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy the puller units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - fundament-log-pull.service
+    - fundament-log-pull.timer
+  notify: "log_pull: restart the timer"
+
+- name: Enable and start the puller timer
+  ansible.builtin.systemd:
+    name: fundament-log-pull.timer
+    enabled: true
+    state: started
+    daemon_reload: true

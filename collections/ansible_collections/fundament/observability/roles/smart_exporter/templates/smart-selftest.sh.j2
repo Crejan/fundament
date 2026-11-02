@@ -1,0 +1,67 @@
+#!/bin/bash
+# Initiate SMART self-tests across every scannable device - fundament.
+# Usage: smart-selftest.sh short|long
+#
+# `smartctl -t` only QUEUES the test on the drive and returns immediately; the
+# result is read back later by smart-exporter.sh from the drive's self-test log.
+# Devices that do not support self-tests (some NVMe, most USB bridges) are
+# skipped with a log line, never treated as an error.
+set -u
+
+MODE="${1:-}"
+case "$MODE" in
+  short|long) ;;
+  *) echo "smart-selftest: usage: $0 short|long" >&2; exit 2 ;;
+esac
+
+command -v smartctl >/dev/null 2>&1 || exit 0
+command -v jq >/dev/null 2>&1 || exit 0
+
+OUTPUT="${SMART_TEXTFILE_DIR:-{{ smart_exporter_textfile_dir }}}/smart_selftest.prom"
+TMP="${OUTPUT}.$$.tmp"
+
+prom_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\n'
+}
+
+mapfile -t DEVS < <(smartctl --scan -j 2>/dev/null \
+  | jq -r '.devices[]? | "\(.name)\t\(.type)"')
+
+STARTED=$(mktemp)
+trap 'rm -f "$STARTED" "$TMP"' EXIT
+
+now=$(date +%s)
+for line in "${DEVS[@]:-}"; do
+  [ -z "$line" ] && continue
+  dev=${line%%$'\t'*}
+  typ=${line#*$'\t'}
+  [ -z "$dev" ] && continue
+  name=$(basename "$dev")
+
+  # Starting a test while one runs aborts the running one, so skip instead.
+  running=$(timeout 30 smartctl -j -a -c "$dev" -d "$typ" 2>/dev/null \
+    | jq -r '[(.ata_smart_data.self_test.status.remaining_percent // 0),
+              (.nvme_self_test_log.current_self_test_operation.value // 0)] | max' 2>/dev/null)
+  [ -z "$running" ] && running=0
+  if [ "$running" != "0" ]; then
+    echo "smart-selftest: ${name} is already running a self-test, skipping" >&2
+    continue
+  fi
+
+  if timeout 60 smartctl -t "$MODE" "$dev" -d "$typ" >/dev/null 2>&1; then
+    printf '%s\t%s\n' "$(prom_escape "$name")" "$now" >> "$STARTED"
+    echo "smart-selftest: ${MODE} self-test started on ${name}" >&2
+  else
+    echo "smart-selftest: ${name} does not accept a ${MODE} self-test, skipping" >&2
+  fi
+done
+
+{
+  echo '# HELP smartmon_selftest_initiated_timestamp Unix time this host last queued a SMART self-test on the device.'
+  echo '# TYPE smartmon_selftest_initiated_timestamp gauge'
+  awk -F'\t' -v mode="$MODE" \
+    '{printf "smartmon_selftest_initiated_timestamp{device=\"%s\",test=\"%s\"} %s\n", $1, mode, $2}' \
+    "$STARTED"
+} > "$TMP" && chmod 0644 "$TMP" && mv "$TMP" "$OUTPUT"
+
+exit 0

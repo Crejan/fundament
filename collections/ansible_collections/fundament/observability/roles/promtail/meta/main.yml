@@ -1,0 +1,11 @@
+---
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: Ships the log archive's tree to the log store
+  license: MIT
+  min_ansible_version: '2.18'
+  platforms:
+  - name: Debian
+    versions:
+    - all

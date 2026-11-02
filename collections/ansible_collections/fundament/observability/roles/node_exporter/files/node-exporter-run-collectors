@@ -1,0 +1,54 @@
+#!/bin/bash
+# Shared node_exporter textfile-collector runner. fundament.
+#
+# Runs every executable (symlink) in /etc/node_exporter/collectors/<tier>/ with
+# per-collector timeout and full failure isolation: one collector that fails or
+# hangs never aborts the others. Each collector writes its own .prom atomically;
+# this runner only schedules and isolates them. Deliberately no `set -e`.
+
+TIER="$1"
+if [ -z "$TIER" ]; then
+    echo "node-exporter-run-collectors: missing tier argument" >&2
+    exit 2
+fi
+
+DIR="/etc/node_exporter/collectors/${TIER}"
+TIMEOUT="${NODE_EXPORTER_COLLECTOR_TIMEOUT:-45s}"
+TEXTFILE_DIR="${NODE_EXPORTER_TEXTFILE_DIR:-}"
+
+# Sweep temp files a SIGKILLed collector left mid-write (a timed-out script
+# never runs its own `mv`/cleanup). Two names, because the shell collectors
+# write `<file>.tmp` beside the target and fundament_host's atomic_write uses
+# mkstemp with an `.fundament-` prefix. Only older than an hour, so a
+# concurrently-writing collector is never touched; published *.prom are safe.
+if [ -d "$TEXTFILE_DIR" ]; then
+    find "$TEXTFILE_DIR" -maxdepth 1 -type f \( -name '*.tmp' -o -name '.fundament-*' \) \
+        -mmin +60 -delete 2>/dev/null || true
+fi
+
+# Absent or empty tier dir: nothing to do (hosts with no collectors).
+[ -d "$DIR" ] || exit 0
+
+for collector in "$DIR"/*; do
+    # Unmatched glob stays literal on an empty dir; skip non-existent/non-exec.
+    [ -e "$collector" ] || continue
+    [ -x "$collector" ] || continue
+
+    name=$(basename "$collector")
+    start=$(date +%s)
+    timeout "$TIMEOUT" "$collector"
+    rc=$?
+    dur=$(( $(date +%s) - start ))
+
+    if [ "$rc" -eq 0 ]; then
+        echo "collector ${name}: ok (${dur}s)" >&2
+    elif [ "$rc" -eq 124 ]; then
+        echo "collector ${name}: TIMEOUT after ${TIMEOUT} (${dur}s)" >&2
+    else
+        echo "collector ${name}: FAILED rc=${rc} (${dur}s)" >&2
+    fi
+done
+
+# Always succeed so the oneshot service never enters a failed state on a single
+# bad collector; per-collector status is reported to the journal above.
+exit 0

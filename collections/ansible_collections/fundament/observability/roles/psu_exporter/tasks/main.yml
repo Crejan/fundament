@@ -1,0 +1,112 @@
+---
+# Power supplies in band. The collector probes /dev/ipmi0 itself, so a BMC off in firmware
+# reports nothing to report instead of failing.
+- name: Install the tooling
+  ansible.builtin.package:
+    name: "{{ psu_exporter_packages }}"
+    state: present
+
+# Tolerated: a board whose BMC is off has nothing for ipmi_si to bind.
+- name: Load the IPMI modules now
+  ansible.builtin.command:
+    argv: [modprobe, "{{ item }}"]
+  loop: "{{ psu_exporter_ipmi_modules }}"
+  changed_when: false
+  failed_when: false
+
+- name: Load the IPMI modules at boot
+  ansible.builtin.template:
+    src: modules-load.conf.j2
+    dest: /etc/modules-load.d/fundament-psu-ipmi.conf
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    psu_exporter_load: "{{ psu_exporter_ipmi_modules }}"
+
+- name: Look at the BMC device
+  ansible.builtin.stat:
+    path: /dev/ipmi0
+  register: psu_exporter_ipmi_dev
+
+- name: Say when no BMC device appeared
+  ansible.builtin.debug:
+    msg: >-
+      /dev/ipmi0 is absent after loading {{ psu_exporter_ipmi_modules | join(', ') }}: the
+      collector reports nothing to report here. Check the BMC is enabled in firmware.
+  when: not psu_exporter_ipmi_dev.stat.exists
+
+# The adapter shows up in sysfs whether or not i2c_dev is loaded, so this keeps the module
+# off the boards that read their supplies from the BMC.
+- name: Look for an SMBus bridge to the supplies
+  ansible.builtin.command:
+    argv: [find, -L, /sys/bus/i2c/devices, -mindepth, "2", -maxdepth, "2", -name, name,
+           -exec, grep, -lF, "{{ psu_exporter_pmbus_adapter }}", "{}", +]
+  register: psu_exporter_pmbus_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Load the i2c character-device module now
+  ansible.builtin.command:
+    argv: [modprobe, "{{ item }}"]
+  loop: "{{ psu_exporter_pmbus_modules }}"
+  changed_when: false
+  when: psu_exporter_pmbus_probe.stdout | default('') | length > 0
+
+- name: Load the i2c character-device module at boot
+  ansible.builtin.template:
+    src: modules-load.conf.j2
+    dest: /etc/modules-load.d/fundament-psu-pmbus.conf
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    psu_exporter_load: "{{ psu_exporter_pmbus_modules }}"
+  when: psu_exporter_pmbus_probe.stdout | default('') | length > 0
+
+- name: Ensure the textfile directory exists
+  ansible.builtin.file:
+    path: "{{ psu_exporter_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the IPMI library
+  ansible.builtin.copy:
+    src: psu-ipmi.sh
+    dest: "{{ psu_exporter_ipmi_lib }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the PMBus library
+  ansible.builtin.copy:
+    src: psu-pmbus.sh
+    dest: "{{ psu_exporter_pmbus_lib }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the collector
+  ansible.builtin.template:
+    src: psu-exporter.sh.j2
+    dest: /usr/local/bin/psu-exporter.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure the collector registry exists
+  ansible.builtin.file:
+    path: "/etc/node_exporter/collectors/{{ psu_exporter_collector_tier }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Register the collector
+  ansible.builtin.file:
+    src: /usr/local/bin/psu-exporter.sh
+    dest: "/etc/node_exporter/collectors/{{ psu_exporter_collector_tier }}/psu"
+    state: link

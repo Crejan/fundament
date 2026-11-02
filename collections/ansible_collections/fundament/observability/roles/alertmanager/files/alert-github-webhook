@@ -1,0 +1,113 @@
+"""Alertmanager webhook receiver that files one GitHub issue per firing alert.
+
+Deployed by roles/alertmanager; one caller, alert-github-webhook.service, on
+the interpreter fundament.linux.host_kit builds. The unit names the repository and
+the port in ALERT_GITHUB_REPO and ALERT_GITHUB_PORT, and hands `gh` its token
+(GH_TOKEN, from a root-only EnvironmentFile) and a HOME it can keep state in.
+
+An alert whose title is already an open issue files nothing. A duplicate
+check that cannot be made files the issue anyway: a second issue is cheaper
+than an alert nobody was told about.
+"""
+
+import json
+import logging
+import re
+import threading
+
+from fundament_host import CommandFailed, Handler, env, journal, serve, tool
+
+GH = "/usr/bin/gh"
+GH_TIMEOUT_SEC = 30
+
+log = journal("alert-github-webhook")
+
+
+class OneLine(logging.Filter):
+    """Alert names and labels arrive from outside, and
+    journald files every line of a message as an entry of its own at the
+    priority its first characters claim: a newline in one would be a second,
+    well-formed entry of the sender's choosing. Control characters are spelled
+    out before a record leaves."""
+
+    def filter(self, record):
+        record.msg = re.sub(r"[\x00-\x1f\x7f]", lambda found: "\\x%02x" % ord(found.group()),
+                            record.getMessage())
+        record.args = None
+        return True
+
+
+log.addFilter(OneLine())
+
+
+def file_issue(gh, repo: str, alert: dict) -> bool:
+    """True when this alert has an open issue afterwards."""
+    labels = alert.get("labels") or {}
+    alertname = labels.get("alertname", "Unknown")
+    instance = labels.get("instance", "unknown")
+    severity = labels.get("severity", "unknown")
+    summary = (alert.get("annotations") or {}).get("summary", "No summary")
+    title = f"[Alert] {alertname} - {instance}"
+
+    try:
+        # The search is GitHub's and fuzzy; the comparison below is not.
+        open_titles = gh.lines("issue", "list", "--repo", repo, "--state", "open",
+                               "--search", f"in:title {title}",
+                               "--json", "title", "--jq", ".[].title", default=[])
+    except CommandFailed as unanswered:
+        log.warning("%s; filing %r without the duplicate check", unanswered, title)
+        open_titles = []
+    if title in open_titles:
+        log.info("issue already open for %s", title)
+        return True
+
+    body = (
+        f"## Alert: {alertname}\n\n"
+        f"- **Severity:** {severity}\n"
+        f"- **Instance:** {instance}\n"
+        f"- **Summary:** {summary}\n\n"
+        f"---\n"
+        f"*Created automatically by Alertmanager webhook*"
+    )
+    # `succeeded` logs every way of not working, with gh's own complaint.
+    created = gh.succeeded("issue", "create", "--repo", repo, "--title", title,
+                           "--body", body, "--label", f"alert,{severity}")
+    if created:
+        log.info("created issue: %s", title)
+    return created
+
+
+class Hook(Handler):
+    gh = None
+    repo = ""
+    # One notification at a time: two that carry the same alert would both
+    # find no open issue and both file one.
+    filing = threading.Lock()
+
+    def do_POST(self):
+        body = self.body()
+        if body is None:
+            return
+        # Answered before GitHub is dialled: Alertmanager retries a webhook
+        # that is slow, and the mail path shares its pipeline.
+        self.reply(200, "OK")
+        try:
+            alerts = json.loads(body).get("alerts") or []
+        except (ValueError, AttributeError) as unreadable:
+            log.warning("notification ignored, not Alertmanager's JSON: %s", unreadable)
+            return
+        with self.filing:
+            for alert in alerts:
+                if isinstance(alert, dict) and alert.get("status") == "firing":
+                    file_issue(self.gh, self.repo, alert)
+
+
+if __name__ == "__main__":
+    Hook.repo = env("ALERT_GITHUB_REPO")
+    port = env("ALERT_GITHUB_PORT", 9094)
+    try:
+        Hook.gh = tool(GH, timeout=GH_TIMEOUT_SEC)
+        serve(Hook, port)
+    except OSError as unbound:
+        log.error("cannot listen on %s: %s", port, unbound)
+        raise SystemExit(1) from None

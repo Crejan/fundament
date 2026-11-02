@@ -1,0 +1,43 @@
+---
+# The vendor package's exporter, a live scrape target.
+- name: Read the installed package version
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Fetch the package
+  ansible.builtin.get_url:
+    url: "{{ nvidia_gpu_exporter_release.url }}"
+    dest: /var/cache/nvidia-gpu-exporter.deb
+    checksum: "sha256:{{ nvidia_gpu_exporter_release.sha256 }}"
+    mode: "0644"
+  when: (ansible_facts.packages['nvidia-gpu-exporter'] | default([{}]) | first).version | default('') != nvidia_gpu_exporter_release.version
+
+- name: Install the package
+  ansible.builtin.apt:
+    deb: /var/cache/nvidia-gpu-exporter.deb
+  when: (ansible_facts.packages['nvidia-gpu-exporter'] | default([{}]) | first).version | default('') != nvidia_gpu_exporter_release.version
+  notify: "nvidia_gpu_exporter: restart"
+
+- name: Create the override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/nvidia_gpu_exporter.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the override
+  ansible.builtin.template:
+    src: override.conf.j2
+    dest: /etc/systemd/system/nvidia_gpu_exporter.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "nvidia_gpu_exporter: restart"
+
+- name: Enable and start the exporter
+  ansible.builtin.systemd_service:
+    name: nvidia_gpu_exporter
+    enabled: true
+    state: started
+    daemon_reload: true

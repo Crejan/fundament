@@ -1,0 +1,128 @@
+# fundament alertmanager. Routing exceptions are the `delivery` label a pack sets (immediate,
+# announce, person), never alert names, so this file knows no domain.
+{% if alertmanager_mail %}
+global:
+  smtp_smarthost: '{{ alertmanager_smtp_smarthost }}'
+  smtp_from: '{{ alertmanager_smtp_from }}'
+  smtp_require_tls: false
+
+{% endif %}
+templates:
+  - /etc/alertmanager/templates/*.tmpl
+
+# The root only lends its grouping and timing: the digest route matches with `continue`,
+# and a matched child takes the parent's receiver away. The last child replaces it.
+route:
+  receiver: {{ 'chat' if alertmanager_chat else 'discard' }}
+  group_by: {{ alertmanager_group_by | to_json }}
+  group_wait: {{ alertmanager_critical_group_wait }}
+  group_interval: {{ alertmanager_critical_group_interval }}
+  repeat_interval: {{ alertmanager_critical_repeat_interval }}
+  routes:
+{% if alertmanager_issues %}
+    - matchers: ['severity="critical"']
+      receiver: github-issues
+      continue: true
+{% endif %}
+{% if alertmanager_mail and alertmanager_email_to %}
+    # One group, so one mail, beside whatever chat route the alert goes on to. The
+    # watchdog would make it a mail that is never empty; a person's alert is that person's.
+    - matchers: ['severity!="watchdog"', 'delivery!="person"']
+      receiver: email-digest
+      continue: true
+      group_by: []
+      group_wait: {{ alertmanager_digest_group_wait }}
+      group_interval: {{ alertmanager_digest_group_interval }}
+      repeat_interval: {{ alertmanager_digest_repeat_interval }}
+{% endif %}
+    - matchers: ['severity="watchdog"']
+      receiver: {{ 'chat-watchdog' if alertmanager_chat else 'discard' }}
+      group_by: ['alertname']
+      group_wait: {{ alertmanager_watchdog_group_wait }}
+      group_interval: {{ alertmanager_watchdog_group_interval }}
+      repeat_interval: {{ alertmanager_watchdog_repeat_interval }}
+    # Mails the person and never reaches chat: a topic would name them. A person without
+    # an address falls to the receiver that sends nothing.
+    - matchers: ['delivery="person"']
+      receiver: discard
+      group_by: ['user']
+      repeat_interval: 24h
+      routes:
+{% for user in alertmanager_user_emails if alertmanager_mail %}
+        - matchers: ['user="{{ user }}"']
+          receiver: person-{{ user }}
+{% else %}
+        []
+{% endfor %}
+    - matchers: ['delivery="immediate"']
+      receiver: {{ 'chat' if alertmanager_chat else 'discard' }}
+      group_wait: {{ alertmanager_immediate_group_wait }}
+      group_interval: {{ alertmanager_immediate_group_interval }}
+      repeat_interval: {{ alertmanager_immediate_repeat_interval }}
+    # An announcement lives as long as the digest wait: it posts at the root's timing.
+    - matchers: ['delivery="announce"']
+      receiver: {{ 'chat' if alertmanager_chat else 'discard' }}
+    - matchers: ['severity=~"{{ alertmanager_digest_severities }}"']
+      receiver: {{ 'chat' if alertmanager_chat else 'discard' }}
+      group_wait: {{ alertmanager_digest_group_wait }}
+      group_interval: {{ alertmanager_chat_digest_group_interval }}
+      repeat_interval: {{ alertmanager_digest_repeat_interval }}
+    # Critical, and any severity nobody classified: loud, not lost.
+    - receiver: {{ 'chat' if alertmanager_chat else 'discard' }}
+
+inhibit_rules:
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity=~"{{ alertmanager_digest_severities }}"']
+    equal: ['alertname', 'instance']
+  # A host that is down cannot also be healthy; the fleet verdict and the watchdog stay.
+  - source_matchers: ['alertname=~"HostDown|OnDemandHostDown"']
+    target_matchers: ['alertname!~"HostDown|OnDemandHostDown|NoHypervisorServing|Watchdog"']
+    equal: ['instance']
+  # A hypervisor's HostDown makes its guests' a consequence. The `guests` label limits the
+  # source to the hypervisor; an alert matching both sides never inhibits itself.
+  - source_matchers: ['alertname="HostDown"', 'guests="true"']
+    target_matchers: ['alertname="HostDown"']
+    equal: ['placement']
+
+receivers:
+  - name: discard
+{% if alertmanager_chat %}
+  # The bridge closes a topic when its group clears: a receiver without resolves leaves
+  # that thread open for good.
+  - name: chat
+    webhook_configs:
+      - url: 'http://localhost:{{ alertmanager_zulip_webhook_port }}/webhook'
+        send_resolved: true
+  # The watchdog resolves only when the pipeline stopped: closing the topic would paint
+  # the outage green.
+  - name: chat-watchdog
+    webhook_configs:
+      - url: 'http://localhost:{{ alertmanager_zulip_webhook_port }}/webhook'
+        send_resolved: false
+{% endif %}
+{% if alertmanager_mail and alertmanager_email_to %}
+  - name: email-digest
+    email_configs:
+{% for to in alertmanager_email_to %}
+      - to: '{{ to }}'
+        send_resolved: false
+        headers:
+          Subject: '{{ alertmanager_digest_subject_prefix }} {{ '{{ template "alert.digest.subject" . }}' }}'
+        text: '{{ '{{ template "alert.text" . }}' }}'
+        html: ''
+{% endfor %}
+{% endif %}
+{% for user, mail in alertmanager_user_emails.items() if alertmanager_mail %}
+  - name: person-{{ user }}
+    email_configs:
+      - to: '{{ mail }}'
+        send_resolved: true
+        headers:
+          Subject: 'Your home directory is filling up ({{ '{{ .CommonLabels.mountpoint }}' }})'
+{% endfor %}
+{% if alertmanager_issues %}
+  - name: github-issues
+    webhook_configs:
+      - url: 'http://localhost:{{ alertmanager_github_webhook_port }}/webhook'
+        send_resolved: false
+{% endif %}

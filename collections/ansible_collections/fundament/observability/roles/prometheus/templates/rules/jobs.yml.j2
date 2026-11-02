@@ -1,0 +1,51 @@
+# Rule pack jobs, generated from the model's jobs, so a job cannot exist without its alerts.
+# Three rules per schedule: the run failed, the run stopped happening, and the series both
+# read has gone. Only these survive a job that never started at all.
+groups:
+  - name: monitored_job_alerts
+    rules:
+{% for job in prometheus_jobs.values() %}
+{% for schedule in job.schedules %}
+      - alert: MonitoredJobFailed
+        expr: fundament_job_last_success{unit="{{ schedule.unit }}", instance="{{ job.host }}"} == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ job.runbook }}"
+          summary: "{{ job.description }} failed on {{ job.host }} ({{ schedule.unit }})"
+          description: >-
+            The unit ended in something other than success: `journalctl -u
+            {{ schedule.unit }}` on {{ job.host }} has the run. The metric is written
+            from ExecStopPost, so a killed or timed-out run reports here too.
+      - alert: MonitoredJobStale
+        expr: time() - fundament_job_last_run{unit="{{ schedule.unit }}", instance="{{ job.host }}"} > {{ schedule.stale_seconds }}
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ job.runbook }}"
+          summary: "{{ job.description }} on {{ job.host }} has not run in {{ schedule.stale_after }} ({{ schedule.unit }})"
+          description: >-
+            The timer stopped firing: `systemctl list-timers {{ schedule.stem }}.timer`
+            on {{ job.host }}. A run that fails still reports a run, so this is a timer
+            or a host that is gone, not a failing job.
+      # The guard for the two above; gated on the host being scraped, because a
+      # label-less absent() fires for every unscrapable host.
+      - alert: MonitoredJobMetricsMissing
+        expr: |
+          absent(fundament_job_last_run{unit="{{ schedule.unit }}", instance="{{ job.host }}"})
+          and on(instance) up{instance="{{ job.host }}", job="node"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ job.runbook }}"
+          summary: "{{ job.description }} on {{ job.host }} has published no metric ({{ schedule.unit }})"
+          description: >-
+            Either the job has never run since it was deployed (start it once by hand)
+            or {{ schedule.unit }} is not installed at all.
+{% endfor %}
+{% else %}
+      []
+{% endfor %}

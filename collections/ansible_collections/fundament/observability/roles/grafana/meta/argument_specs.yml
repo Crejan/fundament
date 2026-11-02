@@ -1,0 +1,62 @@
+---
+argument_specs:
+  main:
+    short_description: The dashboard server; dashboards arrive as contributions
+    options:
+      grafana_port:
+        type: int
+        description: The port the server defines.
+        default: 3000
+      grafana_prometheus_url:
+        type: str
+        description: The metrics API under its path prefix; empty is none. Bound.
+        default: ''
+      grafana_alertmanager_url:
+        type: str
+        description: The alerting API under its path prefix; empty is none. Bound.
+        default: ''
+      grafana_loki_url:
+        type: str
+        description: The log store; empty is none. Bound.
+        default: ''
+      grafana_topology_exporter_url:
+        type: str
+        description: The topology exporter; empty is no node graph. Bound.
+        default: ''
+      grafana_dashboards:
+        type: list
+        description: The active dashboard ids. Bound.
+        elements: str
+        default: []
+      grafana_admin_user:
+        type: str
+        description: The server's own admin.
+        default: admin
+      grafana_admin_password:
+        type: str
+        description: The admin password, a store lookup. Bound.
+        required: true
+      grafana_oauth_realm_url:
+        type: str
+        description: The identity provider's realm URL; empty leaves OIDC off. Bound.
+        default: ''
+      grafana_oauth_client_id:
+        type: str
+        description: The OIDC client. Bound.
+        default: ''
+      grafana_oauth_client_secret:
+        type: str
+        description: The client secret, a store lookup. Bound.
+        default: ''
+      grafana_oauth_role_attribute_path:
+        type: str
+        description: JMESPath from the groups claim to a dashboard role. Bound.
+        default: ''
+      grafana_oauth_name:
+        type: str
+        description: The login button's label.
+        default: Single sign-on
+      grafana_root_url:
+        type: str
+        description: Served under a sub path behind the proxy.
+        default: '%(protocol)s://%(domain)s:%(http_port)s/grafana/'

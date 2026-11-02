@@ -1,0 +1,37 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+nut_kit_prefix: /opt/fundament
+nut_textfile_dir: /var/lib/node_exporter/textfile
+nut_packages:
+- nut
+- nut-snmp
+nut_ups_name: battery
+nut_ups_desc: UPS
+nut_snmp_version: v3
+nut_snmp_mibs: ietf
+nut_snmp_pollfreq: 15
+nut_snmp_sec_level: authPriv
+nut_snmp_sec_name: nut
+nut_snmp_auth_protocol: SHA
+nut_snmp_priv_protocol: AES
+nut_snmp_priv_password: ''
+nut_battery_charge_low: 60
+nut_battery_runtime_low: 300
+nut_lib_dir: /usr/local/lib/fundament-nut
+nut_decide_interval: 30
+nut_psu_collector_seconds: 60
+nut_decide_state_file: /run/nut-decide.state
+nut_decide_halting_file: /run/nut-decide.halting
+nut_decide_debounce_seconds: 20
+nut_decide_debounce_min_charge: 10
+nut_upsc_command: /usr/bin/upsc
+nut_upsc_timeout: 10
+nut_halt_timeout: 30
+nut_decide_start_timeout: 180
+nut_halt_command: ''
+nut_mains_psu: ''
+nut_dryrun_marker: /var/lib/nut/shutdown-dryrun
+nut_declined_marker: /var/lib/nut/shutdown-declined
+nut_shutdown_hook: /usr/lib/systemd/system-shutdown/nutshutdown
+nut_shutdown_hook_diverted: /usr/lib/nut/nutshutdown.diverted
+nut_collector_tier: fast

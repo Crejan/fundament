@@ -1,0 +1,18 @@
+{#- fundament - do not edit manually. Holds no secret; the bot's
+    zuliprc is a separate 0600 file the shim reads by this path. The two durations are seconds. -#}
+{{
+  {
+    "stream": alertmanager_zulip_stream,
+    "subscribers": alertmanager_zulip_subscribers,
+    "ungrouped_topic": alertmanager_zulip_ungrouped_topic,
+    "ui_url": alertmanager_ui_url,
+    "alertmanager_url": alertmanager_zulip_alertmanager_url | trim,
+    "reconcile_interval_sec": alertmanager_zulip_reconcile_interval,
+    "reconcile_grace_sec": alertmanager_zulip_reconcile_grace,
+    "reconcile_skip_alertnames": alertmanager_zulip_reconcile_skip_alertnames,
+    "digest_severities": alertmanager_digest_severities,
+    "listen_port": alertmanager_zulip_webhook_port | int,
+    "timeout": alertmanager_zulip_timeout | int,
+    "zuliprc": alertmanager_zulip_rc_file,
+  } | to_nice_json
+}}

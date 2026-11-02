@@ -1,7 +1,0 @@
----
-# An invented fixture role: only its declaration exists.
-argument_specs:
-  main:
-    short_description: PSU telemetry from the BMC.
-    options:
-      psu_exporter_interval: {type: int, default: 60, description: Seconds between reads.}

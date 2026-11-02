@@ -1,0 +1,8 @@
+# Slow-tier overrides for node-exporter-collectors@slow.service: a longer
+# per-collector timeout for the zfs dataset walk plus low CPU/IO priority so it
+# never contends with a live backup. The Environment= line wins over the base
+# unit's value (drop-ins are merged last).
+[Service]
+Environment=NODE_EXPORTER_COLLECTOR_TIMEOUT={{ node_exporter_collectors_slow_timeout }}
+Nice={{ node_exporter_collectors_slow_nice }}
+IOSchedulingClass={{ node_exporter_collectors_slow_ioclass }}

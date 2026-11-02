@@ -1,0 +1,75 @@
+---
+# SMART health through the slow collector tier. A container sees no physical disk: the row
+# runs on machines.
+- name: Install smartmontools and jq
+  ansible.builtin.package:
+    name: [smartmontools, jq]
+    state: present
+
+- name: Find smartd
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/smartd.service
+  register: smart_exporter_smartd
+
+# The timer and the rules replace smartd's local mail.
+- name: Disable smartd
+  ansible.builtin.systemd_service:
+    name: smartd.service
+    enabled: false
+    state: stopped
+  when: smart_exporter_smartd.stat.exists
+
+- name: Deploy the exporter
+  ansible.builtin.template:
+    src: smart-exporter.sh.j2
+    dest: /usr/local/bin/smart-exporter.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure the slow collector registry exists
+  ansible.builtin.file:
+    path: /etc/node_exporter/collectors/slow
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Register the exporter in the slow tier
+  ansible.builtin.file:
+    src: /usr/local/bin/smart-exporter.sh
+    dest: /etc/node_exporter/collectors/slow/smart
+    state: link
+
+- name: Deploy the self-test program
+  ansible.builtin.template:
+    src: smart-selftest.sh.j2
+    dest: /usr/local/bin/smart-selftest.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the self-test unit
+  ansible.builtin.copy:
+    src: smart-selftest@.service
+    dest: /etc/systemd/system/smart-selftest@.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the self-test timers
+  ansible.builtin.template:
+    src: "smart-selftest-{{ item }}.timer.j2"
+    dest: "/etc/systemd/system/smart-selftest-{{ item }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [short, long]
+
+- name: Enable the self-test timers
+  ansible.builtin.systemd_service:
+    name: "smart-selftest-{{ item }}.timer"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [short, long]

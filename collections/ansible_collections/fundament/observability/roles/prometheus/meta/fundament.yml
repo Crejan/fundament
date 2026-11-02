@@ -1,0 +1,14 @@
+---
+bound:
+- prometheus_retention
+- prometheus_retention_size
+- prometheus_alertmanager_target
+- prometheus_scrape_jobs
+- prometheus_rule_packs
+- prometheus_expected_up
+- prometheus_on_demand
+- prometheus_hypervisors
+- prometheus_watched_units
+- prometheus_jobs
+- prometheus_backups
+- prometheus_runbook_base

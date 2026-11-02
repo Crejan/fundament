@@ -1,0 +1,37 @@
+---
+# Receives remote syslog and files it per host.
+- name: Install rsyslog
+  ansible.builtin.apt:
+    name: rsyslog
+    state: present
+
+- name: Create the archive
+  ansible.builtin.file:
+    path: "{{ log_aggregator_remote_log_dir }}"
+    state: directory
+    owner: syslog
+    group: adm
+    mode: "0755"
+
+- name: Deploy the receiver configuration
+  ansible.builtin.template:
+    src: 50-remote.conf.j2
+    dest: /etc/rsyslog.d/50-remote.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "log_aggregator: restart rsyslog"
+
+- name: Deploy the rotation
+  ansible.builtin.template:
+    src: logrotate-remote.j2
+    dest: /etc/logrotate.d/remote-logs
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable and start rsyslog
+  ansible.builtin.systemd_service:
+    name: rsyslog
+    enabled: true
+    state: started

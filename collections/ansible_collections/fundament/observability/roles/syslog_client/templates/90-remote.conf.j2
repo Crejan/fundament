@@ -1,0 +1,12 @@
+# fundament syslog_client: to the site's log sink, over TCP.
+{% set sink = '@@' ~ syslog_client_server ~ ':' ~ syslog_client_server_port %}
+{% if syslog_client_forward_mode == "all" %}
+*.* {{ sink }}
+{% else %}
+# Security-relevant logs only.
+auth,authpriv.* {{ sink }}
+if $programname == 'sshd' then {{ sink }}
+if $programname == 'sudo' then {{ sink }}
+if $programname == 'fail2ban' then {{ sink }}
+if $programname startswith 'audit' then {{ sink }}
+{% endif %}

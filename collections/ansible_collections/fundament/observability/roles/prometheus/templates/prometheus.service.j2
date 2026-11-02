@@ -1,0 +1,24 @@
+[Unit]
+Description=Prometheus
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=prometheus
+Group=prometheus
+Type=simple
+ExecStart=/usr/local/bin/prometheus \
+  --config.file=/etc/prometheus/prometheus.yml \
+  --storage.tsdb.path=/var/lib/prometheus \
+  --storage.tsdb.retention.time={{ prometheus_retention }} \
+  {% if prometheus_retention_size %}
+  --storage.tsdb.retention.size={{ prometheus_retention_size }} \
+  {% endif %}
+  --web.listen-address=:{{ prometheus_port }} \
+  --web.external-url=/prometheus/
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

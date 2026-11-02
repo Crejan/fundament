@@ -1,0 +1,12 @@
+# fundament.
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    type: loki
+    access: proxy
+    url: {{ grafana_loki_url }}
+    editable: false
+    uid: "000000002"
+    jsonData:
+      maxLines: 5000

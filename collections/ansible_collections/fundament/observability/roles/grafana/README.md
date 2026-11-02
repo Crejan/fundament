@@ -1,0 +1,11 @@
+# grafana
+
+The dashboard server; dashboards arrive as contributions.
+
+Inputs: `meta/argument_specs.yml`. Bound from the model: `grafana_prometheus_url`, `grafana_alertmanager_url`, `grafana_loki_url`, `grafana_topology_exporter_url`, `grafana_dashboards`, `grafana_admin_password`, `grafana_oauth_realm_url`, `grafana_oauth_client_id`, `grafana_oauth_client_secret`, `grafana_oauth_role_attribute_path`.
+
+Traps:
+
+- A bind-mounted data directory lands root-owned over the package's: the role re-owns it.
+- The admin password only takes effect on first start.
+- A dashboard id with no file here is reported, not rendered.

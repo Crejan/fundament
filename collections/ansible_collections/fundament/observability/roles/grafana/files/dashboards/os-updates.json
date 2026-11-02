@@ -1,0 +1,168 @@
+{
+  "id": null,
+  "uid": "os-updates",
+  "title": "OS Updates",
+  "tags": ["updates", "packages", "security"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": { "from": "now-7d", "to": "now" },
+  "templating": { "list": [] },
+  "annotations": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Hosts with security updates pending",
+      "description": "Number of hosts reporting at least one pending security update.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(apt_security_upgrades_pending > 0) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Security packages pending (fleet)",
+      "description": "Sum of pending security updates across all hosts.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 8, "x": 8, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "sum(apt_security_upgrades_pending) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 20 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Hosts needing reboot",
+      "description": "Number of hosts with a pending reboot to finish applying updates.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 8, "x": 16, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(node_reboot_required == 1) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Pending updates over time (fleet)",
+      "description": "Fleet-wide totals of pending security and total package updates.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 4 },
+      "targets": [
+        { "refId": "Security", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "sum(apt_security_upgrades_pending)", "legendFormat": "Security" },
+        { "refId": "Total", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "sum(apt_upgrades_pending)", "legendFormat": "Total" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "drawStyle": "line", "lineInterpolation": "stepAfter", "fillOpacity": 10, "showPoints": "never" }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Security" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } } ] },
+          { "matcher": { "id": "byName", "options": "Total" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } } ] }
+        ]
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "none" } }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Pending updates per host",
+      "description": "One row per host. Last upgrade is the time of the last actual package upgrade (apt_last_upgrade_timestamp). Empty cells mean the metric has not been reported yet.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 14, "w": 24, "x": 0, "y": 12 },
+      "targets": [
+        { "refId": "Security", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(instance) (apt_security_upgrades_pending)", "format": "table", "instant": true },
+        { "refId": "Total", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(instance) (apt_upgrades_pending)", "format": "table", "instant": true },
+        { "refId": "Reboot", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(instance) (node_reboot_required)", "format": "table", "instant": true },
+        { "refId": "LastUpgrade", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(instance) (apt_last_upgrade_timestamp) * 1000", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "job": true },
+            "indexByName": {},
+            "renameByName": {
+              "instance": "Host",
+              "Value #Security": "Security pending",
+              "Value #Total": "Total pending",
+              "Value #Reboot": "Reboot required",
+              "Value #LastUpgrade": "Last upgrade"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "filterable": true }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Host" }, "properties": [ { "id": "custom.width", "value": 260 } ] },
+          {
+            "matcher": { "id": "byName", "options": "Security pending" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "basic" } },
+              { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Total pending" },
+            "properties": [
+              { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "text", "value": null }, { "color": "yellow", "value": 1 } ] } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Reboot required" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "basic" } },
+              { "id": "mappings", "value": [
+                { "type": "value", "options": { "0": { "text": "No", "color": "green", "index": 0 } } },
+                { "type": "value", "options": { "1": { "text": "Yes", "color": "orange", "index": 1 } } }
+              ] },
+              { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 1 } ] } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Last upgrade" },
+            "properties": [
+              { "id": "unit", "value": "dateTimeFromNow" },
+              { "id": "mappings", "value": [
+                { "type": "value", "options": { "0": { "text": "never", "color": "#808080", "index": 0 } } }
+              ] }
+            ]
+          }
+        ]
+      },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Security pending", "desc": true } ] }
+    }
+  ]
+}

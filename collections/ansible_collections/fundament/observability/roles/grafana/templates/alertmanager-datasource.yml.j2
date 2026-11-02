@@ -1,0 +1,18 @@
+# fundament.
+apiVersion: 1
+
+datasources:
+  - name: Alertmanager
+    type: alertmanager
+    access: proxy
+    url: {{ grafana_alertmanager_url }}
+    editable: false
+    uid: "000000003"
+    jsonData:
+      # Alertmanager API flavour; "prometheus" matches the upstream
+      # alertmanager binary. The Mimir/Cortex variant uses "cortex".
+      implementation: prometheus
+      # Set to true (and pick this DS in Alerting → Settings) if you
+      # ever want Grafana-managed alerts to flow through this same
+      # Alertmanager for routing/silences. Off for now — we only read.
+      handleGrafanaManagedAlerts: false

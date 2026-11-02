@@ -1,0 +1,11 @@
+[Unit]
+Description=Monthly SMART long self-test
+
+[Timer]
+Unit=smart-selftest@long.service
+OnCalendar={{ smart_exporter_selftest_long_schedule }}
+Persistent=true
+RandomizedDelaySec={{ smart_exporter_selftest_randomized_delay }}
+
+[Install]
+WantedBy=timers.target

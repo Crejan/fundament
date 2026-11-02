@@ -1,0 +1,26 @@
+# fundament alertmanager.
+[Unit]
+Description=Alertmanager Zulip Webhook
+After=network-online.target alertmanager.service
+Wants=network-online.target
+# A start that keeps failing (settings, zuliprc, a missing interpreter) ends in
+# `failed`, which SystemdServiceFailed reads; Restart=always alone loops in
+# `activating` for ever and no rule sees it.
+StartLimitIntervalSec=300
+StartLimitBurst=20
+
+[Service]
+User=alertmanager
+Group=alertmanager
+Type=simple
+SyslogIdentifier=alert-zulip-webhook
+Environment=ALERT_ZULIP_CONFIG={{ alertmanager_zulip_config_file }}
+# The environment this process was started on, in its own environ: a rebuilt
+# kit changes this file, and the handler restarts the daemon.
+Environment=FUNDAMENT_HOST_KIT_BUILD={{ alertmanager_kit.stat.lnk_target | default('') }}
+ExecStart={{ alertmanager_kit_prefix }}/current/venv/bin/python /usr/local/bin/alert-zulip-webhook
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

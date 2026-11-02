@@ -1,0 +1,25 @@
+---
+argument_specs:
+  main:
+    short_description: Shapes LLDP and bond metrics into a node graph for the dashboards
+    options:
+      topology_exporter_kit_prefix:
+        type: path
+        description: The host kit's prefix; programs run on its interpreter. Bound.
+        default: /opt/fundament
+      topology_exporter_prometheus_url:
+        type: str
+        description: The metrics API under its prefix. Bound.
+        default: http://localhost:9090/prometheus
+      topology_exporter_listen_addr:
+        type: str
+        description: The dashboard server reads it.
+        default: 0.0.0.0
+      topology_exporter_listen_port:
+        type: int
+        description: The service endpoint's port. Bound.
+        default: 8088
+      topology_exporter_iface_prefixes:
+        type: str
+        description: Managed interface name prefixes.
+        default: lan,sfp,qsfp

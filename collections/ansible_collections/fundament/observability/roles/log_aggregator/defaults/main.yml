@@ -1,0 +1,6 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+log_aggregator_tcp_port: 514
+log_aggregator_udp_port: 514
+log_aggregator_remote_log_dir: /var/log/remote
+log_aggregator_retention_days: 90

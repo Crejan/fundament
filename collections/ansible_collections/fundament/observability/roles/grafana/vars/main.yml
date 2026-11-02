@@ -1,0 +1,3 @@
+---
+# The dashboards this role carries; a contribution outside it is reported.
+grafana_shipped_dashboards: ['cloud-backup', 'gpu', 'ipa-access', 'network-topology', 'network-topology-live', 'nfs-per-client', 'node', 'os-updates', 'power-protection', 'smart-health', 'squid-instances', 'zfs-backup']

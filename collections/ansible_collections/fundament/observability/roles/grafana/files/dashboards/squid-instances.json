@@ -1,0 +1,150 @@
+{
+  "id": null,
+  "uid": "squid-instances",
+  "title": "Squid Proxies (user-started)",
+  "tags": ["squid", "proxy", "devices"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Proxies running now",
+      "description": "Squid processes holding a listening socket, fleet-wide. Nothing here is a service: each one is a person's foreground process and disappears when they stop it. Zero is the normal state.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "sum(fundament_squid_instances) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null }, { "color": "blue", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Hosts reporting",
+      "description": "Endpoints whose collector reported in the last scrape. This is the coverage of the table below: a host missing here is not a host with no proxy, it is a host that did not answer.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(fundament_squid_instances) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "none", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 3,
+      "type": "text",
+      "title": "What this shows",
+      "datasource": null,
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 0 },
+      "options": {
+        "mode": "markdown",
+        "content": "Squid is installed on every workstation, laptop and real-time host and **no proxy runs as a service**. A row appears when someone starts one for the devices on a host's second NIC, and vanishes about a minute after they stop it.\n\nThe user column is who started it (`proxy` means the packaged unit was started by an admin). What a running proxy is allowed to reach is that user's own config and is not visible here."
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Running instances",
+      "description": "One row per listening socket: who runs it, on which host, on which address and port. Sampled every 60s by the textfile collector, so a proxy started and stopped inside a minute may never appear.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "Started",
+          "datasource": { "type": "prometheus", "uid": "000000001" },
+          "expr": "fundament_squid_instance_start_time_seconds * 1000",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "Uptime",
+          "datasource": { "type": "prometheus", "uid": "000000001" },
+          "expr": "time() - fundament_squid_instance_start_time_seconds",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "job": true },
+            "indexByName": {},
+            "renameByName": {
+              "instance": "Host",
+              "user": "User",
+              "port": "Port",
+              "address": "Listening on",
+              "pid": "PID",
+              "Value #Started": "Started",
+              "Value #Uptime": "Running for"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "filterable": true },
+          "noValue": "-"
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Host" }, "properties": [ { "id": "custom.width", "value": 280 } ] },
+          { "matcher": { "id": "byName", "options": "User" }, "properties": [ { "id": "custom.width", "value": 140 } ] },
+          { "matcher": { "id": "byName", "options": "Port" }, "properties": [ { "id": "custom.width", "value": 90 } ] },
+          { "matcher": { "id": "byName", "options": "PID" }, "properties": [ { "id": "custom.width", "value": 90 } ] },
+          { "matcher": { "id": "byName", "options": "Started" }, "properties": [ { "id": "unit", "value": "dateTimeAsIso" } ] },
+          { "matcher": { "id": "byName", "options": "Running for" }, "properties": [ { "id": "unit", "value": "s" } ] }
+        ]
+      },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Running for", "desc": true } ] }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Instances per host over time",
+      "description": "When a proxy was up, and on which host. Use it to tell \"the robot could not fetch anything\" from \"nobody had a proxy running at the time\".",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 14 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "000000001" },
+          "expr": "sum by(instance) (fundament_squid_instances) > 0",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineInterpolation": "stepAfter", "lineWidth": 2, "fillOpacity": 15, "showPoints": "never", "spanNulls": false }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["max"], "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      }
+    }
+  ]
+}

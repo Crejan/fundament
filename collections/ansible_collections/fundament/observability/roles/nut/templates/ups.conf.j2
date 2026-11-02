@@ -1,0 +1,21 @@
+# fundament nut.
+pollfreq = {{ nut_snmp_pollfreq }}
+
+[{{ nut_ups_name }}]
+    driver = snmp-ups
+    port = {{ nut_snmp_host }}
+    snmp_version = {{ nut_snmp_version }}
+    mibs = {{ nut_snmp_mibs }}
+    secLevel = {{ nut_snmp_sec_level }}
+    secName = {{ nut_snmp_sec_name }}
+    authProtocol = {{ nut_snmp_auth_protocol }}
+    authPassword = "{{ nut_snmp_auth_password }}"
+{% if nut_snmp_sec_level == 'authPriv' %}
+    privProtocol = {{ nut_snmp_priv_protocol }}
+    privPassword = "{{ nut_snmp_priv_password }}"
+{% endif %}
+    pollfreq = {{ nut_snmp_pollfreq }}
+    ignorelb
+    override.battery.charge.low = {{ nut_battery_charge_low }}
+    override.battery.runtime.low = {{ nut_battery_runtime_low }}
+    desc = "{{ nut_ups_desc }}"

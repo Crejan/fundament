@@ -1,0 +1,196 @@
+{
+  "id": null,
+  "uid": "smart-health",
+  "title": "SMART Disk Health",
+  "tags": ["smart", "disks", "hypervisor"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": { "from": "now-30d", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Devices reporting unhealthy",
+      "description": "Devices whose overall SMART health assessment failed. A failing assessment is the drive itself predicting its own end - treat it as a replacement, not a warning.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(smartmon_device_smart_healthy == 0) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Self-tests failed",
+      "description": "Devices whose most recent self-test ended in a failure. Matches SmartSelfTestFailed.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(smartmon_selftest_last_failed == 1) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Devices monitored",
+      "description": "Devices the exporter currently sees. If this drops, a disk disappeared from the bus or the exporter lost its privileges - both look like silence otherwise.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(smartmon_device_info) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Exporter freshness",
+      "description": "Time since the last smartctl sweep wrote its textfile. Stale here means every other panel on this dashboard is stale too.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max(smartmon_smartctl_run)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA",
+          "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 7200 }, { "color": "red", "value": 86400 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Self-test state per device",
+      "description": "Age is measured in the drive's own power-on hours, not wall clock, because that is what the self-test log records. RED at 336 h matches SmartSelfTestOverdue. Devices that do not support self-tests report supported=0 and are exempt from that alert.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 4 },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_selftest_supported", "format": "table", "instant": true },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_selftest_last_failed", "format": "table", "instant": true },
+        { "refId": "C", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_power_on_hours - smartmon_selftest_last_lifetime_hours", "format": "table", "instant": true },
+        { "refId": "D", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_device_smart_healthy", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "joinByField", "options": { "byField": "device", "mode": "outer" } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Time 1": true, "Time 2": true, "Time 3": true, "Time 4": true, "instance": true, "instance 1": true, "instance 2": true, "instance 3": true, "instance 4": true, "job": true, "job 1": true, "job 2": true, "job 3": true, "job 4": true, "type": true, "type 1": true, "type 2": true, "type 3": true, "type 4": true }, "renameByName": { "device": "Device", "Value #A": "Self-test supported", "Value #B": "Last test failed", "Value #C": "Test age (power-on h)", "Value #D": "SMART healthy" } } }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "auto" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Test age (power-on h)" }, "properties": [ { "id": "unit", "value": "h" }, { "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 336 } ] } } ] },
+          { "matcher": { "id": "byName", "options": "Last test failed" }, "properties": [ { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "no", "color": "green", "index": 0 }, "1": { "text": "FAILED", "color": "red", "index": 1 } } } ] }, { "id": "custom.cellOptions", "value": { "type": "color-text" } } ] },
+          { "matcher": { "id": "byName", "options": "SMART healthy" }, "properties": [ { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "UNHEALTHY", "color": "red", "index": 0 }, "1": { "text": "ok", "color": "green", "index": 1 } } } ] }, { "id": "custom.cellOptions", "value": { "type": "color-text" } } ] },
+          { "matcher": { "id": "byName", "options": "Self-test supported" }, "properties": [ { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "no", "color": "#808080", "index": 0 }, "1": { "text": "yes", "index": 1 } } } ] } ] }
+        ]
+      },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Device", "desc": false } ] }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Temperature",
+      "description": "Sustained high temperature shortens drive life long before SMART calls a device unhealthy, and a single outlier among identical drives usually means airflow, not the drive.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 0, "showPoints": "never" },
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 50 }, { "color": "red", "value": 60 } ] }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": [ "mean", "max" ], "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_temperature_celsius", "legendFormat": "{{device}}" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "NVMe wear and spare capacity",
+      "description": "percentage_used is the controller's own estimate of consumed write endurance; it can exceed 100. available_spare falling towards its threshold is the earlier and more urgent of the two signals.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 0, "showPoints": "never" }
+        },
+        "overrides": [
+          { "matcher": { "id": "byRegexp", "options": ".* spare" }, "properties": [ { "id": "custom.lineStyle", "value": { "fill": "dash", "dash": [ 10, 10 ] } } ] }
+        ]
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": [ "last" ], "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_nvme_percentage_used", "legendFormat": "{{device}} wear" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_nvme_available_spare_percent", "legendFormat": "{{device}} spare" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "NVMe media errors",
+      "description": "Cumulative unrecovered data integrity errors reported by the controller. Any sustained rise is a replacement conversation, not a monitoring one.",
+      "datasource": { "type": "prometheus", "uid": "000000001" },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 22 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 0, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_nvme_media_errors", "legendFormat": "{{device}}" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "smartmon_nvme_critical_warning", "legendFormat": "{{device}} critical warning" }
+      ]
+    }
+  ]
+}

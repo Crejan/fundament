@@ -1,0 +1,198 @@
+---
+- name: Refuse a package without its hash
+  ansible.builtin.assert:
+    that: diag_wheel_sha256 is match('^[0-9a-f]{64}\\Z')
+    fail_msg: diag_wheel_sha256 must be the wheel's sha256.
+
+# First: a failed check must leave nothing behind.
+- name: Read the effective sshd configuration
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T]
+  register: diag_sshd
+  changed_when: false
+  check_mode: false
+
+- name: Require sshd to read the admin keys path
+  ansible.builtin.assert:
+    that: diag_sshd.stdout_lines | select('match', '^authorizedkeysfile ') | select('search', '/etc/ssh/admin_keys/%u') | list | length > 0
+    fail_msg: sshd does not read /etc/ssh/admin_keys/%u, which fundament.linux.admin_keys sets.
+
+# A forced command has nobody to answer a prompt, and only -C replays the Match blocks.
+- name: Read sshd's view of the account
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T, -C, "user={{ diag_account }},host=localhost,addr=127.0.0.1"]
+  register: diag_sshd_account
+  changed_when: false
+  check_mode: false
+
+- name: Require the account to authenticate by key alone
+  ansible.builtin.assert:
+    that: diag_sshd_account.stdout_lines | select('match', '^authenticationmethods (publickey|any)\\Z') | list | length > 0
+    fail_msg: sshd asks {{ diag_account }} for a second factor; the login gate's exemptions name it.
+
+- name: Install sudo
+  ansible.builtin.package:
+    name: sudo
+    state: present
+
+- name: Create the package directory
+  ansible.builtin.file:
+    path: "{{ diag_prefix }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Fetch the wheel
+  ansible.builtin.get_url:
+    url: "{{ diag_wheel }}"
+    dest: "{{ diag_prefix }}/{{ diag_wheel | basename }}"
+    checksum: "sha256:{{ diag_wheel_sha256 }}"
+    mode: "0644"
+  when: diag_wheel is match('https://')
+  register: diag_fetched
+
+- name: Ship the wheel
+  ansible.builtin.copy:
+    src: "{{ diag_wheel }}"
+    dest: "{{ diag_prefix }}/{{ diag_wheel | basename }}"
+    checksum: "{{ diag_wheel_sha256 }}"
+    mode: "0644"
+  when: diag_wheel is not match('https://')
+  register: diag_shipped
+
+- name: Hold the shipped wheel against its hash
+  ansible.builtin.stat:
+    path: "{{ diag_prefix }}/{{ diag_wheel | basename }}"
+    checksum_algorithm: sha256
+  register: diag_wheel_stat
+
+- name: Refuse a wheel that does not match
+  ansible.builtin.assert:
+    that: diag_wheel_stat.stat.checksum == diag_wheel_sha256
+    fail_msg: The wheel on the host does not hash to diag_wheel_sha256.
+
+- name: Read the installed hash
+  ansible.builtin.stat:
+    path: "{{ diag_prefix }}/venv/.wheel-sha256"
+    get_checksum: false
+  register: diag_marker
+
+- name: Read the marker
+  ansible.builtin.slurp:
+    src: "{{ diag_prefix }}/venv/.wheel-sha256"
+  register: diag_marker_text
+  when: diag_marker.stat.exists
+
+# On the kit's interpreter, which the unprivileged account can read: never under root's home.
+- name: Install the package
+  ansible.builtin.include_tasks: install.yml
+  when: not diag_marker.stat.exists or (diag_marker_text.content | b64decode | trim) != diag_wheel_sha256
+
+- name: Link the entrances
+  ansible.builtin.file:
+    src: "{{ diag_prefix }}/venv/bin/{{ item }}"
+    dest: "{{ diag_sbin }}/{{ item }}"
+    state: link
+  loop: [diag-dispatch, diag-arm]
+
+- name: Create the account
+  ansible.builtin.user:
+    name: "{{ diag_account }}"
+    system: true
+    shell: /bin/bash  # sshd runs the forced command through it
+    home: "{{ diag_home }}"
+    create_home: false
+    password_lock: true
+
+- name: Create the root-owned empty home
+  ansible.builtin.file:
+    path: "{{ diag_home }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the settings directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/etc/diag, /etc/diag/nouns.d]
+
+- name: Write the policy
+  ansible.builtin.template:
+    src: policy.json.j2
+    dest: /etc/diag/policy.json
+    owner: root
+    group: root
+    mode: "0644"
+  register: diag_policy_file
+
+- name: Narrow the identities
+  ansible.builtin.template:
+    src: nouns.j2
+    dest: "/etc/diag/nouns.d/{{ item.key }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ diag_identities | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: List the narrowed identities on the host
+  ansible.builtin.find:
+    paths: /etc/diag/nouns.d
+  register: diag_narrowed
+
+- name: Remove the files of identities no longer narrowed
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ diag_narrowed.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: (item.path | basename) not in diag_identities
+
+- name: Declare the runtime state
+  ansible.builtin.template:
+    src: tmpfiles.conf.j2
+    dest: /etc/tmpfiles.d/diag.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: diag_tmpfiles
+
+- name: Create the runtime state
+  ansible.builtin.command:
+    argv: [systemd-tmpfiles, --create, /etc/tmpfiles.d/diag.conf]
+  changed_when: diag_tmpfiles is changed
+  when: diag_tmpfiles is changed
+
+- name: Derive the sudoers file
+  ansible.builtin.command:
+    argv: ["/opt/diag-tools/venv/bin/diag", sudoers, --user, "{{ diag_account }}"]
+  register: diag_sudoers
+  changed_when: false
+  check_mode: false
+
+- name: Write the sudoers file
+  ansible.builtin.copy:
+    content: "{{ diag_sudoers.stdout }}\n"
+    dest: /etc/sudoers.d/diag
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+# Exactly one line, root's; an empty file means no agent. The private half stays with the
+# operator: nothing here generates a key.
+- name: Write the key line
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: "/etc/ssh/admin_keys/{{ diag_account }}"
+    owner: root
+    group: root
+    mode: "0644"

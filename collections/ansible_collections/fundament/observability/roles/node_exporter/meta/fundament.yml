@@ -1,0 +1,13 @@
+---
+bound:
+- node_exporter_textfile_dir
+- node_exporter_kit_prefix
+- node_exporter_allow_from
+- node_exporter_systemd_units
+- node_exporter_listen_address
+- node_exporter_restart
+- node_exporter_collectors
+per_host:
+- node_exporter_extra_args
+- node_exporter_after
+- node_exporter_wants

@@ -1,0 +1,30 @@
+---
+- name: "prometheus: restart"
+  ansible.builtin.systemd_service:
+    name: prometheus
+    state: restarted
+    daemon_reload: true
+
+- name: "prometheus: reload the service"
+  listen: "prometheus: reload"
+  ansible.builtin.systemd_service:
+    name: prometheus
+    state: reloaded
+
+# ExecReload is kill -HUP, so systemctl exits 0 whatever the server makes of the files.
+- name: "prometheus: settle after the SIGHUP"
+  listen: "prometheus: reload"
+  ansible.builtin.wait_for:
+    timeout: 3
+
+- name: "prometheus: verify the server accepted the reload"
+  listen: "prometheus: reload"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ prometheus_port }}/prometheus/metrics"
+    return_content: true
+  register: prometheus_reload_check
+  retries: 5
+  delay: 2
+  until: >-
+    prometheus_reload_check.content | default('')
+    is search('\nprometheus_config_last_reload_successful 1\n')

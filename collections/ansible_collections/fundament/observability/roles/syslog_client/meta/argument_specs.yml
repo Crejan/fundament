@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: Forwards the host's logs to the site's log sink
+    options:
+      syslog_client_server:
+        type: str
+        description: The sink's name or address. Bound.
+        required: true
+      syslog_client_server_port:
+        type: int
+        description: The sink's endpoint port. Bound.
+        default: 514
+      syslog_client_transport:
+        type: str
+        description: The sink's transport. Bound.
+        default: plain-tcp
+      syslog_client_forward_mode:
+        type: str
+        description: all, or security on a workstation.
+        default: all

@@ -1,0 +1,16 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+psu_exporter_textfile_dir: /var/lib/node_exporter/textfile
+psu_exporter_packages:
+- ipmitool
+- i2c-tools
+- lm-sensors
+psu_exporter_collector_tier: fast
+psu_exporter_ipmi_lib: /usr/local/lib/psu-ipmi.sh
+psu_exporter_pmbus_lib: /usr/local/lib/psu-pmbus.sh
+psu_exporter_pmbus_modules:
+- i2c_dev
+psu_exporter_pmbus_adapter: CP2112
+psu_exporter_ipmi_modules:
+- ipmi_si
+- ipmi_devintf

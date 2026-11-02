@@ -1,0 +1,56 @@
+# Rule pack log-pull.
+#
+# The log mirror (log_pull on the log sink).
+# A host that must not forward is covered only while this
+# timer keeps running, so the failure has to be as visible as any other
+# freshness gap. The `source` label is the mirror job's name; the series are a
+# node_exporter textfile, so they carry the puller's instance, not the mirrored
+# host's.
+
+groups:
+  - name: log_pull_alerts
+    rules:
+      - alert: LogPullStale
+        # Time since the last SUCCESSFUL mirror. A source that has never been
+        # mirrored publishes 0 here and trips this immediately, which is
+        # correct: nothing of it has reached the archive.
+        expr: (time() - max by(source) (log_pull_last_success_seconds{instance="{{ item.value.host }}"})) > {{ item.value.log_pull_stale_seconds }}
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/monitoring/log-mirror-stopped.md#logpullstale-and-logpullfailed"
+          summary: "Log mirror for {{ '{{ $labels.source }}' }} has not succeeded in over {{ (item.value.log_pull_stale_seconds | int / 3600) | round(1) }}h"
+          description: >-
+            The archive on {{ item.value.host }} is no longer tracking
+            that host's logs. Everything written there since is only on the
+            source host, outside every backup layer, and is lost for good once
+            its own logrotate retention passes.
+
+      - alert: LogPullFailed
+        expr: max by(source) (log_pull_last_success{instance="{{ item.value.host }}"}) == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/monitoring/log-mirror-stopped.md#logpullstale-and-logpullfailed"
+          summary: "Last log mirror for {{ '{{ $labels.source }}' }} failed"
+          description: >-
+            Check `journalctl -u fundament-log-pull` on {{ item.value.host }}.
+            The usual causes are the source being down, the path
+            being closed, and a key the far side no longer accepts.
+
+      # Absence guard: a vanished metric (timer removed, textfile unreadable)
+      # yields no series, so the rules above can never fire. Gated on the
+      # puller being scraped, so a down host reports HostDown instead of a
+      # label-less guard alert beside it.
+      - alert: LogPullMetricsMissing
+        expr: |
+          absent(log_pull_last_run_seconds{instance="{{ item.value.host }}"})
+          and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/monitoring/log-mirror-stopped.md#logpullmetricsmissing"
+          summary: "Log-mirror metrics are absent on {{ item.value.host }} - the timer is not running"

@@ -1,0 +1,3 @@
+{% if log_pull_source_key %}
+command="{{ log_pull_source_rrsync }} -ro {{ log_pull_source_dir }}",restrict,expiry-time="{{ now(utc=true, fmt='%Y') | int + (log_pull_source_expiry_days | int // 365) }}1231"{% if log_pull_source_from %},from="{{ log_pull_source_from }}"{% endif %} {{ log_pull_source_key }}
+{% endif %}

@@ -1,0 +1,27 @@
+{
+  "metrics_file": "{{ log_pull_metrics_dir }}/log_pull.prom",
+  "timeout": {{ log_pull_timeout | int }},
+  "rsync_command": "{{ log_pull_rsync_command }}",
+  "ssh_command": "{{ log_pull_ssh_command }}",
+  "jobs": [
+{% for source in log_pull_jobs %}
+    {
+      "name": "{{ source.name }}",
+      "host": "{{ source.host }}",
+      "user": "{{ source.user }}",
+      "port": {{ source.port | int }},
+      "remote": "{{ source.remote }}",
+      "include": {{ source.include | to_json }},
+      "key": "{{ log_pull_key_dest }}",
+      "known_hosts": "{{ log_pull_known_hosts }}",
+      "connect_timeout": {{ log_pull_connect_timeout | int }},
+      "io_timeout": {{ log_pull_io_timeout | int }},
+      "dest": "{{ log_pull_archive_dir }}/{{ source.dir }}",
+      "owner": "{{ log_pull_archive_owner }}",
+      "group": "{{ log_pull_archive_group }}",
+      "file_mode": "{{ log_pull_archive_file_mode }}",
+      "dir_mode": "{{ log_pull_archive_dir_mode }}"
+    }{{ "," if not loop.last else "" }}
+{% endfor %}
+  ]
+}

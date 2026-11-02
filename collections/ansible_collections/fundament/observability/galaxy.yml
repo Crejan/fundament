@@ -1,0 +1,15 @@
+---
+namespace: fundament
+name: observability
+version: 0.1.0
+readme: README.md
+authors:
+- fundament
+description: Metrics, alerts, dashboards, logs and the diag wiring of fundament.
+license:
+- MIT
+tags:
+- infrastructure
+dependencies:
+  fundament.core: '>=0.11.0,<0.12.0'
+  fundament.linux: '>=0.1.0,<0.2.0'

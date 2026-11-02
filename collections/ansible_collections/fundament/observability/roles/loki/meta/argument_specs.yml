@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: The log store, single tenant on the filesystem
+    options:
+      loki_port:
+        type: int
+        description: The port the server defines.
+        default: 3100
+      loki_data_dir:
+        type: path
+        description: Chunks, index and rules.
+        default: /var/lib/loki
+      loki_retention_period:
+        type: str
+        description: Retention of the store; the raw archive has its own. Bound.
+        default: 720h
+      loki_alertmanager_url:
+        type: str
+        description: The ruler's alerting API. Bound.
+        default: ''

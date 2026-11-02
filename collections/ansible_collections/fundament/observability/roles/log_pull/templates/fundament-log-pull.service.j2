@@ -1,0 +1,15 @@
+# fundament log_pull.
+[Unit]
+Description=Mirror the logs of hosts that cannot forward
+Documentation=file://{{ log_pull_cmd }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The program ends by its own clock at log_pull_timeout and publishes every
+# source; this is the backstop behind it, and its SIGTERM is published too.
+TimeoutStartSec={{ log_pull_timeout | int + 60 }}s
+SyslogIdentifier=fundament-log-pull
+Environment=LOG_PULL_SETTINGS={{ log_pull_settings_file }}
+ExecStart={{ log_pull_kit_prefix }}/current/venv/bin/python {{ log_pull_cmd }}

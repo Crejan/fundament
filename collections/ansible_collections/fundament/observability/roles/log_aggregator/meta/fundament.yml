@@ -1,0 +1,4 @@
+---
+bound:
+- log_aggregator_tcp_port
+- log_aggregator_retention_days

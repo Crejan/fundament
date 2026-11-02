@@ -1,0 +1,5 @@
+---
+bound:
+- topology_exporter_kit_prefix
+- topology_exporter_prometheus_url
+- topology_exporter_listen_port

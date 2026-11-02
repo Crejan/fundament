@@ -1,0 +1,38 @@
+---
+# Runs beside the metrics server and the dashboards.
+- name: Create the account
+  ansible.builtin.user:
+    name: topology_exporter
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Read the kit's live build
+  ansible.builtin.stat:
+    path: "{{ topology_exporter_kit_prefix }}/current"
+  register: topology_exporter_kit
+
+- name: Deploy the program
+  ansible.builtin.copy:
+    src: topology-exporter.py
+    dest: /usr/local/bin/topology-exporter.py
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "topology_exporter: restart"
+
+- name: Deploy the unit
+  ansible.builtin.template:
+    src: topology-exporter.service.j2
+    dest: /etc/systemd/system/topology-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "topology_exporter: restart"
+
+- name: Enable and start the exporter
+  ansible.builtin.systemd_service:
+    name: topology-exporter
+    enabled: true
+    state: started
+    daemon_reload: true

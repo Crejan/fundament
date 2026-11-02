@@ -1,0 +1,46 @@
+---
+argument_specs:
+  main:
+    short_description: Power-supply state in band, from the BMC or a PMBus bridge
+    options:
+      psu_exporter_textfile_dir:
+        type: path
+        description: The kit's textfile directory. Bound.
+        default: /var/lib/node_exporter/textfile
+      psu_exporter_packages:
+        type: list
+        description: What both transports need.
+        elements: str
+        default:
+        - ipmitool
+        - i2c-tools
+        - lm-sensors
+      psu_exporter_collector_tier:
+        type: str
+        description: Losing a feed is a power event.
+        default: fast
+      psu_exporter_ipmi_lib:
+        type: path
+        description: Sourced by the collector.
+        default: /usr/local/lib/psu-ipmi.sh
+      psu_exporter_pmbus_lib:
+        type: path
+        description: Sourced by the collector.
+        default: /usr/local/lib/psu-pmbus.sh
+      psu_exporter_pmbus_modules:
+        type: list
+        description: What makes the bridge a /dev/i2c-N.
+        elements: str
+        default:
+        - i2c_dev
+      psu_exporter_pmbus_adapter:
+        type: str
+        description: The bridge's adapter name; the bus number is not stable.
+        default: CP2112
+      psu_exporter_ipmi_modules:
+        type: list
+        description: ipmi_devintf creates /dev/ipmi0.
+        elements: str
+        default:
+        - ipmi_si
+        - ipmi_devintf
