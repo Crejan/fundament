@@ -1,6 +1,6 @@
 [project]
 name = "fundament-cli"
-version = "0.4.0"
+version = "0.5.0"
 description = "The fundament command: a dispatcher over the commands packages register, and `fundament converge`."
 requires-python = ">=3.12"
 dependencies = [
@@ -8,8 +8,10 @@ dependencies = [
     # the run's slots it derives; 0.7.0: the bundled roles declare bound options, which the
     # model's bindings set and an older model refuses; 0.7.1: the role surface refuses
     # variables files and every insecure apt spelling (decision 53); 0.10.0: RoleSpec.site,
-    # site_role_problems and read_roles, a site's roles run on their host (decision 69).
-    "fundament-model>=0.10.0",
+    # site_role_problems and read_roles, a site's roles run on their host (decision 69);
+    # 0.11.0: the host-side roles are fundament.linux's, and an older model names roles the
+    # release no longer has; fundament_os for the gate (decision 72).
+    "fundament-model>=0.11.0",
     # The store: the automation key, the host-key slots, the hermetic git of the boundary
     # check; 0.3.5: an imported pair value writes its public half, which the model reads
     # for root's key file (the first live run imports the automation key); 0.3.6: put
@@ -41,7 +43,8 @@ build-backend = "hatchling.build"
 packages = ["src/fundament_cli"]
 exclude = ["**/__pycache__"]
 
-# The installed release carries the core collection it converges with (runner brief B2):
+# The installed release carries the collections it converges with (runner brief B2):
 # `release.collection_root()` finds it as package data; a source checkout uses collections/.
 [tool.hatch.build.targets.wheel.force-include]
 "../../collections/ansible_collections/fundament/core" = "fundament_cli/collections/ansible_collections/fundament/core"
+"../../collections/ansible_collections/fundament/linux" = "fundament_cli/collections/ansible_collections/fundament/linux"

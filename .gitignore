@@ -5,7 +5,7 @@
 build
 dist
 # Built by `make wheels`; the role ships it, nobody tracks it.
-collections/ansible_collections/fundament/core/roles/host_kit/files/wheels
+collections/ansible_collections/fundament/linux/roles/host_kit/files/wheels
 # Built by `make catalogue/roles` from the roles' argument specs; the wheel ships it.
 python/model/src/fundament_model/catalogue/roles.yml
 # .claude/ is tracked (the fundament plugin, rules, settings); these parts

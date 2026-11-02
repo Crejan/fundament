@@ -38,7 +38,7 @@ extends_documentation_fragment: [files]
 
 EXAMPLES = r"""
 - name: Map the names to the host's address
-  fundament.core.hosts_line:
+  fundament.linux.hosts_line:
     address: 192.0.2.10
     names: [node1.example.org, node1]
 """

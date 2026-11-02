@@ -54,7 +54,7 @@ options:
 
 EXAMPLES = r"""
 - name: Join the realm
-  fundament.core.ipa_join:
+  fundament.linux.ipa_join:
     realm: EXAMPLE.ORG
     domain: example.org
     servers: [dir1.example.org]
@@ -77,14 +77,14 @@ import os  # noqa: E402
 import re  # noqa: E402
 
 from ansible.module_utils.basic import AnsibleModule  # noqa: E402
-from ansible_collections.fundament.core.plugins.module_utils.krb5_host import (  # noqa: E402
+from ansible_collections.fundament.linux.plugins.module_utils.krb5_host import (  # noqa: E402
     KEYTAB,
     skew_msg,
     skewed,
     unreachable,
     unreachable_msg,
 )
-from ansible_collections.fundament.core.plugins.module_utils.krb5_host import (  # noqa: E402
+from ansible_collections.fundament.linux.plugins.module_utils.krb5_host import (  # noqa: E402
     verify_argv as host_verify_argv,
 )
 

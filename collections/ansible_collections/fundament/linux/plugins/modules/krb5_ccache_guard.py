@@ -29,7 +29,7 @@ options:
 
 EXAMPLES = r"""
 - name: Check that nothing else sets the default ccache path
-  fundament.core.krb5_ccache_guard:
+  fundament.linux.krb5_ccache_guard:
     ours: /etc/krb5.conf.d/10-ccache-path
 """
 

@@ -54,7 +54,7 @@ options:
 
 EXAMPLES = r"""
 - name: Read the distribution's sources
-  fundament.core.apt_sources:
+  fundament.linux.apt_sources:
     archives: ['https?://deb\.debian\.org/debian']
     release: bookworm
     list_files: [/etc/apt/sources.list]

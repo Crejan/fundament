@@ -36,7 +36,7 @@ options:
 
 EXAMPLES = r"""
 - name: Write the realm CA as anchors
-  fundament.core.ca_anchors:
+  fundament.linux.ca_anchors:
     directory: /usr/local/share/ca-certificates
     name: fundament-realm-ca
     certificates: "{{ ca_trust_certificates }}"

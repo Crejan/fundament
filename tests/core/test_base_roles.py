@@ -17,7 +17,8 @@ from fundament_model.projected import PROJECTED
 from fundament_model.rolespecs import collect
 
 ROOT = Path(__file__).resolve().parents[2]
-COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
+COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "linux"
+CORE = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
 ROLES = ("base", "admin_keys", "fail2ban", "auditd", "unattended_updates", "disk_encryption")
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleAutomationKey fundament@controller"
@@ -127,13 +128,13 @@ def test_the_catalogue_builds_the_six_roles_and_the_kit_without_an_exception():
     from fundament_model.rolesurface import EXCEPTIONS
 
     roles = collect(ROOT / "collections")
-    assert set(roles) == {f"fundament.core.{r}" for r in (
+    assert set(roles) == {f"fundament.linux.{r}" for r in (
         *ROLES, "host_kit", "identity_client", "login_gate", "ticket_sync", "ca_trust",
         "site_role")}
     assert {key[0] for key in EXCEPTIONS} <= {
-        "fundament.core.host_kit", "ansible_collections/fundament/core/playbooks/converge.yml"}
-    assert roles["fundament.core.base"]["params"]["base_mirror_debian"]["type"] == "url"
-    assert roles["fundament.core.disk_encryption"]["per_host"] == ["disk_encryption_force"]
+        "fundament.linux.host_kit", "ansible_collections/fundament/core/playbooks/converge.yml"}
+    assert roles["fundament.linux.base"]["params"]["base_mirror_debian"]["type"] == "url"
+    assert roles["fundament.linux.disk_encryption"]["per_host"] == ["disk_encryption_force"]
 
 
 def test_the_roles_load_as_ansible_tasks(tmp_path, monkeypatch):
@@ -150,14 +151,14 @@ def test_the_roles_load_as_ansible_tasks(tmp_path, monkeypatch):
     manager = VariableManager(loader=loader, inventory=InventoryManager(loader=loader,
                                                                         sources="localhost,"))
     play = Play.load({"hosts": "all", "gather_facts": False,
-                      "roles": [f"fundament.core.{r}" for r in ROLES]},
+                      "roles": [f"fundament.linux.{r}" for r in ROLES]},
                      variable_manager=manager, loader=loader)
-    assert [r.get_name() for r in play.get_roles()] == [f"fundament.core.{r}" for r in ROLES]
+    assert [r.get_name() for r in play.get_roles()] == [f"fundament.linux.{r}" for r in ROLES]
     loaded = {r.get_name(): r for r in play.get_roles()}
     for role in ROLES:
         for path, _ in _tasks(role):
             data = loader.load_from_file(str(path), trusted_as_template=True)
-            assert load_list_of_blocks(data, play=play, role=loaded[f"fundament.core.{role}"],
+            assert load_list_of_blocks(data, play=play, role=loaded[f"fundament.linux.{role}"],
                                        variable_manager=manager, loader=loader,
                                        use_handlers=path.parent.name == "handlers"), path
 
@@ -488,7 +489,7 @@ def test_the_converge_playbook_passes_the_syntax_check(can_bind):
     env = {**os.environ, "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections")}
     playbook = Path(sys.executable).parent / "ansible-playbook"
     done = subprocess.run([str(playbook), "--syntax-check", "-i", "localhost,",
-                           str(COLLECTION / "playbooks" / "converge.yml")],
+                           str(CORE / "playbooks" / "converge.yml")],
                           capture_output=True, text=True, env=env, cwd=ROOT, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
 
@@ -652,11 +653,11 @@ def test_the_projection_writes_pipelining_exactly_true_and_nowhere_per_host(proj
 @pytest.mark.parametrize("key", PIPELINING)
 @pytest.mark.parametrize("rel, old, new", [
     ("catalogue/profiles.yml", "  workstation: {params: {example.site.journal.journal_cap: 2G}}",
-     "  workstation: {params: {example.site.journal.journal_cap: 2G, fundament.core.base.KEY: "
+     "  workstation: {params: {example.site.journal.journal_cap: 2G, fundament.linux.base.KEY: "
      "false}}"),
-    ("hosts/desk1.yml", "params:\n", "params:\n  fundament.core.base.KEY: false\n"),
+    ("hosts/desk1.yml", "params:\n", "params:\n  fundament.linux.base.KEY: false\n"),
     ("catalogue/hardware/generic-desktop.yml", "modules: [example-nic-oot]\n",
-     "modules: [example-nic-oot]\nparams: {fundament.core.base.KEY: false}\n"),
+     "modules: [example-nic-oot]\nparams: {fundament.linux.base.KEY: false}\n"),
 ])
 def test_no_role_option_or_site_value_is_named_like_pipelining(key, copy_example, rel, old,
                                                                 new):
@@ -726,7 +727,7 @@ def test_base_empties_only_the_distributions_own_source_files():
         ("/etc/apt/sources.list", "/etc/apt/sources.list.d/ubuntu.sources")}
     tasks = _yaml(_role("base") / "tasks" / "packages.yml")
     convert = next(t for t in tasks if t["name"] == "Convert the distribution's own entries")
-    args = convert["fundament.core.apt_sources"]
+    args = convert["fundament.linux.apt_sources"]
     assert args["state"] == "convert"
     assert args["list_files"] == [
         "{{ base_apt_sources[ansible_facts['distribution']].vendor_list }}"]
@@ -1014,7 +1015,7 @@ def hosts_mod():
     from collection_loader import init_collections
 
     init_collections()
-    from ansible_collections.fundament.core.plugins.modules import hosts_line
+    from ansible_collections.fundament.linux.plugins.modules import hosts_line
 
     return hosts_line
 
@@ -1067,11 +1068,11 @@ def _hosts_task_args(hv: dict) -> dict:
 
     tasks = DataLoader().load_from_file(str(_role("base") / "tasks" / "identity.yml"),
                                         trusted_as_template=True)
-    task = next(t for t in tasks if "fundament.core.hosts_line" in t)
+    task = next(t for t in tasks if "fundament.linux.hosts_line" in t)
     templar = Templar(loader=DataLoader(), variables={
         **_trusted(_role("base") / "defaults" / "main.yml"), **hv,
         **_trusted(_role("base") / "vars" / "main.yml")})
-    return {k: templar.template(v) for k, v in task["fundament.core.hosts_line"].items()
+    return {k: templar.template(v) for k, v in task["fundament.linux.hosts_line"].items()
             if k not in ("owner", "group")}
 
 
@@ -1094,7 +1095,7 @@ def test_r3_the_role_task_rewrites_a_cloud_init_hosts_file(projected, tmp_path):
     env = {**os.environ, "PYTHONPATH": str(ROOT / "collections")}
     for expect in (True, False):
         done = subprocess.run(
-            [sys.executable, "-m", "ansible_collections.fundament.core.plugins.modules."
+            [sys.executable, "-m", "ansible_collections.fundament.linux.plugins.modules."
              "hosts_line", str(argfile)], text=True, capture_output=True, env=env, check=False)
         result = json.loads(done.stdout)
         assert not result.get("failed") and result["changed"] is expect, result

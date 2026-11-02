@@ -9,38 +9,38 @@ profiles:
   # What every managed host gets (base/build-brief.md, design note base-roles 5).
   base:
     # First: everything after it may need curl, the name and the time.
-    - {role: fundament.core.base, phase: os, bind: base}
-    - {role: fundament.core.host_kit, phase: os}
-    - {role: fundament.core.admin_keys, phase: access, bind: admin_keys}
+    - {role: fundament.linux.base, phase: os, bind: base}
+    - {role: fundament.linux.host_kit, phase: os}
+    - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
     # A host outside the realm whose service talks TLS to the directory (certificates 3.5).
-    - {role: fundament.core.ca_trust, phase: identity, when: realm_ca_consumer, bind: ca_trust}
-    - {role: fundament.core.unattended_updates, phase: harden, bind: unattended_updates,
-       after: [fundament.core.host_kit], why: "the restart pass is a kit program"}
+    - {role: fundament.linux.ca_trust, phase: identity, when: realm_ca_consumer, bind: ca_trust}
+    - {role: fundament.linux.unattended_updates, phase: harden, bind: unattended_updates,
+       after: [fundament.linux.host_kit], why: "the restart pass is a kit program"}
     # Phase harden: a jail installed before the management path is final bans the
     # operator (baseline trap 17).
-    - {role: fundament.core.fail2ban, phase: harden, when: ssh_beyond_segment, bind: fail2ban}
-    - {role: fundament.core.auditd, phase: harden, when: kernel_audit}
+    - {role: fundament.linux.fail2ban, phase: harden, when: ssh_beyond_segment, bind: fail2ban}
+    - {role: fundament.linux.auditd, phase: harden, when: kernel_audit}
     # Last: a failed probe stops a host otherwise converged, and its one initramfs
     # rebuild follows every earlier kernel or hook change (design note D1).
-    - {role: fundament.core.disk_encryption, phase: harden, when: encrypted_layout,
-       bind: disk_encryption, after: [fundament.core.host_kit],
+    - {role: fundament.linux.disk_encryption, phase: harden, when: encrypted_layout,
+       bind: disk_encryption, after: [fundament.linux.host_kit],
        why: "the unseal check is a kit program"}
   # A realm member (identity/client.md): the join, the login gate, the ticket sync.
   directory-client:
-    - {role: fundament.core.identity_client, phase: identity, when: realm_member,
-       bind: identity_client, after: [fundament.core.admin_keys],
+    - {role: fundament.linux.identity_client, phase: identity, when: realm_member,
+       bind: identity_client, after: [fundament.linux.admin_keys],
        why: "root's key source is final before the client changes how sshd authenticates"}
-    - {role: fundament.core.login_gate, phase: identity, when: realm_member, bind: login_gate,
-       after: [fundament.core.identity_client, fundament.core.host_kit],
+    - {role: fundament.linux.login_gate, phase: identity, when: realm_member, bind: login_gate,
+       after: [fundament.linux.identity_client, fundament.linux.host_kit],
        why: "the gate falls through to pam_sss, which the client puts in place; the gate is a kit program"}
-    - {role: fundament.core.ticket_sync, phase: service, when: realm_member, bind: ticket_sync,
-       after: [fundament.core.identity_client, fundament.core.host_kit],
+    - {role: fundament.linux.ticket_sync, phase: service, when: realm_member, bind: ticket_sync,
+       after: [fundament.linux.identity_client, fundament.linux.host_kit],
        why: "needs the join and the kit, and, for sharing, the home mount, which phase storage places first"}
 classes:
   # A cluster node keeps its short installer name, maps it to the node's address and
   # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).
   hypervisor:
     params:
-      fundament.core.base.base_journal_cap: 8G
-      fundament.core.base.base_set_hostname: false
-      fundament.core.base.base_hosts_loopback: false
+      fundament.linux.base.base_journal_cap: 8G
+      fundament.linux.base.base_set_hostname: false
+      fundament.linux.base.base_hosts_loopback: false

@@ -31,8 +31,8 @@ from fundament_model.loader import layout_reads
 from fundament_model.profile_table import PREDICATES, binding_refusals, realm_ca_consumer
 from fundament_model.secret_slots import derive
 
-IDENTITY_ROLES = ("fundament.core.identity_client", "fundament.core.login_gate",
-                  "fundament.core.ticket_sync")
+IDENTITY_ROLES = ("fundament.linux.identity_client", "fundament.linux.login_gate",
+                  "fundament.linux.ticket_sync")
 DIRECTORY_CLASSES = ("workstation", "bastion", "file-server")
 CA = "public/realm-ca.pem"
 
@@ -43,7 +43,7 @@ def roles(site, host):
 
 def bound(site, host, role):
     return {k.rpartition(".")[2]: p.value for k, p in params_for(site, host).items()
-            if k.startswith(f"fundament.core.{role}.")}
+            if k.startswith(f"fundament.linux.{role}.")}
 
 
 # -- predicates and rows ---------------------------------------------------------------
@@ -52,9 +52,9 @@ def test_realm_members_run_the_three_rows_in_order(site):
     members = [h for h in sorted(site.hosts) if realm_member(site, h)]
     assert members == ["desk1", "jump", "store"]
     order = roles(site, "jump")
-    assert order.index("fundament.core.admin_keys") < order.index(IDENTITY_ROLES[0]) \
+    assert order.index("fundament.linux.admin_keys") < order.index(IDENTITY_ROLES[0]) \
         < order.index(IDENTITY_ROLES[1]) < order.index(IDENTITY_ROLES[2])
-    assert order.index("fundament.core.host_kit") < order.index(IDENTITY_ROLES[1])
+    assert order.index("fundament.linux.host_kit") < order.index(IDENTITY_ROLES[1])
     assert not set(IDENTITY_ROLES) & set(roles(site, "hv1"))
     assert "realm_ca_consumer" in PREDICATES and PREDICATES["realm_member"] is realm_member
 
@@ -67,18 +67,18 @@ def test_a_local_site_converges_no_identity_row_on_any_class(second):
         assert not realm_member(second, host)
         assert not realm_ca_consumer(second, host)
         assert not set(IDENTITY_ROLES) & set(roles(second, host)), host
-        assert "fundament.core.ca_trust" not in roles(second, host)
+        assert "fundament.linux.ca_trust" not in roles(second, host)
         assert not any(".identity_client." in k or ".login_gate." in k or ".ticket_sync." in k
                        or ".ca_trust." in k for k in params_for(second, host))
 
 
 def test_the_second_sites_base_and_admin_keys_rows_are_unchanged(second):
     for host in second.hosts:
-        if second.hosts[host].parked or "fundament.core.base" not in roles(second, host):
+        if second.hosts[host].parked or "fundament.linux.base" not in roles(second, host):
             continue
-        product = [r for r in roles(second, host) if r.startswith("fundament.core.")]
-        assert product[:3] == ["fundament.core.base", "fundament.core.host_kit",
-                               "fundament.core.admin_keys"]
+        product = [r for r in roles(second, host) if r.startswith("fundament.linux.")]
+        assert product[:3] == ["fundament.linux.base", "fundament.linux.host_kit",
+                               "fundament.linux.admin_keys"]
 
 
 def test_a_realm_ca_consumer_is_a_provider_outside_the_realm(copy):
@@ -86,7 +86,7 @@ def test_a_realm_ca_consumer_is_a_provider_outside_the_realm(copy):
                  "login:\n  type: idp\n  provided_by: {host: hv1}")
     site = copy.load()
     assert realm_ca_consumer(site, "hv1") and not realm_ca_consumer(site, "store")
-    assert "fundament.core.ca_trust" in roles(site, "hv1")
+    assert "fundament.linux.ca_trust" in roles(site, "hv1")
     got = bound(site, "hv1", "ca_trust")
     assert got["ca_trust_restart_units"] == ["fundament-idp.service"]
     assert got["ca_trust_certificates"] == list(site.realm_ca)
@@ -213,7 +213,7 @@ def test_a_missing_ca_file_loads_and_refuses_every_member(copy):
     for host in ("desk1", "jump", "store"):
         found = binding_refusals(site, host)
         assert "public/realm-ca.pem is missing" in found[
-            "fundament.core.identity_client.identity_client_ca"]
+            "fundament.linux.identity_client.identity_client_ca"]
     assert any("public/realm-ca.pem is missing" in f for f in site.findings)
     assert any("desk1" in r and "public/realm-ca.pem is missing" in r
                for r in _preflight(site, ["desk1"]))
@@ -225,7 +225,7 @@ def test_a_member_without_an_fqdn_is_refused(site, monkeypatch):
                         lambda s, h: None if h == "jump" else real(s, h))
     found = binding_refusals(site, "jump")
     assert "no attachment on a zoned segment" in found[
-        "fundament.core.identity_client.identity_client_fqdn"]
+        "fundament.linux.identity_client.identity_client_fqdn"]
     assert isinstance(bindings_module.bind_identity_client(site, "jump")[
         "identity_client_canonical_domains"], Refusal)
     assert any("jump" in r and "FQDN" in r for r in _preflight(site, ["jump"]))
@@ -237,7 +237,7 @@ def test_a_server_without_an_fqdn_is_refused(site, monkeypatch):
                         lambda s, h: None if h == "dir1" else real(s, h))
     found = binding_refusals(site, "desk1")
     assert "directory server dir1" in found[
-        "fundament.core.identity_client.identity_client_servers"]
+        "fundament.linux.identity_client.identity_client_servers"]
     assert any("desk1" in r and "dir1" in r for r in _preflight(site, ["desk1"]))
 
 

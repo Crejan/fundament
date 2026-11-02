@@ -1424,7 +1424,7 @@ def test_l3_the_hook_is_a_profile_pam_auth_update_removes_when_disabled():
     import yaml
 
     role = (Path(__file__).resolve().parents[2] / "collections" / "ansible_collections"
-            / "fundament" / "core" / "roles" / "ticket_sync")
+            / "fundament" / "linux" / "roles" / "ticket_sync")
     enable = yaml.safe_load((role / "tasks" / "enable.yml").read_text())
     disable = yaml.safe_load((role / "tasks" / "disable.yml").read_text())
     line = yaml.safe_load((role / "vars" / "main.yml").read_text())["ticket_sync_pam_line"]

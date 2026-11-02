@@ -21,7 +21,7 @@ else:
     needs_apt = pytest.mark.usefixtures()
 
 ROOT = Path(__file__).resolve().parents[2]
-VARS = ROOT / "collections" / "ansible_collections" / "fundament" / "core" / "roles" / "base" \
+VARS = ROOT / "collections" / "ansible_collections" / "fundament" / "linux" / "roles" / "base" \
     / "vars" / "main.yml"
 ARCHIVES = {d: v["archives"] for d, v in yaml.safe_load(VARS.read_text())["base_apt_sources"]
             .items()}
@@ -71,7 +71,7 @@ def mod():
     from collection_loader import init_collections
 
     init_collections()
-    from ansible_collections.fundament.core.plugins.modules import apt_sources
+    from ansible_collections.fundament.linux.plugins.modules import apt_sources
 
     return apt_sources
 
@@ -161,7 +161,7 @@ def _module(args: dict) -> dict:
     path = ROOT / ".cache" / "apt_sources_args.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps({"ANSIBLE_MODULE_ARGS": args}))
-    module = ROOT / "collections" / "ansible_collections" / "fundament" / "core" / "plugins" \
+    module = ROOT / "collections" / "ansible_collections" / "fundament" / "linux" / "plugins" \
         / "modules" / "apt_sources.py"
     done = subprocess.run([sys.executable, str(module), str(path)], capture_output=True,
                           text=True, check=False)

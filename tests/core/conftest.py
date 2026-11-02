@@ -1,4 +1,4 @@
-"""Fixtures of the core collection tests: the role on disk, ansible's loader and templar."""
+"""Fixtures of the collection tests: the role on disk, ansible's loader and templar."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
+COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "linux"
 ROLE = COLLECTION / "roles" / "host_kit"
 
 # Ansible writes its local temp at import time; the Makefile points it here as well.

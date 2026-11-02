@@ -1,0 +1,14 @@
+---
+namespace: fundament
+name: linux
+version: 0.1.0
+readme: README.md
+authors:
+  - fundament
+description: The host-side roles and modules of fundament for Linux hosts.
+license:
+  - MIT
+tags:
+  - infrastructure
+dependencies:
+  fundament.core: ">=0.11.0,<0.12.0"

@@ -81,7 +81,7 @@ def world(monkeypatch):
     store.put("site/automation-key", private, "blob")
     monkeypatch.setattr("fundament_secrets.open_store", lambda d, public_root=None: store)
     monkeypatch.setattr(release, "product_checkout", lambda: None)
-    # A copy of the core collection: a test may take a role out of it.
+    # A copy of the collections: a test may take a role out of it.
     fixture_root = fixture_release(top)
     monkeypatch.setattr(release, "collection_root", lambda: fixture_root)
     settings = top / ".config" / "fundament" / "secrets" / "converge"
@@ -346,8 +346,8 @@ def test_bad_tags_are_refused_before_the_store(world, tags, monkeypatch, capsys)
 
 def test_good_tags_reach_the_child_as_one_word(world, fake_child, capsys):
     """A phase, a profile row's tag and a role name (ruling 12)."""
-    assert converge(str(world["site"]), "--tags", "os,drivers,fundament.core.host_kit") == 0
-    assert seen(world)["argv"][-1] == "os,drivers,fundament.core.host_kit"
+    assert converge(str(world["site"]), "--tags", "os,drivers,fundament.linux.host_kit") == 0
+    assert seen(world)["argv"][-1] == "os,drivers,fundament.linux.host_kit"
 
 
 def test_a_site_path_ssh_cannot_carry_is_refused(world, capsys):
@@ -401,12 +401,12 @@ def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypat
     """Review finding 2: a release without the role a row runs through refuses every row by
     name, with the profiles that carry it, and nothing starts."""
     root = release.collection_root()
-    shutil.rmtree(root / "ansible_collections" / "fundament" / "core" / "roles" / "site_role")
+    shutil.rmtree(root / "ansible_collections" / "fundament" / "linux" / "roles" / "site_role")
     monkeypatch.setattr("fundament_secrets.open_store",
                         lambda d, public_root=None: pytest.fail("store opened"))
     assert converge(str(world["site"]), "--limit", "anchor1") == 2
     err = capsys.readouterr().err
-    assert "refused: example.site.journal: role fundament.core.site_role: no role directory" in err
+    assert "refused: example.site.journal: role fundament.linux.site_role: no role directory" in err
     assert "(profile laptop)" in err
     assert "9 problem(s) with the site's roles" in err
     # The run directory holds the snapshot the model loads from; it goes with the refusal.

@@ -5,7 +5,7 @@ must not stop the secret CLI or the state report (decision 43's reason).
 An allow-list by path, so a new plugin type or a case variant is refused unread: a role is
 tasks, handlers, defaults, vars, templates, files and meta. Then the content rules, then
 the role-surface check with no exception. None of this is the C2 boundary, which is that
-the controller child never loads a site role (it runs on its host, `fundament.core.site_role`);
+the controller child never loads a site role (it runs on its host, `fundament.linux.site_role`);
 it holds if a defect ever lets the child load one, and keeps one role, one stage.
 """
 

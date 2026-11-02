@@ -26,7 +26,7 @@ from fundament_model.site_roles import tree_problems
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
-ROLE = (ROOT / "collections" / "ansible_collections" / "fundament" / "core" / "roles"
+ROLE = (ROOT / "collections" / "ansible_collections" / "fundament" / "linux" / "roles"
         / "site_role")
 ROLES = Path("collections", "ansible_collections", "example", "site", "roles")
 RUN_TASK, CHECK_TASK = "Run the role", "Run the role in check mode"
@@ -77,7 +77,7 @@ def test_a_site_role_name_never_reaches_include_role():
     rows = targets.run_vars(EXAMPLE, EXAMPLE, "c", "r", chosen, roles, targets.tiers(inv, chosen),
                             (), sources, Path("params"))[targets.RUN_VAR]["tier_roles"]
     mixed = [row for tier in rows.values() for row in tier]
-    assert {r["role"] for r in mixed} >= {"fundament.core.base", "example.site.realtime"}
+    assert {r["role"] for r in mixed} >= {"fundament.linux.base", "example.site.realtime"}
     runs = {r["run"] for r in mixed}
     assert release.role_refusals(runs, ROOT / "collections") == []
     assert not any(run.startswith("example.") for run in runs)
@@ -126,7 +126,7 @@ def test_params_arrive_typed_and_unrendered(copy, tmp_path):
     text = path.read_text()
     assert "realtime_count: 7\n" in text and "realtime_flag: true\n" in text
     assert "!unsafe 'count': 3\n" in text  # a key is tagged too, the value plain
-    assert not (run / targets.SITE_PARAMS / "hv1" / "fundament.core.base.yml").exists()
+    assert not (run / targets.SITE_PARAMS / "hv1" / "fundament.linux.base.yml").exists()
 
 
 # 4
@@ -283,11 +283,11 @@ def test_the_tree_check_requires_an_argument_spec(copy):
     ("ansible.site.lectern", "lectern_x", "lies in the product's namespace ansible"),
     ("legacy.site.lectern", "lectern_x", "lies in the product's namespace legacy"),
     ("community.site.lectern", "lectern_x", "lies in the product's namespace community"),
-    ("example.site.base", "base_x", "has the short name of the product role fundament.core.base"),
+    ("example.site.base", "base_x", "has the short name of the product role fundament.linux.base"),
     ("example.site.host_kit_x", "host_kit_x_y",
-     "lies in the prefix of the product role fundament.core.host_kit"),
+     "lies in the prefix of the product role fundament.linux.host_kit"),
     ("example.site.site_role_x", "site_role_x_source",
-     "lies in the prefix of the product role fundament.core.site_role"),
+     "lies in the prefix of the product role fundament.linux.site_role"),
     ("example.site.role", "role_names", "would set a connection, product or magic variable"),
     ("example.site.role", "role_uuid", "would set a connection, product or magic variable"),
 ])
@@ -353,7 +353,7 @@ def test_the_load_refuses_a_roles_yml_by_name(copy):
 
 def test_the_catalogue_marks_a_site_role_from_its_layer():
     roles = load_site(EXAMPLE).catalogue.roles
-    assert roles["example.site.realtime"].site and not roles["fundament.core.base"].site
+    assert roles["example.site.realtime"].site and not roles["fundament.linux.base"].site
 
 
 # 6
@@ -524,7 +524,7 @@ def test_live_site_role_on_a_local_target_with_the_canary(tmp_path):
                  "site_role_name": "example.site.canary", "site_role_source": str(source),
                  "site_role_params": str(params), "site_role_stage": str(stage),
                  "site_role_log": str(log)},
-        "tasks": [{"ansible.builtin.import_role": {"name": "fundament.core.site_role"}}]}]))
+        "tasks": [{"ansible.builtin.import_role": {"name": "fundament.linux.site_role"}}]}]))
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
            "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections"),
            "ANSIBLE_PYTHON_INTERPRETER": sys.executable}

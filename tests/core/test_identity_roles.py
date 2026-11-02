@@ -22,7 +22,8 @@ from fundament_model.projected import PROJECTED
 from fundament_model.rolesurface import surface_problems
 
 ROOT = Path(__file__).resolve().parents[2]
-COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
+COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "linux"
+CORE = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
 ROLES = ("identity_client", "login_gate", "ticket_sync", "ca_trust")
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
 MODULES = ("krb5_keytab", "ipa_join", "krb5_ccache_guard", "ca_anchors")
@@ -63,7 +64,7 @@ def _module(name: str):
     init_collections()
     import importlib
 
-    return importlib.import_module(f"ansible_collections.fundament.core.plugins.modules.{name}")
+    return importlib.import_module(f"ansible_collections.fundament.linux.plugins.modules.{name}")
 
 
 @pytest.fixture(scope="module")
@@ -117,8 +118,8 @@ def test_no_option_carries_a_secret_the_join_slot_is_a_ref():
 def test_the_role_surface_passes_without_an_exception(role):
     from fundament_model.rolesurface import EXCEPTIONS
 
-    assert surface_problems(ROOT / "collections", _role(role), f"fundament.core.{role}") == []
-    assert not any(key[0] == f"fundament.core.{role}" for key in EXCEPTIONS)
+    assert surface_problems(ROOT / "collections", _role(role), f"fundament.linux.{role}") == []
+    assert not any(key[0] == f"fundament.linux.{role}" for key in EXCEPTIONS)
 
 
 def test_the_roles_load_as_ansible_tasks():
@@ -134,7 +135,7 @@ def test_the_roles_load_as_ansible_tasks():
     manager = VariableManager(loader=loader, inventory=InventoryManager(loader=loader,
                                                                         sources="localhost,"))
     play = Play.load({"hosts": "all", "gather_facts": False,
-                      "roles": [f"fundament.core.{r}" for r in ROLES]},
+                      "roles": [f"fundament.linux.{r}" for r in ROLES]},
                      variable_manager=manager, loader=loader)
     loaded = {r.get_name(): r for r in play.get_roles()}
     for role in ROLES:
@@ -142,7 +143,7 @@ def test_the_roles_load_as_ansible_tasks():
             if path.parent.name not in ("tasks", "handlers"):
                 continue
             data = loader.load_from_file(str(path), trusted_as_template=True)
-            assert load_list_of_blocks(data, play=play, role=loaded[f"fundament.core.{role}"],
+            assert load_list_of_blocks(data, play=play, role=loaded[f"fundament.linux.{role}"],
                                        variable_manager=manager, loader=loader,
                                        use_handlers=path.parent.name == "handlers"), path
 
@@ -174,7 +175,7 @@ def test_the_join_module_can_ask_for_no_hostname_principal_or_force_join():
 def test_the_join_is_no_log_behind_the_pipelining_assert_and_never_retried():
     tasks = _flat(_tasks("identity_client"))
     names = [t["name"] for t in tasks]
-    join = next(t for t in tasks if "fundament.core.ipa_join" in t)
+    join = next(t for t in tasks if "fundament.linux.ipa_join" in t)
     assert join["no_log"] is True
     assert not {"retries", "until", "loop", "delay"} & set(join)
     guard = names.index("Refuse to pass the join password without pipelining")
@@ -625,7 +626,7 @@ def test_the_module_masks_the_password_as_ansible_runs_it(tmp_path):
     stub.chmod(0o755)
     args = tmp_path / "args.json"
     args.write_text(json.dumps({"ANSIBLE_MODULE_ARGS": P}))
-    code = ("import sys; from ansible_collections.fundament.core.plugins.modules import ipa_join "
+    code = ("import sys; from ansible_collections.fundament.linux.plugins.modules import ipa_join "
             f"as m; m.INSTALLER = {str(stub)!r}; m.CONFIG = {str(tmp_path / 'none')!r}; "
             "m.main()")
     done = subprocess.run([sys.executable, "-c", code, str(args)], capture_output=True,
@@ -802,10 +803,10 @@ def test_the_converge_playbook_and_the_four_roles_pass_the_syntax_check(tmp_path
                     "refuses (can_bind); run unsandboxed: make test")
     play = tmp_path / "roles.yml"
     play.write_text(yaml.safe_dump([{"hosts": "all", "gather_facts": False,
-                                     "roles": [f"fundament.core.{r}" for r in ROLES]}]))
+                                     "roles": [f"fundament.linux.{r}" for r in ROLES]}]))
     env = {**os.environ, "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections")}
     playbook = Path(sys.executable).parent / "ansible-playbook"
-    for target in (COLLECTION / "playbooks" / "converge.yml", play):
+    for target in (CORE / "playbooks" / "converge.yml", play):
         done = subprocess.run([str(playbook), "--syntax-check", "-i", "localhost,", str(target)],
                               capture_output=True, text=True, env=env, cwd=ROOT, check=False)
         assert done.returncode == 0, done.stdout + done.stderr
@@ -895,8 +896,8 @@ def test_a_rebuild_an_interrupted_run_left_is_done_by_the_next():
         assert not _when("ca_trust", "main.yml", name, converged), name
     names = _names("ca_trust")
     assert names[-1] == "Clear the pending rebuild"
-    write = next(t for t in _tasks("ca_trust") if "fundament.core.ca_anchors" in t)
-    assert write["fundament.core.ca_anchors"]["pending"] == "/var/lib/fundament/ca-trust.pending"
+    write = next(t for t in _tasks("ca_trust") if "fundament.linux.ca_anchors" in t)
+    assert write["fundament.linux.ca_anchors"]["pending"] == "/var/lib/fundament/ca-trust.pending"
 
 
 def test_the_anchors_module_marks_before_it_writes(tmp_path):
@@ -927,8 +928,8 @@ def test_ca_trust_on_redhat_facts():
                  "ansible_facts": FACTS["RedHat"]}
     templar = Templar(loader=DataLoader(), variables=variables)
     assert all(templar.evaluate_conditional(c) for c in guard["ansible.builtin.assert"]["that"])
-    write = next(t for t in tasks if "fundament.core.ca_anchors" in t)
-    assert templar.template(write["fundament.core.ca_anchors"]["directory"]) == \
+    write = next(t for t in tasks if "fundament.linux.ca_anchors" in t)
+    assert templar.template(write["fundament.linux.ca_anchors"]["directory"]) == \
         "/etc/pki/ca-trust/source/anchors"
     changed = {"ca_trust_written": CHANGED, "ca_trust_pending": {"stat": {"exists": False}},
                "ansible_facts": FACTS["RedHat"]}

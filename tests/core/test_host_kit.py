@@ -272,7 +272,7 @@ def test_s1_a_non_canonical_path_param_is_refused_at_load(tmp_path, value):
     profiles = site / "catalogue" / "profiles.yml"
     data = yaml.safe_load(profiles.read_text())
     data["classes"].setdefault("managed", {}).setdefault("params", {})[
-        "fundament.core.host_kit.host_kit_uv_bin"] = value
+        "fundament.linux.host_kit.host_kit_uv_bin"] = value
     profiles.write_text(yaml.safe_dump(data))
     with pytest.raises(ModelError, match="host_kit_uv_bin: .* is not a path \\(not a canonical "
                                          "absolute path"):
@@ -418,7 +418,7 @@ def test_role_in_check_mode_builds_nothing(tmp_path, can_bind, collection):
     play.write_text(yaml.safe_dump([{
         "hosts": "localhost", "connection": "local", "gather_facts": False,
         "vars": {"ansible_facts": {"system": "Linux", "architecture": "x86_64"}},
-        "roles": [{"role": "fundament.core.host_kit",
+        "roles": [{"role": "fundament.linux.host_kit",
                    "host_kit_prefix": str(prefix),
                    "host_kit_uv_bin": str(tmp_path / "uv"),
                    "host_kit_textfile_dir": str(tmp_path / "textfile")}],
@@ -444,7 +444,7 @@ def test_the_release_pins_are_role_vars_a_site_cannot_set(argument_spec, default
 
     options = argument_spec["argument_specs"]["main"]["options"]
     roles = yaml.safe_load(files("fundament_model").joinpath("catalogue/roles.yml").read_text())
-    params = roles["fundament.core.host_kit"]["params"]
+    params = roles["fundament.linux.host_kit"]["params"]
     for pin in PINS:
         assert pin in role_vars and pin not in defaults and pin not in options, pin
         assert pin not in params, pin

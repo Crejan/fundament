@@ -208,7 +208,7 @@ def test_l3_main_reports_the_failure_for_the_role(fakes, script, monkeypatch, tm
 
 def test_l3_the_role_stops_on_a_failed_check_before_any_bind():
     root = Path(__file__).resolve().parents[2] / "collections" / "ansible_collections" \
-        / "fundament" / "core" / "roles" / "disk_encryption" / "tasks"
+        / "fundament" / "linux" / "roles" / "disk_encryption" / "tasks"
     import yaml
 
     check = yaml.safe_load((root / "check.yml").read_text())

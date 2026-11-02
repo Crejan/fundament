@@ -25,10 +25,10 @@ from fundament_model.query import fqdn, names
 from fundament_model.rolespecs import role_entry
 
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleAutomationKey fundament@controller"
-BINDINGS = {"base": "fundament.core.base", "admin_keys": "fundament.core.admin_keys",
-            "fail2ban": "fundament.core.fail2ban",
-            "unattended_updates": "fundament.core.unattended_updates",
-            "disk_encryption": "fundament.core.disk_encryption"}
+BINDINGS = {"base": "fundament.linux.base", "admin_keys": "fundament.linux.admin_keys",
+            "fail2ban": "fundament.linux.fail2ban",
+            "unattended_updates": "fundament.linux.unattended_updates",
+            "disk_encryption": "fundament.linux.disk_encryption"}
 
 
 def _public(root, text: str) -> None:
@@ -62,16 +62,16 @@ def test_no_level_sets_a_bound_option(copy, rel, where):
     if rel.endswith("profiles.yml"):
         copy.replace(rel, "  workstation: {params: {example.site.journal.journal_cap: 2G}}",
                      "  workstation: {params: {example.site.journal.journal_cap: 2G,\n"
-                     "                         fundament.core.base.base_fqdn: x.example.org}}")
+                     "                         fundament.linux.base.base_fqdn: x.example.org}}")
     else:
-        copy.append(rel, "  fundament.core.base.base_timezone: Etc/UTC\n")
+        copy.append(rel, "  fundament.linux.base.base_timezone: Etc/UTC\n")
     with pytest.raises(ModelError) as caught:
         copy.load()
     assert any(where in p and "base_" in p and "is bound" in p for p in caught.value.problems)
 
 
 def test_a_host_cannot_set_a_bound_option(copy):
-    copy.append("hosts/desk1.yml", "  fundament.core.disk_encryption.disk_encryption_tpm: false\n")
+    copy.append("hosts/desk1.yml", "  fundament.linux.disk_encryption.disk_encryption_tpm: false\n")
     with pytest.raises(ModelError, match="disk_encryption_tpm is bound"):
         copy.load()
 
@@ -167,11 +167,11 @@ def test_bind_base(site, second):
 def test_values_and_levels_of_the_hypervisor_class(site, second):
     for s in (site, second):
         hv1 = params_for(s, "hv1")
-        assert hv1["fundament.core.base.base_journal_cap"] == Param("8G", "product-class")
-        assert hv1["fundament.core.base.base_set_hostname"] == Param(False, "product-class")
-        assert hv1["fundament.core.base.base_hosts_loopback"] == Param(False, "product-class")
+        assert hv1["fundament.linux.base.base_journal_cap"] == Param("8G", "product-class")
+        assert hv1["fundament.linux.base.base_set_hostname"] == Param(False, "product-class")
+        assert hv1["fundament.linux.base.base_hosts_loopback"] == Param(False, "product-class")
     desk = params_for(site, "desk1")
-    assert desk["fundament.core.base.base_journal_cap"] == Param("1G", "default")
+    assert desk["fundament.linux.base.base_journal_cap"] == Param("1G", "default")
 
 
 def test_bind_admin_keys_root_persons_and_the_home_fallback(site, copy):
@@ -211,7 +211,7 @@ def test_bind_unattended_updates(site, second):
     # Without a maintenance.yml the role's defaults, from the catalogue, are the windows.
     bare = replace(site, maintenance=None)
     assert bindings_module.bind_unattended_updates(bare, "hv1")["unattended_updates_refresh"] \
-        == site.catalogue.roles["fundament.core.unattended_updates"].params[
+        == site.catalogue.roles["fundament.linux.unattended_updates"].params[
             "unattended_updates_refresh"].default
 
 
@@ -286,12 +286,12 @@ def test_encrypted_layout_and_kernel_audit(site):
 def test_ssh_beyond_segment_both_ways_on_one_flow_edit(copy_two):
     loaded = copy_two.load()
     assert not PREDICATES["ssh_beyond_segment"](loaded, "desk1")
-    assert "fundament.core.fail2ban" not in {e.role for e in role_list(loaded, "desk1")}
+    assert "fundament.linux.fail2ban" not in {e.role for e in role_list(loaded, "desk1")}
     copy_two.append("policy.yml", "  guests-ssh: {from: {segment: guest}, to: {service: sshd},"
                                   " action: allow}\n")
     edited = copy_two.load()
     assert PREDICATES["ssh_beyond_segment"](edited, "desk1")
-    assert "fundament.core.fail2ban" in {e.role for e in role_list(edited, "desk1")}
+    assert "fundament.linux.fail2ban" in {e.role for e in role_list(edited, "desk1")}
 
 
 def test_ssh_beyond_segment_on_the_first_site(site):
@@ -338,9 +338,9 @@ def test_the_projection_carries_bound_values_and_records_the_lookup(site, second
     assert desk["base_fqdn"] == "desk1.office.example.org"
     assert desk["disk_encryption_passphrase"] == lookup_expression("host/desk1/disk-passphrase")
     assert inv.lookups["desk1"]["disk_encryption_passphrase"] == "host/desk1/disk-passphrase"
-    assert desk["fundament_params"]["fundament.core.disk_encryption.disk_encryption_passphrase"] \
+    assert desk["fundament_params"]["fundament.linux.disk_encryption.disk_encryption_passphrase"] \
         == {"secret": "host/desk1/disk-passphrase", "level": "binding"}
-    assert desk["fundament_params"]["fundament.core.base.base_fqdn"] == {
+    assert desk["fundament_params"]["fundament.linux.base.base_fqdn"] == {
         "value": "desk1.office.example.org", "level": "binding"}
     assert "disk_encryption_passphrase" not in inv.hosts["hv1"]
     assert all("disk_encryption_passphrase" not in v for v in inventory(second).lookups.values())
@@ -354,11 +354,11 @@ def test_a_mirror_is_https_or_signed_http_and_nothing_else(copy):
 
 def test_the_product_rows_carry_their_reasons():
     rows = {r.role: r for r in product_catalogue().profiles["base"]}
-    for role in ("fundament.core.unattended_updates", "fundament.core.disk_encryption"):
-        assert rows[role].after == ("fundament.core.host_kit",) and rows[role].why
-    assert rows["fundament.core.disk_encryption"].phase == "harden"  # D1
-    assert (rows["fundament.core.fail2ban"].when, rows["fundament.core.auditd"].when,
-            rows["fundament.core.disk_encryption"].when) == (
+    for role in ("fundament.linux.unattended_updates", "fundament.linux.disk_encryption"):
+        assert rows[role].after == ("fundament.linux.host_kit",) and rows[role].why
+    assert rows["fundament.linux.disk_encryption"].phase == "harden"  # D1
+    assert (rows["fundament.linux.fail2ban"].when, rows["fundament.linux.auditd"].when,
+            rows["fundament.linux.disk_encryption"].when) == (
         "ssh_beyond_segment", "kernel_audit", "encrypted_layout")
 
 
@@ -378,13 +378,13 @@ def test_d2_the_hosts_address_is_the_cluster_attachment_from_the_model(second):
     from fundament_model.query import address
 
     hv1 = params_for(second, "hv1")
-    assert hv1["fundament.core.base.base_hosts_loopback"] == Param(False, "product-class")
-    assert hv1["fundament.core.base.base_hosts_address"] == Param(
+    assert hv1["fundament.linux.base.base_hosts_loopback"] == Param(False, "product-class")
+    assert hv1["fundament.linux.base.base_hosts_address"] == Param(
         address(second, "hv1", "admin"), "binding")  # the cluster's link segment
     moved = _relinked(second, "backend")
     assert bindings_module.hosts_address(moved, "hv1") == address(moved, "hv1", "backend")
     # A host whose class keeps the loopback line binds no address.
-    assert params_for(second, "desk1")["fundament.core.base.base_hosts_address"].value == ""
+    assert params_for(second, "desk1")["fundament.linux.base.base_hosts_address"].value == ""
 
 
 def test_d2_a_hypervisor_without_a_cluster_attachment_is_a_load_finding(second, site):
@@ -394,8 +394,8 @@ def test_d2_a_hypervisor_without_a_cluster_attachment_is_a_load_finding(second, 
     refusal = bindings_module.hosts_address(moved, "hv2")
     assert isinstance(refusal, Refusal) and "never to 127.0.1.1" in refusal.why
     found = refused_inputs(moved)
-    assert "fundament.core.base.base_hosts_address" in found["hv2"]
-    assert "hv1" not in found or "fundament.core.base.base_hosts_address" not in found["hv1"]
+    assert "fundament.linux.base.base_hosts_address" in found["hv2"]
+    assert "hv1" not in found or "fundament.linux.base.base_hosts_address" not in found["hv1"]
     assert refusal.why in check_findings(moved)
     # Outside a cluster the FQDN's attachment; without one, a finding again.
     nameless = replace(site, segments={k: replace(v, zone=None) for k, v in
@@ -403,14 +403,14 @@ def test_d2_a_hypervisor_without_a_cluster_attachment_is_a_load_finding(second, 
     assert isinstance(bindings_module.hosts_address(nameless, "hv1"), Refusal)
     proj = inventory(moved).hosts["hv2"]
     assert "base_hosts_address" not in proj  # no value, never a fallback
-    assert proj["fundament_params"]["fundament.core.base.base_hosts_address"]["refused"]
+    assert proj["fundament_params"]["fundament.linux.base.base_hosts_address"]["refused"]
 
 
 def test_d5_a_missing_half_loads_and_the_binding_refuses_naming_the_file(site, copy):
     from fundament_model.inventory import refused_inputs
 
     assert site.automation_public is None  # loads
-    found = refused_inputs(site)["hv1"]["fundament.core.admin_keys.admin_keys_automation_key"]
+    found = refused_inputs(site)["hv1"]["fundament.linux.admin_keys.admin_keys_automation_key"]
     assert "public/site/automation-key.pub is missing" in found
     assert "admin_keys_automation_key" not in inventory(site).hosts["hv1"]
     _public(copy.root, KEY + "\n")
@@ -434,9 +434,9 @@ def test_http_only_on_a_signed_url(value, signed, problem):
 
 def test_an_http_mirror_loads_on_the_signed_option(copy):
     copy.replace("site.yml", "https://mirror.example.org/debian", "http://mirror.example.org/debian")
-    spec = product_catalogue().roles["fundament.core.base"].params["base_mirror_debian"]
+    spec = product_catalogue().roles["fundament.linux.base"].params["base_mirror_debian"]
     assert spec.type == "url" and spec.signed
-    assert params_for(copy.load(), "hv1")["fundament.core.base.base_mirror_debian"].value == \
+    assert params_for(copy.load(), "hv1")["fundament.linux.base.base_mirror_debian"].value == \
         "http://mirror.example.org/debian"
 
 
@@ -444,7 +444,7 @@ def test_an_http_url_on_an_unsigned_option_is_refused_at_load(copy):
     copy.replace("catalogue/profiles.yml",
                  "  workstation: {params: {example.site.journal.journal_cap: 2G}}",
                  "  workstation: {params: {example.site.journal.journal_cap: 2G,\n"
-                 "    fundament.core.host_kit.host_kit_uv_mirror: http://mirror.example.org/uv}}")
+                 "    fundament.linux.host_kit.host_kit_uv_mirror: http://mirror.example.org/uv}}")
     with pytest.raises(ModelError, match="host_kit_uv_mirror.*the scheme is not https"):
         copy.load()
 

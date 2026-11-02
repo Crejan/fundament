@@ -95,9 +95,9 @@ def class_param(copy, key: str, value) -> None:
 ])
 def test_a_site_class_param_in_the_lookup_shape_is_refused_at_load(copy, value):
     """q1-param, the load side."""
-    class_param(copy, "fundament.core.host_kit.host_kit_uv_bin", value)
+    class_param(copy, "fundament.linux.host_kit.host_kit_uv_bin", value)
     with pytest.raises(ModelError, match=re.escape(
-            "profiles.yml site class managed param fundament.core.host_kit.host_kit_uv_bin: "
+            "profiles.yml site class managed param fundament.linux.host_kit.host_kit_uv_bin: "
             "the value is a lookup expression; a secret is bound by the slot model, never by "
             "a param")):
         copy.load()
@@ -148,7 +148,7 @@ def test_the_lexer_refuses_what_a_delimiter_scan_misses(value):
 
 
 def test_the_reviewers_payload_is_refused_at_load(copy):
-    class_param(copy, "fundament.core.host_kit.host_kit_uv_bin",
+    class_param(copy, "fundament.linux.host_kit.host_kit_uv_bin",
                 "{{ 1 and lookup('fundament.core.' ~ 'secret', 'site/automation-key') }}")
     with pytest.raises(ModelError, match="host_kit_uv_bin: the value is a lookup expression"):
         copy.load()
@@ -176,7 +176,7 @@ def test_the_follow_up_payloads_are_refused_at_load(copy):
     for value in ("{{ '}}' ~ lookup('pipe', 'echo PWN') }}",
                   "#jinja2:variable_start_string:'[[', variable_end_string:']]'\n"
                   "[[ lookup('pipe', 'id') ]]"):
-        class_param(copy, "fundament.core.host_kit.host_kit_uv_bin", value)
+        class_param(copy, "fundament.linux.host_kit.host_kit_uv_bin", value)
         with pytest.raises(ModelError, match="host_kit_uv_bin: the value is a lookup"):
             copy.load()
 

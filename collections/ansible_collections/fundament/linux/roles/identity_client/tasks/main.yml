@@ -53,7 +53,7 @@
       converge base first
 
 - name: Read the keytab
-  fundament.core.krb5_keytab:
+  fundament.linux.krb5_keytab:
   register: identity_client_keytab
 
 - name: Look for the enrolment's configuration
@@ -133,7 +133,7 @@
     # directory (decision 56, C-Q1). The module proves the join by a ticket from the keytab.
     # The slot is looked up here and nowhere else: a joined host never reads it (decision 58).
     - name: Join with the host's one-time password
-      fundament.core.ipa_join:
+      fundament.linux.ipa_join:
         realm: "{{ identity_client_realm }}"
         domain: "{{ identity_client_domain }}"
         servers: "{{ identity_client_servers }}"
@@ -153,7 +153,7 @@
         fail_msg: "{{ identity_client_join.msg | default('') }}"
 
 - name: Read the keytab after the join
-  fundament.core.krb5_keytab:
+  fundament.linux.krb5_keytab:
   register: identity_client_keytab_after
   when: not ansible_check_mode
 
@@ -171,7 +171,7 @@
 # The join proved its own key; an enrolled host proves it on every run, so a key the KDC
 # stopped accepting is found by the next converge. An unreachable KDC is its own message.
 - name: Prove the keytab by a ticket for the host principal
-  fundament.core.krb5_host_ticket:
+  fundament.linux.krb5_host_ticket:
     realm: "{{ identity_client_realm }}"
     fqdn: "{{ identity_client_fqdn }}"
     host: "{{ inventory_hostname }}"
@@ -452,7 +452,7 @@
 
 # Check mode wrote no drop-in to judge.
 - name: Refuse a second setter of the ccache path
-  fundament.core.krb5_ccache_guard:
+  fundament.linux.krb5_ccache_guard:
     ours: "{{ identity_client_ccache_dropin }}"
   when: not ansible_check_mode
 

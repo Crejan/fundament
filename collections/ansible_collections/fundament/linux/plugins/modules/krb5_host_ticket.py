@@ -29,7 +29,7 @@ options:
 
 EXAMPLES = r"""
 - name: Prove the keytab
-  fundament.core.krb5_host_ticket:
+  fundament.linux.krb5_host_ticket:
     realm: EXAMPLE.ORG
     fqdn: desk1.office.example.org
     host: desk1
@@ -46,7 +46,7 @@ unreachable:
 import re  # noqa: E402
 
 from ansible.module_utils.basic import AnsibleModule  # noqa: E402
-from ansible_collections.fundament.core.plugins.module_utils.krb5_host import (  # noqa: E402
+from ansible_collections.fundament.linux.plugins.module_utils.krb5_host import (  # noqa: E402
     KEYTAB,
     skew_msg,
     skewed,

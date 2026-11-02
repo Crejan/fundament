@@ -1,4 +1,4 @@
-"""The installed release carries the core collection (review 1 finding 6, runner brief B2):
+"""The installed release carries its collections (review 1 finding 6, runner brief B2):
 the CLI wheel ships it as package data, and the runner finds it there; a source checkout
 finds collections/ instead."""
 
@@ -68,18 +68,18 @@ def test_a_source_checkout_finds_collections():
 @pytest.fixture
 def release_root(tmp_path: Path) -> Path:
     root = tmp_path.resolve() / "release"
-    core = root / "ansible_collections" / "fundament" / "core"
-    (core / "roles" / "host_kit").mkdir(parents=True)
-    (core / "galaxy.yml").write_text("namespace: fundament\nname: core\n")
+    linux = root / "ansible_collections" / "fundament" / "linux"
+    (linux / "roles" / "host_kit").mkdir(parents=True)
+    (linux / "galaxy.yml").write_text("namespace: fundament\nname: linux\n")
     return root
 
 
 def test_a_release_role_resolves(release_root):
-    assert release.role_refusals(["fundament.core.host_kit"], release_root) == []
+    assert release.role_refusals(["fundament.linux.host_kit"], release_root) == []
 
 
 def test_the_real_release_resolves_its_product_roles():
-    assert release.role_refusals(["fundament.core.host_kit"], release.collection_root()) == []
+    assert release.role_refusals(["fundament.linux.host_kit"], release.collection_root()) == []
 
 
 @pytest.mark.parametrize("role, rule", [
@@ -89,7 +89,7 @@ def test_the_real_release_resolves_its_product_roles():
     ("fundament.host_kit", "role 'fundament.host_kit': not a collection role name"),
     ("example.site.kiosk", "role example.site.kiosk: namespace example is not in the "
                            "release's collections"),
-    ("fundament.core.lectern", "role fundament.core.lectern: no role directory"),
+    ("fundament.linux.lectern", "role fundament.linux.lectern: no role directory"),
 ])
 def test_a_role_outside_the_release_is_refused_by_name(release_root, role, rule):
     [refusal] = release.role_refusals([role], release_root)
@@ -106,15 +106,15 @@ def test_a_namespace_without_a_collection_is_no_release_namespace(release_root):
 def test_a_role_directory_linked_out_of_the_root_is_refused(release_root, tmp_path):
     outside = tmp_path.resolve() / "evilrole"
     (outside / "tasks").mkdir(parents=True)
-    (release_root / "ansible_collections" / "fundament" / "core" / "roles" / "evil"
+    (release_root / "ansible_collections" / "fundament" / "linux" / "roles" / "evil"
      ).symlink_to(outside)
-    [refusal] = release.role_refusals(["fundament.core.evil"], release_root)
+    [refusal] = release.role_refusals(["fundament.linux.evil"], release_root)
     assert f"resolves to {outside}, outside the release's collections" in refusal
 
 
 def test_every_refusal_is_named(release_root):
     assert len(release.role_refusals(["evilrole", "example.site.kiosk",
-                                      "fundament.core.host_kit"], release_root)) == 2
+                                      "fundament.linux.host_kit"], release_root)) == 2
 
 
 def test_a_role_in_a_collection_without_metadata_is_refused(release_root):

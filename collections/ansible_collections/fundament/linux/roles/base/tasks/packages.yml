@@ -139,7 +139,7 @@
 
 
 - name: Read the distribution's sources
-  fundament.core.apt_sources:
+  fundament.linux.apt_sources:
     archives: "{{ base_apt_sources[ansible_facts['distribution']].archives }}"
     release: "{{ ansible_facts['distribution_release'] }}"
     list_files: ["{{ base_apt_sources[ansible_facts['distribution']].vendor_list }}"]
@@ -188,7 +188,7 @@
 # Each distribution entry goes, every other line stays; the deb822 file only when every
 # URI of every stanza is the distribution's.
 - name: Convert the distribution's own entries
-  fundament.core.apt_sources:
+  fundament.linux.apt_sources:
     archives: "{{ base_apt_sources[ansible_facts['distribution']].archives }}"
     release: "{{ ansible_facts['distribution_release'] }}"
     list_files: ["{{ base_apt_sources[ansible_facts['distribution']].vendor_list }}"]

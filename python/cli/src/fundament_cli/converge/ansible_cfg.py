@@ -65,17 +65,17 @@ def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
          "Ansible's home (~/.ansible) holds plugins, collections and caches it loads"),
         ("defaults", "local_tmp", str(run / "tmp"), "controller temp files stay in the run"),
         ("defaults", "collections_path", str(collections),
-         "the release's own collection, never the environment or the site (B2)"),
+         "the release's own collections, never the environment or the site (B2)"),
         ("defaults", "collections_scan_sys_path", "False",
          "a collection installed beside ansible-core would load"),
         ("defaults", "collections_on_ansible_version_mismatch", "error",
          "a collection that does not support this ansible-core stops the run"),
-        ("defaults", "roles_path", none, "roles come from the release's collection only"),
-        ("defaults", "library", none, "modules come from the release's collection only"),
+        ("defaults", "roles_path", none, "roles come from the release's collections only"),
+        ("defaults", "library", none, "modules come from the release's collections only"),
         ("defaults", "module_utils", none, "module_utils come from collections only"),
     ]
     rows += [("defaults", f"{t}_plugins", none,
-              f"{t} plugins come from ansible-core and the release's collection only")
+              f"{t} plugins come from ansible-core and the release's collections only")
              for t in PLUGIN_TYPES]
     rows += [
         ("defaults", "plugin_filters_cfg", str(run / PLUGIN_FILTERS),

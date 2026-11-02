@@ -181,7 +181,7 @@ class ParamSpec:
 # What runs a site role on its host. Its input is a controller path the runner writes, so the
 # product's own roles that only the runner may start have one home here: no profile row names
 # one (decision 70).
-SITE_ROLE = "fundament.core.site_role"
+SITE_ROLE = "fundament.linux.site_role"
 RUNNER_ROLES = frozenset({SITE_ROLE})
 
 
@@ -193,7 +193,7 @@ class RoleSpec:
     per_host: frozenset[str]  # the options a host may set (meta/fundament.yml)
     # The options the row's binding alone sets (meta/fundament.yml `bound`): no level may.
     bound: frozenset[str] = frozenset()
-    # From the site's layer: it runs on its host through fundament.core.site_role, never in
+    # From the site's layer: it runs on its host through fundament.linux.site_role, never in
     # the controller child. `catalogue._merge` sets it; nothing guesses from a namespace.
     site: bool = False
 

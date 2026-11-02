@@ -20,7 +20,7 @@ from fundament_model.rolesurface import EXCEPTIONS, RULES, jinja_hits, surface_p
 
 ROOT = Path(__file__).resolve().parents[2]
 COLLECTIONS = ROOT / "collections"
-HOST_KIT = COLLECTIONS / "ansible_collections" / "fundament" / "core" / "roles" / "host_kit"
+HOST_KIT = COLLECTIONS / "ansible_collections" / "fundament" / "linux" / "roles" / "host_kit"
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
 PAYLOAD = ("https://example.org/uv/{version}/uv-{triple}.tar.gz?e="
            "{version.__class__.__mro__[2].__init_subclass__.__globals__[sys]"
@@ -45,14 +45,14 @@ def _class_param(tmp_path: Path, key: str, value: str) -> Path:
 
 
 def test_h1_the_format_payload_has_no_option_to_land_in(tmp_path):
-    site = _class_param(tmp_path, "fundament.core.host_kit.host_kit_uv_url", PAYLOAD)
-    with pytest.raises(ModelError, match="role fundament.core.host_kit declares no option "
+    site = _class_param(tmp_path, "fundament.linux.host_kit.host_kit_uv_url", PAYLOAD)
+    with pytest.raises(ModelError, match="role fundament.linux.host_kit declares no option "
                                          "host_kit_uv_url"):
         load_site(site)
 
 
 def test_h1_the_format_payload_as_the_mirror_is_refused_at_load(tmp_path):
-    site = _class_param(tmp_path, "fundament.core.host_kit.host_kit_uv_mirror", PAYLOAD)
+    site = _class_param(tmp_path, "fundament.linux.host_kit.host_kit_uv_mirror", PAYLOAD)
     with pytest.raises(ModelError, match="host_kit_uv_mirror: .* is not a url"):
         load_site(site)
 
@@ -85,15 +85,15 @@ def test_the_product_passes_the_check_with_its_named_exceptions():
     assert sorted({k[:4] for k in EXCEPTIONS}) == [
         ("ansible_collections/fundament/core/playbooks/converge.yml", "converge.yml",
          "include", "Apply the roles of the host"),
-        ("fundament.core.host_kit", "tasks/env.yml", "shell",
+        ("fundament.linux.host_kit", "tasks/env.yml", "shell",
          "Install the wheels of the {{ host_kit_env_name }} environment without resolving"),
-        ("fundament.core.host_kit", "tasks/env.yml", "shell",
+        ("fundament.linux.host_kit", "tasks/env.yml", "shell",
          "Prove the {{ host_kit_env_name }} build with its own binaries"),
-        ("fundament.core.host_kit", "tasks/env.yml", "shell",
+        ("fundament.linux.host_kit", "tasks/env.yml", "shell",
          "Sync the {{ host_kit_env_name }} environment from its lock"),
-        ("fundament.core.host_kit", "tasks/main.yml", "shell", "Probe the installed uv version"),
-        ("fundament.core.host_kit", "tasks/main.yml", "shell", "Prune the uv cache"),
-        ("fundament.core.host_kit", "tasks/main.yml", "shell", "Publish the build-info metric")]
+        ("fundament.linux.host_kit", "tasks/main.yml", "shell", "Probe the installed uv version"),
+        ("fundament.linux.host_kit", "tasks/main.yml", "shell", "Prune the uv cache"),
+        ("fundament.linux.host_kit", "tasks/main.yml", "shell", "Publish the build-info metric")]
     assert len(EXCEPTIONS) == 13  # the include once per tier play
     assert all(reason.strip() for reason in EXCEPTIONS.values())
     collect(COLLECTIONS)  # raises on a problem, and on an exception that matches nothing
@@ -102,7 +102,7 @@ def test_the_product_passes_the_check_with_its_named_exceptions():
 def test_the_review_round_role_fails_the_check(tmp_path):
     """The host_kit of 58f8a41: its .format call and its two delegated finds."""
     root = tmp_path / "root"
-    role = root / "ansible_collections" / "fundament" / "core" / "roles" / "host_kit"
+    role = root / "ansible_collections" / "fundament" / "linux" / "roles" / "host_kit"
     shutil.copytree(HOST_KIT, role, ignore=shutil.ignore_patterns("wheels", "__pycache__"))
     main = role / "tasks" / "main.yml"
     main.write_text(main.read_text().replace(
@@ -113,7 +113,7 @@ def test_the_review_round_role_fails_the_check(tmp_path):
     env.write_text(env.read_text().replace(
         "  register: host_kit_env_wheel_files\n",
         "  delegate_to: localhost\n  register: host_kit_env_wheel_files\n"))
-    problems = surface_problems(root, role, "fundament.core.host_kit")
+    problems = surface_problems(root, role, "fundament.linux.host_kit")
     assert any("tasks/main.yml: format-call" in p for p in problems), problems
     assert any("tasks/env.yml: delegate" in p for p in problems), problems
     with pytest.raises(ModelError):
@@ -551,7 +551,7 @@ def test_host_kits_wrappers_are_the_named_exceptions():
     saved = dict(rolesurface.EXCEPTIONS)
     try:
         rolesurface.EXCEPTIONS.clear()
-        problems_without = surface_problems(root, HOST_KIT, "fundament.core.host_kit")
+        problems_without = surface_problems(root, HOST_KIT, "fundament.linux.host_kit")
     finally:
         rolesurface.EXCEPTIONS.update(saved)
     shells = sorted({p.split(": ")[1] for p in problems_without if ": shell: " in p})
@@ -603,7 +603,7 @@ def test_a_role_included_by_its_literal_name_passes(tmp_path):
 # Third review pass: an exception lifts one construct in one task, nothing else.
 def _host_kit_copy(tmp_path: Path) -> tuple[Path, Path]:
     root = tmp_path / "root"
-    role = root / "ansible_collections" / "fundament" / "core" / "roles" / "host_kit"
+    role = root / "ansible_collections" / "fundament" / "linux" / "roles" / "host_kit"
     shutil.copytree(HOST_KIT, role, ignore=shutil.ignore_patterns("wheels", "__pycache__"))
     return root, role
 
@@ -621,7 +621,7 @@ def test_an_addition_to_an_exempted_file_is_refused(tmp_path, added):
     root, role = _host_kit_copy(tmp_path)
     env = role / "tasks" / "env.yml"
     env.write_text(env.read_text() + "\n" + added)
-    problems = surface_problems(root, role, "fundament.core.host_kit")
+    problems = surface_problems(root, role, "fundament.linux.host_kit")
     assert any("tasks/env.yml: shell: " in p and "matches nothing" not in p
                for p in problems), problems
 
@@ -633,13 +633,13 @@ def test_an_edit_to_the_exempted_script_is_refused(tmp_path):
     assert text.count("'umask 022 && exec \"$0\" \"$@\"'") == 2
     env.write_text(text.replace("'umask 022 && exec \"$0\" \"$@\"'",
                                 "'umask 022 && exec \"$0\" \"$@\"; id'", 1))
-    problems = surface_problems(root, role, "fundament.core.host_kit")
+    problems = surface_problems(root, role, "fundament.linux.host_kit")
     assert any("tasks/env.yml: shell: " in p and "; id" in p for p in problems), problems
     assert any("matches nothing; delete it or restore the exempted form" in p
                for p in problems), problems
     main = role / "tasks" / "main.yml"
     main.write_text(main.read_text().replace("      - prune\n", "      - prune\n      - --x\n"))
-    problems = surface_problems(root, role, "fundament.core.host_kit")
+    problems = surface_problems(root, role, "fundament.linux.host_kit")
     assert any("tasks/main.yml: shell: " in p and "--x" in p for p in problems), problems
 
 
@@ -716,7 +716,7 @@ def test_a_changed_exempted_task_no_longer_matches(tmp_path, anchor, added):
     else:
         main.write_text(text.replace(anchor, anchor.split("\n")[0] + "\n" + added
                                      + "  changed_when: false\n"))
-    problems = surface_problems(root, role, "fundament.core.host_kit")
+    problems = surface_problems(root, role, "fundament.linux.host_kit")
     assert any("tasks/main.yml: shell: " in p and "Prune the uv cache" in p and "digest" in p
                for p in problems), problems
     assert any("Prune the uv cache' matches nothing" in p for p in problems), problems

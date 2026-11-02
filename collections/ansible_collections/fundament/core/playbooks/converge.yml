@@ -9,7 +9,7 @@
 # 1) it runs none. The chassis play comes with the virt role. `fundament_run` arrives
 # untrusted (`!unsafe`): its values are read, never rendered. A role is tagged with its
 # row's tags, its phase and its name, the three things --tags may select. A row's `run` is
-# the role itself, or fundament.core.site_role for a site role, which reads the three vars;
+# the role itself, or fundament.linux.site_role for a site role, which reads the three vars;
 # they are `item`-bound, so that role runs no loop.
 
 - name: Phase 0, pre-flight and secret gates

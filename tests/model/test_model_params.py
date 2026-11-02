@@ -26,7 +26,7 @@ def test_the_build_program_is_registered():
 
 
 def test_the_host_kit_role_in_the_catalogue(site):
-    role = site.catalogue.roles["fundament.core.host_kit"]
+    role = site.catalogue.roles["fundament.linux.host_kit"]
     assert role.per_host == frozenset()
     assert role.params["host_kit_prefix"].default == "/opt/fundament"
     assert role.params["host_kit_uv_mirror"].type == "url"  # meta/fundament.yml url
@@ -153,7 +153,7 @@ def test_an_installed_package_without_the_file_is_refused(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize("name, options, per_host, problem", [
-    ("fundament.core.host_kit", {}, (), "role fundament.core.host_kit is a product row"),
+    ("fundament.linux.host_kit", {}, (), "role fundament.linux.host_kit is a product row"),
     ("example.other.journal", {"journal_cap": {"type": "str", "default": "1G"}}, (),
      "option journal_cap is role example.other.journal's already"),
     ("example.site.journal2", {"journal2_cap": {"type": "str", "default": "1G"}},
@@ -237,7 +237,7 @@ def test_fields_and_records_go_together(spec, problem):
 
 def test_a_site_catalogue_without_roles_has_the_products(tmp_path):
     cat = load_catalogue(tmp_path)
-    assert set(cat.roles) == {f"fundament.core.{r}" for r in (
+    assert set(cat.roles) == {f"fundament.linux.{r}" for r in (
         "host_kit", "base", "admin_keys", "fail2ban", "auditd", "unattended_updates",
         "disk_encryption", "identity_client", "login_gate", "ticket_sync", "ca_trust",
         "site_role")}

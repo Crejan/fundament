@@ -1,7 +1,7 @@
 [project]
 name = "fundament-host"
 version = "0.4.0"
-description = "The host core library of fundament: mechanism every host program shares, standard library only."
+description = "The host core library of fundament for Linux hosts: mechanism every host program shares, standard library only."
 # The workspace floor; the kit pins one exact patch and a test holds pin >= floor.
 requires-python = ">=3.12"
 dependencies = []

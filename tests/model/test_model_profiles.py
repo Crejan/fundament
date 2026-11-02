@@ -36,11 +36,11 @@ def fails(copy, problem: str) -> None:
 def test_the_product_table(site):
     cat = product_catalogue()
     assert cat.phases == PHASES
-    assert [r.role for r in cat.profiles["base"]] == [f"fundament.core.{r}" for r in (
+    assert [r.role for r in cat.profiles["base"]] == [f"fundament.linux.{r}" for r in (
         "base", "host_kit", "admin_keys", "ca_trust", "unattended_updates", "fail2ban",
         "auditd", "disk_encryption")]
     assert [r.role for r in cat.profiles["directory-client"]] == [
-        f"fundament.core.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
+        f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
     assert {r.when for r in cat.profiles["directory-client"]} == {"realm_member"}
     assert cat.classes["managed"].profiles == ("base",)
     assert cat.classes["directory-client"].profiles == ("directory-client",)
@@ -50,24 +50,24 @@ def test_the_product_table(site):
 
 def test_a_host_role_list_in_phase_then_table_order(site):
     assert role_list(site, "hv1") == (
-        RoleEntry("fundament.core.base", "os", ()),
-        RoleEntry("fundament.core.host_kit", "os", ()),
+        RoleEntry("fundament.linux.base", "os", ()),
+        RoleEntry("fundament.linux.host_kit", "os", ()),
         RoleEntry("example.site.realtime", "os", ()),
-        RoleEntry("fundament.core.admin_keys", "access", ()),
+        RoleEntry("fundament.linux.admin_keys", "access", ()),
         RoleEntry("example.site.backup_agent", "storage", ()),  # backups_on hv1
         RoleEntry("example.site.psu_exporter", "storage", ()),  # the board's BMC sensors
         RoleEntry("example.site.diag", "observe", ()),  # after the PSU exporter, by phase
-        RoleEntry("fundament.core.unattended_updates", "harden", ()),
-        RoleEntry("fundament.core.fail2ban", "harden", ()),
-        RoleEntry("fundament.core.auditd", "harden", ()))  # no encrypted class: no disk role
+        RoleEntry("fundament.linux.unattended_updates", "harden", ()),
+        RoleEntry("fundament.linux.fail2ban", "harden", ()),
+        RoleEntry("fundament.linux.auditd", "harden", ()))  # no encrypted class: no disk role
     assert [e.role for e in role_list(site, "desk1")] == [
-        "fundament.core.base", "fundament.core.host_kit", "example.site.journal",
-        "example.site.gpu_driver", "example.site.nic_module", "fundament.core.admin_keys",
+        "fundament.linux.base", "fundament.linux.host_kit", "example.site.journal",
+        "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.admin_keys",
         # A site row on a product predicate sorts after the product rows of its phase.
-        "fundament.core.identity_client", "fundament.core.login_gate",
-        "example.site.dir_client", "fundament.core.ticket_sync",
-        "fundament.core.unattended_updates", "fundament.core.fail2ban", "fundament.core.auditd",
-        "fundament.core.disk_encryption"]
+        "fundament.linux.identity_client", "fundament.linux.login_gate",
+        "example.site.dir_client", "fundament.linux.ticket_sync",
+        "fundament.linux.unattended_updates", "fundament.linux.fail2ban", "fundament.linux.auditd",
+        "fundament.linux.disk_encryption"]
     assert role_list(site, "desk1")[3].tags == ("drivers",)
     assert profiles(site, "desk1") == ("base", "directory-client", "laptop")
 
@@ -77,9 +77,9 @@ def test_predicates_select_rows(site, second, copy):
     assert not realm_member(second, "desk1")  # a local site has no realm to join
     # The second site's board has no GPU: the kiosk row stays out.
     assert [e.role for e in role_list(second, "desk1")] == [
-        "fundament.core.base", "fundament.core.host_kit", "example.site.journal",
-        "fundament.core.admin_keys", "fundament.core.unattended_updates",
-        "fundament.core.auditd"]
+        "fundament.linux.base", "fundament.linux.host_kit", "example.site.journal",
+        "fundament.linux.admin_keys", "fundament.linux.unattended_updates",
+        "fundament.linux.auditd"]
     copy.replace("catalogue/hardware/generic-desktop.yml",
                  "gpu: {vendor: example-gpu, driver: example-proprietary}\n", "")
     copy.replace("catalogue/hardware/generic-server.yml", "sensors: true", "sensors: false")
@@ -117,11 +117,11 @@ def test_values_and_their_levels(site, second):
 def test_a_product_class_value_sits_under_the_site_class(sites_dir):
     product = replace(product_catalogue(), class_params={
         "workstation": {"example.site.journal.journal_forward": False},
-        "managed": {"fundament.core.host_kit.host_kit_keep_builds": 3}})
+        "managed": {"fundament.linux.host_kit.host_kit_keep_builds": 3}})
     # The product layer names a fixture role here only because the test builds it.
     site = load_site(sites_dir / "example", product=product)
     desk = params_for(site, "desk1")
-    assert desk["fundament.core.host_kit.host_kit_keep_builds"] == Param(3, "product-class")
+    assert desk["fundament.linux.host_kit.host_kit_keep_builds"] == Param(3, "product-class")
     assert desk["example.site.journal.journal_forward"] == Param(True, "site-class")
 
 
@@ -162,7 +162,7 @@ def test_values_equal_to_a_default_are_reported(site):
      "{role: example.site.kiosk, phase: service, when: has_kiosk}",
      "when has_kiosk is not one of backups, diag"),
     ("{role: example.site.kiosk, phase: service}",
-     "{role: fundament.core.auditd, phase: service, bind: kiosk}",
+     "{role: fundament.linux.auditd, phase: service, bind: kiosk}",
      "bind kiosk: no binding bind_kiosk in fundament_model.bindings"),
     ("{role: example.site.kiosk, phase: service}",
      "{role: example.site.kiosk, phase: service, after: [example.site.journal]}",

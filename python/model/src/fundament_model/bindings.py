@@ -63,8 +63,8 @@ _SERIES = re.compile(r"[0-9]+(\.[0-9]+)*")
 # The windows the updates role reads; maintenance.yml also declares `apply`, the reboot
 # window, checked here and bound with the actions.
 BOUND_WINDOWS = ("refresh", "install", "jitter")
-UPDATES_ROLE = "fundament.core.unattended_updates"
-HOST_KIT = "fundament.core.host_kit"
+UPDATES_ROLE = "fundament.linux.unattended_updates"
+HOST_KIT = "fundament.linux.host_kit"
 DISK_PASSPHRASE_KEY = "disk-passphrase"
 # The files the loader reads them from (loader.AUTOMATION_KEY and loader.REALM_CA).
 AUTOMATION_PUBLIC = "public/site/automation-key.pub"
@@ -138,7 +138,7 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
     address of the hosts line where the class keeps no loopback line."""
     h = require_host(site, host)
     where = f"host {host} base"
-    loopback = _level_value(site, host, "fundament.core.base.base_hosts_loopback")
+    loopback = _level_value(site, host, "fundament.linux.base.base_hosts_loopback")
     addrs = site_addresses(site)
     own = {a.address for a in host_addresses(addrs, host)} | {
         a.address6 for a in host_addresses(addrs, host) if a.address6}

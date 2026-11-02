@@ -22,7 +22,7 @@ options:
 
 EXAMPLES = r"""
 - name: Read the host principal
-  fundament.core.krb5_keytab:
+  fundament.linux.krb5_keytab:
   register: keytab
 """
 

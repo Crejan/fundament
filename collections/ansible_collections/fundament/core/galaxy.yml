@@ -1,11 +1,11 @@
 ---
 namespace: fundament
 name: core
-version: 0.10.0
+version: 0.11.0
 readme: README.md
 authors:
   - fundament
-description: The core collection of fundament; the host kit and the base roles.
+description: The core collection of fundament; what runs on the controller and any OS would use unchanged.
 license:
   - MIT
 tags:

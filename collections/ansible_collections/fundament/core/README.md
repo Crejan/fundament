@@ -1,13 +1,12 @@
 # fundament.core
 
-The core collection of fundament: the host kit and the base roles, the
-controller-side plugins of the secret store, and the product converge
-with its controller-side plugins.
+The core collection of fundament: what runs on the controller and any OS
+would use unchanged. The controller-side plugins of the secret store, and
+the product converge with its controller-side plugins. The host-side roles
+and modules are `fundament.linux`'s.
 
 | Plugin | Kind | Documentation |
 |---|---|---|
-| `host_kit` | role | `doc/host/kit.md` |
-| `site_role` | role | `doc/converge/site_role.md` |
 | `secret` | lookup | `doc/secret-store/ansible.md` |
 | `secret_file`, `secret_put`, `secret_init`, `secret_gate` | action | `doc/secret-store/ansible.md` |
 | `site` | inventory | `doc/converge/index.md#the-inventory-plugin` |

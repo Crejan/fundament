@@ -111,10 +111,10 @@ def test_a_site_mirror_loads_and_a_bad_one_is_refused(tmp_path):
     profiles = site / "catalogue" / "profiles.yml"
     data = yaml.safe_load(profiles.read_text())
     params = data["classes"].setdefault("managed", {}).setdefault("params", {})
-    params["fundament.core.host_kit.host_kit_uv_mirror"] = "https://mirror.example.org/uv"
+    params["fundament.linux.host_kit.host_kit_uv_mirror"] = "https://mirror.example.org/uv"
     profiles.write_text(yaml.safe_dump(data))
     load_site(site)
-    params["fundament.core.host_kit.host_kit_python_mirror"] = "https://mirror.example.org/p?x"
+    params["fundament.linux.host_kit.host_kit_python_mirror"] = "https://mirror.example.org/p?x"
     profiles.write_text(yaml.safe_dump(data))
     with pytest.raises(ModelError, match="host_kit_python_mirror: .* is not a url "
                                          r"\(a URL here carries no query or fragment\)"):

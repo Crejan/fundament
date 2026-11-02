@@ -35,7 +35,7 @@ PATTERNS = [
     ("_check.NAME", _check.NAME, "anchor1"),
     ("_check.DOTTED", _check.DOTTED, "example.org"),
     ("_check.MAC", _check.MAC, "02:00:00:00:0a:09"),
-    ("_check.ROLE", _check.ROLE, "fundament.core.host_kit"),
+    ("_check.ROLE", _check.ROLE, "fundament.linux.host_kit"),
     ("_check._RANGE", _check._RANGE, "60000-60010"),
     ("_check.LOGIN", _check.LOGIN, "robot"),
     ("load_identity._DURATION", load_identity._DURATION, "12h"),

@@ -21,7 +21,7 @@ from fundament_model.secret_slots import derive
 
 def _bound(site, host, role):
     return {k.rpartition(".")[2]: p.value for k, p in params_for(site, host).items()
-            if k.startswith(f"fundament.core.{role}.")}
+            if k.startswith(f"fundament.linux.{role}.")}
 
 
 @pytest.mark.parametrize("sec, share", [("krb5p", True), ("krb5i", True), ("krb5", False)])

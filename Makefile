@@ -37,17 +37,17 @@ lint: ## Lint the Python sources
 	uv run --locked ruff check tools tests python collections
 
 # The wheel the host_kit role ships; untracked, built by every consumer first.
-WHEELS := collections/ansible_collections/fundament/core/roles/host_kit/files/wheels
+WHEELS := collections/ansible_collections/fundament/linux/roles/host_kit/files/wheels
 
 # Without build isolation the backend comes from .venv, which a fresh checkout
 # (every new develop worktree) does not have yet; the locked sync is a no-op otherwise.
 # The model wheel, built after its role catalogue: the build hook refuses it otherwise.
 MODEL_WHEEL := dist/model
-# The runner's wheel carries the core collection, the host wheel inside it included: built last.
+# The runner's wheel carries both collections, the host wheel inside fundament.linux included: built last.
 CLI_WHEEL := dist/cli
 
 .PHONY: wheels
-wheels: catalogue/roles ## Build the host wheel into the host_kit role, the model wheel into dist/model, the CLI wheel (with the core collection) into dist/cli (no build isolation: the lock pins the backend)
+wheels: catalogue/roles ## Build the host wheel into the host_kit role, the model wheel into dist/model, the CLI wheel (with both collections) into dist/cli (no build isolation: the lock pins the backend)
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
 	rm -rf $(MODEL_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(MODEL_WHEEL) python/model
 	rm -rf $(CLI_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(CLI_WHEEL) python/cli

@@ -1,0 +1,4 @@
+---
+# The same floor as fundament.core: a collection without this file passes
+# collections_on_ansible_version_mismatch=error silently.
+requires_ansible: ">=2.21.0"

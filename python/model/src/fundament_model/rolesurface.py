@@ -63,7 +63,7 @@ _UMASK = ("the umask wrapper sh -c 'umask 022 && exec \"$0\" \"$@\"': the script
           "literal, the program and its arguments are positional parameters sh never parses, "
           "and host_kit_uv_bin is a canonical absolute path at load and in the role's guard, "
           "so exec never reads it as an option")
-_HOST_KIT = "fundament.core.host_kit"
+_HOST_KIT = "fundament.linux.host_kit"
 _CONVERGE = "ansible_collections/fundament/core/playbooks/converge.yml"
 EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
     (_HOST_KIT, "tasks/env.yml", "shell",

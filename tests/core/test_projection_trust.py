@@ -41,19 +41,19 @@ def test_q1_param_is_refused_at_load(tmp_path):
     site = tmp_path / "example"
     shutil.copytree(SITES / "example", site)
     host = next(h for h, v in inventory(load_site(site)).hosts.items()
-                if any(r["role"] == "fundament.core.host_kit"
+                if any(r["role"] == "fundament.linux.host_kit"
                        for r in v.get("fundament_roles", [])))
     cls = load_site(site).hosts[host].classes[0]
     profiles = site / "catalogue" / "profiles.yml"
     data = yaml.safe_load(profiles.read_text())
     data["classes"].setdefault(cls, {}).setdefault("params", {}).update({
-        "fundament.core.host_kit.host_kit_uv_bin": ROOT_KEY,
-        "fundament.core.host_kit.host_kit_textfile_dir": PIPE})
+        "fundament.linux.host_kit.host_kit_uv_bin": ROOT_KEY,
+        "fundament.linux.host_kit.host_kit_textfile_dir": PIPE})
     profiles.write_text(yaml.safe_dump(data))
     with pytest.raises(ModelError) as caught:
         load_site(site)
     for option in ("host_kit_uv_bin", "host_kit_textfile_dir"):
-        assert any(f"param fundament.core.host_kit.{option}: the value is a lookup "
+        assert any(f"param fundament.linux.host_kit.{option}: the value is a lookup "
                    "expression" in p for p in caught.value.problems), caught.value.problems
 
 
@@ -191,7 +191,7 @@ def test_a_param_on_one_host_naming_another_hosts_slot_is_refused(tmp_path, look
     profiles = site / "catalogue" / "profiles.yml"
     data = yaml.safe_load(profiles.read_text())
     data["classes"].setdefault(cls, {}).setdefault("params", {})[
-        "fundament.core.host_kit.host_kit_uv_bin"] = lookup_expression("host/hv1/zfs-key-tank")
+        "fundament.linux.host_kit.host_kit_uv_bin"] = lookup_expression("host/hv1/zfs-key-tank")
     profiles.write_text(yaml.safe_dump(data))
     with pytest.raises(ModelError, match="host_kit_uv_bin: the value is a lookup expression"):
         load_site(site)

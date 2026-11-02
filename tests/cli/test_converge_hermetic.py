@@ -228,9 +228,13 @@ def test_the_ansible_core_floor_is_checked(monkeypatch):
     assert release.ansible_refusal() is None
 
 
-def test_the_collection_declares_the_same_floor():
+def test_every_collection_declares_the_same_floor():
+    """Without meta/runtime.yml the mismatch setting passes silently: metadata is {}, and an
+    empty requirement holds."""
     from fundament_cli.converge.release import ANSIBLE_MIN
 
-    runtime = yaml.safe_load((collection_root() / "ansible_collections/fundament/core/meta/"
-                              "runtime.yml").read_text())
-    assert runtime["requires_ansible"] == ">=" + ".".join(map(str, ANSIBLE_MIN)) + ".0"
+    galaxies = sorted((collection_root() / "ansible_collections").glob("*/*/galaxy.yml"))
+    assert [g.parent.name for g in galaxies] == ["core", "linux"]
+    for galaxy in galaxies:
+        runtime = yaml.safe_load((galaxy.parent / "meta" / "runtime.yml").read_text())
+        assert runtime["requires_ansible"] == ">=" + ".".join(map(str, ANSIBLE_MIN)) + ".0"

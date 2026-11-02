@@ -248,7 +248,7 @@ def test_the_role_renders_the_settings_the_program_reads():
     from pathlib import Path
 
     template = (Path(__file__).resolve().parents[2] / "collections" / "ansible_collections"
-                / "fundament" / "core" / "roles" / "unattended_updates" / "templates"
+                / "fundament" / "linux" / "roles" / "unattended_updates" / "templates"
                 / "restart-pass.json.j2").read_text()
     for key in restart.SCHEMA:
         assert f"'{key}'" in template, key

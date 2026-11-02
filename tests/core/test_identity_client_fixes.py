@@ -16,7 +16,7 @@ from test_base_roles import render
 from fundament_model import inventory, load_site
 
 ROOT = Path(__file__).resolve().parents[2]
-COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
+COLLECTION = ROOT / "collections" / "ansible_collections" / "fundament" / "linux"
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
 CLIENT = COLLECTION / "roles" / "identity_client"
 GATE = COLLECTION / "roles" / "login_gate"
@@ -75,7 +75,7 @@ def _module(name: str):
     from collection_loader import init_collections
 
     init_collections()
-    return importlib.import_module(f"ansible_collections.fundament.core.plugins.modules.{name}")
+    return importlib.import_module(f"ansible_collections.fundament.linux.plugins.modules.{name}")
 
 
 # -- ruling 1 ---------------------------------------------------------------------------
@@ -502,7 +502,7 @@ def test_an_enrolled_host_proves_its_keytab_every_run():
     enrolled on the next run, which now proves the keytab again."""
     names = _names(CLIENT)
     prove = _loaded(CLIENT, "Prove the keytab by a ticket for the host principal")
-    assert prove["fundament.core.krb5_host_ticket"] == {
+    assert prove["fundament.linux.krb5_host_ticket"] == {
         "realm": "{{ identity_client_realm }}", "fqdn": "{{ identity_client_fqdn }}",
         "host": "{{ inventory_hostname }}"}
     assert _templar(CLIENT, {"identity_client_enrolled": True}).evaluate_conditional(
@@ -603,7 +603,7 @@ def test_the_join_slot_is_looked_up_inside_the_join_block_and_nowhere_else():
     assert text.count("lookup(") == 1
     block = next(t for t in _yaml(CLIENT / "tasks" / "main.yml") if t["name"] == "Join the realm")
     assert block["when"] == "not identity_client_enrolled"
-    join = next(t for t in block["block"] if "fundament.core.ipa_join" in t)
-    assert join["fundament.core.ipa_join"]["password"] == \
+    join = next(t for t in block["block"] if "fundament.linux.ipa_join" in t)
+    assert join["fundament.linux.ipa_join"]["password"] == \
         "{{ lookup('fundament.core.secret', identity_client_join_slot) }}"
     assert join["no_log"] is True

@@ -34,7 +34,7 @@
 # 53). A cluster node maps them to the model's address, never a fact's (decision 51, D2);
 # the guard refused an empty one, so no 127.0.1.1 fallback.
 - name: Map the names to one address and take them off every other line
-  fundament.core.hosts_line:
+  fundament.linux.hosts_line:
     path: /etc/hosts
     address: "{{ base_loopback_address if base_hosts_loopback else base_hosts_address }}"
     names: "{{ ([base_fqdn] if base_fqdn else []) + [base_host_name] }}"
