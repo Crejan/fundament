@@ -56,7 +56,7 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 
 ## Contracts with other roles
 
-- The `directory-access` pack reads job `ipa_access`: the exporter's service type names that as
+- The `directory-access` pack reads job `ipa-access`: the exporter's service type names that as
   its `monitoring.exporter`.
 - `nut`'s halt decision reads `psu_ac_ok`, `psu_present`, `psu_collector_success` and
   `psu_collector_last_run_seconds` from `psu_exporter`'s `psu.prom`; renaming one changes when a

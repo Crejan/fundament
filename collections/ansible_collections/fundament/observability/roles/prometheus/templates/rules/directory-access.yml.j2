@@ -31,7 +31,7 @@ groups:
             unless
               max_over_time(ipa_group_member{group=~"{{ item.value.ipa_privileged_group_regex }}"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }})
           )
-          and on() (avg_over_time(up{job="ipa_access"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }}) > 0.5)
+          and on() (avg_over_time(up{job="ipa-access"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }}) > 0.5)
         for: 15m
         labels:
           severity: critical
@@ -50,7 +50,7 @@ groups:
             unless
               max_over_time(ipa_group_member{group!~"{{ item.value.ipa_privileged_group_regex }}"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }})
           )
-          and on() (avg_over_time(up{job="ipa_access"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }}) > 0.5)
+          and on() (avg_over_time(up{job="ipa-access"}[{{ item.value.ipa_drift_window }}] offset {{ item.value.ipa_drift_lookback }}) > 0.5)
         for: 15m
         labels:
           severity: warning
@@ -71,7 +71,7 @@ groups:
             unless
               max_over_time(ipa_group_member[{{ item.value.ipa_drift_settle }}])
           )
-          and on() (min_over_time(up{job="ipa_access"}[{{ item.value.ipa_drift_settle }}]) == 1)
+          and on() (min_over_time(up{job="ipa-access"}[{{ item.value.ipa_drift_settle }}]) == 1)
         for: 15m
         labels:
           severity: warning
@@ -220,7 +220,7 @@ groups:
         # Not an absence guard: up{} exists for a configured target whether or
         # not the exporter answers, so this cannot fire label-less. A `directory`
         # HostDown inhibits it (same instance label).
-        expr: up{job="ipa_access"} == 0
+        expr: up{job="ipa-access"} == 0
         for: 1h
         labels:
           severity: warning
