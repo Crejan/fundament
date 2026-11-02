@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{{ item.value.title | e }}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="theme-color" content="#000000">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; }
+  .card { text-align: center; padding: 2rem; }
+  h1 { margin: 0 0 1rem; font-weight: 300; font-size: 1.05rem;
+       letter-spacing: .04em; opacity: .65; }
+  a { color: #6cf; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .err { color: #f66; opacity: 1; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="msg">…</h1>
+    <p id="action"></p>
+  </div>
+<script>
+(function () {
+  var msg = document.getElementById('msg');
+  var act = document.getElementById('action');
+  var loc = new URL(window.location);
+  var status = loc.searchParams.get('status');
+  var entrypoint = {{ item.value.landing | to_json }};
+
+  // Endpoints. STATUS_ENDPOINT is the single point to switch to
+  // access_oidc/status if the stock status call proves unreliable.
+  var STATUS_ENDPOINT = '/api/captiveportal/access/status/';
+  var LOGIN_ENDPOINT = '/api/captiveportal/access_oidc/login/';
+  var LOGOFF_ENDPOINT = '/api/captiveportal/access/logoff/{{ item.value.zone_id }}';
+
+  // Keycloak RP-initiated logout. Ends the SSO session first (network still
+  // up), then returns to the portal's deauth phase which drops the network
+  // session last. No id_token_hint (OIDC plugin hides it), so Keycloak >=18
+  // shows a logout-confirmation prompt.
+  var KEYCLOAK_LOGOUT = {{ (item.value.issuer ~ '/protocol/openid-connect/logout?client_id=' ~ item.value.client_id ~ '&post_logout_redirect_uri=' ~ ((item.value.origin ~ '/?do=deauth') | urlencode)) | to_json }};
+
+  // Absorb the post-finalize race: the IPFW session may not be committed
+  // the instant we return, so poll a few times before concluding failure.
+  var POLL_TRIES = 3;
+  var POLL_DELAY = 500;
+
+  // Loop breaker: cap OIDC relaunches within a short window. If we come
+  // back unauthorized after MAX_ATTEMPTS, stop and offer a manual link
+  // instead of silently bouncing.
+  var MAX_ATTEMPTS = 3;
+  var ATTEMPT_WINDOW_MS = 15000;
+
+  function go(url) { window.location.replace(url); }
+
+  function attemptCount() {
+    var ts = parseInt(sessionStorage.getItem('cp_oidc_ts') || '0', 10);
+    if (!ts || (Date.now() - ts) > ATTEMPT_WINDOW_MS) return 0;
+    return parseInt(sessionStorage.getItem('cp_oidc_n') || '0', 10);
+  }
+  function recordAttempt(n) {
+    sessionStorage.setItem('cp_oidc_n', String(n + 1));
+    sessionStorage.setItem('cp_oidc_ts', String(Date.now()));
+  }
+  function clearBreaker() {
+    sessionStorage.removeItem('cp_oidc_n');
+    sessionStorage.removeItem('cp_oidc_ts');
+  }
+
+  function showSignedOut() {
+    clearBreaker();
+    msg.classList.remove('err');
+    msg.textContent = 'signed out';
+    act.innerHTML = '<a href="' + LOGIN_ENDPOINT + '">sign in again</a>';
+  }
+
+  // Logout phase 1: end the SSO session while the network is still up. Hand
+  // off to Keycloak, which returns to /?do=deauth for the network teardown.
+  // Deauth is deliberately NOT done here - it triggers an IPFW reload that
+  // briefly drops all traffic, which would time out this Keycloak redirect.
+  if (loc.searchParams.get('do') === 'logout') {
+    clearBreaker();
+    msg.textContent = 'signing out';
+    go(KEYCLOAK_LOGOUT);
+    return;
+  }
+
+  // Logout phase 2: returned from Keycloak, SSO already ended, portal still
+  // reachable. Deauth the network session as the last step. Render the
+  // signed-out state in place on both success and failure - nothing must
+  // navigate after logoff, since the IPFW reload flap would break it.
+  if (loc.searchParams.get('do') === 'deauth') {
+    msg.textContent = 'signing out';
+    fetch(LOGOFF_ENDPOINT, { method: 'POST', credentials: 'same-origin' })
+      .then(function () { showSignedOut(); })
+      .catch(function () { showSignedOut(); });
+    return;
+  }
+
+  // Stash redirurl on initial intercept so it survives the OIDC roundtrip.
+  // OPNsense appends ?redirurl=<host-and-path> (no scheme); assume HTTPS.
+  // Drop values whose hostname is the portal itself (any port) to avoid a
+  // self-referential bounce.
+  var raw = loc.searchParams.get('redirurl');
+  if (raw) {
+    if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+    try {
+      if (new URL(raw).hostname !== loc.hostname) {
+        sessionStorage.setItem('cp_redirurl', raw);
+      }
+    } catch (e) { /* malformed redirurl: ignore, fall back to entrypoint */ }
+  }
+  function postLoginTarget() {
+    var saved = sessionStorage.getItem('cp_redirurl');
+    if (saved) sessionStorage.removeItem('cp_redirurl');
+    return saved || entrypoint;
+  }
+
+  function checkAuthorized() {
+    return fetch(STATUS_ENDPOINT, { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) { return !!(data && data.clientState === 'AUTHORIZED'); })
+      .catch(function () { return false; });
+  }
+  function pollAuthorized(tries) {
+    return checkAuthorized().then(function (ok) {
+      if (ok || tries <= 1) return ok;
+      return new Promise(function (res) { setTimeout(res, POLL_DELAY); })
+        .then(function () { return pollAuthorized(tries - 1); });
+    });
+  }
+
+  function showManual() {
+    clearBreaker();
+    msg.classList.add('err');
+    msg.textContent = 'login did not complete';
+    act.innerHTML = '<a href="' + LOGIN_ENDPOINT + '">sign in</a>';
+  }
+
+  switch (status) {
+    case 'logged-in':
+      clearBreaker();
+      msg.textContent = 'authenticated';
+      go(postLoginTarget());
+      return;
+    case 'logged-out':
+      showSignedOut();
+      return;
+    case 'login-failed':
+      clearBreaker();
+      msg.classList.add('err');
+      msg.textContent = 'login failed';
+      act.innerHTML = '<a href="' + LOGIN_ENDPOINT + '">retry</a>';
+      return;
+    default:
+      msg.textContent = 'checking session';
+      pollAuthorized(POLL_TRIES).then(function (authorized) {
+        if (authorized) { clearBreaker(); go(postLoginTarget()); return; }
+        var attempts = attemptCount();
+        if (attempts >= MAX_ATTEMPTS) { showManual(); return; }
+        recordAttempt(attempts);
+        go(LOGIN_ENDPOINT);
+      });
+  }
+})();
+</script>
+</body>
+</html>

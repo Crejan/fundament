@@ -1,0 +1,59 @@
+---
+# An empty key would read as "no handshake" for ever and hold the door open.
+- name: Assert the deciding peer key is set
+  ansible.builtin.assert:
+    that: wg_fallback_ssh_peer | length > 0
+    fail_msg: wg_fallback_ssh needs the deciding peer's public key.
+    quiet: true
+
+- name: Ensure the settings directory exists
+  ansible.builtin.file:
+    path: "{{ wg_fallback_ssh_settings_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# The watchdog may run before the node exporter's role on a first bootstrap.
+- name: Ensure the textfile collector directory exists
+  ansible.builtin.file:
+    path: "{{ wg_fallback_ssh_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Render the watchdog settings
+  ansible.builtin.template:
+    src: wg-fallback-ssh.json.j2
+    dest: "{{ wg_fallback_ssh_settings_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Deploy the watchdog
+  ansible.builtin.copy:
+    src: wg_fallback_ssh.py
+    dest: "{{ wg_fallback_ssh_cmd }}"
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy the watchdog units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - wg-fallback-ssh.service
+    - wg-fallback-ssh.timer
+  notify: Restart the fallback watchdog timer
+
+- name: Enable and start the watchdog timer
+  ansible.builtin.systemd:
+    name: wg-fallback-ssh.timer
+    enabled: true
+    state: started
+    daemon_reload: true

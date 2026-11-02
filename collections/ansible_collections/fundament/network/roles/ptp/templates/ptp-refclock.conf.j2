@@ -1,0 +1,12 @@
+# Managed by fundament - the PHC of every client port as a chrony
+# reference clock. ptp4l steers the PHC, chrony chooses between it and the NTP
+# servers, so CLOCK_REALTIME keeps exactly one writer and a client that loses
+# its master falls back to NTP without anything watching for it.
+# The PHC runs the PTP time scale, so a sample reads ptp_utc_offset seconds
+# ahead of UTC and `offset` takes those off again. conf.d is included before
+# the rest of chrony.conf and chrony takes the last of a repeated directive -
+# no refclock line there, so these stand.
+{% for phc in ptp_client_phc.results %}
+# {{ phc.item }}
+refclock PHC /dev/{{ phc.files | map(attribute='path') | map('basename') | first }} poll 0 dpoll -2 offset -{{ ptp_utc_offset }}
+{% endfor %}

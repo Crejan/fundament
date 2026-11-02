@@ -1,0 +1,24 @@
+---
+# Convert a booted FreeBSD router VM into a seeded OPNsense, then converge its policy. Its
+# creation on the hypervisor is the virt collection's. Run with -e fundament_firewall=<host>;
+# refused against anything that is not a router VM of the model.
+
+- name: Convert the FreeBSD VM into OPNsense
+  hosts: "{{ fundament_firewall }}"
+  gather_facts: false
+  pre_tasks:
+    - name: Assert the target is a router VM
+      ansible.builtin.assert:
+        that: "'fundament.network.opnsense_bootstrap' in (fundament_roles | map(attribute='role'))"
+        fail_msg: >-
+          {{ inventory_hostname }} is no router VM of the model; this play replaces base and kernel.
+        quiet: true
+  tasks:
+    - name: Bootstrap
+      ansible.builtin.include_role:
+        name: fundament.network.opnsense_bootstrap
+    # After the box is OPNsense, not before: the policy is written over the API the seed put
+    # there. --check prints the plan and writes nothing.
+    - name: Converge
+      ansible.builtin.include_role:
+        name: fundament.network.opnsense_converge

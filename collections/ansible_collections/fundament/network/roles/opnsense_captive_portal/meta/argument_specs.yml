@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: Uploads captive portal templates to the appliance over its API
+    description:
+      - One template per guest segment with a portal; matched by name, created if missing, updated
+        if present. Never calls service/reconfigure, which drops every active session.
+    options:
+      opnsense_captive_portal_url: {type: str, required: true, description: The API's base URL. Bound.}
+      opnsense_captive_portal_api_key: {type: str, required: true, no_log: true, description: Bound to the api-key slot.}
+      opnsense_captive_portal_api_secret: {type: str, required: true, no_log: true, description: Bound to the api-secret slot.}
+      opnsense_captive_portal_portals:
+        type: dict
+        required: true
+        description: "template name -> {title, zone_id, landing, origin, issuer, client_id}. Bound."
+      opnsense_captive_portal_delegate: {type: str, default: "", description: Empty runs the call on the box; a host name runs it there.}
+      opnsense_captive_portal_validate_certs: {type: bool, default: true, description: False only for a self-signed GUI certificate.}

@@ -1,0 +1,42 @@
+---
+# Who this role is allowed to write to, checked before a single call is made.
+# An appliance in service is refused unless the operator names it on the command line.
+# Nothing in the model sets opnsense_converge_target_confirmed, and it is deliberately the host's own name rather than a boolean: a copied
+# `-e opnsense_converge_target_confirmed=true` cannot silently arm a second box.
+# A --check run passes unconfirmed: every write is a uri call, which check mode
+# skips, so the plan the confirmation should follow is reachable without it.
+
+- name: Assert the API endpoint and credentials are set
+  ansible.builtin.assert:
+    that:
+      - opnsense_converge_url | length > 0
+      - opnsense_converge_api_key | length > 0
+      - opnsense_converge_api_secret | length > 0
+    fail_msg: >-
+      opnsense_converge needs opnsense_converge_url and the api-key and api-secret slots.
+    quiet: true
+
+- name: Assert this firewall may be written to
+  ansible.builtin.assert:
+    that:
+      - (opnsense_converge_disposable | bool)
+        or ansible_check_mode
+        or (opnsense_converge_target_confirmed == inventory_hostname)
+    fail_msg: >-
+      {{ inventory_hostname }} is not a disposable firewall, so this role
+      refuses to write policy to it. A rebuildable box says `disposable: true` in the
+      model. For any other firewall, run with
+      -e opnsense_converge_target_confirmed={{ inventory_hostname }} and only
+      after a --check run has shown you what would change.
+    quiet: true
+
+- name: Assert a confirmed target was confirmed by name, not by habit
+  ansible.builtin.assert:
+    that:
+      - opnsense_converge_target_confirmed in ['', inventory_hostname]
+    fail_msg: >-
+      opnsense_converge_target_confirmed is
+      {{ opnsense_converge_target_confirmed }}, but this play is on
+      {{ inventory_hostname }}. The confirmation names one host and does not
+      carry over to the next one in the play.
+    quiet: true

@@ -1,0 +1,6 @@
+---
+- name: Restart the fallback watchdog timer
+  ansible.builtin.systemd:
+    name: wg-fallback-ssh.timer
+    state: restarted
+    daemon_reload: true

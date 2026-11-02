@@ -1,0 +1,3 @@
+---
+opnsense_captive_portal_delegate: ""
+opnsense_captive_portal_validate_certs: true

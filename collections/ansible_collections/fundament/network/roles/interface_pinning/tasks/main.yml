@@ -1,0 +1,61 @@
+---
+# The 10- prefix wins over an installer's 50-*.link by sort order. A rename applies on the
+# next reboot, not live. rx_usecs/tx_usecs go here so udev sets them when it names the port.
+- name: Refuse a MAC udev would silently ignore
+  ansible.builtin.assert:
+    that: item.value.mac is match('^([0-9a-f]{2}:){5}[0-9a-f]{2}\Z')
+    fail_msg: "{{ item.key }}: {{ item.value.mac }} is no lower-case MAC; the .link would match nothing"
+    quiet: true
+  loop: "{{ interface_pinning_pins | dict2items | selectattr('value.mac', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Pin interface names via systemd.link
+  ansible.builtin.template:
+    dest: "/etc/systemd/network/10-{{ item.key }}.link"
+    src: interface.link.j2
+    mode: '0644'
+  loop: "{{ interface_pinning_pins | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  notify: "{{ ['Rebuild initramfs'] if interface_pinning_rebuild_initramfs else [] }}"
+  register: interface_pinning_link_files
+
+# A 10-<oldname>.link left after a rename still matches the MAC and can win the udev rename.
+- name: Find existing systemd.link pins
+  ansible.builtin.find:
+    paths: /etc/systemd/network
+    patterns: '10-*.link'
+  register: interface_pinning_existing
+  when: interface_pinning_pins | length > 0
+
+- name: Remove stale systemd.link pins
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ interface_pinning_existing.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when:
+    - interface_pinning_pins | length > 0
+    - (item.path | basename | regex_replace('^10-', '') | regex_replace('[.]link\Z', '')) not in interface_pinning_pins
+  notify: "{{ ['Rebuild initramfs'] if interface_pinning_rebuild_initramfs else [] }}"
+
+- name: Find installer systemd.link files
+  ansible.builtin.find:
+    paths: /usr/local/lib/systemd/network
+    patterns: '50-pmx-*.link'
+  register: interface_pinning_installer_files
+  when:
+    - interface_pinning_remove_installer_links
+    - interface_pinning_pins | length > 0
+
+- name: Remove installer systemd.link files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ interface_pinning_installer_files.files | default([]) }}"
+  when:
+    - interface_pinning_remove_installer_links
+    - interface_pinning_pins | length > 0
+  notify: "{{ ['Rebuild initramfs'] if interface_pinning_rebuild_initramfs else [] }}"

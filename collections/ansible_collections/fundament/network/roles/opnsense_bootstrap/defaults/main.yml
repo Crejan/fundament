@@ -1,0 +1,19 @@
+---
+opnsense_bootstrap_release: "26.7"
+opnsense_bootstrap_url: https://raw.githubusercontent.com/opnsense/update/master/src/bootstrap/opnsense-bootstrap.sh.in
+opnsense_bootstrap_script: /root/opnsense-bootstrap.sh
+opnsense_bootstrap_log: /var/log/opnsense-bootstrap.log
+opnsense_bootstrap_boot_timeout: 1800
+opnsense_bootstrap_probe_host: ""
+opnsense_bootstrap_config_path: /conf/config.xml
+opnsense_bootstrap_core_marker: /usr/local/opnsense/version/core
+opnsense_bootstrap_wan_gateway_name: WAN_GW
+opnsense_bootstrap_api_user: automation
+opnsense_bootstrap_api_uid: 2000
+opnsense_bootstrap_firmware_type: ""
+opnsense_bootstrap_firmware_mirror: ""
+opnsense_bootstrap_firmware_flavour: OpenSSL
+opnsense_bootstrap_firmware_convert: false
+opnsense_bootstrap_timeservers: [0.pool.ntp.org, 1.pool.ntp.org]
+opnsense_bootstrap_dns_servers: []
+opnsense_bootstrap_firmware_subscription: ""

@@ -1,0 +1,33 @@
+---
+# One takeover call. A file of its own so that a failure ends the host's run
+# here: a failing item inside a plain loop would not stop the items after it.
+
+- name: "{{ step.summary }}"
+  ansible.builtin.uri:
+    url: "{{ step.url }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ step.body }}"
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: opnsense_converge_step.json.result | default('') == step.expect
+  register: opnsense_converge_step
+
+# A 404 on a delete means this OPNsense has no endpoint of that name: the
+# del_path entries in vars/main.yml have not been tried against every release.
+- name: "Say why the call did not take: {{ step.summary }}"
+  ansible.builtin.fail:
+    msg: >-
+      {{ step.summary }} failed{{ ' (no such endpoint: check del_path in vars/main.yml)'
+      if _step_failures[0].status == 404 else '' }}: {{ _step_failures | to_json }}.
+      Every call before this one is written; nothing is reconfigured yet.
+  vars:
+    _step_failures: "{{ [opnsense_converge_step] | fundament.network.opnsense_failures([200], step.expect) }}"
+  when: _step_failures | length > 0

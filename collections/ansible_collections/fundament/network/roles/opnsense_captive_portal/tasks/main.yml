@@ -1,0 +1,33 @@
+---
+# Rendered and zipped on the controller, so the box needs nothing: the upload is one base64 body.
+- name: Upload each portal's template via the API
+  ansible.builtin.uri:
+    url: "{{ opnsense_captive_portal_url }}/api/captiveportal/service/save_template"
+    method: POST
+    user: "{{ opnsense_captive_portal_api_key }}"
+    password: "{{ opnsense_captive_portal_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      name: "{{ item.key }}"
+      content: "{{ lookup('ansible.builtin.template', 'index.html.j2') | fundament.network.zip_b64('index.html') }}"
+    status_code: [200]
+    validate_certs: "{{ opnsense_captive_portal_validate_certs }}"
+    return_content: true
+  loop: "{{ opnsense_captive_portal_portals | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  delegate_to: "{{ opnsense_captive_portal_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: opnsense_captive_portal_save.json.uuid is defined
+  register: opnsense_captive_portal_save
+
+# No reconfigure here: auto-apply drops every active session.
+- name: Fail if the API refused a template
+  ansible.builtin.fail:
+    msg: "{{ item.item.key }}: {{ item.status | default('no response') }} {{ item.json.error | default(item.msg | default('')) }}"
+  loop: "{{ opnsense_captive_portal_save.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: item.status | default(0) != 200 or item.json.error is defined

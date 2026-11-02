@@ -1,0 +1,301 @@
+"""Open public SSH on a VM only while its WireGuard tunnel is down.
+
+One caller, the timer, one execution context, root, and one interpreter: the host kit's,
+named by the unit. Every run reads the live state and re-decides; nothing is remembered
+across runs except what has already been logged.
+
+  tunnel state  `wg show <interface> latest-handshakes`, the age of the handshake with ONE
+                named peer. A missing interface, a missing peer or a peer that has never
+                handshaked all count as "no handshake".
+  door state    the firewall, read back on every tick: `ufw status`, or `iptables -C`
+                against the tagged INPUT rule.
+
+The rule: handshake older than the grace period (or absent) -> the door is open; otherwise
+closed. The desired state is enforced on EVERY tick, so a firewall role that removed the
+rule between two ticks re-acquires it on the next one.
+
+A command that does not answer leaves the door reading as shut, which is the direction
+that opens it while the tunnel is down, and the next tick asks again.
+
+Settings come from the JSON file the role renders, named by WG_FALLBACK_SETTINGS in the
+unit; the three binaries are among them, because a tool is bound to its deadline before it
+is used and refuses a relative path.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+
+from fundament_host import (
+    CommandFailed,
+    atomic_write,
+    env,
+    journal,
+    load_settings,
+    metric,
+    tool,
+    write_metrics,
+)
+
+DEFAULT_SETTINGS = "/etc/fundament/wg-fallback-ssh.json"
+
+# Every key the renderer writes, with the value that keeps a missing or broken settings file
+# harmless: the door stays shut and nothing is written. The binaries are absolute: each is
+# bound to its deadline before the first child, and a timer's PATH is not a shell's.
+SCHEMA = {
+    "interface": (str, "wg0"),
+    "peer": (str, ""),
+    "grace_seconds": (int, 900),
+    "backend": (str, "iptables"),
+    "ssh_port": (int, 22),
+    "comment_tag": (str, "fundament-wg-fallback"),
+    "metrics_file": (str, "/var/lib/node_exporter/wg_fallback.prom"),
+    "state_file": (str, "/run/fundament-wg-fallback-ssh.state"),
+    "command_timeout": (int, 15),
+    "wg_command": (str, "/usr/bin/wg"),
+    "ufw_command": (str, "/usr/sbin/ufw"),
+    "iptables_command": (str, "/usr/sbin/iptables"),
+}
+
+LOST = "lost"
+PRESENT = "present"
+
+OPEN = "open"
+CLOSE = "close"
+NONE = "none"
+
+# The alert reads these; the open door is the one that matters.
+DOOR = "wg_fallback_open"
+DOOR_HELP = "Public SSH opened by the tunnel watchdog (1 = open)."
+AGE = "wg_fallback_handshake_age_seconds"
+AGE_HELP = "Age of the deciding peer's last handshake."
+
+# The tag the recovery page greps under is the unit's SyslogIdentifier; this
+# name only groups the lines inside the process.
+log = journal("wg-fallback-ssh")
+
+
+def tunnel_state(age: float | None, grace: float) -> str:
+    """Whether the peer counts as reachable. `age` None means never seen."""
+    if age is None or age > grace:
+        return LOST
+    return PRESENT
+
+
+def decide(age: float | None, grace: float, is_open: bool) -> str:
+    """The whole decision: what to do to the firewall, this tick.
+
+    `is_open` is the firewall's own answer, not a remembered one, which is what
+    makes the outcome an enforcement rather than a transition: a rule another
+    role deleted reads as closed and is re-opened while the tunnel stays down.
+    """
+    want_open = tunnel_state(age, grace) == LOST
+    if want_open and not is_open:
+        return OPEN
+    if not want_open and is_open:
+        return CLOSE
+    return NONE
+
+
+def handshake_age(lines, peer: str, now: float) -> float | None:
+    """Age in seconds of `peer`'s handshake in `wg show latest-handshakes`.
+
+    The peer's absence and a timestamp of 0 (configured, never handshaked) are
+    the same answer, because both mean there is no tunnel to lose.
+    """
+    for fields in (line.split() for line in lines):
+        if len(fields) != 2 or fields[0] != peer:
+            continue
+        try:
+            stamp = float(fields[1])
+        except ValueError:
+            return None
+        if stamp <= 0:
+            return None
+        return max(0.0, now - stamp)
+    return None
+
+
+class Backend:
+    """A firewall the door can be opened in. Three questions, one answer each.
+
+    `firewall` is the bound tool: its binary and its deadline were checked when
+    the settings were read, and it is the seam a test replaces.
+    """
+
+    def __init__(self, firewall, port: int, tag: str):
+        self.fw = firewall
+        self.port = port
+        self.tag = tag
+
+
+class UfwBackend(Backend):
+    """`ufw allow <port>/tcp`, i.e. the unscoped v4 row of `ufw status`.
+
+    A host firewall role may delete exactly this rule on every run. That is no conflict:
+    the next tick reads the firewall back and re-adds it while the tunnel is still down.
+    """
+
+    def is_open(self) -> bool:
+        try:
+            rows = self.fw.lines("status")
+        except CommandFailed as unread:
+            # A status nobody could read leaves the door reading as
+            # shut, so the next tick re-opens it.
+            log.warning("%s; the door reads as shut", unread)
+            return False
+        # The port may carry several rows, a scoped one among them, so every row is examined
+        # and only an unscoped v4 ALLOW counts.
+        want = [f"{self.port}/tcp", "ALLOW", "Anywhere"]
+        return any(line.split() == want for line in rows)
+
+    def open(self) -> bool:
+        return self.fw.succeeded("allow", f"{self.port}/tcp")
+
+    def close(self) -> bool:
+        return self.fw.succeeded("delete", "allow", f"{self.port}/tcp")
+
+
+class IptablesBackend(Backend):
+    """One tagged INPUT rule, inserted at the top so the default-drop policy
+    and the wg0-scoped SSH rule below it are never in the way."""
+
+    def _spec(self) -> list:
+        return ["-p", "tcp", "--dport", str(self.port),
+                "-m", "comment", "--comment", self.tag, "-j", "ACCEPT"]
+
+    def is_open(self) -> bool:
+        # The primitive, not the query layer: a non-zero exit is the answer to
+        # `iptables -C`, not a failure, so nothing here is worth a warning.
+        return self.fw.run("-C", "INPUT", *self._spec()).ok
+
+    def open(self) -> bool:
+        return self.fw.succeeded("-I", "INPUT", "1", *self._spec())
+
+    def close(self) -> bool:
+        return self.fw.succeeded("-D", "INPUT", *self._spec())
+
+
+BACKENDS = {"ufw": (UfwBackend, "ufw_command"),
+            "iptables": (IptablesBackend, "iptables_command")}
+
+
+class Watchdog:
+    def __init__(self, settings: dict, clock=time.time):
+        self.s = settings
+        self.clock = clock
+        self.published = True
+        timeout = float(self.s["command_timeout"])
+        self.wg = tool(self.s["wg_command"], timeout=timeout)
+        backend, command = BACKENDS[str(self.s["backend"])]
+        self.door = backend(tool(self.s[command], timeout=timeout),
+                            int(self.s["ssh_port"]), str(self.s["comment_tag"]))
+
+    # -- what the tunnel says ----------------------------------------------
+
+    def _age(self) -> float | None:
+        try:
+            answered = self.wg.lines("show", str(self.s["interface"]),
+                                     "latest-handshakes")
+        except CommandFailed as unread:
+            # No interface, no wg, no answer inside the deadline: all three are
+            # "no handshake", which opens the door. Fail-open on purpose - the
+            # tunnel is the only other way in.
+            log.warning("%s; reading as no handshake", unread)
+            return None
+        return handshake_age(answered, str(self.s["peer"]), self.clock())
+
+    # -- what the operator sees -------------------------------------------
+
+    def read_state(self) -> dict:
+        try:
+            with open(str(self.s["state_file"]), encoding="utf-8") as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return {}
+
+    def write_state(self, state: dict) -> None:
+        try:
+            atomic_write(str(self.s["state_file"]), json.dumps(state) + "\n", mode=0o600)
+        except OSError as unwritten:
+            # Costs a repeated line on the next tick, nothing else.
+            log.warning("state %s not written: %s", self.s["state_file"], unwritten)
+
+    def publish(self, is_open: bool, age: float | None) -> None:
+        """The two series the alerts read.
+
+        A write that fails is reported and fails the run: the tick that opens the door is
+        the one whose failure matters, the last published `wg_fallback_open 0` would stand
+        while public SSH was open on an internet-facing VM, and
+        WgFallbackSshOpen would never fire. No handshake has no age, and an
+        absent series is what an alert expression can read; a sentinel is not.
+        """
+        interface = str(self.s["interface"])
+        try:
+            write_metrics(str(self.s["metrics_file"]), [
+                metric(DOOR, DOOR_HELP, int(is_open),
+                       {"interface": interface, "port": str(self.s["ssh_port"])}),
+                        metric(AGE, AGE_HELP, None if age is None else round(age),
+                       {"interface": interface}),
+            ])
+        except OSError as unwritten:
+            self.published = False
+            log.error("metrics %s not written: %s - the door is %s and nothing "
+                      "says so", self.s["metrics_file"], unwritten,
+                      "OPEN" if is_open else "shut")
+
+    # -- the run ----------------------------------------------------------
+
+    def run(self) -> str:
+        grace = float(self.s["grace_seconds"])
+        age = self._age()
+        is_open = self.door.is_open()
+        action = decide(age, grace, is_open)
+
+        self.report_tunnel(tunnel_state(age, grace), age, grace)
+        if action == OPEN and self.door.open():
+            is_open = True
+            log.info("WG-FALLBACK-OPENED: public SSH %s/tcp is open (%s).",
+                     self.s["ssh_port"], self.s["backend"])
+        elif action == CLOSE and self.door.close():
+            is_open = False
+            log.info("WG-FALLBACK-CLOSED: public SSH %s/tcp is shut again (%s).",
+                     self.s["ssh_port"], self.s["backend"])
+
+        self.publish(is_open, age)
+        return action
+
+    def report_tunnel(self, state: str, age: float | None, grace: float) -> None:
+        """One line per change of tunnel state, none while it holds.
+
+        The loss line is what dates the outage in the journal - the door may
+        open a tick later, or not at all if the firewall command fails. A first
+        run with a healthy tunnel has nothing to report and stays silent.
+        """
+        previous = self.read_state()
+        if previous.get("tunnel") == state:
+            return
+        self.write_state({"tunnel": state})
+        if state == LOST:
+            seen = "never" if age is None else f"{age:.0f}s ago"
+            log.warning("WG-FALLBACK-LOST: no %s handshake with the deciding peer (%s, "
+                        "grace %.0fs). Opening public SSH.",
+                        self.s["interface"], seen, grace)
+        elif previous:
+            log.info("WG-FALLBACK-RESTORED: %s handshake with the deciding peer is back "
+                     "(%.0fs old). Closing public SSH.", self.s["interface"], age or 0)
+
+
+def main(settings: str = "") -> int:
+    """One caller, and it names the settings file in WG_FALLBACK_SETTINGS; the
+    parameter is there so a test can hand over its own."""
+    watchdog = Watchdog(load_settings(settings or env("WG_FALLBACK_SETTINGS",
+                                                      DEFAULT_SETTINGS), SCHEMA))
+    watchdog.run()
+    return 0 if watchdog.published else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))

@@ -1,0 +1,9 @@
+---
+per_host:
+  - opnsense_captive_portal_delegate
+  - opnsense_captive_portal_validate_certs
+bound:
+  - opnsense_captive_portal_url
+  - opnsense_captive_portal_api_key
+  - opnsense_captive_portal_api_secret
+  - opnsense_captive_portal_portals

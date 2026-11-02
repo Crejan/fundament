@@ -1,0 +1,64 @@
+---
+argument_specs:
+  main:
+    short_description: Public SSH open only while one peer's WireGuard handshake is absent
+    description:
+      - A timer reads one peer's handshake age and the firewall's own answer, and makes the two
+        agree on every tick.
+    options:
+      wg_fallback_ssh_peer:
+        type: str
+        required: true
+        description: The public key of the one peer that decides; another peer's handshake says
+          nothing. The site sets it per host.
+      wg_fallback_ssh_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose interpreter runs the watchdog. Bound.
+      wg_fallback_ssh_textfile_dir:
+        type: path
+        required: true
+        description: The textfile collector's directory. Bound.
+      wg_fallback_ssh_interface:
+        type: str
+        default: wg0
+        description: The tunnel interface.
+      wg_fallback_ssh_grace:
+        type: int
+        default: 900
+        description: Seconds a handshake may be absent before the door opens; above a rekey gap, a
+          reboot and a short WAN blip.
+      wg_fallback_ssh_interval:
+        type: str
+        default: 1m
+        description: The tick, so also how long a rule another role removed stays removed.
+      wg_fallback_ssh_backend:
+        type: str
+        choices: [ufw, iptables]
+        default: iptables
+        description: The tool that owns the host's rule set.
+      wg_fallback_ssh_port:
+        type: int
+        default: 22
+        description: The port the door opens.
+      wg_fallback_ssh_comment:
+        type: str
+        default: fundament-wg-fallback
+        description: The iptables rule's identity, so neither this role nor the host's firewall
+          role deletes the other's.
+      wg_fallback_ssh_cmd:
+        type: path
+        default: /usr/local/sbin/fundament-wg-fallback-ssh
+        description: Where the watchdog lands.
+      wg_fallback_ssh_settings_file:
+        type: path
+        default: /etc/fundament/wg-fallback-ssh.json
+        description: The watchdog's settings file.
+      wg_fallback_ssh_state_file:
+        type: path
+        default: /run/fundament-wg-fallback-ssh.state
+        description: On tmpfs, so a reboot re-derives the door instead of remembering it.
+      wg_fallback_ssh_command_timeout:
+        type: int
+        default: 15
+        description: Seconds each firewall or wg command may take.

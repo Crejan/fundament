@@ -1,0 +1,23 @@
+---
+# Derived here, not in the template: the values that matter sit in one readable place.
+
+# OPNsense keeps an API secret only as a SHA-512 crypt hash, checked with PHP password_verify,
+# so the pair is made offline. Salt from the key, not random, so a re-render is byte-identical;
+# rounds=5000 is the `openssl passwd -6` form rather than passlib's 656000, which would cost 0.2s
+# per API call.
+opnsense_bootstrap_api_secret_hash: >-
+  {{ opnsense_bootstrap_api_secret | password_hash("sha512", (opnsense_bootstrap_api_key | hash("sha256"))[:16], rounds=5000) }}
+
+opnsense_bootstrap_authorized_keys_b64: '{{ (opnsense_bootstrap_root_authorized_keys | join("\n") ~ "\n") | b64encode }}'
+
+# The one rule the seed carries. A fresh OPNsense passes nothing on WAN, so without it the box
+# is unreachable from the moment the bootstrap reboots it.
+opnsense_bootstrap_admin_ports: ["22", "{{ opnsense_bootstrap_webgui_port }}"]
+
+# An MVC rule is keyed by its uuid, so it is derived rather than drawn: a fresh one on a re-render
+# would read as a second rule.
+opnsense_bootstrap_admin_rule_uuids: >-
+  {{ dict(opnsense_bootstrap_admin_ports | map('string') | list
+          | zip(opnsense_bootstrap_admin_ports | map('string')
+                | map('regex_replace', '^', opnsense_bootstrap_hostname ~ '-admin-')
+                | map('fundament.network.opnsense_uuid') | list)) }}

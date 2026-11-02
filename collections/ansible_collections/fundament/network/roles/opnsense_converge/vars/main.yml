@@ -1,0 +1,79 @@
+---
+# Where each area lives in the API. Facts about OPNsense 26.7, not choices, so
+# they sit in vars rather than defaults. Order is load-bearing: an alias must
+# exist before a rule can name it, and a Kea subnet before a reservation can
+# point at it. Every `set` here funnels into setBase, which is the upsert the
+# whole strategy rests on.
+#
+# `sequence` is deliberately not managed on rules: getRule returns it through
+# setCopySequence(), so a model-computed value would read as drift on every run.
+#
+# The *_path names end in _path on purpose: a key called `get` is read as
+# dict.get, Python's METHOD, because Jinja tries the attribute before the item.
+# That put "<built-in method get>" into a URL on the first live converge.
+#
+# `kind` is `item` for the uuid-keyed arrays and `settings` for a model root -
+# Kea and Unbound keep `enabled` and their interface list there, so those have
+# no uuid and are fetched and written whole. The two services come LAST, so the
+# subnets and overrides they serve exist before they are switched on.
+#
+# search_path and del_path serve tasks/search.yml and tasks/takeover.yml only,
+# the one-time takeover of hand-made items; the converge never searches and
+# never deletes. The three search_path calls have answered on a live appliance;
+# delReservation and delHostOverride wait for the first takeover.
+
+opnsense_converge_endpoints:
+  - name: alias
+    kind: item
+    key: alias
+    get_path: /api/firewall/alias/getItem
+    set_path: /api/firewall/alias/setItem
+    apply_path: /api/firewall/alias/reconfigure
+  - name: rule
+    kind: item
+    key: rule
+    ignore: [sequence]
+    get_path: /api/firewall/filter/getRule
+    set_path: /api/firewall/filter/setRule
+    apply_path: /api/firewall/filter/apply
+  - name: host
+    kind: item
+    key: host
+    get_path: /api/unbound/settings/getHostOverride
+    set_path: /api/unbound/settings/setHostOverride
+    search_path: /api/unbound/settings/searchHostOverride
+    del_path: /api/unbound/settings/delHostOverride
+    apply_path: /api/unbound/service/reconfigure
+  - name: subnet4
+    kind: item
+    key: subnet4
+    get_path: /api/kea/dhcpv4/getSubnet
+    set_path: /api/kea/dhcpv4/setSubnet
+    search_path: /api/kea/dhcpv4/searchSubnet
+    apply_path: /api/kea/service/reconfigure
+  - name: reservation
+    kind: item
+    key: reservation
+    get_path: /api/kea/dhcpv4/getReservation
+    set_path: /api/kea/dhcpv4/setReservation
+    search_path: /api/kea/dhcpv4/searchReservation
+    del_path: /api/kea/dhcpv4/delReservation
+    apply_path: /api/kea/service/reconfigure
+  - name: unbound_general
+    kind: settings
+    key: unbound
+    subkey: general
+    get_path: /api/unbound/settings/get
+    set_path: /api/unbound/settings/set
+    apply_path: /api/unbound/service/reconfigure
+  - name: kea_general
+    kind: settings
+    key: dhcpv4
+    subkey: general
+    get_path: /api/kea/dhcpv4/get
+    set_path: /api/kea/dhcpv4/set
+    apply_path: /api/kea/service/reconfigure
+
+# 404 is the normal state of an item before its first converge, a clean read; anything else
+# is an error, so a missing item and a broken endpoint stay distinguishable.
+opnsense_converge_read_status: [200, 404]

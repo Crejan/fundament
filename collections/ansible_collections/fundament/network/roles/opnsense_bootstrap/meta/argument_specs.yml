@@ -1,0 +1,56 @@
+---
+argument_specs:
+  main:
+    short_description: Turns a booted FreeBSD cloud image into a seeded OPNsense
+    description:
+      - Seeds /conf/config.xml with what keeps the box reachable and nothing else, runs
+        opnsense-bootstrap and waits for the box back. A box that is already OPNsense is never
+        bootstrapped again; policy is the converge's. Optionally converts to the business flavour.
+    options:
+      opnsense_bootstrap_hostname: {type: str, required: true, description: The box's host name. Bound.}
+      opnsense_bootstrap_domain: {type: str, required: true, description: Its domain. Bound.}
+      opnsense_bootstrap_timezone: {type: str, required: true, description: The site's zone. Bound.}
+      opnsense_bootstrap_timeservers:
+        type: list
+        elements: str
+        default: [0.pool.ntp.org, 1.pool.ntp.org]
+        description: Public time servers until the converge; the box may serve the site's itself.
+      opnsense_bootstrap_dns_servers:
+        type: list
+        elements: str
+        default: []
+        description: Public resolvers; the box holds the site's resolver address itself, so never
+          the site's. Set by level.
+      opnsense_bootstrap_webgui_port: {type: int, required: true, description: The GUI's port. Bound.}
+      opnsense_bootstrap_interfaces:
+        type: dict
+        required: true
+        description: >-
+          {nics: [{name, descr, ipaddr, subnet}]} in NIC order, entry N being the guest's vtnetN.
+          Bound. Appended, never inserted, since the seed is read once.
+      opnsense_bootstrap_wan_gateway: {type: str, required: true, description: The default route's next hop. Bound.}
+      opnsense_bootstrap_wan_gateway_name: {type: str, default: WAN_GW, description: OPNsense names a gateway; interface and item must agree.}
+      opnsense_bootstrap_admin_source: {type: str, required: true, description: The one address the automation arrives from. Bound.}
+      opnsense_bootstrap_api_key: {type: str, required: true, no_log: true, description: Bound to the api-key slot.}
+      opnsense_bootstrap_api_secret: {type: str, required: true, no_log: true, description: Bound to the api-secret slot.}
+      opnsense_bootstrap_root_password_hash: {type: str, required: true, no_log: true, description: Bound to the root-password-hash slot (openssl passwd -6).}
+      opnsense_bootstrap_root_authorized_keys:
+        type: list
+        elements: str
+        required: true
+        description: Root's key lines; the automation key and the break-glass persons. Bound.
+      opnsense_bootstrap_api_user: {type: str, default: automation, description: The key's own identity; admin-equivalent.}
+      opnsense_bootstrap_api_uid: {type: int, default: 2000, description: First free uid; the seed's nextuid follows.}
+      opnsense_bootstrap_release: {type: str, default: "26.7", description: Must match the FreeBSD base the image carries.}
+      opnsense_bootstrap_url: {type: str, default: "https://raw.githubusercontent.com/opnsense/update/master/src/bootstrap/opnsense-bootstrap.sh.in", description: The bootstrap script.}
+      opnsense_bootstrap_script: {type: path, default: /root/opnsense-bootstrap.sh, description: Kept; it records which mirror and release the box came from.}
+      opnsense_bootstrap_log: {type: path, default: /var/log/opnsense-bootstrap.log, description: The run ends in a reboot, so this file is all that survives it.}
+      opnsense_bootstrap_boot_timeout: {type: int, default: 1800, description: First boot imports the config, relinks the kernel and raises the interfaces.}
+      opnsense_bootstrap_probe_host: {type: str, default: "", description: A host that reaches this box directly; without one the reboot cannot be watched. Bound.}
+      opnsense_bootstrap_config_path: {type: path, default: /conf/config.xml, description: The file the boot-time importer leaves alone when it exists.}
+      opnsense_bootstrap_core_marker: {type: path, default: /usr/local/opnsense/version/core, description: Exists only once the box is OPNsense.}
+      opnsense_bootstrap_firmware_type: {type: str, default: "", description: community when empty; business needs a mirror and the firmware-subscription slot.}
+      opnsense_bootstrap_firmware_mirror: {type: str, default: "", description: Empty is OPNsense's own mirror; business needs the vendor's.}
+      opnsense_bootstrap_firmware_flavour: {type: str, default: OpenSSL, description: The package flavour.}
+      opnsense_bootstrap_firmware_subscription: {type: str, default: "", no_log: true, description: One key one installation. Bound to the host's slot when the type is business.}
+      opnsense_bootstrap_firmware_convert: {type: bool, default: false, description: Arms the swap; without it the box ends on a consistent community set.}

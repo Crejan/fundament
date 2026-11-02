@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import backup_plan
+from . import opnsense
 from ._check import DOTTED
 from .cloud import node_tunnel
 from .datasets import (
@@ -44,9 +45,11 @@ from .entities import (
 from .errors import ModelError
 from .guests import TUNNEL_ROLES, GuestSpec, Nic, guest
 from .hostnet import accept_ra, default_route, routes
+from .hostnet import default_of, uplink_of
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
 from .operations import install_layout
+from .netconfig import netplan, pins
 from .people import (
     active_accounts,
     active_grants,
@@ -75,6 +78,7 @@ from .query import (
     require_host,
     shares_for_class,
 )
+from .query import gateway as gateway_of
 from .resolve import host_addresses, site_addresses
 from .servers import resolvers, search_list, time_servers
 
@@ -1656,3 +1660,175 @@ def bind_dcv_license_server(site: Site, host: str) -> dict[str, Any]:
     return {"dcv_license_server_license": Lookup(f"service/{svc.name}/{DCV_LICENSE_FILE}"),
             "dcv_license_server_isv_settings": Lookup(f"service/{svc.name}/{DCV_ISV_SETTINGS}"),
             "dcv_license_server_port": _rlm_port(svc)}
+# --- network collection -------------------------------------------------------------
+
+_INTERFACES = "fundament.network.network_interfaces"
+_CONVERGE = "fundament.network.opnsense_converge"
+_BOOTSTRAP = "fundament.network.opnsense_bootstrap"
+# The type's own default when the site declares no firewall-gui service.
+_GUI_TYPE = "firewall-gui"
+
+
+def bind_network_interfaces(site: Site, host: str) -> dict[str, Any]:
+    """The pins, the netplan and the uplink of a host, or a refusal where it has no uplink."""
+    require_host(site, host)
+    up = uplink_of(site.hosts[host], site_addresses(site))
+    if up is None:
+        why = Refusal(f"host {host}: no uplink (no lease and no interface marked uplink); the "
+                      "netplan would bring it up off the network")
+        return {"network_interfaces_pins": why, "network_interfaces_netplan": why,
+                "network_interfaces_uplink": why}
+    bond = _level_value(site, host, f"{_INTERFACES}.network_interfaces_bond_parameters")
+    return {"network_interfaces_pins": pins(site, host),
+            "network_interfaces_netplan": netplan(site, host, bond),
+            "network_interfaces_uplink": up}
+
+
+def bind_lldp(site: Site, host: str) -> dict[str, Any]:
+    """The advertised description, the kit's textfile directory, and the pattern leaving out the
+    ports the model gives a role: a mis-patched fieldbus link stays invisible by design."""
+    h = require_host(site, host)
+    left_out = [i.name for i in h.interfaces or () if i.role]
+    return {"lldp_system_description": f"{site.info.name} {host}",
+            "lldp_textfile_dir": _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir"),
+            "lldp_interface_pattern": ",".join(["*", *(f"!{n}" for n in left_out)])}
+
+
+def bind_wireguard_spoke(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"wireguard_spoke_config": Lookup(f"host/{host}/wireguard-config")}
+
+
+def bind_wg_fallback_ssh(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"wg_fallback_ssh_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+            "wg_fallback_ssh_textfile_dir": _level_value(
+                site, host, f"{HOST_KIT}.host_kit_textfile_dir")}
+
+
+def _gui_port(site: Site, host: str) -> int:
+    for svc in site.services.values():
+        if svc.type == _GUI_TYPE and host in providers(site, svc.name):
+            return svc.endpoints[0].ports.first
+    return site.catalogue.service_types[_GUI_TYPE].endpoints[0].ports.first
+
+
+def _management_address(site: Site, host: str) -> str | None:
+    """The host's address on a management segment."""
+    return next((a.address for a in host_addresses(site_addresses(site), host)
+                 if site.segments[a.segment].role == "management"), None)
+
+
+def _api_url(site: Site, host: str, delegate: str) -> str | Refusal:
+    """Over loopback when the calls run on the box, else on its management address."""
+    port = _gui_port(site, host)
+    if not delegate:
+        return f"https://127.0.0.1:{port}"
+    address = _management_address(site, host)
+    if address is None:
+        return Refusal(f"host {host}: the API calls run on {delegate}, and the appliance holds no "
+                       "address on a management segment to reach them on")
+    return f"https://{address}:{port}"
+
+
+def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
+    """The items, roots and patches of the areas the model owns on this box, its URL and pair."""
+    h = require_host(site, host)
+    def value(option: str) -> Any:
+        return _level_value(site, host, f"{_CONVERGE}.opnsense_converge_{option}")
+
+    tag, prefix, areas = value("tag"), value("seed_prefix"), value("areas")
+    return {
+        "opnsense_converge_url": _api_url(site, host, value("delegate")),
+        "opnsense_converge_api_key": Lookup(f"host/{host}/api-key"),
+        "opnsense_converge_api_secret": Lookup(f"host/{host}/api-secret"),
+        "opnsense_converge_disposable": h.disposable,
+        "opnsense_converge_items": opnsense.items(site, host, tag, prefix, areas),
+        "opnsense_converge_settings": opnsense.settings(site, host, areas),
+        "opnsense_converge_patches": opnsense.patches(site, host, areas),
+        "opnsense_converge_subnets": opnsense.subnet_prefixes(site, host, prefix),
+    }
+
+
+def bind_opnsense_bootstrap(site: Site, host: str) -> dict[str, Any]:
+    """What the write-once seed of a router VM carries. The next hop is the default route's
+    gateway, the admin source the carrier's address on that segment: the one address the
+    automation arrives from."""
+    h = require_host(site, host)
+    addrs = site_addresses(site)
+    out = default_of(site, h, addrs)
+    gateway = gateway_of(site, out.segment)[0] if out is not None else None
+    carrier = next((a.address for a in host_addresses(addrs, h.reach or "")
+                    if out is not None and a.segment == out.segment), None)
+    mgmt = next((a for a in host_addresses(addrs, host)
+                 if site.segments[a.segment].role == "management"), None)
+    zone = site.segments[mgmt.segment].zone if mgmt is not None else None
+    firmware = _level_value(site, host, f"{_BOOTSTRAP}.opnsense_bootstrap_firmware_type")
+    automation = site.automation_public
+    return {
+        "opnsense_bootstrap_hostname": host,
+        "opnsense_bootstrap_domain": f"{zone}.{site.info.base_domain}" if zone
+        else site.info.base_domain,
+        "opnsense_bootstrap_timezone": site.info.timezone,
+        "opnsense_bootstrap_webgui_port": _gui_port(site, host),
+        "opnsense_bootstrap_interfaces": {"nics": opnsense.seed_interfaces(site, host)},
+        "opnsense_bootstrap_wan_gateway": gateway or Refusal(
+            f"host {host}: no default route; the box would have no path off its segments"),
+        "opnsense_bootstrap_admin_source": carrier or Refusal(
+            f"host {host}: its carrier (reach) holds no address on the default route's segment; "
+            "the seed's one rule would admit nobody"),
+        "opnsense_bootstrap_api_key": Lookup(f"host/{host}/api-key"),
+        "opnsense_bootstrap_api_secret": Lookup(f"host/{host}/api-secret"),
+        "opnsense_bootstrap_root_password_hash": Lookup(f"host/{host}/root-password-hash"),
+        "opnsense_bootstrap_root_authorized_keys": ([automation] if automation else [])
+        + list(root_keys(site)) or Refusal(
+            f"host {host}: no key for root; the box could not be reached after the reboot"),
+        "opnsense_bootstrap_probe_host": h.reach or "",
+        "opnsense_bootstrap_firmware_subscription": Lookup(
+            f"host/{host}/firmware-subscription") if firmware == "business" else "",
+    }
+
+
+def _portal_rows(site: Site, host: str) -> dict[str, Any]:
+    served = opnsense.served_segments(site, host)
+    out = {}
+    for seg in served:
+        portal = site.segments[seg].portal
+        if portal is None or "sso" not in portal:
+            continue
+        origin = portal["sso"]["origin"]
+        out[portal["template"]] = {
+            "title": site.info.name, "zone_id": portal.get("zone_id", 0),
+            "landing": portal.get("landing", origin), "origin": origin,
+            "issuer": idp_issuer(site).url, "client_id": f"portal-{seg}"}
+    return out
+
+
+def bind_opnsense_captive_portal(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    delegate = _level_value(
+        site, host, "fundament.network.opnsense_captive_portal.opnsense_captive_portal_delegate")
+    return {"opnsense_captive_portal_url": _api_url(site, host, delegate),
+            "opnsense_captive_portal_api_key": Lookup(f"host/{host}/api-key"),
+            "opnsense_captive_portal_api_secret": Lookup(f"host/{host}/api-secret"),
+            "opnsense_captive_portal_portals": _portal_rows(site, host)}
+
+
+def bind_opnsense_config_repo(site: Site, host: str) -> dict[str, Any]:
+    """The push key and management address of the site's one firewall."""
+    require_host(site, host)
+    firewalls = [h for h in sorted(site.hosts) if "firewall" in site.hosts[h].classes]
+    if len(firewalls) != 1:
+        why = Refusal(f"host {host}: {len(firewalls)} firewalls; the export repository takes one")
+        pubkey: str | Refusal = why
+        source: str | Refusal = why
+    else:
+        fw = firewalls[0]
+        pubkey = site.config_push_keys.get(fw) or Refusal(
+            f"host {host}: public/host/{fw}/config-push-key.pub is missing; create the slot "
+            f"(`fundament secret init host/{fw}/config-push-key`) and commit the file")
+        source = _management_address(site, fw) or Refusal(
+            f"host {host}: firewall {fw} holds no address on a management segment")
+    return {"opnsense_config_repo_pubkey": pubkey, "opnsense_config_repo_from": source,
+            "opnsense_config_repo_kit_prefix": _level_value(
+                site, host, f"{HOST_KIT}.host_kit_prefix")}

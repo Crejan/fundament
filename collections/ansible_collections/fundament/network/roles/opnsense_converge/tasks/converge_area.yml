@@ -1,0 +1,159 @@
+---
+# One area: read what the box has, decide, write only what differs, reconfigure
+# once if anything did.
+#
+# The write is set<Item>/<uuid> and never add<Item>. setBase in
+# ApiMutableModelControllerBase is an upsert - "if we don't know the uuid, it's
+# ok to create it", in its own words - so a uuid derived in the repo IS the
+# item's identity. Do not turn this into a search-then-add: add mints a
+# server-side uuid, and the next run would no longer recognise its own work.
+#
+# check_mode: false on the read because uri implements no check mode, so under
+# --check a skipped read leaves nothing to compare and the plan, which is the
+# only thing a --check run has to offer, would come out empty.
+
+# A miss can answer 200 with the model's defaults rather than nothing, so an
+# item is recognised as absent only by differing from them. Every managed item
+# carries a description and the defaults carry none, which is what guarantees a
+# first run writes it; an item without one could match the defaults exactly and
+# be silently skipped forever.
+- name: "Assert every {{ area.name }} item can be told from an unset one"
+  ansible.builtin.assert:
+    that:
+      - opnsense_converge_wanted[area.name]
+        | map(attribute='fields.description', default='')
+        | select('equalto', '') | list | length == 0
+    fail_msg: >-
+      An item in {{ area.name }} has no fields.description. A first converge
+      could not tell it from an item OPNsense has never heard of.
+    quiet: true
+
+- name: "Read the {{ area.name }} items this repo manages"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.get_path }}/{{ item.uuid }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: "{{ opnsense_converge_read_status }}"
+  loop: "{{ opnsense_converge_wanted[area.name] }}"
+  loop_control:
+    label: "{{ area.name }}: {{ item.description | default(item.uuid) }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_read
+
+# no_log keeps the key and secret out of the log, and would keep the REASON out
+# too: a failed read printed nothing but "censored". opnsense_failures picks the
+# fields that identify the problem and never the module arguments.
+- name: "Say why a {{ area.name }} read did not come back"
+  ansible.builtin.fail:
+    msg: "{{ area.name }} read failed: {{ _read_failures | to_json }}"
+  vars:
+    _read_failures: >-
+      {{ opnsense_converge_read.results
+         | fundament.network.opnsense_failures(opnsense_converge_read_status) }}
+  when: _read_failures | length > 0
+
+- name: "Decide what {{ area.name }} needs"
+  ansible.builtin.set_fact:
+    opnsense_converge_plan: >-
+      {{ opnsense_converge_wanted[area.name]
+         | fundament.network.opnsense_plan(opnsense_converge_wanted[area.name]
+           | fundament.network.opnsense_current_map(opnsense_converge_read.results, area.key),
+             area.ignore | default([])) }}
+
+# Always, not only when changed: a run that reports nothing is indistinguishable
+# from a run that never looked.
+- name: "Report what {{ area.name }} would change"
+  ansible.builtin.debug:
+    msg: >-
+      {{ opnsense_converge_plan | fundament.network.opnsense_plan_summary
+         | default(['nothing: ' ~ (opnsense_converge_plan.unchanged | length) ~ ' item(s) already converged'], true) }}
+
+# Built in the open, and handed to the module ready: a no_log task that fails
+# while templating its own parameters is censored and cannot be diagnosed, so
+# nothing it interpolates may be more than a plain variable. It also puts the
+# bodies where --check can show them.
+- name: "Build the {{ area.name }} writes"
+  ansible.builtin.set_fact:
+    opnsense_converge_writes: >-
+      {{ (opnsense_converge_plan.to_create + opnsense_converge_plan.to_update)
+         | map('fundament.network.opnsense_write_body', area.key) | list }}
+
+- name: "Show the {{ area.name }} request bodies"
+  ansible.builtin.debug:
+    var: opnsense_converge_writes
+    verbosity: 1
+
+# Only the items that differ, so a converged box makes no write calls at all.
+# A failure here is a validation failure, which OPNsense reports with HTTP 200
+# and result "failed", so the status code alone would not catch it.
+- name: "Write the {{ area.name }} items that differ"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.set_path }}/{{ item.uuid }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ item.body }}"
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  loop: "{{ opnsense_converge_writes }}"
+  loop_control:
+    label: "{{ area.name }}: {{ item.description | default(item.uuid) }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  # A run that writes seventeen objects and reports changed=0 cannot be told
+  # from one that wrote nothing, which is the distinction this layer exists to
+  # make. Saved means sent and accepted.
+  changed_when: opnsense_converge_write.json.result | default('') == 'saved'
+  register: opnsense_converge_write
+
+# The status code and the endpoint come through; OPNsense's own status_msg does
+# not, because a validation message can quote the value it rejected.
+- name: "Say why a {{ area.name }} write did not take"
+  ansible.builtin.fail:
+    msg: "{{ area.name }} write failed: {{ _write_failures | to_json }}"
+  vars:
+    _write_failures: >-
+      {{ opnsense_converge_write.results | default([])
+         | fundament.network.opnsense_failures([200], 'saved') }}
+  when: _write_failures | length > 0
+
+# Once per area and only after a write: reconfigure reloads a service and is
+# expensive enough that doing it per item would dominate the run. A takeover
+# wrote its items before this ran, so it names its areas in force_apply.
+- name: "Apply the {{ area.name }} changes"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.apply_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: {}
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: true  # it only runs when something was written
+  register: opnsense_converge_apply
+  when: opnsense_converge_plan.changed or area.name in opnsense_converge_force_apply
+
+- name: "Say why applying {{ area.name }} did not take"
+  ansible.builtin.fail:
+    msg: "{{ area.name }} apply failed: {{ _apply_failures | to_json }}"
+  vars:
+    _apply_failures: "{{ [opnsense_converge_apply] | fundament.network.opnsense_failures([200]) }}"
+  when: _apply_failures | length > 0

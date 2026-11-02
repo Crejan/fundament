@@ -1,0 +1,31 @@
+---
+argument_specs:
+  main:
+    short_description: Converges OPNsense policy over its API
+    description:
+      - Aliases, filter rules, Unbound overrides, Kea subnets and reservations and the two services'
+        roots, upserted by derived uuid, compared first, written only where they differ. Never
+        deletes but in a confirmed takeover. Refuses a target that is neither disposable nor named.
+    options:
+      opnsense_converge_url: {type: str, required: true, description: The API's base URL. Bound.}
+      opnsense_converge_api_key: {type: str, required: true, no_log: true, description: Bound to the api-key slot.}
+      opnsense_converge_api_secret: {type: str, required: true, no_log: true, description: Bound to the api-secret slot.}
+      opnsense_converge_disposable: {type: bool, required: true, description: The host's `disposable`; such a box is written unasked. Bound.}
+      opnsense_converge_items: {type: dict, required: true, description: "area -> [{uuid, description, fields}]. Bound."}
+      opnsense_converge_settings: {type: dict, required: true, description: area -> the complete model-root node. Bound.}
+      opnsense_converge_patches: {type: dict, required: true, description: "subnet4 -> [{cidr, description, fields}]: fields of hand-made items, never a create. Bound."}
+      opnsense_converge_subnets: {type: dict, required: true, description: "The derived subnet uuid -> its prefix, for reservations on hand-made subnets. Bound."}
+      opnsense_converge_delegate: {type: str, default: "", description: Empty runs the calls on the box over loopback; a host name runs them there. Set per host; the binding then uses the management address.}
+      opnsense_converge_validate_certs: {type: bool, default: true, description: False only for the self-signed GUI certificate of a freshly bootstrapped box.}
+      opnsense_converge_timeout: {type: int, default: 60, description: Seconds per API call.}
+      opnsense_converge_target_confirmed: {type: str, default: "", description: Must equal the host's name to write a non-disposable firewall; given with -e only.}
+      opnsense_converge_tag: {type: str, default: "[fundament]", description: Marks in the GUI which items a run owns; the uuid is the identity.}
+      opnsense_converge_seed_prefix: {type: str, default: "", description: "Prefix of every uuid seed, so two model sites on one appliance stay apart. A changed seed writes a second item; a renamed owner needs a takeover."}
+      opnsense_converge_areas:
+        type: list
+        elements: str
+        default: [alias, rule, host, subnet4, reservation, unbound_general, kea_general]
+        description: The areas the model owns on this box. An appliance with hand-made policy keeps
+          host and reservation; without subnet4 its subnets are hand-made, looked up and patched.
+      opnsense_converge_force_apply: {type: list, elements: str, default: [], description: Set by the takeover, never by hand.}
+      opnsense_converge_takeover: {type: bool, default: false, description: "Delete each hand-made item that holds a row's MAC, address or name, then write the row's own; given with -e only."}

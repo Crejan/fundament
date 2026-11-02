@@ -1,0 +1,7 @@
+---
+per_host:
+  - wg_fallback_ssh_peer
+  - wg_fallback_ssh_backend
+bound:
+  - wg_fallback_ssh_kit_prefix
+  - wg_fallback_ssh_textfile_dir

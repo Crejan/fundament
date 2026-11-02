@@ -1,0 +1,9 @@
+---
+ptp_shared_port: lan0
+ptp_shared_role: ""
+ptp_ports: {}
+ptp_domain: 0
+ptp_utc_offset: 37
+ptp_step_threshold: "0.01"
+ptp_priority1: 200
+ptp_priority2: 128

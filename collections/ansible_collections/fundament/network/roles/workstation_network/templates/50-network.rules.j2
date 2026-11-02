@@ -1,0 +1,9 @@
+// Members of {{ workstation_network_group }} manage connections without authentication; the
+// uplink's profile is root-owned, so it stays out of reach.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
+        subject.isInGroup({{ workstation_network_group | to_json }})) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

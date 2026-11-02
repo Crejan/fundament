@@ -1,0 +1,22 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart chrony
+  ansible.builtin.systemd:
+    name: chrony
+    state: restarted
+
+# A template unit has no single instance to restart, so both walk the ports that have one.
+- name: Restart ptp4l instances
+  ansible.builtin.systemd:
+    name: "ptp4l@{{ item }}.service"
+    state: restarted
+  loop: "{{ ptp_all_ports | map(attribute='port') | list }}"
+
+- name: Restart phc2sys instances
+  ansible.builtin.systemd:
+    name: "phc2sys@{{ item }}.service"
+    state: restarted
+  loop: "{{ ptp_phc2sys_ports }}"

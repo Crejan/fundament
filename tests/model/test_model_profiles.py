@@ -45,8 +45,9 @@ def test_the_product_table(site):
     assert [r.role for r in cat.profiles["directory-client"]] == [
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
     assert {r.when for r in cat.profiles["directory-client"]} == {"realm_member"}
-    assert cat.classes["managed"].os_profiles == dict.fromkeys(
-        ("debian", "ubuntu", "rhel"), ("base", "storage"))
+    assert cat.classes["managed"].os_profiles == {
+        "debian": ("base", "storage", "network-machine"),
+        "ubuntu": ("base", "storage", "network-machine"), "rhel": ("base", "storage")}
     assert cat.classes["directory-client"].profiles == ("directory-client",)
     # The site's rows sort after the product's.
     assert min(r.position for r in site.catalogue.profiles["kiosk"]) >= len(cat.profiles["base"])

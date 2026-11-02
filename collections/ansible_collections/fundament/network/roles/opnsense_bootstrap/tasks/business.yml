@@ -1,0 +1,62 @@
+---
+# The one place that makes the box business. The seed stays community-clean on
+# purpose: a subscription on a community product makes opnsense-version compute
+# the business ABI, and the pkg repository then disagrees with the installed
+# package set for the whole window before this runs - which, with
+# opnsense_bootstrap_firmware_convert off by default, is the normal state after wave 1.
+#
+# Through the API rather than config.xml: /api/core/firmware/set writes the same
+# //system/firmware node (mvc/app/models/OPNsense/Core/Firmware.xml) through
+# Config::save(), so the change gets its history entry and audit line, and the
+# controller runs `firmware flush` and `firmware reload` itself afterwards.
+#
+# `configctl firmware update` then runs `daemon -f launcher.sh update`, which
+# detaches and returns at once, so nothing may follow it: a reboot task here
+# would land in the middle of pkg replacing the package set. The launcher
+# reboots when the update needs it; watch `configctl firmware log.show`.
+
+- name: Assert the conversion carries a usable subscription key
+  ansible.builtin.assert:
+    that:
+      - opnsense_bootstrap_firmware_mirror | length > 0
+      - opnsense_bootstrap_firmware_subscription | length > 0
+      - "'-' in opnsense_bootstrap_firmware_subscription"
+    fail_msg: >-
+      The firmware-subscription slot must hold one key containing a dash, the repository
+      generator drops a key without one, and a mirror must be named.
+    quiet: true
+
+# Loopback, so the request never crosses a wire, and validate_certs accordingly:
+# the GUI certificate on a freshly bootstrapped box is its own self-signed one.
+- name: Set the firmware flavour and the subscription
+  ansible.builtin.uri:
+    url: "https://127.0.0.1:{{ opnsense_bootstrap_webgui_port }}/api/core/firmware/set"
+    method: POST
+    user: "{{ opnsense_bootstrap_api_key }}"
+    password: "{{ opnsense_bootstrap_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      firmware:
+        mirror: "{{ opnsense_bootstrap_firmware_mirror }}"
+        flavour: "{{ opnsense_bootstrap_firmware_flavour }}"
+        type: "{{ opnsense_bootstrap_firmware_type }}"
+        subscription: "{{ opnsense_bootstrap_firmware_subscription }}"
+    validate_certs: false
+    return_content: true
+  register: opnsense_bootstrap_firmware_set
+  changed_when: true
+  no_log: true
+
+# Never the API's own status_msg: a validation message may quote the value it
+# rejected, and that value is the subscription key.
+- name: Fail if the firmware settings were rejected
+  ansible.builtin.fail:
+    msg: >-
+      OPNsense rejected the firmware settings. Check the firmware-subscription slot and the
+      box's Firmware > Settings page.
+  when: opnsense_bootstrap_firmware_set.json.status | default('failure') != 'ok'
+
+- name: Start the package-set swap, which runs detached and reboots itself
+  ansible.builtin.command: configctl firmware update
+  changed_when: true

@@ -1,0 +1,5 @@
+---
+bound:
+  - lldp_system_description
+  - lldp_textfile_dir
+  - lldp_interface_pattern

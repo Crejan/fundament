@@ -379,7 +379,12 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
                  for name in site.cloud.estates}
     site = replace(site, automation_public=_automation_public(c, site_dir),
                    realm_ca=_realm_ca(c, site_dir),
-                   node_keys={name: key for name, key in node_keys.items() if key})
+                   node_keys={name: key for name, key in node_keys.items() if key},
+                   # network collection: the export receiver authorises the firewall's key.
+                   config_push_keys={
+                       h: key for h in sorted(site.hosts)
+                       if "firewall" in site.hosts[h].classes and (key := _automation_public(
+                           c, site_dir, f"host/{h}/config-push-key"))})
     if c.problems:
         raise ModelError(c.problems)
     return replace(site, findings=check_findings(site))

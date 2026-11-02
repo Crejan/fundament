@@ -1,0 +1,12 @@
+---
+# The appliance's policy from the model. Run with -e fundament_firewall=<host>, --check first; a
+# box that is not disposable also needs -e opnsense_converge_target_confirmed=<host>, and a first
+# run past hand-made items -e opnsense_converge_takeover=true.
+
+- name: Converge the appliance
+  hosts: "{{ fundament_firewall }}"
+  gather_facts: false
+  tasks:
+    - name: Converge
+      ansible.builtin.include_role:
+        name: fundament.network.opnsense_converge

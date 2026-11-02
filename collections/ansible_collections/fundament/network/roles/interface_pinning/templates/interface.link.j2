@@ -1,0 +1,29 @@
+{% set pin = item.value %}
+{% if pin.description is defined %}
+# {{ pin.description }}
+{% endif %}
+# Managed by fundament
+[Match]
+{% if pin.mac is defined %}
+MACAddress={{ pin.mac }}
+{% elif pin.driver is defined %}
+Driver={{ pin.driver }}
+{% else %}
+OriginalName={{ pin.original_name }}
+{% endif %}
+{% if pin.type is defined %}
+Type={{ pin.type }}
+{% elif interface_pinning_match_type %}
+Type=ether
+{% endif %}
+
+[Link]
+Name={{ item.key }}
+{% if pin.rx_usecs is defined %}
+RxCoalesceSec={{ pin.rx_usecs }}us
+UseAdaptiveRxCoalesce=no
+{% endif %}
+{% if pin.tx_usecs is defined %}
+TxCoalesceSec={{ pin.tx_usecs }}us
+UseAdaptiveTxCoalesce=no
+{% endif %}

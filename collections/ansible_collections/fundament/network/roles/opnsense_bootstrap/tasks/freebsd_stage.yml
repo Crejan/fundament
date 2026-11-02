@@ -1,0 +1,68 @@
+---
+# Everything here runs on a box with NO Python, so every task is `raw` or runs
+# somewhere else. The stage only has to do three things - put the config in
+# place, fetch the bootstrap, run it - and all three are reachable without an
+# interpreter, which is why nothing installs one: opnsense-bootstrap would
+# delete it again minutes later with `pkg delete -fa`.
+
+# The template is rendered on the CONTROLLER and pushed as base64, so the
+# target needs no interpreter to receive it. `test -f` first, so a config that
+# already exists is never overwritten - the boot-time importer reads whatever
+# lands here first, including the copy an interrupted run left behind.
+# no_log: the body carries the API secret hash and root's password hash.
+- name: Seed the configuration the first OPNsense boot imports
+  vars:
+    _seed_b64: "{{ lookup('template', 'config.xml.j2') | b64encode }}"
+  ansible.builtin.raw: >-
+    test -f {{ opnsense_bootstrap_config_path }} && echo kept ||
+    ( mkdir -p {{ opnsense_bootstrap_config_path | dirname }} &&
+      printf '%s' '{{ _seed_b64 }}' | openssl base64 -d -A > {{ opnsense_bootstrap_config_path }} &&
+      chmod 600 {{ opnsense_bootstrap_config_path }} && echo written )
+  register: opnsense_bootstrap_seed
+  changed_when: "'written' in opnsense_bootstrap_seed.stdout"
+  no_log: true
+
+- name: Fetch opnsense-bootstrap
+  ansible.builtin.raw: fetch -o {{ opnsense_bootstrap_script }} {{ opnsense_bootstrap_url }}
+  register: opnsense_bootstrap_fetch
+  changed_when: true
+
+# -y answers every prompt and, without -f, /conf is left alone, so the seed
+# survives. It deletes every package and replaces base and kernel, then reboots.
+# Detached with daemon(8), not run in the session: the reboot drops the
+# connection without a reset, so a foreground run returned only when ssh gave
+# up - long after the box was back, when the "sshd went down" wait below could
+# no longer see it go. The outcome is read from the box that comes back.
+- name: Run opnsense-bootstrap
+  ansible.builtin.raw: >-
+    daemon -f sh -c 'sh {{ opnsense_bootstrap_script }} -y -r {{ opnsense_bootstrap_release }}
+    >{{ opnsense_bootstrap_log }} 2>&1'
+  changed_when: true
+
+# Watched from a host that reaches this box directly, and started while the
+# bootstrap is still running, so the reboot's down window cannot be missed:
+# reconnecting without seeing it go would succeed against the dying system and
+# call a working bootstrap a failed one. hostvars[...] rather than a bare
+# ansible_host, which under delegate_to resolves to the DELEGATE and would watch its own
+# port.
+- name: Wait for the bootstrap's reboot to take sshd down
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[inventory_hostname].ansible_host }}"
+    port: 22
+    state: stopped
+    timeout: "{{ opnsense_bootstrap_boot_timeout }}"
+  delegate_to: "{{ opnsense_bootstrap_probe_host }}"
+  when: opnsense_bootstrap_probe_host | length > 0
+
+# search_regex, so this waits for sshd to SPEAK rather than to bind: the port
+# opens before the service will serve, and the next task connects immediately.
+- name: Wait for sshd to answer again
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[inventory_hostname].ansible_host }}"
+    port: 22
+    state: started
+    search_regex: '^SSH-2'
+    delay: 30
+    timeout: "{{ opnsense_bootstrap_boot_timeout }}"
+  delegate_to: "{{ opnsense_bootstrap_probe_host }}"
+  when: opnsense_bootstrap_probe_host | length > 0

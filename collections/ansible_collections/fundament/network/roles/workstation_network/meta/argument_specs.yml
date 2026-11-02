@@ -1,0 +1,10 @@
+---
+argument_specs:
+  main:
+    short_description: NetworkManager self-service on secondary ports for one group
+    options:
+      workstation_network_group:
+        type: str
+        default: netdev
+        description: The group whose members manage connections without root; the directory holds
+          its membership.

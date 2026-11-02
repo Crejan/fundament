@@ -1,0 +1,157 @@
+<?xml version="1.0"?>
+<!--
+  Seeded by fundament.network.opnsense_bootstrap before the first OPNsense boot. The
+  importer exits when /conf/config.xml exists, so this file is read once and
+  then belongs to the appliance: change the running firewall, not this template.
+  No blockpriv or blockbogons on WAN - the WAN side IS a private /30, and
+  blocking it would drop the one rule that keeps the box reachable.
+  No Unbound: the shape that works on 26.7 is the MVC one, and DNS belongs to the
+  converge, which writes a running box instead of a file read once.
+  No <system><firmware> either: a subscription on a community product makes
+  opnsense-version compute the business ABI. business.yml sets it, over the API.
+  The API key sits on its own user, in admins. That is ADMIN-EQUIVALENT: what a
+  separate user buys here is an identity and an audit trail, not least
+  privilege. `*` as its password is no interactive login; the key is the login.
+-->
+<opnsense>
+  <theme>opnsense</theme>
+  <system>
+    <optimization>normal</optimization>
+    <hostname>{{ opnsense_bootstrap_hostname }}</hostname>
+    <domain>{{ opnsense_bootstrap_domain }}</domain>
+    <timezone>{{ opnsense_bootstrap_timezone }}</timezone>
+    <timeservers>{{ opnsense_bootstrap_timeservers | join(' ') }}</timeservers>
+    <language>en_US</language>
+{% for nameserver in opnsense_bootstrap_dns_servers %}
+    <dnsserver>{{ nameserver }}</dnsserver>
+{% endfor %}
+    <webgui>
+      <protocol>https</protocol>
+      <port>{{ opnsense_bootstrap_webgui_port }}</port>
+      <interfaces></interfaces>
+    </webgui>
+    <ssh>
+      <enabled>enabled</enabled>
+      <permitrootlogin>1</permitrootlogin>
+      <interfaces></interfaces>
+    </ssh>
+    <group>
+      <name>admins</name>
+      <description>System Administrators</description>
+      <scope>system</scope>
+      <gid>1999</gid>
+      <member>0</member>
+      <member>{{ opnsense_bootstrap_api_uid }}</member>
+      <priv>page-all</priv>
+    </group>
+    <user>
+      <name>root</name>
+      <descr>System Administrator</descr>
+      <scope>system</scope>
+      <groupname>admins</groupname>
+      <password>{{ opnsense_bootstrap_root_password_hash }}</password>
+      <uid>0</uid>
+      <authorizedkeys>{{ opnsense_bootstrap_authorized_keys_b64 }}</authorizedkeys>
+    </user>
+    <user>
+      <name>{{ opnsense_bootstrap_api_user }}</name>
+      <descr>Automation</descr>
+      <scope>user</scope>
+      <groupname>admins</groupname>
+      <password>*</password>
+      <uid>{{ opnsense_bootstrap_api_uid }}</uid>
+      <apikeys>
+        <item>
+          <key>{{ opnsense_bootstrap_api_key }}</key>
+          <secret>{{ opnsense_bootstrap_api_secret_hash }}</secret>
+        </item>
+      </apikeys>
+    </user>
+    <nextuid>{{ opnsense_bootstrap_api_uid | int + 1 }}</nextuid>
+    <nextgid>2000</nextgid>
+  </system>
+  <interfaces>
+{% for iface in opnsense_bootstrap_interfaces.nics %}
+    <{{ iface.name }}>
+      <if>vtnet{{ loop.index0 }}</if>
+      <descr>{{ iface.descr | e }}</descr>
+      <enable>1</enable>
+      <ipaddr>{{ iface.ipaddr }}</ipaddr>
+      <subnet>{{ iface.subnet }}</subnet>
+{% if iface.name == 'wan' %}
+      <gateway>{{ opnsense_bootstrap_wan_gateway_name }}</gateway>
+{% endif %}
+    </{{ iface.name }}>
+{% endfor %}
+  </interfaces>
+  <gateways>
+    <gateway_item>
+      <interface>wan</interface>
+      <name>{{ opnsense_bootstrap_wan_gateway_name }}</name>
+      <gateway>{{ opnsense_bootstrap_wan_gateway }}</gateway>
+      <ipprotocol>inet</ipprotocol>
+      <priority>254</priority>
+      <defaultgw>1</defaultgw>
+      <monitor_disable>1</monitor_disable>
+      <descr>The uplink's next hop</descr>
+    </gateway_item>
+  </gateways>
+  <filter>
+{% for port in opnsense_bootstrap_admin_ports %}
+    <rule>
+      <type>pass</type>
+      <interface>wan</interface>
+      <ipprotocol>inet</ipprotocol>
+      <protocol>tcp</protocol>
+      <source>
+        <address>{{ opnsense_bootstrap_admin_source }}</address>
+      </source>
+      <destination>
+        <network>wanip</network>
+        <port>{{ port }}</port>
+      </destination>
+      <descr>The automation reaches the firewall from its carrier</descr>
+    </rule>
+{% endfor %}
+  </filter>
+  <nat>
+    <outbound>
+      <mode>automatic</mode>
+    </outbound>
+  </nat>
+  <!--
+    The same access rule again, in the MVC ruleset that is the default on 26.7
+    and the one the live appliance uses. Whether the legacy <filter> above is
+    still evaluated without os-firewall-legacy is the open question, and the
+    answer nobody wants to learn after the reboot is "no", so both are seeded.
+    No version attributes: a fresh box should run every model migration, and a
+    wrong one would skip them.
+  -->
+  <OPNsense>
+    <Firewall>
+      <Filter>
+        <rules>
+{% for port in opnsense_bootstrap_admin_ports %}
+          <rule uuid="{{ opnsense_bootstrap_admin_rule_uuids[port | string] }}">
+            <enabled>1</enabled>
+            <sequence>{{ loop.index }}</sequence>
+            <action>pass</action>
+            <quick>1</quick>
+            <interface>wan</interface>
+            <direction>in</direction>
+            <ipprotocol>inet</ipprotocol>
+            <protocol>TCP</protocol>
+            <source_net>{{ opnsense_bootstrap_admin_source }}</source_net>
+            <source_not>0</source_not>
+            <destination_net>(self)</destination_net>
+            <destination_not>0</destination_not>
+            <destination_port>{{ port }}</destination_port>
+            <log>0</log>
+            <description>The automation reaches the firewall from its carrier</description>
+          </rule>
+{% endfor %}
+        </rules>
+      </Filter>
+    </Firewall>
+  </OPNsense>
+</opnsense>

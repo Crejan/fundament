@@ -1,0 +1,6 @@
+# Managed by fundament. lldpd ships LLDP-only: CDP, EDP, FDP and SONMP need daemon flags
+# this role never sets.
+configure system description "{{ lldp_system_description }}"
+configure system interface pattern {{ lldp_interface_pattern }}
+configure lldp portidsubtype ifname
+configure ports * lldp status rx-and-tx

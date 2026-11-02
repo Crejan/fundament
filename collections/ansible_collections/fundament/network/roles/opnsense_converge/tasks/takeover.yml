@@ -1,0 +1,37 @@
+---
+# The one-time takeover of hand-made items: opnsense_converge_takeover_steps
+# in order, each delete before the write that replaces it, one call at a time.
+# A step that fails stops the run before the next one, so a failed delete can
+# never be followed by a second item for the same MAC or name. The areas are
+# reconfigured once, by the converge that follows (opnsense_converge_force_apply).
+#
+# Behind the guard main.yml runs first. Under --check the calls are listed and
+# skipped.
+
+- name: Build the takeover calls
+  ansible.builtin.set_fact:
+    opnsense_converge_takeover_calls: >-
+      {{ opnsense_converge_takeover_steps
+         | fundament.network.opnsense_takeover_calls(opnsense_converge_endpoints, opnsense_converge_url) }}
+
+- name: Report the takeover, in the order it runs
+  ansible.builtin.debug:
+    msg: >-
+      {{ opnsense_converge_takeover_calls
+         | map(attribute='summary') | list
+         | default(['nothing to take over'], true) }}
+
+- name: Run each takeover call
+  ansible.builtin.include_tasks: takeover_step.yml
+  loop: "{{ opnsense_converge_takeover_calls }}"
+  loop_control:
+    loop_var: step
+    label: "{{ step.summary }}"
+  when: not ansible_check_mode
+
+- name: Have the converge reconfigure what the takeover wrote
+  ansible.builtin.set_fact:
+    opnsense_converge_force_apply: >-
+      {{ (opnsense_converge_force_apply + opnsense_converge_takeover_calls | map(attribute='area') | list)
+         | unique }}
+  when: not ansible_check_mode

@@ -1,0 +1,49 @@
+---
+# One appliance's whole run: refuse an unconfirmed target, read what stands, resolve the
+# hand-made subnets the model's reservations point at, say what the repo did not derive, stop
+# at a hand-made item that holds a row (unless this run takes them over), converge.
+
+- name: Check who this run is allowed to write to
+  ansible.builtin.import_tasks: guard.yml
+
+- name: Read the appliance's subnets, reservations and overrides
+  ansible.builtin.include_tasks: search.yml
+
+- name: Resolve the reservations and patches against the appliance's subnets
+  ansible.builtin.set_fact:
+    opnsense_converge_wanted: >-
+      {{ opnsense_converge_items | fundament.network.opnsense_resolve_subnets(
+           opnsense_converge_subnets, opnsense_converge_found.subnet4) }}
+    opnsense_converge_wanted_patches: >-
+      {{ opnsense_converge_patches | fundament.network.opnsense_resolve_patches(
+           opnsense_converge_subnets, opnsense_converge_found.subnet4) }}
+
+- name: Find the hand-made items in the way and the ones left alone
+  ansible.builtin.set_fact:
+    opnsense_converge_foreign: >-
+      {{ opnsense_converge_wanted | fundament.network.opnsense_foreign(opnsense_converge_found) }}
+
+- name: Report the items the model did not derive
+  ansible.builtin.debug:
+    msg: "{{ opnsense_converge_foreign | fundament.network.opnsense_foreign_report | default(['no foreign item'], true) }}"
+
+# Before any write: converging past a hand-made item would add a second reservation for its
+# MAC or a second record for its name.
+- name: Refuse to converge past a hand-made item that holds a row
+  ansible.builtin.assert:
+    that: opnsense_converge_foreign.takeover | length == 0 or opnsense_converge_takeover or ansible_check_mode
+    fail_msg: >-
+      {{ opnsense_converge_foreign.takeover | length }} hand-made item(s) hold a row's MAC, address
+      or name (the takeover lines above). Run again with -e opnsense_converge_takeover=true, after a
+      --check run has shown the steps.
+    quiet: true
+
+- name: Take the hand-made items over
+  ansible.builtin.include_tasks: takeover.yml
+  vars:
+    opnsense_converge_takeover_steps: >-
+      {{ opnsense_converge_wanted | fundament.network.opnsense_takeover_steps(opnsense_converge_foreign) }}
+  when: opnsense_converge_takeover | bool
+
+- name: Converge what the model declares
+  ansible.builtin.import_tasks: apply.yml

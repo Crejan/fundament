@@ -6,6 +6,7 @@ interfaces:
   - {name: lan0, type: ethernet, mac: "02:00:00:00:03:01"}
   - {name: wl0, type: wireless, match: {driver: iwlwifi, wireless: true}}
   - {name: fb0, type: ethernet, mac: "02:00:00:00:03:02", role: field, mtu: 1500}
+  - {name: cam0, type: ethernet, mac: "02:00:00:00:03:04", static: 203.0.113.1/24, mtu: 9000}
   - {name: tp0, type: ethernet, mac: "02:00:00:00:03:03", role: test-pair}
 names:
   - {name: old-desk, retired: true}

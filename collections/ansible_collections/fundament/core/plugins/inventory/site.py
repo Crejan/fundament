@@ -90,6 +90,9 @@ def connection_refusal(key: str, value: object, recorded: dict[str, str]) -> str
         ok = isinstance(value, bool)
     elif key == "ansible_become_method":
         ok = value == "sudo"
+    elif key == "ansible_python_interpreter":
+        # network collection: an appliance's, pinned because discovery hangs on it.
+        ok = value == "/usr/local/bin/python3"
     elif key == "ansible_become_password":
         return "a become password reaches Ansible only as the lookup the projection recorded"
     elif key.startswith("ansible_"):

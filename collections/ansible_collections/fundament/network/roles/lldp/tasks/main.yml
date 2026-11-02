@@ -1,0 +1,44 @@
+---
+- name: Install lldpd
+  ansible.builtin.apt:
+    name: lldpd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deploy lldpd configuration
+  ansible.builtin.template:
+    src: lldpd.conf.j2
+    dest: /etc/lldpd.d/fundament.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart lldpd
+
+- name: Enable and start lldpd
+  ansible.builtin.systemd:
+    name: lldpd
+    enabled: true
+    state: started
+
+- name: Deploy the LLDP exporter
+  ansible.builtin.template:
+    src: fundament-lldp-exporter.j2
+    dest: /usr/local/bin/fundament-lldp-exporter
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Ensure the fast collector registry exists
+  ansible.builtin.file:
+    path: "{{ lldp_collector_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Register the LLDP collector in the fast tier
+  ansible.builtin.file:
+    src: /usr/local/bin/fundament-lldp-exporter
+    dest: "{{ lldp_collector_dir }}/lldp"
+    state: link

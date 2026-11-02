@@ -1,0 +1,12 @@
+---
+# Ordering lives in the profile table, never here: include_role runs meta dependencies.
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: "Turns a FreeBSD cloud image into a seeded OPNsense"
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: FreeBSD
+      versions:
+        - all

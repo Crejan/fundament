@@ -473,6 +473,8 @@ class Interface:
     key: str | None  # an appliance's interface key (wan, lan, opt<N>); NIC order is list order
     listen_port: int | None  # wireguard
     peers: tuple[WireguardPeer, ...]  # wireguard
+    # network collection: an address without a segment (a 1:1 link, a host-only bridge)
+    static: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1117,6 +1119,8 @@ class Site:
     # Each estate's node login key, the public half (public/site/estate/<name>/node-key.pub);
     # no entry where the store has not written it yet. The image bakes it.
     node_keys: dict[str, str] = field(default_factory=dict)
+    # network collection: firewall host -> the public half of its config push key
+    config_push_keys: dict[str, str] = field(default_factory=dict)
     # The realm CA (public/realm-ca.pem), each certificate's DER as one base64 string; None
     # where the site holds no such file. The bindings that need it refuse without.
     realm_ca: tuple[str, ...] | None = None

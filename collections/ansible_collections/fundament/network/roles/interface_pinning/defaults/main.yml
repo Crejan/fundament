@@ -1,0 +1,5 @@
+---
+interface_pinning_pins: {}
+interface_pinning_match_type: false
+interface_pinning_remove_installer_links: false
+interface_pinning_rebuild_initramfs: false

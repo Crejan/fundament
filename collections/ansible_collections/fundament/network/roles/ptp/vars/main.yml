@@ -1,0 +1,14 @@
+---
+# The shared segment's port as a row, then the declared ones; an entry names time_stamping
+# only where it is not hardware.
+ptp_all_ports: >-
+  {{ ([{'port': ptp_shared_port, 'role': ptp_shared_role}] if ptp_shared_role and ptp_shared_port else [])
+     + (ptp_ports | fundament.network.ptp_rows) }}
+ptp_hardware_ports: >-
+  {{ ptp_all_ports | rejectattr('time_stamping', 'defined') | list
+     + (ptp_all_ports | selectattr('time_stamping', 'defined')
+        | selectattr('time_stamping', 'eq', 'hardware') | list) }}
+# A client's PHC is ptp4l's to write, so phc2sys stays off it.
+ptp_phc2sys_ports: "{{ ptp_hardware_ports | selectattr('role', 'eq', 'master') | map(attribute='port') | list }}"
+# Each one becomes a chrony reference clock.
+ptp_client_ports: "{{ ptp_all_ports | selectattr('role', 'eq', 'client') | map(attribute='port') | list }}"

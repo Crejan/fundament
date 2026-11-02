@@ -1,0 +1,7 @@
+---
+# Role-owned: a cross-role notify is unreliable under dynamic include_role. Current kernel
+# only (-u): the next boot uses it, and -k all rebuilds every kernel on every ESP.
+- name: Rebuild initramfs
+  ansible.builtin.command:
+    argv: [update-initramfs, -u]
+  changed_when: true

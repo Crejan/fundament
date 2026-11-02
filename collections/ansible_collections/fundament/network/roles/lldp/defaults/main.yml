@@ -1,0 +1,3 @@
+---
+lldp_interface_pattern: "*"
+lldp_collector_dir: /etc/node_exporter/collectors/fast

@@ -1,0 +1,57 @@
+# ptp4l instance for {{ item.port }} - Managed by fundament
+# One config and one instance per port: every port of one instance must sit on
+# the same PHC, and each port here has one of its own.
+
+[global]
+# One management socket per instance: on the default path the last instance to
+# start owns it, and pmc then reaches only that one.
+uds_address		/var/run/ptp4l-{{ item.port }}
+uds_ro_address		/var/run/ptp4lro-{{ item.port }}
+
+domainNumber		{{ ptp_domain }}
+
+# BMCA priority: lower = more likely to become master
+priority1		{{ ptp_priority1 }}
+priority2		{{ ptp_priority2 }}
+
+logging_level		6
+verbose			0
+use_syslog		1
+
+# Clock servo (pi = proportional-integral, best for HW timestamping)
+clock_servo		pi
+
+# Not the tools' step_threshold 0.0: that steps on start only, so a servo that
+# loses lock can only slew, hits max_frequency and never returns.
+step_threshold		{{ ptp_step_threshold }}
+first_step_threshold	0.00002
+max_frequency		900000000
+
+# Sync/announce intervals (lower = faster sync, more traffic; -1 = 0.5s)
+logSyncInterval		-1
+logAnnounceInterval	0
+logMinDelayReqInterval	-1
+
+network_transport	UDPv4
+
+delay_mechanism		E2E
+
+time_stamping		{{ item.time_stamping | default('hardware') }}
+{% if item.role != 'master' %}
+# A global option, not a port one: ptp4l refuses it in a port section. The
+# port's PHC is ptp4l's to write and never the system clock, which is chrony's.
+clientOnly		1
+{% endif %}
+
+# Announced currentUtcOffset. The same value steers phc2sys -O, and the two
+# have to agree or the announced time is wrong by their difference.
+utc_offset		{{ ptp_utc_offset }}
+
+[{{ item.port }}]
+{% if item.role == 'master' %}
+# The port never enters the client state and ignores Announce messages, so no
+# attached device can take the clock. Ubuntu 24.04 ships linuxptp 4.0, where
+# the option is serverOnly and masterOnly is only a deprecated alias:
+# https://manpages.ubuntu.com/manpages/noble/en/man8/ptp4l.8.html
+serverOnly		1
+{% endif %}

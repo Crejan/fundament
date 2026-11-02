@@ -34,6 +34,7 @@ from .entities import (
 )
 from .load_cloud import cloud_placement_of
 from .load_virt import placement_of
+from .netconfig import address_cidr
 from .params import role_values
 from .query import expand_classes, os_unknown
 from .yamlio import read_yaml
@@ -60,12 +61,17 @@ def _portal(c: Check, spec: dict, where: str) -> dict[str, Any] | None:
     raw = spec.get("portal")
     if raw is None:
         return None
-    if not c.mapping(raw, f"{where} portal", ("zone", "template"), ("sso",)):
+    if not c.mapping(raw, f"{where} portal", ("zone", "template"), ("sso", "zone_id", "landing")):
         return None
     if spec.get("role") != "guest":
         c.add(f"{where}: a captive portal gates a guest segment")
     out: dict[str, Any] = {k: c.text(raw, k, f"{where} portal") or "" for k in ("zone",
                                                                                  "template")}
+    # network collection: the appliance's number for the zone, and where a login lands.
+    if raw.get("zone_id") is not None:
+        out["zone_id"] = c.integer(raw, "zone_id", f"{where} portal", default=0, low=0)
+    if raw.get("landing") is not None:
+        out["landing"] = c.text(raw, "landing", f"{where} portal")
     sso = raw.get("sso")
     # The portal logs a guest in at the IdP: one client per portal (idp 7).
     if sso is not None and c.mapping(sso, f"{where} portal sso", ("origin", "logout_return")):
@@ -195,7 +201,7 @@ _KEY = re.compile(r"(wan|lan|opt[1-9][0-9]*)")
 _PCI = re.compile(r"([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 INTERFACE_KEYS = ("name", "type", "mac", "members", "parent", "bridge", "description", "mtu",
                   "dhcp", "coalesce", "match", "mode", "primary", "uplink", "role", "far_end",
-                  "key", "listen_port", "peers")
+                  "key", "listen_port", "peers", "static")
 
 
 def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
@@ -219,6 +225,20 @@ def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
                 endpoint=c.text(endpoint, "segment", f"{where} endpoint") if endpoint else None,
                 keepalive=c.integer(peer, "keepalive", where, default=None, low=1)))
     return tuple(out)
+
+
+def _static_address(c: Check, spec: dict, here: str) -> str | None:
+    """network collection: an address a port holds without a segment; never with a lease."""
+    value = c.text(spec, "static", here, default=None)
+    if value is None:
+        return None
+    why = address_cidr(value)
+    if why is not None:
+        c.add(f"{here}: static {value!r} is not an address with its prefix length ({why})")
+        return None
+    if spec.get("dhcp"):
+        c.add(f"{here}: static and dhcp; a port holds its address one way")
+    return value
 
 
 def _interface(c: Check, spec: dict, here: str) -> Interface | None:
@@ -272,7 +292,7 @@ def _interface(c: Check, spec: dict, here: str) -> Interface | None:
         role=c.text(spec, "role", here, default=None, choices=INTERFACE_ROLES),
         far_end=far_end, key=key,
         listen_port=c.integer(spec, "listen_port", here, default=None, low=1, high=65535),
-        peers=_peers(c, spec.get("peers"), here))
+        peers=_peers(c, spec.get("peers"), here), static=_static_address(c, spec, here))
 
 
 def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
@@ -519,8 +539,8 @@ def validate_hosts(c: Check, site: Site) -> None:
             c.add(f"{where}: a device is not converged, so not disposable")
         if host.kind in GUEST_KINDS and host.placement is None:
             c.add(f"{where}: a {host.kind} needs a placement")
-        if host.kind not in GUEST_KINDS and host.placement is not None:
-            c.add(f"{where}: only a container or a vm has a placement")
+        if host.kind not in (*GUEST_KINDS, "appliance") and host.placement is not None:
+            c.add(f"{where}: only a container, a vm or a router VM has a placement")
         if host.placement is not None:
             parent = site.hosts.get(host.placement.parent)
             if parent is None:

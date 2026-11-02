@@ -125,6 +125,39 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
         "gssproxy's service option, in a file written to /etc/gssproxy: no apt text",
 }
 
+# (owner, rule) -> why every hit of that rule in that role is its mechanism, for a role whose
+# calls a task-by-task digest would only restate.
+ROLE_EXCEPTIONS: dict[tuple[str, str], str] = {
+    # network collection
+    ("fundament.network.network_interfaces", "shell"):
+        "the netplan apply, a literal script run async so it survives the SSH drop",
+    ("fundament.network.opnsense_bootstrap", "shell"):
+        "raw: the FreeBSD image has no Python, and interpreter discovery hangs",
+    ("fundament.network.opnsense_bootstrap", "args"):
+        "raw takes its command line as a string, literal but for canonical paths and a release",
+    ("fundament.network.opnsense_bootstrap", "apt-insecure"):
+        "config.xml renders on the controller into a seed; the role writes no apt text",
+    ("fundament.network.opnsense_captive_portal", "apt-insecure"):
+        "index.html renders on the controller into an upload; the role writes no apt text",
+    ("fundament.network.interface_pinning", "apt-insecure"):
+        "a .link under /etc/systemd/network, named by a validated interface name",
+    ("fundament.network.ptp", "apt-insecure"):
+        "a config under /etc/linuxptp, named by a validated interface name",
+    ("fundament.network.wg_fallback_ssh", "apt-insecure"):
+        "a JSON settings file at a canonical path option; no apt key in it",
+    ("fundament.network.wireguard_spoke", "apt-insecure"):
+        "the wg-quick file under /etc/wireguard, mode 0600",
+    # the module `user` has an argument called shell, and the rule reads keys
+    ("fundament.network.opnsense_config_repo", "shell"):
+        "ansible.builtin.user's shell argument, not a shell task",
+    ("fundament.network.opnsense_bootstrap", "delegate"):
+        "the reboot is watched from the carrier, the one host that sees the box go down",
+    ("fundament.network.opnsense_converge", "delegate"):
+        "the API calls run where the appliance's management address answers, a per-host input",
+    ("fundament.network.opnsense_captive_portal", "delegate"):
+        "the API call runs where the appliance's management address answers, a per-host input",
+}
+
 RULES = {
     "size": "a text file too long to scan, under templates/ or files/; a role's own are far "
             "smaller, and the scan costs memory by the token",
@@ -1115,6 +1148,8 @@ def surface_problems(root: Path, target: Path, name: str | None) -> list[str]:
             key = (owner, inner, rule, task, digest, detail)
             if key in EXCEPTIONS:
                 used.add(key)
+                continue
+            if (owner, rule) in ROLE_EXCEPTIONS:
                 continue
             where = f" (task {task!r}, digest {digest})" if digest else ""
             problems.append(f"{owner}: {inner}: {rule}: {detail!r}{where}; {RULES[rule]}")

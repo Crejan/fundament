@@ -1,0 +1,15 @@
+---
+per_host:
+  - opnsense_converge_delegate
+  - opnsense_converge_validate_certs
+  - opnsense_converge_seed_prefix
+  - opnsense_converge_areas
+bound:
+  - opnsense_converge_url
+  - opnsense_converge_api_key
+  - opnsense_converge_api_secret
+  - opnsense_converge_disposable
+  - opnsense_converge_items
+  - opnsense_converge_settings
+  - opnsense_converge_patches
+  - opnsense_converge_subnets

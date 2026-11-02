@@ -175,11 +175,12 @@ def accept_ra(site: Site, host: str) -> list[str]:
 
 
 def unattached(site: Site, host: str, role: str | None = None) -> list[Interface]:
-    """The interfaces no attachment uses, directly or beneath; `role` narrows them."""
+    """The interfaces no attachment uses, directly or beneath, and none with an address of its
+    own; `role` narrows them."""
     h = _host(site, host)
     used = in_use(h, site_addresses(site))
     return [i for i in h.interfaces or () if i.name not in used and i.name != BMC_INTERFACE
-            and (role is None or i.role == role)]
+            and not i.static and (role is None or i.role == role)]
 
 
 def wireguard_peers(site: Site, host: str, interface: str) -> list[Peer]:

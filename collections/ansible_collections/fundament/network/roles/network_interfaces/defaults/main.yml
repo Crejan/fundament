@@ -1,0 +1,7 @@
+---
+network_interfaces_unmanage_bmc_nic: false
+network_interfaces_bond_parameters:
+  mode: 802.3ad
+  lacp-rate: fast
+  mii-monitor-interval: 100
+  transmit-hash-policy: layer3+4

@@ -1,0 +1,11 @@
+# Managed by fundament. OnBootSec is short: the door's state is not carried across a reboot.
+[Unit]
+Description=Periodic re-decision of the WireGuard fallback SSH door
+
+[Timer]
+OnBootSec={{ wg_fallback_ssh_interval }}
+OnUnitActiveSec={{ wg_fallback_ssh_interval }}
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

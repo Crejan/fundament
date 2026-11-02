@@ -1,0 +1,36 @@
+---
+argument_specs:
+  main:
+    short_description: The receiving end of an appliance's config export
+    description:
+      - A bare git repository on a dataset of its own, written by one key-only account that can do
+        nothing else. The export carries private keys, so it stays on the site's own backup chain.
+    options:
+      opnsense_config_repo_dataset:
+        type: str
+        required: true
+        description: The dataset holding the repository; it must be in the backup chain. Per host.
+      opnsense_config_repo_home:
+        type: path
+        required: true
+        description: The dataset's mountpoint, the account's home. Per host.
+      opnsense_config_repo_pubkey:
+        type: str
+        required: true
+        description: The public half of the appliance's push key. Bound.
+      opnsense_config_repo_from:
+        type: str
+        required: true
+        description: The appliance's management address, the only source the key works from. Bound.
+      opnsense_config_repo_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose interpreter runs the forced command. Bound.
+      opnsense_config_repo_user:
+        type: str
+        default: opnsense-git
+        description: The receiving account; the plugin pushes to ssh://<user>@<host>/<home>/config.git.
+      opnsense_config_repo_shell:
+        type: path
+        default: /usr/bin/git-shell
+        description: Fixed by the git package; the account and the wrapper agree on it.

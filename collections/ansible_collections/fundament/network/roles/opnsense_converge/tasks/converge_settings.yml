@@ -1,0 +1,95 @@
+---
+# A model root rather than an array of items: Kea and Unbound keep `enabled`
+# and their interface list there, so there is no uuid to address and the node
+# is fetched, compared and written whole. Everything else matches the item
+# path - check_mode: false on the read so --check still produces a plan, one
+# write only when something differs, one reconfigure only after a write.
+#
+# The upsert validates the whole model, so the caller sends the complete node
+# it intends: an omitted key keeps whatever the box already had.
+
+- name: "Read the current {{ area.name }}"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.get_path }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: "{{ opnsense_converge_read_status }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_settings_read
+
+- name: "Say why the {{ area.name }} read did not come back"
+  ansible.builtin.fail:
+    msg: "{{ area.name }} read failed: {{ _read_failures | to_json }}"
+  vars:
+    _read_failures: >-
+      {{ [opnsense_converge_settings_read]
+         | fundament.network.opnsense_failures(opnsense_converge_read_status) }}
+  when: _read_failures | length > 0
+
+- name: "Decide what {{ area.name }} needs"
+  ansible.builtin.set_fact:
+    opnsense_converge_settings_diff: >-
+      {{ opnsense_converge_settings[area.name]
+         | fundament.network.opnsense_diff(opnsense_converge_settings_read
+           | fundament.network.opnsense_settings_node(area.key, area.subkey)) }}
+
+- name: "Report what {{ area.name }} would change"
+  ansible.builtin.debug:
+    msg: >-
+      {{ opnsense_converge_settings_diff
+         | default({'nothing': 'already converged'}, true) }}
+
+- name: "Build the {{ area.name }} request body"
+  ansible.builtin.set_fact:
+    opnsense_converge_settings_body: "{{ {area.key: {area.subkey: opnsense_converge_settings[area.name]}} }}"
+
+- name: "Write {{ area.name }}"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.set_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ opnsense_converge_settings_body }}"
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: opnsense_converge_settings_write.json.result | default('') == 'saved'
+  register: opnsense_converge_settings_write
+  when: opnsense_converge_settings_diff | length > 0
+
+- name: "Say why the {{ area.name }} write did not take"
+  ansible.builtin.fail:
+    msg: "{{ area.name }} write failed: {{ _write_failures | to_json }}"
+  vars:
+    _write_failures: "{{ [opnsense_converge_settings_write] | fundament.network.opnsense_failures([200], 'saved') }}"
+  when: _write_failures | length > 0
+
+- name: "Apply {{ area.name }}"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.apply_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: {}
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  changed_when: true  # it only runs when something was written
+  when: opnsense_converge_settings_diff | length > 0

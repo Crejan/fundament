@@ -1,0 +1,25 @@
+---
+# What state the box is in, asked WITHOUT an interpreter. The FreeBSD image has
+# no Python at all - it ships nuageinit, which is Lua, and nothing in base pulls
+# Python in - so `stat` and `command` cannot run here. They do not fail either:
+# interpreter discovery hangs, which is how this cost a live run.
+
+- name: Read the target's kernel name
+  ansible.builtin.raw: uname -s
+  register: opnsense_bootstrap_uname
+  changed_when: false
+
+- name: Look for the OPNsense core version marker
+  ansible.builtin.raw: test -f {{ opnsense_bootstrap_core_marker }} && echo present || echo absent
+  register: opnsense_bootstrap_core_probe
+  changed_when: false
+
+- name: Look for an existing configuration
+  ansible.builtin.raw: test -f {{ opnsense_bootstrap_config_path }} && echo present || echo absent
+  register: opnsense_bootstrap_config_probe
+  changed_when: false
+
+- name: Name what was found
+  ansible.builtin.set_fact:
+    opnsense_bootstrap_is_opnsense: "{{ opnsense_bootstrap_core_probe.stdout | trim == 'present' }}"
+    opnsense_bootstrap_has_config: "{{ opnsense_bootstrap_config_probe.stdout | trim == 'present' }}"

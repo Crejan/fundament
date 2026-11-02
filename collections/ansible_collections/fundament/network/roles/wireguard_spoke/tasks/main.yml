@@ -1,0 +1,34 @@
+---
+- name: Install WireGuard
+  ansible.builtin.apt:
+    name: [wireguard, wireguard-tools]
+    state: present
+    update_cache: true
+
+- name: Create /etc/wireguard
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Deploy the WireGuard config
+  ansible.builtin.template:
+    src: wg.conf.j2
+    dest: "/etc/wireguard/{{ wireguard_spoke_interface }}.conf"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  notify: Restart wg-quick
+
+- name: Enable and start wg-quick
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wireguard_spoke_interface }}"
+    enabled: true
+    state: started
+
+# The restart handler would otherwise fire at play end, after the tasks that need the tunnel.
+- name: Apply any pending WireGuard restart before dependent tasks
+  ansible.builtin.meta: flush_handlers

@@ -1,0 +1,196 @@
+---
+# chrony owns CLOCK_REALTIME, always: on a master phc2sys only reads it, on a client chrony
+# chooses between the PHC and the NTP servers. No ports, nothing installed or written.
+
+- name: Validate every PTP port entry
+  ansible.builtin.assert:
+    that:
+      - item.port | default('') | length > 0
+      - item.role | default('') in ['master', 'client']
+      - (item.time_stamping | default('hardware')) in ['hardware', 'software']
+    fail_msg: >-
+      A port entry needs port and role (master or client), and time_stamping
+      where it is set must be hardware or software (got {{ item }}).
+  loop: "{{ ptp_all_ports }}"
+  loop_control:
+    label: "{{ item.port | default(item) }}"
+
+# Two entries for one port render one config and leave the other role silently unbuilt.
+- name: Require every PTP port to appear once
+  ansible.builtin.assert:
+    that:
+      - (ptp_all_ports | map(attribute='port') | unique | list | length) == (ptp_all_ports | length)
+    fail_msg: >-
+      A port appears twice in {{ ptp_all_ports | map(attribute='port') | list }}.
+      The shared port comes from ptp_shared_port and is not declared again in ptp_ports.
+
+# Without a PHC ptp4l disciplines CLOCK_REALTIME itself: on a client a second writer next
+# to chrony.
+- name: Require hardware timestamping on every client port
+  ansible.builtin.assert:
+    that:
+      - (item.time_stamping | default('hardware')) == 'hardware'
+    fail_msg: >-
+      {{ item.port }} is a client port with software timestamping: ptp4l would
+      steer CLOCK_REALTIME, which is chrony's. A client port needs a PHC.
+  loop: "{{ ptp_all_ports | selectattr('role', 'eq', 'client') | list }}"
+  loop_control:
+    label: "{{ item.port }}"
+
+- name: Install linuxptp
+  ansible.builtin.apt:
+    name: linuxptp
+    state: present
+  when: ptp_all_ports | length > 0
+
+- name: Look for each PTP port
+  ansible.builtin.stat:
+    path: "/sys/class/net/{{ item.port }}"
+  register: ptp_port_stat
+  loop: "{{ ptp_all_ports }}"
+  loop_control:
+    label: "{{ item.port }}"
+
+- name: Require every PTP port to exist
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: >-
+      {{ item.item.port }} is to run PTP, and this host does not have it. The
+      shared port comes from ptp_shared_port, every other one from ptp_ports;
+      interface naming is network_interfaces'.
+  loop: "{{ ptp_port_stat.results }}"
+  loop_control:
+    label: "{{ item.item.port }}"
+
+- name: Look for a PTP hardware clock on each port that timestamps in hardware
+  ansible.builtin.stat:
+    path: "/sys/class/net/{{ item.port }}/device/ptp"
+  register: ptp_phc_stat
+  loop: "{{ ptp_hardware_ports }}"
+  loop_control:
+    label: "{{ item.port }}"
+
+# Hardware timestamping asked for on a port without a PHC is a measurement
+# that silently means something else, so it stops the run.
+- name: Require a PTP hardware clock where hardware timestamping is asked for
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: >-
+      {{ item.item.port }} timestamps in hardware but has no PTP hardware clock
+      (/sys/class/net/{{ item.item.port }}/device/ptp is absent). Move the
+      devices to a port that has one, or give the entry
+      time_stamping: software, which a master port may have and a client may not.
+  loop: "{{ ptp_phc_stat.results }}"
+  loop_control:
+    label: "{{ item.item.port }}"
+
+- name: Configure one ptp4l instance per PTP port
+  ansible.builtin.template:
+    dest: "/etc/linuxptp/ptp4l-{{ item.port }}.conf"
+    owner: root
+    group: root
+    mode: '0644'
+    src: ptp4l.conf.j2
+  loop: "{{ ptp_all_ports }}"
+  loop_control:
+    label: "{{ item.port }}"
+  notify: Restart ptp4l instances
+
+- name: Deploy the ptp4l template unit
+  ansible.builtin.template:
+    dest: /etc/systemd/system/ptp4l@.service
+    owner: root
+    group: root
+    mode: '0644'
+    src: ptp4l@.service.j2
+  when: ptp_all_ports | length > 0
+  notify:
+    - Reload systemd
+    - Restart ptp4l instances
+
+# phc2sys only on a master port with a PHC: it drives the PHC from the system
+# clock, which on a client would fight ptp4l for the same clock.
+- name: Deploy the phc2sys template unit
+  ansible.builtin.template:
+    dest: /etc/systemd/system/phc2sys@.service
+    owner: root
+    group: root
+    mode: '0644'
+    src: phc2sys@.service.j2
+  when: ptp_phc2sys_ports | length > 0
+  notify:
+    - Reload systemd
+    - Restart phc2sys instances
+
+- name: Enable and start one ptp4l instance per PTP port
+  ansible.builtin.systemd:
+    name: "ptp4l@{{ item }}.service"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ ptp_all_ports | map(attribute='port') | list }}"
+
+- name: Enable and start one phc2sys instance per master port
+  ansible.builtin.systemd:
+    name: "phc2sys@{{ item }}.service"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ ptp_phc2sys_ports }}"
+
+# The PHC index is per host and per port, so it is read off the port rather
+# than guessed.
+- name: Find the PTP hardware clock of each client port
+  ansible.builtin.find:
+    paths: "/sys/class/net/{{ item }}/device/ptp"
+    patterns: 'ptp*'
+    file_type: any
+  register: ptp_client_phc
+  loop: "{{ ptp_client_ports }}"
+
+- name: Give chrony the PTP hardware clock of every client port
+  ansible.builtin.template:
+    dest: /etc/chrony/conf.d/ptp-refclock.conf
+    owner: root
+    group: root
+    mode: '0644'
+    src: ptp-refclock.conf.j2
+  when: ptp_client_ports | length > 0
+  notify: Restart chrony
+
+# A port that stopped being a client leaves chrony reading a PHC that nobody
+# steers any more, so the reference clock goes with the port.
+- name: Take the reference clocks away where no port is a client
+  ansible.builtin.file:
+    path: /etc/chrony/conf.d/ptp-refclock.conf
+    state: absent
+  when: ptp_client_ports | length == 0
+  notify: Restart chrony
+
+- name: Name the PTP instances this host is meant to run
+  ansible.builtin.set_fact:
+    ptp_wanted_units: >-
+      {{ ptp_all_ports | map(attribute='port')
+         | map('regex_replace', '^(.*)$', 'ptp4l@\1.service') | list
+         + (ptp_phc2sys_ports | map('regex_replace', '^(.*)$', 'phc2sys@\1.service') | list) }}
+
+- name: Find the PTP instances systemd has enabled
+  ansible.builtin.find:
+    paths: /etc/systemd/system/multi-user.target.wants
+    patterns: 'ptp4l@*.service,phc2sys@*.service'
+    file_type: link
+  register: ptp_enabled_units
+
+# A port dropped from the list keeps its instance until something stops it, and
+# a stale grandmaster on a link is worse than none: enabling is per port, so
+# disabling has to be too.
+- name: Stop and disable the instances of ports that no longer run PTP
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: >-
+    {{ ptp_enabled_units.files | map(attribute='path') | map('basename')
+       | list | difference(ptp_wanted_units) }}

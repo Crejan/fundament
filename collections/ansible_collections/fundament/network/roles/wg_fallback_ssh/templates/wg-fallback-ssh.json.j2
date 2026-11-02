@@ -1,0 +1,14 @@
+{{ {
+  'interface': wg_fallback_ssh_interface,
+  'peer': wg_fallback_ssh_peer,
+  'grace_seconds': wg_fallback_ssh_grace,
+  'backend': wg_fallback_ssh_backend,
+  'ssh_port': wg_fallback_ssh_port,
+  'comment_tag': wg_fallback_ssh_comment,
+  'metrics_file': wg_fallback_ssh_textfile_dir ~ '/wg_fallback.prom',
+  'state_file': wg_fallback_ssh_state_file,
+  'command_timeout': wg_fallback_ssh_command_timeout,
+  'wg_command': '/usr/bin/wg',
+  'ufw_command': '/usr/sbin/ufw',
+  'iptables_command': '/usr/sbin/iptables'
+} | to_nice_json }}

@@ -1,0 +1,113 @@
+---
+# Re-run safety comes first: a box that is already OPNsense is never
+# bootstrapped again, and a /conf/config.xml that exists is never rewritten.
+# Every state this role does not recognise fails the play instead of being
+# skipped, because the alternative is replacing a live firewall's base system.
+#
+# The stage before the reboot runs on a box with no Python and lives in
+# probe.yml and freebsd_stage.yml; everything after it is OPNsense, which ships
+# /usr/local/bin/python3, so it is ordinary Ansible again.
+
+- name: Assert the seed carries the values it cannot invent
+  ansible.builtin.assert:
+    that:
+      - opnsense_bootstrap_interfaces.nics | length > 0
+      - opnsense_bootstrap_wan_gateway | length > 0
+      - opnsense_bootstrap_admin_source | length > 0
+      - opnsense_bootstrap_root_authorized_keys | length > 0
+      - opnsense_bootstrap_api_key | default('') | length > 0
+      - opnsense_bootstrap_api_secret | default('') | length > 0
+      - opnsense_bootstrap_root_password_hash | default('') is match("^[$][0-9a-z]+[$]")
+    fail_msg: >-
+      The seed is incomplete: the API pair and the root hash come from the host's slots, the
+      interfaces, the WAN gateway and the admin source from the model.
+    quiet: true
+
+- name: Ask the box what it is, without an interpreter
+  ansible.builtin.include_tasks: probe.yml
+
+# The one image this role converts. Anything else means the model points at a machine that
+# is no router VM.
+- name: Assert the target is FreeBSD or OPNsense
+  ansible.builtin.assert:
+    that:
+      - opnsense_bootstrap_uname.stdout | trim == 'FreeBSD'
+    fail_msg: "{{ inventory_hostname }} at {{ ansible_host | default('') }} is {{ opnsense_bootstrap_uname.stdout | trim }}, not FreeBSD."
+    quiet: true
+
+# OPNsense without its config means the importer ran and something then removed
+# the file. Re-seeding it would be writing a wave-1 config onto a firewall that
+# has been in service, so this stops rather than guesses.
+- name: Assert a box that is already OPNsense carries its configuration
+  ansible.builtin.assert:
+    that:
+      - opnsense_bootstrap_has_config | bool
+    fail_msg: "{{ inventory_hostname }} is OPNsense but has no {{ opnsense_bootstrap_config_path }}. Restore it by hand."
+    quiet: true
+  when: opnsense_bootstrap_is_opnsense | bool
+
+- name: Seed the firewall and convert it to OPNsense
+  when: not (opnsense_bootstrap_is_opnsense | bool)
+  block:
+    - name: Run the stage that has no Python
+      ansible.builtin.include_tasks: freebsd_stage.yml
+
+    # From here the box IS OPNsense and has an interpreter again.
+    - name: Wait for the converted box to answer Ansible
+      ansible.builtin.wait_for_connection:
+        delay: 15
+        sleep: 15
+        timeout: "{{ opnsense_bootstrap_boot_timeout }}"
+
+    - name: Re-read the OPNsense core version marker
+      ansible.builtin.stat:
+        path: "{{ opnsense_bootstrap_core_marker }}"
+      register: opnsense_bootstrap_core_after
+
+    - name: Assert the bootstrap arrived at OPNsense
+      ansible.builtin.assert:
+        that:
+          - opnsense_bootstrap_core_after.stat.exists
+        fail_msg: >-
+          opnsense-bootstrap left {{ inventory_hostname }} on FreeBSD
+          Its output is in {{ opnsense_bootstrap_log }} on the box.
+        quiet: true
+
+    # The seed writes the gateway in the legacy <gateways> schema, which 26.7
+    # migrates into OPNsense/Gateways - and that migration DELETES a gateway
+    # that fails validation, to the syslog only. Rather than seed a second
+    # schema and risk two default gateways, the outcome is checked: a route
+    # through the address we asked for proves the migration kept it. Retried
+    # because the box has just finished booting.
+    - name: Wait for the default route the seeded gateway should have created
+      ansible.builtin.command: route -n get -inet default
+      register: opnsense_bootstrap_default_route
+      changed_when: false
+      failed_when: false
+      until:
+        - opnsense_bootstrap_default_route.rc == 0
+        - opnsense_bootstrap_wan_gateway in opnsense_bootstrap_default_route.stdout
+      retries: 10
+      delay: 6
+
+    - name: Assert the default route points at the seeded gateway
+      ansible.builtin.assert:
+        that:
+          - opnsense_bootstrap_default_route.rc == 0
+          - opnsense_bootstrap_wan_gateway in opnsense_bootstrap_default_route.stdout
+        fail_msg: >-
+          {{ inventory_hostname }} has no default route via
+          {{ opnsense_bootstrap_wan_gateway }}. The box is still reachable from
+          {{ opnsense_bootstrap_admin_source }}, but it has no path off its segments: check
+          OPNsense/Gateways in /conf/config.xml, since the migration from the
+          seeded legacy <gateways> drops an item it cannot validate.
+        quiet: true
+
+# Outside the block above and off by default: by this point the box is a
+# working firewall, and one stuck halfway through a package swap is not.
+# Sequence, provenance and the by-hand version: business.yml.
+- name: Convert the package set to the business flavour
+  ansible.builtin.include_tasks: business.yml
+  when:
+    - opnsense_bootstrap_firmware_convert | bool
+    - opnsense_bootstrap_firmware_type == 'business'

@@ -1,0 +1,25 @@
+---
+argument_specs:
+  main:
+    short_description: Stable NIC names through systemd .link files
+    description:
+      - Writes /etc/systemd/network/10-<name>.link per pin and prunes its own orphans. A rename
+        applies on the next reboot. Called by the roles that own a host's network.
+    options:
+      interface_pinning_pins:
+        type: dict
+        default: {}
+        description: Final name -> {mac, or driver with type, or original_name; description,
+          rx_usecs, tx_usecs}. Never a bond, a bridge or a BMC's own NIC.
+      interface_pinning_match_type:
+        type: bool
+        default: false
+        description: Emit Type=ether in [Match], the Proxmox installer's convention.
+      interface_pinning_remove_installer_links:
+        type: bool
+        default: false
+        description: Remove the Proxmox installer's 50-pmx-*.link files.
+      interface_pinning_rebuild_initramfs:
+        type: bool
+        default: false
+        description: Rebuild the initramfs on a change; a hypervisor needs it, an endpoint does not.

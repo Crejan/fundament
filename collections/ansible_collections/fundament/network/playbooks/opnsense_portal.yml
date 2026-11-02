@@ -1,0 +1,11 @@
+---
+# Upload the captive portal templates. Run with -e fundament_firewall=<host>. A template takes
+# effect at the next service start, which disconnects active sessions: do that off-hours.
+
+- name: Deploy the captive portal templates
+  hosts: "{{ fundament_firewall }}"
+  gather_facts: false
+  tasks:
+    - name: Upload
+      ansible.builtin.include_role:
+        name: fundament.network.opnsense_captive_portal

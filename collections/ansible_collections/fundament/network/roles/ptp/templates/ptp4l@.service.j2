@@ -1,0 +1,19 @@
+[Unit]
+Description=PTP (IEEE 1588) clock on %i
+Documentation=man:ptp4l(8)
+# The port has to exist before ptp4l binds to it. %i is the interface name;
+# a pinned interface name carries no dash, so no unit-name escaping is involved.
+After=sys-subsystem-net-devices-%i.device
+Wants=sys-subsystem-net-devices-%i.device
+
+[Service]
+Type=simple
+# No -i: the config names the port in its own section, which the man page says
+# replaces the option. Every port of one instance must sit on the same PHC, and
+# here each port has a PHC of its own - hence one instance per port.
+ExecStart=/usr/sbin/ptp4l -f /etc/linuxptp/ptp4l-%i.conf
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

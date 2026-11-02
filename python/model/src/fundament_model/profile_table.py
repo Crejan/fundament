@@ -29,6 +29,7 @@ from .idp import idp_service
 from .machine import isolated_flavour
 from .netboot import bmc_redfish, provided
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
+from .opnsense import served_segments
 from .params import check_value, lookup_problem
 from .people import backend, converged, directory_services, realm_member
 from .policy import flows_to
@@ -198,6 +199,13 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "stock_kernel": lambda site, host: not isolated_flavour(site, host),
     "hardware_nvidia": lambda site, host: bool(
         (hw := _hardware(site, host)) and hw.gpu and hw.gpu.get("vendor") == "nvidia"),
+    # network collection
+    "machine": lambda site, host: site.hosts[host].kind == "machine",
+    "network_managed": lambda site, host: site.hosts[host].network_managed,
+    "router_vm": lambda site, host: site.hosts[host].placement is not None,
+    "captive_portal": lambda site, host: any(
+        (site.segments[seg].portal or {}).get("sso")
+        for seg in served_segments(site, host)),
 }
 
 

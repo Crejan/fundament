@@ -1,0 +1,5 @@
+---
+bound:
+  - network_interfaces_pins
+  - network_interfaces_netplan
+  - network_interfaces_uplink

@@ -1,0 +1,11 @@
+# Managed by fundament
+[Unit]
+Description=Decide whether public SSH must stand in for the WireGuard tunnel
+
+[Service]
+Type=oneshot
+TimeoutStartSec={{ wg_fallback_ssh_command_timeout * 4 }}s
+# The lines an operator greps for arrive under this tag, not the interpreter's own name.
+SyslogIdentifier=wg-fallback-ssh
+Environment=WG_FALLBACK_SETTINGS={{ wg_fallback_ssh_settings_file }}
+ExecStart={{ wg_fallback_ssh_kit_prefix }}/current/venv/bin/python {{ wg_fallback_ssh_cmd }}

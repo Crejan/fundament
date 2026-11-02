@@ -1,0 +1,25 @@
+---
+argument_specs:
+  main:
+    short_description: lldpd and its neighbour metrics
+    description:
+      - Runs lldpd, LLDP only, and registers an exporter of the neighbour table in the fast
+        collector tier.
+    options:
+      lldp_system_description:
+        type: str
+        required: true
+        description: The system description advertised. Bound.
+      lldp_textfile_dir:
+        type: path
+        required: true
+        description: The textfile collector's directory. Bound from the host kit.
+      lldp_interface_pattern:
+        type: str
+        default: "*"
+        description: lldpd's interface pattern (CSV, ! excludes). Bound to leave out the ports the
+          model gives a role.
+      lldp_collector_dir:
+        type: path
+        default: /etc/node_exporter/collectors/fast
+        description: The registry of the fast collector tier; the collector has no timer of its own.

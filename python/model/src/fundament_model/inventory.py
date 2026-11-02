@@ -253,6 +253,10 @@ def _host_vars(site: Site, host: str
                ) -> tuple[dict[str, Any], dict[str, str], Finding | None]:
     h = site.hosts[host]
     out, lookups, unreachable = _transport(site, host)
+    if h.kind == "appliance":
+        # network collection: pinned, never discovered; discovery on a FreeBSD image without
+        # Python hangs instead of failing, and OPNsense ships its interpreter here.
+        out["ansible_python_interpreter"] = "/usr/local/bin/python3"
     out.update({
         "fundament_host": host, "fundament_kind": h.kind,
         "fundament_classes": sorted(expand_classes(site.catalogue, h.classes)),

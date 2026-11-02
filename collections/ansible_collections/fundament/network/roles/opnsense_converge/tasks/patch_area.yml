@@ -1,0 +1,114 @@
+---
+# A few fields of items the box already holds and the repo did not make (hand-made Kea subnets): read each by the uuid the consumer found,
+# compare only the patched fields, write only the items that differ, with only
+# those fields in the body, and reconfigure once if anything was written.
+#
+# Never an upsert of a missing item: set<Item> would create one from the patch
+# alone, so an item that does not read back fails the run (opnsense_patch_plan).
+# check_mode: false on the read, as in converge_area.yml, so --check reports.
+
+- name: "Read the {{ area.name }} items this run patches"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.get_path }}/{{ item.uuid }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: "{{ opnsense_converge_read_status }}"
+  loop: "{{ opnsense_converge_wanted_patches[area.name] }}"
+  loop_control:
+    label: "{{ area.name }}: {{ item.description | default(item.uuid) }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_patch_read
+
+- name: "Say why a {{ area.name }} patch read did not come back"
+  ansible.builtin.fail:
+    msg: "{{ area.name }} read failed: {{ _read_failures | to_json }}"
+  vars:
+    _read_failures: >-
+      {{ opnsense_converge_patch_read.results
+         | fundament.network.opnsense_failures(opnsense_converge_read_status) }}
+  when: _read_failures | length > 0
+
+- name: "Decide what {{ area.name }} needs patched"
+  ansible.builtin.set_fact:
+    opnsense_converge_patch_plan: >-
+      {{ opnsense_converge_wanted_patches[area.name]
+         | fundament.network.opnsense_patch_plan(opnsense_converge_patch_read.results, area.key) }}
+
+# Always, every field: the line that says `ok` is what proves the repo matches
+# a setting someone made by hand.
+- name: "Report what {{ area.name }} would patch"
+  ansible.builtin.debug:
+    msg: >-
+      {{ (opnsense_converge_patch_plan.to_patch + opnsense_converge_patch_plan.unchanged)
+         | fundament.network.opnsense_patch_summary }}
+
+- name: "Show the {{ area.name }} patch bodies"
+  ansible.builtin.debug:
+    var: opnsense_converge_patch_plan.to_patch
+    verbosity: 1
+
+- name: "Patch the {{ area.name }} items that differ"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.set_path }}/{{ item.uuid }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ item.body }}"
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  loop: "{{ opnsense_converge_patch_plan.to_patch }}"
+  loop_control:
+    label: "{{ area.name }}: {{ item.description | default(item.uuid) }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: opnsense_converge_patch_write.json.result | default('') == 'saved'
+  register: opnsense_converge_patch_write
+
+# A field name this OPNsense does not know comes back as result "failed" with
+# the field in `validations`, named here without its value.
+- name: "Say why a {{ area.name }} patch did not take"
+  ansible.builtin.fail:
+    msg: "{{ area.name }} patch failed: {{ _write_failures | to_json }}"
+  vars:
+    _write_failures: >-
+      {{ opnsense_converge_patch_write.results | default([])
+         | fundament.network.opnsense_failures([200], 'saved') }}
+  when: _write_failures | length > 0
+
+- name: "Apply the {{ area.name }} patches"
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.apply_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: {}
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: true  # it only runs when something was written
+  register: opnsense_converge_patch_apply
+  when: opnsense_converge_patch_plan.changed
+
+- name: "Say why applying the {{ area.name }} patches did not take"
+  ansible.builtin.fail:
+    msg: "{{ area.name }} apply failed: {{ _apply_failures | to_json }}"
+  vars:
+    _apply_failures: "{{ [opnsense_converge_patch_apply] | fundament.network.opnsense_failures([200]) }}"
+  when: _apply_failures | length > 0

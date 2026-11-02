@@ -1,0 +1,10 @@
+---
+opnsense_converge_delegate: ""
+opnsense_converge_validate_certs: true
+opnsense_converge_timeout: 60
+opnsense_converge_target_confirmed: ""
+opnsense_converge_tag: "[fundament]"
+opnsense_converge_seed_prefix: ""
+opnsense_converge_areas: [alias, rule, host, subnet4, reservation, unbound_general, kea_general]
+opnsense_converge_force_apply: []
+opnsense_converge_takeover: false

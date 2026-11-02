@@ -1,0 +1,52 @@
+#!/bin/bash
+# LLDP neighbour exporter for the textfile collector. One info series per neighbour and a
+# present flag per local interface, so a lost neighbour stays a series at 0 an alert reads.
+set -u
+
+OUTPUT="{{ lldp_textfile_dir }}/lldp.prom"
+TMP="${OUTPUT}.$$.tmp"
+
+# Prometheus label values can't contain unescaped backslash, double quote or
+# newline. Escape per the exposition format spec.
+prom_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\n'
+}
+
+emit() {
+  echo '# HELP node_network_lldp_neighbor_info LLDP neighbour seen on a local interface (always 1).'
+  echo '# TYPE node_network_lldp_neighbor_info gauge'
+  echo '# HELP node_network_lldp_neighbor_present 1 if a local interface currently has an LLDP neighbour, else 0.'
+  echo '# TYPE node_network_lldp_neighbor_present gauge'
+
+  local kv iface chassis port sysname
+  kv=$(lldpctl -f keyvalue 2>/dev/null || true)
+  [ -z "$kv" ] && return 0
+
+  # lldp.<iface>.* keys. Collect the set of interfaces first.
+  local ifaces
+  ifaces=$(printf '%s\n' "$kv" | sed -n 's/^lldp\.\([^.]*\)\..*/\1/p' | sort -u)
+
+  local i
+  for i in $ifaces; do
+    chassis=$(printf '%s\n' "$kv" | sed -n "s/^lldp\.${i}\.chassis\.name=//p" | head -n1)
+    sysname=$chassis
+    port=$(printf '%s\n' "$kv" | sed -n "s/^lldp\.${i}\.port\.descr=//p" | head -n1)
+    [ -z "$port" ] && port=$(printf '%s\n' "$kv" | sed -n "s/^lldp\.${i}\.port\.ifname=//p" | head -n1)
+    [ -z "$port" ] && port=$(printf '%s\n' "$kv" | sed -n "s/^lldp\.${i}\.port\.id=//p" | head -n1)
+    local rchassis
+    rchassis=$(printf '%s\n' "$kv" | sed -n "s/^lldp\.${i}\.chassis\.id=//p" | head -n1)
+
+    if [ -n "$chassis$port$rchassis" ]; then
+      printf 'node_network_lldp_neighbor_info{interface="%s",remote_chassis="%s",remote_port="%s",remote_sysname="%s"} 1\n' \
+        "$(prom_escape "$i")" \
+        "$(prom_escape "$rchassis")" \
+        "$(prom_escape "$port")" \
+        "$(prom_escape "$sysname")"
+      printf 'node_network_lldp_neighbor_present{interface="%s"} 1\n' "$(prom_escape "$i")"
+    else
+      printf 'node_network_lldp_neighbor_present{interface="%s"} 0\n' "$(prom_escape "$i")"
+    fi
+  done
+}
+
+emit > "$TMP" && mv "$TMP" "$OUTPUT" || rm -f "$TMP"

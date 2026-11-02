@@ -192,6 +192,41 @@ profiles:
     - {role: fundament.workstation.license_peers, phase: service, os: [debian, ubuntu],
        bind: license_peers, after: [fundament.linux.host_kit],
        why: "the helper runs on the kit's interpreter"}
+  # network collection
+  # What every physical host gets: a neighbour report on its switch-facing ports.
+  network-machine:
+    - {role: fundament.network.lldp, phase: observe, when: machine, os: [debian, ubuntu],
+       bind: lldp, after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+  # A machine whose netplan is the model's, with self-service and PTP on its other ports.
+  network-endpoint:
+    # Before the directory client: it reads the uplink, and a rename may reboot.
+    - {role: fundament.network.network_interfaces, phase: os, when: network_managed,
+       os: [debian, ubuntu], bind: network_interfaces, after: [fundament.linux.base],
+       why: "base has installed the tools the apply runs on"}
+    - {role: fundament.network.workstation_network, phase: service, os: [debian, ubuntu]}
+    - {role: fundament.network.ptp, phase: service, os: [debian, ubuntu], tags: [ptp]}
+  # An outbound tunnel: before the access phase, it may be the only way in.
+  network-spoke:
+    - {role: fundament.network.wireguard_spoke, phase: os, os: [debian, ubuntu],
+       bind: wireguard_spoke}
+  # The door that opens when that tunnel is lost.
+  network-fallback:
+    - {role: fundament.network.wg_fallback_ssh, phase: harden, os: [debian, ubuntu],
+       bind: wg_fallback_ssh, after: [fundament.linux.host_kit],
+       why: "the watchdog runs on the kit's interpreter"}
+  # The receiver of the firewall's config export.
+  firewall-config-repo:
+    - {role: fundament.network.opnsense_config_repo, phase: service, os: [debian, ubuntu],
+       bind: opnsense_config_repo, after: [fundament.linux.host_kit],
+       why: "the forced command runs on the kit's interpreter"}
+  # The appliance's own rows run from the collection's playbooks, never in a converge: the class
+  # is not `managed`. The rows carry the phase and the binding.
+  firewall:
+    - {role: fundament.network.opnsense_bootstrap, phase: os, when: router_vm,
+       bind: opnsense_bootstrap}
+    - {role: fundament.network.opnsense_converge, phase: service, bind: opnsense_converge}
+    - {role: fundament.network.opnsense_captive_portal, phase: service, when: captive_portal,
+       bind: opnsense_captive_portal}
 classes:
   # A cluster node keeps its short installer name, maps it to the node's address and
   # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).

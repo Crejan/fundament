@@ -1,0 +1,139 @@
+---
+- name: Install network management tools
+  ansible.builtin.apt:
+    name:
+      - network-manager
+      - isc-dhcp-client
+      - netplan.io
+      - iproute2
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Mark BMC virtual NIC as NetworkManager-unmanaged
+  ansible.builtin.copy:
+    src: nm-unmanaged-bmc.conf
+    dest: /etc/NetworkManager/conf.d/99-unmanaged-bmc.conf
+    mode: '0644'
+    owner: root
+    group: root
+  when: network_interfaces_unmanage_bmc_nic
+  notify: Reload NetworkManager
+
+- name: Get list of existing network interfaces
+  ansible.builtin.find:
+    paths: /sys/class/net
+    file_type: any
+  register: network_interfaces_existing
+
+- name: Get MAC addresses for all interfaces
+  ansible.builtin.slurp:
+    src: "/sys/class/net/{{ item.path | basename }}/address"
+  register: network_interfaces_macs
+  loop: "{{ network_interfaces_existing.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: item.path | basename != 'lo'
+  failed_when: false
+
+- name: Warn about missing interfaces (driver may not be loaded yet)
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: interface {{ item.key }} not found. The systemd.link file is written anyway; it
+      takes effect once the driver is loaded and the machine reboots.
+  vars:
+    network_interfaces_names: "{{ network_interfaces_existing.files | map(attribute='path') | map('basename') | list }}"
+    network_interfaces_live_macs: >-
+      {{ network_interfaces_macs.results | selectattr('content', 'defined')
+         | map(attribute='content') | map('b64decode') | map('trim') | map('lower') | list }}
+  loop: "{{ network_interfaces_pins | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - item.key not in network_interfaces_names
+    - (item.value.mac | default('')) not in network_interfaces_live_macs
+
+- name: Pin interface names via systemd.link
+  ansible.builtin.include_role:
+    name: fundament.network.interface_pinning
+  vars:
+    interface_pinning_pins: "{{ network_interfaces_pins }}"
+
+- name: Find existing netplan configurations
+  ansible.builtin.find:
+    paths: /etc/netplan
+    patterns: "*.yaml,*.yml"
+  register: network_interfaces_netplan_files
+
+- name: Remove existing netplan configurations (except ours)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ network_interfaces_netplan_files.files }}"
+  when: item.path != '/etc/netplan/01-network.yaml'
+  register: network_interfaces_cleanup
+
+# A non-critical uplink lets NetworkManager drop the lease during the apply, and the host is
+# off the network with no console.
+- name: Guard against a netplan without a critical uplink
+  ansible.builtin.assert:
+    that: >-
+      ((network_interfaces_netplan.bonds | default({})) | combine(network_interfaces_netplan.ethernets))
+      [network_interfaces_uplink].critical | default(false)
+    fail_msg: "Refusing the netplan: uplink {{ network_interfaces_uplink }} is not marked critical."
+    quiet: true
+
+- name: Deploy the netplan
+  ansible.builtin.template:
+    src: netplan.yaml.j2
+    dest: /etc/netplan/01-network.yaml
+    mode: '0600'
+  register: network_interfaces_config
+
+# Root-owned, so polkit self-service cannot replace the uplink's profile. Skipped on a bond:
+# the profile assumes a physical DHCP NIC.
+- name: Create the protected uplink connection
+  ansible.builtin.template:
+    src: uplink.nmconnection.j2
+    dest: "/etc/NetworkManager/system-connections/{{ network_interfaces_uplink }}.nmconnection"
+    mode: '0600'
+    owner: root
+    group: root
+  when: network_interfaces_uplink not in (network_interfaces_netplan.bonds | default({}))
+  notify: Reload NetworkManager
+
+- name: Apply netplan configuration
+  when:
+    - interface_pinning_link_files.changed or network_interfaces_cleanup.changed or network_interfaces_config.changed
+    - not ansible_check_mode   # the async job it would wait on never started
+  block:
+    # netplan apply drops the SSH session it runs over. async+poll:0 lets the task return at
+    # once; async_status below catches real failures.
+    - name: Apply netplan (async, survives SSH drop)
+      ansible.builtin.shell: |
+        sleep 1
+        netplan apply
+        sleep 2
+        systemctl restart NetworkManager
+      async: 60
+      poll: 0
+      changed_when: true
+      register: network_interfaces_apply_job
+
+    - name: Reset SSH connection
+      ansible.builtin.meta: reset_connection
+
+    - name: Wait for host to come back after interface rename
+      ansible.builtin.wait_for_connection:
+        connect_timeout: 10
+        sleep: 5
+        delay: 3
+        timeout: 120
+
+    - name: Confirm netplan apply succeeded
+      ansible.builtin.async_status:
+        jid: "{{ network_interfaces_apply_job.ansible_job_id }}"
+      register: network_interfaces_apply_result
+      until: network_interfaces_apply_result.finished
+      retries: 12
+      delay: 5

@@ -1,0 +1,22 @@
+[Unit]
+Description=Discipline the PTP hardware clock of %i from the system clock
+Documentation=man:phc2sys(8)
+After=sys-subsystem-net-devices-%i.device ptp4l@%i.service chrony.service
+Wants=ptp4l@%i.service
+
+[Service]
+Type=simple
+# System -> PHC, never the reverse: chrony owns CLOCK_REALTIME and this unit
+# never writes it. Every master
+# port takes this one source, which is what gives its devices a common base.
+#   -c sink PHC, -s source clock, -m journal, -S step instead of slew
+#   -O sink minus source: the PHC runs the PTP time scale ptp4l announces, the
+#   system clock runs UTC, so the PHC leads by ptp_utc_offset (phc2sys(8),
+#   TIME SCALE USAGE).
+# No -w: it waits for ptp4l to synchronize, which a grandmaster never does.
+ExecStart=/usr/sbin/phc2sys -c %i -s CLOCK_REALTIME -O {{ ptp_utc_offset }} -S {{ ptp_step_threshold }} -m
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

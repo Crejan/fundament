@@ -1,0 +1,20 @@
+---
+per_host:
+  - opnsense_bootstrap_firmware_type
+  - opnsense_bootstrap_firmware_mirror
+  - opnsense_bootstrap_firmware_convert
+  - opnsense_bootstrap_dns_servers
+bound:
+  - opnsense_bootstrap_hostname
+  - opnsense_bootstrap_domain
+  - opnsense_bootstrap_timezone
+  - opnsense_bootstrap_webgui_port
+  - opnsense_bootstrap_interfaces
+  - opnsense_bootstrap_wan_gateway
+  - opnsense_bootstrap_admin_source
+  - opnsense_bootstrap_api_key
+  - opnsense_bootstrap_api_secret
+  - opnsense_bootstrap_root_password_hash
+  - opnsense_bootstrap_root_authorized_keys
+  - opnsense_bootstrap_probe_host
+  - opnsense_bootstrap_firmware_subscription

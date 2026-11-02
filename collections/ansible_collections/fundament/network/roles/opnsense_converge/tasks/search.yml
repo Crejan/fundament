@@ -1,0 +1,42 @@
+---
+# Every item of each area with a search path, read whole into
+# opnsense_converge_found ({area: [row]}). Not part of the converge, which reads
+# only the uuids it derived: a consumer searches to resolve a hand-made
+# reference (a subnet's uuid by CIDR) or to find the hand-made items a takeover
+# replaces. Read-only, so check_mode: false and --check still sees the box.
+#
+# rowCount -1 asks the bootgrid search for every row in one page; a live
+# appliance answered it for all three areas.
+
+- name: Search the areas this run resolves against
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ item.search_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: {current: 1, rowCount: -1, searchPhrase: ""}
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  loop: "{{ opnsense_converge_endpoints | selectattr('search_path', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_search
+
+- name: Say why a search did not come back
+  ansible.builtin.fail:
+    msg: "search failed: {{ _search_failures | to_json }}"
+  vars:
+    _search_failures: "{{ opnsense_converge_search.results | fundament.network.opnsense_failures([200]) }}"
+  when: _search_failures | length > 0
+
+- name: Keep what the searches found
+  ansible.builtin.set_fact:
+    opnsense_converge_found: "{{ opnsense_converge_search.results | fundament.network.opnsense_search_rows }}"

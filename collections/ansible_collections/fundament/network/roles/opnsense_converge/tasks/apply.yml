@@ -1,0 +1,29 @@
+---
+# Policy convergence over the MVC API, in catalogue order: the uuid-keyed
+# arrays first, then the fields patched on hand-made items, then the model
+# roots that switch a service on, so nothing is started before the items it
+# serves exist. An area nothing is declared for is skipped rather than emptied.
+
+- name: Converge each area this run has items for
+  ansible.builtin.include_tasks: converge_area.yml
+  loop: "{{ opnsense_converge_endpoints | selectattr('kind', 'equalto', 'item')
+            | selectattr('name', 'in', opnsense_converge_wanted | list) | list }}"
+  loop_control:
+    loop_var: area
+    label: "{{ area.name }}"
+
+- name: Patch each area this run owns fields of
+  ansible.builtin.include_tasks: patch_area.yml
+  loop: "{{ opnsense_converge_endpoints | selectattr('kind', 'equalto', 'item')
+            | selectattr('name', 'in', opnsense_converge_wanted_patches | list) | list }}"
+  loop_control:
+    loop_var: area
+    label: "{{ area.name }}"
+
+- name: Converge each service this run configures
+  ansible.builtin.include_tasks: converge_settings.yml
+  loop: "{{ opnsense_converge_endpoints | selectattr('kind', 'equalto', 'settings')
+            | selectattr('name', 'in', opnsense_converge_settings | list) | list }}"
+  loop_control:
+    loop_var: area
+    label: "{{ area.name }}"
