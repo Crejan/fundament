@@ -1,0 +1,17 @@
+---
+- name: Write the GRUB drop-in
+  ansible.builtin.template:
+    src: zz-fundament.cfg.j2
+    dest: /etc/default/grub.d/zz-fundament.cfg
+    owner: root
+    group: root
+    mode: "0644"
+  when: boot_line | length > 0 or boot_machine
+  notify: "boot: apply the boot line"
+
+- name: Remove the drop-in with nothing to write
+  ansible.builtin.file:
+    path: /etc/default/grub.d/zz-fundament.cfg
+    state: absent
+  when: boot_line | length == 0 and not boot_machine
+  notify: "boot: apply the boot line"

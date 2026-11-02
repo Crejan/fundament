@@ -106,8 +106,8 @@ newline and non-ASCII digits as a string `| int` reads. A role that
 writes an integer option into a file or a slice therefore guards it with
 `(x | string) is match('^[0-9]+\Z')` (and its bound) and renders it
 through `| int`, so the file gets the number the guard checked, never
-the raw text. The roles that do: `fail2ban`, `auditd`, `base`
-(`base_grub_timeout`), `unattended_updates` (the timeouts), `host_kit`
+the raw text. The roles that do: `fail2ban`, `auditd`, `boot`
+(`boot_grub_timeout`), `unattended_updates` (the timeouts), `host_kit`
 (`host_kit_keep_builds`).
 
 ### URL options

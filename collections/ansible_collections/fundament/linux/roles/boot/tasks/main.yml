@@ -1,0 +1,151 @@
+---
+# boot: packages, line, gettys, and the question whether the host runs what it should.
+
+- name: Refuse inputs out of grammar
+  ansible.builtin.assert:
+    that:
+      - boot_line | reject('match', '^[A-Za-z0-9_.,:=/+@%-]+\\Z') | list | length == 0
+      - boot_consoles | reject('match', '^tty[A-Za-z0-9]+(,[0-9]+[a-z0-9]*)?\\Z') | list | length == 0
+      - boot_console_speed is match('^[0-9]+\\Z')
+      - boot_grub_gfxmode is match('^[0-9]+x[0-9]+\\Z')
+      - (boot_grub_timeout | string) is match('^[0-9]+\\Z')
+    fail_msg: >-
+      boot inputs out of grammar: line {{ boot_line }}, consoles {{ boot_consoles }}, speed
+      {{ boot_console_speed }}, gfxmode {{ boot_grub_gfxmode }}, timeout {{ boot_grub_timeout }}
+
+# SMT off in the firmware without nosmt makes the declared set false. vcpus, never nproc, which
+# isolcpus itself shrinks through the affinity mask.
+- name: Refuse an isolated set beyond the host's CPUs
+  ansible.builtin.assert:
+    that: (boot_isolated_cpus | map('int') | max) < (ansible_facts['processor_vcpus'] | int)
+    fail_msg: >-
+      {{ ansible_facts['hostname'] }}: isolated CPU {{ boot_isolated_cpus | map('int') | max }} but the
+      host has {{ ansible_facts['processor_vcpus'] }} logical CPUs
+  when: boot_isolated_cpus | length > 0
+
+- name: Derive the consoles
+  ansible.builtin.set_fact:
+    boot_console_names: "{{ boot_consoles | map('regex_replace', ',.*', '') | list }}"
+    boot_console_speeds: >-
+      {{ boot_consoles | map('regex_search', '(?<=,)[0-9]+') | map('default', boot_console_speed, true) | list }}
+
+# A virtual terminal (tty<digit>...) is no serial line: no speed, no getty drop-in.
+- name: Derive the serial consoles
+  ansible.builtin.set_fact:
+    boot_serial_names: >-
+      {{ boot_console_names | zip(boot_console_speeds) | rejectattr(0, 'match', 'tty[0-9]')
+         | map(attribute=0) | list }}
+    boot_serial_speeds: >-
+      {{ boot_console_names | zip(boot_console_speeds) | rejectattr(0, 'match', 'tty[0-9]')
+         | map(attribute=1) | list }}
+
+- name: The wanted kernel on the Debian family
+  ansible.builtin.include_tasks: kernel-debian.yml
+  when:
+    - boot_kernel | length > 0
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: The wanted kernel on the RedHat family
+  ansible.builtin.include_tasks: kernel-redhat.yml
+  when:
+    - boot_kernel | length > 0
+    - ansible_facts['os_family'] == 'RedHat'
+
+- name: Find the boot tool
+  ansible.builtin.stat:
+    path: /etc/kernel/proxmox-boot-uuids
+  register: boot_tool
+
+- name: Find update-grub
+  ansible.builtin.stat:
+    path: /usr/sbin/update-grub
+  register: boot_update_grub
+
+- name: Choose the loader's mechanism
+  ansible.builtin.set_fact:
+    boot_loader: >-
+      {{ 'grubby' if ansible_facts['os_family'] == 'RedHat'
+         else 'tool' if boot_tool.stat.exists
+         else 'grub' if boot_update_grub.stat.exists else 'none' }}
+
+- name: Refuse a host with something to write and no loader to write it to
+  ansible.builtin.assert:
+    that: boot_loader != 'none' or (boot_line | length == 0 and not boot_machine)
+    fail_msg: >-
+      {{ ansible_facts['hostname'] }}: no grubby, no proxmox-boot-tool and no update-grub, so
+      the boot line {{ boot_line }} reaches nothing
+
+- name: Read the tokens the last run wrote
+  ansible.builtin.slurp:
+    src: /var/lib/fundament/boot-line
+  register: boot_recorded
+  failed_when: false
+
+- name: Derive what leaves the line
+  ansible.builtin.set_fact:
+    boot_keys: "{{ boot_line | map('regex_replace', '=.*', '') | map('replace', '-', '_') | list }}"
+    boot_stale: >-
+      {{ ((boot_recorded.content | default('') | b64decode).split() + boot_never)
+         | difference(boot_line | map('regex_replace', '=.*', '') | map('replace', '-', '_') | list) }}
+
+- name: Write the line through GRUB
+  ansible.builtin.include_tasks: line-grub.yml
+  when: boot_loader == 'grub'
+
+- name: Write the line through the boot tool
+  ansible.builtin.include_tasks: line-tool.yml
+  when: boot_loader == 'tool'
+
+- name: Write the line through grubby
+  ansible.builtin.include_tasks: line-grubby.yml
+  when: boot_loader == 'grubby'
+
+- name: Create the record's directory
+  ansible.builtin.file:
+    path: /var/lib/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# A line the role does not wholly own (the boot tool's file, grubby's entries): a token the model no
+# longer states leaves by this record; a lost file means a stale token stays, the safe side.
+- name: Record the keys written
+  ansible.builtin.template:
+    src: boot-line.j2
+    dest: /var/lib/fundament/boot-line
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create the getty drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/serial-getty@{{ item }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ boot_serial_names }}"
+
+- name: Pin the baud of each serial getty
+  ansible.builtin.template:
+    src: serial-getty.conf.j2
+    dest: "/etc/systemd/system/serial-getty@{{ item.0 }}.service.d/fundament.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ boot_serial_names | zip(boot_serial_speeds) | list }}"
+  loop_control:
+    label: "{{ item.0 }}"
+  notify: "boot: reload systemd"
+
+- name: Enable and start each serial getty
+  ansible.builtin.systemd_service:
+    name: "serial-getty@{{ item }}.service"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ boot_serial_names }}"
+
+- name: The running kernel against the wanted one
+  ansible.builtin.include_tasks: check.yml

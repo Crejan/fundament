@@ -8,7 +8,7 @@ argument_specs:
       - Package prerequisites (needrestart in list mode before any install, the site's
         mirror, the operator CLI set, the Ubuntu purge list), the host's name and hosts
         line, time zone and locale, chrony with the model's time sources, the journal cap,
-        and on machines the serial consoles, the GRUB defaults, masked sleep targets and
+        and on machines masked sleep targets and
         e2scrub where the root volume group has no free extents. Never reboots.
     options:
       base_host_name:
@@ -65,13 +65,7 @@ argument_specs:
       base_machine:
         type: bool
         default: false
-        description: The host is a machine (consoles, GRUB, sleep targets, e2scrub). Bound.
-      base_consoles:
-        type: list
-        elements: str
-        default: []
-        description: The hardware row's serial consoles, C(tty<name>[,<speed>]), first
-          the GRUB menu's. Bound.
+        description: The host is a machine (sleep targets, e2scrub). Bound.
       base_set_hostname:
         type: bool
         default: true
@@ -92,14 +86,6 @@ argument_specs:
         default: []
         description: Packages installed beside the product's operator CLI set; a site
           class value.
-      base_grub_gfxmode:
-        type: str
-        default: 1920x1080
-        description: GRUB graphics mode on a machine, C(<width>x<height>).
-      base_grub_timeout:
-        type: int
-        default: 5
-        description: GRUB menu timeout in seconds on a machine.
       base_apt_components_debian:
         type: list
         elements: str

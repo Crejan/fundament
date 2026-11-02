@@ -1,0 +1,37 @@
+---
+# The tool picks per ESP: systemd-boot reads /etc/kernel/cmdline, grub on the ESP reads GRUB's
+# files. Both are written, the unused one is inert, so the wrong file cannot be silent.
+- name: Write the GRUB side
+  ansible.builtin.include_tasks: line-grub.yml
+
+- name: Read the boot tool's line
+  ansible.builtin.slurp:
+    src: /etc/kernel/cmdline
+  register: boot_tool_line
+  failed_when: false
+
+- name: Merge into the boot tool's line
+  when: boot_tool_line.content is defined
+  block:
+    - name: Split the boot tool's line
+      ansible.builtin.set_fact:
+        boot_tool_tokens: "{{ (boot_tool_line.content | b64decode).split('\n')[0].split() }}"
+
+    # The hook stops without root=, after the write; and the file is sourced by no shell, but a
+    # token outside the grammar is not this role's to carry on.
+    - name: Refuse a line the hook would refuse
+      ansible.builtin.assert:
+        that:
+          - boot_tool_tokens | select('match', '^root=') | list | length > 0
+          - boot_tool_tokens | reject('match', '^[A-Za-z0-9_.,:=/+@%-]+\\Z') | list | length == 0
+        fail_msg: >-
+          /etc/kernel/cmdline has no root= or a token out of grammar: {{ boot_tool_tokens }}
+
+    - name: Write the boot tool's line
+      ansible.builtin.template:
+        src: kernel-cmdline.j2
+        dest: /etc/kernel/cmdline
+        owner: root
+        group: root
+        mode: "0644"
+      notify: "boot: apply the boot line"

@@ -1,0 +1,3 @@
+---
+# What the installer's defaults carry and the passphrase prompt cannot live with.
+boot_never: [quiet, rhgb]

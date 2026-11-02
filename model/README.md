@@ -325,6 +325,8 @@ container or VM `placement`, and:
 - `passthrough`: PCI addresses (`0000:41:00.0`, every function) guests may
   own; machines only.
 - `kernel_hold`: `{series, reason}`: the kernel series the host stays on.
+- `kernel`: `{flavour, isolated_cpus, cmdline: {add, remove}}`: what the host boots; also on a class
+  (`flavour`, `cmdline`), a CPU row (`isolated_cpus`, `cmdline`) and a hardware row (`cmdline`).
 - `network_managed` (default true): false leaves a cold spare's installer
   network alone.
 - `disposable` (default false): rebuilt rather than repaired; converged

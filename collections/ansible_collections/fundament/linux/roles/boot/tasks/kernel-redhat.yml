@@ -1,0 +1,41 @@
+---
+# Untested, like every rhel path today. Nothing is removed: the default is a setting here, not a
+# version order. A first kernel-rt install makes itself the default; moving back is by hand.
+- name: Enable the flavour's repository through subscription-manager
+  ansible.builtin.command:
+    argv:
+      - subscription-manager
+      - repos
+      - --enable
+      - "{{ boot_kernel.repository.RedHat | replace('{release}', ansible_facts['distribution_major_version']) }}"
+  changed_when: false
+  when:
+    - boot_kernel.repository is defined
+    - ansible_facts['distribution'] == 'RedHat'
+
+- name: Enable the flavour's repository through dnf
+  ansible.builtin.command:
+    argv:
+      - dnf
+      - config-manager
+      - --set-enabled
+      - "{{ boot_kernel.repository[ansible_facts['distribution']] }}"
+  changed_when: false
+  when:
+    - boot_kernel.repository is defined
+    - ansible_facts['distribution'] != 'RedHat'
+
+- name: Install the wanted kernel
+  ansible.builtin.dnf:
+    name: "{{ boot_kernel.packages[ansible_facts['architecture']] | default(boot_kernel.packages['any']) }}"
+    state: present
+
+- name: Keep the flavour the default across updates
+  ansible.builtin.lineinfile:
+    path: /etc/sysconfig/kernel
+    regexp: '^DEFAULTKERNEL='
+    line: "DEFAULTKERNEL={{ boot_kernel.default_package }}"
+    create: true
+    owner: root
+    group: root
+    mode: "0644"

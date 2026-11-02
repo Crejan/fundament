@@ -26,7 +26,7 @@ from fundament_secrets.slots import parse_slot
 
 from . import bindings, rolespecs
 from ._check import ANSIBLE_TAGS, LOGIN, NAME, OS_KEY, ROLE, Check
-from ._parse import named, table
+from ._parse import kernel_block, named, table
 from .entities import (
     BIOS_KEYS,
     CLASS_SLOT_NS,
@@ -68,7 +68,7 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
-              "observability", "encrypted", "presence", "realm", "accounts")
+              "observability", "encrypted", "presence", "realm", "accounts", "kernel")
 
 
 def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str]) -> tuple[CatalogueSlot, ...]:
@@ -312,12 +312,13 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
             observability=contribution_of(c, spec.get("observability"), here),
             encrypted=c.flag(spec, "encrypted", here),
             presence=c.text(spec, "presence", here, default=None, choices=PRESENCE),
-            realm=c.flag(spec, "realm", here))
+            realm=c.flag(spec, "realm", here),
+            kernel=kernel_block(c, spec.get("kernel"), here, ("flavour", "cmdline")))
     return out
 
 
 HARDWARE_KEYS = ("bmc", "memory", "memory_reserve", "cores", "wol", "consoles", "bios",
-                 "params", "cpu", "gpu", "modules")
+                 "params", "cpu", "gpu", "modules", "kernel")
 
 
 def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
@@ -361,7 +362,8 @@ def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
         wol=c.flag(data, "wol", where), consoles=c.names(data, "consoles", where),
         bios=dict(bios or {}), params=data.get("params") or {},
         cpu=c.text(data, "cpu", where, default=None, pattern=NAME), gpu=gpu,
-        modules=c.names(data, "modules", where))
+        modules=c.names(data, "modules", where),
+        kernel=kernel_block(c, data.get("kernel"), where, ("cmdline",)))
 
 
 def _cpus(c: Check, data: Any) -> dict[str, Cpu]:
@@ -372,14 +374,16 @@ def _cpus(c: Check, data: Any) -> dict[str, Cpu]:
     for name, spec in data.items():
         where = f"cpu {name}"
         if not NAME.fullmatch(str(name)) or not c.mapping(
-                spec, where, ("model", "cores", "base_mhz"), ("params",)):
+                spec, where, ("model", "cores", "base_mhz"), ("params", "kernel")):
             if not NAME.fullmatch(str(name)):
                 c.add(f"{where}: not a valid cpu name")
             continue
         out[str(name)] = Cpu(str(name), c.text(spec, "model", where) or "",
                              c.integer(spec, "cores", where, low=1) or 0,
                              c.integer(spec, "base_mhz", where, low=1) or 0,
-                             spec.get("params") or {})
+                             spec.get("params") or {},
+                             kernel_block(c, spec.get("kernel"), where,
+                                          ("isolated_cpus", "cmdline")))
     return out
 
 
@@ -782,7 +786,8 @@ def _merge(c: Check, base: Catalogue, layer: Catalogue, where: str) -> Catalogue
                   "now ships")
         definitions[name] = replace(definition, site=True)
     return replace(base, service_types={**base.service_types, **layer.service_types},
-                   classes={**base.classes, **layer.classes},
+                   classes={**base.classes,
+                            **{n: replace(k, site=True) for n, k in layer.classes.items()}},
                    hardware={**base.hardware, **layer.hardware},
                    roles={**base.roles,
                           **{n: replace(r, site=True) for n, r in layer.roles.items()}},

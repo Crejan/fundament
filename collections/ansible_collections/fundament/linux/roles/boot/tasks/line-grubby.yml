@@ -1,0 +1,48 @@
+---
+# grubby always rewrites, so the read is what makes this idempotent. All tokens in one call: its
+# add step removes a key and then appends every token, so several console= all stay.
+- name: Read the default entry's line
+  ansible.builtin.command:
+    argv: [grubby, --info=DEFAULT]
+  register: boot_grubby_info
+  changed_when: false
+  check_mode: false
+
+- name: Split the default entry's line
+  ansible.builtin.set_fact:
+    boot_grubby_tokens: >-
+      {{ (boot_grubby_info.stdout_lines | select('match', '^args=') | first
+          | regex_replace('^args=', '') | replace('"', '')).split() }}
+
+- name: Update the entries
+  ansible.builtin.command:
+    argv:
+      - grubby
+      - --update-kernel=ALL
+      - "--args={{ boot_line | join(' ') }}"
+      - "--remove-args={{ boot_stale | join(' ') }}"
+  changed_when: true
+  when: >-
+    (boot_line | difference(boot_grubby_tokens) | length > 0)
+    or (boot_grubby_tokens | map('regex_replace', '=.*', '') | map('replace', '-', '_') | list
+        | intersect(boot_stale) | length > 0)
+
+# Machine settings: the guide's way here, no grub.d exists. GRUB_CMDLINE_LINUX is grubby's and
+# GRUB_DEFAULT stays `saved`, how grubby --set-default works.
+- name: Write the machine's GRUB settings
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+  loop: >-
+    {{ [{'key': 'GRUB_GFXMODE', 'value': boot_grub_gfxmode},
+        {'key': 'GRUB_GFXPAYLOAD_LINUX', 'value': 'keep'},
+        {'key': 'GRUB_TIMEOUT', 'value': boot_grub_timeout | int}]
+       + ([{'key': 'GRUB_TERMINAL', 'value': '"console serial"'},
+           {'key': 'GRUB_SERIAL_COMMAND', 'value': '"serial --speed=' ~ boot_serial_speeds[0]
+            ~ ' --unit=' ~ (boot_serial_names[0] | regex_replace('^tty[A-Za-z]*', ''))
+            ~ ' --word=8 --parity=no --stop=1"'}] if boot_serial_names | length > 0 else []) }}
+  loop_control:
+    label: "{{ item.key }}"
+  when: boot_machine
+  notify: "boot: apply the boot line"

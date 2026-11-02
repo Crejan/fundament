@@ -20,4 +20,3 @@ bound:
   - base_time_upstream
   - base_time_allow
   - base_machine
-  - base_consoles

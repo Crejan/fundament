@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ._check import DOTTED, NAME, OS_KEY, Check
-from ._parse import named, pointers_of, prefix_of
+from ._parse import kernel_block, named, pointers_of, prefix_of
 from .addressing import host_address
 from .entities import (
     BECOME,
@@ -399,7 +399,7 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
-             "os")
+             "os", "kernel")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -452,6 +452,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         presence=c.text(data, "presence", where, default=None, choices=PRESENCE),
         secrets=pointers_of(c, data.get("secrets"), where),
         params=_params(c, data.get("params"), where),
+        kernel=kernel_block(c, data.get("kernel"), where,
+                            ("flavour", "isolated_cpus", "cmdline")),
         login=_login(c, data.get("login"), where),
         reach=_reach(c, data.get("reach"), where),
         parked=c.flag(data, "parked", where), cloud=cloud,

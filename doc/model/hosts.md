@@ -135,7 +135,7 @@ family, which has no consumer.
 ## Other host attributes
 
 `passthrough` lists the PCI devices guests may own (machines only;
-[virt.md](virt.md) checks a guest's `pci` against it). `kernel_hold`,
+[virt.md](virt.md) checks a guest's `pci` against it). `kernel` (a block, also on a class, a CPU row and a hardware row; [../linux.md#boot](../linux.md#boot)), `kernel_hold`,
 `network_managed` and `disposable` are read by the base and enroll areas;
 their meaning is the README's. `params` (role values for options a role
 declares per host) is [roles.md#parameter-values](roles.md#parameter-values);

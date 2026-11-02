@@ -1,0 +1,27 @@
+---
+# One handler, by family and tool. Never a reboot: the check at the end of the role raises the
+# flag, and the reboot actions read it.
+- name: "boot: refresh the boot tool"
+  ansible.builtin.command:
+    argv: [proxmox-boot-tool, refresh]
+  changed_when: true
+  when: boot_loader == 'tool'
+  listen: "boot: apply the boot line"
+
+- name: "boot: update-grub"
+  ansible.builtin.command:
+    argv: [update-grub]
+  changed_when: true
+  when: boot_loader == 'grub'
+  listen: "boot: apply the boot line"
+
+- name: "boot: grub2-mkconfig"
+  ansible.builtin.command:
+    argv: [grub2-mkconfig, -o, /boot/grub2/grub.cfg]
+  changed_when: true
+  when: boot_loader == 'grubby'
+  listen: "boot: apply the boot line"
+
+- name: "boot: reload systemd"
+  ansible.builtin.systemd_service:
+    daemon_reload: true

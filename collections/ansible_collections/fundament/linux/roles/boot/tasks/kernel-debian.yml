@@ -1,0 +1,36 @@
+---
+# A held meta makes apt refuse the removal below: the hold (unattended_updates) names the series.
+- name: Install the wanted kernel
+  ansible.builtin.apt:
+    name: >-
+      {{ boot_kernel.packages[ansible_facts['architecture']]
+         | default(boot_kernel.packages[ansible_facts['distribution_version']]
+         | default(boot_kernel.packages['any'])) }}
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  notify: "boot: apply the boot line"
+
+- name: List the installed packages
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${binary:Package} ${db:Status-Abbrev}\\n"]
+  register: boot_packages
+  changed_when: false
+  check_mode: false
+
+# The metas only, so they stop bringing newer kernels. Never a versioned image: that would purge
+# the running kernel's modules and every later module load fails until the next boot;
+# Remove-Unused-Kernel-Packages clears those once they are unused.
+- name: Remove the other flavours' meta packages
+  ansible.builtin.apt:
+    name: >-
+      {{ boot_packages.stdout_lines | select('search', ' ii ?$') | map('split', ' ') | map('first')
+         | select('match', boot_kernel.metas) | reject('match', boot_kernel.own) | list }}
+    state: absent
+    purge: true
+  when: >-
+    boot_packages.stdout_lines | select('search', ' ii ?$') | map('split', ' ') | map('first')
+    | select('match', boot_kernel.metas) | reject('match', boot_kernel.own) | list | length > 0
+  notify: "boot: apply the boot line"

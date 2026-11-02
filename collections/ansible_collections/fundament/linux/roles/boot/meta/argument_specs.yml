@@ -1,0 +1,58 @@
+---
+# Every input of boot; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The kernel packages and the boot command line
+    description:
+      - The one owner of a host's kernel packages and boot line. Installs the wanted flavour,
+        writes the merged line through the loader's own mechanism, pins the serial gettys, and
+        raises the reboot flag when the running kernel or line is not the wanted one.
+    options:
+      boot_line:
+        type: list
+        elements: str
+        default: []
+        description: The merged boot line, each token C(key) or C(key=value). Bound.
+      boot_machine:
+        type: bool
+        default: false
+        description: The host is a machine (consoles, GRUB menu settings). Bound.
+      boot_consoles:
+        type: list
+        elements: str
+        default: []
+        description: The hardware row's serial consoles, C(tty<name>[,<speed>]), first the
+          GRUB menu's. Bound.
+      boot_hypervisor:
+        type: bool
+        default: false
+        description: The host carries guests; the boot tool's kernel pin keeps its own
+          GRUB_DEFAULT. Bound.
+      boot_kernel:
+        type: dict
+        default: {}
+        description: The wanted flavour's row of the product's kernel table, with C(flavour),
+          C(packages), C(release), C(metas), C(own); empty leaves the kernel alone. Bound.
+      boot_isolated_cpus:
+        type: list
+        elements: str
+        default: []
+        description: The isolated logical CPU ids. Bound.
+      boot_encrypted:
+        type: bool
+        default: false
+        description: The root volume is encrypted; a new kernel may move PCR 7. Bound.
+      boot_console_speed:
+        type: str
+        default: "115200"
+        description: The speed of a serial console the hardware row names without one; a class
+          value.
+      boot_grub_gfxmode:
+        type: str
+        default: 1024x768
+        description: GRUB graphics mode on a machine, C(<width>x<height>); low so that a
+          serial-over-LAN console stays legible; a board with a screen sets its own.
+      boot_grub_timeout:
+        type: int
+        default: 5
+        description: GRUB menu timeout in seconds on a machine.

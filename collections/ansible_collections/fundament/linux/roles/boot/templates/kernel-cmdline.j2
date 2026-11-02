@@ -1,0 +1,1 @@
+{% set kept = [] %}{% for token in boot_tool_tokens %}{% set key = token | regex_replace('=.*', '') | replace('-', '_') %}{% if key not in boot_stale and key not in boot_keys %}{% set _ = kept.append(token) %}{% endif %}{% endfor %}{{ (kept + boot_line) | join(' ') }}

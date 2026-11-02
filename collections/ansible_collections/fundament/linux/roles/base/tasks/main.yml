@@ -14,10 +14,7 @@
       - base_timezone is match('^[A-Za-z0-9_+][A-Za-z0-9_+-]*(/[A-Za-z0-9_+][A-Za-z0-9_+-]*)*\\Z')
       - base_locale is match('^[A-Za-z0-9_][A-Za-z0-9_.@-]*\\Z')
       - base_journal_cap is match('^[0-9]+[KMG]\\Z')
-      - base_grub_gfxmode is match('^[0-9]+x[0-9]+\\Z')
-      - (base_grub_timeout | string) is match('^[0-9]+\\Z')
       - base_packages_extra | reject('match', '^[A-Za-z0-9][A-Za-z0-9+._-]*\\Z') | list | length == 0
-      - base_consoles | reject('match', '^tty[A-Za-z0-9]+(,[0-9]+[a-z0-9]*)?\\Z') | list | length == 0
       - (base_time_servers + base_time_upstream) | reject('match', '^[0-9A-Za-z.:-]+\\Z') | list | length == 0
       - base_time_allow | reject('match', '^[0-9a-f.:]+/[0-9]+\\Z') | list | length == 0
       - base_mirror_debian == '' or base_mirror_debian is match(base_mirror)
@@ -25,8 +22,7 @@
     fail_msg: >-
       base inputs out of grammar: host {{ base_host_name }}, fqdn {{ base_fqdn }}, zone
       {{ base_timezone }}, locale {{ base_locale }}, journal cap {{ base_journal_cap }},
-      gfxmode {{ base_grub_gfxmode }}, extras {{ base_packages_extra }}, consoles
-      {{ base_consoles }}, time {{ base_time_servers + base_time_upstream }}
+      extras {{ base_packages_extra }}, time {{ base_time_servers + base_time_upstream }}
       allow {{ base_time_allow }}, mirror {{ base_mirror_debian }}, hosts address
       {{ base_hosts_address }} (a class without the loopback line needs the model's address,
       neither loopback nor unspecified, decisions 51 and 53)
@@ -73,6 +69,6 @@
     mode: "0644"
   notify: "base: restart journald"
 
-- name: Consoles, GRUB, sleep targets and e2scrub of a machine
+- name: Sleep targets and e2scrub of a machine
   ansible.builtin.include_tasks: machine.yml
   when: base_machine

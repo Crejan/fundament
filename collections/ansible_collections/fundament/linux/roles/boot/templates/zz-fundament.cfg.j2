@@ -1,0 +1,18 @@
+# fundament boot: last by name, so it follows a cloud image's 50- file. /etc/default/grub is the
+# package's and stays untouched.
+{% if boot_line | length > 0 %}
+GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX {{ boot_line | join(' ') }}"
+{% endif %}
+{% if boot_machine %}
+GRUB_CMDLINE_LINUX_DEFAULT=""
+{% if not boot_hypervisor %}
+GRUB_DEFAULT=0
+{% endif %}
+{% if boot_serial_names | length > 0 %}
+GRUB_TERMINAL="console serial"
+GRUB_SERIAL_COMMAND="serial --speed={{ boot_serial_speeds[0] }} --unit={{ boot_serial_names[0] | regex_replace('^tty[A-Za-z]*', '') }} --word=8 --parity=no --stop=1"
+{% endif %}
+GRUB_GFXMODE={{ boot_grub_gfxmode }}
+GRUB_GFXPAYLOAD_LINUX=keep
+GRUB_TIMEOUT={{ boot_grub_timeout | int }}
+{% endif %}

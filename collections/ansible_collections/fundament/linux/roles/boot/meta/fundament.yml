@@ -1,0 +1,10 @@
+---
+# Options the profile row's binding (bind_boot) alone sets; no level may.
+bound:
+  - boot_line
+  - boot_machine
+  - boot_consoles
+  - boot_hypervisor
+  - boot_kernel
+  - boot_isolated_cpus
+  - boot_encrypted

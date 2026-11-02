@@ -1,0 +1,53 @@
+# The kernel flavours the product installs, per OS family; no site layer. `packages` by the
+# host's architecture, its distribution's release or `any`. `release` is the pattern a running
+# kernel of the flavour matches. `metas` matches every kernel meta package of the family (never
+# a versioned image), `own` this flavour's: what the first matches and the second does not is
+# removed, so it stops bringing newer kernels.
+debian:
+  metas: '^linux-(image|headers)-(rt-)?(amd64|arm64)$'
+  flavours:
+    generic:
+      packages: {x86_64: [linux-image-amd64, linux-headers-amd64], aarch64: [linux-image-arm64, linux-headers-arm64]}
+      own: '^linux-(image|headers)-(amd64|arm64)$'
+      release: '^(?!.*-(rt|cloud)-).*-(amd64|arm64)\Z'
+    realtime:
+      isolation: true
+      packages: {x86_64: [linux-image-rt-amd64, linux-headers-rt-amd64], aarch64: [linux-image-rt-arm64, linux-headers-rt-arm64]}
+      own: '^linux-(image|headers)-rt-(amd64|arm64)$'
+      release: '-rt-(amd64|arm64)\Z'
+ubuntu:
+  metas: '^linux-((image|headers|tools|modules-extra)-)?(generic|virtual|lowlatency|realtime)(-hwe-[0-9.]+)?$'
+  flavours:
+    generic:
+      packages: {any: [linux-image-generic, linux-headers-generic]}
+      own: '^linux-((image|headers|tools|modules-extra)-)?generic$'
+      release: '-generic\Z'
+    # The same release suffix as generic: only the next-boot question tells them apart.
+    hwe:
+      packages:
+        "22.04": [linux-image-generic-hwe-22.04, linux-headers-generic-hwe-22.04]
+        "24.04": [linux-image-generic-hwe-24.04, linux-headers-generic-hwe-24.04]
+      own: '^linux-((image|headers|tools|modules-extra)-)?generic-hwe-[0-9.]+$'
+      release: '-generic\Z'
+    lowlatency:
+      packages: {any: [linux-image-lowlatency, linux-headers-lowlatency]}
+      own: '^linux-((image|headers|tools|modules-extra)-)?lowlatency(-hwe-[0-9.]+)?$'
+      release: '-lowlatency\Z'
+    realtime:
+      isolation: true
+      packages: {any: [linux-image-realtime, linux-headers-realtime, linux-tools-realtime]}
+      own: '^linux-((image|headers|tools|modules-extra)-)?realtime$'
+      release: '-realtime\Z'
+# Untested, like every rhel path today.
+rhel:
+  flavours:
+    generic:
+      packages: {any: [kernel]}
+      default_package: kernel-core
+      release: '\.(x86_64|aarch64)\Z'
+    realtime:
+      isolation: true
+      packages: {x86_64: [kernel-rt]}
+      default_package: kernel-rt-core
+      repository: {RedHat: "rhel-{release}-for-x86_64-rt-rpms", Rocky: rt, AlmaLinux: rt}
+      release: '\+rt\Z'

@@ -268,6 +268,15 @@ class ServiceType:
 
 
 @dataclass(frozen=True)
+class KernelBlock:
+    """One level's statement about the kernel; which fields a level may write: `machine`."""
+    flavour: str | None = None  # a word of kernels.yml, or none: the kernel is left alone
+    isolated_cpus: str | None = None  # logical CPU ids as isolcpus counts them, or none
+    add: tuple[str, ...] = ()  # boot-line tokens, key or key=value
+    remove: tuple[str, ...] = ()  # keys taken off the lower levels
+
+
+@dataclass(frozen=True)
 class HostClass:
     name: str
     description: str
@@ -285,6 +294,8 @@ class HostClass:
     encrypted: bool = False  # its hosts install onto an encrypted layout
     presence: str | None = None  # always, on-demand, ephemeral: whether a host is expected up
     realm: bool = False  # carries the directory client: its hosts join a directory site's realm
+    kernel: KernelBlock | None = None  # fundament.linux.boot: flavour, cmdline
+    site: bool = False  # `catalogue._merge` sets it: a site's class outranks a product's
 
 
 @dataclass(frozen=True)
@@ -306,6 +317,7 @@ class HardwareProfile:
     cpu: str | None = None  # the cpus.yml row: values that follow the CPU, not the board
     gpu: dict[str, str] | None = None  # {vendor, driver}
     modules: tuple[str, ...] = ()  # out-of-tree NIC driver modules the board needs
+    kernel: KernelBlock | None = None  # fundament.linux.boot: cmdline
 
 
 @dataclass(frozen=True)
@@ -316,6 +328,7 @@ class Cpu:
     cores: int
     base_mhz: int
     params: dict[str, Any]  # <role>.<option> -> value
+    kernel: KernelBlock | None = None  # fundament.linux.boot: isolated_cpus, cmdline
 
 
 @dataclass(frozen=True)
@@ -526,6 +539,7 @@ class Host:
     parked: bool = False  # kept in the model, reached by no converge
     cloud: CloudPlacement | None = None  # a cloud_vm's booking
     os: str | None = None  # an OS definition's key; required on a managed host
+    kernel: KernelBlock | None = None  # fundament.linux.boot: every field
 
 
 @dataclass(frozen=True)

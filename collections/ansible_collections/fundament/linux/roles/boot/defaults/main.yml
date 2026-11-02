@@ -1,0 +1,12 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+boot_line: []
+boot_machine: false
+boot_consoles: []
+boot_hypervisor: false
+boot_kernel: {}
+boot_isolated_cpus: []
+boot_encrypted: false
+boot_console_speed: "115200"
+boot_grub_gfxmode: 1024x768
+boot_grub_timeout: 5

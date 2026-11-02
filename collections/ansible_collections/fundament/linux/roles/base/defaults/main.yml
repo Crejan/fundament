@@ -9,13 +9,10 @@ base_time_servers: []
 base_time_upstream: []
 base_time_allow: []
 base_machine: false
-base_consoles: []
 base_set_hostname: true
 base_hosts_loopback: true
 base_journal_cap: 1G
 base_packages_extra: []
-base_grub_gfxmode: 1920x1080
-base_grub_timeout: 5
 base_apt_components_debian: [main, contrib, non-free, non-free-firmware]
 base_apt_components_ubuntu: [main, restricted, universe, multiverse]
 base_apt_pockets_debian: [release, updates]

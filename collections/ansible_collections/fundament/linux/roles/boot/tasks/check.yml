@@ -1,0 +1,80 @@
+---
+# Three questions, last in the role. A wanted state one reboot away is no failure: the flag
+# carries it, which fundament_reboot_required, its alert and the reboot actions read unchanged. A
+# reboot that would not help is one.
+- name: List the installed kernels (Debian family)
+  ansible.builtin.command:
+    argv: [linux-version, list]
+  register: boot_installed
+  changed_when: false
+  check_mode: false
+  when:
+    - boot_kernel | length > 0
+    - ansible_facts['os_family'] == 'Debian'
+
+# GRUB boots the newest, whatever its flavour, so a wanted kernel can be installed and never boot.
+- name: Ask which kernel the next boot takes (Debian family)
+  ansible.builtin.command:
+    argv: [linux-version, sort]
+    stdin: "{{ boot_installed.stdout }}"
+  register: boot_next_debian
+  changed_when: false
+  check_mode: false
+  when:
+    - boot_kernel | length > 0
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Ask which kernel the next boot takes (RedHat family)
+  ansible.builtin.command:
+    argv: [grubby, --default-kernel]
+  register: boot_next_redhat
+  changed_when: false
+  check_mode: false
+  when:
+    - boot_kernel | length > 0
+    - ansible_facts['os_family'] == 'RedHat'
+
+- name: Refuse a wanted kernel that would not boot
+  ansible.builtin.assert:
+    that: boot_next is search(boot_kernel.release)
+    fail_msg: >-
+      {{ ansible_facts['hostname'] }}: the next boot takes {{ boot_next }}, not the wanted flavour
+      {{ boot_kernel.flavour }}; a reboot would not help.
+      {{ 'Run grubby --set-default.' if ansible_facts['os_family'] == 'RedHat'
+         else 'That newer kernel is another flavour: purge it by hand.' }}
+  vars:
+    boot_next: >-
+      {{ (boot_next_redhat.stdout | trim) if ansible_facts['os_family'] == 'RedHat'
+         else (boot_next_debian.stdout_lines | last) }}
+  when: boot_kernel | length > 0
+
+- name: Read the running line
+  ansible.builtin.slurp:
+    src: /proc/cmdline
+  register: boot_running_line
+
+- name: Compare what runs with what is wanted
+  ansible.builtin.set_fact:
+    boot_wrong_kernel: "{{ boot_kernel | length > 0 and ansible_facts['kernel'] is not search(boot_kernel.release) }}"
+    boot_missing_tokens: "{{ boot_line | difference((boot_running_line.content | b64decode).split()) }}"
+
+- name: Raise the reboot flag
+  ansible.builtin.file:
+    path: /var/run/reboot-required
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+  when: boot_wrong_kernel or boot_missing_tokens | length > 0
+
+- name: Report what the reboot is for
+  ansible.builtin.debug:
+    msg: >-
+      {{ ansible_facts['hostname'] }} needs a reboot:
+      {{ ('runs ' ~ ansible_facts['kernel'] ~ ', wants flavour ' ~ boot_kernel.flavour ~ '. ') if boot_wrong_kernel else '' }}
+      {{ ('the running line lacks ' ~ boot_missing_tokens | join(' ') ~ '. ') if boot_missing_tokens | length > 0 else '' }}
+      {{ 'A kernel signed under another certificate moves PCR 7: the first boot may stop at the
+      passphrase prompt on the console, and the converge after it rebinds.' if boot_encrypted else '' }}
+  when: boot_wrong_kernel or boot_missing_tokens | length > 0

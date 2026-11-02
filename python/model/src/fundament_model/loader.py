@@ -53,6 +53,7 @@ from .load_policy import check_rules, policy_of, validate_policy
 from .load_storage import backups_of, check_storage, storage_of
 from .load_svc import check_forwards, services_of, validate_dhcp, validate_services
 from .load_virt import check_guests, check_mounts, virt_of
+from .machine import check_kernels
 from .people import directory_services as directory_services_of
 from .profile_table import check_table
 from .resolve import resolve_addresses, resolve_names
@@ -370,6 +371,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         c.problems += check_servers(site)
         c.problems += derive(site)[2]
         c.problems += check_table(site)
+        c.problems += check_kernels(site)
         c.problems += check_inventory(site)
         c.problems += check_reach(site)
     check_storage(c, site)

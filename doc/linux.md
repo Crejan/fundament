@@ -12,6 +12,7 @@ variables, so no site value replaces them.
 |---|---|---|
 | `base` | `base`, every managed host, first | [base](#base) |
 | `host_kit` | `base`, every managed host | [host_kit](#host_kit) |
+| `boot` | `base`, predicate `own_kernel`, `os` | [boot](#boot) |
 | `admin_keys` | `base`, phase `access` | [admin_keys](#admin_keys) |
 | `unattended_updates` | `base`, phase `harden` | [unattended_updates](#unattended_updates) |
 | `fail2ban` | `base`, predicate `ssh_beyond_segment`, `harden` | [fail2ban](#fail2ban) |
@@ -44,16 +45,15 @@ every earlier kernel or hook change. A container gets `base`, `admin_keys`,
 ## base
 
 Package prerequisites, name, time zone, locale, time sources, journal cap and, on
-a machine, consoles, GRUB, masked sleep targets and e2scrub. Reboots nothing.
+a machine, masked sleep targets and e2scrub. Reboots nothing.
 
 Inputs bound by `bind_base`: `base_host_name`, `base_fqdn` (`query.fqdn`),
 `base_hosts_address` (only where `base_hosts_loopback` is false),
 `base_mirror_debian`, `base_mirror_rhel`, `base_timezone`, `base_locale`,
 `base_time_servers` (without the host's own addresses), `base_time_upstream` and
-`base_time_allow` (on an `ntp` provider), `base_machine`, `base_consoles`. Class
+`base_time_allow` (on an `ntp` provider), `base_machine`. Class
 values: `base_set_hostname`, `base_hosts_loopback`, `base_journal_cap`,
-`base_packages_extra`, `base_grub_gfxmode`, `base_grub_timeout`,
-`base_apt_components_*`, `base_apt_pockets_*`.
+`base_packages_extra`, `base_apt_components_*`, `base_apt_pockets_*`.
 
 Traps:
 
@@ -69,9 +69,6 @@ Traps:
   `base_hosts_loopback` false (`hypervisor`) the address is the model's: a cluster
   node's name on a loopback line breaks the cluster stack's lookup. No address
   derives: a `Refusal`, never a fallback to `127.0.1.1`.
-- The kernel `console=` list keeps `tty0` first, the hardware row's order after it:
-  the last becomes `/dev/console` and shows the disk passphrase prompt. On RedHat
-  serial consoles are reported, not written.
 - e2scrub is masked where the root volume group has no free extent, since its reap
   then hangs every boot.
 - chrony's unit drop-in restarts it whenever it stops: a clock past Kerberos
@@ -181,6 +178,77 @@ reasons: module docstrings. What it fixes:
 - A unit's program logs with `log.journal`, an entered one with `syslogger.syslog_journal`.
 - `backup.ledger` keeps a freshness series per (source, target): a failed listing
   never deletes a series.
+
+## boot
+
+The one owner of what a host boots: the kernel packages, the boot command line, GRUB's menu settings
+and the serial gettys. A host that does not own its kernel (a container, an appliance) has no row.
+It reboots nothing.
+
+Inputs bound by `bind_boot`: `boot_line`, `boot_machine`, `boot_consoles`, `boot_hypervisor`,
+`boot_kernel`, `boot_isolated_cpus`, `boot_encrypted`. Class or hardware values:
+`boot_console_speed`, `boot_grub_gfxmode` (`1024x768`, so a serial-over-LAN console stays legible;
+a board with a screen sets its own), `boot_grub_timeout`.
+
+### The kernel block
+
+A `kernel:` block on a level of the model; each field where it follows:
+
+| Field | Hardware | CPU row | Class | Host | Rule |
+|---|---|---|---|---|---|
+| `flavour` | | | yes | yes | The highest level wins; two classes at one level disagreeing are refused; `none` clears, the kernel is left alone |
+| `isolated_cpus` | | yes | | yes | Logical ids, the host's over its CPU's, a whole set, never merged; `none` clears. Inert on a CPU row under a flavour without isolation; refused on the host there. CPU 0 is refused |
+| `cmdline: {add, remove}` | yes | yes | yes | yes | Merged, low to high: hardware, CPU, product class, site class, host |
+
+A token is `key` or `key=value`; `-` and `_` in a key are equal. Two levels adding one key with
+different values is refused: the higher level says `remove: [key]` and adds its own. These keys are
+no level's: `console` (the board's `consoles`), `isolcpus`, `nohz_full`, `rcu_nocbs` (derived from
+`isolated_cpus`), `quiet`, `rhgb` (they hide the passphrase prompt), `root`, `boot`, `rootflags`,
+`initrd`, `BOOT_IMAGE`.
+
+The line: `console=tty0`, then the hardware row's consoles in order (the last becomes
+`/dev/console`), then `isolcpus=domain,managed_irq,<set> nohz_full=<set> rcu_nocbs=<set>`, then the
+merge. `domain` is written out because any flag list drops the implicit default.
+
+The flavours, per family, are product data: `catalogue/kernels.yml`, `generic`, `hwe`, `lowlatency`,
+`realtime`, with their packages, the release pattern of a running kernel, and which meta packages
+are theirs. No IOMMU token derives yet: the CPU row names no vendor, so a hypervisor with passthrough
+states them with `cmdline.add` until `fundament.virt` hands them over.
+
+### How the line is written
+
+| Host | The line | Applied by |
+|---|---|---|
+| RedHat family (untested) | `grubby --update-kernel=ALL`, read first since it always rewrites; `/etc/default/grub` for menu settings, never its `GRUB_CMDLINE_LINUX` or `GRUB_DEFAULT` | `grub2-mkconfig` on a setting |
+| `/etc/kernel/proxmox-boot-uuids` present | `/etc/default/grub.d/zz-fundament.cfg` and `/etc/kernel/cmdline` | `proxmox-boot-tool refresh` |
+| Otherwise `update-grub` present | The drop-in | `update-grub` |
+| None, with something to write | The role fails, naming the host | |
+
+Traps:
+
+- `/etc/default/grub` is the package's; the drop-in is last by name, so it follows a cloud image's
+  `50-` file. It appends to `GRUB_CMDLINE_LINUX`, since the recovery entry needs the consoles too.
+- The boot tool chooses per ESP, so both files are written and the unused one is inert; writing one
+  by a guess is a silent failure on a grub-on-ESP host.
+- `GRUB_DEFAULT=0` on a machine, never on a hypervisor: `proxmox-boot-tool kernel pin` writes its own.
+- `/etc/kernel/cmdline` and grubby's entries hold the installer's tokens, which the role keeps:
+  `/var/lib/fundament/boot-line` records the keys it wrote, so only those leave when the model stops
+  stating them. A lost record leaves a stale token, the safe side.
+- A role adding its own token to `/etc/kernel/cmdline` keeps it: the merge only removes recorded keys.
+
+### A kernel not wanted
+
+Last in the role, three questions: does the running kernel match the flavour; is every token of the
+line in `/proc/cmdline`; does the next boot take the flavour (Debian family: the newest of
+`linux-version list`, since GRUB boots the newest whatever its flavour; RedHat: `grubby
+--default-kernel`).
+
+A reboot away raises `/var/run/reboot-required` and reports why, which `fundament_reboot_required`, its
+alert and the reboot actions read unchanged. A next boot of another flavour fails the host: a reboot
+would not help. Purge the newer kernel by hand. Only the other flavours' meta packages are removed, so
+they stop bringing newer kernels; a versioned image never, because purging the running kernel's
+modules breaks every module load until the next boot. A kernel signed under another certificate moves
+PCR 7, so on an encrypted host the report says the first boot may stop at the passphrase prompt.
 
 ## admin_keys
 
@@ -532,6 +600,7 @@ Traps:
 - `maintenance.yml` windows; `kernel_hold` on a host whose board needs it.
 - The `admin-sources` group in `policy.yml`, including the controller's source.
 - Persons with `root` and their keys. Hardware rows: `consoles`, `tpm`.
+- `kernel:` blocks where a host's kernel or line differs from the distribution's ([boot](#boot)).
 - A class with `encrypted` and its `disk-passphrase` slot; `shared_slots` for one fleet value.
 - On a class whose `base_hosts_loopback` is false: each host's attachment on its cluster's link
   segment or a zoned segment.
