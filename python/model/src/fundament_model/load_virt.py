@@ -119,9 +119,11 @@ def placement_of(c: Check, raw: Any, kind: str | None, where: str) -> Placement 
         return None
     vm_keys = sorted(k for k in raw if k in VM_DEFAULTS)
     ct_keys = sorted(k for k in raw if k in CONTAINER_DEFAULTS)
+    # An appliance with a placement is a VM of its parent (a router VM).
+    is_vm = kind in ("vm", "appliance")
     if kind == "container" and vm_keys:
         c.add(f"{here}: {', '.join(vm_keys)} belong to a vm, not a container")
-    if kind == "vm" and ct_keys:
+    if is_vm and ct_keys:
         c.add(f"{here}: {', '.join(ct_keys)} belong to a container, not a vm")
     parent = c.text(raw, "parent", here, pattern=NAME)
     vmid = c.integer(raw, "vmid", here, low=100)
@@ -133,7 +135,7 @@ def placement_of(c: Check, raw: Any, kind: str | None, where: str) -> Placement 
         storage=c.text(raw, "storage", here, default=None, pattern=NAME),
         efi_storage=c.text(raw, "efi_storage", here, default=None, pattern=NAME),
         image=c.text(raw, "image", here, default=None, pattern=NAME),
-        vm=_vm(c, raw, here) if kind == "vm" else {},
+        vm=_vm(c, raw, here) if is_vm else {},
         container=_container(c, raw, here) if kind == "container" else {})
 
 

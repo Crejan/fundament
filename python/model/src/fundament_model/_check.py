@@ -26,6 +26,13 @@ ANSIBLE_TAGS = ("all", "always", "never", "tagged", "untagged")
 LOGIN = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 LOGIN_RULE = "a lowercase letter or _, then lowercase letters, digits, _ or -, at most 32"
 
+
+def ref_entity(login: str) -> str:
+    """A login as the entity segment of its secret refs (`account/<segment>/password`): a ref
+    segment is a slug and a realm's login need not be. The load refuses two logins of one
+    segment and a login with none (`load_identity`)."""
+    return login.strip("_-").replace("_", "-")
+
 _MISSING = object()
 
 

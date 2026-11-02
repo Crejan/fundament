@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Any
 
-from ._check import LOGIN, LOGIN_RULE
+from ._check import LOGIN, LOGIN_RULE, ref_entity
 from .edge import push_targets
 from .entities import (
     ACCESS_ALL,
@@ -114,7 +114,8 @@ def realm(site: Site) -> RealmInfo:
     r = site.identity.realm
     servers = tuple(h for s in directory_services(site) for h in providers(site, s))
     return RealmInfo(
-        name=site.info.realm, domain=site.info.base_domain, servers=servers,
+        name=site.info.realm, domain=(r.domain if r else None) or site.info.base_domain,
+        servers=servers,
         max_life=r.max_life if r else None, max_renew=r.max_renew if r else None,
         reauth_after=(r.reauth_after or r.max_life) if r else None,
         auth_types=r.auth_types if r else (), default_shell=r.default_shell if r else None,
@@ -259,7 +260,7 @@ def local_users(site: Site, host: str) -> list[LocalUser]:
             out.append(LocalUser(
                 p.login, "person", p.uid, tuple((g, groups[g].gid) for g in p.groups or ()),
                 p.keys, NOLOGIN if p.login_method == "none" else shell, None,
-                refs.get(f"person/{p.login}", ())))
+                refs.get(f"person/{ref_entity(p.login)}", ())))
     for acct in active_accounts(site).values():
         if acct.kind in ("service", "shared") and set(acct.groups) & allowed:
             keys = (acct.pubkey,) if acct.pubkey else tuple(
@@ -267,7 +268,8 @@ def local_users(site: Site, host: str) -> list[LocalUser]:
                 for k in p.keys)
             out.append(LocalUser(acct.name, acct.kind, acct.uid,
                                  tuple((g, groups[g].gid) for g in acct.groups), keys,
-                                 acct.shell, acct.home, refs.get(f"account/{acct.name}", ())))
+                                 acct.shell, acct.home,
+                                 refs.get(f"account/{ref_entity(acct.name)}", ())))
     return out
 
 

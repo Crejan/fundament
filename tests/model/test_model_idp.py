@@ -56,7 +56,7 @@ def test_issuer_and_federation(site):
         "https://id.example.org/realms/example/account", "example")
     fed = idp_federation(site)
     assert (fed.url, fed.base_dn, fed.users_dn) == (
-        "ldaps://dir1.office.example.org:636", "dc=example,dc=org",
+        "ldaps://dir1.realm.example.org:636", "dc=example,dc=org",
         "cn=users,cn=accounts,dc=example,dc=org")
     assert (fed.bind_account, fed.bind_ref) == ("idp-bind", "account/idp-bind/password")
     assert "team" in fed.groups

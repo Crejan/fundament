@@ -20,6 +20,7 @@ from fundament_model import (
     snapshot_policy,
     volumes_on,
 )
+from fundament_model.bindings import bind_nfs_server
 from fundament_model.datasets import Restorable
 
 
@@ -202,3 +203,12 @@ def test_a_dataset_carries_its_pool_name_on_the_host(second):
         "tank-hv2", "hv2", "tank", "/tank")
     with pytest.raises(ModelError, match="no dataset or pool tank-hv9"):
         zfs_dataset(second, "tank-hv9")
+
+
+def test_sync_false_renders_async(copy):
+    copy.replace("storage.yml", "options: {crossmnt: true}",
+                 "options: {crossmnt: true, sync: false}")
+    site = copy.load()
+    host = site.services[site.storage.shares["homes"].service].provider_host
+    line = bind_nfs_server(site, host)["nfs_server_exports"]["/srv/homes"]["options"]
+    assert line == "rw,async,no_subtree_check,root_squash,crossmnt,sec=krb5p"

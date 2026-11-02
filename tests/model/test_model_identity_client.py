@@ -23,6 +23,8 @@ from fundament_model import bindings as bindings_module
 from fundament_model.bindings import Refusal
 from fundament_model.loader import layout_reads
 from fundament_model.profile_table import PREDICATES, binding_refusals, realm_ca_consumer
+from fundament_model.query import fqdn, shares_for_class
+from fundament_model.query import names as query_names
 from fundament_model.secret_slots import derive
 
 IDENTITY_ROLES = ("fundament.linux.identity_client", "fundament.linux.login_gate",
@@ -96,9 +98,9 @@ def test_the_join_slot_is_the_ref_of_the_hosts_own_slot(site):
 def test_the_client_binding_on_both_kinds_of_member(site):
     desk = bound(site, "desk1", "identity_client")
     assert desk["identity_client_realm"] == "EXAMPLE.ORG"
-    assert desk["identity_client_domain"] == "example.org"
-    assert desk["identity_client_fqdn"] == "desk1.office.example.org"
-    assert desk["identity_client_servers"] == ["dir1.office.example.org"]
+    assert desk["identity_client_domain"] == "realm.example.org"
+    assert desk["identity_client_fqdn"] == "desk1.realm.example.org"
+    assert desk["identity_client_servers"] == ["dir1.realm.example.org"]
     assert desk["identity_client_canonical_domains"][-1] == "example.org"
     assert desk["identity_client_mkhomedir"] is False  # /home is the homes share
     assert desk["identity_client_ifp_uids"] == ["root"]
@@ -148,8 +150,8 @@ def test_a_missing_ca_file_loads_and_refuses_every_member(copy):
 
 
 def test_a_member_without_an_fqdn_is_refused(site, monkeypatch):
-    real = bindings_module.fqdn
-    monkeypatch.setattr(bindings_module, "fqdn",
+    real = bindings_module.realm_name
+    monkeypatch.setattr(bindings_module, "realm_name",
                         lambda s, h: None if h == "jump" else real(s, h))
     found = binding_refusals(site, "jump")
     assert "no attachment on a zoned segment" in found[
@@ -191,3 +193,30 @@ def test_a_ca_file_that_is_not_certificates_alone_is_refused(copy, mutate, probl
         copy.load()
 
 
+
+
+# fix-b: a member's name in the realm ------------------------------------------------------
+
+def test_the_realm_binds_its_domain_and_the_segment_name_stays_in_dns(site):
+    client = bindings_module.bind_identity_client(site, "jump")
+    assert client["identity_client_fqdn"] == "jump.realm.example.org"
+    assert client["identity_client_domain"] == "realm.example.org"
+    assert all(s.endswith(".realm.example.org") for s in client["identity_client_servers"])
+    assert bindings_module.bind_base(site, "jump")["base_fqdn"] == "jump.realm.example.org"
+    names = {n.fqdn for n in query_names(site, "jump")}
+    assert {"jump.realm.example.org", fqdn(site, "jump")} <= names
+
+
+def test_a_kerberos_share_mounts_the_servers_realm_name(site):
+    homes = next(m for m in shares_for_class(site, "workstation") if m.share == "homes")
+    provider = site.services[site.storage.shares["homes"].service].provider_host
+    assert homes.server == f"{provider}.realm.example.org"
+    assert bindings_module.bind_nfs_server(site, provider)[
+        "nfs_server_fqdn"] == homes.server
+
+
+def test_a_realm_domain_without_a_directory_is_refused(second_copy):
+    second_copy.append("identity.yml", "realm:\n  ticket: {max_life: 18h, max_renew: 7d}\n"
+                       "  domain: realm.example.net\n")
+    with pytest.raises(ModelError, match="domain names the directory's members"):
+        second_copy.load()

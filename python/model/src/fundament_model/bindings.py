@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import backup_plan, opnsense
-from ._check import DOTTED
+from ._check import DOTTED, ref_entity
 from .cloud import node_tunnel
 from .datasets import (
     backups_on,
@@ -37,6 +37,7 @@ from .entities import (
     ACCESS_ALL,
     BIND_KIND,
     BMC_INTERFACE,
+    KERBEROS_SEC,
     SSH_FORWARDING_CLOSED,
     SSH_FORWARDING_OPEN,
     Site,
@@ -73,6 +74,7 @@ from .query import (
     hosts_with_class,
     os_like,
     providers,
+    realm_name,
     require_host,
     shares_for_class,
 )
@@ -209,7 +211,10 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
     machine = h.kind == "machine"
     return {
         "base_host_name": host,
-        "base_fqdn": fqdn(site, host) or "",
+        # A member's hostname is its realm name: the directory's install and restore compare
+        # the two, and its role would otherwise fight this one over /etc/hostname.
+        "base_fqdn": (realm_name(site, host) if realm_member(site, host)
+                      else fqdn(site, host)) or "",
         "base_hosts_address": "" if loopback else hosts_address(site, host),
         "base_mirror_debian": site.info.mirrors.get("debian", ""),
         "base_mirror_rhel": site.info.mirrors.get("rhel", ""),
@@ -356,7 +361,7 @@ def _realm_ca_or_refusal(site: Site, host: str) -> list[str] | Refusal:
 
 
 def _fqdn_or_refusal(site: Site, host: str, what: str) -> str | Refusal:
-    name = fqdn(site, host)
+    name = realm_name(site, host)
     if name is None:
         return Refusal(f"host {host}: {what} holds no attachment on a zoned segment, so it "
                        "has no FQDN; a realm principal is never guessed")
@@ -382,7 +387,7 @@ def bind_identity_client(site: Site, host: str) -> dict[str, Any]:
     where = f"host {host} identity_client"
     servers: list[str] | Refusal = []
     for server in info.servers:
-        name = fqdn(site, server)
+        name = realm_name(site, server)
         if name is None:
             servers = Refusal(f"host {host}: the directory server {server} holds no attachment "
                               "on a zoned segment, so it has no FQDN to join against")
@@ -847,7 +852,7 @@ def _provided(site: Site, host: str, names: list[str], what: str) -> str:
 def _members(site: Site, cls: str | None) -> list[str]:
     """The FQDNs of the realm's members: of one class, or every one."""
     hosts = site.hosts if cls is None else hosts_with_class(site, cls)
-    return sorted({name for h in hosts if realm_member(site, h) and (name := fqdn(site, h))})
+    return sorted({name for h in hosts if realm_member(site, h) and (name := realm_name(site, h))})
 
 
 def _flow_sources(site: Site, host: str, service: str, endpoint: str) -> list[str]:
@@ -868,8 +873,9 @@ def _account_row(acct: Any) -> dict[str, Any]:
         "description": acct.description or acct.display or acct.name, "shell": acct.shell,
         "groups": list(acct.groups), "rbac_role": acct.rbac_role or "",
         "pubkey": acct.pubkey or "",
-        "password_ref": f"account/{acct.name}/password" if "password" in acct.auth else "",
-        "keytab_ref": f"account/{acct.name}/keytab" if "keytab" in acct.auth else "",
+        "password_ref": f"account/{ref_entity(acct.name)}/password"
+        if "password" in acct.auth else "",
+        "keytab_ref": f"account/{ref_entity(acct.name)}/keytab" if "keytab" in acct.auth else "",
     }
 
 
@@ -913,7 +919,7 @@ def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
             for p in info.cert_profiles.values()},
         "freeipa_server_members": {
             m: f"host/{h}/{JOIN_PASSWORD_KEY}" for h in sorted(site.hosts)
-            if realm_member(site, h) and (m := fqdn(site, h))},
+            if realm_member(site, h) and (m := realm_name(site, h))},
         "freeipa_server_hostgroups": {
             _HOSTGROUP.format(c): {"description": f"The hosts of class {c}",
                                    "hosts": _members(site, c)} for c in classes},
@@ -981,7 +987,7 @@ def bind_ipa_access_exporter(site: Site, host: str) -> dict[str, Any]:
         "ipa_access_exporter_hostname": _fqdn_or_refusal(site, host, "the directory server"),
         "ipa_access_exporter_base_dn": base,
         "ipa_access_exporter_bind_dn": f"uid={bind},{(stype.directory or {})['users']},{base}",
-        "ipa_access_exporter_bind_slot": f"account/{bind}/password",
+        "ipa_access_exporter_bind_slot": f"account/{ref_entity(bind)}/password",
         "ipa_access_exporter_groups": watched_groups(site),
         "ipa_access_exporter_allow_from": _flow_sources(site, host, name, "access-metrics"),
         "ipa_access_exporter_kit_prefix": _level_value(
@@ -1304,7 +1310,6 @@ def bind_docs_portal(site: Site, host: str) -> dict[str, Any]:
 
 # fundament.storage
 ROLES_STORAGE = "fundament.storage"
-_KRB5_SEC = frozenset({"krb5", "krb5i", "krb5p"})
 _GSSD = ("x-systemd.requires=rpc-gssd.service", "x-systemd.after=rpc-gssd.service")
 _IDMAPD = ("x-systemd.requires=nfs-idmapd.service", "x-systemd.after=nfs-idmapd.service")
 
@@ -1354,7 +1359,7 @@ def bind_nfs_server(site: Site, host: str) -> dict[str, Any]:
                           "clients": list(prefixes[s.name])} for s in shares}
     homes = [s.export for s in shares if s.dataset
              and site.storage.datasets[s.dataset].homes is not None]
-    krb5 = any(s.sec in _KRB5_SEC for s in shares)
+    krb5 = any(s.sec in KERBEROS_SEC for s in shares)
     return {
         "nfs_server_exports": exports,
         "nfs_server_home_root": homes[0] if homes else "",
@@ -1394,7 +1399,7 @@ def bind_nfs_client(site: Site, host: str) -> dict[str, Any]:
     krb5 = False
     for m in nfs_mounts(site, host):
         own = list(m.options)
-        krb = m.sec in _KRB5_SEC
+        krb = m.sec in KERBEROS_SEC
         krb5 = krb5 or krb
         words = [w for w in base if not ("soft" in own and w == "hard")]
         words = [f"sec={m.sec}", *words, *(_GSSD if krb else ()),

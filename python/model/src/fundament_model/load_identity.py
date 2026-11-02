@@ -7,7 +7,7 @@ import posixpath
 import re
 from typing import Any
 
-from ._check import LOGIN, LOGIN_RULE, NAME, Check
+from ._check import LOGIN, LOGIN_RULE, NAME, Check, ref_entity
 from ._parse import named, pointers_of, table
 from .entities import (
     ACCESS_ALL,
@@ -72,14 +72,14 @@ CERT_PROFILE_KEYS = ("id", "description", "eku", "display_name", "acl", "require
 
 
 def login_of(c: Check, name: Any, where: str) -> bool:
-    """An entity's login: a slug, because it is also a secret ref segment
-    (`person/<login>/password`), and a LOGIN, what useradd takes on every backend."""
-    if not (isinstance(name, str) and NAME.fullmatch(name)):
-        c.add(f"{where}: {name!r} is not a valid login (lower case, digits, inner hyphens; "
-              "it names the entity's secret refs too)")
-        return False
-    if not LOGIN.fullmatch(name):
+    """An entity's login: a LOGIN, what useradd takes on every backend, with a slug for its
+    secret refs (`ref_entity`)."""
+    if not (isinstance(name, str) and LOGIN.fullmatch(name)):
         c.add(f"{where}: {name!r} is not a valid login ({LOGIN_RULE})")
+        return False
+    if not NAME.fullmatch(ref_entity(name)):
+        c.add(f"{where}: {name!r} leaves no name for its secret refs; a login holds a letter "
+              "or a digit")
         return False
     return True
 
@@ -163,7 +163,7 @@ def _realm(c: Check, raw: Any) -> Realm | None:
     where = "identity.yml realm"
     if raw is None or not c.mapping(raw, where, ("ticket",), (
             "reauth_after", "auth_types", "default_shell", "cert_profiles", "id_range",
-            "hbac")):
+            "hbac", "domain")):
         return None
     id_range = None
     if raw.get("id_range") is not None and c.mapping(raw["id_range"], f"{where} id_range",
@@ -198,6 +198,7 @@ def _realm(c: Check, raw: Any) -> Realm | None:
         auth_types=c.names(raw, "auth_types", where) if "auth_types" in raw else AUTH_TYPES,
         default_shell=c.text(raw, "default_shell", where, default=DEFAULT_SHELL),
         cert_profiles=profiles, id_range=id_range,
+        domain=c.text(raw, "domain", where, default=None, pattern=_FQDN),
         hbac=c.text(raw, "hbac", where, default=None, choices=HBAC))
 
 
@@ -528,6 +529,9 @@ def check_identity(site: Site, directory: bool) -> list[str]:
     if directory and ident.realm is not None and id_range is None:
         problems.append("identity.yml realm: a site with a directory states id_range: "
                         "{first, last}, the range the directory allocates ids from")
+    if not directory and ident.realm is not None and ident.realm.domain is not None:
+        problems.append("identity.yml realm: domain names the directory's members; a site "
+                        "without one drops it")
     if not directory and ident.realm is not None and ident.realm.hbac is not None:
         problems.append("identity.yml realm: hbac is a directory's access control; a site "
                         "without one drops it")
@@ -618,6 +622,13 @@ def check_identity(site: Site, directory: bool) -> list[str]:
                 problems.append(f"{where}: no identity group {group}")
             elif groups[group].gid is None:
                 problems.append(f"{where}: group {group} needs a gid for local users")
+    for kind, logins in (("person", site.persons), ("account", all_accounts)):
+        segments: dict[str, str] = {}
+        for login in sorted(logins):
+            other = segments.setdefault(ref_entity(login), login)
+            if other != login:
+                problems.append(f"{kind} {login}: {other} has the same secret refs "
+                                f"({kind}/{ref_entity(login)}/...); rename one")
     # Files on a shared pool belong to a number: one uid, one login, persons and accounts.
     uids: dict[int, str] = {}
     for kind, name, uid in [("person", p.login, p.uid) for p in site.persons.values()] + [

@@ -50,3 +50,14 @@ def test_each_task_rule(tmp_path, tasks, rule):
     (role / "tasks" / "main.yml").write_text(tasks)
     problems = surface_problems(root, role, "ns.coll.r")
     assert any(f": {rule}: " in p for p in problems), problems
+
+
+def test_a_template_read_as_apt_text_names_the_computed_dest(tmp_path):
+    role = tmp_path / "r"
+    (role / "tasks").mkdir(parents=True)
+    (role / "templates").mkdir()
+    (role / "tasks" / "main.yml").write_text(
+        "- name: Write\n  ansible.builtin.template:\n    src: x.j2\n    dest: \"{{ where }}\"\n")
+    (role / "templates" / "x.j2").write_text("{{ value | to_json }}\n")
+    problem = next(p for p in surface_problems(tmp_path, role, "a.b.r") if "apt-insecure" in p)
+    assert "computed `dest`" in problem and "this template's own task" in problem

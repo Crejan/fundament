@@ -13,12 +13,14 @@ from dataclasses import dataclass
 from .addressing import hex_octet_address6, pool_ranges
 from .entities import (
     BMC_INTERFACE,
+    KERBEROS_SEC,
     Catalogue,
     Endpoint,
     Host,
     OsDefinition,
     Service,
     ServiceType,
+    Share,
     Site,
 )
 from .errors import ModelError
@@ -183,6 +185,16 @@ def fqdn(site: Site, host: str) -> str | None:
     return f"{rec.label}.{site.segments[rec.segment].zone}.{site.info.base_domain}"
 
 
+def realm_name(site: Site, host: str) -> str | None:
+    """The host's name in the realm, what a principal, a join and a TLS name of the directory
+    say: `<host>.<domain>` under the realm's `domain`, else its FQDN on its segment."""
+    realm = site.identity.realm
+    if realm is not None and realm.domain is not None:
+        require_host(site, host)
+        return f"{host}.{realm.domain}"
+    return fqdn(site, host)
+
+
 def names(site: Site, host: str) -> list[Name]:
     """Every name that resolves to the host or its BMC, sorted by fqdn."""
     require_host(site, host)
@@ -290,11 +302,15 @@ def scrape_targets(site: Site) -> list[ScrapeTarget]:
     return sorted(out, key=lambda t: (t.job, t.service, t.host))
 
 
-def _share_server(site: Site, service: str) -> str:
-    """The name clients mount from: the provider's name on the segment of the
-    service's first endpoint, or its address there on a segment without names."""
-    svc = site.services[service]
+def _share_server(site: Site, share: Share) -> str:
+    """The name clients mount from: the provider's name on the segment of the service's first
+    endpoint, or its address there on a segment without names; a Kerberos share's under the
+    realm's domain, since the client asks for the ticket of the name it mounts."""
+    svc = site.services[share.service]
     host, segment = svc.provider_host, svc.endpoints[0].segments[0]
+    realm = site.identity.realm
+    if share.sec in KERBEROS_SEC and realm is not None and realm.domain is not None:
+        return f"{host}.{realm.domain}"
     return name_on(site, host, segment) or address(site, host, segment)
 
 
@@ -306,7 +322,7 @@ def shares_for_class(site: Site, cls: str) -> list[Mount]:
     out = []
     for share in site.storage.shares.values():
         if have & set(share.classes):
-            out.append(Mount(share.name, _share_server(site, share.service), share.export,
+            out.append(Mount(share.name, _share_server(site, share), share.export,
                              share.mount_path, share.sec, share.options))
     return sorted(out, key=lambda m: m.path)
 

@@ -53,7 +53,7 @@ def test_a_second_site_keeps_names_and_indices_and_has_its_own_addresses(site, s
         # The names both sites share: no extra suffix, no retired or public extra name.
         return [n.fqdn.removesuffix("." + s.info.base_domain) for n in names(s, host)
                 if not (n.suffix or n.retired or n.public)
-                and n.fqdn.split(".")[0] not in published]
+                and n.fqdn.split(".")[0] not in published and ".realm." not in n.fqdn]
 
     assert second.info.base_domain == "example.net"
     for host in sorted(set(site.hosts) & set(second.hosts)):

@@ -87,6 +87,7 @@ AUTH_KINDS = frozenset({"oidc", "basic", "network"})
 RECORD_TYPES = frozenset({"A", "AAAA", "CNAME", "MX", "TXT", "SRV", "CAA", "NS"})
 SHARE_PROTOCOLS = frozenset({"nfs", "smb"})
 NFS_SEC = frozenset({"sys", "krb5", "krb5i", "krb5p"})
+KERBEROS_SEC = NFS_SEC - {"sys"}
 GROUP_TIERS = frozenset({"role", "entitlement", "builtin"})
 PRESENCE = frozenset({"always", "on-demand", "ephemeral"})
 MAINTENANCE_SCOPES = frozenset({"security", "all"})
@@ -702,6 +703,9 @@ class Realm:
     # one a site pins, lies inside. None only on a site without a directory.
     id_range: tuple[int, int] | None = None
     hbac: str | None = None  # enforced or allow-all; required on a directory site
+    # fix-b: the domain a member's name in the realm lies under (`<host>.<domain>`); None: its
+    # FQDN on its segment. A restored realm's principals cannot be renamed.
+    domain: str | None = None
 
 
 @dataclass(frozen=True)

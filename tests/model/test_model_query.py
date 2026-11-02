@@ -72,6 +72,7 @@ def test_names(site):
         ("files.example.org", "192.0.2.66", "2001:db8:0:20::66"),
         ("store.example.org", "192.0.2.66", "2001:db8:0:20::66"),
         ("store.office.example.org", "192.0.2.66", "2001:db8:0:20::66"),
+        ("store.realm.example.org", "192.0.2.66", "2001:db8:0:20::66"),
     ]
     assert [n.fqdn for n in base("hv1")] == [
         "hv1-bmc.admin.example.org", "hv1.admin.example.org", "hv1.office.example.org"]
@@ -183,7 +184,7 @@ def test_scrape_targets(site):
 
 def test_shares_for_class(site):
     assert shares_for_class(site, "workstation") == [
-        Mount("homes", "store.office.example.org", "/srv/homes", "/home", "krb5p", ("hard",))]
+        Mount("homes", "store.realm.example.org", "/srv/homes", "/home", "krb5p", ("hard",))]
     assert shares_for_class(site, "hypervisor") == [
         Mount("scratch", "store.office.example.org", "/srv/scratch", "/scratch", "sys", ())]
 

@@ -67,5 +67,5 @@
       vars:
         ipa_cert_cn: "{{ person }}"
         ipa_cert_type: user
-        ipa_cert_ref: "person/{{ person }}/certificate"
+        ipa_cert_ref: "person/{{ person.strip('_-') | replace('_', '-') }}/certificate"
         ipa_cert_force_issue: true

@@ -13,7 +13,8 @@ from fundament_secrets.routes import Route, StoreConfig
 # Every ref the example site derives, by the entity that derives it.
 EXAMPLE_REFS = {
     # command accounts, identity accounts
-    "account/access-exporter/password", "host/dir1/ssh-host-key", "site/certificate/signer",
+    "account/access-exporter/password", "account/svc-reports/password",
+    "host/dir1/ssh-host-key", "site/certificate/signer",
     "account/anchor-sync/ssh-key", "account/cert-push/ssh-key", "account/svc-bind/password",
     "account/svc-desktops/keytab", "account/wiki-mirror/ssh-key", "account/wiki-bind/password",
     # host keys of managed hosts and the play target, wireguard interfaces, pools, volumes
@@ -87,7 +88,7 @@ def test_the_registered_site_view(copy):
     assert all(names is not None for names in view.entities.values())
     assert view.entities["account"] == {"svc-bind", "svc-desktops", "demo", "wiki-mirror",
                                         "cert-push", "diag-agent", "anchor-sync", "wiki-bind",
-                                        "idp-bind", "access-exporter"}
+                                        "idp-bind", "access-exporter", "svc-reports"}
     assert view.entities["person"] == {"alice", "bob"}
     refs = {d.ref: d.slot for d in view.slots}
     assert set(refs) == EXAMPLE_REFS

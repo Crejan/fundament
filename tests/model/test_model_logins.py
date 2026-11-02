@@ -11,6 +11,7 @@ import re
 import pytest
 
 from fundament_model import ModelError
+from fundament_model.secret_slots import derive
 
 RULE = "is not a login name (a lowercase letter or _, then lowercase letters, digits, _ or -, " \
        "at most 32)"
@@ -35,3 +36,30 @@ def test_a_share_owner_and_group_are_logins(copy, key):
     fails(copy, f"share homes: {key} 'root;id' {RULE}")
 
 
+
+
+# fix-b: a realm's logins and their secret refs ------------------------------------------
+
+def test_a_login_with_an_underscore_keeps_its_name_and_a_slug_in_its_refs(site):
+    assert "svc_reports" in site.identity.accounts
+    assert "account/svc-reports/password" in slot_refs_of(site)
+
+
+@pytest.mark.parametrize(("first", "second"), [("svc_x", "svc-x"), ("_svc_x", "svc_x")])
+def test_two_logins_of_one_secret_ref_are_refused(copy, first, second):
+    copy.replace("identity.yml",
+                 "  svc_reports: {kind: bind, auth: password, rbac_role: read-only}\n",
+                 f"  {first}: {{kind: bind, auth: password}}\n"
+                 f"  {second}: {{kind: bind, auth: password}}\n")
+    fails(copy, "has the same secret refs (account/svc-x/...)")
+
+
+def test_a_login_without_a_letter_is_refused(copy):
+    copy.replace("identity.yml",
+                 "  svc_reports: {kind: bind, auth: password, rbac_role: read-only}\n",
+                 "  ___: {kind: bind, auth: password}\n")
+    fails(copy, "'___' leaves no name for its secret refs")
+
+
+def slot_refs_of(site) -> set[str]:
+    return {d.ref for d in derive(site)[0]}

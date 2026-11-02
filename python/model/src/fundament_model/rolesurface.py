@@ -1101,6 +1101,17 @@ def apt_template(source: str, writes: list[tuple[str | None, bool]]) -> bool:
     return not (mine or computed) or not all(mine + computed)
 
 
+def _computed_writers(writes: list[tuple[str | None, bool]], inner: str) -> str:
+    """The cause of a template's apt reading, in words: its own computed write, or one of a
+    computed source that could be it, or no write of it at all."""
+    source = inner.removeprefix("templates/")
+    if any(src == source and not safe for src, safe in writes):
+        return "this template's own task"
+    if any(src is None and not safe for src, safe in writes):
+        return "a task with a computed `src`, which can be this template"
+    return "no task writes it, so nothing rules that out"
+
+
 def _files(role_dir: Path) -> Iterator[tuple[Path, str]]:
     for sub in YAML_DIRS:
         kind = "vars" if sub in VAR_DIRS else "tasks" if sub in ("tasks", "handlers") \
@@ -1155,7 +1166,13 @@ def surface_problems(root: Path, target: Path, name: str | None) -> list[str]:
             if (owner, rule) in ROLE_EXCEPTIONS:
                 continue
             where = f" (task {task!r}, digest {digest})" if digest else ""
-            problems.append(f"{owner}: {inner}: {rule}: {detail!r}{where}; {RULES[rule]}")
+            cause = RULES[rule]
+            if apt_text and rule == "apt-insecure" and detail.startswith("templated"):
+                cause = (f"read as apt text because a task writes a template to a computed "
+                         f"`dest`, which can name /etc/apt ({_computed_writers(writes, inner)}); "
+                         "write it to a literal path outside /etc/apt and /etc/dpkg, or template "
+                         "plain values only")
+            problems.append(f"{owner}: {inner}: {rule}: {detail!r}{where}; {cause}")
     problems += [f"{owner}: {inner}: {rule}: the surface exception for task {task!r} matches "
                  "nothing; delete it or restore the exempted form"
                  for (who, inner, rule, task, digest, form_) in sorted(EXCEPTIONS)

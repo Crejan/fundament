@@ -37,7 +37,7 @@ def test_the_backend_derives_from_an_active_directory_type(site, second):
 
 def test_realm(site, second):
     r = realm(site)
-    assert (r.name, r.domain, r.servers) == ("EXAMPLE.ORG", "example.org", ("dir1",))
+    assert (r.name, r.domain, r.servers) == ("EXAMPLE.ORG", "realm.example.org", ("dir1",))
     assert (r.max_life, r.max_renew, r.reauth_after) == ("18h", "7d", "18h")
     assert (r.auth_types, r.default_shell) == (("password", "passkey"), "/bin/bash")
     assert r.cert_profiles["remote"]["requires_group"] == "ent-remote"
@@ -189,6 +189,8 @@ def test_a_directory_site_states_its_realm(copy):
     copy.replace("identity.yml", copy.data("identity.yml") and "realm:\n  ticket: {max_life: "
                  "18h, max_renew: 7d}\n  id_range: {first: 1000, last: 199999}\n"
                  "  hbac: enforced\n", "")
+    copy.replace("identity.yml", "  # fix-b: a member's name in the realm, not its segment zone.\n"
+                 "  domain: realm.example.org\n", "")
     copy.replace("identity.yml", "  cert_profiles:\n    remote: {id: remoteCert, description: "
                  "Remote access certificate, eku: 1.3.6.1.5.5.7.3.2,\n             "
                  "requires_group: ent-remote}\n", "")

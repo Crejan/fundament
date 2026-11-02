@@ -19,7 +19,7 @@ from fundament_secrets.errors import RefError
 from fundament_secrets.refs import SITE, parse_ref
 from fundament_secrets.slots import DerivedSlot, Slot, parse_slot, slot_ref
 
-from ._check import Check
+from ._check import Check, ref_entity
 from .catalogue import PRODUCT
 from .datasets import replicas
 from .entities import PUBLIC_AUTH, Site
@@ -308,7 +308,7 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
             if row.slot.gate == "generate" and not person.enabled:
                 continue
             if _applies(site, row, person):
-                add("person", person.login, _keyed(row, person.login),
+                add("person", ref_entity(person.login), _keyed(row, ref_entity(person.login)),
                     f"person {person.login}")
     for acct in active_accounts(site).values():
         kind_rows = rows.get("account", {}).get(acct.kind, ())
@@ -321,13 +321,14 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
                             f"{', '.join(missing)} (slots.yml account {acct.kind}: {offered})")
         for row in kind_rows:
             if _applies(site, row, acct):
-                add("account", acct.name, _keyed(row, acct.name), f"account {acct.name}")
+                add("account", ref_entity(acct.name), _keyed(row, ref_entity(acct.name)),
+                    f"account {acct.name}")
     for entry, accounts in command_blocks(site):
         for acct in accounts.values():
             if not account_hosts(site, entry, acct):
                 continue  # an account no host carries has no key to hold
             for row in rows.get("command-account", ()):
-                add("account", acct.name, _keyed(row, acct.name),
+                add("account", ref_entity(acct.name), _keyed(row, ref_entity(acct.name)),
                     f"command account {acct.name}")
 
     shared: dict[str, str] = {}
@@ -430,10 +431,10 @@ def _entity_pointers(site: Site) -> dict[str, dict[str, str]]:
             out[f"service/{svc.name}"] = svc.secrets
     for person in site.persons.values():
         if person.secrets:
-            out[f"person/{person.login}"] = person.secrets
+            out[f"person/{ref_entity(person.login)}"] = person.secrets
     for acct in site.identity.accounts.values():
         if acct.secrets:
-            out[f"account/{acct.name}"] = acct.secrets
+            out[f"account/{ref_entity(acct.name)}"] = acct.secrets
     return out
 
 
@@ -453,7 +454,8 @@ def entities(site: Site) -> dict[str, frozenset[str]]:
     accounts |= {name for entry, block in command_blocks(site)
                  for name, acct in block.items() if account_hosts(site, entry, acct)}
     out = {"host": frozenset(site.hosts), "service": frozenset(site.services),
-           "account": frozenset(accounts), "person": frozenset(site.persons)}
+           "account": frozenset(map(ref_entity, accounts)),
+           "person": frozenset(map(ref_entity, site.persons))}
     return out
 
 
@@ -505,7 +507,7 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
     parsed = parse_ref(ref)
     ns, entity = parsed.namespace, parsed.entity
     if any(host in providers(site, s) for s in directory_services(site)):
-        if ns == "account" and entity in active_accounts(site):
+        if ns == "account" and entity in map(ref_entity, active_accounts(site)):
             return True
         if ns == "host" and parsed.key == "join-password":
             return True
@@ -537,7 +539,8 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
         if ((ns == "host" and entity == host) or (ns == "service" and entity in services)
-                or (ns == "account" and entity in command) or _consumed(site, host, ref)
+                or (ns == "account" and entity in map(ref_entity, command))
+                or _consumed(site, host, ref)
                 or (ns == "service" and parsed.key == INSTALL_PASSPHRASE and machine
                     and site.services[entity].type == "pxe")
                 or (alerting and ref.startswith("site/alerting/"))):
@@ -568,6 +571,7 @@ def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
-        if ns == SITE or ns == "person" or (ns == "account" and entity in identity):
+        if ns == SITE or ns == "person" or (
+                ns == "account" and entity in map(ref_entity, identity)):
             out.add(str(shared.get(ref, ref)))  # plain text: it is written into run vars
     return tuple(sorted(out))

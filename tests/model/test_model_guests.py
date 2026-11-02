@@ -14,7 +14,9 @@ from fundament_model import (
     guest_mounts,
     memory_budget,
 )
+from fundament_model._check import Check
 from fundament_model.guests import ClusterPeer, Connection, GuestMount, MemoryBudget, Nic
+from fundament_model.load_virt import placement_of
 
 
 def fails(copy, expected: str) -> None:
@@ -227,3 +229,11 @@ def test_a_volume_hands_a_directory_to_a_guest_of_its_host(copy):
                  "mounts: [{host: store, path: /chat, subdir: state, shift: true}]}")
     assert GuestMount(0, "volume chat", "/srv/chat", "/chat", False, "state", True) \
         in guest_mounts(copy.load(), "store")
+
+
+def test_an_appliance_placement_takes_vm_options():
+    c = Check()
+    raw = {"parent": "hv1", "vmid": 901, "firmware": "bios"}
+    placement = placement_of(c, raw, "appliance", "host fw")
+    assert not c.problems
+    assert placement.vm["firmware"] == "bios" and placement.vm["machine"] == "q35"
