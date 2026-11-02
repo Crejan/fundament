@@ -262,13 +262,16 @@ PCR 7, so on an encrypted host the report says the first boot may stop at the pa
 ## admin_keys
 
 Makes `/etc/ssh/admin_keys/%u` sshd's first key source and writes root's file: the
-automation key the runner logs in with, then the break-glass keys of root persons.
-Hosts are converged as root, so a wrong file locks the run out.
+automation key the runner logs in with, then the break-glass keys of root persons, then
+on a cluster member or a quorum device every member's cluster key (home-fix-b;
+[virt.md](virt.md#proxmox_cluster)). Hosts are converged as root, so a wrong file locks the
+run out.
 
 Inputs bound by `bind_admin_keys`: `admin_keys_automation_key`
 (`Site.automation_public`; a `Refusal` without it), `admin_keys_root_persons`,
-`admin_keys_home_fallback` (false when `/home` is a share: a login cannot read its
-keys while the share is down).
+`admin_keys_cluster_keys` (`Site.cluster_keys` of the host's cluster; a half the store has
+not written is left out, the cluster role refuses the member), `admin_keys_home_fallback`
+(false when `/home` is a share: a login cannot read its keys while the share is down).
 
 Traps:
 

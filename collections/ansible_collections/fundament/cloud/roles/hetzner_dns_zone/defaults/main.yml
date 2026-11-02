@@ -1,0 +1,4 @@
+---
+hetzner_dns_zone_records: []
+hetzner_dns_zone_remove: []
+hetzner_dns_zone_default_ttl: 3600

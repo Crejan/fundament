@@ -50,6 +50,10 @@ profiles:
        why: "nginx does not start without its certificate"}
     - {role: fundament.edge.docs_portal, phase: service, when: static_site,
        os: [debian, ubuntu], bind: docs_portal}
+    # home-fix-b: the quorum device of a cluster, and a peer of a mesh with a driver.
+    - {role: fundament.virt.qnetd, phase: service, when: qnetd_provider, os: [debian, ubuntu]}
+    - {role: fundament.network.mesh_peer, phase: service, when: mesh_peer, os: [debian, ubuntu],
+       bind: mesh_peer}
     # fundament.enroll: each row's predicate selects it.
     - {role: fundament.enroll.pxe_server, phase: service, when: pxe_provider,
        os: [debian, ubuntu], bind: pxe_server}
@@ -110,14 +114,23 @@ profiles:
     - {role: fundament.virt.proxmox, phase: os, os: [debian], bind: proxmox,
        after: [fundament.linux.base, fundament.linux.host_kit],
        why: "the command line editor runs on the kit's interpreter"}
+    # home-fix-b: membership before the storages, which a join replaces with the cluster's;
+    # after root's key file, which holds the members' cluster keys the join logs in with.
+    - {role: fundament.virt.proxmox_cluster, phase: storage, when: cluster_member, os: [debian],
+       bind: proxmox_cluster, after: [fundament.virt.proxmox, fundament.linux.admin_keys],
+       why: "the link is up and root's key file holds the members' cluster keys"}
     - {role: fundament.virt.container_state_datasets, phase: storage,
-       bind: container_state_datasets}
+       bind: container_state_datasets, after: [fundament.virt.proxmox_cluster],
+       why: "a join takes the cluster's storage.cfg; the node's storages are added onto it"}
     - {role: fundament.virt.lxc_container, phase: service, when: guest_containers,
        bind: lxc_container, after: [fundament.virt.container_state_datasets],
        why: "a bind mount without its source fails pct start; pct create needs the storage"}
     - {role: fundament.virt.proxmox_vm, phase: service, when: guest_vms, bind: proxmox_vm,
        after: [fundament.virt.container_state_datasets],
        why: "qm create needs the storage"}
+    - {role: fundament.virt.proxmox_backup_job, phase: service, when: guest_backup_jobs,
+       os: [debian], bind: proxmox_backup_job, after: [fundament.virt.container_state_datasets],
+       why: "a dir storage the job dumps to is added in the storage phase"}
   # fundament.virt: a rented VM without Proxmox carries its containers on Incus (incus.md).
   incus-host:
     - {role: fundament.virt.incus_host, phase: service, os: [debian, ubuntu], bind: incus_host}

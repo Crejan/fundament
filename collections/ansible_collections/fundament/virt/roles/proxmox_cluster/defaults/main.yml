@@ -1,0 +1,9 @@
+---
+proxmox_cluster_create: false
+proxmox_cluster_members: {}
+proxmox_cluster_known_hosts: {}
+proxmox_cluster_quorum_device: ""
+proxmox_cluster_ha: false
+proxmox_cluster_packages: [corosync-qdevice]
+proxmox_cluster_join_retries: 30
+proxmox_cluster_join_delay: 10

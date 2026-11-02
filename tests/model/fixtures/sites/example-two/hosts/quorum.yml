@@ -1,4 +1,6 @@
 kind: container
+os: debian-12
+classes: [managed]
 interfaces:
   - {name: net0, type: ethernet, mac: "02:00:00:00:08:02"}
 placement:

@@ -19,6 +19,7 @@ phases, predicates and `after` reasons live in
 | `opnsense_bootstrap` | `firewall`, predicate `router_vm`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_converge` | `firewall`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_captive_portal` | `firewall`, predicate `captive_portal`; playbook only | [The appliance](#the-appliance) |
+| `mesh_peer` | `base`, predicate `mesh_peer`, `service` | [The mesh peer](#the-mesh-peer) |
 
 Classes: `workstation` carries `network-endpoint`; `managed` carries `network-machine` on debian and
 ubuntu; `hypervisor` carries the pins alone, its `/etc/network/interfaces` is `fundament.virt.proxmox`'s
@@ -103,6 +104,29 @@ Traps:
 - A role that deletes the `ufw` rule is survivable: the next tick reads the firewall back. The state stays on
   `/run`, so a reboot re-derives the door. A command that does not answer reads as a shut door.
 - A failed metric write fails the run: a stale `wg_fallback_open 0` would hide an open door.
+
+## The mesh peer
+
+`mesh_peer` (home-fix-b) is the client of the site's `mesh` provider on every host that provides a
+`mesh-peer` service whose provider names a `driver`; the product ships `netbird`, another driver is a
+`Refusal`. The vendor's client comes from its signed apt repository (the key fetched to
+`/etc/apt/keyrings`, a deb822 source templated with the URL), runs as a service, and is enrolled once
+with the provider's setup key under the host's name and the provider's `management` URL ("Management:
+Connected" is enrolled; the key is never logged). Forwarding is turned on per family for the prefixes
+of the segments the service `routes` and for both with `exit_node`; the routes themselves are assigned
+to the peer in the mesh's management. The peer's mesh address is the client's: the role reports it
+(`netbird status --json`), the model holds no attachment for it, and the mesh's prefix stays a
+`foreign` row of `policy.yml` ([model/policy.md](model/policy.md#foreign-prefixes)) until the product
+derives it from the provider.
+
+Inputs, bound by `bind_mesh_peer`: `mesh_peer_management_url`, `_setup_key` (a lookup of
+`site/provider/<mesh>/setup-key`, in the peer's slot scope by the consumer relation,
+[model/secrets.md](model/secrets.md#the-slots-of-a-host)), `_hostname`, `_routes` (prefixes),
+`_exit_node`; `_apt_url`, `_key_url` by level.
+
+Traps: the client owns `/etc/resolv.conf` on the peer (a stub on the mesh address); a guest that
+inherits the node's file resolves nothing, so every guest states its resolvers, which the container
+role does from the model. A changed setup key re-enrols nothing: `netbird down`, then a converge.
 
 ## The export receiver
 
@@ -202,6 +226,11 @@ Traps:
 | `network_interfaces_bond_parameters` | class | map | when the switch wants another set |
 | `network_interfaces_unmanage_bmc_nic` | hardware row or class | bool | a board's USB gadget NIC |
 | `workstation_network_group` | class | str | default `netdev`; membership is the directory's |
+| `mesh-peer` service: `provided_by`, `params.provider`, `routes` (segments), `exit_node` | `services.yml` | model | which hosts peer, what they forward for (home-fix-b) |
+| `mesh` provider: `driver: netbird`, `management` | `site.yml` `providers` | str, url | the client the product installs and where it enrols; no driver, no role |
+| `site/provider/<mesh>/setup-key` | secret store | text, imported | the reusable setup key from the mesh's management |
+| `foreign` row of the mesh's prefix | `policy.yml` | prefix | the mesh as a flow source; the product derives none yet |
+| `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |
 | `ptp_ports` | host | map | port -> `{role, time_stamping?}` |
 | `ptp_domain`, `ptp_priority1`, `ptp_priority2` | host | int | BMCA |

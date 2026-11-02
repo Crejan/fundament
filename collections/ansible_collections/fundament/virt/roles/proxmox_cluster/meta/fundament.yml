@@ -1,0 +1,13 @@
+---
+# Options the profile row's binding (bind_proxmox_cluster) alone sets; no level may.
+bound:
+  - proxmox_cluster_name
+  - proxmox_cluster_create
+  - proxmox_cluster_link_address
+  - proxmox_cluster_master_address
+  - proxmox_cluster_members
+  - proxmox_cluster_key
+  - proxmox_cluster_key_public
+  - proxmox_cluster_known_hosts
+  - proxmox_cluster_quorum_device
+  - proxmox_cluster_ha

@@ -7,7 +7,7 @@ from typing import Any
 
 from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import CERT_MOUNT, certificate_share
-from .entities import MANAGED, Host, Image, MountRow, Site, ZfsPool
+from .entities import MANAGED, Cluster, Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
 from .hostnet import carried_by, default_of
 from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
@@ -215,6 +215,21 @@ def memory_budget(site: Site, node: str) -> MemoryBudget:
                if h.placement and h.placement.parent == node and onboot(site, h))
     return MemoryBudget(node, total, reserve, used,
                         None if total is None else total - (reserve or 0) - used)
+
+
+def cluster_of(site: Site, host: str) -> Cluster | None:
+    """home-fix-b: the cluster the host is a member of, or None."""
+    return next((c for c in site.virt.clusters.values() if host in c.members), None)
+
+
+def backup_nodes(site: Site, job: str) -> tuple[str, ...]:
+    """home-fix-b: the nodes a guest backup job covers: its host's cluster's members, or
+    the host alone."""
+    found = site.virt.guest_backups.get(job)
+    if found is None:
+        raise ModelError([f"no guest backup {job} in site {site.info.name}"])
+    cluster = cluster_of(site, found.host)
+    return cluster.members if cluster is not None else (found.host,)
 
 
 def cluster_peers(site: Site, host: str) -> list[ClusterPeer]:

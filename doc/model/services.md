@@ -20,6 +20,12 @@ type's units are named, they are the software's own unit names.
 every binding states it: a safety-relevant attribute is declared, never
 defaulted, the pattern of a publication's `auth` and a segment's `egress`.
 
+`mesh-peer` (home-fix-b) names its `mesh` provider, the segments the peer
+`routes` for the mesh (each a segment of the site; forwarding follows their
+families) and whether it is the mesh's `exit_node`; the routes are assigned
+in the mesh's management, the peer's mesh address is the client's and no
+attachment ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)).
+
 ## Forwards
 
 `forwards` publishes one endpoint (a single port) on another host's address

@@ -157,6 +157,7 @@ Traps:
 | `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.1`) | class | The renewal window; the client's tag | 30; the client's default branch |
 | `acme_run_timer_on_calendar`, `acme_run_timer_randomized_delay` | class | The daily schedule, default 02:30 plus an hour | The same |
 | `static-site` service: `provided_by`, `segments`, `endpoints.http` (default 8080), `sites` (one name without `target`, `keep_releases` default 3), `publish` | `services.yml` | The portal, on a backend segment; the site name is the publish entry's | Port 8445; the repository's name as the served root; 3 releases |
+| `sites.<name>` with `target` and `source` | `services.yml` | A site the `web_deploy` play mirrors onto a `web-hosting` provider ([cloud.md](cloud.md#web_deploy)); never this role's | none |
 | `auth: {oidc: {groups: [...]}}` on the publication | `services.yml` | Identity groups the gate admits; none of it, no gate | One entitlement group |
 | `service/<service>/oidc-client-secret`, `service/<service>/cookie-secret` (generated) | secret store | The gate's two secrets; `fundament secret init` fills them, the IdP reads the first by pointer | Two files under the secrets directory |
 | `docs_portal_cookie_name` (str, default `_fundament_docs`), `docs_portal_cookie_expire` (str, default 8h), `docs_portal_oauth2_version`, `_sha256` | class | Session cookie and gate binary | A prefixed cookie name, the same lifetime, the same binary |

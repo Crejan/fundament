@@ -1,0 +1,9 @@
+set sftp:connect-program "ssh -a -x -F {{ web_deploy_dir.path }}/ssh_config"
+set sftp:auto-confirm no
+set net:timeout 30
+set net:max-retries 2
+set net:reconnect-interval-base 3
+set cmd:fail-exit yes
+open -u {{ web_deploy.account }},x sftp://{{ web_deploy.host }}
+mirror --reverse --delete --verbose=1 {{ item.flag }}{% for kept in web_deploy.keep %} --exclude-glob {{ kept }}/{% endfor %} {{ web_deploy_dir.path }}/src/{{ web_deploy.dist }}/ {{ web_deploy.docroot }}
+bye

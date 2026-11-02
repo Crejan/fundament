@@ -311,6 +311,41 @@ def public_dns_inputs(site: Site, host: str | None = None) -> dict[str, Any]:
             else []}
 
 
+def web_deploy_inputs(site: Site, service: str) -> dict[str, Any]:
+    """home-fix-b: what the deploy play runs on for a static-site service's one site with
+    a `target`: the source (repository, ref, make target, dist directory), the web-hosting
+    provider (host, account, docroot, transport, kept names, the host's key lines) and the
+    deploy key's slot. A site without a source, a provider without its host key, none or
+    several targeted sites are refused by name."""
+    svc = site.services.get(service)
+    if svc is None or svc.type != "static-site":
+        raise ModelError([f"site {site.info.name}: {service} is no static-site service"])
+    targeted = {n: s for n, s in svc.params.get("sites", {}).items() if "target" in s}
+    if len(targeted) != 1:
+        raise ModelError([f"service {service}: one site with a target is deployed; it has "
+                          f"{', '.join(sorted(targeted)) or 'none'}"])
+    (name, spec), = targeted.items()
+    source = spec.get("source")
+    if source is None:
+        raise ModelError([f"service {service} site {name}: no source {{git, ref?, build?, "
+                          "dist?}} to deploy from"])
+    provider = site.info.providers[spec["target"]]
+    if not provider.get("known_hosts"):
+        raise ModelError([f"service {service} site {name}: provider {spec['target']} has no "
+                          f"known_hosts; record the host's key lines (ssh-keyscan "
+                          f"{provider['host']}) as a site fact"])
+    return {
+        "service": service, "site": name,
+        "git": source["git"], "ref": source.get("ref", "main"),
+        "build": source.get("build", ""), "dist": source.get("dist", "."),
+        "host": provider["host"], "account": provider["account"],
+        "docroot": provider["docroot"], "transport": provider["transport"],
+        "keep": list(provider.get("keep") or ()),
+        "known_hosts": list(provider["known_hosts"]),
+        "key_ref": f"site/provider/{spec['target']}/deploy-key",
+    }
+
+
 def _absolute(name: str, zone: str) -> str:
     return zone if name == "@" else f"{name}.{zone}"
 

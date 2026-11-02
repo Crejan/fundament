@@ -285,6 +285,10 @@ directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
   whether the CA file exists is the binding's to refuse
   ([../identity/ca_trust.md](../linux.md#ca_trust)).
 
+- `cluster_member`, `qnetd_provider`, `guest_backup_jobs`, `mesh_peer`
+  (home-fix-b): a member of a `virt.yml` cluster; a provider of a `qnetd`
+  service; the host that holds a `guest_backups` job; a provider of a
+  `mesh-peer` service whose provider names a `driver`.
 - `encrypted_layout`: `install_layout(site, host)` is `encrypted`
   ([operations.md#install-layout](operations.md#install-layout)).
 - `kernel_audit`: the host's kind is in `operations.INSTALLED_KINDS`, so

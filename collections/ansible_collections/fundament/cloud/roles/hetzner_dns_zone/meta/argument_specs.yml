@@ -1,0 +1,36 @@
+---
+# Every input of hetzner_dns_zone; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Reconcile one Hetzner DNS zone against a declared record list
+    description:
+      - Through community.dns's Hetzner record-set modules on the Cloud API. Plans against one
+        snapshot of the zone's record sets, asserts the sets that differ, deletes only what
+        the remove list names. Runs in a controller play.
+    options:
+      hetzner_dns_zone_token:
+        type: str
+        required: true
+        no_log: true
+        description: The Cloud API token of the project the zone lives in, the provider's
+          token slot.
+      hetzner_dns_zone_name:
+        type: str
+        required: true
+        description: The zone.
+      hetzner_dns_zone_records:
+        type: list
+        elements: dict
+        default: []
+        description: The declared records, each C(name), C(type), C(content), optional
+          C(ttl), C(prio) and C(mode) (single, multi).
+      hetzner_dns_zone_remove:
+        type: list
+        elements: dict
+        default: []
+        description: Record sets to withdraw, each C(name) and C(type); empty unless the
+          provider sets deletes.
+      hetzner_dns_zone_default_ttl:
+        type: int
+        default: 3600
+        description: The TTL of a record set that states none.

@@ -1,0 +1,3 @@
+---
+hetzner_dns_record_type: A
+hetzner_dns_record_ttl: 300

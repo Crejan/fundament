@@ -18,6 +18,12 @@ host:
      when: {realm_member: true}}
   # A play target that gains root by sudo with a password: the operator imports it.
   - {ns: host, key: become-password, kind: text, gate: stop, when: {become: sudo-password}}
+  # home-fix-b: a cluster member's root identity toward the other members and the quorum
+  # device (fundament.virt.proxmox_cluster installs it as root's id_rsa, the file the
+  # tool's join and quorum setup read; admin_keys authorizes every member's on each of
+  # them and on the device).
+  - {ns: host, key: cluster-key, kind: blob, gate: generate, generator: ssh-key,
+     when: {cluster_member: true}}
 
 pool:
   # A file-keyed pool's raw key: 32 random bytes, hex, delivered as a root-only file.

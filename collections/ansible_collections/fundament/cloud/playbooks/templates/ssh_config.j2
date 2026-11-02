@@ -1,0 +1,9 @@
+Host {{ web_deploy.host }}
+    User {{ web_deploy.account }}
+    IdentityFile {{ web_deploy_dir.path }}/key
+    IdentitiesOnly yes
+    UserKnownHostsFile {{ web_deploy_dir.path }}/known_hosts
+    StrictHostKeyChecking yes
+    BatchMode yes
+    ForwardAgent no
+    ForwardX11 no

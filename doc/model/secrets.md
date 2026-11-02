@@ -84,6 +84,12 @@ login. Further:
   host key (the `slots.yml` WHEN key `target`: the host has a `login`) and,
   with a `sudo-password` login, its become password, both imported
   ([inventory.md#host-keys](inventory.md#host-keys));
+- per member of a `virt.yml` cluster its cluster key `host/<h>/cluster-key`
+  (home-fix-b; the `slots.yml` WHEN key `cluster_member`), generated:
+  root's identity toward the other members and the quorum device, installed
+  as root's `id_rsa` by the cluster role and authorized by `admin_keys` on
+  every member and on the device; its public half `public/host/<h>/cluster-key.pub`
+  is a committed site file the bindings read ([virt.md#virtyml](virt.md#virtyml));
 - per realm member its one-time join password `host/<h>/join-password`,
   generated (the `slots.yml` WHEN key `realm_member`, a host-row condition:
   the classes implying `directory-client` exist on local sites, which
@@ -256,6 +262,10 @@ relation in the model (`secret_slots._host_scope`) with the first such
 role: by refs or a ref prefix of one entity kind, never a site-wide
 wildcard. A role that needs a site-wide slot on a host is a model
 decision then, not a widening of the lookup.
+The relations so far: the directory server's, the IdP's, the alerting
+provider's receivers, and (home-fix-b) a mesh peer's provider: a host that
+provides a `mesh-peer` service reads `site/provider/<its provider>/` refs,
+the setup key it enrols with, and no other provider's.
 
 ## The slots of a run
 

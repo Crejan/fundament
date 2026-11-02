@@ -35,7 +35,8 @@ def test_the_product_ships_the_types_the_areas_name():
     assert {k: v.default for k, v in types["dhcp"].params.items()} == {
         "reservations": True, "owns_subnets": True}
     assert types["identity"].params["restored_copy"].default is False
-    assert types["mesh-peer"].params["routing"].default is False
+    assert types["mesh-peer"].params["routes"].default == []
+    assert types["mesh-peer"].params["exit_node"].default is False
     assert types["acme-issuer"].endpoints == ()
 
 
@@ -45,7 +46,8 @@ def test_bindings_take_params_and_forwards(site, second):
     assert site.services["logs"].forwards == (
         Forward("tls", "hv1", "admin", 16514, Ref("segment", "office")),)
     assert second.services["logs"].params == {"transport": "plain-tcp"}
-    assert second.services["mesh"].params == {"provider": "overlay", "routing": True}
+    assert second.services["mesh"].params == {"provider": "overlay", "routes": ["admin"],
+                                              "exit_node": False}
 
 
 @pytest.mark.parametrize("old, new, problem", [
@@ -65,6 +67,11 @@ def test_a_mesh_peer_names_a_mesh_provider(copy):
     copy.append("services.yml", "mesh:\n  type: mesh-peer\n  provided_by: {host: hv1}\n"
                 "  params: {provider: dns-host}\n")
     fails(copy, "service mesh: provider dns-host is no provider of type mesh in site.yml")
+
+
+def test_a_mesh_peer_routes_segments(copy_two):
+    copy_two.replace("services.yml", "routes: [admin]", "routes: [nowhere]")
+    fails(copy_two, "service mesh: routes nowhere is no segment")
 
 
 def test_search_list(site, second):

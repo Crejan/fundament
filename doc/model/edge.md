@@ -82,6 +82,22 @@ public zone answers for a publication, on port 443.
 [cloud.md#the-provider-entry](cloud.md#the-provider-entry). Each provider type
 has its own secret slots ([secrets.md#entity-slots](secrets.md#entity-slots)).
 
+A `web-hosting` provider (home-fix-b) states `host` (a DNS name), `account`
+(a login), `docroot` (a relative path of plain segments), `transport` (`sftp`
+or `rsync`), `keep` (plain names under the docroot that are another
+publisher's) and `known_hosts`, the host's key lines as `ssh-keyscan` prints
+them, each starting with the host: the deploy pins to them and refuses a
+provider without. A `static-site` service's site with a `target` may carry
+`source: {git, ref?, build?, dist?}`: the repository URL (https, ssh or the
+scp form), the ref (default `main`), the make target that builds it (a plain
+name; none means no build) and the directory the build leaves (default the
+clone's root, `.`). Every value is a plain word, since they reach the
+deploy's mirror script and argv. `web_deploy_inputs(site, service)` gives
+the one targeted site's source and provider with the deploy key's slot, and
+refuses none or several targeted sites, a site without a source and a
+provider without `known_hosts` by name. A `mesh` provider states `driver`
+and `management` ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)).
+
 ## Public records
 
 `public_records(site)` derives the public zone from the published and

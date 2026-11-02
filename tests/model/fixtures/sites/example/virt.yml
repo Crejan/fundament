@@ -2,6 +2,15 @@ storages:
   guests: {type: zfspool, backing: tank/guests, nodes: [hv1]}
   local: {type: dir, backing: /var/lib/vz, nodes: [hv1]}
   secure: {type: zfspool, backing: vault/vms, nodes: [hv1]}
+# home-fix-b: a standalone node's weekly dump of its named guests onto its dir storage.
+guest_backups:
+  weekly:
+    host: hv1
+    storage: local
+    schedule: "Sun 03:00"
+    keep: {last: 2}
+    guests: {hosts: [jump]}
+    bandwidth: 51200
 images:
   # identity: the directory server's OS.
   rocky-ct:

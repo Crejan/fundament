@@ -41,6 +41,7 @@ def test_the_product_table(site):
         "monitored_job", "ufw_base", "ssh_server", "fail2ban", "auditd", "disk_encryption")] + [
         f"fundament.edge.{r}" for r in (
             "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")] + [
+        "fundament.virt.qnetd", "fundament.network.mesh_peer"] + [
         f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral", "bmc_setup")]
     assert [r.role for r in cat.profiles["directory-client"]] == [
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
@@ -80,6 +81,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.enroll.pxe_server", "service", ()),
         RoleEntry("fundament.virt.lxc_container", "service", ()),  # guests on hv1
         RoleEntry("fundament.virt.proxmox_vm", "service", ()),
+        RoleEntry("fundament.virt.proxmox_backup_job", "service", ()),  # its weekly dump
         RoleEntry("fundament.linux.monitored_job", "observe", ()),  # its snapshot job
         RoleEntry("fundament.network.lldp", "observe", ()),
         RoleEntry("example.site.site_diag", "observe", ()),  # after the PSU exporter, by phase

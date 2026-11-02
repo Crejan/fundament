@@ -1,0 +1,61 @@
+---
+- name: "Assert a record set for {{ hetzner_dns_zone_name }}"
+  ansible.builtin.assert:
+    that:
+      - hetzner_dns_zone_name | length > 0
+      - hetzner_dns_zone_records | length > 0
+    fail_msg: hetzner_dns_zone needs a zone and a non-empty record list.
+
+# One snapshot for the whole set: the plan is computed against it. A zone the token's
+# project does not hold fails here by name, before any change.
+- name: "Fetch every record set in {{ hetzner_dns_zone_name }}"
+  community.dns.hetzner_dns_record_set_info:
+    hetzner_api_token: "{{ hetzner_dns_zone_token }}"
+    zone_name: "{{ hetzner_dns_zone_name }}"
+    what: all_records
+  register: hetzner_dns_snapshot
+  no_log: true
+
+- name: "Plan the reconcile against {{ hetzner_dns_zone_name }}"
+  ansible.builtin.set_fact:
+    hetzner_dns_plan_result: "{{ hetzner_dns_zone_records | fundament.cloud.hetzner_dns_plan(hetzner_dns_snapshot.sets | default([]), hetzner_dns_zone_name, hetzner_dns_zone_default_ttl, hetzner_dns_zone_remove) }}"
+
+- name: "Report names a single-value declaration cannot disambiguate"
+  ansible.builtin.debug:
+    msg: "{{ hetzner_dns_plan_result.warnings }}"
+  when: hetzner_dns_plan_result.warnings | length > 0
+
+- name: "Assert the {{ hetzner_dns_plan_result.to_set | length }} record sets that differ"
+  community.dns.hetzner_dns_record_set:
+    hetzner_api_token: "{{ hetzner_dns_zone_token }}"
+    zone_name: "{{ hetzner_dns_zone_name }}"
+    record: "{{ item.record }}"
+    type: "{{ item.type }}"
+    ttl: "{{ item.ttl }}"
+    value: "{{ item.value }}"
+    on_existing: replace
+    state: present
+  loop: "{{ hetzner_dns_plan_result.to_set }}"
+  loop_control:
+    label: "{{ item.record }} {{ item.type }}"
+  no_log: true
+
+- name: "Delete the {{ hetzner_dns_plan_result.to_remove | length }} withdrawn record sets"
+  community.dns.hetzner_dns_record_set:
+    hetzner_api_token: "{{ hetzner_dns_zone_token }}"
+    zone_name: "{{ hetzner_dns_zone_name }}"
+    record: "{{ item.record }}"
+    type: "{{ item.type }}"
+    on_existing: replace
+    state: absent
+  loop: "{{ hetzner_dns_plan_result.to_remove }}"
+  loop_control:
+    label: "{{ item.record }} {{ item.type }}"
+  no_log: true
+
+- name: "Zone result"
+  ansible.builtin.debug:
+    msg: >-
+      {{ hetzner_dns_zone_name }}: {{ hetzner_dns_plan_result.to_set | length }} record sets set,
+      {{ hetzner_dns_plan_result.unchanged | length }} already correct,
+      {{ hetzner_dns_plan_result.to_remove | length }} deleted.

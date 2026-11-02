@@ -198,6 +198,10 @@ def validate_services(c: Check, site: Site, addresses: list) -> None:
         mesh = svc.params.get("provider") if svc.type == "mesh-peer" else None
         if mesh is not None and site.info.providers.get(mesh, {}).get("type") != "mesh":
             c.add(f"{where}: provider {mesh} is no provider of type mesh in site.yml")
+        if svc.type == "mesh-peer":  # home-fix-b: the routed segments are segments
+            for seg in svc.params.get("routes") or ():
+                if seg not in site.segments:
+                    c.add(f"{where}: routes {seg} is no segment")
         if svc.monitoring is not None:
             here = f"{where} monitoring"
             ep = next((e for e in svc.endpoints if e.name == svc.monitoring.endpoint), None)

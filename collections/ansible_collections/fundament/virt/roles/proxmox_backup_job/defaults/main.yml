@@ -1,0 +1,4 @@
+---
+proxmox_backup_job_jobs: {}
+proxmox_backup_job_storages: {}
+proxmox_backup_job_nfs_options: vers=4.2

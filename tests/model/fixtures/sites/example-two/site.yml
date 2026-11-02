@@ -4,7 +4,7 @@ name: example-two
 base_domain: example.net
 realm: EXAMPLE.NET
 providers:
-  overlay: {type: mesh}
+  overlay: {type: mesh, driver: netbird, management: https://mesh.example.net}
   far-box:
     type: offsite-backup
     kind: zfs-host

@@ -54,6 +54,7 @@ from .load_storage import backups_of, check_storage, storage_of
 from .load_svc import check_forwards, services_of, validate_dhcp, validate_services
 from .load_virt import check_guests, check_mounts, virt_of
 from .machine import check_kernels
+from .people import converged
 from .people import directory_services as directory_services_of
 from .profile_table import check_table
 from .resolve import resolve_addresses, resolve_names
@@ -396,8 +397,18 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
     check_storage(c, site)
     node_keys = {name: _automation_public(c, site_dir, f"site/estate/{name}/node-key")
                  for name in site.cloud.estates}
+    # home-fix-b: a cluster member's root identity toward the cluster, and every managed
+    # host's SSH host key, both `public/host/<h>/<key>.pub` the store writes.
+    members = sorted({m for cl in site.virt.clusters.values() for m in cl.members
+                      if m in site.hosts})
+    cluster_keys = {h: key for h in members
+                    if (key := _automation_public(c, site_dir, f"host/{h}/cluster-key"))}
+    host_key_public = {h: key for h in sorted(site.hosts)
+                       if converged(site, h)
+                       and (key := _automation_public(c, site_dir, f"host/{h}/ssh-host-key"))}
     site = replace(site, automation_public=_automation_public(c, site_dir),
                    account_public=_account_public(c, site_dir),
+                   cluster_keys=cluster_keys, host_key_public=host_key_public,
                    realm_ca=_realm_ca(c, site_dir),
                    node_keys={name: key for name, key in node_keys.items() if key},
                    # network collection: the export receiver authorises the firewall's key.

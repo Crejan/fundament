@@ -11,6 +11,9 @@ its host's profile, in the tier after its node's; these roles only make it and m
 | `lxc_container` | `hypervisor`, phase service | Containers: create, reconcile, bootstrap, firewall |
 | `proxmox_vm` | `hypervisor`, phase service | VMs: image, seed, create, passthrough, install wait |
 | `cloudinit_seed` | none, `proxmox_vm` includes it | A NoCloud seed ISO |
+| `proxmox_cluster` | `hypervisor`, predicate `cluster_member`, phase storage | Membership: create on the master, join the others, the quorum device's setup (home-fix-b) |
+| `qnetd` | `base`, predicate `qnetd_provider`, phase service | The quorum device's daemon (home-fix-b) |
+| `proxmox_backup_job` | `hypervisor`, predicate `guest_backup_jobs`, phase service | The NFS dump storage and the vzdump job of `virt.yml guest_backups` (home-fix-b) |
 | `incus_host` | `incus-host`, phase service | Runtime, pool, bridge, LUKS volumes |
 | `incus_container` | `incus-host`, phase service | Containers on Incus |
 

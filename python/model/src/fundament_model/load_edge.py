@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ._check import DOTTED, NAME, Check
@@ -24,7 +25,8 @@ PUBLISH_KEYS = ("aliases", "path", "endpoint", "upstream_tls", "rate_limit", "lo
 PROVIDER_FIELDS = {
     # dns_hook: the ACME client's own name for the provider's DNS API.
     "acme": (("directory", "dns", "dns_hook"), ("contact", "key_type", "challenge", "wildcard")),
-    "web-hosting": (("host", "account", "docroot", "transport"), ("keep",)),
+    # home-fix-b: known_hosts, the host's key lines, a site fact the deploy pins to.
+    "web-hosting": (("host", "account", "docroot", "transport"), ("keep", "known_hosts")),
     "public-dns": (("zone", "driver"), ("deletes",)),
     "mesh": ((), ("driver", "management")),
     # Forced IPv4 resolution of the API and provider-side ingress: off unless the site says.
@@ -34,7 +36,15 @@ PROVIDER_FIELDS = {
 }
 CHALLENGES = frozenset({"dns-01", "http-01"})
 TRANSPORTS = frozenset({"sftp", "rsync"})
-SITE_KEYS = ("auth", "target", "keep_releases")
+SITE_KEYS = ("auth", "target", "keep_releases", "source")
+# home-fix-b: what reaches the deploy's mirror script and argv: a docroot of plain
+# segments, kept names, a git URL, a ref, a make target, a dist directory. Plain words
+# only, so neither lftp nor a shell reads them as anything else.
+_SEGMENT = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+RELATIVE = re.compile(rf"\.|{_SEGMENT}(/{_SEGMENT})*")
+GIT_URL = re.compile(r"(https://|ssh://|git@)[A-Za-z0-9][A-Za-z0-9@:/._+-]*")
+GIT_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
+SOURCE_KEYS = ("git", "ref", "build", "dist")
 
 
 def tls_of(c: Check, raw: Any, where: str) -> tuple[str, str | None]:
@@ -156,10 +166,36 @@ def provider_problems(site: Site) -> list[str]:
         if kind == "web-hosting":  # the deploy role's sftp or rsync login
             c = Check()
             c.login(spec, "account", where, default=None)
+            if not DOTTED.fullmatch(str(spec.get("host", ""))):
+                c.add(f"{where}: host is a DNS name")
+            if not RELATIVE.fullmatch(str(spec.get("docroot", ""))):
+                c.add(f"{where}: docroot is a relative path of plain segments")
+            for kept in spec.get("keep") or ():
+                if not isinstance(kept, str) or not re.fullmatch(_SEGMENT, kept):
+                    c.add(f"{where}: keep entry {kept!r} is one plain name")
+            lines = spec.get("known_hosts")
+            if lines is not None and not (isinstance(lines, list) and lines and all(
+                    isinstance(line, str) and len(line.split()) >= 3
+                    and line.split()[0] in (spec.get("host"), f"[{spec.get('host')}]:22")
+                    for line in lines)):
+                c.add(f"{where}: known_hosts is a list of the host's key lines, each "
+                      f"`{spec.get('host')} <type> <key>` (ssh-keyscan prints them)")
             problems += c.problems
         if kind == "public-dns" and not isinstance(spec.get("deletes", False), bool):
             problems.append(f"{where}: deletes is true or false")
     return problems
+
+
+def _source_problems(raw: Any, where: str) -> list[str]:
+    """home-fix-b: a site's source: the repository, the ref, the make target that builds
+    it and the directory the build leaves (the clone's root as `.`)."""
+    c = Check()
+    if c.mapping(raw, where, ("git",), SOURCE_KEYS[1:]):
+        c.text(raw, "git", where, pattern=GIT_URL)
+        c.text(raw, "ref", where, default="main", pattern=GIT_REF)
+        c.text(raw, "build", where, default=None, pattern=re.compile(_SEGMENT))
+        c.text(raw, "dist", where, default=".", pattern=RELATIVE)
+    return c.problems
 
 
 def _reach(addresses: list[Address], proxy: str, host: str,
@@ -198,11 +234,13 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                 if not isinstance(spec, dict) or not set(spec) <= set(SITE_KEYS) or (
                         "auth" not in spec):
                     problems.append(f"{where}: site {name} is {{auth, target?, "
-                                    "keep_releases?}}")
+                                    "keep_releases?, source?}}")
                 elif "target" in spec and site.info.providers.get(spec["target"], {}).get(
                         "type") != "web-hosting":
                     problems.append(f"{where}: site {name} target {spec['target']} is no "
                                     "web-hosting provider")
+                elif "source" in spec:
+                    problems += _source_problems(spec["source"], f"{where} site {name} source")
         for pub in svc.publish:
             here = f"{where} publication {pub.names[0]}"
             if pub.via == "self":

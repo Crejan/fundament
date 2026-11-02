@@ -24,7 +24,7 @@ logs:
 mesh:
   type: mesh-peer
   provided_by: {host: hv1}
-  params: {provider: overlay, routing: true}
+  params: {provider: overlay, routes: [admin]}
 quorum:
   type: qnetd
   provided_by: {host: quorum}

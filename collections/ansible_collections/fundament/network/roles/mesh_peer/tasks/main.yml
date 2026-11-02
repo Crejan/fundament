@@ -1,0 +1,84 @@
+---
+# mesh_peer: the vendor's client from its signed repository, one enrolment, forwarding where
+# the model routes through this peer, the mesh address as a report.
+- name: Create the apt keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+# Armored, so no gpg --dearmor: apt reads a .asc under Signed-By.
+- name: Fetch the vendor's signing key
+  ansible.builtin.get_url:
+    url: "{{ mesh_peer_key_url }}"
+    dest: /etc/apt/keyrings/netbird.asc
+    mode: "0644"
+
+- name: Add the vendor's package repository
+  ansible.builtin.template:
+    src: netbird.sources.j2
+    dest: /etc/apt/sources.list.d/netbird.sources
+    mode: "0644"
+  register: _mesh_peer_source
+
+- name: Install the client
+  ansible.builtin.apt:
+    name: netbird
+    state: present
+    update_cache: "{{ _mesh_peer_source is changed }}"
+    cache_valid_time: 3600
+
+- name: Run the client
+  ansible.builtin.systemd:
+    name: netbird
+    enabled: true
+    state: started
+
+- name: Read the client's state
+  ansible.builtin.command:
+    argv: [netbird, status]
+  register: _mesh_peer_status
+  changed_when: false
+  failed_when: false
+
+# Enrolled is "Management: Connected"; the key is used once and never logged.
+- name: Enrol with the setup key
+  ansible.builtin.command:
+    argv: >-
+      {{ ['netbird', 'up', '--setup-key', mesh_peer_setup_key, '--hostname', mesh_peer_hostname]
+         + (['--management-url', mesh_peer_management_url] if mesh_peer_management_url | length > 0 else []) }}
+  when: "'Management: Connected' not in _mesh_peer_status.stdout"
+  no_log: true
+
+- name: Forward IPv4 where the peer routes an IPv4 prefix or is the exit
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/90-fundament-mesh.conf
+    sysctl_set: true
+    reload: true
+  when: mesh_peer_exit_node or mesh_peer_routes | select('search', '\\.') | list | length > 0
+
+- name: Forward IPv6 where the peer routes an IPv6 prefix or is the exit
+  ansible.posix.sysctl:
+    name: net.ipv6.conf.all.forwarding
+    value: "1"
+    sysctl_file: /etc/sysctl.d/90-fundament-mesh.conf
+    sysctl_set: true
+    reload: true
+  when: mesh_peer_exit_node or mesh_peer_routes | select('search', ':') | list | length > 0
+
+- name: Read the peer's mesh address
+  ansible.builtin.command:
+    argv: [netbird, status, --json]
+  register: _mesh_peer_report
+  changed_when: false
+  failed_when: false
+
+- name: Report it
+  ansible.builtin.debug:
+    msg: >-
+      {{ mesh_peer_hostname }} in the mesh:
+      {{ (_mesh_peer_report.stdout | from_json).netbirdIp | default('no address yet') }}
+      (management {{ (_mesh_peer_report.stdout | from_json).management.connected | default(false) }})
+  when: _mesh_peer_report.rc == 0

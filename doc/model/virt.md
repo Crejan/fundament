@@ -62,8 +62,37 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
   image. `guest()` returns the effective image and the kind and Secure Boot checks
   run on it.
 - **Clusters**: every member holds an address on the `link` segment and is
-  in one cluster only; the `master` is a member; a `qdevice` is a `qnetd`
-  service.
+  in one cluster only; the `master` is the member that creates the cluster
+  and holds its datacenter-wide jobs, every other member joins it; `ha` says
+  whether the HA services run. `quorum_device` (home-fix-b) names the host
+  that votes with the cluster: a managed host that provides a `qnetd`
+  service (the product's `qnetd` row runs on it), holding an address on the
+  link, and no member, since the device votes from outside. Each member
+  derives a `cluster-key` slot, root's identity toward the cluster
+  ([secrets.md#entity-slots](secrets.md#entity-slots)); the public halves
+  the store writes (`public/host/<h>/cluster-key.pub`,
+  `public/host/<h>/ssh-host-key.pub`) are read into `Site.cluster_keys` and
+  `Site.host_key_public`, and the cluster role refuses a member until they
+  exist. `cluster_of(site, host)` gives a host's cluster or None.
+
+## Guest backups
+
+`guest_backups` (home-fix-b) is the hypervisor's own backup of its guests,
+vzdump: one entry per job, `{host, storage, schedule, keep, guests,
+exclude?, mode?, compress?, mail?, bandwidth?, content?}`. `host` is the
+node that holds the job: a cluster member must be its master (the job is
+the datacenter's, written once), a standalone node holds its own.
+`storage` is an NFS share of `storage.yml` whose server holds an address on
+a segment every node holds (the role adds it as a Proxmox storage), or a
+`dir` storage of `virt.yml` on every node. `schedule` is the tool's
+calendar grammar, unchecked. `keep` names at least one of `last`, `hourly`,
+`daily`, `weekly`, `monthly`, `yearly` (`entities.BACKUP_KEEP`). `guests`
+is `all` with an optional `exclude`, or `{classes: [...]}` or `{hosts:
+[...]}`; every named host or exclusion is a guest of the job's nodes, every
+class is in the catalogue. `mode` (`snapshot`, `suspend`, `stop`) and
+`compress` (`zstd`, `gzip`, `lzo`, `none`) have the tool's defaults;
+`bandwidth` is KiB/s; `content` is what a share-backed storage holds and
+includes `backup`. `backup_nodes(site, job)` gives the nodes a job covers.
 
 Cloud templates are no `virt.yml` rows; their registry is `cloud.yml`
 ([cloud.md#the-template-registry](cloud.md#the-template-registry)).
@@ -110,7 +139,7 @@ on-host mountpoint
   is not counted, and a node whose profile is silent keeps the budget a
   query. A profile's `memory` and `memory_reserve` come together
   ([hosts.md#hardware-profiles-and-bios-policy](hosts.md#hardware-profiles-and-bios-policy)).
-- `cluster_peers(site, host)`.
+- `cluster_peers(site, host)`, `cluster_of(site, host)`, `backup_nodes(site, job)`.
 
 vmids are unique within the model; nothing checks them against a live
 cluster.

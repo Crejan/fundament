@@ -1,0 +1,75 @@
+---
+# Every input of proxmox_cluster; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A Proxmox node's cluster membership and the cluster's quorum device
+    description:
+      - Creates the cluster on its master, joins every other member to the master over ssh
+        with root's cluster identity (the key the model generates per member, installed
+        as root's id_rsa, which pvecm's join and quorum setup read), and on the master
+        removes the quorum device before a member joins and sets it up once every member
+        is in. Refuses a node that is in another cluster, a member whose name resolves to
+        another address than its link address, a join with guests on the node, and HA
+        resources under a cluster the model runs without HA. Lockstep across the tier's
+        hosts orders the master's create and removal before the joins, the joins before
+        the setup.
+    options:
+      proxmox_cluster_name:
+        type: str
+        required: true
+        description: The cluster's name. Bound.
+      proxmox_cluster_create:
+        type: bool
+        default: false
+        description: This node is the master, which creates the cluster and holds the
+          quorum device. Bound.
+      proxmox_cluster_link_address:
+        type: str
+        required: true
+        description: The node's own address on the link segment, corosync's link0. Bound.
+      proxmox_cluster_master_address:
+        type: str
+        required: true
+        description: The master's link address, which a joiner reaches. Bound.
+      proxmox_cluster_members:
+        type: dict
+        default: {}
+        description: Every member's name to its link address; each name must resolve to
+          it. Bound.
+      proxmox_cluster_key:
+        type: str
+        required: true
+        no_log: true
+        description: The private half of root's cluster identity, the member's
+          cluster-key slot. Bound.
+      proxmox_cluster_key_public:
+        type: str
+        required: true
+        description: Its public half, one key line. Bound.
+      proxmox_cluster_known_hosts:
+        type: dict
+        default: {}
+        description: Address to `<type> <key>` of the hosts root reaches by name of the
+          model, the master on a joiner and the quorum device on the master. Bound.
+      proxmox_cluster_quorum_device:
+        type: str
+        default: ""
+        description: The quorum device's link address; empty where the cluster has none.
+          Bound.
+      proxmox_cluster_ha:
+        type: bool
+        default: false
+        description: The cluster runs HA; its services are enabled. Bound.
+      proxmox_cluster_packages:
+        type: list
+        elements: str
+        default: [corosync-qdevice]
+        description: What every member installs where the cluster has a quorum device.
+      proxmox_cluster_join_retries:
+        type: int
+        default: 30
+        description: Tries of the join, which waits for the master's create.
+      proxmox_cluster_join_delay:
+        type: int
+        default: 10
+        description: Seconds between tries.

@@ -1,0 +1,24 @@
+---
+- name: "Assert inputs for {{ hetzner_dns_record_fqdn }}"
+  ansible.builtin.assert:
+    that:
+      - hetzner_dns_record_fqdn | default('') | length > 0
+      - hetzner_dns_record_content | default('') | length > 0
+    fail_msg: "hetzner_dns_record needs hetzner_dns_record_fqdn + hetzner_dns_record_content."
+
+- name: "Set {{ hetzner_dns_record_fqdn }} {{ hetzner_dns_record_type }} -> {{ hetzner_dns_record_content }}"
+  community.dns.hetzner_dns_record_set:
+    hetzner_api_token: "{{ hetzner_dns_record_token }}"
+    zone_name: "{{ hetzner_dns_record_zone }}"
+    record: "{{ hetzner_dns_record_fqdn }}"
+    type: "{{ hetzner_dns_record_type }}"
+    ttl: "{{ hetzner_dns_record_ttl }}"
+    value: ["{{ hetzner_dns_record_content }}"]
+    on_existing: replace
+    state: present
+  register: hetzner_dns_record_result
+  no_log: true
+
+- name: "DNS result"
+  ansible.builtin.debug:
+    msg: "{{ hetzner_dns_record_fqdn }} {{ hetzner_dns_record_type }} -> {{ hetzner_dns_record_content }} ({{ 'changed' if hetzner_dns_record_result is changed else 'already correct' }})"

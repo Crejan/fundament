@@ -1,0 +1,2 @@
+---
+qnetd_packages: [corosync-qnetd]

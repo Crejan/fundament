@@ -1,6 +1,7 @@
 storages:
   local: {type: lvmthin, backing: pve/data, nodes: [hv1, hv2]}
   vmdata: {type: zfspool, backing: tank, nodes: [hv1, hv2]}
+  dumps: {type: dir, backing: /var/lib/vz/dump, nodes: [hv1, hv2]}
 images:
   debian-ct:
     kind: template
@@ -23,4 +24,15 @@ clusters:
     master: hv1
     link: admin
     ha: true
-    qdevice: quorum
+    quorum_device: quorum
+# home-fix-b: the datacenter's nightly dump of every guest but one, held by the master, onto
+# a dir storage every node has.
+guest_backups:
+  nightly:
+    host: hv1
+    storage: dumps
+    schedule: "00:30"
+    keep: {daily: 7, weekly: 4}
+    guests: all
+    exclude: [quorum]
+    mail: ops@example.net

@@ -1,0 +1,227 @@
+---
+# proxmox_cluster: membership as virt.yml states it. The converge runs the tier's hosts in
+# lockstep, so the master's tasks above the join finish before any member joins, and the
+# joins before the quorum setup below them.
+- name: Read the cluster state
+  ansible.builtin.command:
+    argv: [pvecm, status]
+  register: _proxmox_cluster_status
+  changed_when: false
+  failed_when: false
+
+# `Name:` is the cluster's; a node without corosync.conf has no status (rc 2).
+- name: Note the cluster the node is in
+  ansible.builtin.set_fact:
+    _proxmox_cluster_current: >-
+      {{ (_proxmox_cluster_status.stdout | regex_findall('(?m)^Name:\s+(\S+)') | first | default(''))
+         if _proxmox_cluster_status.rc == 0 else '' }}
+
+- name: Refuse a node that is in another cluster
+  ansible.builtin.assert:
+    that: _proxmox_cluster_current in ['', proxmox_cluster_name]
+    fail_msg: >-
+      {{ inventory_hostname }} is in cluster {{ _proxmox_cluster_current }}; the model says
+      {{ proxmox_cluster_name }}. Leaving a cluster is a hand's work: pvecm delnode on its
+      master, then a reinstall of the node.
+    quiet: true
+
+- name: Resolve every member's name
+  ansible.builtin.command:
+    argv: [getent, ahostsv4, "{{ item.key }}"]
+  loop: "{{ proxmox_cluster_members | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: _proxmox_cluster_names
+  changed_when: false
+  failed_when: false
+
+# corosync and the join go by name: a name at another address than the model's link
+# address joins the wrong ring or nothing.
+- name: Refuse a member whose name resolves to another address
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - (item.stdout_lines | first | default('')).split() | first | default('') == item.item.value
+    fail_msg: >-
+      {{ item.item.key }} resolves to
+      {{ (item.stdout_lines | first | default('')).split() | first | default('nothing') }};
+      the model places it at {{ item.item.value }} on the cluster's link. base writes
+      /etc/hosts from the model: converge the node, or fix the resolver.
+    quiet: true
+  loop: "{{ _proxmox_cluster_names.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+
+- name: Create root's ssh directory
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# pvecm's join (`ssh-copy-id -i /root/.ssh/id_rsa`, then ssh) and its quorum setup read this
+# file and no other: root's identity toward the cluster is the model's key.
+- name: Install root's cluster identity
+  ansible.builtin.copy:
+    content: "{{ proxmox_cluster_key | trim }}\n"
+    dest: /root/.ssh/id_rsa
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Install its public half
+  ansible.builtin.template:
+    src: id_rsa.pub.j2
+    dest: /root/.ssh/id_rsa.pub
+    owner: root
+    group: root
+    mode: "0644"
+
+# The join and the quorum setup run ssh in batch mode: the model's host keys, never a
+# first-contact prompt.
+- name: Trust the host keys the join and the quorum setup reach
+  ansible.builtin.known_hosts:
+    path: /root/.ssh/known_hosts
+    name: "{{ item.key }}"
+    key: "{{ item.key }} {{ item.value }}"
+    state: present
+  loop: "{{ proxmox_cluster_known_hosts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Install the quorum device's client
+  ansible.builtin.apt:
+    name: "{{ proxmox_cluster_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: proxmox_cluster_quorum_device | length > 0
+
+- name: Create the cluster
+  ansible.builtin.command:
+    argv: [pvecm, create, "{{ proxmox_cluster_name }}", --link0, "{{ proxmox_cluster_link_address }}"]
+  when: proxmox_cluster_create and _proxmox_cluster_current == ''
+
+- name: Read the members present
+  ansible.builtin.command:
+    argv: [pvecm, nodes]
+  register: _proxmox_cluster_nodes
+  changed_when: false
+  failed_when: false
+  when: proxmox_cluster_create
+
+- name: Read the corosync configuration
+  ansible.builtin.slurp:
+    src: /etc/pve/corosync.conf
+  register: _proxmox_cluster_corosync
+  when: proxmox_cluster_create
+
+- name: Note the quorum device and the members still to join
+  ansible.builtin.set_fact:
+    _proxmox_cluster_qdevice: "{{ 'model: net' in (_proxmox_cluster_corosync.content | b64decode) }}"
+    _proxmox_cluster_missing: >-
+      {{ proxmox_cluster_members | dict2items | map(attribute='key')
+         | difference(_proxmox_cluster_nodes.stdout | default('') | split) | list }}
+  when: proxmox_cluster_create
+
+# The tool's own rule: a quorum device is removed before a node joins, and it goes where
+# the model names none.
+- name: Remove the quorum device before members join, or where the model names none
+  ansible.builtin.command:
+    argv: [pvecm, qdevice, remove]
+  when:
+    - proxmox_cluster_create
+    - _proxmox_cluster_qdevice
+    - _proxmox_cluster_missing | length > 0 or proxmox_cluster_quorum_device | length == 0
+
+- name: Read the guests of a node about to join
+  ansible.builtin.command:
+    argv: [pvesh, get, /cluster/resources, --type, vm, --output-format, json]
+  register: _proxmox_cluster_guests
+  changed_when: false
+  when: not proxmox_cluster_create and _proxmox_cluster_current == ''
+
+# pvecm refuses it too, with less of a reason: a joining node takes the cluster's
+# configuration and loses its own guests' definitions.
+- name: Refuse a join with guests on the node
+  ansible.builtin.assert:
+    that: _proxmox_cluster_guests.stdout | from_json | length == 0
+    fail_msg: >-
+      {{ inventory_hostname }} carries
+      {{ _proxmox_cluster_guests.stdout | from_json | map(attribute='vmid') | join(', ') }};
+      a node joins empty. Move or destroy its guests first.
+    quiet: true
+  when: not proxmox_cluster_create and _proxmox_cluster_current == ''
+
+- name: Join the cluster through the master
+  ansible.builtin.command:
+    argv:
+      - pvecm
+      - add
+      - "{{ proxmox_cluster_master_address }}"
+      - --link0
+      - "{{ proxmox_cluster_link_address }}"
+      - --use_ssh
+  register: _proxmox_cluster_join
+  until: _proxmox_cluster_join.rc == 0
+  retries: "{{ proxmox_cluster_join_retries }}"
+  delay: "{{ proxmox_cluster_join_delay }}"
+  throttle: 1
+  when: not proxmox_cluster_create and _proxmox_cluster_current == ''
+
+- name: Wait for quorum after a change of membership
+  ansible.builtin.command:
+    argv: [pvecm, status]
+  register: _proxmox_cluster_quorum
+  until: _proxmox_cluster_quorum.rc == 0 and _proxmox_cluster_quorum.stdout is search('Quorate:\s+Yes')
+  retries: 30
+  delay: 5
+  changed_when: false
+  when: _proxmox_cluster_current == ''
+
+- name: Read the members present after the joins
+  ansible.builtin.command:
+    argv: [pvecm, nodes]
+  register: _proxmox_cluster_nodes_after
+  changed_when: false
+  when: proxmox_cluster_create and proxmox_cluster_quorum_device | length > 0
+
+# The setup reaches the device as root with the cluster identity, exchanges the qnetd
+# certificates itself and starts corosync-qdevice on every member over the cluster's own
+# ssh, so every member is in first; a member still missing leaves it to the next converge.
+- name: Set up the quorum device once every member is in
+  ansible.builtin.command:
+    argv: [pvecm, qdevice, setup, "{{ proxmox_cluster_quorum_device }}", -f]
+  when:
+    - proxmox_cluster_create
+    - proxmox_cluster_quorum_device | length > 0
+    - not _proxmox_cluster_qdevice
+    - proxmox_cluster_members | dict2items | map(attribute='key')
+      | difference(_proxmox_cluster_nodes_after.stdout | default('') | split) | length == 0
+
+- name: Read the HA resources
+  ansible.builtin.command:
+    argv: [ha-manager, config]
+  register: _proxmox_cluster_ha
+  changed_when: false
+  failed_when: false
+  when: proxmox_cluster_create
+
+- name: Refuse HA resources under a cluster the model runs without HA
+  ansible.builtin.assert:
+    that: proxmox_cluster_ha or _proxmox_cluster_ha.stdout | trim | length == 0
+    fail_msg: >-
+      HA resources are configured ({{ _proxmox_cluster_ha.stdout_lines | select('match', '^\S') | join(', ') }})
+      and the model says the cluster runs no HA; remove them, or say ha: true on the cluster.
+    quiet: true
+  when: proxmox_cluster_create
+
+- name: Run the HA services where the cluster declares HA
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [pve-ha-crm, pve-ha-lrm]
+  when: proxmox_cluster_ha

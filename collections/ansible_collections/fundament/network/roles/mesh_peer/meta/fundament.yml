@@ -1,0 +1,11 @@
+---
+# Options the profile row's binding (bind_mesh_peer) alone sets; no level may.
+bound:
+  - mesh_peer_management_url
+  - mesh_peer_setup_key
+  - mesh_peer_hostname
+  - mesh_peer_routes
+  - mesh_peer_exit_node
+url:
+  - mesh_peer_apt_url
+  - mesh_peer_key_url

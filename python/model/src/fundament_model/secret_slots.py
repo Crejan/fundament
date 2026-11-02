@@ -51,7 +51,7 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
-             "param", "protocol", "target", "realm_member")
+             "param", "protocol", "target", "realm_member", "cluster_member")
 IFACE_ROWS = ("wireguard", "wireless")  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace", "pinned")
@@ -116,6 +116,8 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
             ok = converged(site, entity.name) == value
         elif key == "realm_member":
             ok = realm_member(site, entity.name) == value
+        elif key == "cluster_member":  # home-fix-b: a member of a virt.yml cluster
+            ok = any(entity.name in cl.members for cl in site.virt.clusters.values()) == value
         elif key == "become":
             ok = (entity.login or {}).get("become") == value
         elif key == "target":  # a play target: a host with its own login
@@ -546,6 +548,12 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
                 and entity in site.catalogue.service_types[svc.type].accounts:
             return True
         return ref in {c.secret_ref for c in idp_clients(site) if c.secret_ref}
+    # home-fix-b: a mesh peer enrols with its provider's setup key: the provider's slots,
+    # and no other provider's.
+    if ns == SITE:
+        meshes = {s.params.get("provider") for s in site.services.values()
+                  if s.type == "mesh-peer" and host in providers(site, s.name)}
+        return any(ref.startswith(f"site/provider/{m}/") for m in meshes if m)
     return False
 
 

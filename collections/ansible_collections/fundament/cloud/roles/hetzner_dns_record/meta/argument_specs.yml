@@ -1,0 +1,34 @@
+---
+# Every input of hetzner_dns_record; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Upsert one record set in a Hetzner DNS zone
+    description:
+      - The imperative path, for a VM's fresh public address; the set becomes that one
+        value. Runs in a controller play.
+    options:
+      hetzner_dns_record_token:
+        type: str
+        required: true
+        no_log: true
+        description: The Cloud API token, the provider's token slot.
+      hetzner_dns_record_zone:
+        type: str
+        required: true
+        description: The zone.
+      hetzner_dns_record_fqdn:
+        type: str
+        required: true
+        description: The record's full name.
+      hetzner_dns_record_content:
+        type: str
+        required: true
+        description: The value.
+      hetzner_dns_record_type:
+        type: str
+        default: A
+        description: The record type.
+      hetzner_dns_record_ttl:
+        type: int
+        default: 300
+        description: The TTL.

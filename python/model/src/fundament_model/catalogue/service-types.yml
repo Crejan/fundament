@@ -311,7 +311,12 @@ mesh-peer:
   units: []
   params:
     provider: {type: str}
-    routing: {type: bool, default: false}
+    # home-fix-b: the segments this peer routes for the mesh, and whether it is the mesh's
+    # exit toward the internet; either turns forwarding on. The mesh assigns the routes
+    # to the peer in its own management; the peer's mesh address is the client's, a fact
+    # the role reports and no attachment.
+    routes: {type: list, default: []}
+    exit_node: {type: bool, default: false}
 
 firewall-gui:
   description: The appliance's management interface; the site sets its port.

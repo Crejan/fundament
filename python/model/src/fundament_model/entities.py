@@ -982,10 +982,39 @@ class Image:
 class Cluster:
     name: str
     members: tuple[str, ...]
-    master: str  # the node every other one joins
+    master: str  # the node that creates the cluster; every other member joins it
     link: str  # the segment corosync runs on
     ha: bool
-    qdevice: str | None  # a qnetd service
+    # home-fix-b: the host that provides the cluster's qnetd service, on the link; None: no
+    # quorum device.
+    quorum_device: str | None
+
+
+# home-fix-b: a hypervisor's own guest backup (vzdump), virt.yml `guest_backups`.
+BACKUP_MODES = frozenset({"snapshot", "suspend", "stop"})
+BACKUP_COMPRESSION = frozenset({"zstd", "gzip", "lzo", "none"})
+# The retention keys the tool's prune-backups takes, in its spelling.
+BACKUP_KEEP = ("last", "hourly", "daily", "weekly", "monthly", "yearly")
+# What a dump storage holds beside dumps; the tool's content names.
+STORAGE_CONTENT = frozenset({"backup", "iso", "vztmpl", "snippets", "images", "rootdir"})
+
+
+@dataclass(frozen=True)
+class GuestBackup:
+    name: str  # the job's id on the hypervisor
+    host: str  # the node that holds the job: a cluster's master, or a standalone node
+    storage: str  # an NFS share of storage.yml, or a `dir` storage of virt.yml
+    schedule: str  # the tool's calendar grammar
+    keep: dict[str, int]  # BACKUP_KEEP keys
+    guests: str | None  # `all`, or None where classes or hosts select
+    classes: tuple[str, ...]
+    hosts: tuple[str, ...]
+    exclude: tuple[str, ...]  # guests left out of `all`
+    mode: str
+    compress: str
+    mail: str | None  # who hears of a failed run
+    bandwidth: int | None  # KiB/s; None: the tool's default
+    content: tuple[str, ...]  # what a share-backed storage holds
 
 
 @dataclass(frozen=True)
@@ -993,6 +1022,7 @@ class Virt:
     storages: dict[str, PveStorage]
     images: dict[str, Image]
     clusters: dict[str, Cluster]
+    guest_backups: dict[str, GuestBackup] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1187,6 +1217,13 @@ class Site:
     config_push_keys: dict[str, str] = field(default_factory=dict)
     # Command account -> its key's public half (public/account/<name>/ssh-key.pub).
     account_public: dict[str, str] = field(default_factory=dict)
+    # home-fix-b: cluster member -> the public half of its cluster key
+    # (public/host/<name>/cluster-key.pub), root's identity toward the other members and
+    # the quorum device; managed host -> the public half of its SSH host key
+    # (public/host/<name>/ssh-host-key.pub), a known_hosts line's key part. No entry where
+    # the store has not written the file yet.
+    cluster_keys: dict[str, str] = field(default_factory=dict)
+    host_key_public: dict[str, str] = field(default_factory=dict)
     # The realm CA (public/realm-ca.pem), each certificate's DER as one base64 string; None
     # where the site holds no such file. The bindings that need it refuse without.
     realm_ca: tuple[str, ...] | None = None

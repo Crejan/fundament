@@ -63,3 +63,16 @@
       loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'ionos' else [] }}"
       loop_control:
         loop_var: cloud_name
+
+    # home-fix-b: the same for a zone at Hetzner.
+    - name: Point the dynamic public names at the address (Hetzner)
+      ansible.builtin.include_role:
+        name: fundament.cloud.hetzner_dns_record
+      vars:
+        hetzner_dns_record_token: "{{ lookup('fundament.core.secret', cloud_inputs.dns.token_ref) }}"
+        hetzner_dns_record_zone: "{{ cloud_inputs.dns.zone }}"
+        hetzner_dns_record_fqdn: "{{ cloud_name }}"
+        hetzner_dns_record_content: "{{ verda_provision_public_ip }}"
+      loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'hetzner' else [] }}"
+      loop_control:
+        loop_var: cloud_name

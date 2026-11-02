@@ -34,7 +34,11 @@ def test_the_projection_records_its_own_lookups(second):
                                "pxe_server_install_passphrase":
                                    "service/netboot/install-passphrase",
                                "pxe_server_root_password_hash":
-                                   "service/netboot/install-root-hash"},
+                                   "service/netboot/install-root-hash",
+                               # home-fix-b: the cluster identity, the mesh provider's key
+                               "proxmox_cluster_key": "host/hv1/cluster-key",
+                               "mesh_peer_setup_key": "site/provider/overlay/setup-key"},
+                           "hv2": {"proxmox_cluster_key": "host/hv2/cluster-key"},
                            "lab1": {"ansible_become_password": "host/lab1/become-password"},
                            "desk1": {"dkms_signing_key": "host/desk1/dkms-mok-key",
                                      "dkms_signing_certificate": "host/desk1/dkms-mok-cert"},

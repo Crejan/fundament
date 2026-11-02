@@ -9,9 +9,10 @@
     that:
       - admin_keys_automation_key is match(admin_keys_line)
       - admin_keys_root_persons | reject('match', admin_keys_line) | list | length == 0
+      - admin_keys_cluster_keys | reject('match', admin_keys_line) | list | length == 0
     fail_msg: >-
-      admin_keys_automation_key and every admin_keys_root_persons entry must be one whole
-      SSH public key line each
+      admin_keys_automation_key and every admin_keys_root_persons and admin_keys_cluster_keys
+      entry must be one whole SSH public key line each
 
 - name: Create the key source directory
   ansible.builtin.file:

@@ -35,6 +35,7 @@ from .datasets import (
 from .edge import CERT_MOUNT, certificates, is_proxy, publications
 from .entities import (
     ACCESS_ALL,
+    BACKUP_KEEP,
     BIND_KIND,
     BMC_INTERFACE,
     KERBEROS_SEC,
@@ -43,7 +44,7 @@ from .entities import (
     Site,
 )
 from .errors import ModelError
-from .guests import TUNNEL_ROLES, GuestSpec, Nic, guest, reach_hop
+from .guests import TUNNEL_ROLES, GuestSpec, Nic, backup_nodes, cluster_of, guest, reach_hop
 from .hostnet import accept_ra, default_of, default_route, routes, uplink_of
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
@@ -74,6 +75,7 @@ from .query import (
     home_mounts,
     hosts_with_class,
     live_names,
+    name_on,
     os_like,
     providers,
     realm_name,
@@ -243,9 +245,19 @@ def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
     return {
         "admin_keys_automation_key": key,
         "admin_keys_root_persons": list(root_keys(site)),
+        "admin_keys_cluster_keys": cluster_keys(site, host),
         # A login whose home is a share cannot read its keys when the share is down.
         "admin_keys_home_fallback": not shared_home,
     }
+
+
+def cluster_keys(site: Site, host: str) -> list[str]:
+    """home-fix-b: the cluster keys root trusts on a cluster member and on a quorum device:
+    every member's of that cluster, the public halves the store has written. A missing half
+    is left out here; the member's own cluster role refuses without it."""
+    clusters = [c for c in site.virt.clusters.values()
+                if host in c.members or c.quorum_device == host]
+    return [key for c in clusters for m in c.members if (key := site.cluster_keys.get(m))]
 
 
 def bind_fail2ban(site: Site, host: str) -> dict[str, Any]:
@@ -664,6 +676,108 @@ def bind_container_state_datasets(site: Site, host: str) -> dict[str, Any]:
             s.name: {"type": s.type, "backing": s.backing, "nodes": list(s.nodes)}
             for s in site.virt.storages.values() if host in s.nodes},
     }
+
+
+def _link_address(site: Site, host: str, segment: str) -> str:
+    rec = next((a for a in host_addresses(site_addresses(site), host) if a.segment == segment),
+               None)
+    if rec is None:
+        raise ModelError([f"host {host}: no address on segment {segment}"])
+    return rec.address
+
+
+def _host_key_line(site: Site, host: str) -> str | Refusal:
+    """The `<type> <key>` of a host's SSH host key, for a known_hosts line."""
+    line = site.host_key_public.get(host)
+    if line is None:
+        return Refusal(f"host {host}: public/host/{host}/ssh-host-key.pub is missing; the "
+                       "store writes it (`fundament secret init host/" + host +
+                       "/ssh-host-key`, or a converge's secret gate); commit the file")
+    return " ".join(line.split()[:2])
+
+
+def bind_proxmox_cluster(site: Site, host: str) -> dict[str, Any]:
+    """home-fix-b: the cluster the node is a member of: its name, whether this node creates
+    it (the master) or joins the master at its link address, every member's link address
+    (the names must resolve to them), root's cluster identity (private half a lookup, public
+    half from the site), the host keys the join and the quorum setup trust, the quorum
+    device's link address on the master, and the HA switch."""
+    require_host(site, host)
+    cluster = cluster_of(site, host)
+    if cluster is None:
+        raise ModelError([f"host {host}: member of no cluster of virt.yml"])
+    create = host == cluster.master
+    members = {m: _link_address(site, m, cluster.link) for m in cluster.members}
+    public = site.cluster_keys.get(host) or Refusal(
+        f"host {host}: public/host/{host}/cluster-key.pub is missing; `fundament secret init "
+        f"host/{host}/cluster-key` writes it; commit the file")
+    known: dict[str, Any] = {}
+    quorum = ("" if cluster.quorum_device is None
+              else _link_address(site, cluster.quorum_device, cluster.link))
+    if not create:
+        known[members[cluster.master]] = _host_key_line(site, cluster.master)
+    elif quorum:
+        known[quorum] = _host_key_line(site, cluster.quorum_device)
+    refused = next((v for v in known.values() if isinstance(v, Refusal)), None)
+    return {
+        "proxmox_cluster_name": cluster.name,
+        "proxmox_cluster_create": create,
+        "proxmox_cluster_link_address": members[host],
+        "proxmox_cluster_master_address": members[cluster.master],
+        "proxmox_cluster_members": members,
+        "proxmox_cluster_key": Lookup(f"host/{host}/cluster-key"),
+        "proxmox_cluster_key_public": public,
+        "proxmox_cluster_known_hosts": refused if refused is not None else known,
+        "proxmox_cluster_quorum_device": quorum,  # every member installs the client
+        "proxmox_cluster_ha": cluster.ha,
+    }
+
+
+def bind_proxmox_backup_job(site: Site, host: str) -> dict[str, Any]:
+    """home-fix-b: the vzdump jobs this node holds (the datacenter's, on a cluster's master)
+    and the NFS storages they dump to, as the tool's own configuration takes them: the
+    share's server on a segment the nodes reach, its export, the content, the nodes, and
+    the retention as prune-backups; per job the guest selection as vmids."""
+    require_host(site, host)
+    addrs = site_addresses(site)
+    jobs: dict[str, Any] = {}
+    storages: dict[str, Any] = {}
+    for job in site.virt.guest_backups.values():
+        if job.host != host:
+            continue
+        nodes = list(backup_nodes(site, job.name))
+        guests = {h.name: h.placement.vmid for h in site.hosts.values()
+                  if h.placement is not None and h.placement.parent in nodes}
+        prune = ",".join(f"keep-{k}={job.keep[k]}" for k in BACKUP_KEEP if k in job.keep)
+        if job.guests == "all":
+            vmids, exclude = [], sorted(guests[g] for g in job.exclude)
+        else:
+            wanted = set(job.hosts) | {g for g in guests
+                                       if classes_of(site, g) & set(job.classes)}
+            vmids, exclude = sorted(guests[g] for g in wanted if g in guests), []
+        share = site.storage.shares.get(job.storage)
+        if share is not None:
+            svc = site.services[share.service]
+            server = svc.provider_host or ""
+            held = {a.segment for a in host_addresses(addrs, server)}
+            # The segment every node shares with the server, the first in the service's order.
+            segment = next((seg for seg in endpoint_segments(addrs, svc.endpoints[0], server)
+                            if seg in held and all(
+                                any(a.segment == seg for a in host_addresses(addrs, n))
+                                for n in nodes)), None)
+            if segment is None:
+                raise ModelError([f"guest backup {job.name}: no segment both {server} and "
+                                  f"every node holds"])
+            storages[job.storage] = {
+                "server": name_on(site, server, segment) or _link_address(site, server, segment),
+                "export": share.export, "content": list(job.content), "nodes": nodes,
+                "prune": prune}
+        jobs[job.name] = {
+            "storage": job.storage, "schedule": job.schedule, "mode": job.mode,
+            "compress": job.compress, "prune": prune, "all": job.guests == "all",
+            "vmids": vmids, "exclude": exclude, "mailto": job.mail or "",
+            "bwlimit": job.bandwidth or 0}
+    return {"proxmox_backup_job_jobs": jobs, "proxmox_backup_job_storages": storages}
 
 
 def _mac(nic: Nic) -> str:
@@ -1730,6 +1844,41 @@ _CONVERGE = "fundament.network.opnsense_converge"
 _BOOTSTRAP = "fundament.network.opnsense_bootstrap"
 # The type's own default when the site declares no firewall-gui service.
 _GUI_TYPE = "firewall-gui"
+
+
+MESH_DRIVERS = frozenset({"netbird"})
+
+
+def bind_mesh_peer(site: Site, host: str) -> dict[str, Any]:
+    """home-fix-b: the mesh the host peers in: its provider's management URL and setup key
+    (a lookup of the provider's slot, in the peer's scope), the peer's name in the mesh, the
+    prefixes of the segments it routes and the exit flag; the peer's own mesh address is the
+    client's, reported by the role. A driver the product does not ship is a refusal."""
+    require_host(site, host)
+    svc = next(s for s in site.services.values()
+               if s.type == "mesh-peer" and host in providers(site, s.name))
+    name = svc.params["provider"]
+    spec = site.info.providers[name]
+    driver = spec.get("driver")
+    if driver not in MESH_DRIVERS:
+        refusal = Refusal(f"host {host}: mesh provider {name} has driver {driver!r}; the "
+                          f"product ships {', '.join(sorted(MESH_DRIVERS))}")
+        return {k: refusal for k in ("mesh_peer_management_url", "mesh_peer_setup_key",
+                                     "mesh_peer_hostname", "mesh_peer_routes",
+                                     "mesh_peer_exit_node")}
+    routes = []
+    for seg in svc.params.get("routes") or ():
+        segment = site.segments[seg]
+        routes.append(str(segment.prefix))
+        if segment.prefix6 is not None:
+            routes.append(str(segment.prefix6))
+    return {
+        "mesh_peer_management_url": str(spec.get("management") or ""),
+        "mesh_peer_setup_key": Lookup(f"site/provider/{name}/setup-key"),
+        "mesh_peer_hostname": host,
+        "mesh_peer_routes": routes,
+        "mesh_peer_exit_node": bool(svc.params.get("exit_node")),
+    }
 
 
 def bind_network_interfaces(site: Site, host: str) -> dict[str, Any]:

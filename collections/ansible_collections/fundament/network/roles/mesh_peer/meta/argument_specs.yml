@@ -1,0 +1,43 @@
+---
+# Every input of mesh_peer; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: The client of the site's mesh on a peer, enrolled once with the provider's setup key
+    description:
+      - Installs the vendor's client from its signed package repository, runs it, enrols it
+        once with the mesh provider's setup key under the host's name, turns forwarding on
+        where the peer routes segments or is the mesh's exit, and reports the peer's mesh
+        address, which the client owns. The routes themselves are assigned to the peer in
+        the mesh's management, not here.
+    options:
+      mesh_peer_management_url:
+        type: str
+        default: ""
+        description: The provider's management URL; empty takes the client's default. Bound.
+      mesh_peer_setup_key:
+        type: str
+        required: true
+        no_log: true
+        description: The provider's reusable setup key, used once at enrolment. Bound.
+      mesh_peer_hostname:
+        type: str
+        required: true
+        description: The peer's name in the mesh, the host's. Bound.
+      mesh_peer_routes:
+        type: list
+        elements: str
+        default: []
+        description: The prefixes of the segments this peer routes; any turns forwarding on
+          for its family. Bound.
+      mesh_peer_exit_node:
+        type: bool
+        default: false
+        description: The peer is the mesh's exit; forwarding on for both families. Bound.
+      mesh_peer_apt_url:
+        type: str
+        default: https://pkgs.netbird.io/debian
+        description: The vendor's package repository.
+      mesh_peer_key_url:
+        type: str
+        default: https://pkgs.netbird.io/debian/public.key
+        description: The repository's signing key.

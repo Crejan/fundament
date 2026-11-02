@@ -25,6 +25,7 @@ from .datasets import backups_on, shares_on
 from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
+from .guests import cluster_of
 from .idp import idp_service
 from .machine import isolated_flavour
 from .netboot import bmc_redfish, provided
@@ -178,6 +179,16 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     # fundament.virt
     "guest_containers": lambda site, host: bool(bindings.guests_on(site, host, "container")),
     "guest_vms": lambda site, host: bool(bindings.guests_on(site, host, "vm")),
+    # home-fix-b: a cluster member, the host of a cluster's quorum device, the node that
+    # holds guest backup jobs, a peer of a mesh whose provider names a driver.
+    "cluster_member": lambda site, host: cluster_of(site, host) is not None,
+    "qnetd_provider": lambda site, host: _provides_type(site, host, "qnetd"),
+    "guest_backup_jobs": lambda site, host: any(
+        j.host == host for j in site.virt.guest_backups.values()),
+    "mesh_peer": lambda site, host: any(
+        s.type == "mesh-peer" and host in providers(site, s.name)
+        and site.info.providers.get(s.params.get("provider", ""), {}).get("driver")
+        for s in site.services.values()),
     # identity
     "directory_provider": directory_provider,
     "idp_provider": idp_provider,

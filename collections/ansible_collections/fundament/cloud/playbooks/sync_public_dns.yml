@@ -13,10 +13,10 @@
 
     - name: Refuse a provider without a driver in this collection
       ansible.builtin.assert:
-        that: cloud_dns.driver == 'ionos'
-        fail_msg: "no driver for {{ cloud_dns.driver }} in fundament.cloud."
+        that: cloud_dns.driver in ['ionos', 'hetzner']
+        fail_msg: "no driver for {{ cloud_dns.driver }} in fundament.cloud (ionos, hetzner)."
 
-    - name: Reconcile the zone
+    - name: Reconcile the zone at IONOS
       ansible.builtin.include_role:
         name: fundament.cloud.ionos_dns_zone
       vars:
@@ -24,3 +24,15 @@
         ionos_dns_zone_name: "{{ cloud_dns.zone }}"
         ionos_dns_zone_records: "{{ cloud_dns.records }}"
         ionos_dns_zone_remove: "{{ cloud_dns.remove }}"
+      when: cloud_dns.driver == 'ionos'
+
+    # home-fix-b: the second driver, the same plan-apply shape over record sets.
+    - name: Reconcile the zone at Hetzner
+      ansible.builtin.include_role:
+        name: fundament.cloud.hetzner_dns_zone
+      vars:
+        hetzner_dns_zone_token: "{{ lookup('fundament.core.secret', cloud_dns.token_ref) }}"
+        hetzner_dns_zone_name: "{{ cloud_dns.zone }}"
+        hetzner_dns_zone_records: "{{ cloud_dns.records }}"
+        hetzner_dns_zone_remove: "{{ cloud_dns.remove }}"
+      when: cloud_dns.driver == 'hetzner'

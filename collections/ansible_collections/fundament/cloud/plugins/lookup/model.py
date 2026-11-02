@@ -9,7 +9,8 @@ description:
     controller, where no profile row projects a role's inputs.
   - C(provision <host>) gives C(fundament_model.provision_inputs), C(public_dns) gives
     C(fundament_model.public_dns_inputs), C(provider <provider> <account>) gives
-    C(fundament_model.provider_credential).
+    C(fundament_model.provider_credential), C(web_deploy <service>) gives
+    C(fundament_model.web_deploy_inputs).
   - The site comes from the play variable C(fundament_site_dir).
 options:
   _terms:
@@ -44,10 +45,11 @@ class LookupModule(LookupBase):
             provider_credential,
             provision_inputs,
             public_dns_inputs,
+            web_deploy_inputs,
         )
 
         queries = {"provision": provision_inputs, "public_dns": public_dns_inputs,
-                   "provider": provider_credential}
+                   "provider": provider_credential, "web_deploy": web_deploy_inputs}
         if not terms or terms[0] not in queries:
             raise AnsibleLookupError(f"model: one of {', '.join(sorted(queries))}, got {terms}")
         try:

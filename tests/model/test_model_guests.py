@@ -31,7 +31,7 @@ def test_virt_yml(site, second):
     assert (image.kind, image.cloud_init, image.ostype, image.secure_boot) == (
         "cloud", "nocloud", "l26", True)
     pair = second.virt.clusters["pair"]
-    assert (pair.members, pair.master, pair.link, pair.ha, pair.qdevice) == (
+    assert (pair.members, pair.master, pair.link, pair.ha, pair.quorum_device) == (
         ("hv1", "hv2"), "hv1", "admin", True, "quorum")
     assert site.virt.clusters == {}
 
@@ -139,17 +139,77 @@ def test_guest_refusals(copy, rel, old, new, problem):
 
 def test_cluster_refusals(copy):
     copy.write("virt.yml", {**copy.data("virt.yml"), "clusters": {
-        "one": {"members": ["hv1", "desk1"], "master": "fw", "link": "admin", "qdevice": "files"},
-        "two": {"members": ["hv1"], "master": "hv1", "link": "lab"}}})
+        "one": {"members": ["hv1", "desk1"], "master": "fw", "link": "admin",
+                "quorum_device": "nowhere"},
+        "two": {"members": ["hv1"], "master": "hv1", "link": "lab", "quorum_device": "store"}}})
     with pytest.raises(ModelError) as caught:
         copy.load()
     problems = "\n".join(caught.value.problems)
     for text in ("cluster one: master fw is no member",
                  "cluster one: member desk1 holds no address on link admin",
-                 "cluster one: qdevice files is no qnetd service",
+                 "cluster one: quorum_device nowhere is no host",
+                 "cluster two: quorum_device store provides no qnetd service",
                  "cluster two: link lab is no segment",
                  "cluster two: hv1 is a member of cluster one already"):
         assert text in problems
+
+
+# home-fix-b: the quorum device is a qnetd provider on the link and no member.
+@pytest.mark.parametrize("old, new, problem", [
+    ("quorum_device: quorum", "quorum_device: hv2",
+     "cluster pair: quorum_device hv2 is a member; the device votes from outside the cluster"),
+    ("quorum_device: quorum", "quorum_device: store",
+     "cluster pair: quorum_device store provides no qnetd service"),
+])
+def test_quorum_device_refusals(copy_two, old, new, problem):
+    copy_two.replace("virt.yml", old, new)
+    fails(copy_two, problem)
+
+
+def test_a_quorum_device_off_the_link_is_refused(copy_two):
+    copy_two.replace("attachments/admin.yml", "50: {owner: quorum, interface: net0}", "")
+    copy_two.append("attachments/office.yml", "50: {owner: quorum, interface: net0}\n")
+    fails(copy_two, "cluster pair: quorum_device quorum holds no address on link admin")
+
+
+# home-fix-b: guest backups, the hypervisor's own.
+def test_guest_backups(site, second):
+    nightly = second.virt.guest_backups["nightly"]
+    assert (nightly.host, nightly.storage, nightly.guests, nightly.exclude, nightly.mode,
+            nightly.compress, nightly.keep, nightly.content) == (
+        "hv1", "dumps", "all", ("quorum",), "snapshot", "zstd", {"daily": 7, "weekly": 4},
+        ("backup",))
+    weekly = site.virt.guest_backups["weekly"]
+    assert (weekly.guests, weekly.hosts, weekly.bandwidth, weekly.mail) == (
+        None, ("jump",), 51200, None)
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("host: hv1\n    storage: dumps", "host: hv2\n    storage: dumps",
+     "guest backup nightly: host hv2 is a member of cluster pair, whose jobs the master hv1 "
+     "holds"),
+    ("storage: dumps", "storage: vmdata",
+     "guest backup nightly: storage vmdata is zfspool; dumps go to a dir storage or an NFS "
+     "share"),
+    ("storage: dumps", "storage: nowhere",
+     "guest backup nightly: storage nowhere is no NFS share of storage.yml and no storage of "
+     "virt.yml"),
+    ("exclude: [quorum]", "exclude: [desk1]",
+     "guest backup nightly: desk1 is no guest of hv1, hv2"),
+    ("keep: {daily: 7, weekly: 4}", "keep: {}",
+     "guest backup nightly keep: names at least one of last, hourly, daily, weekly, monthly, "
+     "yearly"),
+    ("guests: all\n    exclude: [quorum]", "guests: {classes: [managed]}\n    exclude: [quorum]",
+     "guest backup nightly: exclude goes with guests: all"),
+])
+def test_guest_backup_refusals(copy_two, old, new, problem):
+    copy_two.replace("virt.yml", old, new)
+    fails(copy_two, problem)
+
+
+def test_a_guest_backup_onto_an_smb_share_is_refused(copy_two):
+    copy_two.replace("virt.yml", "storage: dumps", "storage: family")
+    fails(copy_two, "guest backup nightly: storage family is no NFS share")
 
 
 @pytest.mark.parametrize("old, new, problem", [

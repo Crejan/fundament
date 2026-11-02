@@ -11,6 +11,8 @@ estates, public records) is [model/cloud.md](model/cloud.md) and
 | `verda_provision` | a controller play: `provision`, `build_cloud_node_image`, `delete_cloud_vm` | [verda_provision](#verda_provision) |
 | `ionos_dns_zone` | a controller play: `sync_public_dns` | [ionos_dns_zone, ionos_dns_record](#ionos_dns_zone-ionos_dns_record) |
 | `ionos_dns_record` | a controller play: `provision` | [ionos_dns_zone, ionos_dns_record](#ionos_dns_zone-ionos_dns_record) |
+| `hetzner_dns_zone` | a controller play: `sync_public_dns` | [hetzner_dns_zone, hetzner_dns_record](#hetzner_dns_zone-hetzner_dns_record) |
+| `hetzner_dns_record` | a controller play: `provision` | [hetzner_dns_zone, hetzner_dns_record](#hetzner_dns_zone-hetzner_dns_record) |
 | `cloud_hub_firewall` | profile `cloud-hub`, phase `access` | [cloud_hub_firewall](#cloud_hub_firewall) |
 | `cloud_node_image` | profile `cloud-node`, phase `os`; `build_cloud_node_image` | [cloud_node_image](#cloud_node_image) |
 
@@ -28,10 +30,11 @@ lookup `fundament.cloud.model`, a thin wrapper over the model: `provision <host>
 
 The lookup `fundament.core.secret` serves a task on the implicit localhost one thing: a
 `site/provider/...` slot ([secret-store/ansible.md](secret-store/ansible.md)). The token reaches a role
-input of a controller play, never a host.
+input of a controller play, never a host. The lookup `fundament.cloud.model` also answers `web_deploy
+<service>` (`web_deploy_inputs`).
 
 A provider whose `driver` this collection does not ship fails by name before any request. It ships
-`verda` for a `cloud` provider and `ionos` for a `public-dns` provider.
+`verda` for a `cloud` provider and `ionos` and `hetzner` for a `public-dns` provider.
 
 | Playbook | Variables | What it does |
 |---|---|---|
@@ -39,6 +42,7 @@ A provider whose `driver` this collection does not ship fails by name before any
 | `delete_cloud_vm` | `host` | Deletes the instance and every volume; a no-op when absent. |
 | `list_cloud_bases` | `provider`, `account` | Prints each base image's id and name. |
 | `sync_public_dns` | none | Reconciles the zone against `public_records`; a dynamic record stays with `provision`. |
+| `web_deploy` | `service` | Clones a static site's source at its ref, builds it (`make <target>`), mirrors the dist tree onto its `web-hosting` provider: a dry run whose differences are in the report, then the mirror; `--check` stops after the dry run. |
 | `build_cloud_node_image` | `host` (the builder), `version`, optional `from_volume`, `teardown`, `cleanup`, `base_contains` | Bakes the image on the builder; deletes a failed builder unless `cleanup=false`; prints the registry row. Billable. |
 | `update_cloud_node` | `host` (the class's model host), the extra variable `ansible_host` (the node), optional `force` | The user layer on a running node, seat-gated per role; never reboots. |
 
@@ -81,6 +85,32 @@ dotted-quad public IPv4, the driver's answer, never a connection address).
 
 A `public` extra name on a cloud VM and an estate's anchor endpoint are the dynamic records. The API key is
 `<prefix>.<secret>`, the slot `site/provider/<provider>/token`.
+
+## hetzner_dns_zone, hetzner_dns_record
+
+The second `public-dns` driver (home-fix-b), through `community.dns`'s Hetzner record-set modules on
+the Cloud API (`hetzner_api_token`; the retired DNS console API is not used). `hetzner_dns_zone` plans
+against one snapshot of the zone's record sets (`hetzner_dns_record_set_info`, filter
+`hetzner_dns_plan`, the IONOS contract over sets): A, AAAA and CNAME replace their set with the
+declared value; TXT, MX, CAA, SRV and NS keep the live siblings and add the declared values beside
+them (`mode` overrides per record); a TTL is the set's; an MX or SRV `prio` joins the value as its
+first word; deletes only rows of `remove`, which the model empties unless the provider sets `deletes`.
+A second run plans nothing. `hetzner_dns_record` sets one record set to one value: `provision`'s
+dynamic names. The token is `site/provider/<provider>/token`, the project's Cloud API token.
+
+## web_deploy
+
+A controller play (home-fix-b): `fundament play SITE cloud.web_deploy -e service=<name>` for a
+`static-site` service whose one targeted site declares a `source` ([model/edge.md](model/edge.md#providers)).
+Inside a temporary directory of the run: a shallow clone at the ref; `make <build>` in it where the
+site names a target (the repository's Makefile owns the build); `<dist>/index.html` must exist; the
+provider's `deploy-key` slot as the identity and its `known_hosts` lines as the only trusted key, both
+through an ssh configuration of the run; then `lftp mirror --reverse --delete` over sftp (the
+established tool for a host that gives no shell), or `rsync -az --delete` where the provider's
+`transport` is `rsync`; kept names (`keep`) are excluded on both sides. The dry run's differences are
+printed; the mirror follows unless the play runs with `--check`. The directory is removed whatever
+happens. Trap: the mirror deletes what the model does not know under the docroot except the kept
+names; a second publisher's directory goes into `keep`.
 
 ## cloud_hub_firewall
 
@@ -137,6 +167,13 @@ or the directory, the runtime files of `cloud_node_image/files/node` under these
 prepare and `job update`) and the state layout `/var/lib/fundament-booking`. The product does not yet
 carry the thin role that installs its released package.
 
+## What a controller needs
+
+`community.dns` (the Hetzner record-set modules, home-fix-b) is pinned in `fundament.core`'s
+`galaxy.yml` and ships in the release beside the other vendored collections
+([converge/index.md#what-the-release-carries](converge/index.md#what-the-release-carries)); `lftp`
+or `rsync` and `git` and `make` on the controller for `web_deploy`.
+
 ## What a site provides
 
 | Input | Type | What it is |
@@ -145,8 +182,11 @@ carry the thin role that installs its released package.
 | `accounts`, `image_prefix`, `ssh_key` | map, string | Accounts by purpose; the template name prefix, whose leading `_` hides a volume from users; the provider's key object for the automation key, which the operator uploads to the provider |
 | `api_base` | url, optional | Another API base |
 | `site/provider/<provider>/<account>/token` | secret, imported | `<client id>:<client secret>` |
-| `site.yml` `providers.<name>` `type: public-dns`, `driver: ionos`, `zone`, `deletes` | string, bool | The zone; whether `remove` deletes |
-| `site/provider/<name>/token` | secret, imported | `<prefix>.<secret>`, the API key |
+| `site.yml` `providers.<name>` `type: public-dns`, `driver: ionos` or `hetzner`, `zone`, `deletes` | string, bool | The zone; whether `remove` deletes |
+| `site/provider/<name>/token` | secret, imported | IONOS: `<prefix>.<secret>`, the API key; Hetzner: the project's Cloud API token |
+| `site.yml` `providers.<name>` `type: web-hosting`: `host`, `account`, `docroot` (relative, plain segments), `transport` (`sftp`, `rsync`), `keep` (plain names), `known_hosts` (the host's key lines, `ssh-keyscan`) | strings, lists | Where a static site is mirrored, as what, what stays; the host key the deploy pins to, a site fact |
+| `site/provider/<name>/deploy-key` | secret, generated | The deploy's identity; its public half goes to the hosting account by hand |
+| `static-site` service `sites.<name>`: `target`, `source: {git, ref?, build?, dist?}` | map | The repository (https, ssh or scp form), the ref (default `main`), the make target (none: no build), the tree to mirror (default the clone) |
 | `dns-records.yml` `records`, `remove` | rows | Declared records; withdrawals |
 | A host's `public` extra name, on a cloud VM | name | A dynamic record `provision` fills |
 | Host `kind: cloud_vm`, `placement` | map | provider, account, type, location or `auto`, `spot`, `image` or `{template}`, OS volume |

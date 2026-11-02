@@ -10,10 +10,13 @@ mount rows, queries, connection) is [model/virt.md](model/virt.md). Options of e
 | Role | Profile, row | Page section |
 |---|---|---|
 | `proxmox` | `hypervisor`, phase `os` | [proxmox](#proxmox) |
+| `proxmox_cluster` | `hypervisor`, predicate `cluster_member`, `storage` | [proxmox_cluster](#proxmox_cluster) |
+| `qnetd` | `base`, predicate `qnetd_provider`, `service` | [qnetd](#qnetd) |
 | `container_state_datasets` | `hypervisor`, phase `storage` | [container_state_datasets](#container_state_datasets) |
 | `lxc_container` | `hypervisor`, predicate `guest_containers`, `service` | [lxc_container](#lxc_container) |
 | `proxmox_vm` | `hypervisor`, predicate `guest_vms`, `service` | [proxmox_vm](#proxmox_vm) |
 | `cloudinit_seed` | no row; `proxmox_vm` includes it | [cloudinit_seed](#cloudinit_seed) |
+| `proxmox_backup_job` | `hypervisor`, predicate `guest_backup_jobs`, `service` | [proxmox_backup_job](#proxmox_backup_job) |
 | `incus_host` | `incus-host`, `service` | [incus_host](#incus_host) |
 | `incus_container` | `incus-host`, predicate `guest_containers`, `service` | [incus_container](#incus_container) |
 
@@ -62,6 +65,50 @@ Traps:
 - **The role never reboots and never upgrades.** A node's reboot takes every guest down.
 - **`fundament-guests-up` has never run on a host;** `pvenode startall --force --vms` is from the manual.
   Root runs it after each boot of a node with a `prompt` pool; `--vms` also starts that pool's VMs.
+
+## proxmox_cluster
+
+Membership as `virt.yml clusters` states it (home-fix-b). On every member, in the storage phase after
+`admin_keys`: the cluster state is read; a node in another cluster is refused by name; every member's
+name is resolved and must give its link address (corosync and the join go by name; `base` writes
+`/etc/hosts` from the model); root's cluster identity, the member's generated `cluster-key` slot, is
+installed as `/root/.ssh/id_rsa`, the one file `pvecm add --use_ssh` (through `ssh-copy-id`) and
+`pvecm qdevice setup` read; the host keys the model knows go into root's `known_hosts`; the quorum
+client is installed where the cluster has a device. Then the master creates the cluster (`pvecm
+create`), and, where a member is still to join or the model names no device, removes the quorum
+device first, as the tool requires; a joiner refuses to join with guests on it, joins the master
+(`pvecm add <master> --link0 <own> --use_ssh`, one at a time, retried while the master creates) and
+waits for quorum; once every member is present the master sets the device up (`pvecm qdevice setup
+<address> -f`); HA resources under a cluster without `ha` are refused, and with `ha` the HA services
+run. The converge runs the tier's hosts in lockstep, so the master's create precedes every join and
+every join precedes the setup.
+
+Inputs, bound by `bind_proxmox_cluster`: `proxmox_cluster_name`, `_create` (the master),
+`_link_address`, `_master_address`, `_members` (name to link address), `_key` (a lookup of
+`host/<member>/cluster-key`), `_key_public` (its public half, `public/host/<member>/cluster-key.pub`),
+`_known_hosts` (the master's host key on a joiner, the device's on the master, from
+`public/host/<h>/ssh-host-key.pub`), `_quorum_device` (its link address, empty for none), `_ha`.
+`admin_keys` on every member and on the device takes every member's cluster key
+(`admin_keys_cluster_keys`, [linux.md](linux.md#admin_keys)), so root's key file authorizes the join
+and the setup. A missing public half is a `Refusal`: the host is no target until `fundament secret
+init host/<member>/cluster-key` (and a host key) has written it and the file is committed.
+
+Traps:
+
+- **Root's `id_rsa` is the model's.** pvecm hard-codes it; a key a hand put there is replaced.
+- **A joiner takes the cluster's `storage.cfg`.** The storage phase adds the node's storages onto it
+  afterwards, which is why the row sits ahead of `container_state_datasets`.
+- **Leaving is a hand's work.** The role never deletes a node and never changes a running cluster's
+  link: `pvecm delnode` on the master, a reinstall of the node.
+- **A member still missing leaves the device for the next converge**: the setup needs every member,
+  and the tool starts `corosync-qdevice` on each over the cluster's own ssh.
+
+## qnetd
+
+corosync-qnetd on the host a cluster names as `quorum_device`: the package and the service, on any
+managed host that provides a `qnetd` service. The master enrols it from its side; root's key file
+here holds the members' cluster keys. The device votes from outside the cluster, so it is no member,
+and it needs a flow from the members to its `qnetd` endpoint.
 
 ## container_state_datasets
 
@@ -121,6 +168,22 @@ Traps: a changed seed reaches the guest only on a fresh VM. OpenSSH takes a keyw
 key file is a `Match` block, and nothing may be appended after it. The key file sits under `/etc/ssh`
 because `nuageinit` creates no parent. Every NIC gets an entry, or FreeBSD runs a DHCP timeout on it.
 
+## proxmox_backup_job
+
+The hypervisor's own guest backup, `virt.yml guest_backups` ([model/virt.md](model/virt.md#guest-backups)),
+on the node that holds the datacenter's jobs: a cluster's master, else the standalone node. The NFS
+share a job dumps to becomes a Proxmox storage (`pvesm add nfs` / `pvesm set`, with the share's
+server on a segment every node holds, its export, the content, the nodes and the retention as
+`prune-backups`), and the job itself goes through `pvesh create|set /cluster/backup` with the
+selection as vmids. Both are planned by a filter against one read of the live state
+(`pve_storage_plan`, `vzdump_job_plan`, tested in `tests/core`): a second run plans nothing, a key the
+model dropped (a selection the job moved away from, a mail that went) is deleted by name.
+
+Inputs, bound by `bind_proxmox_backup_job`: `proxmox_backup_job_jobs`, `proxmox_backup_job_storages`;
+`proxmox_backup_job_nfs_options` by level. Traps: a `dir` storage of `virt.yml` is added by the
+storage phase and only named by the job; the share's `clients` must admit the nodes; a guest
+renumbered in the model is another guest to the job; the mail goes through the node's own mailer.
+
 ## incus_host
 
 The runtime, one pool, one managed NAT bridge re-applied every run, and the host side of each LUKS volume.
@@ -154,9 +217,16 @@ NIC is attached.
   ([model/hosts.md](model/hosts.md#hardware-profiles-and-bios-policy)).
 - Guests: `placement` ([model/virt.md](model/virt.md#placement)), `os`, `interfaces`, attachments on segments
   the parent also holds.
-- `virt.yml`: `storages`, `images`, `clusters`. `storage.yml`: `pools` with `key`, `datasets` and `mounts`,
-  `shares[].binds`, `volumes` and their `mounts`. `services.yml`: `forwards`. `policy.yml`: the flows that
-  become a guest's firewall. A `backend` segment with `masquerade` for host-only guests.
+- `virt.yml`: `storages`, `images`, `clusters` (members, master, link, `ha`, `quorum_device`: a managed
+  host that provides a `qnetd` service, on the link, no member), `guest_backups`. `storage.yml`: `pools`
+  with `key`, `datasets` and `mounts`, `shares[].binds`, `volumes` and their `mounts`; an NFS share a
+  guest backup dumps to, its `clients` admitting the nodes. `services.yml`: `forwards`; a `qnetd`
+  service on the quorum device. `policy.yml`: the flows that become a guest's firewall; a flow from the
+  members to the `qnetd` service. A `backend` segment with `masquerade` for host-only guests.
+- Per cluster member, committed: `public/host/<member>/cluster-key.pub` and
+  `public/host/<member>/ssh-host-key.pub`, the device's host key too: `fundament secret init
+  host/<member>/cluster-key` writes the first; the host key's half the store writes with the slot. The
+  cluster role refuses a member until they exist.
 
 An image's `source` decides how it arrives:
 
@@ -175,6 +245,10 @@ Role options a site may set; every other input is bound:
 | Option | Type | Default | Where | What it is |
 |---|---|---|---|---|
 | `proxmox_zfs_arc_max` | str | empty, half of RAM | per host | ARC ceiling, like `8G`; set it where guests pin memory |
+| `proxmox_cluster_packages` | list | `corosync-qdevice` | class | What a member installs where the cluster has a quorum device |
+| `proxmox_cluster_join_retries`, `_join_delay` | int | `30`, `10` | class | How long a joiner waits for the master's create |
+| `qnetd_packages` | list | `corosync-qnetd` | class | The quorum device's daemon |
+| `proxmox_backup_job_nfs_options` | str | `vers=4.2` | class | The mount options of an NFS dump storage |
 | `proxmox_packages` | list | a baseline | per host | The node's packages |
 | `proxmox_zfs_expire_snapshot` | int | `0`, never | class | Snapshot automount expiry, seconds |
 | `proxmox_bond_parameters` | dict | LACP, fast, miimon 100, layer3+4 | class | The set a bond without its own `mode` takes |
@@ -208,8 +282,8 @@ An LXC guest without `memory`, `vcpus` or `swap` takes Proxmox's own default.
   it. Give it any free number.
 - **The mobile-node uplinks are the site's:** a fair uplink, a Wi-Fi fallback and a re-plug unit are no
   product mechanism. A `forwards` row names its sources; dropping it with an uplink's state waits for them.
-- **A cluster's membership and quorum device are not built.** The model's `clusters` drives only HA off and
-  the hosts line; join a node by hand.
+- **Leaving a cluster.** The product joins and enrols the device; `pvecm delnode` and the node's reinstall
+  stay a hand's work.
 
 ## What a controller needs
 

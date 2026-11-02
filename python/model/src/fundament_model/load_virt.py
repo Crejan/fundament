@@ -8,6 +8,9 @@ from typing import Any
 from ._check import NAME, OS_KEY, Check
 from ._parse import named, table
 from .entities import (
+    BACKUP_COMPRESSION,
+    BACKUP_KEEP,
+    BACKUP_MODES,
     CLOUD_INIT,
     CONTAINER_DEFAULTS,
     CONTAINER_DEVICES,
@@ -15,9 +18,11 @@ from .entities import (
     IMAGE_KINDS,
     MACHINES,
     MANAGED,
+    STORAGE_CONTENT,
     STORAGE_TYPES,
     VM_DEFAULTS,
     Cluster,
+    GuestBackup,
     Image,
     MountRow,
     Placement,
@@ -25,9 +30,17 @@ from .entities import (
     Site,
     Virt,
 )
-from .guests import image_candidates, image_of, memory_budget, node_pool, prompt_pools
+from .guests import (
+    backup_nodes,
+    cluster_of,
+    image_candidates,
+    image_of,
+    memory_budget,
+    node_pool,
+    prompt_pools,
+)
 from .hostnet import carried_by
-from .query import expand_classes, os_unknown
+from .query import expand_classes, os_unknown, providers
 from .resolve import Address, host_addresses
 
 # A guest's size, in the units NetBox and Infrahub take whole numbers in:
@@ -164,12 +177,70 @@ def mount_rows(c: Check, raw: Any, where: str) -> tuple[MountRow, ...]:
     return tuple(out)
 
 
+def _guest_backup(c: Check, name: str, raw: Any) -> GuestBackup | None:
+    """home-fix-b: one vzdump job, keys as the tool names them; the selection is `guests:
+    all` with `exclude`, or `guests: {classes}` or `{hosts}`."""
+    where = f"guest backup {name}"
+    if not named(c, name, where) or not c.mapping(
+            raw, where, ("host", "storage", "schedule", "keep", "guests"),
+            ("exclude", "mode", "compress", "mail", "bandwidth", "content")):
+        return None
+    keep: dict[str, int] = {}
+    if c.mapping(raw["keep"], f"{where} keep", (), BACKUP_KEEP):
+        keep = {k: v for k in BACKUP_KEEP
+                if (v := c.integer(raw["keep"], k, f"{where} keep", default=None, low=0))
+                is not None}
+        if not keep:
+            c.add(f"{where} keep: names at least one of {', '.join(BACKUP_KEEP)}")
+    guests, classes, hosts = raw.get("guests"), (), ()
+    if guests == "all":
+        pass
+    elif isinstance(guests, dict) and c.mapping(guests, f"{where} guests", (),
+                                                ("classes", "hosts")):
+        classes = c.names(guests, "classes", f"{where} guests", pattern=NAME)
+        hosts = c.names(guests, "hosts", f"{where} guests", pattern=NAME)
+        if bool(classes) == bool(hosts):
+            c.add(f"{where} guests: all, {{classes: [...]}} or {{hosts: [...]}}")
+        guests = None
+    else:
+        c.add(f"{where} guests: all, {{classes: [...]}} or {{hosts: [...]}}")
+        guests = None
+    exclude = c.names(raw, "exclude", where, pattern=NAME)
+    if exclude and guests != "all":
+        c.add(f"{where}: exclude goes with guests: all")
+    mail = c.text(raw, "mail", where, default=None)
+    if mail is not None and "@" not in mail:
+        c.add(f"{where}: mail {mail!r} is no address")
+    content = c.names(raw, "content", where) or ("backup",)
+    bad = sorted(set(content) - STORAGE_CONTENT)
+    if bad:
+        c.add(f"{where}: content {', '.join(bad)} not one of {', '.join(sorted(STORAGE_CONTENT))}")
+    if "backup" not in content:
+        c.add(f"{where}: content holds backup, or the job has nowhere to dump")
+    return GuestBackup(
+        name=name, host=c.text(raw, "host", where, pattern=NAME) or "",
+        storage=c.text(raw, "storage", where, pattern=NAME) or "",
+        schedule=c.text(raw, "schedule", where) or "", keep=keep, guests=guests,
+        classes=classes, hosts=hosts, exclude=exclude,
+        mode=c.text(raw, "mode", where, default="snapshot", choices=BACKUP_MODES) or "snapshot",
+        compress=c.text(raw, "compress", where, default="zstd", choices=BACKUP_COMPRESSION)
+        or "zstd",
+        mail=mail, bandwidth=c.integer(raw, "bandwidth", where, default=None, low=0),
+        content=content)
+
+
 def virt_of(c: Check, data: Any) -> Virt:
     storages: dict[str, PveStorage] = {}
     images: dict[str, Image] = {}
     clusters: dict[str, Cluster] = {}
-    if data is None or not c.mapping(data, "virt.yml", (), ("storages", "images", "clusters")):
+    backups: dict[str, GuestBackup] = {}
+    if data is None or not c.mapping(data, "virt.yml", (),
+                                     ("storages", "images", "clusters", "guest_backups")):
         return Virt(storages, images, clusters)
+    for name, raw in table(c, data, "guest_backups", "virt.yml"):
+        job = _guest_backup(c, name, raw)
+        if job is not None:
+            backups[name] = job
     for name, raw in table(c, data, "storages", "virt.yml"):
         where = f"pve storage {name}"
         if named(c, name, where) and c.mapping(raw, where, ("type", "backing", "nodes")):
@@ -198,14 +269,14 @@ def virt_of(c: Check, data: Any) -> Virt:
     for name, raw in table(c, data, "clusters", "virt.yml"):
         where = f"cluster {name}"
         if named(c, name, where) and c.mapping(raw, where, ("members", "master", "link"),
-                                                ("ha", "qdevice")):
+                                                ("ha", "quorum_device")):
             clusters[name] = Cluster(
                 name=name, members=c.names(raw, "members", where, pattern=NAME),
                 master=c.text(raw, "master", where, pattern=NAME) or "",
                 link=c.text(raw, "link", where, pattern=NAME) or "",
                 ha=c.flag(raw, "ha", where),
-                qdevice=c.text(raw, "qdevice", where, default=None, pattern=NAME))
-    return Virt(storages, images, clusters)
+                quorum_device=c.text(raw, "quorum_device", where, default=None, pattern=NAME))
+    return Virt(storages, images, clusters, backups)
 
 
 def check_guests(site: Site, addresses: list[Address]) -> list[str]:
@@ -305,10 +376,22 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             elif not any(a.segment == cluster.link for a in host_addresses(addresses, member)):
                 problems.append(f"{where}: member {member} holds no address on link "
                                 f"{cluster.link}")
-        if cluster.qdevice is not None:
-            svc = site.services.get(cluster.qdevice)
-            if svc is None or svc.type != "qnetd":
-                problems.append(f"{where}: qdevice {cluster.qdevice} is no qnetd service")
+        qd = cluster.quorum_device
+        if qd is not None:
+            # home-fix-b: the device is a host, on the link, that provides a qnetd service
+            # (the row runs the product's qnetd role) and votes from outside the cluster.
+            if qd not in site.hosts:
+                problems.append(f"{where}: quorum_device {qd} is no host")
+            elif qd in cluster.members:
+                problems.append(f"{where}: quorum_device {qd} is a member; the device votes "
+                                "from outside the cluster")
+            elif not any(s.type == "qnetd" and qd in providers(site, s.name)
+                         for s in site.services.values()):
+                problems.append(f"{where}: quorum_device {qd} provides no qnetd service")
+            elif not any(a.segment == cluster.link for a in host_addresses(addresses, qd)):
+                problems.append(f"{where}: quorum_device {qd} holds no address on link "
+                                f"{cluster.link}")
+    problems += _check_guest_backups(site, addresses)
     parents = sorted({h.placement.parent for h in site.hosts.values()
                       if h.placement and h.placement.parent in site.hosts})
     for node in parents:  # where the profile declares memory; a silent one stays a query
@@ -317,6 +400,63 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             problems.append(f"host {node}: the guests that start with it take "
                             f"{budget.guests} MiB, its profile has {budget.total} MiB and "
                             f"keeps {budget.reserve} MiB for the host")
+    return problems
+
+
+def _check_guest_backups(site: Site, addresses: list[Address]) -> list[str]:
+    """home-fix-b: a job's host carries guests and is its cluster's master (the job is the
+    datacenter's, written once); its storage is an NFS share every node reaches or a `dir`
+    storage of every node; its classes exist and its hosts and exclusions are guests of
+    those nodes."""
+    problems: list[str] = []
+    cat = site.catalogue
+    for job in site.virt.guest_backups.values():
+        where = f"guest backup {job.name}"
+        host = site.hosts.get(job.host)
+        if host is None or not any(cat.classes[c].guests for c in expand_classes(cat, host.classes)
+                                   if c in cat.classes):
+            problems.append(f"{where}: host {job.host} is no host that carries guests")
+            continue
+        cluster = cluster_of(site, job.host)
+        if cluster is not None and cluster.master != job.host:
+            problems.append(f"{where}: host {job.host} is a member of cluster {cluster.name}, "
+                            f"whose jobs the master {cluster.master} holds")
+            continue
+        nodes = backup_nodes(site, job.name)
+        share = site.storage.shares.get(job.storage)
+        store = site.virt.storages.get(job.storage)
+        if share is not None:
+            svc = site.services[share.service]
+            kind = cat.service_types.get(svc.type)  # an unknown type is the type check's
+            if kind is None:
+                continue
+            if kind.exports != "nfs":
+                problems.append(f"{where}: storage {job.storage} is no NFS share")
+            else:
+                server = svc.provider_host or ""
+                held = {a.segment for a in host_addresses(addresses, server)}
+                for node in nodes:
+                    if not held & {a.segment for a in host_addresses(addresses, node)}:
+                        problems.append(f"{where}: share {job.storage}'s server {server} holds "
+                                        f"no address on a segment node {node} holds")
+        elif store is not None:
+            if store.type != "dir":
+                problems.append(f"{where}: storage {job.storage} is {store.type}; dumps go to "
+                                "a dir storage or an NFS share")
+            for node in nodes:
+                if node not in store.nodes:
+                    problems.append(f"{where}: storage {job.storage} is not on node {node}")
+        else:
+            problems.append(f"{where}: storage {job.storage} is no NFS share of storage.yml "
+                            "and no storage of virt.yml")
+        for cls in job.classes:
+            if cls not in cat.classes:
+                problems.append(f"{where}: class {cls} is not in the catalogue")
+        guests = {h.name for h in site.hosts.values()
+                  if h.placement is not None and h.placement.parent in nodes}
+        for name in (*job.hosts, *job.exclude):
+            if name not in guests:
+                problems.append(f"{where}: {name} is no guest of {', '.join(nodes)}")
     return problems
 
 

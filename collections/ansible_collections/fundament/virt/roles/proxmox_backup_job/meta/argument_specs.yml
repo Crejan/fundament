@@ -1,0 +1,26 @@
+---
+# Every input of proxmox_backup_job; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: The hypervisor's own guest backup, the NFS storage it dumps to and the vzdump job
+    description:
+      - On the node that holds the datacenter's jobs (a cluster's master, or a standalone
+        node), adds or corrects the NFS storage a job dumps to (`pvesm add nfs`, `pvesm set`)
+        and the job itself (`pvesh create /cluster/backup`, `pvesh set`), both through the
+        tool's own configuration against one read of the live state. A second run changes
+        nothing.
+    options:
+      proxmox_backup_job_jobs:
+        type: dict
+        default: {}
+        description: Job id to {storage, schedule, mode, compress, prune, all, vmids,
+          exclude, mailto, bwlimit}. Bound.
+      proxmox_backup_job_storages:
+        type: dict
+        default: {}
+        description: Storage id to {server, export, content, nodes, prune} of every NFS
+          share the jobs dump to. Bound.
+      proxmox_backup_job_nfs_options:
+        type: str
+        default: vers=4.2
+        description: The mount options of an NFS dump storage.

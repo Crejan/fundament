@@ -19,6 +19,12 @@ argument_specs:
         elements: str
         default: []
         description: The enabled persons' break-glass key lines. Bound.
+      admin_keys_cluster_keys:
+        type: list
+        elements: str
+        default: []
+        description: On a cluster member or a quorum device, every member's cluster key,
+          root's identity toward the cluster. Bound.
       admin_keys_home_fallback:
         type: bool
         default: true

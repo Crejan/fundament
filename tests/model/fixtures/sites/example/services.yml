@@ -90,7 +90,8 @@ pages:
   tls: acme
   params:
     sites:
-      handbook: {auth: none, target: webspace, keep_releases: 3}
+      handbook: {auth: none, target: webspace, keep_releases: 3,
+                 source: {git: "https://git.example.org/handbook.git", build: build, dist: dist}}
   publish:
     - {names: [pages], via: self, auth: none, listen: remote}
 login:

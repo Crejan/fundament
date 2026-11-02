@@ -5,6 +5,10 @@
       "version": "2.2.2"
     },
     {
+      "name": "community.dns",
+      "version": "3.5.12"
+    },
+    {
       "name": "community.general",
       "version": "13.5.0"
     },

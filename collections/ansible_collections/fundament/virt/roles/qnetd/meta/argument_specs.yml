@@ -1,0 +1,15 @@
+---
+# Every input of qnetd; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: The quorum device a two-node cluster votes with
+    description:
+      - Installs corosync-qnetd and runs it. The cluster's master enrols the device
+        (`pvecm qdevice setup`) over ssh as root with its cluster identity, which
+        admin_keys authorizes here; the certificate exchange is the tool's own.
+    options:
+      qnetd_packages:
+        type: list
+        elements: str
+        default: [corosync-qnetd]
+        description: The daemon and its certificate tool.

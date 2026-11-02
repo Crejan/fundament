@@ -1,0 +1,140 @@
+---
+# Build a static site from its repository and mirror it onto its web-hosting provider: a dry
+# run first, its differences in the report, then the mirror (not in check mode).
+# fundament play SITE cloud.web_deploy -e service=<name>
+- name: Deploy a static site to its web hosting
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Refuse a run without the service
+      ansible.builtin.assert:
+        that: service is defined and service | length > 0
+        fail_msg: "-e service=<name>: the static-site service whose targeted site is deployed."
+
+    - name: Bind the site, its source and its provider
+      ansible.builtin.set_fact:
+        web_deploy: "{{ lookup('fundament.cloud.model', 'web_deploy', service) }}"
+
+    - name: Make the run's directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: fundament-web-deploy-
+      register: web_deploy_dir
+
+    # Everything below is the run's own: the clone, the key, the host keys, the scripts.
+    - name: Deploy inside the run's directory
+      block:
+        - name: Clone the repository at its ref
+          ansible.builtin.git:
+            repo: "{{ web_deploy.git }}"
+            dest: "{{ web_deploy_dir.path }}/src"
+            version: "{{ web_deploy.ref }}"
+            depth: 1
+            single_branch: true
+
+        - name: Note the revision
+          ansible.builtin.command:
+            argv: [git, -C, "{{ web_deploy_dir.path }}/src", log, -1, --format=%h %s]
+          register: web_deploy_rev
+          changed_when: false
+
+        # The repository's Makefile owns the build; the model names the target.
+        - name: Build
+          ansible.builtin.command:
+            argv: [make, -C, "{{ web_deploy_dir.path }}/src", "{{ web_deploy.build }}"]
+          when: web_deploy.build | length > 0
+          changed_when: true
+
+        - name: Refuse a tree without an index
+          ansible.builtin.stat:
+            path: "{{ web_deploy_dir.path }}/src/{{ web_deploy.dist }}/index.html"
+          register: web_deploy_index
+          failed_when: not web_deploy_index.stat.exists
+
+        - name: Place the deploy key
+          fundament.core.secret_file:
+            ref: "{{ web_deploy.key_ref }}"
+            dest: "{{ web_deploy_dir.path }}/key"
+            mode: "0600"
+            on_differ: replace
+
+        - name: Pin the provider's host key
+          ansible.builtin.template:
+            src: templates/known_hosts.j2
+            dest: "{{ web_deploy_dir.path }}/known_hosts"
+            mode: "0600"
+
+        - name: Write the ssh configuration of the run
+          ansible.builtin.template:
+            src: templates/ssh_config.j2
+            dest: "{{ web_deploy_dir.path }}/ssh_config"
+            mode: "0600"
+
+        # lftp reads its script from a file: the argv stays literal and no shell reads a value.
+        - name: Write the mirror scripts
+          ansible.builtin.template:
+            src: templates/mirror.lftp.j2
+            dest: "{{ web_deploy_dir.path }}/{{ item.name }}.lftp"
+            mode: "0600"
+          loop:
+            - {name: dry-run, flag: --dry-run}
+            - {name: apply, flag: ""}
+          loop_control:
+            label: "{{ item.name }}"
+          when: web_deploy.transport == 'sftp'
+
+        - name: Dry run over sftp
+          ansible.builtin.command:
+            argv: [lftp, -f, "{{ web_deploy_dir.path }}/dry-run.lftp"]
+          register: web_deploy_sftp_plan
+          changed_when: false
+          check_mode: false
+          when: web_deploy.transport == 'sftp'
+
+        - name: Dry run over rsync
+          ansible.builtin.command:
+            argv: >-
+              {{ ['rsync', '-az', '--delete', '--itemize-changes', '--dry-run',
+                  '-e', 'ssh -F ' ~ web_deploy_dir.path ~ '/ssh_config']
+                 + (web_deploy.keep | map('regex_replace', '^', '--exclude=/') | list)
+                 + [web_deploy_dir.path ~ '/src/' ~ web_deploy.dist ~ '/',
+                    web_deploy.account ~ '@' ~ web_deploy.host ~ ':' ~ web_deploy.docroot ~ '/'] }}
+          register: web_deploy_rsync_plan
+          changed_when: false
+          check_mode: false
+          when: web_deploy.transport == 'rsync'
+
+        - name: What the mirror would change
+          ansible.builtin.debug:
+            msg: "{{ (web_deploy_sftp_plan if web_deploy.transport == 'sftp' else web_deploy_rsync_plan).stdout_lines }}"
+
+        - name: Mirror over sftp
+          ansible.builtin.command:
+            argv: [lftp, -f, "{{ web_deploy_dir.path }}/apply.lftp"]
+          register: web_deploy_sftp
+          changed_when: web_deploy_sftp_plan.stdout_lines | length > 0
+          when: web_deploy.transport == 'sftp' and not ansible_check_mode
+
+        - name: Mirror over rsync
+          ansible.builtin.command:
+            argv: >-
+              {{ ['rsync', '-az', '--delete', '--itemize-changes',
+                  '-e', 'ssh -F ' ~ web_deploy_dir.path ~ '/ssh_config']
+                 + (web_deploy.keep | map('regex_replace', '^', '--exclude=/') | list)
+                 + [web_deploy_dir.path ~ '/src/' ~ web_deploy.dist ~ '/',
+                    web_deploy.account ~ '@' ~ web_deploy.host ~ ':' ~ web_deploy.docroot ~ '/'] }}
+          register: web_deploy_rsync
+          changed_when: web_deploy_rsync.stdout_lines | length > 0
+          when: web_deploy.transport == 'rsync' and not ansible_check_mode
+
+        - name: Result
+          ansible.builtin.debug:
+            msg: >-
+              {{ web_deploy.service }} site {{ web_deploy.site }} at {{ web_deploy_rev.stdout }}
+              -> {{ web_deploy.account }}@{{ web_deploy.host }}:{{ web_deploy.docroot }}
+              over {{ web_deploy.transport }}{{ ' (check mode: the dry run only)' if ansible_check_mode else '' }}
+      always:
+        - name: Remove the run's directory
+          ansible.builtin.file:
+            path: "{{ web_deploy_dir.path }}"
+            state: absent
