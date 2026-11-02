@@ -99,7 +99,9 @@ def test_contributions_are_the_active_blocks(site, copy):
 def test_monitored_units(site):
     assert monitored_units(site, "hv1") == (
         "pxe-server.service", "prometheus-node-exporter.service", "ssh.service",
-        "homes-snapshot-hourly.service", "homes-snapshot-daily.service")
+        "homes-snapshot-hourly.service", "homes-snapshot-daily.service",
+        "backup-homes.service", "backup-homes-prune.service", "backup-homes-check.service",
+        "backup-replica.service")
     assert "nfs-server.service" in monitored_units(site, "store")
     assert monitored_units(site, "jump")[-2:] == ("wiki-index.timer", "sssd.service")
     # A realm member's client: monitored there, on no other host and on no local site.
