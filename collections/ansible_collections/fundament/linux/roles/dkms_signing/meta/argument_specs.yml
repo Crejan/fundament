@@ -1,0 +1,36 @@
+---
+# Every input of dkms_signing; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: MOK-signed DKMS modules
+    description:
+      - Installs DKMS and mokutil, lengthens the MokManager prompt, places the site's MOK
+        key and certificate and makes DKMS sign with them. Given the enrolment password
+        (the mok_enroll playbook) it also queues the key's import.
+    options:
+      dkms_signing_key:
+        type: str
+        required: true
+        no_log: true
+        description: The MOK private key, PEM, a lazy lookup of the host's slot, which a site
+          points at one shared key. Bound.
+      dkms_signing_certificate:
+        type: str
+        required: true
+        description: The MOK certificate, PEM, a lazy lookup of the host's slot. Bound.
+      dkms_signing_timeout:
+        type: int
+        default: 600
+        description: Seconds shim waits at the MOK prompt; the 10 s default is too short to
+          attach a serial console or walk to the machine.
+      dkms_signing_enroll:
+        type: bool
+        default: true
+        description: Import the key at enrolment; false on a board no DKMS module runs on,
+          where an import only costs a MokManager visit. A hardware value.
+      dkms_signing_enroll_password:
+        type: str
+        default: ""
+        no_log: true
+        description: The one-time password MokManager asks for; empty imports nothing. The
+          mok_enroll playbook sets it.

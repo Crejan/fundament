@@ -1,0 +1,91 @@
+---
+# dkms_signing: the signing setup every run; the import only when given the password.
+
+- name: Install DKMS and the signing tools
+  ansible.builtin.apt:
+    name: [dkms, openssl, mokutil]
+    state: present
+    update_cache: true
+
+# A UEFI variable: 4 bytes of attributes, then the seconds as a little-endian UINT16.
+- name: Read the MOK prompt timeout
+  ansible.builtin.command:
+    argv: [od, -An, -tu2, -j4, -N2, /sys/firmware/efi/efivars/MokTimeout-605dab50-e046-4300-abb6-3dd810dd8b23]
+  register: dkms_signing_timeout_now
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Set the MOK prompt timeout
+  ansible.builtin.command:
+    argv: [mokutil, --timeout, "{{ dkms_signing_timeout }}"]
+  changed_when: true
+  when: dkms_signing_timeout_now.stdout | trim != (dkms_signing_timeout | string)
+
+- name: Create the key directory
+  ansible.builtin.file:
+    path: /root/dkms-mok
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Place the MOK private key
+  ansible.builtin.copy:
+    content: "{{ dkms_signing_key | trim }}\n"
+    dest: /root/dkms-mok/mok.priv
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Place the MOK certificate
+  ansible.builtin.copy:
+    content: "{{ dkms_signing_certificate | trim }}\n"
+    dest: /root/dkms-mok/mok.pem
+    owner: root
+    group: root
+    mode: "0644"
+  register: dkms_signing_pem
+
+- name: Check for the certificate in DER
+  ansible.builtin.stat:
+    path: /root/dkms-mok/mok.der
+  register: dkms_signing_der
+
+# DKMS and mokutil --import read DER only.
+- name: Convert the certificate to DER
+  ansible.builtin.command:
+    argv: [openssl, x509, -in, /root/dkms-mok/mok.pem, -outform, DER, -out, /root/dkms-mok/mok.der]
+  changed_when: true
+  when: dkms_signing_pem is changed or not dkms_signing_der.stat.exists
+
+- name: Create the DKMS configuration directory
+  ansible.builtin.file:
+    path: /etc/dkms/framework.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure DKMS to sign modules
+  ansible.builtin.copy:
+    src: sign-modules.conf
+    dest: /etc/dkms/framework.conf.d/sign-modules.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the sign helper
+  ansible.builtin.copy:
+    src: sign_helper.sh
+    dest: /etc/dkms/sign_helper.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Queue the key's import
+  ansible.builtin.include_tasks: enroll.yml
+  when:
+    - dkms_signing_enroll
+    - dkms_signing_enroll_password | length > 0

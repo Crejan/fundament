@@ -1,0 +1,14 @@
+---
+- name: Install the kernel-matched performance tools
+  ansible.builtin.apt:
+    name: "{{ performance_tools[ansible_facts['distribution']] }}"
+    state: present
+
+- name: Install the service that sets the governor at boot
+  ansible.builtin.copy:
+    src: cpu-performance.service
+    dest: /etc/systemd/system/cpu-performance.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "performance: enable the governor service"

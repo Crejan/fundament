@@ -1,0 +1,11 @@
+---
+# Queue the MOK import of one host; a reboot through MokManager follows by hand.
+# ansible-playbook fundament.linux.mok_enroll -e host=<name>
+- name: Queue the MOK import
+  hosts: "{{ host }}"
+  tasks:
+    - name: Run DKMS signing with the enrolment password
+      ansible.builtin.include_role:
+        name: fundament.linux.dkms_signing
+      vars:
+        dkms_signing_enroll_password: "{{ lookup('fundament.core.secret', 'host/' ~ inventory_hostname ~ '/mok-enroll-password') }}"

@@ -1,0 +1,6 @@
+---
+# Product constants, not inputs: role vars outrank host vars.
+# The distribution's package of perf and turbostat for its generic kernel.
+performance_tools:
+  Ubuntu: linux-tools-generic
+  Debian: linux-perf

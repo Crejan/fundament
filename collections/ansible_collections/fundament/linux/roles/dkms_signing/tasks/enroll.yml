@@ -1,0 +1,28 @@
+---
+# --test-key answers for both enrolled and pending in one word of mokutil's own, so no
+# fingerprint is compared by hand and no empty-state message reads as pending.
+- name: Ask mokutil whether the key is enrolled or pending
+  ansible.builtin.command:
+    argv: [mokutil, --test-key, /root/dkms-mok/mok.der]
+  register: dkms_signing_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Import the key
+  ansible.builtin.command:
+    argv: [mokutil, --import, /root/dkms-mok/mok.der]
+    stdin: "{{ dkms_signing_enroll_password }}\n{{ dkms_signing_enroll_password }}"
+  no_log: true
+  changed_when: true
+  register: dkms_signing_import
+  when: "'is not enrolled' in (dkms_signing_state.stdout ~ dkms_signing_state.stderr)"
+
+# Never the password: it stays in the store.
+- name: Report the reboot the import needs
+  ansible.builtin.debug:
+    msg: >-
+      MOK import queued: reboot the host, choose Enroll MOK at the blue screen and enter the
+      password from the store's slot, then converge again to build the DKMS drivers.
+      The reboot moves the measured PCRs: a TPM-bound disk unlock asks for its passphrase once.
+  when: dkms_signing_import is changed

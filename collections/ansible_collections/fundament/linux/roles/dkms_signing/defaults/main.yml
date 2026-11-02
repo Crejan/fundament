@@ -1,0 +1,5 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+dkms_signing_timeout: 600
+dkms_signing_enroll: true
+dkms_signing_enroll_password: ""

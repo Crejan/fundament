@@ -1,0 +1,7 @@
+---
+- name: "performance: enable the governor service"
+  ansible.builtin.systemd_service:
+    name: cpu-performance.service
+    enabled: true
+    state: started
+    daemon_reload: true

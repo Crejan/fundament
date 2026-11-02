@@ -1,0 +1,9 @@
+---
+# performance takes no input.
+argument_specs:
+  main:
+    short_description: CPU governor and kernel-matched performance tools
+    description:
+      - Installs perf and turbostat for the generic kernel and sets the performance governor
+        at boot, on hosts that should run at full speed. Sleep targets are base's.
+    options: {}
