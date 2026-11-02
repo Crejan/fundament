@@ -1,0 +1,48 @@
+#!/bin/bash
+# fundament-guests-up [--vms]: root runs it once after each boot of this host. No boot unlocks
+# {{ proxmox_unlock.pools | join(', ') }} (keylocation=prompt) and the guests on them are onboot 0 on purpose,
+# so nothing else starts them. Rendered by fundament.virt.proxmox; the startup order is
+# Proxmox's own `startup:` tiers.
+set -euo pipefail
+
+pools="{{ proxmox_unlock.pools | join(' ') }}"
+containers={{ proxmox_unlock.containers | join(',') }}
+vms="{{ proxmox_unlock.vms | join(' ') }}"
+
+log() { echo "fundament-guests-up: $*"; logger -t fundament-guests-up -- "$*"; }
+
+for pool in $pools; do
+    if ! zfs get -H -o value keystatus "$pool" | grep -qx available; then
+        zfs load-key "$pool"   # asks for the passphrase on this terminal
+        log "$pool: key loaded"
+    fi
+done
+zfs mount -a   # the key alone is not enough: a container started on an unmounted bind source binds an empty directory
+
+for pool in $pools; do
+    if zfs list -H -r -t filesystem -o name,mounted,canmount,mountpoint "$pool" \
+        | awk '$2 == "no" && $3 == "on" && $4 != "none" && $4 != "legacy" { print; bad = 1 } END { exit !bad }'; then
+        log "$pool: not mounted after zfs mount -a (listed above); nothing started"
+        exit 1
+    fi
+done
+
+# --force reaches guests with onboot 0; --vms keeps it off every other such guest.
+if [ -n "$containers" ]; then
+    log "starting CT $containers in startup order"
+    pvenode startall --force 1 --vms "$containers"
+fi
+
+if [ "${1:-}" = --vms ]; then
+    for vm in $vms; do
+        if qm status "$vm" | grep -qx 'status: running'; then
+            log "VM $vm already running"
+        else
+            qm start "$vm"
+            log "VM $vm started"
+        fi
+    done
+fi
+
+pct list
+qm list

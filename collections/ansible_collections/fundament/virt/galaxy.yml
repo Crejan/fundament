@@ -1,0 +1,17 @@
+---
+namespace: fundament
+name: virt
+version: 0.1.0
+readme: README.md
+authors:
+  - fundament
+description: The virtualisation layer of fundament - Proxmox nodes, LXC and KVM guests, Incus.
+license:
+  - MIT
+tags:
+  - infrastructure
+# community.general: zfs, modprobe, crypttab; ansible.posix: sysctl, mount.
+dependencies:
+  fundament.core: ">=0.11.0,<0.12.0"
+  community.general: ">=9.0.0"
+  ansible.posix: ">=1.5.0"

@@ -1,0 +1,31 @@
+---
+# Every input of incus_container; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A host's Incus containers created, reconciled and bootstrapped
+    description:
+      - Per guest, on the host through incus - init when absent, limits, NIC with its MAC and
+        address, disk and proxy devices re-applied every run, start, bootstrap python3, sshd and the
+        automation key, and apply its inbound firewall from outside.
+    options:
+      incus_container_guests:
+        type: dict
+        default: {}
+        description: Guest name to its record (size, image, bridge, mac, address, mounts, proxies,
+          firewall, onboot, unprivileged). Bound.
+      incus_container_automation_key:
+        type: str
+        default: ""
+        description: The automation key's public half, one key line. Bound.
+      incus_container_storage:
+        type: str
+        default: default
+        description: The pool of a guest whose placement names no storage.
+      incus_container_cores:
+        type: int
+        default: 2
+        description: limits.cpu of a guest whose chassis names none.
+      incus_container_memory:
+        type: int
+        default: 2048
+        description: limits.memory in MiB of a guest whose chassis names none.

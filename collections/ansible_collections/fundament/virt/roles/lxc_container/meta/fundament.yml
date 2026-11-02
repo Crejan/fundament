@@ -1,0 +1,5 @@
+---
+# Options the profile row's binding (bind_lxc_container) alone sets; no level may.
+bound:
+  - lxc_container_guests
+  - lxc_container_automation_key

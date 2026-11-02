@@ -1,0 +1,12 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+cloudinit_seed_name: seed
+cloudinit_seed_hostname: ""
+cloudinit_seed_domain: ""
+cloudinit_seed_iso_dir: /var/lib/vz/template/iso
+cloudinit_seed_package: xorriso
+cloudinit_seed_interfaces: {}
+cloudinit_seed_nameservers: []
+cloudinit_seed_root_authorized_keys: []
+cloudinit_seed_root_keys_path: /etc/ssh/authorized_keys_root
+cloudinit_seed_root_group: root

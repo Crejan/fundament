@@ -1,0 +1,18 @@
+---
+# Every input of container_state_datasets; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: The node's ZFS datasets and the Proxmox storages on them
+    description:
+      - Creates each dataset with its properties, parents first; a received dataset is never
+        created, only converged once its first receive made it. Then defines the Proxmox
+        storages the node's guests name.
+    options:
+      container_state_datasets_entries:
+        type: dict
+        default: {}
+        description: Dataset name on the host to {properties, received}. Bound.
+      container_state_datasets_storages:
+        type: dict
+        default: {}
+        description: Storage name to {type, backing, nodes}. Bound.

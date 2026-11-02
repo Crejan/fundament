@@ -1,0 +1,104 @@
+---
+# Every input of proxmox; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A Proxmox node's baseline
+    description:
+      - Renders /etc/network/interfaces and the resolver, rewrites the repositories to the
+        free edition before any package, removes the subscription nag, turns HA off where no
+        cluster wants it, binds passthrough devices to vfio-pci with a merged kernel command
+        line, reconciles the masquerade and forward rules, sets the pool roots' properties,
+        ZFS module options and the host-wide NFS settings, and deploys the post-boot start
+        command of a passphrase-keyed pool. Never reboots and never upgrades packages.
+    options:
+      proxmox_network_managed:
+        type: bool
+        default: true
+        description: False leaves a cold spare's installer network alone. Bound.
+      proxmox_network:
+        type: dict
+        default: {}
+        description: The rows of /etc/network/interfaces, keys ports, leases, bonds, vlans,
+          bridges. Bound.
+      proxmox_dns_servers:
+        type: list
+        elements: str
+        default: []
+        description: The resolvers of /etc/resolv.conf. Bound.
+      proxmox_dns_search:
+        type: list
+        elements: str
+        default: []
+        description: The search list of /etc/resolv.conf. Bound.
+      proxmox_ha_off:
+        type: bool
+        default: true
+        description: Stop the HA services; true without a cluster or where it declares no HA.
+          Bound.
+      proxmox_passthrough:
+        type: list
+        elements: str
+        default: []
+        description: PCI addresses guests own, every function of the group. Bound.
+      proxmox_pool_properties:
+        type: dict
+        default: {}
+        description: The pool roots' properties, pool name to properties; never a
+          creation-only one. Bound.
+      proxmox_nat:
+        type: dict
+        default: {}
+        description: Keys masquerade ({source, out_interface, comment}) and forwards
+          ({address, proto, port, to_address, to_port, comment}). Bound.
+      proxmox_unlock:
+        type: dict
+        default: {}
+        description: Passphrase-keyed pools and the vmids to start after them, keys pools,
+          containers, vms. Bound.
+      proxmox_mask_nfs_server:
+        type: bool
+        default: false
+        description: A guest of this node serves NFS, so the node's nfs-server must not bind
+          port 2049 on the shared kernel. Bound.
+      proxmox_kit_prefix:
+        type: str
+        default: ""
+        description: The host kit's prefix; the command line editor runs on its interpreter.
+          Bound.
+      proxmox_ceph_release:
+        type: str
+        default: ceph-squid
+        description: The Ceph repository directory of the no-subscription source.
+      proxmox_bond_parameters:
+        type: dict
+        default:
+          mode: 802.3ad
+          lacp-rate: fast
+          mii-monitor-interval: 100
+          transmit-hash-policy: layer3+4
+        description: The bond set a bond without its own mode takes; another mode keeps only
+          the link monitor.
+      proxmox_packages:
+        type: list
+        elements: str
+        default:
+          - build-essential
+          - stress-ng
+          - trace-cmd
+          - git-lfs
+          - python3
+          - python3-proxmoxer
+          - ipmitool
+          - minicom
+          - picocom
+        description: The node's baseline packages; installed after the repositories.
+      proxmox_zfs_expire_snapshot:
+        type: int
+        default: 0
+        description: Seconds until a snapshot automount expires; 0 never, since access does
+          not reset it and an unmounted home snapshot is stale for NFS clients.
+      proxmox_zfs_arc_max:
+        type: str
+        default: ""
+        description: ARC ceiling, a human size like 8G; empty is half of RAM, wrong where
+          guests pin memory.

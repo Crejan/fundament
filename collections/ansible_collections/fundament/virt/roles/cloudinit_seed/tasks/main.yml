@@ -1,0 +1,68 @@
+---
+# Build the three NoCloud files and wrap them in an ISO whose volume label is
+# `cidata` - that label is how the guest finds the seed at all.
+
+- name: Assert the seed has something to configure
+  assert:
+    that:
+      - cloudinit_seed_hostname | length > 0
+      - cloudinit_seed_interfaces | length > 0
+      - cloudinit_seed_root_authorized_keys | length > 0
+    fail_msg: >-
+      cloudinit_seed needs a hostname, every interface the guest has, and at
+      least one key for root - a seed without them leaves an unreachable guest.
+    quiet: true
+
+# Explicitly, rather than hoping the hypervisor happens to have one: a missing
+# mkisofs here is a VM that boots with no seed and no way in.
+- name: Ensure the ISO builder is installed
+  ansible.builtin.apt:
+    name: "{{ cloudinit_seed_package }}"
+    state: present
+
+- name: Ensure the seed directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ cloudinit_seed_iso_dir }}"
+    - "/var/lib/vz/template/iso/.seed/{{ cloudinit_seed_name }}"
+
+- name: Render the seed's meta-data
+  ansible.builtin.template:
+    src: meta-data.j2
+    dest: "/var/lib/vz/template/iso/.seed/{{ cloudinit_seed_name }}/meta-data"
+    mode: '0644'
+  register: _cloudinit_seed_meta_data
+
+- name: Render the seed's user-data
+  ansible.builtin.template:
+    src: user-data.j2
+    dest: "/var/lib/vz/template/iso/.seed/{{ cloudinit_seed_name }}/user-data"
+    mode: '0644'
+  register: _cloudinit_seed_user_data
+
+- name: Render the seed's network-config
+  ansible.builtin.template:
+    src: network-config.j2
+    dest: "/var/lib/vz/template/iso/.seed/{{ cloudinit_seed_name }}/network-config"
+    mode: '0644'
+  register: _cloudinit_seed_network_config
+
+# Rebuilt only when a file changed, so a converge run does not churn the ISO -
+# and a changed seed reaches the guest only on a fresh VM, because the drive is
+# attached by `qm create` and a VM that exists is never re-created.
+- name: Build the seed ISO
+  ansible.builtin.command:
+    argv:
+      - xorrisofs
+      - -output
+      - "{{ cloudinit_seed_iso_dir }}/{{ cloudinit_seed_name }}.iso"
+      - -volid
+      - cidata
+      - -joliet
+      - -rock
+      - "/var/lib/vz/template/iso/.seed/{{ cloudinit_seed_name }}"
+  when: _cloudinit_seed_meta_data is changed or _cloudinit_seed_user_data is changed or _cloudinit_seed_network_config is changed
+  changed_when: true

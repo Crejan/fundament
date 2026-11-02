@@ -1,0 +1,5 @@
+---
+# Options the profile row's binding (bind_container_state_datasets) alone sets; no level may.
+bound:
+  - container_state_datasets_entries
+  - container_state_datasets_storages

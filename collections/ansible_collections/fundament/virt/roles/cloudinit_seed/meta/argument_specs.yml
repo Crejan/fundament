@@ -1,0 +1,53 @@
+---
+# Every input of cloudinit_seed; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A NoCloud seed ISO built on the node
+    description:
+      - Renders meta-data, user-data and netplan v2 network-config, and rebuilds an ISO with the
+        volume label cidata when one changed. For a guest whose cloud-init dialect is not
+        Proxmox's; proxmox_vm includes it.
+    options:
+      cloudinit_seed_name:
+        type: str
+        default: seed
+        description: The ISO is <name>.iso, and the instance-id is this.
+      cloudinit_seed_hostname:
+        type: str
+        default: ""
+        description: The guest's host name.
+      cloudinit_seed_domain:
+        type: str
+        default: ""
+        description: The search domain on the gateway NIC.
+      cloudinit_seed_iso_dir:
+        type: path
+        default: /var/lib/vz/template/iso
+        description: Where the ISO lands; Proxmox's local storage attaches from here.
+      cloudinit_seed_package:
+        type: str
+        default: xorriso
+        description: The package providing xorrisofs.
+      cloudinit_seed_interfaces:
+        type: dict
+        default: {}
+        description: Interface name to {ipaddr, subnet, gateway4}, every NIC of the guest, each
+          in attach order; an entry may be empty, or FreeBSD runs a DHCP timeout on it.
+      cloudinit_seed_nameservers:
+        type: list
+        elements: str
+        default: []
+        description: The resolvers on the gateway NIC.
+      cloudinit_seed_root_authorized_keys:
+        type: list
+        elements: str
+        default: []
+        description: Key lines for root, not the image's default user.
+      cloudinit_seed_root_keys_path:
+        type: path
+        default: /etc/ssh/authorized_keys_root
+        description: The key file, under /etc/ssh, which exists; nuageinit creates no parent.
+      cloudinit_seed_root_group:
+        type: str
+        default: root
+        description: The key file's group, wheel on FreeBSD.

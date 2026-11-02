@@ -1,0 +1,26 @@
+# netplan v2, the only dialect FreeBSD's nuageinit parses: it walks network.ethernets with pairs(),
+# so cloud-init v1's `config:` gives it a nil and kills the run, the ssh keys after it included.
+#
+# The mapping key IS the interface name, with no `match: {macaddress}`: the guest's NIC order is
+# the contract a seeded appliance config depends on too, and keying the seed on MACs would hide a
+# mismatch in one of the two places instead of failing both together.
+version: 2
+ethernets:
+{% for iface in cloudinit_seed_interfaces | dict2items %}
+  {{ iface.key }}:
+    dhcp4: false
+    dhcp6: false
+{% if iface.value.ipaddr | default('') %}
+    addresses: [{{ iface.value.ipaddr }}/{{ iface.value.subnet }}]
+{% endif %}
+{% if iface.value.gateway4 | default('') %}
+    gateway4: {{ iface.value.gateway4 }}
+{% endif %}
+{% if iface.value.gateway4 | default('') and cloudinit_seed_nameservers %}
+    nameservers:
+      addresses: [{{ cloudinit_seed_nameservers | join(', ') }}]
+{% if cloudinit_seed_domain %}
+      search: [{{ cloudinit_seed_domain }}]
+{% endif %}
+{% endif %}
+{% endfor %}

@@ -1,0 +1,31 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+proxmox_network_managed: true
+proxmox_network: {}
+proxmox_dns_servers: []
+proxmox_dns_search: []
+proxmox_ha_off: true
+proxmox_passthrough: []
+proxmox_pool_properties: {}
+proxmox_nat: {}
+proxmox_unlock: {}
+proxmox_mask_nfs_server: false
+proxmox_kit_prefix: ""
+proxmox_ceph_release: ceph-squid
+proxmox_bond_parameters:
+  mode: 802.3ad
+  lacp-rate: fast
+  mii-monitor-interval: 100
+  transmit-hash-policy: layer3+4
+proxmox_packages:
+  - build-essential
+  - stress-ng
+  - trace-cmd
+  - git-lfs
+  - python3
+  - python3-proxmoxer
+  - ipmitool
+  - minicom
+  - picocom
+proxmox_zfs_expire_snapshot: 0
+proxmox_zfs_arc_max: ""

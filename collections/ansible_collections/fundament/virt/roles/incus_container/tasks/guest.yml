@@ -1,0 +1,146 @@
+---
+# The MAC is declared or derived from the address; for a licence server it is the hostid.
+- name: "Assert {{ _ct.name }} has a stable MAC"
+  ansible.builtin.assert:
+    that: _ct.mac != ''
+    fail_msg: "{{ _ct.name }} holds no interface on the host's bridge, so it would take a random MAC."
+    quiet: true
+
+# nat=true is a DNAT, so the guest sees the client's own address and its firewall stays
+# meaningful; both halves are asserted, because a wildcard listener publishes on the public address.
+- name: "Assert a published port of {{ _ct.name }} has a target and a bound listener"
+  ansible.builtin.assert:
+    that:
+      - _ct.address != ''
+      - _ct.proxies | map(attribute='listen_address') | select('in', ['', '0.0.0.0', '::', '[::]']) | list | length == 0
+    fail_msg: "A forward to {{ _ct.name }} needs its address and a specific listen address."
+    quiet: true
+  when: _ct.proxies | length > 0
+
+- name: "Check whether {{ _ct.name }} exists"
+  ansible.builtin.command:
+    argv: [incus, info, "{{ _ct.name }}"]
+  register: _ct_info
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# A dir pool has no quota support and Incus errors rather than ignoring the request: a chassis
+# without a disk creates none.
+- name: "Create {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['incus', 'init', _ct.image.source, _ct.name,
+          '--device', 'root,pool=' ~ (_ct.storage or incus_container_storage)]
+         + (['--device', 'root,size=' ~ _ct.disk ~ 'GiB'] if _ct.disk else [])
+         + ['--config', 'limits.cpu=' ~ (_ct.vcpus or incus_container_cores),
+            '--config', 'limits.memory=' ~ (_ct.memory or incus_container_memory) ~ 'MiB',
+            '--config', 'boot.autostart=' ~ ('true' if _ct.onboot else 'false'),
+            '--config', 'security.privileged=' ~ ('false' if _ct.unprivileged else 'true')] }}
+  when: _ct_info.rc != 0
+  changed_when: true
+
+- name: "Re-sync the limits and autostart of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv:
+      - incus
+      - config
+      - set
+      - "{{ _ct.name }}"
+      - "limits.cpu={{ _ct.vcpus or incus_container_cores }}"
+      - "limits.memory={{ _ct.memory or incus_container_memory }}MiB"
+      - "boot.autostart={{ 'true' if _ct.onboot else 'false' }}"
+  changed_when: true
+
+- name: "Read the devices of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [incus, config, device, list, "{{ _ct.name }}"]
+  register: _ct_devices
+  changed_when: false
+  check_mode: false
+
+# An instance-level eth0 overrides the default profile's random address.
+- name: "Attach the NIC of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: "{{ ['incus', 'config', 'device', 'add', _ct.name, 'eth0', 'nic', 'name=eth0'] + _ct_nic }}"
+  vars:
+    _ct_nic: "{{ ['network=' ~ _ct.bridge, 'hwaddr=' ~ _ct.mac] + (['ipv4.address=' ~ _ct.address] if _ct.address else []) }}"
+  when: "'eth0' not in _ct_devices.stdout_lines"
+  changed_when: true
+
+- name: "Read the MAC of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [incus, config, device, get, "{{ _ct.name }}", eth0, hwaddr]
+  register: _ct_hwaddr
+  when: "'eth0' in _ct_devices.stdout_lines"
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Incus restricts live NIC updates, so only touch the device when it is wrong.
+- name: "Re-sync the NIC of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: "{{ ['incus', 'config', 'device', 'set', _ct.name, 'eth0'] + _ct_nic }}"
+  vars:
+    _ct_nic: "{{ ['network=' ~ _ct.bridge, 'hwaddr=' ~ _ct.mac] + (['ipv4.address=' ~ _ct.address] if _ct.address else []) }}"
+  when:
+    - "'eth0' in _ct_devices.stdout_lines"
+    - _ct_hwaddr.stdout | default('') | trim | lower != _ct.mac | lower
+  changed_when: true
+
+- name: "Attach the disk devices of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: "{{ ['incus', 'config', 'device', 'add', _ct.name, 'mp' ~ item.slot, 'disk'] + _disk }}"
+  vars:
+    _disk: "{{ ['source=' ~ item.src, 'path=' ~ item.dest, 'shift=' ~ ('true' if item.shift else 'false')] + (['readonly=true'] if item.ro else []) }}"
+  loop: "{{ _ct.mounts }}"
+  loop_control:
+    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
+  when: ('mp' ~ item.slot) not in _ct_devices.stdout_lines
+  changed_when: true
+
+# Existence is not convergence: without this a changed source or path is a no-op that reports ok.
+- name: "Re-sync the disk devices of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: "{{ ['incus', 'config', 'device', 'set', _ct.name, 'mp' ~ item.slot] + _disk }}"
+  vars:
+    _disk: "{{ ['source=' ~ item.src, 'path=' ~ item.dest, 'shift=' ~ ('true' if item.shift else 'false')] + (['readonly=true'] if item.ro else []) }}"
+  loop: "{{ _ct.mounts }}"
+  loop_control:
+    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
+  when: ('mp' ~ item.slot) in _ct_devices.stdout_lines
+  changed_when: true
+
+- name: "Publish the ports of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['incus', 'config', 'device']
+         + (['set', _ct.name, 'px' ~ idx] if ('px' ~ idx) in _ct_devices.stdout_lines
+            else ['add', _ct.name, 'px' ~ idx, 'proxy'])
+         + ['nat=true', 'listen=' ~ item.proto ~ ':' ~ item.listen_address ~ ':' ~ item.listen_port,
+            'connect=' ~ item.proto ~ ':' ~ _ct.address ~ ':' ~ item.connect_port] }}
+  loop: "{{ _ct.proxies }}"
+  loop_control:
+    index_var: idx
+    label: "px{{ idx }} {{ item.listen_port }}"
+  changed_when: true
+
+- name: "Start {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [incus, start, "{{ _ct.name }}"]
+  register: _ct_start
+  failed_when:
+    - _ct_start.rc != 0
+    - "'already running' not in _ct_start.stderr"
+  changed_when: _ct_start.rc == 0
+
+- name: "Wait for {{ _ct.name }} to settle"
+  ansible.builtin.pause:
+    seconds: 5
+  when: _ct_start is changed
+
+- name: Bootstrap
+  ansible.builtin.include_tasks: bootstrap.yml
+
+- name: Inbound firewall
+  ansible.builtin.include_tasks: firewall.yml

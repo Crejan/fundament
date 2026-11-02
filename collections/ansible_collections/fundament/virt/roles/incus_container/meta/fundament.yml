@@ -1,0 +1,5 @@
+---
+# Options the profile row's binding (bind_incus_container) alone sets; no level may.
+bound:
+  - incus_container_guests
+  - incus_container_automation_key

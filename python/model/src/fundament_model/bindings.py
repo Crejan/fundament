@@ -17,21 +17,33 @@ from dataclasses import dataclass
 from typing import Any
 
 from ._check import DOTTED
-from .entities import SSH_FORWARDING_CLOSED, SSH_FORWARDING_OPEN, Site
+from .datasets import (
+    dataset_properties,
+    datasets_on,
+    pools_on,
+    prompt_guests,
+    shares_on,
+    zfs_dataset,
+)
+from .entities import BMC_INTERFACE, SSH_FORWARDING_CLOSED, SSH_FORWARDING_OPEN, Site
 from .errors import ModelError
+from .guests import GuestSpec, Nic, guest
+from .hostnet import accept_ra, default_route, routes
 from .people import infopipe_readers, pubkey_only, realm, realm_ca, root_keys
-from .policy import admin_sources, flows_to, group_prefixes
+from .policy import admin_sources, flows_to, group_prefixes, nat
 from .query import (
     endpoint_segments,
     fqdn,
     fqdn_attachment,
+    gateway,
     home_mounts,
     hosts_with_class,
+    os_like,
     providers,
     require_host,
 )
 from .resolve import host_addresses, site_addresses
-from .servers import search_list, time_servers
+from .servers import resolvers, search_list, time_servers
 
 
 @dataclass(frozen=True)
@@ -484,3 +496,293 @@ def bind_dkms_signing(site: Site, host: str) -> dict[str, Any]:
     require_host(site, host)
     return {"dkms_signing_key": Lookup(f"host/{host}/{DKMS_KEY}"),
             "dkms_signing_certificate": Lookup(f"host/{host}/{DKMS_CERT}")}
+
+
+# --- fundament.virt ---------------------------------------------------------------------
+
+
+def guests_on(site: Site, node: str, kind: str) -> list[str]:
+    """The guests of that kind placed on the node, in vmid order."""
+    found = [h for h in site.hosts.values()
+             if h.kind == kind and h.placement and h.placement.parent == node]
+    return [h.name for h in sorted(found, key=lambda h: h.placement.vmid)]
+
+
+def _bridge_row(iface: Any, ports: list[str], rec: Any, gw: tuple[str | None, str | None],
+                extra_routes: list[dict[str, str]], ra: bool) -> dict[str, Any]:
+    return {"name": iface.name, "ports": ports, "mac": (iface.mac or "").lower(),
+            "mtu": iface.mtu or 0, "cidr": rec.cidr if rec else "",
+            "cidr6": (rec.cidr6 or "") if rec else "", "gateway": gw[0] or "",
+            "gateway6": gw[1] or "", "routes": extra_routes, "accept_ra": ra}
+
+
+def proxmox_network(site: Site, host: str) -> dict[str, Any]:
+    """The rows /etc/network/interfaces is rendered from: ports, bonds, vlans, bridges and
+    the leasing ports, each in declared order. A radio is its supplicant's and gets none."""
+    h = require_host(site, host)
+    addrs = {a.interface: a for a in reversed(host_addresses(site_addresses(site), host))}
+    default = default_route(site, host)
+    ra = accept_ra(site, host)
+    ifaces = h.interfaces or ()
+    declared = [(r.prefix, r.gateway) for r in routes(site, host)]
+
+    def routed(rec: Any) -> list[dict[str, str]]:
+        if rec is None:
+            return []
+        net = ipaddress.ip_interface(rec.cidr).network
+        return [{"prefix": p, "gateway": g} for p, g in declared
+                if ipaddress.ip_address(g) in net]
+
+    def gw(name: str) -> tuple[str | None, str | None]:
+        if default is None or default.interface != name:
+            return None, None
+        return gateway(site, default.segment)
+
+    plain = [i for i in ifaces if i.type == "ethernet" and i.name != BMC_INTERFACE
+             and not (i.match or {}).get("wireless")]
+    return {
+        "ports": [{"name": i.name, "mtu": i.mtu or 0,
+                   "cidr": addrs[i.name].cidr if i.name in addrs else ""}
+                  for i in plain if not i.dhcp],
+        "leases": [i.name for i in plain if i.dhcp],
+        "bonds": [{"name": i.name, "members": list(i.members), "mode": i.mode or "",
+                   "primary": i.primary or ""} for i in ifaces if i.type == "bond"],
+        "vlans": [{"name": i.name, "raw": i.parent or ""} for i in ifaces if i.type == "vlan"],
+        "bridges": [_bridge_row(i, [p.name for p in ifaces if p.bridge == i.name],
+                                addrs.get(i.name), gw(i.name), routed(addrs.get(i.name)),
+                                i.name in ra)
+                    for i in ifaces if i.type == "bridge"],
+    }
+
+
+def _node_nat(site: Site, host: str) -> dict[str, list[dict[str, Any]]]:
+    """Masquerades and forwards of the node. A masquerade without a default route leaves by
+    whatever is not its own bridge."""
+    own = {a.segment: a.interface for a in host_addresses(site_addresses(site), host)}
+    masquerade, forwards = [], []
+    for row in nat(site, host):
+        if row.kind == "masquerade":
+            masquerade.append({"source": row.source,
+                               "out_interface": row.out_interface or f"!{own[row.segment]}",
+                               "comment": f"fundament egress {row.segment}"})
+        else:
+            forwards.append({"address": row.address, "proto": row.proto, "port": row.port,
+                             "to_address": row.to_address, "to_port": row.to_port,
+                             "comment": f"fundament forward {row.service}"})
+    return {"masquerade": masquerade, "forwards": forwards}
+
+
+def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
+    """The node's network rows, resolver, passthrough devices, pool properties, NAT, the
+    guests a hand starts after unlocking a pool, HA, the kit's prefix, the nfs-server mask."""
+    h = require_host(site, host)
+    rec = fqdn_attachment(site, host)
+    cluster = next((c for c in site.virt.clusters.values() if host in c.members), None)
+    late = prompt_guests(site, host)
+    guests = guests_on(site, host, "container") + guests_on(site, host, "vm")
+    return {
+        "proxmox_network_managed": h.network_managed,
+        "proxmox_network": proxmox_network(site, host),
+        "proxmox_dns_servers": list(resolvers(site, host)),
+        "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],
+        "proxmox_ha_off": cluster is None or not cluster.ha,
+        "proxmox_passthrough": list(h.passthrough),
+        "proxmox_pool_properties": {p.zpool: dict(p.properties) for p in pools_on(site, host)
+                                    if p.properties},
+        "proxmox_nat": _node_nat(site, host),
+        "proxmox_unlock": {
+            "pools": [p.zpool for p in pools_on(site, host) if p.key == "prompt"],
+            "containers": [site.hosts[g].placement.vmid for g in late
+                           if site.hosts[g].kind == "container"],
+            "vms": [site.hosts[g].placement.vmid for g in late if site.hosts[g].kind == "vm"]},
+        # A kernel nfsd in a guest shares the node's kernel: the node's must not bind :2049.
+        "proxmox_mask_nfs_server": any(shares_on(site, g, "nfs") for g in guests),
+        "proxmox_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+    }
+
+
+def bind_container_state_datasets(site: Site, host: str) -> dict[str, Any]:
+    """The node's datasets, parents first, and the Proxmox storages it is a node of."""
+    require_host(site, host)
+    return {
+        "container_state_datasets_entries": {
+            zfs_dataset(site, d.name).name: {"properties": dataset_properties(site, d.name),
+                                             "received": d.received}
+            for d in datasets_on(site, host)},
+        "container_state_datasets_storages": {
+            s.name: {"type": s.type, "backing": s.backing, "nodes": list(s.nodes)}
+            for s in site.virt.storages.values() if host in s.nodes},
+    }
+
+
+def _mac(nic: Nic) -> str:
+    """The interface's MAC; where none is pinned one derived from the address, so a rebuilt
+    guest keeps its reservation: locally administered, then the IPv4 octets."""
+    if nic.mac:
+        return nic.mac.lower()
+    octets = nic.cidr.split("/")[0].split(".")
+    return "02:00:" + ":".join(f"{int(o):02x}" for o in octets)
+
+
+def _nics(site: Site, spec: GuestSpec) -> list[dict[str, Any]]:
+    """One row per interface in declared order; only the default route's carries a gateway."""
+    default = default_route(site, spec.name)
+    rows: dict[str, dict[str, Any]] = {}
+    for nic in spec.nics:
+        carries = default is not None and default.segment == nic.segment
+        rows.setdefault(nic.interface, {
+            "interface": nic.interface, "bridge": nic.bridge, "cidr": nic.cidr,
+            "cidr6": nic.cidr6 or "", "gateway": (nic.gateway or "") if carries else "",
+            "gateway6": (gateway(site, nic.segment)[1] or "") if carries else "",
+            "mac": _mac(nic)})
+    return list(rows.values())
+
+
+def _guest_common(site: Site, name: str, spec: GuestSpec) -> dict[str, Any]:
+    rec = fqdn_attachment(site, name)
+    search = list(search_list(site, rec.segment)) if rec else []
+    return {
+        "name": name, "vmid": spec.vmid, "memory": spec.memory or 0, "vcpus": spec.vcpus or 0,
+        "disk": spec.disk or 0, "swap": spec.swap, "onboot": spec.onboot,
+        "startup": spec.startup or {}, "storage": spec.storage or "", "nics": _nics(site, spec),
+        "nameservers": list(resolvers(site, name)), "search": search,
+    }
+
+
+def _image(spec: GuestSpec) -> dict[str, Any]:
+    image = spec.image
+    if image is None:
+        return {}
+    return {"name": image.name, "kind": image.kind, "source": image.source,
+            "sha256": image.sha256 or "", "cloud_init": image.cloud_init,
+            "ostype": image.ostype or "", "os": image.os or ""}
+
+
+def _ufw_rules(site: Site, host: str) -> list[dict[str, Any]]:
+    """The guest's inbound rule set, one row per source; ICMP is ufw's own before.rules."""
+    out = []
+    for rule in flows_to(site, host):
+        if rule.proto in ("icmp", "icmpv6") or rule.broadcast:
+            continue
+        port = "" if rule.ports is None else str(rule.ports.first) \
+            if rule.ports.first == rule.ports.last else f"{rule.ports.first}:{rule.ports.last}"
+        out += [{"rule": rule.action, "from": src, "port": port,
+                 "proto": "" if rule.proto == "any" else rule.proto,
+                 "interface": rule.interface or ""} for src in rule.sources]
+    return out
+
+
+def _automation_key(site: Site, host: str, role: str) -> Any:
+    return site.automation_public or Refusal(
+        f"host {host}: {AUTOMATION_PUBLIC} is missing; {role} bootstraps its guests with the "
+        "automation key's public half")
+
+
+def _mount_rows(spec: GuestSpec) -> list[dict[str, Any]]:
+    rows = []
+    for m in spec.mounts:
+        src = f"{m.host_path}/{m.subdir}" if m.subdir else m.host_path
+        rows.append({"slot": m.slot, "src": src, "dest": m.path, "ro": m.ro, "shift": m.shift,
+                     # A dataset's own mountpoint must be the dataset: a directory made here
+                     # would hide a missing one. Any other source no dataset owns.
+                     "ensure": bool(m.subdir) or not m.source.startswith("dataset ")})
+    return rows
+
+
+def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
+    """The node's containers as `pct` creates them, the automation key."""
+    require_host(site, host)
+    guests = {}
+    for name in guests_on(site, host, "container"):
+        spec = guest(site, name)
+        guests[name] = {
+            **_guest_common(site, name, spec),
+            "image": _image(spec),
+            "os_family": os_like(site, name) or "debian",
+            "unprivileged": spec.options["unprivileged"],
+            # A bare feature is pct's boolean; none is the source's nesting, which systemd
+            # in a guest needs.
+            "features": [f if "=" in f else f"{f}=1" for f in spec.options["features"]]
+            or ["nesting=1"],
+            "devices": list(spec.options["devices"]),
+            "idmap": [{"type": t, "inside": i, "outside": o, "count": n}
+                      for t, i, o, n in spec.options["idmap"]],
+            "mounts": _mount_rows(spec),
+            "received": sorted(zfs_dataset(site, d.name).name
+                               for d in site.storage.datasets.values()
+                               if d.received and any(r.host == name for r in d.mounts)),
+            "firewall": _ufw_rules(site, name),
+        }
+    return {"lxc_container_guests": guests,
+            "lxc_container_automation_key": _automation_key(site, host, "lxc_container")}
+
+
+def bind_proxmox_vm(site: Site, host: str) -> dict[str, Any]:
+    """The node's VMs as `qm` creates them, the automation key for their seeds."""
+    require_host(site, host)
+    guests = {}
+    for name in guests_on(site, host, "vm"):
+        spec = guest(site, name)
+        vm = spec.options
+        guests[name] = {
+            **_guest_common(site, name, spec),
+            "image": _image(spec),
+            "efi_storage": spec.efi_storage or spec.storage or "",
+            "bios": "ovmf" if vm["firmware"] == "efi" else "seabios",
+            "secure_boot": vm["secure_boot"], "machine": vm["machine"], "cpu": vm["cpu"],
+            "cpu_affinity": vm["cpu_affinity"] or "", "balloon": vm["balloon"],
+            "agent": vm["agent"], "serial": vm["serial"], "pci": list(vm["pci"]),
+            "pci_primary": vm["pci_primary"] or "", "usb": list(vm["usb"]),
+            # FreeBSD's root group: the seed's key file is owned by it.
+            "root_group": "wheel" if os_like(site, name) == "freebsd" else "root",
+        }
+    return {"proxmox_vm_guests": guests,
+            "proxmox_vm_automation_key": _automation_key(site, host, "proxmox_vm")}
+
+
+def bind_incus_host(site: Site, host: str) -> dict[str, Any]:
+    """The bridge its guests sit on (the host-only segment it gateways, IPv4 and NAT), and
+    its LUKS volumes with their slots (refs: only the volume block resolves them)."""
+    h = require_host(site, host)
+    addrs = host_addresses(site_addresses(site), host)
+    bridges = [a for a in addrs if next(
+        (i for i in h.interfaces or () if i.name == a.interface and i.type == "bridge"), None)
+        and site.segments[a.segment].role == "backend"]
+    bridge: Any = {"name": bridges[0].interface, "ipv4": bridges[0].cidr} if bridges else \
+        Refusal(f"host {host}: an Incus host holds a bridge on a segment of role backend, its "
+                "guests' only way out")
+    return {
+        "incus_host_bridge": bridge,
+        "incus_host_volumes": {
+            v.name: {"mount": v.mount, "size": v.size, "device": v.device or "",
+                     "slot": f"host/{host}/luks-{v.name}",
+                     "subdirs": sorted({r.subdir for r in v.mounts if r.subdir})}
+            for v in site.storage.volumes.values() if v.host == host},
+    }
+
+
+def bind_incus_container(site: Site, host: str) -> dict[str, Any]:
+    """The host's containers as `incus` creates them; a forward through the host is a proxy
+    device with nat=true, so the guest sees the client's own address."""
+    require_host(site, host)
+    forwards = [r for r in nat(site, host) if r.kind == "dnat"]
+    guests = {}
+    for name in guests_on(site, host, "container"):
+        spec = guest(site, name)
+        nics = _nics(site, spec)
+        own = {r.address for r in host_addresses(site_addresses(site), name)}
+        guests[name] = {
+            **_guest_common(site, name, spec),
+            "image": _image(spec),
+            "os_family": os_like(site, name) or "debian",
+            "unprivileged": spec.options["unprivileged"],
+            "bridge": nics[0]["bridge"] if nics else "",
+            "mac": nics[0]["mac"] if nics else "",
+            "address": nics[0]["cidr"].split("/")[0] if nics else "",
+            "mounts": _mount_rows(spec),
+            "proxies": [{"listen_address": r.address, "listen_port": r.port, "proto": r.proto,
+                         "connect_port": r.to_port} for r in forwards if r.to_address in own],
+            "firewall": _ufw_rules(site, name),
+        }
+    return {"incus_container_guests": guests,
+            "incus_container_automation_key": _automation_key(site, host, "incus_container")}

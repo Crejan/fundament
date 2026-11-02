@@ -44,6 +44,7 @@ hypervisor:
   kinds: [machine]
   implies: [managed]
   guests: true
+  profiles: [hypervisor]
 
 workstation:
   description: A user's machine, reached over the network.
@@ -79,3 +80,11 @@ firewall:
     - {ns: host, key: root-password-hash, kind: hash, gate: stop}
     - {ns: host, key: config-push-key, kind: blob, gate: generate, generator: ssh-key}
     - {ns: host, key: firmware-subscription, kind: blob, gate: stop, required: false}
+
+# fundament.virt
+incus-host:
+  description: Carries containers on Incus, where the machine is rented and has no Proxmox.
+  kinds: [machine, cloud_vm]
+  implies: [managed]
+  guests: true
+  profiles: [incus-host]

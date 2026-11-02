@@ -1,0 +1,2 @@
+---
+_proxmox_any_nat: "{{ (proxmox_nat.masquerade | default([]) | length > 0) or (proxmox_nat.forwards | default([]) | length > 0) }}"

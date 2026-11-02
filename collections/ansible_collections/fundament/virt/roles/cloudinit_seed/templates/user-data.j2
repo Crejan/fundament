@@ -1,0 +1,29 @@
+#cloud-config
+# Both paths are under /etc/ssh because it EXISTS: nuage.addfile opens a file
+# without creating its parent, so /root/.ssh/authorized_keys would abort the
+# whole run the way the cloud-init v1 network-config did.
+#
+# A Match block, not plain directives. Appending only wins where the shipped
+# directive is COMMENTED, which is per KEYWORD, not per file: FreeBSD comments
+# PermitRootLogin but ships AuthorizedKeysFile active, so an appended one lost
+# to first-wins and the key file went unread on a real boot. Match overrides
+# the global section, belongs at the end of the file, scopes the root exception
+# to root, and sshd_config(5) permits both keywords inside one. nuageinit runs
+# BEFORE NETWORKING and sshd REQUIREs LOGIN, so it lands before sshd starts.
+write_files:
+  - path: {{ cloudinit_seed_root_keys_path }}
+    permissions: '0600'
+    owner: root:{{ cloudinit_seed_root_group }}
+    content: |
+{% for key in cloudinit_seed_root_authorized_keys %}
+      {{ key }}
+{% endfor %}
+  - path: /etc/ssh/sshd_config
+    append: true
+    content: |
+
+      # Seeded for the first boot. NOTHING MAY BE
+      # APPENDED AFTER THIS: it would join the Match block below.
+      Match User root
+          AuthorizedKeysFile {{ cloudinit_seed_root_keys_path }} .ssh/authorized_keys
+          PermitRootLogin prohibit-password

@@ -1,0 +1,145 @@
+---
+# proxmox: the node's baseline, in the order a fresh node needs. Pins are the network
+# collection's row; pools and datasets the storage phase's.
+
+- name: Network
+  ansible.builtin.include_tasks: network.yml
+
+# Repositories first: a fresh node has only the enterprise source, which answers 401, so the
+# cache holds no candidate and every package name below fails to resolve.
+- name: Disable the PVE enterprise repository
+  ansible.builtin.lineinfile:
+    path: /etc/apt/sources.list.d/pve-enterprise.sources
+    regexp: '^Enabled:'
+    line: 'Enabled: false'
+    create: false
+  failed_when: false
+
+- name: Find the Ceph sources
+  ansible.builtin.find:
+    paths: /etc/apt/sources.list.d
+    patterns: 'ceph*.sources'
+  register: _proxmox_ceph_sources
+
+- name: Disable the Ceph enterprise repositories
+  ansible.builtin.lineinfile:
+    path: "{{ item.path }}"
+    regexp: '^Enabled:'
+    line: 'Enabled: false'
+    create: false
+  loop: "{{ _proxmox_ceph_sources.files | rejectattr('path', 'equalto', '/etc/apt/sources.list.d/ceph.sources') | list }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Configure the PVE no-subscription repository
+  ansible.builtin.template:
+    src: proxmox.sources.j2
+    dest: /etc/apt/sources.list.d/proxmox.sources
+    mode: '0644'
+
+- name: Configure the Ceph no-subscription repository
+  ansible.builtin.template:
+    src: ceph.sources.j2
+    dest: /etc/apt/sources.list.d/ceph.sources
+    mode: '0644'
+
+- name: Install the node's packages
+  ansible.builtin.apt:
+    name: "{{ proxmox_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deploy the nag removal script
+  ansible.builtin.copy:
+    src: fundament-pve-remove-nag
+    dest: /usr/local/bin/fundament-pve-remove-nag
+    mode: '0755'
+  notify: "proxmox: restart pveproxy"
+
+# The nag comes back with every pve-manager update.
+- name: Install the apt hook that re-patches after updates
+  ansible.builtin.copy:
+    src: no-nag-script
+    dest: /etc/apt/apt.conf.d/no-nag-script
+    mode: '0644'
+
+- name: Remove the nag
+  ansible.builtin.command:
+    argv: [/usr/local/bin/fundament-pve-remove-nag]
+  register: _proxmox_nag
+  changed_when: "'Patched' in _proxmox_nag.stdout"
+  notify: "proxmox: restart pveproxy"
+
+- name: Disable the HA services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: [pve-ha-lrm, pve-ha-crm]
+  failed_when: false
+  when: proxmox_ha_off
+
+- name: Device passthrough
+  ansible.builtin.include_tasks: passthrough.yml
+  when: proxmox_passthrough | length > 0
+
+- name: Host NAT
+  ansible.builtin.include_tasks: nat.yml
+
+- name: ZFS
+  ansible.builtin.include_tasks: zfs.yml
+
+# fs.leases-enable is not namespaced, so it lives here and not in the NFS server role: a
+# host-kernel nfsd granting delegations to clients that are containers on the same kernel
+# leaves ghost locks.
+- name: Disable VFS leases (stops nfsd granting NFSv4 delegations)
+  ansible.posix.sysctl:
+    name: fs.leases-enable
+    value: '0'
+    sysctl_file: /etc/sysctl.d/90-nfsd-delegations.conf
+    sysctl_set: true
+    reload: true
+
+- name: Disable the host's NFS idmap keyring handler
+  ansible.builtin.copy:
+    src: id_resolver.conf
+    dest: /etc/request-key.d/id_resolver.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+# The link itself: the systemd module resolves the unit first and fails on a node without
+# the package.
+- name: Mask the node's nfs-server where a guest serves NFS
+  ansible.builtin.file:
+    src: /dev/null
+    dest: /etc/systemd/system/nfs-server.service
+    state: link
+    force: true
+  register: _proxmox_nfs_mask
+  when: proxmox_mask_nfs_server
+
+- name: Reload systemd after the mask
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: _proxmox_nfs_mask is changed
+
+- name: Deploy the post-boot start command of a passphrase-keyed pool
+  ansible.builtin.template:
+    src: fundament-guests-up.j2
+    dest: /usr/local/sbin/fundament-guests-up
+    owner: root
+    group: root
+    mode: '0755'
+  when: proxmox_unlock.pools | default([]) | length > 0
+
+- name: Check whether a reboot is pending
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: _proxmox_reboot
+
+- name: Report a pending reboot; a node's reboot takes every guest down, so it is planned
+  ansible.builtin.debug:
+    msg: REBOOT REQUIRED - kernel or critical packages were updated
+  when: _proxmox_reboot.stat.exists

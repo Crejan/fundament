@@ -1,0 +1,39 @@
+#!/bin/bash
+# Print the non-root data block device for an encrypted volume.
+# Inputs (env): OVERRIDE = explicit /dev path (wins); WANT_GB = expected size (GB).
+# Strategy: the single non-root whole disk; if several, the one matching WANT_GB
+# (+/-2 GB). Prints /dev/<name> on stdout, or exits 1 with a reason on stderr.
+set -euo pipefail
+
+if [ -n "${OVERRIDE:-}" ]; then
+  echo "$OVERRIDE"
+  exit 0
+fi
+
+root_src=$(findmnt -n -o SOURCE / | sed 's/\[.*\]//')
+root_disk=$(lsblk -no PKNAME "$root_src" 2>/dev/null | head -n1)
+[ -n "$root_disk" ] || root_disk=$(basename "$root_src")
+
+cands=()
+while read -r name type; do
+  [ "$type" = "disk" ] || continue
+  [ "$name" = "$root_disk" ] && continue
+  cands+=("$name")
+done < <(lsblk -dnro NAME,TYPE)
+
+if [ "${#cands[@]}" -eq 1 ]; then
+  echo "/dev/${cands[0]}"
+  exit 0
+fi
+
+want="${WANT_GB:-0}"
+for d in "${cands[@]}"; do
+  gb=$(( $(lsblk -dnbo SIZE "/dev/$d") / 1000000000 ))
+  if [ "$want" -gt 0 ] && [ "$gb" -ge "$((want - 2))" ] && [ "$gb" -le "$((want + 2))" ]; then
+    echo "/dev/$d"
+    exit 0
+  fi
+done
+
+echo "AMBIGUOUS: candidates=[${cands[*]-}] want=${want}GB" >&2
+exit 1

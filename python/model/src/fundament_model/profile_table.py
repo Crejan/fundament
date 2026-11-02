@@ -150,6 +150,9 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "sshd_policy": sshd_policy,
     "host_firewall": host_firewall,
     "host_jobs": lambda site, host: any(j.host == host for j in site.jobs.values()),
+    # fundament.virt
+    "guest_containers": lambda site, host: bool(bindings.guests_on(site, host, "container")),
+    "guest_vms": lambda site, host: bool(bindings.guests_on(site, host, "vm")),
 }
 
 

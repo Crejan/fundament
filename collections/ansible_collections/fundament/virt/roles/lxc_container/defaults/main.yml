@@ -1,0 +1,7 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+lxc_container_guests: {}
+lxc_container_automation_key: ""
+lxc_container_storage: local-zfs
+lxc_container_disk: 8
+lxc_container_template_storage: local

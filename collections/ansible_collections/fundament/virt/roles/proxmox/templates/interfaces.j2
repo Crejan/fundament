@@ -1,0 +1,86 @@
+# /etc/network/interfaces - managed by fundament.virt.proxmox, from the host's interfaces
+
+auto lo
+iface lo inet loopback
+
+{% for port in proxmox_network.ports %}
+{% if port.cidr %}
+auto {{ port.name }}
+iface {{ port.name }} inet static
+    address {{ port.cidr }}
+{% else %}
+iface {{ port.name }} inet manual
+{% endif %}
+{% if port.mtu %}
+    mtu {{ port.mtu }}
+{% endif %}
+{% endfor %}
+
+{% for bond in proxmox_network.bonds %}
+{% set params = proxmox_bond_parameters if not bond.mode or bond.mode == proxmox_bond_parameters.mode else {'mode': bond.mode, 'mii-monitor-interval': proxmox_bond_parameters['mii-monitor-interval']} %}
+auto {{ bond.name }}
+iface {{ bond.name }} inet manual
+    bond-slaves {{ bond.members | join(' ') }}
+    bond-mode {{ params.mode }}
+{% if bond.primary %}
+    bond-primary {{ bond.primary }}
+    bond-primary-reselect always
+{% endif %}
+    bond-miimon {{ params['mii-monitor-interval'] }}
+{% if 'lacp-rate' in params %}
+    bond-lacp-rate {{ params['lacp-rate'] }}
+{% endif %}
+{% if 'transmit-hash-policy' in params %}
+    bond-xmit-hash-policy {{ params['transmit-hash-policy'] }}
+{% endif %}
+
+{% endfor %}
+{% for vlan in proxmox_network.vlans %}
+auto {{ vlan.name }}
+iface {{ vlan.name }} inet manual
+    vlan-raw-device {{ vlan.raw }}
+
+{% endfor %}
+{% for bridge in proxmox_network.bridges %}
+auto {{ bridge.name }}
+{% if bridge.cidr %}
+iface {{ bridge.name }} inet static
+    address {{ bridge.cidr }}
+{% else %}
+iface {{ bridge.name }} inet manual
+{% endif %}
+{% if bridge.gateway %}
+    gateway {{ bridge.gateway }}
+{% endif %}
+    bridge-ports {{ bridge.ports | join(' ') if bridge.ports else 'none' }}
+    bridge-stp off
+    bridge-fd 0
+{% if bridge.mac %}
+    hwaddress ether {{ bridge.mac }}
+{% endif %}
+{% if bridge.mtu %}
+    mtu {{ bridge.mtu }}
+{% endif %}
+{% for route in bridge.routes %}
+    post-up ip route replace {{ route.prefix }} via {{ route.gateway }}
+{% endfor %}
+{% if bridge.ports and not bridge.accept_ra %}
+    post-up sysctl -q -w net.ipv6.conf.{{ bridge.name }}.accept_ra=0 net.ipv6.conf.{{ bridge.name }}.autoconf=0
+{% endif %}
+
+{% if bridge.cidr6 %}
+iface {{ bridge.name }} inet6 static
+    address {{ bridge.cidr6 }}
+{% if bridge.gateway6 %}
+    gateway {{ bridge.gateway6 }}
+{% endif %}
+
+{% endif %}
+{% endfor %}
+{% for lease in proxmox_network.leases %}
+# allow-hotplug, not auto: `auto` on an absent device fails the boot-time ifup.
+allow-hotplug {{ lease }}
+iface {{ lease }} inet dhcp
+
+{% endfor %}
+source /etc/network/interfaces.d/*

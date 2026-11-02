@@ -1,0 +1,33 @@
+---
+# Every input of lxc_container; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A node's LXC guests created, reconciled and bootstrapped
+    description:
+      - Per guest, on the node as root through pct - create from its template when absent,
+        reconcile NICs, resolver, size, mounts, features, devices and startup against the
+        live config on every run, start it, bootstrap python3, sshd and the automation key
+        for the first converge, and apply its inbound firewall from outside. The guest's own
+        converge follows in its tier.
+    options:
+      lxc_container_guests:
+        type: dict
+        default: {}
+        description: Guest name to its record (vmid, size, image, nics, nameservers, search,
+          features, devices, idmap, mounts, received, firewall, onboot, startup). Bound.
+      lxc_container_automation_key:
+        type: str
+        default: ""
+        description: The automation key's public half, one key line. Bound.
+      lxc_container_storage:
+        type: str
+        default: local-zfs
+        description: The rootfs storage of a guest whose placement names none.
+      lxc_container_disk:
+        type: int
+        default: 8
+        description: The rootfs size in GiB of a guest whose chassis names none.
+      lxc_container_template_storage:
+        type: str
+        default: local
+        description: The Proxmox storage that caches templates.

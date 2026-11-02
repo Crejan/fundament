@@ -1,0 +1,53 @@
+---
+# Every input of proxmox_vm; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A node's KVM guests created and reconciled
+    description:
+      - Per VM, on the node through qm - fetch its image when absent, build a NoCloud seed or use
+        Proxmox's cloud-init drive by the image's dialect, qm create when absent, grow an imported
+        disk once, reconcile passthrough devices against the live config and start it. An
+        unattended install from an ISO is waited for, then booted. A rebuild is qm destroy plus a
+        converge.
+    options:
+      proxmox_vm_guests:
+        type: dict
+        default: {}
+        description: VM name to its record (vmid, size, firmware, machine, image, nics, pci, usb,
+          serial, onboot, startup, resolver). Bound.
+      proxmox_vm_automation_key:
+        type: str
+        default: ""
+        description: The automation key's public half; the seed's and the drive's key. Bound.
+      proxmox_vm_storage:
+        type: str
+        default: local-zfs
+        description: The disks' storage of a VM whose placement names none.
+      proxmox_vm_cores:
+        type: int
+        default: 4
+        description: vCPUs of a VM whose chassis names none.
+      proxmox_vm_memory:
+        type: int
+        default: 16384
+        description: Memory in MiB of a VM whose chassis names none.
+      proxmox_vm_disk:
+        type: int
+        default: 50
+        description: Boot disk in GiB of a VM whose chassis names none.
+      proxmox_vm_iso_storage:
+        type: str
+        default: local
+        description: The Proxmox storage ISOs attach from.
+      proxmox_vm_iso_dir:
+        type: path
+        default: /var/lib/vz/template/iso
+        description: That storage's ISO directory; images and seeds land here.
+      proxmox_vm_cloud_user:
+        type: str
+        default: root
+        description: The account Proxmox's cloud-init drive creates.
+      proxmox_vm_install_retries:
+        type: int
+        default: 120
+        description: Polls, 30 s apart, for an unattended install to power the VM off.

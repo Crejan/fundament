@@ -1,0 +1,5 @@
+---
+# Options the profile row's binding (bind_proxmox_vm) alone sets; no level may.
+bound:
+  - proxmox_vm_guests
+  - proxmox_vm_automation_key

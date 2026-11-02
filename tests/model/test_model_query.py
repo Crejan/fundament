@@ -91,7 +91,8 @@ def test_hosts_with_class_follows_implied_classes(site):
     assert hosts_with_class(site, "managed") == ["anchor1", "desk1", "hv1", "jump", "spoke1",
                                                  "store"]
     assert hosts_with_class(site, "bastion") == ["jump"]
-    assert profiles(site, "hv1") == ("base", "rack")  # product profiles first, table order
+    # product profiles first, table order
+    assert profiles(site, "hv1") == ("base", "hypervisor", "rack")
 
 
 def test_services_on(site):

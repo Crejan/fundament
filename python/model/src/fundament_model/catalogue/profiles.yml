@@ -54,6 +54,26 @@ profiles:
     - {role: fundament.linux.dkms_signing, phase: os, os: [debian, ubuntu], bind: dkms_signing}
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
        after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+  # fundament.virt: a Proxmox node, then what it carries; the guests converge themselves in
+  # their own tier after this one (hypervisor/lxc/vm specs).
+  hypervisor:
+    - {role: fundament.virt.proxmox, phase: os, os: [debian], bind: proxmox,
+       after: [fundament.linux.base, fundament.linux.host_kit],
+       why: "the command line editor runs on the kit's interpreter"}
+    - {role: fundament.virt.container_state_datasets, phase: storage,
+       bind: container_state_datasets}
+    - {role: fundament.virt.lxc_container, phase: service, when: guest_containers,
+       bind: lxc_container, after: [fundament.virt.container_state_datasets],
+       why: "a bind mount without its source fails pct start; pct create needs the storage"}
+    - {role: fundament.virt.proxmox_vm, phase: service, when: guest_vms, bind: proxmox_vm,
+       after: [fundament.virt.container_state_datasets],
+       why: "qm create needs the storage"}
+  # fundament.virt: a rented VM without Proxmox carries its containers on Incus (incus.md).
+  incus-host:
+    - {role: fundament.virt.incus_host, phase: service, os: [debian, ubuntu], bind: incus_host}
+    - {role: fundament.virt.incus_container, phase: service, when: guest_containers,
+       os: [debian, ubuntu], bind: incus_container, after: [fundament.virt.incus_host],
+       why: "a container needs the daemon, the pool and the bridge"}
 classes:
   # A cluster node keeps its short installer name, maps it to the node's address and
   # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).

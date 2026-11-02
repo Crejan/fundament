@@ -1,0 +1,105 @@
+---
+# Over `pct exec`, for the first ssh connection; fundament.linux.admin_keys owns the key file
+# and the drop-in from the guest's own converge on.
+- name: "Check python3 in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, which, python3]
+  register: _ct_python
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+# Retried: a guest boots before its network and DNS are up.
+- name: "Install python3 in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, sh, -c, "{{ _family.install_python }}"]
+  register: _ct_python_install
+  when: _ct_python.rc != 0
+  retries: 5
+  delay: 10
+  until: _ct_python_install.rc == 0
+  changed_when: true
+
+- name: "Read the root key in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, cat, /etc/ssh/admin_keys/root]
+  register: _ct_keys
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: "Create the admin keys directory in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, install, -d, -m, "0755", /etc/ssh/admin_keys]
+  when: _ct_keys.rc != 0
+  changed_when: true
+
+- name: "Deploy the automation key in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, tee, /etc/ssh/admin_keys/root]
+    stdin: "{{ lxc_container_automation_key }}"
+  when: _ct_keys.rc != 0 or lxc_container_automation_key not in _ct_keys.stdout
+  changed_when: true
+
+- name: "Check the SSH server in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: "{{ ['pct', 'exec', _vmid, '--'] + _family.query_sshd }}"
+  register: _ct_sshd
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: "Install the SSH server in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, sh, -c, "{{ _family.install_sshd }}"]
+  when: _ct_sshd.rc != 0
+  changed_when: true
+
+- name: "Check the sshd drop-in in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, test, -f, /etc/ssh/sshd_config.d/03-admin-keys.conf]
+  register: _ct_dropin
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+# Create-only: without it sshd would not read the key written above.
+- name: "Bootstrap sshd for root's key in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv:
+      - pct
+      - exec
+      - "{{ _vmid }}"
+      - --
+      - sh
+      - -c
+      - >-
+        mkdir -p /etc/ssh/sshd_config.d &&
+        printf 'PermitRootLogin prohibit-password\nAuthorizedKeysFile /etc/ssh/admin_keys/%%u\n'
+        > /etc/ssh/sshd_config.d/03-admin-keys.conf &&
+        systemctl restart {{ _family.sshd }}
+  when: _ct_dropin.rc != 0
+  changed_when: true
+
+# On every converge: the gates above ask whether a file is there, not whether sshd runs, and
+# nothing in the run notices until a role fails with another message.
+- name: "Check that sshd is enabled and running in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv:
+      - pct
+      - exec
+      - "{{ _vmid }}"
+      - --
+      - sh
+      - -c
+      - systemctl is-enabled --quiet {{ _family.sshd }} && systemctl is-active --quiet {{ _family.sshd }}
+  register: _ct_sshd_running
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: "Ensure sshd is enabled and running in {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, systemctl, enable, --now, "{{ _family.sshd }}"]
+  when: _ct_sshd_running.rc != 0
+  changed_when: true

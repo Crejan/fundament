@@ -1,0 +1,22 @@
+config: {}
+storage_pools:
+  - name: {{ incus_host_storage_pool }}
+    driver: {{ incus_host_storage_driver }}
+networks:
+  - name: {{ incus_host_bridge.name }}
+    type: bridge
+    config:
+      ipv4.address: {{ incus_host_bridge.ipv4 }}
+      ipv4.nat: "true"
+      ipv6.address: {{ incus_host_bridge_ipv6 }}
+profiles:
+  - name: default
+    devices:
+      root:
+        type: disk
+        path: /
+        pool: {{ incus_host_storage_pool }}
+      eth0:
+        type: nic
+        name: eth0
+        network: {{ incus_host_bridge.name }}

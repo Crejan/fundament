@@ -1,0 +1,46 @@
+---
+# Pool-root properties are inherited by every dataset. The model refuses a creation-only one,
+# whose `zfs set` would always fail.
+- name: Converge the pool root properties
+  community.general.zfs:
+    name: "{{ item.key }}"
+    state: present
+    extra_zfs_properties: "{{ item.value }}"
+  loop: "{{ proxmox_pool_properties | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Resolve the ARC ceiling
+  ansible.builtin.set_fact:
+    _proxmox_arc_bytes: >-
+      {{ (proxmox_zfs_arc_max | human_to_bytes) if proxmox_zfs_arc_max
+         else ((ansible_facts['memtotal_mb'] * 1024 * 1024 * 0.5) | int) }}
+
+# zfs loads from the initramfs here, so the options apply at boot only once it carries them.
+- name: Configure the ZFS module options
+  ansible.builtin.template:
+    src: zfs.conf.j2
+    dest: /etc/modprobe.d/zfs.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: "proxmox: update initramfs"
+
+- name: Read the live ZFS module values
+  ansible.builtin.slurp:
+    src: "/sys/module/zfs/parameters/{{ item }}"
+  register: _proxmox_zfs_live
+  loop: [zfs_arc_max, zfs_expire_snapshot]
+
+# Live too, so no reboot is needed.
+- name: Apply the ZFS module values
+  ansible.builtin.command:
+    argv: [tee, "/sys/module/zfs/parameters/{{ item.name }}"]
+    stdin: "{{ item.want }}"
+  changed_when: true
+  loop:
+    - {name: zfs_arc_max, want: "{{ _proxmox_arc_bytes }}", live: "{{ _proxmox_zfs_live.results[0].content | b64decode | trim }}"}
+    - {name: zfs_expire_snapshot, want: "{{ proxmox_zfs_expire_snapshot }}", live: "{{ _proxmox_zfs_live.results[1].content | b64decode | trim }}"}
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.live != (item.want | string)

@@ -1,0 +1,7 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+incus_container_guests: {}
+incus_container_automation_key: ""
+incus_container_storage: default
+incus_container_cores: 2
+incus_container_memory: 2048

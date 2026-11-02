@@ -1,0 +1,29 @@
+---
+# What a declared device writes into /etc/pve/lxc/<vmid>.conf.
+lxc_container_device_lines:
+  tun:
+    - "lxc.cgroup2.devices.allow: c 10:200 rwm"
+    - "lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file"
+  autofs:
+    - "lxc.cgroup2.devices.allow: c 10:235 rwm"
+    - "lxc.mount.entry: /dev/autofs dev/autofs none bind,create=file"
+  fuse:
+    - "lxc.cgroup2.devices.allow: c 10:229 rwm"
+    - "lxc.mount.entry: /dev/fuse dev/fuse none bind,create=file"
+  kvm:
+    - "lxc.cgroup2.devices.allow: c 10:232 rwm"
+    - "lxc.mount.entry: /dev/kvm dev/kvm none bind,create=file"
+# The per-family commands of the bootstrap.
+lxc_container_family:
+  debian:
+    install_python: apt-get update && apt-get install -y python3
+    query_sshd: [dpkg, -s, openssh-server]
+    install_sshd: apt-get install -y openssh-server
+    sshd: ssh
+    install_ufw: [apt-get, install, -y, ufw]
+  rhel:
+    install_python: dnf install -y python3
+    query_sshd: [rpm, -q, openssh-server]
+    install_sshd: dnf install -y openssh-server
+    sshd: sshd
+    install_ufw: [dnf, install, -y, ufw]

@@ -1,0 +1,8 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+incus_host_bridge: {}
+incus_host_volumes: {}
+incus_host_packages: [incus, incus-client]
+incus_host_storage_pool: default
+incus_host_storage_driver: dir
+incus_host_bridge_ipv6: none

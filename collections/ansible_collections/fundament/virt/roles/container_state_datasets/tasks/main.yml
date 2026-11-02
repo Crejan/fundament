@@ -1,0 +1,60 @@
+---
+# Persistent state of the node's guests: they become rebuildable without data loss.
+
+# A received dataset arrives by `zfs send` and is never created here: an empty dataset of that
+# name shares no snapshot with the sender, and OpenZFS refuses a full receive over an existing
+# encrypted one. Its properties are still set, once the first receive has created it.
+- name: Find which received datasets exist yet
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -o, name, "{{ item.key }}"]
+  loop: "{{ container_state_datasets_entries | dict2items | selectattr('value.received') | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: _container_state_datasets_received
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# The mountpoint is in the properties: a dataset mounted elsewhere fails a guest's pre-start
+# hook like a missing one, and `state: present` on an existing dataset would not say so.
+- name: Create the datasets
+  community.general.zfs:
+    name: "{{ item.key }}"
+    state: present
+    extra_zfs_properties: "{{ item.value.properties }}"
+  loop: "{{ container_state_datasets_entries | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: >-
+    not item.value.received
+    or item.key in (_container_state_datasets_received.results
+                    | selectattr('rc', 'equalto', 0)
+                    | map(attribute='item.key') | list)
+
+- name: Read the Proxmox storages
+  ansible.builtin.command:
+    argv: [pvesm, status, --storage, "{{ item.key }}"]
+  loop: "{{ container_state_datasets_storages | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: _container_state_datasets_store
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# `pct create` dies without the storage, and nothing else makes it.
+- name: Define the Proxmox storages that are missing
+  ansible.builtin.command:
+    argv: >-
+      {{ ['pvesm', 'add', _store.value.type, _store.key, '--nodes', _store.value.nodes | join(','),
+          '--content', 'rootdir,images']
+         + (['--pool', _store.value.backing] if _store.value.type == 'zfspool'
+            else (['--path', _store.value.backing] if _store.value.type == 'dir'
+                  else ['--vgname', _store.value.backing.split('/')[0],
+                        '--thinpool', _store.value.backing.split('/')[-1]])) }}
+  vars:
+    _store: "{{ item.item }}"
+  changed_when: true
+  loop: "{{ _container_state_datasets_store.results | rejectattr('rc', 'equalto', 0) | list }}"
+  loop_control:
+    label: "{{ item.item.key }}"

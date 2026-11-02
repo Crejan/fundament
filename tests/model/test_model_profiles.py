@@ -54,10 +54,14 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.linux.base", "os", ()),
         RoleEntry("fundament.linux.host_kit", "os", ()),
         RoleEntry("fundament.linux.udev_rules", "os", ()),
+        RoleEntry("fundament.virt.proxmox", "os", ()),
         RoleEntry("example.site.realtime", "os", ()),
         RoleEntry("fundament.linux.admin_keys", "access", ()),
+        RoleEntry("fundament.virt.container_state_datasets", "storage", ()),
         RoleEntry("example.site.backup_agent", "storage", ()),  # backups_on hv1
         RoleEntry("example.site.psu_exporter", "storage", ()),  # the board's BMC sensors
+        RoleEntry("fundament.virt.lxc_container", "service", ()),  # guests on hv1
+        RoleEntry("fundament.virt.proxmox_vm", "service", ()),
         RoleEntry("fundament.linux.monitored_job", "observe", ()),  # its snapshot job
         RoleEntry("example.site.diag", "observe", ()),  # after the PSU exporter, by phase
         RoleEntry("fundament.linux.unattended_updates", "harden", ()),

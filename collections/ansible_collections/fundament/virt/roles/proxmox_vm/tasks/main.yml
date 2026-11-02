@@ -1,0 +1,21 @@
+---
+- name: One VM
+  ansible.builtin.include_tasks: guest.yml
+  loop: "{{ proxmox_vm_guests | dict2items }}"
+  loop_control:
+    loop_var: proxmox_vm_guest
+    label: "{{ proxmox_vm_guest.key }}"
+  vars:
+    _vm: "{{ proxmox_vm_guest.value }}"
+    _vmid: "{{ proxmox_vm_guest.value.vmid | string }}"
+    _source: "{{ proxmox_vm_guest.value.image.source | default('') }}"
+    _kind: "{{ proxmox_vm_guest.value.image.kind | default('') }}"
+    _dialect: "{{ proxmox_vm_guest.value.image.cloud_init | default('none') }}"
+    # A URL lands in the ISO directory; a path or a volume is on the node already.
+    _local: "{{ (proxmox_vm_iso_dir ~ '/' ~ (_source | basename)) if '://' in _source else _source }}"
+    _iso: >-
+      {{ '' if _kind != 'iso' else (proxmox_vm_iso_storage ~ ':iso/' ~ (_source | basename))
+         if not (':iso/' in _source) else _source }}
+    _disk_image: "{{ _local if _kind in ['cloud', 'appliance'] else '' }}"
+    # An image of a known OS installs itself and powers off; a vendor ISO is a hand's.
+    _unattended: "{{ _kind == 'iso' and (proxmox_vm_guest.value.image.os | default('') | length > 0) }}"

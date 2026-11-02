@@ -1,0 +1,230 @@
+---
+# A dataset that arrives by its first `zfs receive` has no source until then, and `pct start`
+# fails on a missing bind source: refuse with the reason.
+- name: "Refuse {{ _ct.name }} until the received datasets it binds arrived by their first receive"
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -o, name, "{{ item }}"]
+  loop: "{{ _ct.received }}"
+  register: _ct_received
+  changed_when: false
+  failed_when: _ct_received.rc != 0
+  check_mode: false
+
+# The one source no dataset owns: an empty share is a legitimate state its consumer tolerates.
+- name: "Ensure the mount sources of {{ _ct.name }} no dataset owns"
+  ansible.builtin.file:
+    path: "{{ item.src }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: "{{ _ct.mounts | selectattr('ensure') | list }}"
+  loop_control:
+    label: "{{ item.src }}"
+
+- name: "Check whether {{ _ct.name }} exists"
+  ansible.builtin.command:
+    argv: [pct, status, "{{ _vmid }}"]
+  register: _ct_status
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+# Only for a guest that does not exist: a converge must not depend on the template cache, and
+# the image an existing guest was built from may have been pruned years ago.
+- name: "Fetch the template of {{ _ct.name }}"
+  ansible.builtin.include_tasks: template.yml
+  when: _ct_status.rc != 0
+
+- name: "Create {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['pct', 'create', _vmid,
+          lxc_container_template_storage ~ ':vztmpl/' ~ (_ct.image.source | basename),
+          '--hostname', _ct.name,
+          '--storage', _ct.storage or lxc_container_storage,
+          '--rootfs', (_ct.storage or lxc_container_storage) ~ ':' ~ (_ct.disk or lxc_container_disk),
+          '--features', _ct.features | join(','),
+          '--onboot', '1' if _ct.onboot else '0',
+          '--unprivileged', '1' if _ct.unprivileged else '0']
+         + (['--cores', _ct.vcpus | string] if _ct.vcpus else [])
+         + (['--memory', _ct.memory | string] if _ct.memory else [])
+         + (['--swap', _ct.swap | string] if _ct.swap is not none else [])
+         + (['--nameserver', _ct.nameservers | join(' ')] if _ct.nameservers else [])
+         + (['--searchdomain', _ct.search | join(' ')] if _ct.search else [])
+         + (['--net0', _ct_nets[0]] if _ct_nets else []) }}
+  vars:
+    _ct_nets: "{{ _ct.nics | map('fundament.virt.pct_net') | list }}"
+  when: _ct_status.rc != 0
+  changed_when: true
+
+- name: "Read the config of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, config, "{{ _vmid }}"]
+  register: _ct_config
+  changed_when: false
+  check_mode: false
+
+# A vmid another guest holds, or one created by hand: never reconciled into this guest.
+- name: "Refuse a vmid that holds another guest than {{ _ct.name }}"
+  ansible.builtin.assert:
+    that: "('hostname: ' ~ _ct.name) in _ct_config.stdout_lines"
+    fail_msg: >-
+      vmid {{ _vmid }} on this node is not {{ _ct.name }}; it is somebody else's guest in that
+      slot. Move one of them.
+    quiet: true
+
+# Create-only: a converge cannot change it, and doing nothing would diverge silently.
+- name: "Refuse a changed privilege on {{ _ct.name }}"
+  ansible.builtin.assert:
+    that: >-
+      (('unprivileged: 1' in _ct_config.stdout_lines) == (_ct.unprivileged | bool))
+    fail_msg: >-
+      {{ _ct.name }} is {{ 'privileged' if _ct.unprivileged else 'unprivileged' }} on this node
+      and the model says otherwise. Privilege is set at creation: rebuild it (pct destroy
+      {{ _vmid }}, then converge); its state is on its datasets.
+    quiet: true
+
+# Compared marker by marker: Proxmox re-serialises netN sorted and appends type=veth.
+- name: "Sync the NICs of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", "--net{{ idx }}", "{{ item | fundament.virt.pct_net }}"]
+  vars:
+    _live: "{{ _ct_config.stdout | regex_search('(?m)^net' ~ idx ~ ': .*$') | default('', true) | lower }}"
+    _markers: "{{ (item | fundament.virt.pct_net | lower).split(',') }}"
+  loop: "{{ _ct.nics }}"
+  loop_control:
+    index_var: idx
+    label: "net{{ idx }} {{ item.bridge }} {{ item.cidr }}"
+  when: >-
+    _markers | difference((_live | regex_replace('^net[0-9]+: ', '')).split(',')) | length > 0
+  changed_when: true
+
+# `pct create` sets these once; a resolver left over from a segment move is no DNS at all.
+- name: "Sync the nameserver of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", --nameserver, "{{ _ct.nameservers | join(' ') }}"]
+  register: _ct_nameserver_set
+  when:
+    - _ct.nameservers | length > 0
+    - "('nameserver: ' ~ (_ct.nameservers | join(' '))) not in _ct_config.stdout_lines"
+  changed_when: true
+
+- name: "Sync the search domain of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", --searchdomain, "{{ _ct.search | join(' ') }}"]
+  when:
+    - _ct.search | length > 0
+    - "('searchdomain: ' ~ (_ct.search | join(' '))) not in _ct_config.stdout_lines"
+  changed_when: true
+
+- name: "Sync the size and autostart of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", "--{{ item.key }}", "{{ item.value }}"]
+  loop: >-
+    {{ ([{'key': 'cores', 'value': _ct.vcpus}] if _ct.vcpus else [])
+       + ([{'key': 'memory', 'value': _ct.memory}] if _ct.memory else [])
+       + ([{'key': 'swap', 'value': _ct.swap}] if _ct.swap is not none else [])
+       + [{'key': 'onboot', 'value': 1 if _ct.onboot else 0}] }}
+  loop_control:
+    label: "{{ item.key }}={{ item.value }}"
+  when: "(item.key ~ ': ' ~ item.value) not in _ct_config.stdout_lines"
+  changed_when: true
+
+# `pct set -mpN` replaces whatever holds slot N, without error: a slot the live config gives
+# to another target is refused, a changed option on the same target applies.
+- name: "Refuse a declared mount slot of {{ _ct.name }} that holds another mount"
+  ansible.builtin.assert:
+    that: _live_mp == '' or (_live_mp is search(',mp=' ~ (item.dest | regex_escape) ~ '(,|$)'))
+    fail_msg: >-
+      mp{{ item.slot }} on {{ _ct.name }} is `{{ _live_mp }}`, not {{ item.dest }}. Move the
+      declared mount to a free slot in the model.
+    quiet: true
+  vars:
+    _live_mp: "{{ _ct_config.stdout | regex_search('(?m)^mp' ~ item.slot ~ ': .*$') | default('', true) }}"
+  loop: "{{ _ct.mounts }}"
+  loop_control:
+    label: "mp{{ item.slot }} -> {{ item.dest }}"
+
+- name: "Add the mounts of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", "-mp{{ item.slot }}", "{{ _mp }}"]
+  vars:
+    _mp: "{{ item.src }},mp={{ item.dest }}{{ ',ro=1' if item.ro else '' }}"
+  loop: "{{ _ct.mounts }}"
+  loop_control:
+    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
+  when: "('mp' ~ item.slot ~ ': ' ~ _mp) not in _ct_config.stdout_lines"
+  changed_when: true
+
+# As a set: PVE serialises the keys sorted. Takes effect at the next start.
+- name: "Sync the features of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", --features, "{{ _ct.features | join(',') }}"]
+  vars:
+    _live: >-
+      {{ (_ct_config.stdout | regex_search('(?m)^features: .*') | default('', true))
+         | regex_replace('^features: ', '') | trim }}
+  register: _ct_features_set
+  when: (_live.split(',') | map('trim') | sort) != (_ct.features | sort)
+  changed_when: true
+
+- name: "Write the device lines of {{ _ct.name }}"
+  ansible.builtin.lineinfile:
+    path: "/etc/pve/lxc/{{ _vmid }}.conf"
+    line: "{{ item }}"
+  loop: >-
+    {{ _ct.devices | map('extract', lxc_container_device_lines) | flatten
+       + (_ct.idmap | map('fundament.virt.lxc_idmap') | list) }}
+  register: _ct_devices_set
+
+- name: "Configure the startup order of {{ _ct.name }}"
+  ansible.builtin.lineinfile:
+    path: "/etc/pve/lxc/{{ _vmid }}.conf"
+    regexp: '^startup:'
+    line: >-
+      startup: {{ (['order=' ~ _ct.startup.order]
+                   + (['up=' ~ _ct.startup.up] if _ct.startup.up is not none else [])
+                   + (['down=' ~ _ct.startup.down] if _ct.startup.down is not none else [])) | join(',') }}
+    insertafter: '^onboot:'
+  when: _ct.startup | length > 0
+
+- name: "Start {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, start, "{{ _vmid }}"]
+  register: _ct_start
+  failed_when:
+    - _ct_start.rc != 0
+    - "'already running' not in _ct_start.stderr"
+  changed_when: _ct_start.rc == 0
+
+# Features and device lines apply at start only, and the guest's converge needs them live.
+- name: "Reboot {{ _ct.name }} for its changed features or devices"
+  ansible.builtin.command:
+    argv: [pct, reboot, "{{ _vmid }}"]
+  changed_when: true
+  when:
+    - _ct_status.rc == 0
+    - _ct_start is not changed
+    - _ct_features_set is changed or _ct_devices_set is changed
+
+- name: "Wait for {{ _ct.name }} to run"
+  ansible.builtin.pause:
+    seconds: 5
+  when: _ct_start is changed
+
+# PVE regenerates resolv.conf at start only, and the very next role runs apt. The same lines
+# PVE would write, now; nothing else in the guest owns the file.
+- name: "Write the resolver into the running {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, tee, /etc/resolv.conf]
+    stdin: >-
+      {{ ((['search ' ~ (_ct.search | join(' '))] if _ct.search else [])
+          + (_ct.nameservers | map('regex_replace', '^', 'nameserver ') | list)) | join('\n') }}
+  when: _ct_nameserver_set is changed
+
+- name: Bootstrap
+  ansible.builtin.include_tasks: bootstrap.yml
+
+- name: Inbound firewall
+  ansible.builtin.include_tasks: firewall.yml

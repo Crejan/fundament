@@ -1,0 +1,18 @@
+---
+- name: Assert the bootstrap has its key
+  ansible.builtin.assert:
+    that: lxc_container_automation_key | length > 0
+    fail_msg: lxc_container_automation_key is empty; a guest would come up unreachable.
+    quiet: true
+  when: lxc_container_guests | length > 0
+
+- name: One guest
+  ansible.builtin.include_tasks: guest.yml
+  loop: "{{ lxc_container_guests | dict2items }}"
+  loop_control:
+    loop_var: lxc_container_guest
+    label: "{{ lxc_container_guest.key }}"
+  vars:
+    _ct: "{{ lxc_container_guest.value }}"
+    _vmid: "{{ lxc_container_guest.value.vmid | string }}"
+    _family: "{{ lxc_container_family[lxc_container_guest.value.os_family] }}"

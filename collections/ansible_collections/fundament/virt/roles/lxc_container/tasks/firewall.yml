@@ -1,0 +1,54 @@
+---
+# The builder emits no `on <iface>`, so an interface rule would land wider than declared.
+- name: "Refuse interface-scoped rules on {{ _ct.name }}"
+  ansible.builtin.assert:
+    that: _ct.firewall | rejectattr('interface', 'equalto', '') | list | length == 0
+    fail_msg: >-
+      A flow to an interface of {{ _ct.name }}: a container has one veth, name the host or the
+      service instead.
+    quiet: true
+
+- name: "Read the firewall state of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, cat, /var/lib/fundament-ufw-state.sha1]
+  register: _ct_ufw_current
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: "Reconcile the firewall of {{ _ct.name }}"
+  vars:
+    _ct_ufw_hash: "{{ _ct.firewall | to_json | hash('sha1') }}"
+  when: _ct_ufw_current.stdout | default('') | trim != _ct_ufw_hash
+  block:
+    - name: "Install ufw in {{ _ct.name }}"
+      ansible.builtin.command:
+        argv: "{{ ['pct', 'exec', _vmid, '--'] + _family.install_ufw }}"
+      changed_when: false
+
+    - name: "Enable IPv6 in the firewall of {{ _ct.name }}"
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ _vmid }}", --, sed, -i, 's/^IPV6=.*/IPV6=yes/', /etc/default/ufw]
+      changed_when: false
+
+    # One exec: the guest is never enabled with an incomplete rule set, so an abort cannot
+    # strand it half-open or shut. Sources and ports are the model's.
+    - name: "Reset, rule and enable the firewall of {{ _ct.name }}"
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ _vmid }}"
+          - --
+          - sh
+          - -c
+          - "{{ (['ufw --force reset', 'ufw default deny incoming', 'ufw default allow outgoing']
+                 + (_ct.firewall | map('fundament.virt.ufw_rule') | list)
+                 + ['ufw --force enable']) | join(' && ') }}"
+      changed_when: true
+
+    - name: "Save the firewall state of {{ _ct.name }}"
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ _vmid }}", --, tee, /var/lib/fundament-ufw-state.sha1]
+        stdin: "{{ _ct_ufw_hash }}"
+      changed_when: true

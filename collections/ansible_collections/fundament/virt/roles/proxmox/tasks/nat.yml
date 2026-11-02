@@ -1,0 +1,109 @@
+---
+# A drop-in, not the module's default /etc/sysctl.conf: Debian 13 no longer reads that file at
+# boot, so the value was gone after the next reboot.
+- name: Enable IPv4 forwarding persistently
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: '1'
+    sysctl_file: /etc/sysctl.d/90-ip-forward.conf
+    sysctl_set: true
+    state: present
+    reload: true
+  when: _proxmox_any_nat | bool
+
+- name: Install iptables-persistent
+  ansible.builtin.apt:
+    name: iptables-persistent
+    state: present
+  when: _proxmox_any_nat | bool
+
+# ifupdown2 runs /sbin/dhclient and no other, and Proxmox 9 installs none.
+- name: Install the DHCP client a lease stanza calls
+  ansible.builtin.apt:
+    name: isc-dhcp-client
+    state: present
+  when: proxmox_network.leases | default([]) | length > 0
+
+- name: Read the NAT table as it stands
+  ansible.builtin.command:
+    argv: [iptables-save, -t, nat]
+  register: _proxmox_nat_saved
+  changed_when: false
+  check_mode: false
+
+# Ownership is narrow on purpose: a rule carrying this role's comment, or an uncommented one
+# masquerading a network the role manages now. A node's other NAT rules are whoever's.
+- name: Decide what to add and what to retire
+  ansible.builtin.set_fact:
+    _proxmox_nat_plan: >-
+      {{ _proxmox_nat_saved.stdout | fundament.virt.nat_reconcile(
+           proxmox_nat.masquerade | default([]),
+           proxmox_nat.masquerade | default([]) | map(attribute='source') | list) }}
+    _proxmox_forward_plan: >-
+      {{ _proxmox_nat_saved.stdout | fundament.virt.forward_reconcile(proxmox_nat.forwards | default([])) }}
+
+# Added before anything is removed: masquerade is idempotent in effect, so the traffic this
+# host carries is never without a rule.
+- name: Ensure the masquerade rules
+  ansible.builtin.iptables:
+    table: nat
+    chain: POSTROUTING
+    source: "{{ item.source }}"
+    out_interface: "{{ item.out_interface }}"
+    jump: MASQUERADE
+    comment: "{{ item.comment }}"
+    state: present
+  loop: "{{ _proxmox_nat_plan.add }}"
+  loop_control:
+    label: "{{ item.source }} -> {{ item.out_interface }}"
+
+- name: Ensure the forwards take the traffic
+  ansible.builtin.iptables:
+    table: nat
+    chain: PREROUTING
+    destination: "{{ item.address }}"
+    protocol: "{{ item.proto }}"
+    destination_port: "{{ item.port }}"
+    jump: DNAT
+    to_destination: "{{ item.to_address }}:{{ item.to_port }}"
+    comment: "{{ item.comment }}"
+    state: present
+  loop: "{{ _proxmox_forward_plan.add }}"
+  loop_control:
+    label: "{{ item.address }}:{{ item.port }} -> {{ item.to_address }}:{{ item.to_port }}"
+
+# The target answers a neighbour, so its reply never meets another router.
+- name: Ensure the forwards answer through this host
+  ansible.builtin.iptables:
+    table: nat
+    chain: POSTROUTING
+    destination: "{{ item.to_address }}"
+    protocol: "{{ item.proto }}"
+    destination_port: "{{ item.to_port }}"
+    jump: MASQUERADE
+    comment: "{{ item.comment }}"
+    state: present
+  loop: "{{ _proxmox_forward_plan.add }}"
+  loop_control:
+    label: "{{ item.to_address }}:{{ item.to_port }}"
+
+- name: Retire the rules this role has superseded
+  ansible.builtin.command:
+    argv: "{{ ['iptables', '-w', '-t', 'nat', '-D'] + (item | fundament.virt.iptables_argv) }}"
+  changed_when: true
+  loop: "{{ (_proxmox_nat_plan.delete | map('regex_replace', '^', 'POSTROUTING ') | list) + _proxmox_forward_plan.delete }}"
+
+- name: Read the rules to persist
+  ansible.builtin.command:
+    argv: [iptables-save]
+  register: _proxmox_nat_persist
+  changed_when: false
+  check_mode: false
+  when: _proxmox_any_nat | bool
+
+- name: Persist the iptables rules
+  ansible.builtin.copy:
+    content: "{{ _proxmox_nat_persist.stdout }}\n"
+    dest: /etc/iptables/rules.v4
+    mode: '0640'
+  when: _proxmox_any_nat | bool

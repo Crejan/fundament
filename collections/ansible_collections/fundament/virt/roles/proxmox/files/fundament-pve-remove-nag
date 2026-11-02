@@ -1,0 +1,27 @@
+#!/bin/bash
+# Remove Proxmox VE subscription nag from web UI
+# Based on community-scripts/ProxmoxVE (MIT License)
+
+set -euo pipefail
+
+# Desktop/full web UI
+WEB_JS="/usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js"
+if [ -f "$WEB_JS" ]; then
+  if grep -q "data\.status.*!==.*'active'" "$WEB_JS"; then
+    sed -i -e "/data\.status/ s/!//" -e "/data\.status/ s/active/NoMoreNagging/" "$WEB_JS"
+    echo "Patched $WEB_JS"
+  else
+    echo "$WEB_JS already patched or pattern not found"
+  fi
+fi
+
+# Mobile/compact UI
+MOBILE_JS="/usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.mobile.js"
+if [ -f "$MOBILE_JS" ]; then
+  if grep -q "data\.status.*!==.*'active'" "$MOBILE_JS"; then
+    sed -i -e "/data\.status/ s/!//" -e "/data\.status/ s/active/NoMoreNagging/" "$MOBILE_JS"
+    echo "Patched $MOBILE_JS"
+  else
+    echo "$MOBILE_JS already patched or pattern not found"
+  fi
+fi

@@ -1,0 +1,123 @@
+---
+# Derived: the switch is a property of the CPU in the socket, and a host that gets the other
+# vendor's boots without an IOMMU and fails at the VM.
+- name: Decide which IOMMU parameter this CPU needs
+  ansible.builtin.set_fact:
+    _proxmox_iommu: >-
+      {{ 'intel_iommu=on' if 'GenuineIntel' in (ansible_facts['processor'] | join(' '))
+         else ('amd_iommu=on' if 'AuthenticAMD' in (ansible_facts['processor'] | join(' ')) else '') }}
+
+- name: Assert this CPU has an IOMMU switch we know
+  ansible.builtin.assert:
+    that: _proxmox_iommu | length > 0
+    fail_msg: >-
+      This host reports "{{ ansible_facts['processor'] | join(' ') }}", neither GenuineIntel
+      nor AuthenticAMD. Put the IOMMU parameter on the kernel command line by hand and add
+      the vendor to this role.
+    quiet: true
+
+# proxmox-boot-tool owns booting once it has written this file; then the line is
+# /etc/kernel/cmdline. Writing the wrong file is silent: the host boots unchanged and only
+# the VM fails, which is why this is a stat and not an assumption.
+- name: Find out which bootloader owns the kernel command line
+  ansible.builtin.stat:
+    path: /etc/kernel/proxmox-boot-uuids
+  register: _proxmox_boot_uuids
+
+- name: Name the command-line file and the tool that applies it
+  ansible.builtin.set_fact:
+    _proxmox_boot_tool: "{{ _proxmox_boot_uuids.stat.exists }}"
+    _proxmox_cmdline_path: "{{ '/etc/kernel/cmdline' if _proxmox_boot_uuids.stat.exists else '/etc/default/grub' }}"
+    _proxmox_cmdline_format: "{{ 'cmdline' if _proxmox_boot_uuids.stat.exists else 'grub' }}"
+
+- name: Look for the interpreter the command line editor runs on
+  ansible.builtin.stat:
+    path: "{{ proxmox_kit_prefix }}/current/venv/bin/python"
+  register: _proxmox_cmdline_python
+
+- name: Refuse to edit the kernel command line without that interpreter
+  ansible.builtin.assert:
+    that: _proxmox_cmdline_python.stat.exists or ansible_check_mode
+    fail_msg: >-
+      {{ proxmox_kit_prefix }}/current/venv/bin/python is not on this host: a run limited by
+      tag skipped the host kit. Converge the host once without the tag.
+    quiet: true
+
+- name: Deploy the kernel command line editor
+  ansible.builtin.template:
+    src: fundament-kernel-cmdline.j2
+    dest: /usr/local/sbin/fundament-kernel-cmdline
+    owner: root
+    group: root
+    mode: '0755'
+  register: _proxmox_cmdline_script
+
+# Merged into what is there: a literal line would drop root=, boot= and every other
+# parameter. check_mode false with the dry run in the environment, because `command` in check
+# mode is skipped and would leave the plan empty.
+- name: Add the IOMMU parameters to the kernel command line
+  ansible.builtin.command:
+    argv:
+      - /usr/local/sbin/fundament-kernel-cmdline
+      - "{{ _proxmox_cmdline_format }}"
+      - "{{ _proxmox_cmdline_path }}"
+      - "{{ _proxmox_iommu }}"
+      - iommu=pt
+  environment:
+    KERNEL_CMDLINE_CHECK: "{{ ansible_check_mode | string }}"
+  register: _proxmox_cmdline
+  check_mode: false
+  changed_when: _proxmox_cmdline.rc == 0 and (_proxmox_cmdline.stdout | from_json).changed
+  when: not (ansible_check_mode and (_proxmox_cmdline_script is changed or not _proxmox_cmdline_python.stat.exists))
+  notify: "proxmox: apply the kernel command line"
+
+- name: Load the VFIO modules early
+  ansible.builtin.copy:
+    src: modules-load-vfio.conf
+    dest: /etc/modules-load.d/vfio.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: "proxmox: update initramfs"
+
+- name: Read the vendor:device ID of each passed-through device
+  ansible.builtin.command:
+    argv: [lspci, -n, -s, "{{ item }}"]
+  register: _proxmox_pci_ids
+  changed_when: false
+  check_mode: false
+  loop: "{{ proxmox_passthrough }}"
+
+# By pattern, not by column: only vendor:device is four hex digits either side of a colon.
+- name: Keep the IDs
+  ansible.builtin.set_fact:
+    _proxmox_vfio_ids: >-
+      {{ _proxmox_pci_ids.results | map(attribute='stdout')
+         | map('regex_search', '[0-9a-f]{4}:[0-9a-f]{4}', ignorecase=true)
+         | reject('none') | list | unique }}
+
+- name: Assert every device answered with an ID
+  ansible.builtin.assert:
+    that: _proxmox_vfio_ids | length > 0
+    fail_msg: >-
+      lspci returned no vendor:device ID for {{ proxmox_passthrough | join(', ') }}. Check the
+      addresses against `lspci -nn`.
+    quiet: true
+
+- name: Bind those IDs to vfio-pci
+  ansible.builtin.template:
+    src: vfio.conf.j2
+    dest: /etc/modprobe.d/vfio.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: "proxmox: update initramfs"
+
+- name: Blacklist the GPU's host drivers
+  ansible.builtin.copy:
+    src: blacklist-nvidia.conf
+    dest: /etc/modprobe.d/blacklist-nvidia.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: "proxmox: update initramfs"

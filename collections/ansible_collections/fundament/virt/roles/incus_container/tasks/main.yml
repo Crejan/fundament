@@ -1,0 +1,10 @@
+---
+- name: One guest
+  ansible.builtin.include_tasks: guest.yml
+  loop: "{{ incus_container_guests | dict2items }}"
+  loop_control:
+    loop_var: incus_container_guest
+    label: "{{ incus_container_guest.key }}"
+  vars:
+    _ct: "{{ incus_container_guest.value }}"
+    _family: "{{ incus_container_family[incus_container_guest.value.os_family] }}"

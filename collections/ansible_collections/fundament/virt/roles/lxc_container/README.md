@@ -1,0 +1,14 @@
+# lxc_container
+
+The node's containers: `pct create` when absent, then on every run NICs, resolver, size, autostart,
+mounts, features, device and idmap lines and startup reconciled against `pct config`, start, a
+reboot when features or devices changed, bootstrap over `pct exec` (python3, sshd, the automation
+key, the sshd drop-in), the inbound firewall from outside. The guest's own converge is its own host's
+profile, in a later tier; `pct exec` is only for what must precede the first ssh.
+
+Inputs: bound (`bind_lxc_container`); `lxc_container_storage`, `lxc_container_disk` when the placement
+names none; `lxc_container_template_storage`.
+
+Traps: create-only values are refused, not ignored (privilege); a disk change is not reconciled.
+`pct set -mpN` replaces a slot silently, so a foreign slot is refused. `resolv.conf` is regenerated at
+start only, so a changed resolver is also written live. A firewall with an interface rule is refused.

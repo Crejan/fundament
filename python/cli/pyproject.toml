@@ -48,3 +48,5 @@ exclude = ["**/__pycache__"]
 [tool.hatch.build.targets.wheel.force-include]
 "../../collections/ansible_collections/fundament/core" = "fundament_cli/collections/ansible_collections/fundament/core"
 "../../collections/ansible_collections/fundament/linux" = "fundament_cli/collections/ansible_collections/fundament/linux"
+# fundament.virt
+"../../collections/ansible_collections/fundament/virt" = "fundament_cli/collections/ansible_collections/fundament/virt"

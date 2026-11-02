@@ -1,0 +1,138 @@
+#!{{ proxmox_kit_prefix }}/current/venv/bin/python
+"""Add kernel parameters to this host's command line without losing the rest.
+
+    fundament-kernel-cmdline cmdline|grub <path> <parameter>...
+
+Two files, because a Proxmox host has one bootloader or the other and they
+disagree about where the command line lives (Host Bootloader, PVE admin guide):
+
+  cmdline  /etc/kernel/cmdline, one bare line, applied by `proxmox-boot-tool
+           refresh`. This is the file when proxmox-boot-tool manages booting.
+  grub     /etc/default/grub, the parameters inside GRUB_CMDLINE_LINUX_DEFAULT,
+           applied by `update-grub`.
+
+Merging, never rewriting: a parameter already on the line keeps its place and
+is replaced only when its value differs, and everything else is left alone.
+The caller decides nothing about the format beyond naming it.
+
+One caller, the passthrough block of fundament.virt.proxmox. The parameters are argv
+and not a variable because they carry commas (`isolcpus=2,3`), which a
+comma-separated environment list would split; KERNEL_CMDLINE_CHECK=true plans
+and writes nothing.
+
+Prints one JSON object - {changed, path, before, after, added} - so a play can
+report what it did and stay idempotent. Exit 0 on success, 1 on a file or a
+parameter it cannot make sense of, with {failed, msg} instead. No journal
+lines: its stderr is a play's, and a priority marker there is noise.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+
+from fundament_host.files import atomic_write
+from fundament_host.settings import env
+
+GRUB_KEY = "GRUB_CMDLINE_LINUX_DEFAULT"
+GRUB_LINE = re.compile(r'^\s*%s\s*=\s*"(?P<value>[^"]*)"\s*$' % GRUB_KEY)
+# What a parameter may be made of. The grub file is sourced by a shell, so a
+# quote, a `$` or a backtick in one is code; a blank makes two parameters of
+# one, and the second converge then never finds the first.
+PARAMETER = re.compile(r"[A-Za-z0-9_.,:=/@+-]+")
+
+
+def merge(current: str, ensure: list[str]) -> str:
+    """`current` with every `ensure` parameter present exactly once.
+
+    A parameter is identified by what stands left of its `=`, so
+    `intel_iommu=off` is the same parameter as `intel_iommu=on` and is
+    overwritten, while a bare `quiet` is its own name and survives. Exactly
+    once, because the kernel takes the LAST occurrence: a later `iommu=off`
+    left standing would win over the one set here.
+    """
+    tokens = current.split()
+    for want in ensure:
+        key = want.split("=", 1)[0]
+        at = [i for i, token in enumerate(tokens) if token.split("=", 1)[0] == key]
+        if not at:
+            tokens.append(want)
+            continue
+        tokens[at[0]] = want
+        for i in reversed(at[1:]):
+            del tokens[i]
+    return " ".join(tokens)
+
+
+def read_cmdline(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        lines = [s for s in (line.strip() for line in fh) if s and not s.startswith("#")]
+    if len(lines) > 1:
+        raise ValueError("%s holds %d lines; the kernel command line is one"
+                         % (path, len(lines)))
+    return lines[0] if lines else ""
+
+
+def write_cmdline(path: str, value: str) -> None:
+    atomic_write(path, value + "\n")
+
+
+def _grub_lines(path: str) -> list[str]:
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.readlines()
+    found = [line for line in lines if GRUB_LINE.match(line)]
+    if not found:
+        raise ValueError("%s has no %s=\"...\" line" % (path, GRUB_KEY))
+    if len(found) > 1:
+        # A shell takes the last assignment. Reading the first would call a
+        # file converged whose effective line has none of the parameters.
+        raise ValueError("%s assigns %s %d times; the shell takes the last, "
+                         "and which one is meant is not this program's to say"
+                         % (path, GRUB_KEY, len(found)))
+    return lines
+
+
+def read_grub(path: str) -> str:
+    return next(GRUB_LINE.match(line).group("value")
+                for line in _grub_lines(path) if GRUB_LINE.match(line))
+
+
+def write_grub(path: str, value: str) -> None:
+    out = ['%s="%s"\n' % (GRUB_KEY, value) if GRUB_LINE.match(line) else line
+           for line in _grub_lines(path)]
+    atomic_write(path, "".join(out))
+
+
+FORMATS = {"cmdline": (read_cmdline, write_cmdline),
+           "grub": (read_grub, write_grub)}
+
+
+def main(argv: list[str]) -> int:
+    check = env("KERNEL_CMDLINE_CHECK", False)
+    try:
+        if len(argv) < 2 or argv[0] not in FORMATS:
+            raise ValueError("usage: fundament-kernel-cmdline %s <path> <parameter>..."
+                             % "|".join(sorted(FORMATS)))
+        (reader, writer), path, ensure = FORMATS[argv[0]], argv[1], argv[2:]
+        for parameter in ensure:
+            if not PARAMETER.fullmatch(parameter):
+                raise ValueError("%r is not a kernel parameter this writes" % parameter)
+        before = reader(path)
+        after = merge(before, ensure)
+        changed = after != before
+        if changed and not check:
+            writer(path, after)
+    except (OSError, ValueError) as exc:
+        print("kernel-cmdline: %s" % exc, file=sys.stderr)
+        print(json.dumps({"failed": True, "msg": str(exc)}))
+        return 1
+    print(json.dumps({
+        "changed": changed, "path": path, "before": before, "after": after,
+        "added": [p for p in after.split() if p not in before.split()],
+    }))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

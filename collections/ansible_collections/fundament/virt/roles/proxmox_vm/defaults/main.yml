@@ -1,0 +1,12 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+proxmox_vm_guests: {}
+proxmox_vm_automation_key: ""
+proxmox_vm_storage: local-zfs
+proxmox_vm_cores: 4
+proxmox_vm_memory: 16384
+proxmox_vm_disk: 50
+proxmox_vm_iso_storage: local
+proxmox_vm_iso_dir: /var/lib/vz/template/iso
+proxmox_vm_cloud_user: root
+proxmox_vm_install_retries: 120

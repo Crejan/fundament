@@ -1,0 +1,51 @@
+---
+- name: Install Incus
+  ansible.builtin.apt:
+    name: "{{ incus_host_packages }}"
+    state: present
+    update_cache: true
+
+- name: Enable and start the Incus daemon
+  ansible.builtin.systemd:
+    name: incus.service
+    enabled: true
+    state: started
+
+# `incus admin init --preseed` refuses an initialised daemon rather than converging it.
+- name: Check whether the storage pool exists
+  ansible.builtin.command:
+    argv: [incus, storage, show, "{{ incus_host_storage_pool }}"]
+  register: _incus_host_pool
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Initialise Incus (storage pool, NAT bridge, default profile)
+  ansible.builtin.command:
+    argv: [incus, admin, init, --preseed]
+    stdin: "{{ lookup('ansible.builtin.template', 'preseed.yml.j2') }}"
+  when: _incus_host_pool.rc != 0
+  changed_when: true
+
+# Every run: the bridge is the guests' only route out, and a hand-edit would otherwise stand.
+- name: Re-assert the bridge addressing and NAT
+  ansible.builtin.command:
+    argv:
+      - incus
+      - network
+      - set
+      - "{{ incus_host_bridge.name }}"
+      - "ipv4.address={{ incus_host_bridge.ipv4 }}"
+      - ipv4.nat=true
+      - "ipv6.address={{ incus_host_bridge_ipv6 }}"
+  changed_when: true
+
+- name: The host side of a LUKS volume
+  ansible.builtin.include_tasks: encrypted_volume.yml
+  loop: "{{ incus_host_volumes | dict2items }}"
+  loop_control:
+    loop_var: incus_host_volume
+    label: "{{ incus_host_volume.key }}"
+  vars:
+    _mapper: "{{ incus_host_volume.key }}"
+    _keyfile: "/root/.{{ incus_host_volume.key }}-luks.key"

@@ -1,0 +1,206 @@
+---
+- name: "Check whether {{ _vm.name }} exists"
+  ansible.builtin.command:
+    argv: [qm, status, "{{ _vmid }}"]
+  register: _vm_status
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: "Fetch the image of {{ _vm.name }}"
+  ansible.builtin.get_url:
+    url: "{{ _source }}"
+    dest: "{{ _local }}"
+    mode: '0644'
+    checksum: "{{ ('sha256:' ~ _vm.image.sha256) if _vm.image.sha256 else omit }}"
+  when:
+    - _vm_status.rc != 0
+    - "'://' in _source"
+
+- name: "Look for the image of {{ _vm.name }} on the node"
+  ansible.builtin.stat:
+    path: "{{ _disk_image }}"
+  register: _vm_image
+  when:
+    - _vm_status.rc != 0
+    - _disk_image | length > 0
+
+- name: "Assert the image of {{ _vm.name }} is on the node"
+  ansible.builtin.assert:
+    that: _vm_image.stat.exists
+    fail_msg: "{{ _disk_image }} is not on this node; the image's source names it there."
+    quiet: true
+  when:
+    - _vm_status.rc != 0
+    - _disk_image | length > 0
+
+- name: "Build the seed of {{ _vm.name }}"
+  ansible.builtin.include_role:
+    name: fundament.virt.cloudinit_seed
+  vars:
+    cloudinit_seed_name: "{{ _vm.name }}-seed"
+    cloudinit_seed_hostname: "{{ _vm.name }}"
+    cloudinit_seed_domain: "{{ _vm.search | first | default('') }}"
+    cloudinit_seed_nameservers: "{{ _vm.nameservers }}"
+    cloudinit_seed_root_authorized_keys: ["{{ proxmox_vm_automation_key }}"]
+    cloudinit_seed_root_group: "{{ _vm.root_group }}"
+    cloudinit_seed_iso_dir: "{{ proxmox_vm_iso_dir }}"
+    cloudinit_seed_interfaces: >-
+      {{ dict(_vm.nics | map(attribute='interface') | zip(
+           _vm.nics | map('fundament.virt.seed_interface'))) }}
+  when: _dialect == 'nocloud'
+
+- name: "Ensure the key directory of the cloud-init drive"
+  ansible.builtin.file:
+    path: /var/lib/fundament/vm-keys
+    state: directory
+    mode: '0755'
+  when: _dialect == 'pve'
+
+- name: "Write the key file of the cloud-init drive of {{ _vm.name }}"
+  ansible.builtin.template:
+    src: sshkeys.j2
+    dest: "/var/lib/fundament/vm-keys/{{ _vm.name }}.pub"
+    mode: '0644'
+  when: _dialect == 'pve'
+
+# ide0 is the seed's or the drive's: q35 offers ide0 and ide2, and the install ISO owns ide2.
+- name: "Create {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['qm', 'create', _vmid, '--name', _vm.name, '--machine', _vm.machine, '--bios', _vm.bios,
+          '--cpu', _vm.cpu, '--cores', (_vm.vcpus or proxmox_vm_cores) | string,
+          '--memory', (_vm.memory or proxmox_vm_memory) | string,
+          '--scsihw', 'virtio-scsi-single',
+          '--scsi0', (_store ~ ':0,import-from=' ~ _disk_image) if _disk_image
+                     else (_store ~ ':' ~ (_vm.disk or proxmox_vm_disk)),
+          '--onboot', '1' if _vm.onboot else '0',
+          '--boot', 'order=scsi0' ~ (';ide2' if _iso else '')]
+         + (['--ostype', _vm.image.ostype] if _vm.image.ostype | default('') else [])
+         + (['--efidisk0', _efi] if _vm.bios == 'ovmf' else [])
+         + (['--balloon', '0'] if not _vm.balloon else [])
+         + (['--agent', 'enabled=1'] if _vm.agent else [])
+         + (['--affinity', _vm.cpu_affinity] if _vm.cpu_affinity else [])
+         + (['--serial0', 'socket'] if _vm.serial else [])
+         + (['--vga', 'none'] if _vm.pci_primary else [])
+         + (['--ide2', _iso ~ ',media=cdrom'] if _iso else [])
+         + (['--ide0', proxmox_vm_iso_storage ~ ':iso/' ~ _vm.name ~ '-seed.iso,media=cdrom']
+            if _dialect == 'nocloud' else [])
+         + (_ci if _dialect == 'pve' else [])
+         + (_nets | flatten) }}
+  vars:
+    _store: "{{ _vm.storage or proxmox_vm_storage }}"
+    _efi: >-
+      {{ (_vm.efi_storage or proxmox_vm_storage) ~ ':1,efitype=4m,pre-enrolled-keys='
+         ~ ('1' if _vm.secure_boot else '0') }}
+    _nets: >-
+      {{ range(_vm.nics | length) | map('regex_replace', '^', '--net')
+         | zip(_vm.nics | map('fundament.virt.qm_net')) }}
+    _ci: >-
+      {{ ['--ide0', _store ~ ':cloudinit', '--citype', 'nocloud', '--ciuser', proxmox_vm_cloud_user,
+          '--sshkeys', '/var/lib/fundament/vm-keys/' ~ _vm.name ~ '.pub']
+         + (['--ipconfig0', 'ip=' ~ _vm.nics[0].cidr
+             ~ ((',gw=' ~ _vm.nics[0].gateway) if _vm.nics[0].gateway else '')] if _vm.nics else [])
+         + (['--nameserver', _vm.nameservers | join(' ')] if _vm.nameservers else [])
+         + (['--searchdomain', _vm.search | first] if _vm.search else []) }}
+  register: _vm_created
+  when: _vm_status.rc != 0
+  changed_when: true
+
+- name: "Write the startup order of {{ _vm.name }}"
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ _vmid }}"
+      - --startup
+      - >-
+        {{ (['order=' ~ _vm.startup.order]
+            + (['up=' ~ _vm.startup.up] if _vm.startup.up is not none else [])
+            + (['down=' ~ _vm.startup.down] if _vm.startup.down is not none else [])) | join(',') }}
+  when:
+    - _vm.startup | length > 0
+    - _vm_created is changed
+  changed_when: true
+
+# Create time only: an imported cloud image is a few GB and the guest grows its root on its
+# first boot, so this lands between create and start, once. `qm disk resize` refuses to shrink,
+# so a later run against a disk grown by hand would fail, not no-op.
+- name: "Grow the imported boot disk of {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: [qm, disk, resize, "{{ _vmid }}", scsi0, "{{ _vm.disk or proxmox_vm_disk }}G"]
+  when:
+    - _disk_image | length > 0
+    - _vm_created is changed
+  changed_when: true
+
+- name: "Attach the USB devices of {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: [qm, set, "{{ _vmid }}", "--usb{{ idx }}", "host={{ item }}"]
+  loop: "{{ _vm.usb }}"
+  loop_control:
+    index_var: idx
+  when: _vm_created is changed
+  changed_when: true
+
+- name: "Read the config of {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: [qm, config, "{{ _vmid }}"]
+  register: _vm_config
+  changed_when: false
+  check_mode: false
+  when: _vm.pci | length > 0
+
+# Guarded by the live config: an unguarded `qm set --hostpciN` reports changed on every run, and
+# real drift could not be told from the noise. As a set: PVE re-serialises the string.
+- name: "Configure the passthrough devices of {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: [qm, set, "{{ _vmid }}", "--hostpci{{ idx }}", "{{ _want }}"]
+  vars:
+    _want: "{{ item }},pcie=1,x-vga={{ '1' if item == _vm.pci_primary else '0' }}"
+    _live: >-
+      {{ (_vm_config.stdout | default('') | regex_search('(?m)^hostpci' ~ idx ~ ': .*') | default('', true))
+         | regex_replace('^hostpci[0-9]+: ', '') | trim }}
+  loop: "{{ _vm.pci }}"
+  loop_control:
+    index_var: idx
+    label: "hostpci{{ idx }} {{ item }}"
+  when: >-
+    (_live | regex_replace('host=', '')).split(',') | map('trim') | sort
+    != (_want | regex_replace('host=', '')).split(',') | map('trim') | sort
+  changed_when: true
+
+- name: "Start {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: [qm, start, "{{ _vmid }}"]
+  register: _vm_start
+  failed_when:
+    - _vm_start.rc != 0
+    - "'already running' not in _vm_start.stderr"
+  changed_when: _vm_start.rc == 0
+
+# The autoinstall ends in `power_state: poweroff`, so a stopped VM is the signal that it finished.
+# Only after a create: on a converge this would wait out the hour on a running machine.
+- name: "Wait for the unattended install of {{ _vm.name }} to finish"
+  ansible.builtin.command:
+    argv: [qm, status, "{{ _vmid }}"]
+  register: _vm_install
+  until: "'status: stopped' in _vm_install.stdout"
+  retries: "{{ proxmox_vm_install_retries }}"
+  delay: 30
+  changed_when: false
+  when:
+    - _unattended | bool
+    - _vm_created is changed
+
+- name: "Boot the installed {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: [qm, start, "{{ _vmid }}"]
+  register: _vm_boot
+  failed_when:
+    - _vm_boot.rc != 0
+    - "'already running' not in _vm_boot.stderr"
+  changed_when: _vm_boot.rc == 0
+  when:
+    - _unattended | bool
+    - _vm_created is changed

@@ -1,0 +1,39 @@
+---
+- name: Load the bonding module
+  community.general.modprobe:
+    name: bonding
+    state: present
+
+- name: Persist the bonding module
+  ansible.builtin.copy:
+    src: bonding.conf
+    dest: /etc/modules-load.d/bonding.conf
+    mode: '0644'
+
+# A file without the bridge the node is reached on leaves it off the network at the reload.
+- name: Assert the interfaces file gives the node an address
+  ansible.builtin.assert:
+    that: >-
+      (proxmox_network.bridges | map(attribute='cidr') | select | list | length > 0)
+      or (proxmox_network.ports | map(attribute='cidr') | select | list | length > 0)
+      or (proxmox_network.leases | length > 0)
+    fail_msg: >-
+      The model gives {{ ansible_facts['hostname'] }} no address on any interface;
+      /etc/network/interfaces would leave it off the network.
+    quiet: true
+  when: proxmox_network_managed
+
+- name: Render /etc/network/interfaces
+  ansible.builtin.template:
+    src: interfaces.j2
+    dest: /etc/network/interfaces
+    mode: '0644'
+  notify: "proxmox: reload network"
+  when: proxmox_network_managed
+
+- name: Configure /etc/resolv.conf
+  ansible.builtin.template:
+    src: resolv.conf.j2
+    dest: /etc/resolv.conf
+    mode: '0644'
+  when: proxmox_dns_servers | length > 0

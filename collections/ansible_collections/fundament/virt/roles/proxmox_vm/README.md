@@ -1,0 +1,13 @@
+# proxmox_vm
+
+The node's VMs: the image fetched when absent, a NoCloud seed (`cloudinit_seed`) or Proxmox's
+cloud-init drive by the image's `cloud_init`, `qm create`, an imported disk grown once, USB at create,
+passthrough devices reconciled against `qm config`, start; an unattended ISO install (`kind: iso` with an
+`os`) waited for and booted. A rebuild is `qm destroy` plus a converge.
+
+Inputs: bound (`bind_proxmox_vm`); the size and storage defaults of a VM that names none.
+
+Traps: `ide0` and `ide2` are q35's only IDE slots. Positional NIC names are the contract: never reorder
+`interfaces`. `citype nocloud` because Proxmox picks the datasource from ostype. Existing VMs are not
+reconciled beyond `hostpci`. A rebuilt VM has new host keys; forgetting them on the controller is the
+operator's (a role does not delegate).
