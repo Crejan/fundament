@@ -49,6 +49,10 @@ select = ["E", "F", "W", "I", "B", "UP"]
 known-first-party = ["fundament_cli", "fundament_host", "fundament_iso", "fundament_model", "fundament_secrets"]
 
 [tool.ruff.lint.per-file-ignores]
+# fundament.observability: programs moved from the source as they are.
+"python/host/src/fundament_host/http.py" = ["E501"]
+"collections/ansible_collections/fundament/observability/roles/nut/files/*.py" = ["E501", "UP031"]
+"collections/ansible_collections/fundament/observability/roles/topology_exporter/files/*.py" = ["UP031"]
 # fundament.enroll: moved from the source as they are; line lengths and raise-from stay.
 "collections/ansible_collections/fundament/enroll/plugins/**" = ["E501", "E402", "UP031", "B904"]
 "collections/ansible_collections/fundament/enroll/roles/pxe_server/files/install_finish.py" = ["E501", "UP031"]

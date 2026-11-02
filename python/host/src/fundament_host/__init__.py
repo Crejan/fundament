@@ -16,6 +16,8 @@ cannot be imported):
 | atomic_write | files |
 | lock, Lock, LockBusy, EXIT_BUSY | locks |
 | metric, Metric, render_metrics, write_metrics, parse_metrics | metrics |
+| http_request, HttpResponse | http |
+| Handler, serve | server |
 | zfs, restic, backup, updates, disks, identity | (namespaces) |
 """
 
@@ -53,6 +55,10 @@ _EXPORTS: dict[str, str | None] = {
     "render_metrics": "metrics",
     "write_metrics": "metrics",
     "parse_metrics": "metrics",
+    "http_request": "http",
+    "HttpResponse": "http",
+    "Handler": "server",
+    "serve": "server",
     "zfs": None,
     "restic": None,
     "backup": None,
