@@ -1,0 +1,16 @@
+---
+namespace: fundament
+name: cloud
+version: 0.1.0
+readme: README.md
+authors:
+  - fundament
+description: The cloud provider driver, public DNS, the tunnel hub's firewall and the node image of fundament.
+license:
+  - MIT
+tags:
+  - infrastructure
+  - cloud
+dependencies:
+  fundament.core: ">=0.11.0,<0.12.0"
+  fundament.linux: ">=0.1.0"

@@ -1,0 +1,27 @@
+---
+# Every option of verda_provision, equal to meta/argument_specs.yml. The API base is the
+# driver's own; the rest are the provider's defaults and the source's poll budget.
+verda_provision_api_base: https://api.verda.com/v1
+verda_provision_create: true
+verda_provision_group: cloud_provisioned
+verda_provision_inventory_name: ""
+verda_provision_instance_type: ""
+verda_provision_location: ""
+verda_provision_is_spot: false
+verda_provision_autoselect: false
+verda_provision_autoselect_max_attempts: 8
+verda_provision_image_name: ""
+verda_provision_image: ""
+verda_provision_image_type: ""
+verda_provision_template_volume: ""
+verda_provision_description: ""
+verda_provision_os_volume_size: 50
+verda_provision_os_volume_name: ""
+verda_provision_data_volume_size: 0
+verda_provision_data_volume_type: NVMe
+verda_provision_data_volume_name: ""
+verda_provision_ssh_key_ids: []
+verda_provision_ssh_key_name: ""
+verda_provision_assert_os_volume: false
+verda_provision_ready_retries: 60
+verda_provision_ready_delay: 10

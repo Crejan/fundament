@@ -1,0 +1,101 @@
+---
+# Provision (or find) an instance by hostname and expose its address to the next play. All
+# API logic lives in module_utils/verda.py: typed params, no -e whitespace splitting, no
+# Jinja "sequence was empty" on an image miss.
+
+- name: Split the credential
+  ansible.builtin.set_fact:
+    verda_provision_client: "{{ verda_provision_token.split(':', 1) }}"
+  no_log: true
+
+- name: Assert the credential holds an id and a secret
+  ansible.builtin.assert:
+    that: verda_provision_client | length == 2
+    fail_msg: The account's token slot holds <client id>:<client secret>.
+  no_log: true
+
+# Skipped when the image is a literal id, e.g. a node booting a baked volume.
+- name: Resolve the OS image
+  fundament.cloud.verda_image_info:
+    client_id: "{{ verda_provision_client[0] }}"
+    client_secret: "{{ verda_provision_client[1] }}"
+    api_base: "{{ verda_provision_api_base }}"
+    name: "{{ verda_provision_image_name }}"
+  register: verda_provision_image_resolved
+  when:
+    - verda_provision_image | length == 0
+    - verda_provision_template_volume | length == 0
+
+- name: Resolve the template volume
+  fundament.cloud.verda_image_info:
+    client_id: "{{ verda_provision_client[0] }}"
+    client_secret: "{{ verda_provision_client[1] }}"
+    api_base: "{{ verda_provision_api_base }}"
+    volume_name: "{{ verda_provision_template_volume }}"
+    location: "{{ verda_provision_location }}"
+  register: verda_provision_template_resolved
+  when:
+    - verda_provision_image | length == 0
+    - verda_provision_template_volume | length > 0
+
+- name: Record the resolved image id and slug
+  ansible.builtin.set_fact:
+    verda_provision_image_id: >-
+      {{ verda_provision_image
+         or (verda_provision_template_resolved.id if verda_provision_template_volume else verda_provision_image_resolved.id) }}
+    verda_provision_image_slug: >-
+      {{ verda_provision_image_type if verda_provision_image
+         else ('' if verda_provision_template_volume else verda_provision_image_resolved.image_type) }}
+
+- name: Provision (reuse or create) the instance
+  fundament.cloud.verda_instance:
+    client_id: "{{ verda_provision_client[0] }}"
+    client_secret: "{{ verda_provision_client[1] }}"
+    api_base: "{{ verda_provision_api_base }}"
+    hostname: "{{ verda_provision_hostname }}"
+    image: "{{ verda_provision_image_id }}"
+    image_type: "{{ verda_provision_image_slug }}"
+    ssh_key_ids: "{{ verda_provision_ssh_key_ids }}"
+    ssh_key_name: "{{ verda_provision_ssh_key_name }}"
+    is_spot: "{{ verda_provision_is_spot }}"
+    instance_type: "{{ 'auto' if verda_provision_autoselect else verda_provision_instance_type }}"
+    location: "{{ verda_provision_location }}"
+    description: "{{ verda_provision_description }}"
+    os_volume:
+      name: "{{ verda_provision_os_volume_name or 'os-' ~ verda_provision_hostname }}"
+      size: "{{ verda_provision_os_volume_size }}"
+    data_volume:
+      name: "{{ verda_provision_data_volume_name or 'data-' ~ verda_provision_hostname }}"
+      size: "{{ verda_provision_data_volume_size }}"
+      type: "{{ verda_provision_data_volume_type }}"
+    autoselect_max_attempts: "{{ verda_provision_autoselect_max_attempts }}"
+    create: "{{ verda_provision_create }}"
+    assert_os_volume: "{{ verda_provision_assert_os_volume }}"
+    wait_retries: "{{ verda_provision_ready_retries }}"
+    wait_delay: "{{ verda_provision_ready_delay }}"
+  register: verda_provision_result
+
+# The API's address, a fact on the controller: never the connection address of a host whose
+# inventory pins that to the tunnel, and never a model value, since the provider recycles it.
+- name: Set the instance facts
+  ansible.builtin.set_fact:
+    verda_provision_instance: "{{ verda_provision_result.instance }}"
+    verda_provision_os_volume_id: "{{ verda_provision_result.instance.os_volume_id | default('') }}"
+    verda_provision_public_ip: "{{ verda_provision_result.instance.ip }}"
+
+- name: Expose the instance's address to the next play
+  ansible.builtin.add_host:
+    name: "{{ verda_provision_inventory_name or verda_provision_hostname }}"
+    groups: "{{ verda_provision_group }}"
+    ansible_host: "{{ verda_provision_instance.ip }}"
+    ansible_user: root
+    ansible_python_interpreter: /usr/bin/python3
+    # The address is recycled, so it is no known-hosts identity.
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=accept-new"
+  changed_when: false
+
+- name: Report
+  ansible.builtin.debug:
+    msg: >-
+      {{ verda_provision_hostname }} is {{ verda_provision_instance.status }} at
+      {{ verda_provision_instance.ip }} (id {{ verda_provision_instance.id }})

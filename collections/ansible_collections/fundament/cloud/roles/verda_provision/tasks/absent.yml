@@ -1,0 +1,24 @@
+---
+# Failure cleanup of a builder: the instance and every volume it holds, by hostname, so a failed
+# spot build never leaves a VM or a half-baked volume billing. Absent is a no-op.
+- name: Split the credential
+  ansible.builtin.set_fact:
+    verda_provision_client: "{{ verda_provision_token.split(':', 1) }}"
+  no_log: true
+
+- name: Delete the instance and its volumes
+  fundament.cloud.verda_instance:
+    client_id: "{{ verda_provision_client[0] }}"
+    client_secret: "{{ verda_provision_client[1] }}"
+    api_base: "{{ verda_provision_api_base }}"
+    hostname: "{{ verda_provision_hostname }}"
+    action: absent
+  register: verda_provision_cleanup
+
+- name: Report the cleanup
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Deleted ' ~ verda_provision_cleanup.instance.id ~ ' and volumes '
+         ~ (verda_provision_cleanup.deleted_volume_ids | join(', '))
+         if verda_provision_cleanup.deleted | default(false)
+         else 'No instance found: nothing to clean.' }}

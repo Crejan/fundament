@@ -1,0 +1,119 @@
+---
+# Every input of verda_provision; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Create or find a Verda instance from the controller
+    description:
+      - Resolves the image, creates or reuses the instance by hostname through the module
+        verda_instance, records its public address as a fact on the controller and adds it to
+        the run. Runs in a controller play; no host is touched.
+    options:
+      verda_provision_token:
+        type: str
+        required: true
+        no_log: true
+        description: The account's credential, C(<client id>:<client secret>), the slot
+          site/provider/<provider>/<account>/token.
+      verda_provision_hostname:
+        type: str
+        required: true
+        description: The instance's name at the provider, the idempotency key.
+      verda_provision_api_base:
+        type: str
+        default: https://api.verda.com/v1
+        description: The API base, the provider entry's api_base where a site sets one.
+      verda_provision_create:
+        type: bool
+        default: true
+        description: False finds an existing instance and adds it to the run, never creates.
+      verda_provision_group:
+        type: str
+        default: cloud_provisioned
+        description: The group the instance joins for the plays after this one.
+      verda_provision_inventory_name:
+        type: str
+        default: ""
+        description: The name the instance has in the run; empty, its hostname. An A/B recovery
+          slot keeps the inventory name stable while the provider name alternates.
+      verda_provision_instance_type:
+        type: str
+        default: ""
+        description: The instance type; ignored under autoselect.
+      verda_provision_location:
+        type: str
+        default: ""
+        description: The location code; ignored under autoselect.
+      verda_provision_is_spot:
+        type: bool
+        default: false
+        description: Request a spot instance, which the provider may evict at any time.
+      verda_provision_autoselect:
+        type: bool
+        default: false
+        description: Walk the cheapest available (type, location) pairs that support the image,
+          past capacity refusals.
+      verda_provision_autoselect_max_attempts:
+        type: int
+        default: 8
+        description: The cap on that walk.
+      verda_provision_image_name:
+        type: str
+        default: ""
+        description: An image's friendly name, resolved through the API.
+      verda_provision_image:
+        type: str
+        default: ""
+        description: An image or volume id, taken as it is; an existing volume boots a clone.
+      verda_provision_image_type:
+        type: str
+        default: ""
+        description: The image's slug where the id is given; autoselect filters on it.
+      verda_provision_template_volume:
+        type: str
+        default: ""
+        description: A template volume's name, resolved to an id in the location.
+      verda_provision_description:
+        type: str
+        default: ""
+        description: The instance's description at the provider.
+      verda_provision_os_volume_size:
+        type: int
+        default: 50
+        description: The OS volume's size in GB.
+      verda_provision_os_volume_name:
+        type: str
+        default: ""
+        description: The OS volume's name, C({region}) filled per attempt; empty, C(os-<hostname>).
+      verda_provision_data_volume_size:
+        type: int
+        default: 0
+        description: A data volume created and attached at create, in GB; 0, none.
+      verda_provision_data_volume_type:
+        type: str
+        default: NVMe
+        description: The data volume's type, the provider's name.
+      verda_provision_data_volume_name:
+        type: str
+        default: ""
+        description: The data volume's name; empty, C(data-<hostname>).
+      verda_provision_ssh_key_ids:
+        type: list
+        elements: str
+        default: []
+        description: SSH key ids authorized on the new instance.
+      verda_provision_ssh_key_name:
+        type: str
+        default: ""
+        description: Or a key object's name at the provider, resolved to its id.
+      verda_provision_assert_os_volume:
+        type: bool
+        default: false
+        description: On create, fail unless the instance booted the expected OS volume.
+      verda_provision_ready_retries:
+        type: int
+        default: 60
+        description: Readiness poll, tries.
+      verda_provision_ready_delay:
+        type: int
+        default: 10
+        description: Readiness poll, seconds between tries.

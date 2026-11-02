@@ -1,0 +1,30 @@
+# fundament.cloud
+
+A rented machine's life from the controller and what sets it apart on the host: the Verda driver, the
+IONOS public zone, the tunnel hub's firewall and the golden image of a booked node. Documentation:
+`doc/cloud.md`. Options of each role: `ansible-doc -t role`.
+
+| Role | What it does |
+|---|---|
+| `verda_provision` | Creates or finds an instance by hostname, from a controller play |
+| `ionos_dns_zone` | Reconciles the public zone against the model, from a controller play |
+| `ionos_dns_record` | Upserts one dynamic record, from a controller play |
+| `cloud_hub_firewall` | The hub's own firewall in raw iptables; profile `cloud-hub` |
+| `cloud_node_image` | The substrate of a node's image; profile `cloud-node` |
+
+| Playbook | Variables | What it does |
+|---|---|---|
+| `provision` | `host` | The instance from its placement, then its dynamic public names |
+| `delete_cloud_vm` | `host` | Deletes the instance and its volumes |
+| `list_cloud_bases` | `provider`, `account` | Prints the base images |
+| `sync_public_dns` | none | Reconciles the public zone |
+| `build_cloud_node_image` | `host`, `version` | Bakes the golden image on the builder |
+| `update_cloud_node` | `host`, `ansible_host` | The user layer on a running node |
+
+| Plugin | Kind | What it does |
+|---|---|---|
+| `verda_instance`, `verda_image_info` | module | The provider's API, `module_utils/verda.py` |
+| `ionos_dns_plan` | filter | The zone's reconcile plan |
+| `model` | lookup | What a controller play binds from the site model |
+
+The driver names a vendor, not a customer: a provider's `driver` selects it. Paths are the product's `doc/`.
