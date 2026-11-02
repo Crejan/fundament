@@ -339,7 +339,8 @@ def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypat
 def test_a_run_writes_the_params_of_its_site_roles(world, fake_child, capsys):
     code = converge(str(world["site"]), "--limit", "spoke1", "--no-hubs")
     assert code == 0, capsys.readouterr().err
-    assert seen(world)["site_params"] == ["example.site.edge_agent.yml"]
+    assert seen(world)["site_params"] == ["example.site.edge_agent.refs.json",
+                                          "example.site.edge_agent.yml"]
 
 
 def test_run_vars_are_one_unsafe_mapping_with_the_runs_slots(world, fake_child):

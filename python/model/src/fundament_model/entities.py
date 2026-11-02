@@ -200,6 +200,14 @@ class RoleSpec:
     # From the site's layer: it runs on its host through fundament.linux.site_role, never in
     # the controller child. `catalogue._merge` sets it; nothing guesses from a namespace.
     site: bool = False
+    # fix-b: a site role's option -> the key of a slot its host's class declares
+    # (meta/fundament.yml `secrets`): a secret param, set by no level.
+    secrets: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def written(self) -> frozenset[str]:
+        """The options no level may set: the binding's and the slots'."""
+        return self.bound | frozenset(self.secrets)
 
 
 @dataclass(frozen=True)

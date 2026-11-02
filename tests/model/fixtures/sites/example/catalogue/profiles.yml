@@ -1,7 +1,7 @@
 # The site's profiles: new names only, rows naming the invented fixture roles.
 profiles:
   kiosk:
-    - {role: example.site.kiosk, phase: service}
+    - {role: example.site.kiosk, phase: service, bind: base}
   laptop:
     - {role: example.site.journal, phase: os}
     - {role: example.site.gpu_driver, phase: os, when: hardware_gpu, tags: [drivers]}

@@ -372,9 +372,9 @@ def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str,
             c.add(f"{here}: no role in the catalogue declares {key}" if spec is None
                   else f"{here}: role {role} declares no option {option}")
             continue
-        if option in spec.bound:
-            c.add(f"{here}: {option} is bound: role {role}'s binding is its one writer, no "
-                  "level sets it")
+        if option in spec.written:
+            c.add(f"{here}: {option} is bound: role {role}'s binding or secret slot is its one "
+                  "writer, no level sets it")
             continue
         if per_host and option not in spec.per_host:
             c.add(f"{here}: role {role} does not declare {option} per host (meta/fundament.yml "

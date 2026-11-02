@@ -18,6 +18,7 @@ from typing import Any
 import yaml
 
 from fundament_model._check import NAME
+from fundament_model.bindings import Lookup, Refusal
 from fundament_model.entities import MANAGED, PHASES, SITE_ROLE, TIERS
 from fundament_model.inventory import group_name, hubs_of
 from fundament_model.profile_table import RoleEntry, params_for, role_list
@@ -199,11 +200,24 @@ def _unsafe_strings(value: Any) -> Any:
     return value
 
 
+def params_yaml(values: Mapping[str, Any]) -> str:
+    """One top-level variable per option, for the host's `-e @params.yml`. The whole-mapping
+    form of `unsafe_yaml` cannot serve: extra vars must be top-level names. A value is never
+    rendered on the host, as on the controller."""
+    return yaml.dump({k: _unsafe_strings(v) for k, v in values.items()}, Dumper=_Dumper,
+                     sort_keys=True, allow_unicode=False, default_flow_style=False)
+
+
+def secret_refs_path(params: Path) -> Path:
+    """Beside a site role's params file: its secret options' refs (`option -> ref`)."""
+    return params.with_name(f"{params.name.removesuffix('.yml')}.refs.json")
+
+
 def write_site_params(run: Path, site, hosts: Iterable[str]) -> None:
-    """`<run>/site-params/<host>/<role>.yml` per target host and site role: one top-level
-    variable per option, for the host's `-e @params.yml`. The whole-mapping form of
-    `unsafe_yaml` cannot serve: extra vars must be top-level names. A value is never rendered
-    on the host, as on the controller."""
+    """`<run>/site-params/<host>/<role>.yml` per target host and site role, and beside it the
+    refs of its secret options: the store gates in the child, so `fundament.core.site_params`
+    resolves them there and appends them to what the host gets. A refused input has no value;
+    the pre-flight refuses the host."""
     catalogue = site.catalogue
     for host in hosts:
         values = params_for(site, host)
@@ -211,13 +225,14 @@ def write_site_params(run: Path, site, hosts: Iterable[str]) -> None:
             if not catalogue.roles[entry.role].site:
                 continue
             prefix = f"{entry.role}."
-            mine = {k[len(prefix):]: _unsafe_strings(p.value) for k, p in values.items()
-                    if k.startswith(prefix)}
+            mine = {k[len(prefix):]: p.value for k, p in values.items() if k.startswith(prefix)}
             folder = run / SITE_PARAMS / host
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / f"{entry.role}.yml").write_text(
-                yaml.dump(mine, Dumper=_Dumper, sort_keys=True, allow_unicode=False,
-                          default_flow_style=False))
+            params = folder / f"{entry.role}.yml"
+            params.write_text(params_yaml({k: v for k, v in mine.items()
+                                           if not isinstance(v, Lookup | Refusal)}))
+            secret_refs_path(params).write_text(json.dumps(
+                {k: v.ref for k, v in mine.items() if isinstance(v, Lookup)}))
 
 
 def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],

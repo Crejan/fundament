@@ -4,11 +4,13 @@ which `ansible-playbook` cannot start in the sandbox and which skips by name the
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -17,7 +19,9 @@ from ansible.template import Templar
 
 from fundament_cli.converge import cli, release, targets
 from fundament_model import ModelError, load_site, load_site_info, site_role_problems
+from fundament_model.bindings import Lookup
 from fundament_model.inventory import inventory
+from fundament_model.profile_table import params_for
 from fundament_model.site_roles import tree_problems
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -172,18 +176,37 @@ def test_the_load_refuses_a_name_on_the_product(copy, name, option, problem):
     assert any(problem in p for p in caught.value.problems), caught.value.problems
 
 
-def test_the_load_refuses_a_binding_on_a_site_role(copy):
-    _write(_role(copy, "kiosk") / "meta" / "fundament.yml", "bound: [kiosk_idle_minutes]\n")
-    with pytest.raises(ModelError, match="role example.site.kiosk declares bound options"):
-        load_site(copy)
+def _desk_is_a_kiosk(copy) -> Any:
+    host = copy / "hosts" / "desk1.yml"
+    host.write_text(host.read_text().replace("classes: [laptop]", "classes: [laptop, kiosk]"))
+    return load_site(copy)
 
 
-def test_the_load_refuses_a_bind_on_a_row_of_a_site_role(copy):
+def test_a_site_role_takes_its_binding_and_its_class_secret(copy, tmp_path):
+    site = _desk_is_a_kiosk(copy)
+    values = params_for(site, "desk1")
+    assert values["example.site.kiosk.kiosk_base_fqdn"].value == "desk1.realm.example.org"
+    assert values["example.site.kiosk.kiosk_token"].value == Lookup("host/desk1/kiosk-token")
+    targets.write_site_params(tmp_path, site, ["desk1"])
+    params = tmp_path / targets.SITE_PARAMS / "desk1" / "example.site.kiosk.yml"
+    assert "kiosk-token" not in params.read_text()  # the store gates in the child, later
+    assert "kiosk_base_fqdn: !unsafe 'desk1.realm.example.org'" in params.read_text()
+    assert json.loads(targets.secret_refs_path(params).read_text()) == {
+        "kiosk_token": "host/desk1/kiosk-token"}
+
+
+def test_a_secret_no_slot_of_the_host_holds_is_refused(copy):
+    classes = copy / "catalogue" / "classes.yml"
+    classes.write_text(classes.read_text().replace("key: kiosk-token", "key: other"))
+    with pytest.raises(ModelError, match="kiosk_token takes the secret kiosk-token"):
+        _desk_is_a_kiosk(copy)
+
+
+def test_no_level_sets_a_secret_option(copy):
     table = copy / "catalogue" / "profiles.yml"
     table.write_text(table.read_text().replace(
-        "{role: example.site.kiosk, phase: service}",
-        "{role: example.site.kiosk, phase: service, bind: base}"))
-    with pytest.raises(ModelError, match="bind base; a site role takes no binding"):
+        "classes:\n", "classes:\n  kiosk: {params: {example.site.kiosk.kiosk_token: x}}\n"))
+    with pytest.raises(ModelError, match="kiosk_token is bound"):
         load_site(copy)
 
 

@@ -459,7 +459,7 @@ def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
         if not isinstance(name, str) or not ROLE.fullmatch(name):
             c.add(f"{here}: not a collection role name <namespace>.<collection>.<role>")
             continue
-        if not c.mapping(spec, here, ("params",), ("per_host", "bound")):
+        if not c.mapping(spec, here, ("params",), ("per_host", "bound", "secrets")):
             continue
         params = parse_specs(c, spec["params"], here)
         for option in params:
@@ -475,7 +475,8 @@ def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
             if option not in params or option in per_host:
                 c.add(f"{here}: bound names {option}, which the role does not declare or "
                       "declares per host")
-        out[str(name)] = RoleSpec(str(name), params, frozenset(per_host), frozenset(bound))
+        out[str(name)] = RoleSpec(str(name), params, frozenset(per_host), frozenset(bound),
+                                  secrets=dict(spec.get("secrets") or {}))
     return out
 
 
@@ -623,6 +624,9 @@ def _validate(c: Check, cat: Catalogue) -> None:
         role_values(c, cat.roles, profile.params, f"hardware {profile.name}")
     owners: dict[str, str] = {}
     for role in cat.roles.values():
+        if role.secrets and not role.site:
+            c.add(f"role {role.name}: secrets is a site role's; a product role's slot reaches it "
+                  "through its binding")
         for option in role.params:
             # A host variable carries the option's name: two roles may not share one.
             other = owners.setdefault(option, role.name)
@@ -839,10 +843,9 @@ RESERVED_NAMESPACES = frozenset({"ansible", "community", "freeipa", "fundament",
 
 
 def _site_rules(c: Check, base: Catalogue, layer: Catalogue, root: Path) -> None:
-    """A site role never passes for product content or lands on a product role's variables,
-    and takes nothing a binding writes (decision 69): its namespace and short name are its
-    own, no option lies in a product role's prefix (an undeclared internal default of that
-    role would be overridden), no `bound`, no row of it names a `bind`."""
+    """A site role never passes for product content or lands on a product role's variables
+    (decision 69): its namespace and short name are its own, and no option lies in a product
+    role's prefix (an undeclared internal default of that role would be overridden)."""
     product = [r for r in base.roles.values() if not r.site]
     spaces = {r.name.split(".")[0] for r in product} | RESERVED_NAMESPACES
     shorts = {r.name.rpartition(".")[2]: r.name for r in product}
@@ -859,14 +862,6 @@ def _site_rules(c: Check, base: Catalogue, layer: Catalogue, root: Path) -> None
                 if option.startswith(f"{other}_"):
                     c.add(f"{where}: role {name} option {option} lies in the prefix of the "
                           f"product role {full}; rename the option or the role")
-        if role.bound:
-            c.add(f"{where}: role {name} declares bound options "
-                  f"({', '.join(sorted(role.bound))}); a site role takes no binding")
-    for rows in layer.profiles.values():
-        for row in rows:
-            if row.bind is not None and row.role in layer.roles:
-                c.add(f"{where}: profile {row.profile} role {row.role}: bind {row.bind}; a site "
-                      "role takes no binding")
 
 
 def load_catalogue(*dirs: Path | str) -> Catalogue:

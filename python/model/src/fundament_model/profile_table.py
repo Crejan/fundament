@@ -44,7 +44,7 @@ from .query import (
     ssh_service,
 )
 from .resolve import host_addresses, site_addresses
-from .secret_slots import host_slots
+from .secret_slots import host_slots, parse_ref
 
 LEVELS = ("binding", "host", "hardware", "cpu", "site-class", "product-class", "default")
 # No bound string spans a line of a configuration file (design note base-roles 1.1).
@@ -290,7 +290,7 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     for entry in _input_roles(site, host):
         role = cat.roles[entry.role]
         for option, spec in role.params.items():
-            if option in role.bound:
+            if option in role.written:
                 continue
             key = f"{role.name}.{option}"
             found: Param | None = None
@@ -337,6 +337,14 @@ def _control(value: Any) -> bool:
     return False
 
 
+def _secret_ref(site: Site, host: str, key: str) -> str | None:
+    """The ref of the slot `key` in the host's scope: its own, else the one other of that key;
+    None when there is none, or several and none is its own."""
+    hits = sorted(r for r in host_slots(site, host) if parse_ref(r).key == key)
+    own = f"host/{host}/{key}"
+    return own if own in hits else hits[0] if len(hits) == 1 else None
+
+
 def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     """The bound options of every role the host runs, from the earliest row's binding,
     and the problems: a binding's keys other than the role's `bound` set, a value that
@@ -351,6 +359,13 @@ def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     scope: frozenset[str] | None = None
     for entry in _input_roles(site, host):
         role, row = cat.roles[entry.role], rows[entry.role]
+        for option, key in sorted(role.secrets.items()):
+            found = _secret_ref(site, host, key)
+            if found is None:
+                c.add(f"host {host} {role.name}: {option} takes the secret {key}, which no class "
+                      "of the host or service it provides declares as one slot")
+            else:
+                out[f"{role.name}.{option}"] = Param(bindings.Lookup(found), "binding")
         if row.bind is None:
             continue
         where = f"host {host} {role.name} binding {row.bind}"
@@ -359,6 +374,15 @@ def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
         except ModelError as exc:
             c.problems += [f"{where}: {p}" for p in exc.problems]
             continue
+        if role.site:  # `<short>_<key>` of what it declares, never the product role's own name
+            prefix = f"{role.name.rpartition('.')[2]}_"
+            wanted = {o: o.removeprefix(prefix) for o in role.bound}
+            values = {o: values[k] for o, k in wanted.items() if k in values} | {
+                o: None for o, k in wanted.items() if k not in values}
+            if lost := sorted(o for o, v in values.items() if v is None):
+                c.add(f"{where}: {', '.join(lost)}: the binding has no such key "
+                      "(an option is <role>_<binding's key>)")
+                continue
         if set(values) != set(role.bound):
             c.add(f"{where}: returns {', '.join(sorted(values)) or 'nothing'}; the role "
                   f"declares bound {', '.join(sorted(role.bound)) or 'nothing'}")

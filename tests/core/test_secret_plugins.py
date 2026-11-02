@@ -298,3 +298,36 @@ def test_secret_file_refuses_a_permissive_mode_before_any_module_call(store, mon
     assert result["failed"] and problem in result["msg"] and plugin.calls == []
 
 
+
+
+# -- site_params: a site role's secrets in its params ---------------------------------------
+
+
+def test_site_params_appends_the_secrets_unsafe_and_only_on_the_host(store, monkeypatch, tmp_path):
+    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
+
+    monkeypatch.setattr(secret_store, "scope_refusal", lambda *_: None)
+    store.put("service/idp/admin-password", b"{{ 7 * 7 }}")
+    src = tmp_path / "example.site.kiosk.yml"
+    src.write_text("kiosk_url: !unsafe 'x'\n")
+    (tmp_path / "example.site.kiosk.refs.json").write_text(
+        '{"kiosk_token": "service/idp/admin-password"}')
+    dest = tmp_path / "params.yml"
+    plugin = action("site_params", {"src": str(src), "dest": str(dest)})
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars=VARS)
+    assert not result.get("failed"), result
+    assert dest.read_text() == "kiosk_url: !unsafe 'x'\nkiosk_token: !unsafe '{{ 7 * 7 }}'\n"
+    assert stat.S_IMODE(os.stat(dest).st_mode) == 0o600
+    assert result["_ansible_no_log"] is True and "7 * 7" not in repr(result)
+    assert "7 * 7" not in src.read_text()
+
+
+def test_site_params_refuses_a_ref_outside_the_hosts_scope(store, monkeypatch, tmp_path):
+    src = tmp_path / "r.yml"
+    src.write_text("{}\n")
+    (tmp_path / "r.refs.json").write_text('{"x_token": "host/h9/other"}')
+    plugin = action("site_params", {"src": str(src), "dest": str(tmp_path / "p")})
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars=VARS)
+    assert result["failed"] and "host/h9/other" in result["msg"] and plugin.calls == []

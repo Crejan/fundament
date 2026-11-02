@@ -33,8 +33,9 @@
     msg: "site role {{ site_role_name }}: not evaluated; check mode and ansible-core is not installed"
   when: ansible_check_mode and site_role_package is changed
 
-# The stage is transient and holds no secret (decision 69): written in check mode too, and
-# no change of the host's. A site role's modes are its own: the snapshot keeps none.
+# The stage is transient, root's alone, and holds the role's secrets for the time of its run:
+# written in check mode too, and no change of the host's. A killed run leaves it until the next.
+# A site role's modes are its own: the snapshot keeps none.
 - name: Run the site role on the host
   when: not (ansible_check_mode and site_role_package is changed)
   block:
@@ -75,11 +76,9 @@
       changed_when: false
 
     - name: Copy the params to the stage
-      ansible.builtin.copy:
+      fundament.core.site_params:
         src: "{{ site_role_params }}"
         dest: "{{ site_role_stage }}/params.yml"
-        decrypt: false
-        mode: "0600"
       check_mode: false
       changed_when: false
 

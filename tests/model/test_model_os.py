@@ -113,8 +113,8 @@ def test_a_class_mapping_lacking_the_family_is_refused_and_a_foreign_family_exem
 
 
 def test_a_row_names_a_known_family(copy):
-    copy.replace("catalogue/profiles.yml", "{role: example.site.kiosk, phase: service}",
-                 "{role: example.site.kiosk, phase: service, os: [plan]}")
+    copy.replace("catalogue/profiles.yml", "{role: example.site.kiosk, phase: service, bind: base}",
+                 "{role: example.site.kiosk, phase: service, bind: base, os: [plan]}")
     fails(copy, "role example.site.kiosk: os plan is no family of os.yml")
 
 

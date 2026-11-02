@@ -124,9 +124,10 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         if parsed is not None:
             params[option] = parsed
     extra = extra or {}
-    if not isinstance(extra, dict) or not set(extra) <= {"per_host", "url", "signed", "bound"}:
+    if not isinstance(extra, dict) or not set(extra) <= {"per_host", "url", "signed", "bound",
+                                                         "secrets"}:
         problems.append(f"{where}: meta/fundament.yml is {{per_host: [option], url: [option], "
-                        "signed: [option], bound: [option]}")
+                        "signed: [option], bound: [option], secrets: {option: slot key}}")
         extra = {}
     per_host = extra.get("per_host") or []
     for option in per_host:
@@ -139,6 +140,14 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         elif option in per_host:
             problems.append(f"{where}: {option} is bound and per_host; the binding is its one "
                             "writer")
+    secrets = extra.get("secrets") or {}
+    if not isinstance(secrets, dict):
+        problems.append(f"{where}: secrets is a mapping of option to slot key")
+        secrets = {}
+    for option in secrets:
+        if option not in params or option in per_host or option in bound:
+            problems.append(f"{where}: secrets names {option}, which the role does not declare "
+                            "or sets another way")
     options = main.get("options") or {}
     for option in extra.get("url") or []:
         # Ansible has no url type: the option stays a str there and the model checks it.
@@ -159,6 +168,8 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
     entry: dict[str, Any] = {"params": params, "per_host": sorted(per_host)}
     if bound:
         entry["bound"] = sorted(bound)
+    if secrets:
+        entry["secrets"] = {str(k): str(v) for k, v in secrets.items()}
     return entry
 
 

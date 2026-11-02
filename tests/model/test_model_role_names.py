@@ -10,7 +10,7 @@ import pytest
 from fundament_model import ModelError
 from fundament_model._check import ROLE
 
-KIOSK = "{role: example.site.kiosk, phase: service}"
+KIOSK = "{role: example.site.kiosk, phase: service, bind: base}"
 
 
 def fails(copy, problem: str) -> None:

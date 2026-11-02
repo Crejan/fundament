@@ -6,6 +6,8 @@ kiosk:
   profiles: [kiosk]
   presence: on-demand
   secrets:
+    # fix-b: a secret a site role of the class receives.
+    - {ns: host, key: kiosk-token, kind: text, gate: generate, generator: token}
     - {ns: host, key: autologin-password, kind: text, gate: generate, generator: password}
 laptop:
   description: A workstation that travels; its disk is encrypted.
