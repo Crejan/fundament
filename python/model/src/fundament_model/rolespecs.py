@@ -162,13 +162,14 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
     return entry
 
 
-# What a release vendors under the product's root is no product content; in a site's tree these
-# namespaces stay what they are, a name the load refuses.
-VENDORED = frozenset({"ansible", "community"})
+def _vendored(collection: Path) -> bool:
+    """Installed by ansible-galaxy, which alone writes MANIFEST.json: what a release vendors
+    under the product's root is no product content."""
+    return (collection / "MANIFEST.json").is_file()
 
 
 def _read(roots: tuple[Path, ...], problems: list[str],
-          skip: frozenset[str] = frozenset()) -> dict[str, tuple[Any, Path, Path]]:
+          skip_vendored: bool = False) -> dict[str, tuple[Any, Path, Path]]:
     """name -> (entry, root, role directory) of every role under the roots."""
     out: dict[str, tuple[Any, Path, Path]] = {}
     for root in roots:
@@ -179,7 +180,7 @@ def _read(roots: tuple[Path, ...], problems: list[str],
         for meta in sorted(base.glob("*/*/roles/*/meta/argument_specs.yml")):
             role_dir = meta.parent.parent
             namespace, collection = role_dir.parts[-4], role_dir.parts[-3]
-            if namespace in skip:
+            if skip_vendored and _vendored(role_dir.parent.parent):
                 continue
             name = f"{namespace}.{collection}.{role_dir.name}"
             if not ROLE.fullmatch(name):
@@ -207,16 +208,16 @@ def read_roles(*roots: Path) -> dict[str, Any]:
     return {name: entry for name, (entry, _, _) in out.items()}
 
 
-def collect(*roots: Path, skip: frozenset[str] = VENDORED) -> dict[str, Any]:
-    """`read_roles` plus the role-surface check over every role and collection playbook,
-    but for the namespaces in `skip`."""
+def collect(*roots: Path, skip_vendored: bool = True) -> dict[str, Any]:
+    """`read_roles` plus the role-surface check over every role and collection playbook; a
+    site's tree (`skip_vendored` false) gets no pass for carrying a manifest."""
     problems: list[str] = []
-    out = _read(roots, problems, skip)
+    out = _read(roots, problems, skip_vendored)
     for name, (_, root, role_dir) in out.items():
         problems += surface_problems(root, role_dir, name)
     for root in roots:
         for playbook in sorted((Path(root) / "ansible_collections").glob("*/*/playbooks/*.yml")):
-            if playbook.parts[-4] not in skip:
+            if not (skip_vendored and _vendored(playbook.parent.parent)):
                 problems += surface_problems(Path(root), playbook, None)
     if problems:
         raise ModelError(problems)
@@ -240,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.site and (problems := [p for r in args.roots for p in tree_problems(r)]):
             raise ModelError(problems)
-        text = render(collect(*args.roots, skip=frozenset() if args.site else VENDORED))
+        text = render(collect(*args.roots, skip_vendored=not args.site))
     except ModelError as exc:
         print(exc, file=sys.stderr)
         return 1

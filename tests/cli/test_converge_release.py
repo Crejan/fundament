@@ -80,6 +80,14 @@ def test_the_lock_holds_every_pin_inside_its_range():
         assert Version(_locked()[name]) in SpecifierSet(wanted), name
 
 
+def test_the_lock_holds_what_its_collections_depend_on():
+    """--no-deps installs the lock alone: a transitive dependency left out stays missing."""
+    base = ROOT / "collections" / "ansible_collections"
+    for name in _locked():
+        manifest = json.loads(base.joinpath(*name.split("."), "MANIFEST.json").read_text())
+        assert set(manifest["collection_info"]["dependencies"]) <= set(_locked()), name
+
+
 def test_a_missing_dependency_is_refused_by_name_and_range(tmp_path):
     versions = {n: v for n, v in _locked().items() if n != "community.general"}
     [refusal] = release.dependency_refusals(_release_with(tmp_path, versions))

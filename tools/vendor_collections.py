@@ -38,8 +38,12 @@ def galaxy(*args: str) -> subprocess.CompletedProcess:
                           cwd=ROOT, env=env, capture_output=True, text=True, check=False)
 
 
-def galaxy_retried(*args: str) -> None:
+def galaxy_retried(*args: str, fresh: Path | None = None) -> None:
+    """`fresh`: emptied before each attempt. A failed install of a collection leaves it behind
+    without its dependencies, and the next attempt calls that nothing to do, exit 0."""
     for attempt in range(1, ATTEMPTS + 1):
+        if fresh is not None:
+            shutil.rmtree(fresh, ignore_errors=True)
         done = galaxy(*args)
         if done.returncode == 0:
             return
@@ -61,23 +65,28 @@ def installed(path: Path) -> dict[str, str]:
     return found
 
 
+def clear() -> None:
+    for path in BASE.iterdir():
+        if path.name != PRODUCT:
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+
+
 def lock() -> int:
     (ROOT / ".cache").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".cache") as tmp:
-        galaxy_retried("install", str(BASE / PRODUCT / "core"), "-p", tmp)
-        found = installed(Path(tmp))
+        tree = Path(tmp) / "tree"
+        galaxy_retried("install", str(BASE / PRODUCT / "core"), "-p", str(tree), fresh=tree)
+        found = installed(tree)
     rows = [{"name": n, "version": v} for n, v in sorted(found.items())]
     LOCK.write_text(json.dumps({"collections": rows}, indent=2) + "\n", encoding="utf-8")
     print("\n".join(f"locked {n} {v}" for n, v in sorted(found.items())))
-    return 0
+    return install()
 
 
 def install() -> int:
     want = {r["name"]: r["version"] for r in json.loads(LOCK.read_text())["collections"]}
     if installed(COLLECTIONS) != want:
-        for path in BASE.iterdir():
-            if path.name != PRODUCT:
-                shutil.rmtree(path) if path.is_dir() else path.unlink()
+        clear()
         galaxy_retried("install", "--no-deps", "-r", str(LOCK), "-p", str(COLLECTIONS))
     have = installed(COLLECTIONS)
     if have != want:
