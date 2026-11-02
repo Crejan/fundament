@@ -2,7 +2,6 @@
 # Mechanism defaults only; meta/argument_specs.yml describes each input.
 nginx_reverse_proxy_cert_dir: /etc/ssl/acme
 nginx_reverse_proxy_cert_key_file: server.key
-nginx_reverse_proxy_server_name: ""
 nginx_reverse_proxy_proxies: []
 nginx_reverse_proxy_vhosts: []
 # Sized for a browser: a login is a handful of requests inside a second, so a person never
