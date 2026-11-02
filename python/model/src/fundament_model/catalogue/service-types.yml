@@ -17,7 +17,7 @@ nfs:
     collectors: [{name: nfsd, tier: slow, entry: fundament-nfsd-exporter}]
     rules: [{id: nfs-server}]
     dashboards: [nfs-per-client]
-    verbs: [nfs-server]
+    verbs: [nfs]
     units: [nfs-server.service]
 
 ssh:
@@ -40,7 +40,7 @@ node-exporter:
   tier: client
   endpoints:
     metrics: {port: 9100, proto: tcp}
-  units: [prometheus-node-exporter.service]
+  units: [node_exporter.service]
   monitoring: {exporter: node, endpoint: metrics, path: /metrics}
   observability:
     rules:
@@ -48,8 +48,10 @@ node-exporter:
         params:
           # Percent of a file system free below which the disk alert fires.
           disk_free_percent: {type: int, default: 10}
+          # Per-user home mountpoints, which have their own rules; empty: none.
+          home_mount_regex: {type: str, default: ""}
     dashboards: [node]
-    verbs: [host]
+    verbs: [sys]
 
 prometheus:
   description: The metrics server that scrapes the targets the model derives.
@@ -57,7 +59,11 @@ prometheus:
   endpoints:
     http: {port: 9090, proto: tcp}
   units: [prometheus.service]
-  monitoring: {exporter: prometheus, endpoint: http, path: /metrics}
+  # The server serves under its path prefix (observability/metrics.md 3.1).
+  monitoring: {exporter: prometheus, endpoint: http, path: /prometheus/metrics}
+  observability:
+    rules: [{id: watchdog}, {id: jobs}, {id: backup}]
+    verbs: [mon]
 
 syslog:
   description: The log sink; the site states how hosts deliver to it, there is no default.
@@ -97,6 +103,28 @@ identity:
   params:
     # The provider carries a restored copy of the realm: no bootstrap, no backup, no issuance.
     restored_copy: {type: bool, default: false}
+  observability:
+    rules:
+      - id: directory-access
+        params:
+          # The drift windows: visible in the next digest, the longest outage that still
+          # leaves a reference state, and what absorbs a missed scrape.
+          ipa_drift_lookback: {type: str, default: 1d}
+          ipa_drift_window: {type: str, default: 6h}
+          ipa_drift_settle: {type: str, default: 30m}
+          # Escalation, not onboarding: these page instead of riding the digest.
+          ipa_privileged_group_regex: {type: str, default: admins}
+          # A working month to schedule a rotation; below 14 days a lapse is this week's outage.
+          ipa_cert_warn_seconds: {type: int, default: 2592000}
+          ipa_cert_critical_seconds: {type: int, default: 1209600}
+          # The root has no renewal path here: a project, not a task.
+          ipa_ca_cert_warn_seconds: {type: int, default: 31536000}
+          ipa_exporter_degraded_for: {type: str, default: 6h}
+          # Rides out a restart behind an update; while it holds, nothing issues a certificate.
+          ipa_ca_down_for: {type: str, default: 10m}
+          ipa_crl_expired_for: {type: str, default: 1h}
+    dashboards: [ipa-access]
+    verbs: [id]
 
 dhcp:
   description: The DHCP server of every segment with a pool its endpoints are on.
@@ -221,7 +249,7 @@ alerting:
   tier: hub
   endpoints:
     http: {port: 9093, proto: tcp}
-  units: [prometheus-alertmanager.service]
+  units: [alertmanager.service]
 
 dashboards:
   description: The dashboard server; dashboards arrive as contributions.
@@ -247,6 +275,12 @@ log-source:
   params:
     directory: {type: str}
     include: {type: list, default: []}
+  observability:
+    rules:
+      - id: log-pull
+        params:
+          # Two skipped runs of the hourly timer, jitter included.
+          log_pull_stale_seconds: {type: int, default: 10800}
   # The sink pulls the directory over rrsync, read-only (observability/logs.md 3.4).
   command_accounts:
     log-pull:
@@ -397,7 +431,7 @@ idp:
     probes:
       - {kind: discovery, target: issuer}
       - {kind: health, target: management}
-    verbs: [idp]
+    verbs: [id]
     units: [fundament-idp.service]
 
 # fundament.enroll
@@ -433,3 +467,55 @@ dcv-license:
   secrets:
     - {ns: service, key: license-file, kind: blob, gate: stop}
     - {ns: service, key: isv-settings, kind: blob, gate: stop}
+# fundament.observability: what the collection's roles add.
+ups:
+  description: A UPS read over SNMP; its provider halts on battery once the mains-fed supply is gone.
+  tier: client
+  endpoints: {}
+  units: [nut-server.service, nut-shutdown-decide.timer]
+  params:
+    snmp_host: {type: str}
+    snmp_sec_name: {type: str, default: nut}
+    # authPriv takes the second slot; false with authNoPriv.
+    snmp_priv: {type: bool, default: true}
+    # The supply on mains, from the cord-pull test; empty reads as cannot tell.
+    mains_psu: {type: str, default: ""}
+    # The arm switch: empty logs and stays up.
+    halt_command: {type: str, default: ""}
+  secrets:
+    - {ns: service, key: snmp-auth-password, kind: text, gate: stop}
+    - {ns: service, key: snmp-priv-password, kind: text, gate: stop, required: false}
+  observability:
+    rules:
+      - id: ups
+        params:
+          ups_onbattery_for: {type: str, default: 2m}
+          # Past this it is a cut, not a transient.
+          ups_onbattery_critical_for: {type: str, default: 5m}
+          ups_fault_flag_regex: {type: str, default: "ALARM|OFF|BYPASS|CAL"}
+          ups_stale_seconds: {type: int, default: 300}
+          ups_protection_exhausted_for: {type: str, default: 2m}
+          ups_decider_stale_seconds: {type: int, default: 600}
+          # European mains, 230 V +/- 10%; a site on another supply sets its own band.
+          ups_input_voltage_min: {type: int, default: 207}
+          ups_input_voltage_max: {type: int, default: 253}
+    dashboards: [power-protection]
+
+gpu-exporter:
+  description: GPU metrics, a live scrape target on hosts with a GPU.
+  tier: client
+  endpoints:
+    metrics: {port: 9835, proto: tcp}
+  units: [nvidia_gpu_exporter.service]
+  monitoring: {exporter: nvidia, endpoint: metrics, path: /metrics}
+  observability:
+    dashboards: [gpu]
+
+topology-exporter:
+  description: Shapes LLDP and bond metrics into a node graph; only the dashboards read it.
+  tier: client
+  endpoints:
+    http: {port: 8088, proto: tcp}
+  units: [topology-exporter.service]
+  observability:
+    dashboards: [network-topology-live]

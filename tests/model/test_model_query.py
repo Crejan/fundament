@@ -92,7 +92,8 @@ def test_hosts_with_class_follows_implied_classes(site):
                                                  "spoke1", "store"]
     assert hosts_with_class(site, "bastion") == ["jump"]
     # product profiles first, table order
-    assert profiles(site, "hv1") == ("base", "storage", "hypervisor", "network-machine", "rack")
+    assert profiles(site, "hv1") == ("base", "storage", "hypervisor", "network-machine",
+                                 "observability", "rack")
 
 
 def test_services_on(site):
@@ -173,8 +174,8 @@ def test_scrape_targets(site):
           "spoke1", None, ("edge-node", "managed")),
         T("node-metrics", "node", "store", "office", "192.0.2.66", 9100, "/metrics", "store",
           "hv1", ("directory-client", "file-server", "idp-server", "managed")),
-        T("metrics", "prometheus", "store", "office", "192.0.2.66", 9090, "/metrics", "store",
-          "hv1", ("directory-client", "file-server", "idp-server", "managed")),
+        T("metrics", "prometheus", "store", "office", "192.0.2.66", 9090, "/prometheus/metrics",
+          "store", "hv1", ("directory-client", "file-server", "idp-server", "managed")),
     ]
 
 

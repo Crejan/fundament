@@ -99,7 +99,7 @@ def test_command_accounts_and_their_flow(site):
     operators = ("192.0.2.0/26", "198.51.100.128/26", "2001:db8:0:10::/64",
                  "2001:db8:0:40::/64")
     assert command_accounts(site, "jump") == [
-        CommandAccountOn("diag-agent", "fundament-diag-dispatch agent", admin,
+        CommandAccountOn("diag-agent", "/usr/local/sbin/diag-dispatch agent", admin,
                          365, "class managed"),
         CommandAccountOn("wiki-mirror", "/usr/local/bin/wiki-export", operators, 90,
                          "service type wiki")]

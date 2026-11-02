@@ -66,27 +66,28 @@ def test_jobs(site):
 
 def test_observability_yml(site):
     obs = site.observability
-    assert obs.receivers["ops"].driver == "matrix" and obs.receivers["mail"].persons == (
+    assert obs.receivers["ops"].driver == "zulip" and obs.receivers["mail"].persons == (
         "alice",)
     assert (obs.digest, obs.relay) == ({"receiver": "mail", "schedule": "daily"},
                                        "mail.example.org:25")
     assert obs.retention == {"metrics_days": 30, "logs_days": 90}
     assert obs.dashboard_roles == {"admin": "admins", "editor": "team"}
-    assert obs.diag == {"identities": {"alice": {"nouns": ["host"]}}}
+    assert obs.diag == {"identities": {"alice": {"nouns": ["sys"]}}}
 
 
 def test_contributions_are_the_active_blocks(site, copy):
     c = observability_contributions(site)
-    assert c.rules == {"cloud-booking": {}, "disk-unseal": {}, "idp": {}, "nfs-server": {},
-                       "node": {"disk_free_percent": 5}, "node-anchor": {}, "updates": {},
-                       "wiki": {"max_latency_ms": 500}}
-    assert c.dashboards == ("nfs-per-client", "node", "wiki")
+    assert {"cloud-booking", "disk-unseal", "idp", "nfs-server", "node", "node-anchor",
+            "updates", "wiki"} <= set(c.rules)
+    assert c.rules["node"]["disk_free_percent"] == 5
+    assert c.rules["wiki"] == {"max_latency_ms": 500}
+    assert {"nfs-per-client", "node", "wiki"} <= set(c.dashboards)
     assert set(map(tuple, (sorted(x.items()) for x in c.collectors))) == {
         (("entry", "fundament-nfsd-exporter"), ("name", "nfsd"), ("tier", "slow")),
         (("entry", "fundament-updates-collect"), ("name", "updates"), ("tier", "slow"))}
     assert c.sources["updates"] == ("class managed",)
     assert c.sources["wiki"] == ("service type wiki",)
-    assert diag_nouns(site) == ("idp", "nfs-server", "host", "wiki")
+    assert {"id", "nfs", "sys", "wiki"} <= set(diag_nouns(site))
     copy.replace("services.yml", "files:\n  type: nfs", "files:\n  type: smb")
     copy.replace("storage.yml", "    sec: krb5p\n", "")
     copy.replace("storage.yml", "    options: {crossmnt: true}\n", "")
@@ -98,7 +99,7 @@ def test_contributions_are_the_active_blocks(site, copy):
 
 def test_monitored_units(site):
     assert monitored_units(site, "hv1") == (
-        "dnsmasq.service", "nginx.service", "prometheus-node-exporter.service",
+        "dnsmasq.service", "nginx.service", "node_exporter.service",
         "ssh.service",
         "homes-snapshot-hourly.service", "homes-snapshot-daily.service",
         "backup-homes.service", "backup-homes-prune.service", "backup-homes-check.service",

@@ -227,12 +227,13 @@ def test_like_selects_the_product_familys_profile(copy):
     host_os(copy, "anchor1", "duskos-41")
     site = copy.load()
     assert (os_of(site, "anchor1").site, os_like(site, "anchor1")) == (True, "rhel")
-    assert profiles(site, "anchor1") == ("base", "storage")
+    assert profiles(site, "anchor1") == ("base", "storage", "observability")
 
 
 def test_a_release_of_a_product_family_is_a_row(copy):
     host_os(copy, "anchor1", "ubuntu-26.04-server")
-    assert profiles(copy.load(), "anchor1") == ("base", "storage", "network-machine")
+    assert profiles(copy.load(), "anchor1") == ("base", "storage", "network-machine",
+                                         "observability")
 
 
 def test_also_runs_and_like_admit_an_identity_row_leaving_when_and_bind(site, copy):

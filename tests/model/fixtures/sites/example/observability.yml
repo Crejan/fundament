@@ -1,6 +1,6 @@
 alerting:
   receivers:
-    ops: {kind: chat, driver: matrix, settings: {room: "#ops"}, group: admins}
+    ops: {kind: chat, driver: zulip, settings: {stream: ops}, group: admins}
     mail: {kind: mail, persons: [alice]}
   digest: {receiver: mail, schedule: daily}
   relay: mail.example.org:25
@@ -12,4 +12,4 @@ packs:
   node: {params: {disk_free_percent: 5}}
 diag:
   identities:
-    alice: {nouns: [host]}
+    alice: {nouns: [sys]}

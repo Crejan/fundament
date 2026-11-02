@@ -6,8 +6,9 @@
 
 managed:
   description: A host the product converges.
-  profiles: {debian: [base, storage, network-machine], ubuntu: [base, storage, network-machine],
-             rhel: [base, storage]}
+  profiles: {debian: [base, storage, network-machine, observability],
+             ubuntu: [base, storage, network-machine, observability],
+             rhel: [base, storage, observability]}
   # The controller's automation key, root's on every host (base/baseline.md 2); pinned:
   # hosts trust its public half, so `put --replace` is refused (decision 53).
   secrets:
@@ -20,11 +21,29 @@ managed:
   # converge by disk_encryption. The rule packs are observability's (decision 23 (4)).
   observability:
     collectors: [{name: updates, tier: slow, entry: fundament-updates-collect}]
-    rules: [{id: updates}, {id: disk-unseal}]
+    rules:
+      - id: updates
+        params:
+          overdue_seconds: {type: int, default: 2592000}  # 30 days
+      - {id: disk-unseal}
+      - {id: network}
+      - {id: fallback-ssh}
+      - id: smart
+        params:
+          # Several times the weekly short test's interval, in the drive's power-on hours.
+          smart_selftest_max_power_on_hours: {type: int, default: 336}
+      - id: psu
+        params:
+          # Rides out a supply being reseated and the BMC re-reading it.
+          psu_redundancy_for: {type: str, default: 5m}
+          psu_multiple_feeds_for: {type: str, default: 2m}
+          psu_failure_for: {type: str, default: 5m}
+          psu_collector_failing_for: {type: str, default: 1h}
+    dashboards: [network-topology, os-updates, smart-health, cloud-backup]
   command_accounts:
     diag-agent:
-      # A kit program: the converge resolves it against the kit prefix, a role input.
-      command: fundament-diag-dispatch agent
+      # Where the diag package links its entrance (its README, step 2).
+      command: /usr/local/sbin/diag-dispatch agent
       from: site
       # A year: the key rotates with the yearly maintenance, and a leaked one dies on its own.
       expiry_days: 365
@@ -46,6 +65,31 @@ hypervisor:
   implies: [managed]
   guests: true
   profiles: [hypervisor]
+  observability:
+    rules:
+      - {id: hypervisors}
+      - id: zfs-backup
+        params:
+          # Matches the disk alert's 90%, covering what it cannot (unmounted datasets).
+          zfs_dataset_quota_warn_ratio: {type: str, default: "0.9"}
+          # The distribution's trigger is at worst 35 days.
+          zfs_scrub_max_age_seconds: {type: int, default: 3456000}
+          # Two missed monthly attempts plus slack.
+          zfs_usb_scrub_max_age_seconds: {type: int, default: 6048000}
+          # Pools the backup program scrubs (exported, removable); empty: none.
+          zfs_scrub_exclude_pool_regex: {type: str, default: ""}
+          # Per-user home datasets, which have their own rules; empty: none.
+          home_dataset_regex: {type: str, default: ""}
+          # A quarter plus slack, so a late restore test does not alert.
+          restore_test_max_age_seconds: {type: int, default: 8640000}
+          restore_test_log_path: {type: str, default: /var/lib/fundament/restore-tests.log}
+          offsite_quota_warn_ratio: {type: str, default: "0.8"}
+          offsite_free_warn_bytes: {type: int, default: 1099511627776}
+          offsite_free_critical_bytes: {type: int, default: 322122547200}
+          offsite_forecast_days: {type: int, default: 30}
+          offsite_quota_stale_seconds: {type: int, default: 21600}
+    dashboards: [zfs-backup]
+    verbs: [pve]
 
 workstation:
   description: A user's machine, reached over the network.
@@ -61,6 +105,7 @@ workstation:
     - {ns: host, key: dkms-mok-key, kind: blob, gate: stop}
     - {ns: host, key: dkms-mok-cert, kind: blob, gate: stop}
     - {ns: host, key: mok-enroll-password, kind: text, gate: generate, generator: password}
+  observability: {dashboards: [squid-instances]}
 
 # fundament.workstation
 desktop:

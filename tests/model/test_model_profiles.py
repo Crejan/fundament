@@ -104,7 +104,8 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.linux.disk_encryption"]
     assert role_list(site, "desk1")[10].tags == ("drivers",)
     assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "storage",
-                                       "network-machine", "network-endpoint", "laptop")
+                                       "network-machine", "network-endpoint", "observability",
+                                       "laptop")
 
 
 def test_predicates_select_rows(site, second, copy):

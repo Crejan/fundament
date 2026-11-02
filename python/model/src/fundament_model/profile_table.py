@@ -206,6 +206,24 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "captive_portal": lambda site, host: any(
         (site.segments[seg].portal or {}).get("sso")
         for seg in served_segments(site, host)),
+    # fundament.observability
+    "metrics_server": lambda site, host: bindings.provides(site, host, "prometheus"),
+    "alerting": lambda site, host: bindings.provides(site, host, "alerting"),
+    "dashboards": lambda site, host: bindings.provides(site, host, "dashboards"),
+    "log_store": lambda site, host: bindings.provides(site, host, "log-store"),
+    "log_sink": lambda site, host: bindings.provides(site, host, "syslog"),
+    "log_source": lambda site, host: bindings.provides(site, host, "log-source"),
+    "node_exporter": lambda site, host: bindings.provides(site, host, "node-exporter"),
+    "gpu_exporter": lambda site, host: bindings.provides(site, host, "gpu-exporter"),
+    "topology_exporter": lambda site, host: bindings.provides(site, host, "topology-exporter"),
+    "ups": lambda site, host: bindings.provides(site, host, "ups"),
+    "log_puller": lambda site, host: bool(bindings.provides(site, host, "syslog")
+                                          and bindings.providers_of(site, "log-source")),
+    "log_shipper": lambda site, host: bool(bindings.provides(site, host, "syslog")
+                                           and bindings.providers_of(site, "log-store")),
+    "log_forwarder": bindings.log_forwarder,
+    "physical_disks": lambda site, host: site.hosts[host].kind == "machine",
+    "diag_host": lambda site, host: ssh_service(site, host) is not None,
 }
 
 

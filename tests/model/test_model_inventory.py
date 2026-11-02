@@ -108,7 +108,7 @@ def test_the_projection(site):
     assert (hv1["ansible_host"], hv1["ansible_user"]) == ("192.0.2.10", "root")
     assert hv1["fundament_classes"] == ["hypervisor", "managed", "rack-server"]
     assert hv1["fundament_profiles"] == ["base", "storage", "hypervisor", "network-machine",
-                                         "rack"]
+                                         "observability", "rack"]
     assert hv1["fundament_tier"] == "hypervisor"
     assert hv1["fundament_roles"][6] == {"role": "example.site.realtime", "phase": "os",
                                          "tags": []}

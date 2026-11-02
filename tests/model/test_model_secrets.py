@@ -217,7 +217,7 @@ def test_the_diag_agent_lands_on_every_managed_host_with_sshd(site):
 
     for host in ("anchor1", "desk1", "dir1", "hv1", "jump", "spoke1", "store"):
         (acct,) = [a for a in command_accounts(site, host) if a.name == "diag-agent"]
-        assert acct.command == "fundament-diag-dispatch agent" and acct.expiry_days == 365
+        assert acct.command == "/usr/local/sbin/diag-dispatch agent" and acct.expiry_days == 365
     slot = next(d.slot for d in derive(site)[0] if d.ref == "account/diag-agent/ssh-key")
     assert (slot.kind, slot.gate, slot.generator) == ("blob", "generate", "ssh-key")
     # jump's is covered by the declared admin-bastion and dropped.

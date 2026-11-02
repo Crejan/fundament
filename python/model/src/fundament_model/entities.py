@@ -1121,6 +1121,8 @@ class Site:
     node_keys: dict[str, str] = field(default_factory=dict)
     # network collection: firewall host -> the public half of its config push key
     config_push_keys: dict[str, str] = field(default_factory=dict)
+    # Command account -> its key's public half (public/account/<name>/ssh-key.pub).
+    account_public: dict[str, str] = field(default_factory=dict)
     # The realm CA (public/realm-ca.pem), each certificate's DER as one base64 string; None
     # where the site holds no such file. The bindings that need it refuse without.
     realm_ca: tuple[str, ...] | None = None

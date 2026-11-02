@@ -170,6 +170,23 @@ def _automation_public(c: Check, site_dir: Path, key: str = AUTOMATION_KEY) -> s
     return line
 
 
+def _account_public(c: Check, site_dir: Path) -> dict[str, str]:
+    """The command accounts' public halves, each a regular file holding one key line; an
+    account without one has no key line on its hosts yet."""
+    out: dict[str, str] = {}
+    for path in sorted((site_dir / PUBLIC_DIR / "account").glob("*/ssh-key.pub")):
+        rel = f"{PUBLIC_DIR}/account/{path.parent.name}/ssh-key.pub"
+        text = _public_text(c, site_dir, rel, "public half")
+        if text is None:
+            continue
+        line = text[:-1] if text.endswith("\n") else text
+        if SSH_KEY.fullmatch(line):
+            out[path.parent.name] = line
+        else:
+            c.add(f"site {site_dir.name}: {rel} is not one whole SSH public key line")
+    return out
+
+
 _PEM_WHOLE = re.compile(
     r"(?:\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]*-----END CERTIFICATE-----)+\s*")
 
@@ -378,6 +395,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
     node_keys = {name: _automation_public(c, site_dir, f"site/estate/{name}/node-key")
                  for name in site.cloud.estates}
     site = replace(site, automation_public=_automation_public(c, site_dir),
+                   account_public=_account_public(c, site_dir),
                    realm_ca=_realm_ca(c, site_dir),
                    node_keys={name: key for name, key in node_keys.items() if key},
                    # network collection: the export receiver authorises the firewall's key.

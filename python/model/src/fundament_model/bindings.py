@@ -1837,3 +1837,355 @@ def bind_opnsense_config_repo(site: Site, host: str) -> dict[str, Any]:
     return {"opnsense_config_repo_pubkey": pubkey, "opnsense_config_repo_from": source,
             "opnsense_config_repo_kit_prefix": _level_value(
                 site, host, f"{HOST_KIT}.host_kit_prefix")}
+
+
+# fundament.observability: the hubs take the domains' contributions from the model, and
+# each role its service's facts.
+TEXTFILE_DIR = f"{HOST_KIT}.host_kit_textfile_dir"
+KIT_PREFIX = f"{HOST_KIT}.host_kit_prefix"
+# The ssh port a mirror dials: the ssh service type's own.
+_SSH_PORT = 22
+LOG_PULL_ACCOUNT = "log-pull"
+# A log-source pack's freshness series are the puller's, not the source's: the sink's host.
+_PACK_HOST_TYPE = {"log-pull": "syslog"}
+
+
+def providers_of(site: Site, stype: str) -> list[str]:
+    """The providers of every service of a type, in service-table order, each once."""
+    return list(dict.fromkeys(h for s in site.services.values() if s.type == stype
+                              for h in providers(site, s.name)))
+
+
+def provides(site: Site, host: str, stype: str) -> bool:
+    return host in providers_of(site, stype)
+
+
+def _service_on(site: Site, host: str, stype: str) -> Any:
+    return next(s for s in site.services.values()
+                if s.type == stype and host in providers(site, s.name))
+
+
+def _port(svc: Any, endpoint: str) -> int:
+    return next(e for e in svc.endpoints if e.name == endpoint).ports.first
+
+
+def _reach(site: Site, host: str) -> str:
+    """How another host reaches `host`: its FQDN, else its first address."""
+    return fqdn(site, host) or next(iter(own_addresses(site, host)), host)
+
+
+def _hub(site: Site, host: str, stype: str, endpoint: str) -> str:
+    """host:port of a hub from `host`, loopback when it runs there; empty without one."""
+    for svc in site.services.values():
+        if svc.type == stype and (hubs := providers(site, svc.name)):
+            name = "localhost" if host in hubs else _reach(site, hubs[0])
+            return f"{name}:{_port(svc, endpoint)}"
+    return ""
+
+
+def _url(site: Site, host: str, stype: str, endpoint: str, path: str = "") -> str:
+    hub = _hub(site, host, stype, endpoint)
+    return f"http://{hub}{path}" if hub else ""
+
+
+def _units_regex(units: Any) -> str:
+    return "|".join(u.replace(".", "[.]") for u in units)
+
+
+def _targets(site: Site) -> list[Any]:
+    from .query import scrape_targets
+
+    return scrape_targets(site)
+
+
+def bind_node_exporter(site: Site, host: str) -> dict[str, Any]:
+    """The kit's paths, the host's monitored units and collectors, the scrape sources, and a
+    cloud VM's listener on its scrape address: its port is invisible on the public one."""
+    from .operations import host_collectors, monitored_units
+
+    h = require_host(site, host)
+    target = next((t for t in _targets(site) if t.host == host and t.job == "node"), None)
+    bind_one = h.kind == "cloud_vm" and target is not None
+    return {
+        "node_exporter_textfile_dir": _level_value(site, host, TEXTFILE_DIR),
+        "node_exporter_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "node_exporter_allow_from": list(dict.fromkeys(
+            a for s in providers_of(site, "prometheus") for a in own_addresses(site, s))),
+        "node_exporter_systemd_units": _units_regex(monitored_units(site, host)),
+        "node_exporter_listen_address": f"{target.address}:{target.port}" if bind_one else ":9100",
+        "node_exporter_restart": "on-failure" if bind_one else "",
+        "node_exporter_collectors": host_collectors(site, host),
+    }
+
+
+def _pack_host(site: Site, pack: str, sources: tuple[str, ...]) -> str:
+    from .people import entry_hosts
+
+    if pack in _PACK_HOST_TYPE:
+        hosts = providers_of(site, _PACK_HOST_TYPE[pack])
+    else:
+        hosts = [h for entry in sources for h in entry_hosts(site, entry)]
+    return hosts[0] if hosts else ""
+
+
+def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
+    """The derived targets, the active packs, and what the generated packs read."""
+    from .operations import hypervisor, monitored_units, observability_contributions, presence
+
+    require_host(site, host)
+    jobs: dict[str, Any] = {}
+    for t in _targets(site):
+        labels = {"instance": t.host, "service": t.service,
+                  "placement": t.placement or t.host, "class": ",".join(t.classes)}
+        if hypervisor(site, t.host):
+            labels["guests"] = "true"
+        spec = jobs.setdefault(t.job, {"path": t.path, "targets": []})
+        spec["targets"].append({"target": f"{t.address}:{t.port}", "labels": labels})
+    scraped = [t["labels"]["instance"] for t in jobs.get("node", {}).get("targets", [])]
+    found = observability_contributions(site)
+    obs = site.observability
+    base = obs.runbook_base or "doc"
+    declared = [site.jobs[j] for j in sorted(site.jobs)]
+    return {
+        "prometheus_retention": f"{obs.retention.get('metrics_days', 90)}d",
+        "prometheus_retention_size": str(obs.retention.get("metrics_size", "20GB")),
+        "prometheus_alertmanager_target": _hub(site, host, "alerting", "http"),
+        "prometheus_scrape_jobs": jobs,
+        "prometheus_rule_packs": {
+            pack: {**params, "host": _pack_host(site, pack, found.sources.get(pack, ()))}
+            for pack, params in found.rules.items()},
+        "prometheus_expected_up": [h for h in scraped if presence(site, h) == "always"],
+        "prometheus_on_demand": [h for h in scraped if presence(site, h) == "on-demand"],
+        "prometheus_hypervisors": [h for h in scraped if hypervisor(site, h)],
+        "prometheus_watched_units": _units_regex(dict.fromkeys(
+            u for h in scraped for u in monitored_units(site, h))),
+        "prometheus_jobs": {j.name: {
+            "host": j.host, "description": j.description,
+            "runbook": j.runbook or base,
+            "schedules": [{
+                "stem": f"{j.name}-{s.mode}" if s.mode else j.name,
+                "unit": f"{j.name}-{s.mode}.service" if s.mode else f"{j.name}.service",
+                "stale_after": s.stale_after,
+                "stale_seconds": _seconds(s.stale_after, f"job {j.name}"),
+            } for s in j.schedules]} for j in declared},
+        "prometheus_backups": {name: {
+            "host": e.host, "target": f"{e.target[0]}:{e.target[1]}",
+            "stale_after": str(e.settings.get("stale_after", "2d")),
+            "stale_seconds": _seconds(str(e.settings.get("stale_after", "2d")), f"backup {name}"),
+            "runbook": str(e.settings.get("runbook") or base),
+            "check": e.check is not None,
+        } for name, e in site.backups.entries.items()},
+        "prometheus_runbook_base": base,
+    }
+
+
+def _mails(site: Site, logins: Any) -> list[str]:
+    return [site.persons[p].mail for p in logins
+            if p in site.persons and site.persons[p].enabled and site.persons[p].mail]
+
+
+def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
+    """The receivers, each off unless declared: "no receiver" is silence (decision 23 (1))."""
+    require_host(site, host)
+    obs = site.observability
+    domain = site.info.base_domain
+    digest = obs.receivers.get((obs.digest or {}).get("receiver", ""))
+    chat = next((r for r in obs.receivers.values() if r.kind == "chat"), None)
+    issues = next((r for r in obs.receivers.values() if r.kind == "issues"), None)
+    stream: str | Refusal = ""
+    if chat is not None:
+        stream = str(chat.settings.get("stream", "")) if chat.driver == "zulip" else Refusal(
+            f"receiver {chat.name}: driver {chat.driver} has no bridge; the product ships zulip")
+        if stream == "":
+            stream = Refusal(f"receiver {chat.name}: settings carry no stream")
+    subscribers: list[str] = []
+    if chat is not None:
+        group = [p.login for p in site.persons.values() if chat.group in (p.groups or ())]
+        subscribers = _mails(site, (*chat.persons, *group))
+    ui = ""
+    board = next((s for s in site.services.values() if s.type == "dashboards" and s.publish), None)
+    if board is not None:
+        pub = board.publish[0]
+        ui = f"https://{pub.names[0]}.{domain}{pub.path or ''}/alerting"
+    return {
+        "alertmanager_ui_url": ui,
+        "alertmanager_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "alertmanager_smtp_smarthost": obs.relay or "",
+        "alertmanager_smtp_from": str((digest.settings if digest else {}).get(
+            "from", f"alerts@{domain}")),
+        "alertmanager_email_to": _mails(site, digest.persons) if digest else [],
+        "alertmanager_user_emails": {p.login: p.mail for p in site.persons.values()
+                                     if p.enabled and p.mail},
+        "alertmanager_github_repo": str(issues.settings.get("repo", "")) if issues else "",
+        "alertmanager_github_token": Lookup(f"site/alerting/{issues.name}/token") if issues else "",
+        "alertmanager_zulip_stream": stream,
+        "alertmanager_zulip_subscribers": subscribers,
+        "alertmanager_zulip_rc": Lookup(f"site/alerting/{chat.name}/bot") if chat else "",
+    }
+
+
+def bind_grafana(site: Site, host: str) -> dict[str, Any]:
+    """The hubs' URLs, the active dashboards, the admin slot, single sign-on where an identity
+    provider carries this service's client."""
+    from .idp import clients, idp_issuer, idp_service
+    from .operations import observability_contributions
+
+    require_host(site, host)
+    svc = _service_on(site, host, "dashboards")
+    client = None
+    if idp_service(site) is not None:
+        client = next((c for c in clients(site)[0] if c.id == svc.name and c.kind == "sso"), None)
+    roles = site.observability.dashboard_roles
+    path = "".join(f"contains(groups[*], '{roles[k]}') && '{v}' || "
+                   for k, v in (("admin", "Admin"), ("editor", "Editor")) if k in roles)
+    path += "'Viewer'"
+    return {
+        "grafana_prometheus_url": _url(site, host, "prometheus", "http", "/prometheus"),
+        "grafana_alertmanager_url": _url(site, host, "alerting", "http", "/alertmanager"),
+        "grafana_loki_url": _url(site, host, "log-store", "http"),
+        "grafana_topology_exporter_url": _url(site, host, "topology-exporter", "http"),
+        "grafana_dashboards": list(observability_contributions(site).dashboards),
+        "grafana_admin_password": Lookup(f"service/{svc.name}/admin-password"),
+        "grafana_oauth_realm_url": idp_issuer(site).url if client else "",
+        "grafana_oauth_client_id": client.id if client else "",
+        "grafana_oauth_client_secret": Lookup(client.secret_ref)
+        if client and client.secret_ref else "",
+        "grafana_oauth_role_attribute_path": path if client else "",
+    }
+
+
+def bind_loki(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    days = int(site.observability.retention.get("logs_days", 30))
+    return {"loki_retention_period": f"{days * 24}h",
+            "loki_alertmanager_url": _url(site, host, "alerting", "http", "/alertmanager")}
+
+
+def bind_promtail(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"promtail_loki_url": _url(site, host, "log-store", "http", "/loki/api/v1/push")}
+
+
+def bind_smart_exporter(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"smart_exporter_textfile_dir": _level_value(site, host, TEXTFILE_DIR)}
+
+
+def bind_psu_exporter(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"psu_exporter_textfile_dir": _level_value(site, host, TEXTFILE_DIR)}
+
+
+def bind_nvidia_gpu_exporter(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {"nvidia_gpu_exporter_port": _port(_service_on(site, host, "gpu-exporter"), "metrics")}
+
+
+def bind_topology_exporter(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {
+        "topology_exporter_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "topology_exporter_prometheus_url": _url(site, host, "prometheus", "http", "/prometheus"),
+        "topology_exporter_listen_port": _port(
+            _service_on(site, host, "topology-exporter"), "http"),
+    }
+
+
+def bind_nut(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    svc = _service_on(site, host, "ups")
+    return {
+        "nut_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "nut_textfile_dir": _level_value(site, host, TEXTFILE_DIR),
+        "nut_snmp_host": svc.params["snmp_host"],
+        "nut_snmp_sec_name": svc.params["snmp_sec_name"],
+        "nut_snmp_auth_password": Lookup(f"service/{svc.name}/snmp-auth-password"),
+        "nut_snmp_priv_password": Lookup(f"service/{svc.name}/snmp-priv-password")
+        if svc.params["snmp_priv"] else "",
+        "nut_halt_command": svc.params["halt_command"],
+        "nut_mains_psu": svc.params["mains_psu"],
+    }
+
+
+def log_forwarder(site: Site, host: str) -> bool:
+    """A host that forwards to the sink: one exists, delivers by push, and is not this host."""
+    sinks = [s for s in site.services.values() if s.type == "syslog" and providers(site, s.name)]
+    return any(s.params.get("transport") != "pull" and host not in providers(site, s.name)
+               for s in sinks)
+
+
+def bind_syslog_client(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    svc = next(s for s in site.services.values() if s.type == "syslog" and providers(site, s.name))
+    return {
+        "syslog_client_server": _reach(site, providers(site, svc.name)[0]),
+        "syslog_client_server_port": _port(svc, "plain"),
+        "syslog_client_transport": svc.params["transport"],
+    }
+
+
+def bind_log_aggregator(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    return {
+        "log_aggregator_tcp_port": _port(_service_on(site, host, "syslog"), "plain"),
+        "log_aggregator_retention_days": int(site.observability.retention.get("archive_days", 90)),
+    }
+
+
+def bind_log_pull(site: Site, host: str) -> dict[str, Any]:
+    """One source per provider of every log-source service; its name is the metric's label."""
+    require_host(site, host)
+    sources: dict[str, Any] = {}
+    for svc in site.services.values():
+        if svc.type != "log-source":
+            continue
+        for source in providers(site, svc.name):
+            sources[f"{svc.name}-{source}"] = {
+                "name": f"{svc.name}-{source}", "host": _reach(site, source),
+                "user": LOG_PULL_ACCOUNT, "port": _SSH_PORT, "remote": "/", "dir": source,
+                "include": list(svc.params.get("include", []))}
+    return {
+        "log_pull_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "log_pull_metrics_dir": _level_value(site, host, TEXTFILE_DIR),
+        "log_pull_sources": sources,
+        "log_pull_key": Lookup(f"account/{LOG_PULL_ACCOUNT}/ssh-key"),
+    }
+
+
+def _account_on(site: Site, host: str, name: str) -> Any:
+    from .people import command_accounts
+
+    return next((a for a in command_accounts(site, host) if a.name == name), None)
+
+
+def bind_log_pull_source(site: Site, host: str) -> dict[str, Any]:
+    require_host(site, host)
+    svc = _service_on(site, host, "log-source")
+    acct = _account_on(site, host, LOG_PULL_ACCOUNT)
+    return {
+        "log_pull_source_dir": svc.params["directory"],
+        "log_pull_source_key": site.account_public.get(LOG_PULL_ACCOUNT, ""),
+        "log_pull_source_from": ",".join(acct.sources) if acct else "",
+        "log_pull_source_expiry_days": acct.expiry_days if acct else 365,
+    }
+
+
+def bind_diag(site: Site, host: str) -> dict[str, Any]:
+    """The account, the host's nouns, the narrowed identities and the agent's key line: an
+    inactive account (no callers named) has no key on any host."""
+    from .entities import DIAG_AGENT, DIAG_CORE_NOUNS
+    from .operations import diag_nouns
+
+    require_host(site, host)
+    acct = _account_on(site, host, DIAG_AGENT)
+    return {
+        "diag_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "diag_textfile_dir": _level_value(site, host, TEXTFILE_DIR),
+        "diag_account": DIAG_AGENT,
+        "diag_nouns": list(dict.fromkeys((*DIAG_CORE_NOUNS, *diag_nouns(site, host)))),
+        "diag_identities": {k: {"nouns": list(v["nouns"])}
+                            for k, v in site.observability.diag.get("identities", {}).items()},
+        "diag_key": site.account_public.get(DIAG_AGENT, "") if acct else "",
+        "diag_from": ",".join(acct.sources) if acct else "",
+        "diag_expiry_days": acct.expiry_days if acct else 365,
+    }

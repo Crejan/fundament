@@ -192,6 +192,14 @@ def _host_blocks(site: Site, host: str) -> list[Contribution]:
     return [block for block in entries if block is not None]
 
 
+def host_collectors(site: Site, host: str) -> dict[str, dict[str, str]]:
+    """The textfile collectors of the types the host provides and the classes it has:
+    name -> {tier, entry}."""
+    _host(site, host)
+    return {c["name"]: {"tier": c["tier"], "entry": c["entry"]}
+            for block in _host_blocks(site, host) for c in block.collectors}
+
+
 def diag_nouns(site: Site, host: str | None = None) -> tuple[str, ...]:
     """The nouns of the diag dispatcher: every active contribution's verbs, or the
     verbs of the blocks that apply to one host."""

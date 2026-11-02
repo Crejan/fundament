@@ -230,7 +230,55 @@ profiles:
     - {role: fundament.network.opnsense_converge, phase: service, bind: opnsense_converge}
     - {role: fundament.network.opnsense_captive_portal, phase: service, when: captive_portal,
        bind: opnsense_captive_portal}
+  # fundament.observability: each row where the model declares its service; a site without
+  # a service leaves the role out (observability/index.md question 1).
+  observability:
+    - {role: fundament.observability.prometheus, phase: service, when: metrics_server,
+       os: [debian, ubuntu], bind: prometheus}
+    - {role: fundament.observability.topology_exporter, phase: service, when: topology_exporter,
+       os: [debian, ubuntu], bind: topology_exporter, after: [fundament.linux.host_kit],
+       why: "the exporter runs on the kit"}
+    - {role: fundament.observability.grafana, phase: service, when: dashboards,
+       os: [debian, ubuntu], bind: grafana}
+    - {role: fundament.observability.alertmanager, phase: service, when: alerting,
+       os: [debian, ubuntu], bind: alertmanager, after: [fundament.linux.host_kit],
+       why: "the bridges run on the kit"}
+    - {role: fundament.observability.loki, phase: service, when: log_store,
+       os: [debian, ubuntu], bind: loki}
+    - {role: fundament.observability.log_aggregator, phase: service, when: log_sink,
+       os: [debian, ubuntu], bind: log_aggregator}
+    - {role: fundament.observability.log_pull, phase: service, when: log_puller,
+       os: [debian, ubuntu], bind: log_pull, after: [fundament.observability.log_aggregator],
+       why: "the mirror lands in the archive's tree"}
+    - {role: fundament.observability.promtail, phase: service, when: log_shipper,
+       os: [debian, ubuntu], bind: promtail, after: [fundament.observability.log_aggregator],
+       why: "it tails the archive's tree"}
+    - {role: fundament.observability.log_pull_source, phase: observe, when: log_source,
+       bind: log_pull_source, after: [fundament.linux.admin_keys],
+       why: "sshd must read the path the key line goes in"}
+    - {role: fundament.observability.syslog_client, phase: observe, when: log_forwarder,
+       bind: syslog_client}
+    # First of the collectors: they register into its runner, and nut reads its timer.
+    - {role: fundament.observability.node_exporter, phase: observe, when: node_exporter,
+       bind: node_exporter, after: [fundament.linux.host_kit],
+       why: "the contributed collectors are kit programs"}
+    - {role: fundament.observability.smart_exporter, phase: observe, when: physical_disks,
+       bind: smart_exporter}
+    - {role: fundament.observability.psu_exporter, phase: observe, when: hardware_psu_sensors,
+       bind: psu_exporter}
+    - {role: fundament.observability.nut, phase: observe, when: ups, os: [debian, ubuntu], bind: nut,
+       after: [fundament.observability.node_exporter],
+       why: "the decision checks the live cadence of the runner's fast timer"}
+    - {role: fundament.observability.nvidia_gpu_exporter, phase: observe, when: gpu_exporter,
+       os: [debian, ubuntu], bind: nvidia_gpu_exporter}
+    - {role: fundament.observability.diag, phase: observe, when: diag_host, bind: diag,
+       after: [fundament.linux.admin_keys, fundament.linux.host_kit],
+       why: "sshd must read the key path, and the venv sits on the kit's interpreter"}
 classes:
+  # A workstation forwards only what security needs (observability/logs.md 3.1).
+  workstation:
+    params:
+      fundament.observability.syslog_client.syslog_client_forward_mode: security
   # A cluster node keeps its short installer name, maps it to the node's address and
   # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).
   hypervisor:

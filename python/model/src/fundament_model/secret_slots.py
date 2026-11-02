@@ -525,6 +525,13 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[
     slots, shared = derived
     services, command = _host_scope(site, host)
     machine = site.hosts[host].kind == "machine"
+    # fundament.observability: the alerting provider reads its receivers' credentials, and
+    # the caller of a command account holds the key's private half.
+    alerting = any(site.services[s].type == "alerting" for s in services)
+    types = {site.services[s].type for s in services}
+    command = command | {name for _, block in command_blocks(site) for name, acct in block.items()
+                         if acct.source is not None and acct.source.kind == "type"
+                         and acct.source.name in types}
     out = set()
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
@@ -532,7 +539,8 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[
         if ((ns == "host" and entity == host) or (ns == "service" and entity in services)
                 or (ns == "account" and entity in command) or _consumed(site, host, ref)
                 or (ns == "service" and parsed.key == INSTALL_PASSPHRASE and machine
-                    and site.services[entity].type == "pxe")):
+                    and site.services[entity].type == "pxe")
+                or (alerting and ref.startswith("site/alerting/"))):
             out.add(ref)
             out.add(str(shared.get(ref, ref)))
     return frozenset(out)
