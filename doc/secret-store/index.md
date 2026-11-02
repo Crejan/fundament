@@ -1,106 +1,38 @@
 # The secret store
 
-One interface over the site's secret providers, on the controller. Every
-caller (the CLI, the Ansible lookup and actions) goes through `Store`; a
-provider moves bytes only, and refs, kinds, slots and generators live above
-it. Providers: [providers.md](providers.md). The command:
-[cli.md](cli.md). The Ansible face: [ansible.md](ansible.md). Decisions:
-[../decisions/2026-10-27-secret-store.md](../decisions/2026-10-27-secret-store.md),
-revised by
-[../decisions/2026-10-27-secret-store-fixes.md](../decisions/2026-10-27-secret-store-fixes.md),
-[../decisions/2026-10-27-secret-store-fixes-2.md](../decisions/2026-10-27-secret-store-fixes-2.md)
-and
-[../decisions/2026-10-27-secret-store-fixes-3.md](../decisions/2026-10-27-secret-store-fixes-3.md).
+One interface over the site's secret providers, on the controller. Every caller
+(the CLI, the Ansible lookup and actions) goes through `Store`; a provider moves
+bytes only, and refs, kinds, slots and generators live above it. Providers:
+[providers.md](providers.md). The command: [cli.md](cli.md). The Ansible face:
+[ansible.md](ansible.md).
 
 ## The agent boundary
 
-Nothing in the store tells an agent from a person: whoever can run
-`fundament secret` or a play against the store can read every value (`get`
-is ungated) and write any. On a controller that also runs agents, two
-boundaries keep agents out, each with an obligation the site repository
-carries. No code checks the obligations; the converge checks what it can
-see of the second ([Boundary 2](#boundary-2-the-converge)).
+Nothing in the store tells an agent from a person: whoever can run `fundament
+secret` or a play against the store can read every value and write any. On a
+controller that also runs agents, two boundaries keep agents out.
 
 ### Boundary 1: the path rule
 
 Every path the store trusts lies where the agent sandbox denies.
-`provider.outside_sandbox(path)` passes a path only when it is:
+`provider.outside_sandbox(path)` passes a path only when it is absolute and its own
+real path; under the real passwd home, with `$HOME` unset or equal to it; spelled as
+on disk in every existing component below home; and below home through a segment
+named `secrets`. A path that breaks the rule is `StoreDenied`, status `denied`.
 
-- absolute and equal to its own real path: no symlink, `..` or `~`, so
-  whoever can change a link cannot move the store;
-- under the real path of the caller's home as the passwd entry gives it
-  (`provider.caller_home()`), where the harness anchors `~` and the deny
-  below reaches; home itself does not pass. A `$HOME` whose real path
-  differs is refused naming both, an empty one named as empty: a wrapper
-  or runner that relocates `HOME` would otherwise move the rule to a
-  place no deny covers. A uid without a passwd entry has no anchor and is
-  refused;
-- spelled as on disk in every existing component below home, read from
-  each parent's listing, because the macOS `realpath` keeps the requested
-  case while the deny glob is expected to match the name on disk (verified
-  by the operator's test, [What the operator still
-  verifies](#what-the-operator-still-verifies)). A component spelled
-  differently in the setting and on disk is refused naming both
-  spellings; a missing component down to the segment is refused as
-  missing, one below it (a store not made yet) is not;
-- below home, through a segment spelled `provider.SANDBOX_SEGMENT`
-  (`secrets`).
+Held to it: the git-crypt checkout, its git dir and what that holds; the controller
+settings file; the converge's settings file, state and output directories and the
+socket directory. `fundament secret check` refuses before any other finding.
 
-A path that breaks the rule is a boundary violation: `StoreDenied`, status
-`denied` ([providers.md](providers.md)), never `unconfigured`.
-
-The spelling check binds the operator's configured path only. An agent
-picks its own spelling: on a case-insensitive volume a `SECRETS/` path
-reaches the same files, and whether either deny half refuses it depends
-on how the sandbox and the permission matcher compare, which nothing in
-the product can see. Should the operator's test fail, the remedy lies
-outside the product: a case-insensitive deny pattern, or a case-sensitive
-volume for the store.
-
-The paths held to it:
-
-- the git-crypt checkout, its git dir and its common dir, and in the git
-  dir what holds the unlocked key, the repo config and the objects, each
-  a real path under the rule, with no symlink anywhere in the git dir and
-  no configuration read from elsewhere; a worktree checkout is refused
-  ([providers.md#the-checkout](providers.md#the-checkout));
-- the controller settings file, which says where the store is: an agent
-  that could rewrite it could point the next write at a store it reads
-  ([Controller settings](#controller-settings)).
-- the converge's settings file, its state and output directories and the
-  per-run socket directory holding the agent socket, which is root on
-  every host while a run lasts
-  ([../converge/index.md#controller-settings](../converge/index.md#controller-settings),
-  [../converge/index.md#the-run-directory](../converge/index.md#the-run-directory)).
-
-A provider reports its local paths (`Provider.paths()`: for git-crypt the
-checkout, the git dir and common dir, and their contents held to the rule;
-none for the keychain). `Store.boundary()`
-holds each to the rule; `fundament secret check` refuses before any other
-finding ([cli.md#subcommands](cli.md#subcommands)), and the git-crypt
-provider refuses every operation on a checkout that breaks it.
-
-Outside the code's reach:
-
-- The exported git-crypt key is not a path the store reads. Its placement,
-  under a `secrets` segment below home or off the controller, is the
-  operator's and unchecked.
-- The keychain is a daemon, not a path; what holds it waits for the probe
-  ([providers.md#the-probe-decides-the-transport](providers.md#the-probe-decides-the-transport)).
-- Whether the sandbox matches `~/**/secrets/**` against the real path when
-  the home directory is a symlink is unverified; the rule itself works on
-  the real passwd home.
-
-The product repository has no directory named `secrets`, so sessions that
-build the product are not denied their own tree.
+Outside the code's reach: the exported git-crypt key's placement; the keychain, a
+daemon; whether the sandbox matches case-variant spellings on a case-insensitive
+volume. The product repository has no directory named `secrets`.
 
 ### Obligation 1: the deny fragment
 
-The rule is never wider than the deny it relies on. The deny has two
-halves, because the sandbox's filesystem deny governs shell commands only
-and not the Read tool. The fragment is these two halves and nothing else;
-the product's `.claude/settings.json` carries them, and a site repository
-carries the same fragment in its own `.claude/settings.json`:
+The sandbox's filesystem deny governs shell commands only, not the Read tool, so the
+deny has two halves. A site repository carries this fragment in its
+`.claude/settings.json`:
 
 ```
 {
@@ -116,61 +48,27 @@ carries the same fragment in its own `.claude/settings.json`:
 }
 ```
 
-- `~/` anchors at home. A bare `**/secrets/**` in a project's settings
-  resolves against the project root and covers nothing outside the
-  repository.
-- `/**` covers the subtree; `secrets/*` would match a literal child named
-  `*`.
-
-The fragment binds only where the operator's user settings enable the
-sandbox (`sandbox.enabled`); a project file cannot turn it on.
-
-The product's `.claude/settings.json` also allows read-capable shell
-commands (`Bash(cat:*)`, `Bash(git:*)`, `Bash(python3:*)` and others).
-They are the product's, not part of the fragment, and a site repository
-does not copy them for the store's sake. That allow list is safe only with
-the sandbox on: without it the `Read(...)` deny reaches the Read tool
-alone, and an allowed `cat` of a store file runs with no prompt. Nothing in
-the product can test that the harness honours it; the operator verifies
-after the merge ([What the operator still
-verifies](#what-the-operator-still-verifies)).
+`~/` anchors at home; a bare `**/secrets/**` resolves against the project root. `/**`
+covers the subtree. The fragment binds only where the operator's user settings enable
+the sandbox, and the product's allow list of read-capable shell commands is safe only
+with the sandbox on.
 
 ### Boundary 2: the converge
 
-A converge loads site code (roles, plugins, configuration, inventory) into
-the process that holds the store, past any read deny. So no agent-written
-code runs there, and that rests on the repository workflow, not on a
-sandbox fact:
-
-- agents write only in their worktrees and commit on agent branches; the
-  operator merges;
-- converge runs only merged code, from the operator's root checkout of the
-  site repository on `main`;
-- a session started in the root checkout is the operator's own.
-
-`fundament converge` refuses a site or product checkout that is not a
-clean clone on `main`, before the store opens: a guard against converging
-an agent's worktree by mistake, not a proof
-([../converge/index.md#the-second-boundary](../converge/index.md#the-second-boundary)).
-
-Agents never touch the store. They declare slots in the model; the
-operator's converge creates what is missing in phase 0 through
-`secret_gate` ([ansible.md#secret_gate](ansible.md#secret_gate)).
+A converge loads site code into the process that holds the store, past any read deny.
+So no agent-written code runs there: agents write in worktrees and commit on agent
+branches, the operator merges, and converge runs only merged code from the operator's
+root checkout of the site repository on `main`.
+[../converge/index.md#the-boundary](../converge/index.md#the-boundary) refuses anything
+else, a guard against a mistake rather than a proof. Agents never touch the store: they
+declare slots in the model, and the operator's converge creates what is missing in
+phase 0.
 
 ### Obligation 2: the converge's inputs
 
-The site repository's root checkout, and the product's when the runner
-runs from source, lie outside any agent's write allow: an agent that
-writes there places code in the next converge.
-
-Store git is hermetic, so git configuration runs nothing inside the
-store's transaction ([providers.md#hermetic-git](providers.md#hermetic-git)).
-`fundament converge` does the same for Ansible: `ANSIBLE_*`, `~/.ansible`
-and every `ansible.cfg` no longer reach it
-([../converge/index.md#hermetic-ansible](../converge/index.md#hermetic-ansible)).
-The ssh and git programs it resolves on `PATH` run with the automation key
-or the store; whether `PATH` joins this obligation is open
-([../decisions/2026-10-28-converge-runner.md#open](../decisions/2026-10-28-converge-runner.md#open)).
+The site's root checkout, and the product's when the runner runs from source, lie outside
+any agent's write allow. Store git and the converge's Ansible are hermetic, so neither
+configuration runs anything in the process.
 
 ## The package
 
@@ -271,7 +169,7 @@ from `secret put --replace` (exit 2). It is for a value whose public half
 hosts already trust, where a swap in one step leaves a key no host
 accepts and no login to deliver the new one with. The catalogue pins
 `site/automation-key`
-([../base/admin_keys.md#rotating-the-automation-key](../base/admin_keys.md#rotating-the-automation-key)).
+([../base/admin_keys.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key)).
 A pointer shares the attribute with its owner like every other slot
 field. `rm` and a create-only `put` stay open, so the procedure goes
 through them; without its first step they are the same lockout, which
@@ -328,48 +226,14 @@ The SHA256 fingerprint is the spelling `ssh-keygen -l` prints.
 
 ### The pair check
 
-`public_of` refuses a value that is not of the generator's kind
-(`GeneratorError`): garbage, a passphrase-protected key, a key of another
-type than ed25519 or rsa, an RSA key OpenSSL's key check rejects, an
-OpenSSH file whose header key differs from its private section, a
-truncated or malformed file. `ssh-key` also refuses, on every path:
-
-- anything but one armoured block: after stripping, the value begins with
-  the BEGIN line and ends with the END line, with no second marker;
-  lines are split on `\n` only, so a CRLF file is refused, as
-  `ssh-keygen -y` refuses it; the body must be valid base64
-  (`b64decode(..., validate=True)`), decoded before `cryptography` reads
-  the file, because the library finds a block anywhere in the value and
-  decodes it leniently, so text around it would be stored as the secret;
-- a key of another type than the slot's `type`;
-- an rsa key below 2048 bits or with an exponent other than
-  `SshKey.RSA_E`.
-
-An accepted import is stored as the stripped block plus one newline
-(`Generator.stored`, which `ssh-key` overrides and every other generator
-leaves as the value): `Store.put` applies it after the kind's normalise
-and before the pair check, because `ssh-keygen -y` refuses a file
-without its final newline or with blank lines before the block. The
-block, the pair check and the public half are unchanged by it.
-
-On top of what the library checks, `ssh-key`
-checks the pair against the public key the OpenSSH private file carries
-in its header (the key `ssh-keygen -y` prints), on every path (`init`,
-`put`, `put --replace`, the import):
-
-- the public key derived from the private section must equal the
-  embedded one;
-- a signature made with the private key must verify with the embedded
-  key, for ed25519 and rsa.
-
-`cryptography` builds an ed25519 key from its seed and never compares it
-with the embedded public key, and it exposes no way to read that key, so
-`generators._embedded` reads it from the header of the checked body in a
-few stdlib lines, after `cryptography` has accepted the file. The slot's public half
-already in the public root is compared by the store, for every pair
-generator ([Public halves](#public-halves)).
-Keys the earlier generator wrote load unchanged and derive the same public
-halves and fingerprints; the tests carry such keys as fixtures.
+`public_of` refuses a value that is not of the generator's kind: garbage, a
+passphrase-protected key, another type than ed25519 or rsa, an RSA key OpenSSL rejects, a
+truncated file. `ssh-key` also refuses anything but one armoured block (the library would
+find a block anywhere, so text around it would be stored as the secret), a key of another
+type than the slot's, an rsa key below 2048 bits or with another exponent, and a private
+section that does not match or sign for the public key in the file's header, since
+`cryptography` builds an ed25519 key from its seed and never compares the two. An accepted
+import is stored as the stripped block plus one newline, as `ssh-keygen -y` needs.
 
 ## Store operations
 
@@ -466,10 +330,7 @@ checkout = "/home/admin/secrets/example-store"
 FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
 ```
 
-- No file is no settings, not an error. A file left only at the place
-  before `fundament-secrets` 0.3.0 (`~/.config/fundament/<site>.toml`) is
-  not read and nothing migrates it; the `unconfigured` status of each
-  provider names it and the new path (`Provider.hint`).
+- No file is no settings, not an error.
 - The file read, the default or one passed to `open_store`, must pass the
   path rule ([Boundary 1](#boundary-1-the-path-rule)), be owned by the
   calling user and not be group or other writable; otherwise
@@ -506,63 +367,25 @@ slot derives is refused where a slot is required
 
 ## Public halves
 
-`init` writes the public half of a generated secret, and `put` the half
-of a value imported into a slot with a pair generator, to
-`<public root>/<ref>.pub` (`<site_dir>/public` unless the caller names
-another, [Store operations](#store-operations)): the bytes a consumer installs verbatim (the
-OpenSSH line, the WireGuard public key) and a newline, mode 0644,
-create-only. The half's directory is opened by
-`fundament_secrets.open_dir(path, create=True)`: from `/`, one component
-at a time, `O_DIRECTORY|O_NOFOLLOW`, each missing component made relative
-to its parent's descriptor; a link or a non-directory at any component is
-an `OSError` naming it. The leaf is created `O_EXCL|O_NOFOLLOW` relative
-to that descriptor and its mode set on the open file. A link at any
-component refuses the write ("component <c> is not a directory of its
-own"), with no window between a check and the write; the object checked
-is the object written. The tool does not commit it; the operator commits it to the
-site repository (`secret put` prints the file to commit). A public file
-present without its private ref makes `init` refuse (remove it, or import
-the private half), and `check` reports it.
+`init` writes the public half of a generated secret, and `put` the half of a value imported
+into a slot with a pair generator, to `<public root>/<ref>.pub`: the bytes a consumer installs
+verbatim and a newline, mode 0644, create-only, opened by descriptor from `/` so no link can
+redirect it. The operator commits it to the site (`secret put` prints the file). A public file
+without its private ref makes `init` refuse, and `check` reports it.
 
-For `put`, the value must be what the slot's generator makes, else the put
-is refused naming the ref and nothing is stored
-([The pair check](#the-pair-check)). A half already in place and equal
-stays; a different one refuses the put (`SecretExists`, naming `put
---replace`), and `--replace` swaps both. The old half is read, removed and the new one written through
-descriptors walked from `/` (`open_dir`, `O_NOFOLLOW`; the leaf is opened
-`O_NONBLOCK` and refused unless a regular file, so a FIFO planted as the
-half neither hangs the put nor is read or removed), inside the put's error handling. When anything
-fails after the old half was touched, the old half is put back, unless
-this put's private value is verifiably the stored one: an interrupt after
-a stored replace keeps the new pair, and another writer's value winning a
-race does not keep this put's half.
+For `put`, the value must be what the slot's generator makes, else nothing is stored. A half
+already in place and equal stays; a different one refuses the put, and `--replace` swaps both,
+restoring the old half if anything fails before the new value is stored.
 
-The public file is written before the private half is put
-(`Store._put_with_public`, shared by `init` and `put`), so no failure
-leaves a private key that nothing can pair again:
+The public file is written before the private half is put, so no failure leaves a private key
+nothing can pair again. A failed put: present in the provider (a commit not pushed), the file
+stays; absent, it goes; when `exists` itself fails it stays, since an orphan is a `check` finding
+while a lost half is unrecoverable. `SecretExists` or `TransactionConflict`: another writer won,
+the file goes.
 
-- the put fails: `init` asks the provider whether the private ref exists
-  ([providers.md](providers.md): a failed `put` does not say). Present (a
-  commit not pushed, an interrupt during or after the push): the file
-  stays, and the operator commits it with the site as usual. Absent (a
-  rolled-back commit): the file is removed. When `exists` itself fails the
-  file stays: an orphan public file is a `check` finding, a lost public
-  half cannot be recovered without the private one;
-- the put fails with `SecretExists` or `TransactionConflict`: another
-  writer's value won (another controller's clone), so the public file
-  written here belongs to a key that was never stored and is removed. On
-  that controller `check` then reports "private without public" for the
-  ref, which is true: the public half is the winner's, committed in the
-  winner's site checkout;
-- a public file that appears between the check and the write stops `init`
-  before the put ("appeared meanwhile; nothing stored").
-
-`check` reports a stored `generate` ref of a `pair` generator without its
-public file ("private without public"). It does not repair it: deriving the
-public half needs the private one, which the tool never reads back for
-that. The operator imports the same value again with `put --replace`,
-which writes the half, or removes the ref and runs `init` again; on a
-`pinned` slot, `rm` and a create-only `put` of the same value.
+`check` reports a stored `generate` ref of a `pair` generator without its public file; it does not
+repair it. The operator imports the same value again with `put --replace`, or removes the ref and
+runs `init`; on a `pinned` slot, `rm` and a create-only `put`.
 
 ## What a site provides
 
@@ -598,46 +421,8 @@ which writes the half, or removes the ref and runs `init` again; on a
 
 ## What the operator still verifies
 
-Nothing of this has run outside the agent sandbox and a local bare remote:
+On a real Mac outside any sandbox: the keychain probe (`tools/probe/README.md`) and `max_bytes`,
+measured by its size step; until set, the keychain provider is `unconfigured`. On a controller that
+runs agents, the deny fragment: as an agent, a sandboxed listing of the store directory and a
+Read-tool read of a file there must both be refused, also through a case-variant segment.
 
-- The keychain probe on a real Mac outside any sandbox, and its reading:
-  [providers.md#the-probe-decides-the-transport](providers.md#the-probe-decides-the-transport).
-- `max_bytes` of the keychain, measured by the probe's size step; until
-  set, the keychain provider is `unconfigured`.
-- Sync to the second admin's Mac: the item, written on one Mac into the
-  shared group, read byte-identical on the other.
-- The git-crypt transaction cases a, b and d on the real remote with two
-  controllers.
-- The deny fragment, after the merge into a checkout an agent session
-  starts in, with the sandbox enabled in the operator's user settings.
-  Each test runs as an agent and must be refused; the rule reads paths
-  only and cannot see the sandbox:
-  - a sandboxed listing of the store directory, and a Read-tool read of a
-    file there;
-  - the same two through a case-variant segment, a sandboxed `cat` and a
-    Read-tool read of the same file, on a case-insensitive volume
-    ([Boundary 1](#boundary-1-the-path-rule));
-  - where the store's parent directory is in an agent's write allow, a
-    rename of the `secrets` directory, which would move the whole tree out
-    from under the deny; the product adds no rule for it.
-
-```
-ls ~/<path>/secrets/<store>
-```
-
-```
-cat ~/<path>/SECRETS/<store>/.fundament-store
-```
-
-```
-mv ~/<path>/secrets ~/<path>/s2
-```
-
-- The operator's own user-level deny. A pattern with one star,
-  `Read(~/**/secrets/*)`, protects at most the direct children of
-  `secrets`, not the store's files below it; it becomes
-  `Read(~/**/secrets/**)`, and the sandbox paths likewise, before the
-  store is relied on. The tests above then run against it.
-
-The procedure and the results tables for the first four:
-`tools/probe/README.md`.

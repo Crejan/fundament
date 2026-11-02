@@ -11,12 +11,10 @@ Parsing and checks are `load_cloud.py`; queries `cloud.py`.
 A `cloud` provider in `site.yml` names its driver, its accounts with their
 purpose (`service`, `booking`, `image`) and the image prefix the bake
 program writes under. Each account has its own credential slot
-(`site/provider/<provider>/<account>/token`, gate `stop`), replacing
-revision 3's one provider token: a booking service and an image bake run
+(`site/provider/<provider>/<account>/token`, gate `stop`): a booking service and an image bake run
 with credentials that cannot do each other's work.
 
-Two switches are off in the product and the site's to set (decision 32
-C2): `ipv4_only` forces IPv4 resolution of the provider API, `ingress`
+Two switches are off in the product and the site's to set: `ipv4_only` forces IPv4 resolution of the provider API, `ingress`
 lets the driver render the flows to its VMs into the provider's firewall.
 `provider_ingress(site, provider)` gives those rules per host, from
 `flows_to`, and is empty while `ingress` is off: the flows stay the one
@@ -52,8 +50,7 @@ region=None)` gives a family's rows in a region or any. A placement's
 provider. A row's image name starts with its provider's `image_prefix`,
 the namespace the bake program writes under; one row per provider, family
 and region, a row without a region being its own key (the any-region row
-and a region's row are no duplicates). Revision 3's `virt.yml` `templates` and `guests.cloud_templates`
-are deleted: one registry, one reader.
+and a region's row are no duplicates).
 
 The bake ledger (what was baked when, from which inputs) is not model data:
 only the bake program and the operator read it, no query or converge does.
@@ -64,16 +61,16 @@ the ledger is how it came to exist.
 
 An estate is one booking deployment: the `cloud-booking` service that books
 nodes, the provider account it books on, the node class booked nodes take
-their values from (nodes are no model hosts, decision 36 C5), the families,
+their values from (nodes are no model hosts), the families,
 the warm pool, the receiver it notifies, the node group, the tunnel, the
 `node-anchor` service and its public endpoint. The booking program lives in
-its own repository (decision 32 C1); the estate is what the product's
+its own repository; the estate is what the product's
 deploy role, anchor reconciler and node-push contract read.
 
 Load-bearing rules:
 
 - **One active booking host.** `standby` is a cold host with no tunnel row
-  (decision 33); a standby that is the booking host is refused, and so is
+ ; a standby that is the booking host is refused, and so is
   one that is no host of a machine kind (`load_cloud.STANDBY_KINDS`: no
   device, no appliance), since the booking service moves onto it. Exactly one
   booking service active per account is the booking repository's lease, not
@@ -100,7 +97,7 @@ and are the README's.
 A segment of role `node-tunnel` carries the nodes' /32s, allocated at run
 time by the booking service, so the model holds only two rows: the first
 host index is the anchor's, the next the active booking host's, the one
-management peer. A third row is refused (decision 33: one management peer
+management peer. A third row is refused (one management peer
 per anchor, the assumption the node-push contract and the reconciler state).
 Both rows sit on WireGuard interfaces; the segment has no pool, and its
 prefix leaves at least one host address beyond the two rows. These shape

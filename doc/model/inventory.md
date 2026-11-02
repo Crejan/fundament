@@ -14,8 +14,7 @@ hand-managed VM with a personal login) is a model host without the
 `managed` class, with `login` (the user, a login name
 ([people.md#logins](people.md#logins)), and how it becomes root) and
 optionally `reach` (the carrier host it is reached through). There is no
-second inventory source: the model is the one owner of names (decision 36
-C5). `login` and `reach` on a managed host are refused, since a managed
+second inventory source: the model is the one owner of names. `login` and `reach` on a managed host are refused, since a managed
 host's login is the product's; `reach` needs `login`.
 
 A carrier is a direct ssh hop that lands on a segment the target holds:
@@ -57,8 +56,7 @@ remember.
 
 ## Host keys
 
-Every host a run reaches has an `ssh-host-key` slot (decision 36 C2 as
-revised). The model declares the slots and never records a key itself;
+Every host a run reaches has an `ssh-host-key` slot. The model declares the slots and never records a key itself;
 how a run checks host keys against them, strict where the site holds a
 key and trust on first use only where it holds none, is the converge's:
 [../converge/index.md#host-keys](../converge/index.md#host-keys).
@@ -102,8 +100,7 @@ each with its reasons: the scraper (where it is a scrape target), the `dns`
 and DHCP providers serving its segments, the router of each routed segment
 it is on, the directory (a realm member), and the hosts running backup
 entries whose source is on it. A one-host converge extends its targets by
-these and runs the same hub-refresh phase a whole-site converge runs
-(decision 37); a parked host has none and is no one's hub. The reasons are
+these and runs the same hub-refresh phase a whole-site converge runs; a parked host has none and is no one's hub. The reasons are
 named so the refresh can run only the parts a hub needs.
 
 ## The projection
@@ -195,7 +192,7 @@ inventory plugin refuses both again before it adds a host
 ### Unreachable hosts
 
 A managed host no connection derives for, and a play target whose carrier
-has none (a host no flow admits, a device), loads: decision 43. Loading
+has none (a host no flow admits, a device), loads. Loading
 serves more than the converge (the secret CLI, the state report, every
 query read the site while a flow is still being declared), so one
 undeclared flow must not block every other reader; the converge needs the
@@ -226,13 +223,12 @@ no finding.
 
 `refused_inputs(site)` maps every converged host (not a device, not
 parked) whose bindings return a `Refusal` to `{<role>.<option>: why}`
-(`profile_table.binding_refusals`). Like an unreachable host it loads
-(decision 51): `Site.findings` carries each line, the projection writes no
+(`profile_table.binding_refusals`). Like an unreachable host it loads: `Site.findings` carries each line, the projection writes no
 value for the input, and the runner's pre-flight refuses the host as a
 target ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)).
 The role stops on its own as well: the input is required, or its guard
 refuses the empty value. The refusals the base profile's bindings make:
-[../base/index.md#refusals](../base/index.md#refusals).
+[../base/index.md#refusals](../linux.md).
 
 ## What a site provides
 

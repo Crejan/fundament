@@ -65,7 +65,7 @@ What a row says of the person:
   would be a second home that could disagree.
 - **Keys.** Rows of `{key, verified_on?}`, never bare strings: the date a
   key was compared with its owner in person is recorded beside it (recorded,
-  never proven). The keys are exact on both backends (decision 39): the
+  never proven). The keys are exact on both backends: the
   model's list is the whole attribute, set, never appended. A key is a
   whole `authorized_keys` line: type, base64 blob and an optional
   printable comment (`load_identity._KEY`, matched whole); options before
@@ -75,14 +75,14 @@ What a row says of the person:
   person gets a shell ([Local users](#local-users)). It is a local-backend
   field: on a directory site the login gate decides how a person logs in,
   and no load rule reads `login` there
-  ([../identity/index.md#how-a-person-logs-in](../identity/index.md#how-a-person-logs-in)).
+  ([../identity/index.md#how-a-person-logs-in](../linux.md#identity_client)).
 - **Profile, quotas, deliveries.** The person profile applied at onboard
   and the person's overrides of it ([Person profiles](#person-profiles)).
 - **Departure.** `left` is set exactly when `enabled` is false: a leaver
   has a date, an active person none. Every date in the person files is a
   real calendar date; an impossible one is one problem, not followed by an
   `enabled`/`left` one. A returning person is enabled with
-  `left` cleared and keeps login and uid (decision 38 C2).
+  `left` cleared and keeps login and uid.
 - **Mail.** Required where a delivery the person's profile switches on
   addresses persons by mail.
 
@@ -114,7 +114,7 @@ lookup-shaped delivery parameter is refused at load, as a role param is
 deliveries and parameters (person over profile over default), quotas
 (person over profile over the homes parent's quota).
 `people.yml`'s two numbers are required once a person exists: they gate
-`retire` and the recovery-window alert (decision 38 C3, C5).
+`retire` and the recovery-window alert.
 
 ### Retired ids
 
@@ -145,14 +145,14 @@ rule per `access` entry with the class's hosts, `all` standing for every
 joined host. `access` names role groups only.
 
 `realm.hbac` (`enforced` or `allow-all`) is required on a directory site,
-with no default (decision 41). The identity converge sets the directory's
+with no default. The identity converge sets the directory's
 built-in allow-all rule to match; flipping to `enforced` runs a preflight
 first (every scoped rule exists and is enabled, every bound group has a
 member) and stops with the list instead of locking anyone out. The rule is
 disabled, never deleted, so re-enabling it stays the break-glass. Neither
 value is a safe default: `enforced` would lock out every host no access rule
 names on a realm running allow-all today, and `allow-all` would make the
-unsafe state the unstated one. Decision 10's authoritative membership binds
+unsafe state the unstated one. Authoritative membership binds
 only with allow-all off.
 
 Refused at load:
@@ -180,7 +180,7 @@ Queries the identity client binds:
   command accounts, then every active account flagged `unattended`, each
   sorted, each once; a name that is no `LOGIN` raises. Nobody types a
   second factor for them
-  ([../identity/login_gate.md](../identity/login_gate.md)).
+  ([../identity/login_gate.md](../linux.md#login_gate)).
 - `infopipe_readers(site, host)`: the `infopipe_readers` of the types of
   the services the host provides, sorted, each once.
 
@@ -216,10 +216,10 @@ Accounts have the two homes grants have: the site's `accounts` and the
 `accounts` blocks of active types and classes, merged
 (`active_accounts(site)`). A product type that needs an account (the IdP's
 bind account) ships it and it exists only where the type is bound; product
-names are the product's (decision 1). A site account named like a
+names are the product's. A site account named like a
 contributed one, and one name from two entries, are refused.
 
-- `home` is a path, not a switch: revision 3's boolean is replaced, so a
+- `home` is a path, not a switch, so a
   renderer never invents the directory. It is absolute, normalized and not
   `/`, and never on a `bind` account, which is a directory entry that never
   logs in.
@@ -231,8 +231,7 @@ contributed one, and one name from two entries, are refused.
 - `known_by` names the group that knows a `shared` account's password
   (only with `auth: password`). `known_by(site, group)` gives the accounts
   an offboard of a member of that group marks for rotation; the next
-  converge rotates and reports to whom to hand the new value (decision 38
-  C1). A site that names no `known_by` keeps no rotation duty.
+  converge rotates and reports to whom to hand the new value. A site that names no `known_by` keeps no rotation duty.
 
 ## Local users
 

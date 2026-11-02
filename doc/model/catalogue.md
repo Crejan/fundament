@@ -180,16 +180,15 @@ providers outside the realm trust the realm CA and restart these units
 when the trust changes; unit names checked at load, since a site
 catalogue may declare types, and each must be one of the type's own
 `units`, since `ca_trust` restarts by name;
-[../identity/ca_trust.md](../identity/ca_trust.md)) and
+[../identity/ca_trust.md](../linux.md#ca_trust)) and
 `infopipe_readers: [login]` (the service's logins that read user
 attributes over SSSD's InfoPipe;
-[../identity/identity_client.md#what-the-binding-emits](../identity/identity_client.md#what-the-binding-emits))
+[../identity/identity_client.md#what-the-binding-emits](../linux.md#identity_client))
 on a type; `presence`, `encrypted`,
 `realm` ([inventory.md#realm-members](inventory.md#realm-members)) and
 `profiles` ([roles.md#the-profile-table](roles.md#the-profile-table)) on a
-class. The `directory` block (the directory's user and group containers)
-replaces revision 3's `directory: true` flag: the IdP's federation needs
-the containers, and a flag beside them would be a second switch.
+class. The `directory` block (the directory's user and group containers): the IdP's federation needs
+the containers.
 
 A block is **active** while its type has a provider or its class a host,
 implied classes counting (`active_types`, `active_classes`). Every

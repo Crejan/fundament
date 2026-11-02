@@ -12,7 +12,7 @@ only documents the action of its name.
 | `secret_file`, `secret_put`, `secret_init`, `secret_gate` | action | `doc/secret-store/ansible.md` |
 | `site` | inventory | `doc/converge/index.md#the-inventory-plugin` |
 | `preflight` | action | `doc/converge/index.md#convergeyml` |
-| `controller_files` | action | `doc/host/kit.md#controller-files` |
+| `controller_files` | action | `doc/core.md#controller_files` |
 | `report` | callback | `doc/converge/index.md#the-report` |
 | `converge` | playbook | `doc/converge/index.md#convergeyml` |
 

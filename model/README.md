@@ -268,7 +268,7 @@ that holds the refs under it; `doc/secret-store/providers.md`) and
 key points at) and `controller` (where the controller runs: a source group
 or `{segment: <name>}`, required while the reserved group `admin-sources`
 has members and lying inside them; `connection` checks the rules from it). The site has no name prefix: paths, unit, metric and
-environment names are the product's own (`doc/host/index.md#product-names`)
+environment names are the product's own (`fundament_host.names`)
 and class tags live in the site's export namespace.
 
 ### segments.yml
@@ -343,7 +343,7 @@ container or VM `placement`, and:
   cycle), one holding no segment of the target (the hop lands on a shared
   one; no fallback to another address). A carrier reached through its node
   by `pct` (no ssh hop) or without a derivable connection depends on the
-  flows: the target is a check finding (decision 43), unreachable and
+  flows: the target is a check finding, unreachable and
   projected without a jump, and the site loads.
   `sudo-password` derives the host slot `become-password` (gate `stop`).
 - `parked` (false): kept in the model, reached by no converge. A parked host
@@ -517,7 +517,7 @@ converge would stamp and later delete the built-in), and the
 realm-management roles an `sso` service account may hold (reads only). The
 recovery group holds no grant. An `idp` needs a public publication and a
 directory to federate (a site with local users is
-refused, decision 35 C4); one per site.
+refused); one per site.
 
 A type's `sso` block: `{protocol: oidc, callback, backchannel_logout,
 logout_return?, groups = false, group_params = [], public = false,
@@ -658,8 +658,7 @@ order, the flow description as the comment. A derived flow's term names a
 network and service set of its own (`flow-<name>`); the internet is
 `internet` with `site` as `destination-exclude`; a flow to an interface
 matches `source-interface` on the host. `targets` maps `input` and
-`forward` to Aerleon header targets (default nftables). Where no flow
-changed, the export is the one revision 2 wrote.
+`forward` to Aerleon header targets (default nftables). 
 
 ### identity.yml
 
@@ -670,8 +669,7 @@ changed, the export is the one revision 2 wrote.
   description, display_name?, eku?, acl?, requires_group?}`; `hbac` is
   `enforced` or `allow-all`, required on a directory site with no default:
   the identity converge sets the directory's built-in allow-all rule to match
-  and asserts it (decision 10's authoritative membership binds only with it
-  off); `allow-all` beside a person profile whose role group no access rule
+  and asserts it; `allow-all` beside a person profile whose role group no access rule
   names is refused, and so is `enforced` while a realm member (a host whose
   classes carry the directory client) is named by no access entry, `all`
   included: the message lists the members (the converge preflight checks
@@ -704,7 +702,7 @@ changed, the export is the one revision 2 wrote.
   account is a local user: `uid` required (unique with the persons'), its
   groups with a gid. `known_by` (a `shared` account with `auth: password`)
   names the group that knows the password: `known_by(site, group)` gives the
-  accounts an offboard of a member marks for rotation (decision 38 C1). A
+  accounts an offboard of a member marks for rotation. A
   type or class may contribute an `accounts` block, merged like grants and
   active with its entry; a site account named like a contributed one, or one
   name from two entries, is refused. Every `password` or `keytab` auth has
@@ -721,7 +719,7 @@ entry with the class's hosts), `watched_groups`, `grants_on(site, host)`.
 
 Catalogue blocks: `grants` (as above) and `command_accounts`: name ->
 `{command, from, expiry_days, at, grant?}` on a type or class, the forced-command
-accounts of decision 29 on either backend. `command` starts with a kit
+accounts on either backend. `command` starts with a kit
 program's name (resolved against the kit prefix at converge) or a
 distribution binary's absolute path. A class's account lands only on its
 hosts that provide an `ssh` endpoint, and an account no host carries
@@ -743,13 +741,13 @@ quotas?, deliveries?, left?, root?, groups?, enabled?}`: one row per person,
 for both backends. `display` defaults to "given family" and is the gecos;
 `keys` are `[{key, verified_on?}]` (an SSH public key line, the date its
 owner compared it in person: recorded, never proven), exact on both
-backends (decision 39); `login` is `key` (default), `password`,
+backends; `login` is `key` (default), `password`,
 `key+password` or `none`; `profile` a person profile (required unless
 `people.yml` has a `default_profile`); `quotas` `{home?, offsite?}` over the
 profile's and the provider's (the homes parent's `homes.quota`);
 `deliveries` delivery -> params over the profile's; `left` the departure
 date, set exactly when `enabled` is false (a returning person is enabled with
-`left` cleared, decision 38 C2); `mail` required where a delivery the
+`left` cleared); `mail` required where a delivery the
 profile switches on addresses persons by mail; `root` (false) puts the keys
 into root's key file (`root_keys`). There is no `name`. On a site
 without a directory `groups` and `uid` are required and every named group
@@ -767,7 +765,7 @@ accounts, and on a site without a directory no uid equals a group's gid
 deliveries: {<delivery>: bool}, quotas?, params?}}`; the two numbers are
 required once a person exists (a leaver is retired only past
 `retention_days`, an open recovery window alerts after
-`recovery_max_hours`, decision 38 C3, C5). A profile's `groups` hold exactly
+`recovery_max_hours`). A profile's `groups` hold exactly
 one role group and entitlements, no builtin group and not the IdP's recovery
 group; `deliveries` names every active delivery, on or off (no default),
 switches on only active ones; `params` are delivery params. On a site
@@ -960,8 +958,7 @@ refused because its node is names the node and gives the node's reason).
   poll_seconds?, retention_days?, max_wait_ceiling?, notify: {receiver},
   group, tunnel, anchor, endpoint, zone, automation_keys?}`: one booking
   deployment. `booking` is a `cloud-booking` service, `anchor` a
-  `node-anchor` service; `standby` a cold host with no tunnel row (decision
-  33), of kind `machine`, `vm`, `container` or `cloud_vm`; `node_class` the
+  `node-anchor` service; `standby` a cold host with no tunnel row, of kind `machine`, `vm`, `container` or `cloud_vm`; `node_class` the
   class booked nodes get their values from (nodes are no model hosts), one
   whose `kinds` admit `cloud_vm`; `warm` and `per_pair` at most `max`, the
   bound of the whole pool; every family has a registry row of the provider; `group`
@@ -1036,7 +1033,7 @@ with its reasons: `scrape` (the metrics servers, where it is a scrape
 target), `dns` and `dhcp` (the providers serving its segments), `router`
 (the appliance of each routed segment it is on), `identity` (the directory,
 where it is a realm member), `backup` (the hosts running backup entries
-whose source is on it). A one-host converge refreshes them (decision 37).
+whose source is on it). A one-host converge refreshes them.
 
 `monitored_units(site, host)` is the units of the services it provides, of
 its jobs and of the blocks of its types and classes; `diag_nouns(site)` the
@@ -1098,7 +1095,7 @@ Python:
   entity attribute.
 
 An `encrypted` class declares the host slot `disk-passphrase` with the
-generator `password` (one passphrase per host, decision 26). The product
+generator `password` (one passphrase per host). The product
 types and classes declare the credentials the area specifications name:
 `identity` its admin and directory-manager passwords, `dashboards` its
 admin password, `pxe` the installer passphrase and root hash (site),
@@ -1167,7 +1164,7 @@ function of the site: sorted hosts, groups and keys.
   (a play target's carrier included), with the reason; it is projected
   without `ansible_host`.
 
-The same reasons are the load's check findings (decision 43), whose one
+The same reasons are the load's check findings, whose one
 home is `unreachable_targets(site) -> {host: Finding(host, via, rule, line)}`:
 every managed host and play target without a derivable connection; `via` the
 host whose connection failed on the way (a play target's carrier, a
@@ -1180,8 +1177,7 @@ pre-flight refuses a run whose target set holds one.
 
 `host_keys(site) -> {host: HostKey(ref, public)}`: each managed host's and
 play target's `ssh-host-key` slot (a pointer resolved), from which the
-runner writes the run's `known_hosts` (decision 36 C2, revised: play targets
-get a slot too). `public` is true for a generated key, whose public half the
+runner writes the run's `known_hosts`. `public` is true for a generated key, whose public half the
 store writes under `public/`, and false for a play target's slot, whose value
 is the public key lines; a play target whose slot is empty is scanned on
 first contact, its fingerprint reported, and the host refused until the
@@ -1204,79 +1200,3 @@ services per provider) are exported, never read back.
 A second site is a directory of its own, written like the first: there is
 no inheritance between sites. A portable part of a site is more segments,
 routed somehow, with hosts and services declared like anywhere else.
-
-## Revisions
-
-- 1 - the prototype: address plan, hosts, services, flows, storage.
-- 2 (`fundament-model` 0.2.0) - no twin, one role per segment, DHCP and PXE
-  as services, the Aerleon export, stable keys.
-- 0.3.0 - the secret store binding (`site.yml` `secrets`) and the site view.
-- 3 (`fundament-model` 0.4.0) - the catalogue in the package with a site
-  layer, typed parameters and catalogue blocks; interfaces and host
-  network attributes, hardware board facts; service types for every area,
-  search lists and name flags; egress, masquerade, internet and interface
-  targets, derived flows; guests, clusters and the mount row; pools,
-  snapshots, volumes, shares per protocol and backups; persons for both
-  account backends, grants, accounts and command accounts; presence,
-  maintenance and observability; publications, certificates and public
-  records; the secret site view.
-- 0.4.1 - the revision 3 review fixes: one login grammar; pointers checked
-  like derived slots, `shared_slots` on catalogue slots only, no prefix pairs;
-  account auth backed by a slot row; name clashes and the product's system
-  logins refused; `*.yaml` files refused; derived client flows named per
-  provider; the DHCP broadcast term; forward port clashes refused; the memory
-  budget a loader check; the directory's id range; `egress: allow` rendered;
-  `site.yml controller` and `connection` from it; diag identities validated,
-  replica pools on their source pool's key; the product's credential slots.
-- 0.4.2 - the second revision 3 review fixes: a directory's `id_range` starts
-  at 1000 or above; the subset rule compares effective rules (a segment,
-  interface or internet target by its prefixes; ICMP types); a duplicate is
-  one with the derived flow's effect (class `normal`, no `log`); the site
-  layout is closed (any suffix case, nested and unknown directories); a
-  diag identity is a person or `diag-agent`; the group `sshd` is reserved;
-  `shared_slots` looks up catalogue slots before slots.yml rows; a command
-  account `from: site` takes its callers from `policy.yml command_callers`,
-  inactive without them, and `connection` ignores caller flows; a mail
-  receiver's optional SMTP AUTH record; the memory budget counts guest
-  defaults and keeps the profile's `memory_reserve` free.
-- 4 (`fundament-model` 0.5.0) - role parameters read from argument specs
-  into `roles.yml`, the `record` type, values on hardware rows and hosts; the
-  profile table (`profiles.yml`), CPU rows and hardware selection facts,
-  `role_list`, `params_for`, tiers derived from the services a host provides;
-  play targets outside the converge (`login`, `reach`), parked hosts, host
-  keys, `hubs_of` and the inventory projection; cloud provider accounts,
-  cloud VM placement, the template registry and booking estates in
-  `cloud.yml`, the node tunnel, the anchor endpoint as a dynamic record;
-  accounts with `uid`, `home`, `known_by` and contributed `accounts` blocks,
-  local service and shared accounts; persons with given and family names,
-  key rows, a login method, profile, quotas and a departure date;
-  `people.yml` with person profiles and retired uids; delivery contracts;
-  person slots per backend; vpn `members` and their identities; `realm.hbac`;
-  the `idp` type and binding, `sso` blocks, relying parties, portal sso,
-  `publish_defaults`, the derived clients, issuer and federation, their
-  flows and client-secret slots; the directory type's `directory` block;
-  pool `name` on the host and one `zfspool` storage across its nodes; image
-  `classes`, a guest's default image.
-- 0.5.1 - the revision 4 review fixes: `realm.hbac: enforced` names every
-  realm member; real calendar dates, a retired uid once, `hbac` only on a
-  directory site, no local uid equal to a gid; the load's check findings
-  (`Site.findings` and `unreachable_targets`, decision 43); OIDC relying parties' `redirect_uris`,
-  https `acs`; the engine's reserved client ids and service-account roles on
-  the `idp` type, a confidential client for a service account; no grant for
-  the recovery group; `rbac_role` from the directory's roles and on `bind`
-  only, `home` normalized and never on `bind`; `instance_name` unique per
-  provider and account; the tunnel and estate shapes (every `node-tunnel`
-  segment, `warm`, `standby`, `node_class`, room for a node, template
-  prefix and one row per provider, family and region); person slots follow
-  the delivery being on and the person being enabled; `zfs_dataset` of a
-  pool root; host names `managed`, `parked`, `all`, `ungrouped` refused;
-  `roles.yml` never read in a checkout and checked against `collections/` by
-  the build hook; one refusal for a site without its built `roles.yml`; the core
-  collection declares `community.proxmox`; play targets get an
-  `ssh-host-key` slot (gate `stop`), `host_keys` returns `HostKey`; the
-  distributions' system logins and groups as product data
-  (`system-accounts.yml`), `rlm` no reserved name any more; role
-  options may not take a name in `inventory.PROJECTED`; `tier_of` ranks the
-  client agents last, so the hubs land in `hub`; a carrier shares a segment
-  with its target and is no chain, a pct or unreachable carrier makes the
-  target a finding.

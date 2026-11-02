@@ -2,12 +2,11 @@
 
 What a site may put in a role of its own and what it may not. A site role
 runs on the host it configures, through the product role
-`fundament.linux.site_role` ([../converge/site_role.md](../converge/site_role.md));
+`fundament.linux.site_role` ([../linux.md#site_role](../linux.md#site_role));
 the controller child never loads it
 ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
 Code: `fundament_model.site_roles` (the tree check), `catalogue._site_rules`
-(the load rules), `rolespecs.read_roles` (the read path). Decision:
-[../decisions/2026-10-30-site-roles.md](../decisions/2026-10-30-site-roles.md).
+(the load rules), `rolespecs.read_roles` (the read path).
 
 ## Layout
 
@@ -175,9 +174,8 @@ raw: the escaping of [the report](../converge/index.md#the-report) does not appl
 - **No reboot.** `reboot` refuses a local connection. The role writes the
   distribution's flag (`fundament_host.updates.collect.REBOOT_FLAG`), which
   `fundament_reboot_required` reports on an apt host
-  ([../host/programs.md](../host/programs.md)). On a dnf host nothing reads the
-  flag a site role writes
-  ([../decisions/2026-10-30-site-roles.md#open](../decisions/2026-10-30-site-roles.md#open)).
+  ([../host/programs.md](../linux.md#ticket_sync)). On a dnf host nothing reads the
+  flag a site role writes.
   Nothing checks for the module; it fails on the host.
 - **Every mode stated.** The snapshot keeps no mode and the stage holds 0600
   files, so a `copy` or `template` that states none gets no intended mode.
@@ -185,7 +183,7 @@ raw: the escaping of [the report](../converge/index.md#the-report) does not appl
 - **Values through params.** One top-level variable per option, on a param
   level like any role's ([roles.md#parameter-values](roles.md#parameter-values)),
   strings never rendered
-  ([../converge/site_role.md#params](../converge/site_role.md#params)). Beyond
+  ([../linux.md#site_role](../linux.md#site_role)). Beyond
   that: the host's own facts, `ansible_facts[...]` included.
 
 ## What a site provides

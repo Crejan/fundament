@@ -90,7 +90,7 @@ never written to the controller's disk:
   unique. The module's digest is never passed on in the result.
   The temporary file is `.fundament-<name>.<random>`: unique, so a run
   killed before the rename cannot block the next, and carrying the
-  product's temp prefix ([../host/index.md#product-names](../host/index.md#product-names)),
+  product's temp prefix ([../host/index.md#product-names](../linux.md#the-library)),
   which the leftover sweep looks for. It is removed on any failure.
 - **`on_differ: fail`** (the default) keeps a present file with other
   content and fails: a key a target already uses (a pool key) is never

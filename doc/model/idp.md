@@ -20,7 +20,7 @@ blocks, `publish_defaults` and the engine's client rules (`clients`,
 
 Refused at load:
 
-- an `idp` on a site without a directory (decision 35 C4): the IdP
+- an `idp` on a site without a directory: the IdP
   federates the directory and holds no users of its own (35 C1); a local
   user source is a separate unit, built when a site asks;
 - two `idp` services: one issuer per site;
@@ -32,7 +32,7 @@ Refused at load:
 
 The binding's parameters with no product default (`browser_flow`,
 `sessions`, `offline_max`, `webauthn.rp_id`) are safety-relevant and
-declared, never defaulted, the pattern of decision 31.
+declared, never defaulted.
 
 ## The recovery group
 
@@ -42,14 +42,13 @@ and no person profile seeds, so membership is always a deliberate act. It
 holds no sudo grant either: a recovery window opens a login path, never a
 command. The person-profile and grant checks read it
 ([people.md#person-profiles](people.md#person-profiles)) and the people
-unit's alert watches its age (decision 38 C3).
+unit's alert watches its age.
 
 ## Consumers: the sso block
 
 A service type that signs its users in through the IdP declares an `sso`
 block: callback, logout, whether groups travel, whether it is a public
-client, an optional service account with its roles (off unless declared,
-decision 35 C5), whether a wildcard redirect is allowed, and how the
+client, an optional service account with its roles (off unless declared), whether a wildcard redirect is allowed, and how the
 offboard ends its sessions. `backchannel_logout` and `session_revoke` are
 one contract (K7): where the client takes no back-channel logout,
 `session_revoke` (by mail or login) is required, and only there, so an
@@ -122,7 +121,7 @@ cannot name.
 - `idp_federation(site)`: the directory's LDAPS URL, base, user and group
   DNs, bind account and its password ref, the group list. The DNs derive
   from the base domain and the `identity` type's `directory` block (user and
-  group containers), which replaces revision 3's `directory: true` flag.
+  group containers).
 - `idp_clients(site)`: above.
 - `idp_noninteractive(site)`: every active identity account, contributed
   ones included: a machine's login, never prompted.

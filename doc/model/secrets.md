@@ -91,7 +91,7 @@ login. Further:
   is a consumer relation the server theme adds. The store keeps the value
   after the join; the directory clears the one-time password when it
   issues the keytab, so the stored value works only while an entry is
-  armed ([../identity/index.md#boundary-with-the-server-theme](../identity/index.md#boundary-with-the-server-theme));
+  armed ([../identity/index.md#boundary-with-the-server-theme](../linux.md#identity_client));
 - per account of a cloud provider its credential, imported, in place of one
   token per provider; per estate the node login key and the notifier
   credential ([cloud.md](cloud.md));
@@ -116,10 +116,8 @@ hash (site), the controller's automation key (class `managed`, site) and
 the appliance's API pair, root hash, config push key and optional
 firmware subscription (class `firewall`). The rows, each commented with
 the specification it comes from, are `catalogue/service-types.yml` and
-`catalogue/classes.yml`; the list with its sources is
-[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md),
-its mail receiver row revised by
-[../decisions/2026-10-27-model-revision-3-fixes-2.md](../decisions/2026-10-27-model-revision-3-fixes-2.md).
+`catalogue/classes.yml`; the list with its sources is,
+its mail receiver row revised by.
 
 ## Person and account slots
 

@@ -100,8 +100,7 @@ Why this rule: it rests on declared order alone. The name the controller
 reaches the host by would move with a flow or the controller and rename
 hosts, which breaks keytabs. Cost: a multi-homed host whose wanted name is
 not on its first zoned attachment needs its segments reordered, until a
-declared attribute exists
-([../decisions/2026-10-28-base-roles.md#open](../decisions/2026-10-28-base-roles.md#open)).
+declared attribute exists.
 
 `query.name_on(site, host, segment)` is the host's name on one segment,
 `<host>.<zone>.<base domain>`, `None` where the segment has no zone: the

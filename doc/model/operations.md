@@ -34,12 +34,11 @@ then replace the derivation. Derived tiers hold converged hosts only
 `tier_of`, hubs and clients first and the appliance last: what everything
 else needs goes down last and comes back first. The hypervisor tier never
 reboots by the product (`operations.hypervisor`: a host that carries guests
-or has a class that may); a parked host has no tier. Revision 3's
-derivation from consumption (`operations.dependents`) is deleted.
+or has a class that may); a parked host has no tier.
 
 `tiers` stays the override for a host the derivation cannot place. A
 declared tier naming a hypervisor is refused: the hypervisor tier is
-never automatic (decision 22). Declared tiers otherwise override rather
+never automatic. Declared tiers otherwise override rather
 than being refused where the model could derive: "declare only where the
 model cannot derive" is a rule no loader check can run.
 

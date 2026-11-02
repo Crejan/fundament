@@ -6,15 +6,7 @@ never stores a site fact; it asks a query. The rule is
 `.claude/rules/model-first.md`; the schema, every file and field with its
 default, is [model/README.md](../../model/README.md). These pages are the
 mechanism: what the loader checks in which order, what each query derives
-from which entities, which assumption is load-bearing. Decisions:
-[../decisions/2026-10-27-model-revision-3.md](../decisions/2026-10-27-model-revision-3.md),
-revised by
-[../decisions/2026-10-27-model-revision-3-fixes.md](../decisions/2026-10-27-model-revision-3-fixes.md),
-[../decisions/2026-10-27-model-revision-3-fixes-2.md](../decisions/2026-10-27-model-revision-3-fixes-2.md)
-and
-[../decisions/2026-10-27-model-revision-4.md](../decisions/2026-10-27-model-revision-4.md);
-the OS fact:
-[../decisions/2026-11-02-os-fact.md](../decisions/2026-11-02-os-fact.md).
+from which entities, which assumption is load-bearing.
 
 | Theme | Page |
 |---|---|
@@ -54,7 +46,7 @@ is a site every query can answer. In order:
    `attachments/`, `catalogue/`, `catalogue/hardware/`) with the files
    and subdirectories each names; the top level's files are
    `loader.SITE_FILES`, the catalogue's `catalogue.CATALOGUE_FILES`, and
-   the others hold one file per entity (revision 4's `cloud.yml` and
+   the others hold one file per entity (`cloud.yml` and
    `people.yml` at the top, `profiles.yml` and `cpus.yml` in
    `catalogue/`, among them; a site's `catalogue/roles.yml` is refused by
    name, [site-roles.md](site-roles.md)). In each, a YAML suffix other than
@@ -76,7 +68,7 @@ is a site every query can answer. In order:
    the site reads (a named model file, a `*.yml` of a table or hardware
    directory, a public half, any file under `collections/`), for the
    converge's check of ignored files
-   ([../converge/index.md#the-second-boundary](../converge/index.md#the-second-boundary)).
+   ([../converge/index.md#the-boundary](../converge/index.md#the-boundary)).
 3. Every file is parsed into entities, each by its own `load_*` module.
    Parsing refuses shapes and vocabulary; it resolves nothing. Every
    pattern check matches the whole value
@@ -99,16 +91,6 @@ is a site every query can answer. In order:
    - a mapping key holding a newline or a NUL, since a key lands in problems and
      report lines as it stands.
 
-   The load also runs in the child's inventory plugin, the process that holds
-   the store, so no commit may stop it for long. A test holds every other parser
-   in `python/` and `collections/` to a short list, by `ast`: the build hook, the
-   secret CLI's operator input and a plugin's own documentation, none of them a
-   site file. Stated limits: the test reads import forms and `yaml.<name>`
-   attributes, so `importlib`, `__import__`, `sys.modules`, `getattr`,
-   ansible-core's own readers and `tools/` are beyond it, and nothing uses them
-   for this today; `load_bounded` opens what it is given, so a FIFO at a file's
-   path blocks a load of the operator's own working tree. A converge reads the
-   snapshot, and git holds no FIFO.
 4. Addresses and names resolve, then the network, guest, mount, cloud,
    service, DHCP and policy checks run against them.
 5. Staged checks, each only when everything before it passed: identity
@@ -152,7 +134,7 @@ one trailing newline allowed). An absent file is `None`, never a problem:
 the secret CLI loads the site before `init` writes the half.
 
 It is model data, not a role-side read: `bind_admin_keys` emits it into
-root's key file ([../base/admin_keys.md](../base/admin_keys.md)), and it
+root's key file ([../base/admin_keys.md](../linux.md#admin_keys)), and it
 is the same snapshot file the runner checks its agent against
 ([../converge/index.md#the-agent](../converge/index.md#the-agent)), so the
 key a run logs in with is the key the file installs. Without it the
@@ -185,7 +167,7 @@ Absent is `None`, never a problem. The bindings that need it
 (`bind_identity_client`, `bind_ca_trust`) refuse the input naming the file
 and where the certificate comes from, and the pre-flight refuses every
 realm member and every realm CA consumer as a target
-([../identity/index.md](../identity/index.md)). `layout_reads` admits the
+([../identity/index.md](../linux.md#identity_client)). `layout_reads` admits the
 path, so a git-ignored file is refused by the converge's ignored-file
 check rather than loading as missing. Why one string per certificate: no
 bound value may hold a control character
@@ -225,7 +207,7 @@ when present.
 
 | File | Holds | Mechanism |
 |---|---|---|
-| `site.yml` | name, base domain, realm, time zone, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller), [../base/base.md](../base/base.md) |
+| `site.yml` | name, base domain, realm, time zone, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller), [../base/base.md](../linux.md#base) |
 | `public/` | the store's public halves, the loader reads the automation key's; the realm CA's file | [The automation key's public half](#the-automation-keys-public-half), [The realm CA's public file](#the-realm-cas-public-file) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
 | `catalogue/profiles.yml`, `cpus.yml` | the site's profiles and class values; CPU rows | [roles.md](roles.md) |
@@ -243,28 +225,3 @@ when present.
 | `jobs.yml`, `maintenance.yml`, `observability.yml` | jobs, update policy, alert routing and pack parameters | [operations.md](operations.md) |
 | `dns-records.yml` | declared and withdrawn public records | [edge.md#public-records](edge.md#public-records) |
 
-## What is open
-
-- The inventory plugin around `inventory(site)`
-  ([inventory.md](inventory.md)).
-- `bind_*` functions beyond the base and directory-client profiles', the product's
-  delivery, profile and observability rows for units not yet built: each
-  comes with its unit.
-- Who writes the dynamic anchor record (the provider driver is named, not
-  built; [cloud.md#booking-estates](cloud.md#booking-estates)).
-- The NT-hash scheme: a local person's SMB hash derives from the stored
-  password at converge
-  ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)),
-  but no converge computes it yet.
-- Rotation archives against the orphan check: a rotated value kept beside
-  its successor is an orphan to `fundament secret check`.
-- The Aerleon terms for `internet` (`destination-exclude`), interface
-  targets (`source-interface`) and narrowed ICMP types are exported but were
-  never rendered with `aclgen` ([policy.md#aerleon](policy.md#aerleon)).
-- Entitlements nothing reads and mutually exclusive entitlements are not
-  checked: they need report or delivery metadata the model does not carry.
-- Beyond the base and directory-client profiles' bindings
-  ([../base/index.md](../base/index.md),
-  [../identity/index.md](../identity/index.md)), no renderer, converge or driver
-  consumes a revision 3 or 4 attribute yet; those queries are proven by
-  the unit tests under `tests/model/` only.

@@ -1,0 +1,560 @@
+# fundament.linux
+
+The host-side roles of a Linux host, their modules, and the kit and programs
+they run on. Rows, phases, predicates, bindings and `after` reasons live in
+`python/model/src/fundament_model/catalogue/profiles.yml` and nowhere else; the
+mechanism of rows is [model/roles.md](model/roles.md). Options of each role:
+`meta/argument_specs.yml`, `ansible-doc -t role`; bound and per-host options:
+`meta/fundament.yml`; product constants: `vars/main.yml`, which outrank host
+variables, so no site value replaces them.
+
+| Role | Profile, row | Page section |
+|---|---|---|
+| `base` | `base`, every managed host, first | [base](#base) |
+| `host_kit` | `base`, every managed host | [host_kit](#host_kit) |
+| `admin_keys` | `base`, phase `access` | [admin_keys](#admin_keys) |
+| `unattended_updates` | `base`, phase `harden` | [unattended_updates](#unattended_updates) |
+| `fail2ban` | `base`, predicate `ssh_beyond_segment`, `harden` | [fail2ban](#fail2ban) |
+| `auditd` | `base`, predicate `kernel_audit`, `harden` | [auditd](#auditd) |
+| `disk_encryption` | `base`, predicate `encrypted_layout`, last | [disk_encryption](#disk_encryption) |
+| `ca_trust` | `base`, predicate `realm_ca_consumer`, `identity` | [ca_trust](#ca_trust) |
+| `identity_client` | `directory-client`, predicate `realm_member`, `identity` | [identity_client](#identity_client) |
+| `login_gate` | `directory-client`, predicate `realm_member`, `identity` | [login_gate](#login_gate) |
+| `ticket_sync` | `directory-client`, predicate `realm_member`, `service` | [ticket_sync](#ticket_sync) |
+| `site_role` | no row; `converge.yml` includes it for a site role | [site_role](#site_role) |
+
+Common to all: every role runs in its host's tier play under the runner's include
+loop ([converge/index.md#convergeyml](converge/index.md#convergeyml)); none reads
+`fundament_*`, the model or another host's variables. Every role guards its inputs
+at start with the model's grammar, for a caller that does not go through the model.
+A binding that cannot derive an input emits a `Refusal`: the site loads, the line
+is a finding, the runner refuses the host as a target
+([model/inventory.md#refused-inputs](model/inventory.md#refused-inputs)).
+
+Order in the base profile: `base` first (everything after may need the package
+tools, the name and the time); `admin_keys` in `access`, before anything that could
+lock the operator out; `fail2ban` in `harden`, since a jail installed before the
+management path is final can ban the operator; `disk_encryption` last, since a
+failed probe stops an otherwise converged host and its one initramfs rebuild follows
+every earlier kernel or hook change. A container gets `base`, `admin_keys`,
+`unattended_updates` and, where its sshd is reached from beyond its segments,
+`fail2ban`. Order with a directory: `base` -> `host_kit` -> `admin_keys` ->
+`identity_client` -> `login_gate` -> storage's mounts -> `ticket_sync` -> `harden`.
+
+## base
+
+Package prerequisites, name, time zone, locale, time sources, journal cap and, on
+a machine, consoles, GRUB, masked sleep targets and e2scrub. Reboots nothing.
+
+Inputs bound by `bind_base`: `base_host_name`, `base_fqdn` (`query.fqdn`),
+`base_hosts_address` (only where `base_hosts_loopback` is false),
+`base_mirror_debian`, `base_mirror_rhel`, `base_timezone`, `base_locale`,
+`base_time_servers` (without the host's own addresses), `base_time_upstream` and
+`base_time_allow` (on an `ntp` provider), `base_machine`, `base_consoles`. Class
+values: `base_set_hostname`, `base_hosts_loopback`, `base_journal_cap`,
+`base_packages_extra`, `base_grub_gfxmode`, `base_grub_timeout`,
+`base_apt_components_*`, `base_apt_pockets_*`.
+
+Traps:
+
+- needrestart's policy is set before the first package task; the first install
+  would otherwise restart sshd under the run.
+- `postfix` is never on the purge list: the hypervisor's manager needs an MTA.
+- Never `hostnamectl`: it hangs where `systemd-hostnamed` is masked. With an FQDN
+  and `base_set_hostname`, `/etc/hostname` holds the FQDN; `hypervisor` sets
+  `base_set_hostname: false`.
+- The module `hosts_line` lists the FQDN first, then the short name, so `hostname
+  -f` answers the FQDN and GSSAPI finds its keytab entry; it takes the names off
+  every other line (the resolver takes the first line naming the host). With
+  `base_hosts_loopback` false (`hypervisor`) the address is the model's: a cluster
+  node's name on a loopback line breaks the cluster stack's lookup. No address
+  derives: a `Refusal`, never a fallback to `127.0.1.1`.
+- The kernel `console=` list keeps `tty0` first, the hardware row's order after it:
+  the last becomes `/dev/console` and shows the disk passphrase prompt. On RedHat
+  serial consoles are reported, not written.
+- e2scrub is masked where the root volume group has no free extent, since its reap
+  then hangs every boot.
+- chrony's unit drop-in restarts it whenever it stops: a clock past Kerberos
+  tolerance takes identity and shares down. No model source: the distribution's
+  stay, reported. Only this role writes a journald size.
+
+### Mirror and sources
+
+Without `site.mirrors` the role leaves the distribution's sources alone, unless its
+own file (`base_apt_sources_file`) is left from an earlier mirror; then it renders
+the file again with the distribution's archive, since the entries already left the
+vendor's files. A RedHat-family mirror fails the host by name.
+
+On the Debian family the module `apt_sources` reads through the distribution's own
+libraries (python3-apt, python3-debian, apt packages since the module runs on the
+system Python; a host that lacks them and cannot reach its archive needs them by
+hand). `base_apt_sources.<distro>.archives` is the one home of "the distribution's
+own archive", a set of URI patterns, because stock installers and cloud images name
+country mirrors and cloud fronts. The role stops, naming file and URI, when a deb822
+vendor file names a foreign archive (move that entry to its own file) or an entry
+carries a suite that is no pocket of the release. It then renders one deb822 file:
+main archive from the mirror, security archive from the distribution, both
+`Signed-By` the archive keyring, so an http mirror is admitted. Only the
+distribution's entries leave the vendor's files. Pockets and `deb-src` the host's
+entries carried stay on every later run; a class value narrows one away only after
+a hand edit of the file.
+
+## host_kit
+
+Gives a host one Python environment the product pins: an exact interpreter patch,
+the host core library and the host programs, built from a lock under a local prefix.
+A distribution upgrade cannot change what a program imports; an upgrade is built
+beside the live environment, proved, then switched to; every host publishes which
+build it runs.
+
+Inputs: all optional class values: `host_kit_prefix`, `host_kit_uv_bin`,
+`host_kit_textfile_dir` (canonical paths), `host_kit_uv_mirror`,
+`host_kit_python_mirror` (https; a uv mirror reproduces upstream's layout
+`<base>/<version>/uv-<triple>.tar.gz`), `host_kit_uv_extra_args` (an argv, never a
+shell), `host_kit_keep_builds`. The release pins are role vars: they build paths,
+the URL and the build id. A host needs egress to the uv release host and the
+managed-interpreter host unless mirrors name copies, and must be Linux on glibc on
+an architecture of `host_kit_architectures`.
+
+`make wheels` on the controller first: the wheel is untracked; without it the role
+fails on the controller before touching a host.
+
+Order: run once per host (`host_kit_converged`); normalise the prefix into
+`host_kit_root` (two spellings of one directory would make the prune miss the live
+build by string); refuse what cannot be built; install uv (a probe, then one block:
+download, sha256, unpack as root, copy); build the core environment; publish the
+build-info metric through `current`; prune the uv cache.
+
+The environment routine (`tasks/env.yml`, also for a named service environment under
+`<root>/envs/<name>`, with `host_kit_env_name`, `_manifest`, `_wheels`, `_check`):
+
+1. List manifest and wheels with sha256 through `fundament.core.controller_files`
+   ([core.md#controller_files](core.md#controller_files)).
+2. Build id: sha1 over sorted `<name>:<sha256>` plus both pins. Names too, because
+   `copy` never removes a file.
+3. A build directory without `done` is removed and rebuilt.
+4. Ship into `builds/<id>/`; `uv sync --locked --no-dev` with the managed interpreter
+   only, under `umask 022`, then `uv pip install --no-deps --no-index` the wheels.
+5. Run the check argv with the new build's binaries; a failure leaves the old
+   environment live.
+6. Touch `done`, switch `current`, prune: builds without `done`, and all but the
+   newest `host_kit_keep_builds - 1` predecessors. Managed interpreters are never
+   pruned, since predecessors link into them.
+
+Layout: `<root>/{uv-<version>,python,cache,builds/<id>/{venv,wheels,done},current}`,
+`<textfile_dir>/fundament_host_kit.prom`.
+
+`tasks/restart_stale.yml` restarts a long-running consumer unit when
+`/proc/<pid>/environ`'s `FUNDAMENT_HOST_KIT_BUILD` is not the live build: a handler's
+restart is lost when a play aborts, so the process is compared, not the unit file.
+
+A consumer role: `after: [fundament.linux.host_kit]` on its row, never a meta
+dependency (`include_role` would run it on every include); takes the kit's resolved
+prefix and textfile directory as bound inputs; a unit runs
+`ExecStart=<prefix>/current/venv/bin/<entry>` with `SyslogIdentifier=<entry>`; an
+entered program (PAM hook, forced command) runs as
+`<prefix>/current/venv/bin/python -I -m <module>`, since isolation must happen before
+the first import. Nothing resolves at run time: no `uv run`, `pip` or fetch in a unit.
+
+Rolling back by hand buys time only: the next converge switches back to the build
+its inputs name. A lasting rollback changes the inputs.
+
+### The library
+
+`python/host`, `fundament_host`: standard library only. Primitives `process`, `query`,
+`settings`, `log`, `syslogger`, `files`, `locks`, `metrics`; domain namespaces `zfs`,
+`restic`, `backup`, `updates`, `disks`, `identity`; no primitive imports a domain.
+Names resolve lazily, so a login hook loads no TLS; hence `fundament-host-selftest`
+imports every module first. Fixed product names: `fundament_host.names`. API and
+reasons: module docstrings. What it fixes:
+
+- Deadlines are required (`run(timeout=)`, `tool(timeout=)`, `lock(wait_sec=)`). At
+  the deadline a child's group is killed and reaped; one that will not die is abandoned
+  with its pipes closed. `Result.timed_out` and `.started`, never the exit number, tell
+  a timeout, a refused exec and a non-zero exit apart.
+- `query`'s `default=` covers an answered failure only; a timeout or a child that never
+  started always raises.
+- Two configuration channels: `settings.env` and `settings.load_settings(path, schema)`.
+  A schema default is harmless: a missing file switches the dangerous thing off.
+- Files replaced atomically with an explicit mode; metrics are textfiles read back
+  strictly; a lock is had or refused; secrets never on argv.
+- A unit's program logs with `log.journal`, an entered one with `syslogger.syslog_journal`.
+- `backup.ledger` keeps a freshness series per (source, target): a failed listing
+  never deletes a series.
+
+## admin_keys
+
+Makes `/etc/ssh/admin_keys/%u` sshd's first key source and writes root's file: the
+automation key the runner logs in with, then the break-glass keys of root persons.
+Hosts are converged as root, so a wrong file locks the run out.
+
+Inputs bound by `bind_admin_keys`: `admin_keys_automation_key`
+(`Site.automation_public`; a `Refusal` without it), `admin_keys_root_persons`,
+`admin_keys_home_fallback` (false when `/home` is a share: a login cannot read its
+keys while the share is down).
+
+Traps:
+
+- Root's file is exact: a removed person's key leaves with the next converge. Written
+  to the literal path, since the role surface treats a template written to a computed
+  path as apt text.
+- `03-admin-keys.conf` wins only by sorting first; superseded drop-ins go only after
+  it lands, then `sshd -T -C` checks the effective source for root and a probe login,
+  so a `Match` block or an earlier file fails the role by name.
+- The handler tests the whole configuration, then reloads, never restarts: under
+  `force_handlers` a restart with a broken configuration stops sshd for good.
+
+### Rotating the automation key
+
+The slot is `pinned`: `put --replace` is refused, since a one-step replace leaves every
+host trusting a key the runner no longer holds.
+
+1. While the old key logs in, add the new public key to `/etc/ssh/admin_keys/root` on
+   every host, by hand. No converge until step 3: root's file is exact.
+2. Replace the stored key; between the two commands every target is refused:
+
+   ```
+   fundament secret rm site/automation-key
+   fundament secret put site/automation-key --from-file NEWKEY
+   ```
+
+3. Commit `public/` to the site and converge: `admin_keys` writes the new key only.
+
+## unattended_updates
+
+The family's updater on security origins in the site's windows, a restart pass after
+every transaction, and the model's kernel hold. Reboots nothing.
+
+Inputs bound by `bind_unattended_updates`: `unattended_updates_refresh`, `_install`,
+`_jitter` (`maintenance.yml`, else the role's default), `unattended_updates_kernel_hold`
+(`{series, reason}`), `unattended_updates_kit_prefix`. `bindings.check_windows` refuses,
+on a weekly timeline, an install start inside a refresh's run. Class values:
+`unattended_updates_enabled`, `_origins`, `_exclude`, `_stack_patterns` with
+`_stack_command`, `_stack_timeout`, `_unit_timeout`.
+
+Traps:
+
+- No fallback to another distribution's origins: they match nothing, and the host looks
+  patched and is not. A Debian-family derivative outside the role's table needs
+  `unattended_updates_origins` as a class value, else the host fails by name.
+- `unattended_updates_exclude` only adds to the floor (dbus, systemd's units, auditd,
+  the updaters, the pass): restarting those takes the host or the run with it.
+- The vendor's conffile stays untouched; the drop-in starts with `#clear`. A timer's
+  drop-in starts with an empty `OnCalendar=`, resetting the vendor's list.
+- The pass is a oneshot `After=` the updater with a `Wants=` drop-in, never
+  `ExecStopPost=`, which would run inside the updater's stop timeout.
+- A kernel hold holds every installed `linux-image-<flavour>` without an ABI version,
+  its `linux-<flavour>` and headers, and `unattended_updates_kernel_extra`, on apt only;
+  a series set with nothing to hold fails the role.
+
+Programs: `fundament-restart-pass` asks `needs-restarting -s` or needrestart's batch
+mode, skips floor, excluded and inactive units, restarts `stack` as one through
+`stack_command` and the rest singly; exit 1 when a restart failed. `fundament-updates-collect`
+writes `fundament_updates_pending`, `fundament_security_updates_pending`,
+`fundament_reboot_required` and `fundament_last_package_transaction_timestamp`,
+cache-only and lock-free; `-1` is undetermined, never `0`; security by origin field only.
+No unit runs the collector yet: it is the `managed` class's collector contribution.
+
+## fail2ban
+
+A jail on sshd where sshd is reached from beyond the host's segments. Both families;
+on RedHat the site enables EPEL.
+
+Inputs: `fail2ban_ignore` (bound, `policy.admin_sources`), class values
+`fail2ban_bantime`, `_findtime`, `_maxretry`, `_banaction`.
+
+Trap: the controller's reach counts as beyond the segment, so most hosts get the jail,
+and the ignore list protects the controller only when `admin-sources` includes its
+source. A ban action installs its firewall: without it the jail bans nothing.
+
+## auditd
+
+The audit daemon with the product's rules, on hosts that own their kernel's audit
+subsystem (never a container or an appliance). No binding.
+
+Inputs: `auditd_immutable` (default false; with it `-e 2`, so rule changes wait for a
+boot), `auditd_max_log_file`, `auditd_num_logs`.
+
+Traps: only existing paths are rendered as watches, since a watch on a missing path can
+fail the whole rule load. The handler restarts through `service auditd restart`: the
+unit refuses a manual stop, so `systemctl restart` fails.
+
+## disk_encryption
+
+Binds the root LUKS volume of an encrypted host to its TPM with clevis, keeps one slot
+that unseals, reports the state as a gauge.
+
+Inputs bound by `bind_disk_encryption`: `disk_encryption_passphrase` (a lookup of
+`host/<host>/disk-passphrase`, `no_log`), `disk_encryption_tpm` (the hardware row),
+`disk_encryption_kit_prefix`, `disk_encryption_textfile_dir`. Per host:
+`disk_encryption_force` binds a new slot, proves it, unbinds every old one and reports
+the PCR values, the path after a firmware or Secure Boot change; it rebinds every run
+while set, so remove it after one.
+
+Traps:
+
+- A failed check fails the host before any bind: read as "no slot" it would add a keyslot
+  every converge. `fundament-disk-unseal` reads as unbound only a LUKS2 header with no
+  clevis token.
+- The bind: pipelining asserted, passphrase probed read-only, slot bound, check again.
+  A new slot that does not unseal fails with the old still bound; unbinding happens only
+  while another slot unseals.
+- The passphrase reaches `cryptsetup` and `clevis luks bind` on stdin, never argv; stdin
+  reaches a module only through pipelining, without which Ansible writes the arguments
+  to the host's temp directory. Hence the assert.
+- `clevis luks pass` prints a disk key, so it runs only inside the unseal program, never
+  in a task, whose result would travel to the controller.
+- `tpm2-device=auto` is removed from `/etc/crypttab`: it competes with clevis.
+- A site's existing hosts: import the passphrase before the first converge; a generated
+  one opens nothing. A wrong one stops the role at its probe and changes nothing.
+
+The program writes a report and the gauges `fundament_disk_unseal_state` and
+`fundament_disk_unseal_checked_timestamp_seconds`, at converge only.
+
+## ca_trust
+
+Makes the realm CA a trust anchor on a host outside the realm that talks TLS to the
+directory, and restarts what reads the store. Realm members get the same certificates
+from the join.
+
+Inputs bound by `bind_ca_trust`: `ca_trust_certificates` (`people.realm_ca`; a `Refusal`
+without the file), `ca_trust_restart_units` (the `realm_ca.restart` units of the types
+the host provides).
+
+Traps: the module `ca_anchors` writes one file per certificate, since `c_rehash` skips a
+bundle. It puts `/var/lib/fundament/ca-trust.pending` down before any change, and the
+store is rebuilt and units restarted inline while the marker exists: an interrupted run
+loses queued handlers, and the next, seeing unchanged anchors, would never rebuild.
+
+## identity_client
+
+Joins a realm member and puts SSSD, PAM, krb5 and sshd in place around the join. Every
+step before the SSSD plumbing is about the join: a host whose name, principal or join is
+wrong stops there. The rows carry `os` (the apt families); a realm member on a family
+the rows do not admit is refused at load.
+
+Inputs bound by `bind_identity_client`: `identity_client_realm`, `_domain`, `_servers`,
+`_fqdn` (a `Refusal` without one), `_join_slot` (the ref as plain text), `_ca`,
+`_renew_lifetime`, `_canonical_domains`, `_ifp_uids`, `_mkhomedir`, `_addresses`. Class
+values: the SSSD timings `identity_client_cache_timeout`, `_refresh_interval`,
+`_renew_interval`.
+
+Order: guard; packages; `hostname -f` equals the FQDN (base's hosts line owns the name);
+state from the keytab and `/etc/ipa/default.conf`; uninstall on drift (a configuration
+without the model's principal, or the reverse); CA file; join when not enrolled; keytab
+assertion; keytab proof; PAM stacks; SSSD drop-in; nsswitch; banner; SSH client drop-in;
+`sssd.conf`; SSSD and sockets; ccache contract; keys drop-ins.
+
+Traps:
+
+- **The join** runs behind the pipelining assert under `no_log`, through module
+  `ipa_join`, once, never retried: one-time-password mode, `--ca-cert-file`, `--no-ntp`;
+  no `--hostname`, `--principal`, `--force-join`, `--mkhomedir`. Success is a ticket from
+  the new keytab, not the installer's exit code. The password is looked up only in the
+  join task: argument validation templates every option at role entry, so a bound lookup
+  would read the slot every run of a joined host.
+- **Keytab proof** every run: `krb5_host_ticket` takes a ticket from the keytab. A refused
+  key fails naming the way out (below); no KDC answering and a clock skew are their own
+  messages and need no re-arm. Another host principal beside the model's is reported and
+  left; the role never unenrols a host whose principal is in its keytab.
+- **PAM** through `pam-auth-update`: the profile `fundament-localuser` puts a jump directly
+  before the sss profile's `pam_sss` session line, interactive-only, since in
+  `common-session-noninteractive` no `pam_sss` follows and the jump would skip the next
+  module for every local account. The jumps keep local accounts off SSSD: a stopped SSSD
+  leaves its socket file behind and `pam_sss` answers an error, never `user_unknown`.
+  `pam-auth-update` leaves a locally modified stack alone, so the check fails naming
+  `pam-auth-update --force`.
+- **`sssd.conf`** is written whole, checked first with `sssctl config-check -c`, and is the
+  product's: a local edit is overwritten. No `services` line, beside which the
+  socket-activated responders refuse to start. `krb5_realm` comes from the input: the model
+  lets the realm differ from the upper-case domain. SSSD restarts inline, not by handler.
+  A `conf.d` snippet overrides the file, so the earlier one goes first. `sssd-pam-priv.socket`
+  is skipped with a note where the package ships none.
+- **ccache**: template and path are constants, since the NFS GSS upcall fixes them. The KCM
+  drop-in sssd ships is overwritten with an inert body (a removed conffile comes back).
+  `krb5_ccache_guard` holds `10-ccache-path` as the one setter, because MIT keeps the first
+  value across included files.
+- **Keys**: `03-fundament-root-keys.conf` sets `AuthorizedKeysCommand none` for root alone,
+  so root's login never waits on a hung responder; everyone else takes SSSD's command. The
+  effective check runs `sshd -T -C` from loopback and every own address, since another
+  drop-in's `Match Address` can differ by source.
+- **SSH client drop-in** `50-fundament-identity.conf`, the only one the product writes:
+  GSSAPI with delegation for `Host *.<domain>`, `CanonicalizeHostname always` (`yes` is
+  skipped under the installer's `ProxyCommand`). No `ForwardAgent`.
+- One dependency on SSSD remains for local accounts: `group: files sss` asks it for
+  supplementary groups.
+
+Modules: `krb5_keytab` (opens the keytab itself, following no link, and hands the
+descriptor to `klist -k`), `krb5_host_ticket`, `ipa_join`, `krb5_ccache_guard`, with
+`module_utils/krb5_host.py`.
+
+### Arming and re-arming a host entry
+
+The client never binds itself and never reads the realm admin's password. The entry must
+exist and be armed with the host's one-time password, the slot `host/<h>/join-password`,
+minted by phase 0 of the first converge that targets the host. Until a directory role
+does so, by hand on the directory:
+
+```
+fundament secret get host/HOST/join-password --to-file FILE
+ipa host-add FQDN --password
+```
+
+`--password` takes the file's content; add the host to its hostgroups by hand. An entry
+without a keytab: `ipa host-mod FQDN --password`. After a lost keytab or a refused key:
+`ipa host-disable FQDN`, arm again, then on the host
+
+```
+ipa-client-install --uninstall --unattended
+```
+
+and converge, which joins. An already enrolled host skips the join. A site without a
+directory (`backend: local`) runs no identity row, and no join slot derives.
+
+## login_gate
+
+Asks a person logging in over SSH for a key and the directory password, or a delegated
+ticket, and skips the password while the ticket comes from a recent authentication. Root,
+the host's command accounts and the unattended accounts log in by key alone.
+
+Inputs bound by `bind_login_gate`: `login_gate_realm`, `_max_authtime_age`
+(`reauth_after`, else `max_life`), `_renewable_lifetime`, `_pubkey_only` (derived, root
+first), `_kit_prefix`, `_addresses`. Class value: `login_gate_enabled`.
+
+Order, enabled: guard; settings; then in a block `05-` is staged under a name sshd's glob
+does not read, checked against a probe configuration (`sshd -T -C` for every exempt login
+and the probe, from loopback and each own address), the reload marker put down, the checked
+file renamed into place. `rescue`: the PAM line out, `05-` removed, the role fails naming
+the likely cause. Then test and reload, inline; last the PAM line
+`auth [success=done default=ignore] pam_exec.so quiet <prefix>/current/venv/bin/python -I -m fundament_host.identity.gate`
+before `@include common-auth`. Disabled: PAM line first, then the drop-in.
+
+Traps:
+
+- The reload marker `/var/lib/fundament/login-gate.reload-pending`: a run that wrote `05-`
+  and stopped before its reload would leave the running sshd on the old drop-in, and the
+  next run, finding `05-` unchanged, would not reload. A leftover marker means the last run
+  did not reload.
+- An sshd before OpenSSH 8.9 mis-scopes a `Match` in an included file: the effective check
+  runs on the host's own sshd and the rescue removes `05-`; the host keeps the join without
+  a gate.
+- No handler for the reload: the gate's success would stand for the password until a queued
+  handler ran.
+- The PAM control makes every failure, a missing kit included, only add a prompt: the gate
+  can refuse a shortcut, never a login.
+
+The program `fundament_host.identity.gate` reads the canonical ccache itself, no child. The
+login time is the earlier of `authtime` and `renew_till - renewable_lifetime`, so a KDC
+granting a longer window never makes an old login recent. Exit 0 only for a login younger
+than the age. A cache the user does not own or another may write declines, and so does a
+cache the share record holds: a ticket from the shared copy is never the user's own
+authentication. Not a defence against a process already running as the user.
+
+## ticket_sync
+
+A timer running `fundament-krb-sync` and a session hook that starts it at once when a login
+brings a fresh ticket. SSSD renews only tickets it minted; a ticket delegated by `ssh -K` or
+from `kinit` is renewed by nothing else, and a `krb5p` home or an onward hop fails once it
+lapses.
+
+Inputs bound by `bind_ticket_sync`: `ticket_sync_realm`, `_min_uid`, `_share` (a `/home`
+share with `sec` `krb5i` or `krb5p`), `_kit_prefix`. Class values: `ticket_sync_enabled`,
+`_share_enabled` (off where internal hosts are not reached through a bastion: a password typed
+at any internal login would spare the bastion's prompt), `_renew`, `_sweep`, `_renew_before`,
+`_interval`, `_margin`, `_share_timeout`, `_start_timeout`.
+
+Traps:
+
+- The unit has no `PrivateTmp`: the ccaches are the host's `/tmp`.
+- The hook is a `pam-auth-update` profile, additional, interactive-only, priority 0, so it
+  sorts last; it exits 0 always. Disabled: the hook out first, or a login starts a unit
+  about to go.
+- Plain `krb5` authenticates the mount but not the data, so such a home shares no ticket.
+
+The program's root pass, one per tick: removes a `krb5cc_<uid>` name the uid does not own
+(a user cannot replace another owner's file in sticky `/tmp`); renews each ticket of the
+user's principal in place, bounded per uid; runs the user step once per uid as that user
+(the first timeout is taken as the home server hanging, the rest run without `--share`);
+sweeps expired delegated ccaches no process names. It never touches anything under a home:
+root is squashed there. Every child goes through `process.run` with a deadline.
+
+The user step picks the freshest ticket of the principal, highest `(authtime, renew_till,
+endtime)`, writes it into older local ccaches, then with `--share` the same with
+`.fundament-krb-sync/tgt` in the passwd home, on NFS only. A write replaces a live ticket only
+with one ranking higher that lives past the next tick plus `margin`, never crosses principals,
+and is an exclusive create plus rename, so every `KRB5CCNAME` stays valid.
+
+The reader `ccache` is the product's own: `klist` never prints `authtime`, which a renewal
+leaves alone, and no Linux wheel of the MIT bindings exists for the kit.
+
+The share record, one file per uid under `/var/lib/fundament/krb-sync`, is how the gate
+refuses a share-sourced ticket: a `pending` line while a step runs and the sha256 of each
+canonical content a step wrote. A record that cannot be written means the step does not run;
+a leftover `pending` marks the canonical share-sourced; a renewal carries the record. A record
+that is a link, not root's or malformed makes the gate refuse every cache of the uid until an
+operator removed it (`KRB-SYNC-RECORD-UNREADABLE`).
+
+## site_role
+
+Stages one site role on its host and starts `ansible-playbook -c local` there, with the host's
+own `ansible-core`, so the role's Jinja and modules run on the host, never in the controller
+process that holds the store. What a site role may hold:
+[model/site-roles.md](model/site-roles.md). No profile names this role and the load refuses a
+row that does; it runs no loop, since its inputs are bound to the outer loop's `item`.
+
+Inputs: `site_role_name`, `site_role_source`, `site_role_params` (from `converge.yml`),
+`site_role_stage`, `site_role_log` (role defaults).
+
+Order: assert the source's shape (an empty source would make the copy walk the controller
+from `/`); install `ansible-core`, without recommends; a fresh stage, 0700; copy the one role
+and its params with `decrypt: false`; `ansible.cfg` and `play.yml` from product templates; touch
+the log 0600; the inner run with `-i "<host>,"`, `-c local`, `-e @params.yml`, `--check` under
+the outer check mode; in `always`, the stage removed.
+
+Traps:
+
+- The inner configuration is for reproducibility, no boundary, the role being root on its host:
+  `collections_path` a directory that never exists, `ansible.builtin` only.
+- Params: `targets.write_site_params` writes one top-level variable per option; strings carry
+  `!unsafe` recursively, while ints, bools and nulls stay plain, because `ansible-core` before
+  2.19 turns an int under the tag into a string, which argument specs refuse.
+- `changed` comes from the `changed=` count after the last `PLAY RECAP`, never a search of the
+  output: a role can print `changed=1`.
+- A site role can replace the host's Python, so later product tasks on that host return what it
+  chooses. The child's setting keeps a forged fact from outranking an inventory variable.
+- `--tags` selects the role whole; no tags go to the inner run. A `hub_only` host runs no site role.
+- `site_role_log` grows without rotation; a site rotates it from a role of its own.
+- In check mode with the package missing the role reports `not evaluated` and stops.
+
+## What a site provides
+
+- `public/site/automation-key.pub`, committed: `fundament secret init site/automation-key` or
+  the import of the key the hosts trust writes it. Without it every target is refused.
+- `site.yml`: `timezone`, `locale`, `mirrors` per family.
+- An `ntp` service the hosts reach, with `upstream` on its providers.
+- `maintenance.yml` windows; `kernel_hold` on a host whose board needs it.
+- The `admin-sources` group in `policy.yml`, including the controller's source.
+- Persons with `root` and their keys. Hardware rows: `consoles`, `tpm`.
+- A class with `encrypted` and its `disk-passphrase` slot; `shared_slots` for one fleet value.
+- On a class whose `base_hosts_loopback` is false: each host's attachment on its cluster's link
+  segment or a zoned segment.
+- On a directory site: the realm in `identity.yml`; `public/realm-ca.pem`, committed; an FQDN for
+  every realm member and directory server; access rules naming every member's class; accounts
+  flagged `unattended` for directory accounts a program logs in with by key; for a shared ticket,
+  a share at `/home` with `sec` `krb5i` or `krb5p`.
+- On hosts already managed: import the key root trusts and the disk passphrase before the first
+  converge, and commit the public file:
+
+  ```
+  fundament secret put site/automation-key --from-file KEYFILE
+  fundament secret put site/disk-passphrase --from-file PASSFILE
+  ```
+
+  A per-host value goes to `host/<host>/disk-passphrase`. The key must be an unencrypted OpenSSH
+  private key.
+
+## Not run on a host
+
+No role here has run against a real host from the agent sandbox, which refuses the local port
+`ansible-playbook` binds. Verification is the acceptance site: load, then converge, then idempotent
+second run and `--check`.

@@ -17,16 +17,16 @@ release missing this collection fails per role, by name.
 
 | Role | Documentation |
 |---|---|
-| `base`, `admin_keys`, `auditd`, `disk_encryption`, `fail2ban`, `unattended_updates` | `doc/base/` |
-| `host_kit` | `doc/host/kit.md` |
-| `identity_client`, `login_gate`, `ticket_sync`, `ca_trust` | `doc/identity/` |
-| `site_role` | `doc/converge/site_role.md` |
+| `base`, `admin_keys`, `auditd`, `disk_encryption`, `fail2ban`, `unattended_updates` | `doc/linux.md` |
+| `host_kit` | `doc/linux.md#host_kit` |
+| `identity_client`, `login_gate`, `ticket_sync`, `ca_trust` | `doc/linux.md` |
+| `site_role` | `doc/linux.md#site_role` |
 
 | Module | Called by | Documentation |
 |---|---|---|
-| `apt_sources`, `hosts_line` | `base` | `doc/base/base.md` |
-| `ca_anchors` | `ca_trust` | `doc/identity/ca_trust.md` |
-| `ipa_join`, `krb5_keytab`, `krb5_host_ticket`, `krb5_ccache_guard` (with `module_utils/krb5_host.py`) | `identity_client` | `doc/identity/identity_client.md` |
+| `apt_sources`, `hosts_line` | `base` | `doc/linux.md#base` |
+| `ca_anchors` | `ca_trust` | `doc/linux.md#ca_trust` |
+| `ipa_join`, `krb5_keytab`, `krb5_host_ticket`, `krb5_ccache_guard` (with `module_utils/krb5_host.py`) | `identity_client` | `doc/linux.md#identity_client` |
 
 The host kit's package, `fundament_host`, is Linux too and is delivered only by
 `host_kit`.

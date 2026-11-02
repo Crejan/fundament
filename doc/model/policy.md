@@ -214,7 +214,7 @@ every declared one in their class.
 
 ## Aerleon
 
-`aerleon_export(site, targets)` adds, for revision 3: `internet` is a
+`aerleon_export(site, targets)` adds: `internet` is a
 network `internet` with the network `site` as `destination-exclude`; a
 derived flow's term names a network and service set of its own
 (`flow-<name>`), so its narrowing survives; a flow to an interface matches
@@ -225,10 +225,7 @@ over the networks `unspecified` and `broadcast`; the `rebind` broadcast
 is `<flow>-rebind-udp`, from the segment's set to `broadcast`; both on the
 server's interface. The flow's own network set holds the unicast
 destinations only. A covered derived flow has no term. An egress flow's forward term is
-`egress-<segment>`, without a second segment suffix. Where no flow changed,
-the export is the revision 2 output: the frozen export under
-`tests/model/fixtures/aerleon-rev2` and its test hold every set and term,
-listing each addition with its reason.
+`egress-<segment>`, without a second segment suffix.
 
 Not verified: the `internet`, interface, addressed-interface forward,
 `icmp-type`, DHCP broadcast and egress terms were not rendered with
