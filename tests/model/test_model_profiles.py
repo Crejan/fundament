@@ -40,7 +40,8 @@ def test_the_product_table(site):
         "base", "host_kit", "udev_rules", "admin_keys", "ca_trust", "unattended_updates",
         "monitored_job", "ufw_base", "ssh_server", "fail2ban", "auditd", "disk_encryption")] + [
         f"fundament.edge.{r}" for r in (
-            "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")]
+            "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")] + [
+        f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral", "bmc_setup")]
     assert [r.role for r in cat.profiles["directory-client"]] == [
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
     assert {r.when for r in cat.profiles["directory-client"]} == {"realm_member"}
@@ -66,6 +67,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("example.site.vault_agent", "storage", ()),  # backups_on hv1
         RoleEntry("example.site.psu_exporter", "storage", ()),  # the board's BMC sensors
         RoleEntry("fundament.edge.acme_run_timer", "service", ()),  # the issuer's node
+        RoleEntry("fundament.enroll.pxe_server", "service", ()),
         RoleEntry("fundament.virt.lxc_container", "service", ()),  # guests on hv1
         RoleEntry("fundament.virt.proxmox_vm", "service", ()),
         RoleEntry("fundament.linux.monitored_job", "observe", ()),  # its snapshot job

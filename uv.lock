@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 members = [
     "fundament-cli",
     "fundament-host",
+    "fundament-iso",
     "fundament-model",
     "fundament-secrets",
     "fundament-workspace",
@@ -279,6 +280,25 @@ version = "0.4.0"
 source = { editable = "python/host" }
 
 [[package]]
+name = "fundament-iso"
+version = "0.1.0"
+source = { editable = "python/iso" }
+dependencies = [
+    { name = "fundament-cli" },
+    { name = "fundament-model" },
+    { name = "fundament-secrets" },
+    { name = "jinja2" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fundament-cli", editable = "python/cli" },
+    { name = "fundament-model", editable = "python/model" },
+    { name = "fundament-secrets", editable = "python/secret_store" },
+    { name = "jinja2", specifier = ">=3.1" },
+]
+
+[[package]]
 name = "fundament-model"
 version = "0.11.0"
 source = { editable = "python/model" }
@@ -324,6 +344,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "fundament-cli" },
     { name = "fundament-host" },
+    { name = "fundament-iso" },
     { name = "fundament-model" },
     { name = "fundament-secrets", extra = ["import"] },
 ]
@@ -340,6 +361,7 @@ dev = [
 requires-dist = [
     { name = "fundament-cli", editable = "python/cli" },
     { name = "fundament-host", editable = "python/host" },
+    { name = "fundament-iso", editable = "python/iso" },
     { name = "fundament-model", editable = "python/model" },
     { name = "fundament-secrets", extras = ["import"], editable = "python/secret_store" },
 ]

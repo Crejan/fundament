@@ -1,0 +1,75 @@
+#cloud-config
+# Live-system cloud-init for the "Wipe disks" PXE boot option.
+# Identical to rescue-user-data.j2 but with nwipe pre-installed and a
+# helper script (`wipe-disks`) that lists detected drives and runs nwipe
+# only when called with --confirm. Selecting this menu entry by mistake
+# does NOT wipe anything; the admin must SSH in and explicitly invoke it.
+
+ssh_pwauth: false
+
+users:
+  - name: {{ pxe_server_rescue_user }}
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - {{ pxe_server_automation_key }}
+
+packages:
+  - nwipe
+
+write_files:
+  - path: /etc/motd
+    permissions: "0644"
+    content: |
+      ============================================================
+       *** WIPE MODE *** - Ubuntu live, booted via PXE.
+       Tools: nwipe, wipefs, sgdisk, blkdiscard.
+       Helper:   sudo wipe-disks            # list + dry-run hint
+                 sudo wipe-disks --confirm  # actually wipe ALL drives
+       Selecting this menu entry alone does NOT wipe anything.
+      ============================================================
+  - path: /usr/local/bin/wipe-disks
+    permissions: "0755"
+    content: |
+{% raw %}      #!/bin/bash
+      # Lists physical disks and (when called with --confirm) wipes them
+      # all using nwipe (DoD 3-pass) after a final 10-second abort window.
+      set -euo pipefail
+
+      mapfile -t DISKS < <(lsblk -d -n -o NAME,TYPE | awk '$2=="disk"{print "/dev/"$1}')
+
+      if [[ ${#DISKS[@]} -eq 0 ]]; then
+          echo "No disks detected." >&2
+          exit 1
+      fi
+
+      echo "Detected disks:"
+      for d in "${DISKS[@]}"; do
+          lsblk -d -n -o NAME,SIZE,MODEL,SERIAL "$d" | sed "s|^|  $d  |"
+      done
+
+      if [[ ${1:-} != "--confirm" ]]; then
+          echo
+          echo "Re-run with --confirm to wipe ALL of the above."
+          exit 0
+      fi
+
+      if [[ $EUID -ne 0 ]]; then
+          echo "Must run as root." >&2
+          exit 1
+      fi
+
+      echo
+      echo "Wiping in 10s - Ctrl-C aborts."
+      for i in 10 9 8 7 6 5 4 3 2 1; do
+          printf '\r  %2ds...' "$i"
+          sleep 1
+      done
+      echo
+
+      exec nwipe --autonuke --method=dod3pass --nogui "${DISKS[@]}"
+{% endraw %}
+
+runcmd:
+  - systemctl enable --now ssh

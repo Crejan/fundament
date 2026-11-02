@@ -1,0 +1,10 @@
+---
+# Binds 443 as root: reads the ACME private key, and it has root-equivalent control over
+# the hardware it manages anyway.
+meshcentral_port: 443
+meshcentral_title: Remote Management
+# Node's LTS line from NodeSource, which MeshCentral needs newer than a distribution's.
+meshcentral_node_series: node_20.x
+# Where the edge collection's certificate delivery drops the files; MeshCentral hardcodes
+# the names it reads, so the role links them.
+meshcentral_acme_cert_dir: /etc/ssl/acme

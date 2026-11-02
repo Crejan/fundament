@@ -1,0 +1,67 @@
+#!ipxe
+# Managed by Ansible - iPXE chainload script for legacy BIOS PXE clients.
+# Reached after: BIOS PXE -> undionly.kpxe -> iPXE re-DHCP -> user-class=iPXE.
+# UEFI clients use shimx64.efi (TFTP) or HTTP Boot directly and never see this.
+
+set base http://{{ pxe_server_address }}:{{ pxe_server_http_port }}
+set ubuntu-iso ${base}/ubuntu/ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso
+set rescue-ds ${base}/ubuntu/rescue/
+set wipe-ds ${base}/ubuntu/wipe/
+set autoinstall-ds ${base}/ubuntu/autoinstall/
+
+:menu
+menu Network Boot Menu (BIOS / iPXE)
+item local        Boot from local disk                        [DEFAULT]
+item rescue       Rescue (Ubuntu Live, SSH as {{ pxe_server_rescue_user }})
+item autoinstall  Ubuntu autoinstall (LUKS + TPM + Ansible)
+item interactive  Ubuntu Server (interactive install)
+{% if pxe_server_proxmox_version %}
+item proxmox      Proxmox VE installer
+{% endif %}
+item wipe         Wipe disks (live + nwipe; confirmation required)
+item memtest      Memtest86+
+item shell        iPXE command line
+choose --default local --timeout {{ pxe_server_grub_timeout * 1000 }} selected || goto local
+goto ${selected}
+
+:rescue
+echo Loading rescue (Ubuntu live + SSH as {{ pxe_server_rescue_user }})...
+kernel ${base}/ubuntu/vmlinuz ip=dhcp url=${ubuntu-iso} ds=nocloud-net;s=${rescue-ds} ---
+initrd ${base}/ubuntu/initrd
+boot
+
+:autoinstall
+echo Loading Ubuntu autoinstall...
+kernel ${base}/ubuntu/vmlinuz ip=dhcp url=${ubuntu-iso} autoinstall ds=nocloud-net;s=${autoinstall-ds} ---
+initrd ${base}/ubuntu/initrd
+boot
+
+:interactive
+echo Loading Ubuntu Server interactive installer...
+kernel ${base}/ubuntu/vmlinuz ip=dhcp url=${ubuntu-iso} ---
+initrd ${base}/ubuntu/initrd
+boot
+
+:proxmox
+echo Loading Proxmox VE installer...
+kernel ${base}/proxmox/vmlinuz vga=791 video=vesafb:ywrap,mtrr:3
+initrd ${base}/proxmox/initrd.img
+boot
+
+:wipe
+echo Loading wipe live system...
+kernel ${base}/ubuntu/vmlinuz ip=dhcp url=${ubuntu-iso} ds=nocloud-net;s=${wipe-ds} ---
+initrd ${base}/ubuntu/initrd
+boot
+
+:memtest
+echo Loading Memtest86+...
+kernel ${base}/memtest/memtest86+x64.bin
+boot
+
+:shell
+shell
+
+:local
+echo Booting from local disk...
+exit

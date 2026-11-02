@@ -3,3 +3,5 @@
 # is their one home.
 disk_encryption_tpm: false
 disk_encryption_force: false
+disk_encryption_install_passphrase: ""
+disk_encryption_replace_install: false

@@ -1,0 +1,84 @@
+---
+# Runs on the boot service for pxe_server_target: one armed file per known MAC of the
+# host (the set grub.cfg knows it by), a per-host autoinstall directory and the GRUB menu.
+# The flag stays until enroll or pxe_disarm removes it; the installed host boots its disk
+# first, so it does not install twice.
+- name: Refuse a host the medium does not install
+  ansible.builtin.assert:
+    that: pxe_server_target in pxe_server_installable
+    fail_msg: >-
+      {{ pxe_server_target }} is no managed machine whose os is the iso image's (virt.yml):
+      nothing to arm.
+    quiet: true
+
+- name: Collect the MACs the host network-boots from
+  ansible.builtin.set_fact:
+    pxe_server_arm_macs: >-
+      {{ pxe_server_known | dict2items | selectattr('value', 'equalto', pxe_server_target)
+         | map(attribute='key') | list }}
+
+- name: Refuse a host with no known MAC
+  ansible.builtin.assert:
+    that: pxe_server_arm_macs | length > 0
+    fail_msg: >-
+      {{ pxe_server_target }} has no uplink interface with a MAC on a booting segment:
+      nothing to arm. Add the MACs to its interfaces first.
+    quiet: true
+
+- name: Clear what an earlier arm left
+  ansible.builtin.include_tasks: disarm.yml
+
+- name: Create the autoinstall directory of this host
+  ansible.builtin.file:
+    path: "/srv/pxe/http/ubuntu/autoinstall/{{ pxe_server_target }}"
+    state: directory
+    mode: "0755"
+
+- name: Deploy the user-data of this host
+  ansible.builtin.template:
+    src: user-data.j2
+    dest: "/srv/pxe/http/ubuntu/autoinstall/{{ pxe_server_target }}/user-data"
+    mode: "0644"
+  vars:
+    hostname: "{{ pxe_server_target }}"
+    timezone: "{{ pxe_server_timezone }}"
+    locale: "{{ pxe_server_locale }}"
+    keyboard_layout: "{{ pxe_server_keyboard }}"
+    luks_password: "{{ pxe_server_install_passphrase }}"
+    root_password_hash: "{{ pxe_server_root_password_hash }}"
+    automation_key: "{{ pxe_server_automation_key }}"
+    install_finish_b64: "{{ lookup('ansible.builtin.file', 'install_finish.py', rstrip=False) | b64encode }}"
+    autoinstall_profile: pxe
+  diff: false
+  no_log: true
+
+- name: Deploy empty meta-data and vendor-data of this host
+  ansible.builtin.copy:
+    content: ""
+    dest: "/srv/pxe/http/ubuntu/autoinstall/{{ pxe_server_target }}/{{ item }}"
+    mode: "0644"
+  loop: [meta-data, vendor-data]
+
+- name: Write one armed file per MAC
+  ansible.builtin.template:
+    src: armed.cfg.j2
+    dest: "/srv/pxe/http/armed/{{ item }}.cfg"
+    mode: "0644"
+  loop: "{{ pxe_server_arm_macs }}"
+
+# The menu knows the host; a deliberate network boot after the install exits to its disk.
+- name: Render the GRUB menu with this host known
+  ansible.builtin.import_tasks: grub.yml
+
+- name: Log the arm in the journal of the boot service
+  ansible.builtin.command:
+    argv: [logger, -t, pxe-arm, --, "armed {{ pxe_server_target }} on {{ pxe_server_arm_macs | join(' ') }}"]
+  changed_when: false
+
+- name: What happens next
+  ansible.builtin.debug:
+    msg: >-
+      {{ pxe_server_target }} is armed on {{ pxe_server_arm_macs | join(', ') }}. Its next network
+      boot installs Ubuntu and wipes the disk: reboot it into the network (in rescue
+      `sudo reboot`, an empty disk, `efibootmgr --bootnext`, or a one-time boot through its BMC).
+      Then run the enroll action, which disarms.

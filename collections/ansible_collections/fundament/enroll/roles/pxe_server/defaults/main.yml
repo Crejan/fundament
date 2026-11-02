@@ -1,0 +1,16 @@
+---
+# Mechanism defaults; everything about a site is bound (meta/fundament.yml).
+pxe_server_http_port: 8080
+pxe_server_grub_timeout: 30
+# A known MAC exits to disk after this; ESC at the console falls through to the menu.
+pxe_server_known_exit_seconds: 3
+# dnsmasq's TFTP data ports; the pxe service type's tftp-data endpoint opens them.
+pxe_server_tftp_port_range_start: 50000
+pxe_server_tftp_port_range_end: 50100
+# The generic autoinstall (a manual menu pick, not an armed host) installs under this name.
+pxe_server_generic_hostname: new-machine
+pxe_server_keyboard: us
+# The rescue and wipe live systems' login, which holds the automation key.
+pxe_server_rescue_user: ansible
+# The host an arm or a disarm acts for; the pxe_install and pxe_disarm actions set it.
+pxe_server_target: ""

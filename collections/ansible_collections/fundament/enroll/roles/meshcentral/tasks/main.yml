@@ -1,0 +1,106 @@
+---
+# 1. Node.js LTS
+- name: Install NodeSource prerequisites
+  ansible.builtin.apt:
+    name: [ca-certificates]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create apt keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+# Armored, so no gpg --dearmor: apt reads a .asc under signed-by.
+- name: Add NodeSource GPG key
+  ansible.builtin.get_url:
+    url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+    dest: /etc/apt/keyrings/nodesource.asc
+    mode: "0644"
+
+- name: Add NodeSource repository
+  ansible.builtin.template:
+    src: nodesource.list.j2
+    dest: /etc/apt/sources.list.d/nodesource.list
+    mode: "0644"
+  register: meshcentral_repo
+
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+  when: meshcentral_repo.changed
+
+- name: Install Node.js
+  ansible.builtin.apt:
+    name: nodejs
+    state: present
+
+# 2. Install directory
+- name: Create meshcentral directory
+  ansible.builtin.file:
+    path: "/opt/meshcentral"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# 3. MeshCentral
+- name: Check if MeshCentral is installed
+  ansible.builtin.stat:
+    path: "/opt/meshcentral/node_modules/meshcentral"
+  register: meshcentral_installed
+
+- name: Install MeshCentral via npm
+  ansible.builtin.command:
+    argv: [npm, install, meshcentral]
+    chdir: "/opt/meshcentral"
+  changed_when: true
+  when: not meshcentral_installed.stat.exists
+
+# 4. Configuration
+- name: Create meshcentral-data directory
+  ansible.builtin.file:
+    path: "/opt/meshcentral/meshcentral-data"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Symlink the certificate into meshcentral-data
+  ansible.builtin.file:
+    src: "{{ meshcentral_acme_cert_dir }}/{{ item.src }}"
+    dest: "/opt/meshcentral/meshcentral-data/{{ item.dest }}"
+    state: link
+    force: true
+  loop:
+    - {src: fullchain.pem, dest: webserver-cert-public.crt}
+    - {src: server.key, dest: webserver-cert-private.key}
+  when: meshcentral_acme
+  notify: Restart MeshCentral
+
+- name: Deploy MeshCentral config
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: "/opt/meshcentral/meshcentral-data/config.json"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  notify: Restart MeshCentral
+
+# 5. Systemd service
+- name: Deploy MeshCentral systemd service
+  ansible.builtin.template:
+    src: meshcentral.service.j2
+    dest: /etc/systemd/system/meshcentral.service
+    mode: "0644"
+  notify: Restart MeshCentral
+
+- name: Enable and start MeshCentral
+  ansible.builtin.systemd:
+    name: meshcentral
+    enabled: true
+    state: started
+    daemon_reload: true

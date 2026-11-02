@@ -38,8 +38,9 @@ EXAMPLE_REFS = {
     "host/fw/api-secret", "host/fw/config-push-key", "host/fw/firmware-subscription",
     "host/fw/root-password-hash", "host/hv1/bmc-login", "service/directory/admin-password",
     "service/directory/directory-manager-password", "site/alerting/mail/smtp",
-    "site/alerting/ops/bot", "site/automation-key", "site/bmc/admin-password",
-    "site/bmc/factory", "site/install/passphrase", "site/install/root-hash",
+    "site/alerting/ops/bot", "site/automation-key",
+    "site/bmc/factory", "host/hv1/bmc-admin-password",
+    "service/netboot/install-passphrase", "service/netboot/install-root-hash",
     "site/provider/vault-box/probe-key",
     # the IdP: its own slots, its bind account, every confidential client's secret
     *(f"service/login/{k}" for k in ("db-password", "admin-password", "bootstrap-password")),
@@ -273,7 +274,9 @@ def test_the_slots_of_a_limited_run(site):
         <= refs
     # nothing of another host, its services or its command accounts
     assert not {r for r in refs if r.startswith("host/") and not r.startswith("host/anchor1/")}
-    assert not {r for r in refs if r.startswith("service/")}
+    # but for the boot service's install passphrase, which a machine replaces at enrolment
+    assert {r for r in refs if r.startswith("service/")} == {
+        "service/netboot/install-passphrase"}
     assert "account/wiki-mirror/ssh-key" not in refs and "account/cert-push/ssh-key" not in refs
 
 

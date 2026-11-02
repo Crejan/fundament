@@ -9,6 +9,14 @@ images:
     source: http://images.example.org/debian-12-standard.tar.zst
     version: "12"
     cloud_init: none
+  # fundament.enroll: the installer the boot service serves.
+  ubuntu-installer:
+    kind: iso
+    os: ubuntu-24.04-server
+    arch: amd64
+    source: http://images.example.org/ubuntu-24.04.5-live-server-amd64.iso
+    version: "24.04.5"
+    cloud_init: none
 clusters:
   pair:
     members: [hv1, hv2]

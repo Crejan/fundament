@@ -1,0 +1,6 @@
+---
+- name: Restart MeshCentral
+  ansible.builtin.systemd:
+    name: meshcentral
+    state: restarted
+    daemon_reload: true

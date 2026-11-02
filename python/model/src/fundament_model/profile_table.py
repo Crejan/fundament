@@ -26,6 +26,7 @@ from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
 from .idp import idp_service
+from .netboot import bmc_redfish, provided
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .params import check_value, lookup_problem
 from .people import backend, converged, directory_services, realm_member
@@ -187,6 +188,10 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "static_site": lambda site, host: any(
         host in providers(site, s.name) and bindings.local_sites(s)
         for s in site.services.values() if s.type == "static-site"),
+    # fundament.enroll
+    "bmc_redfish": bmc_redfish,
+    "pxe_provider": lambda site, host: bool(provided(site, host, "pxe")),
+    "remote_console_provider": lambda site, host: bool(provided(site, host, "remote-console")),
 }
 
 
@@ -220,8 +225,19 @@ def role_list(site: Site, host: str) -> tuple[RoleEntry, ...]:
         return ()
     seen: dict[str, RoleEntry] = {}
     for row in _rows(site, host):
-        seen.setdefault(row.role, RoleEntry(row.role, row.phase, row.tags))
+        if not row.action:
+            seen.setdefault(row.role, RoleEntry(row.role, row.phase, row.tags))
     return tuple(seen.values())
+
+
+def _input_roles(site: Site, host: str) -> tuple[RoleEntry, ...]:
+    """The roles whose inputs the host carries: what it runs, and the action rows, whose
+    playbook runs them. Never the converge's list."""
+    if site.hosts[host].parked:
+        return ()
+    actions = {row.role: RoleEntry(row.role, row.phase, row.tags)
+               for row in _rows(site, host) if row.action}
+    return (*role_list(site, host), *(e for r, e in sorted(actions.items())))
 
 
 def _same(values: list[Any]) -> bool:
@@ -239,7 +255,7 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     out: dict[str, Param] = {}
     problems: list[str] = []
     c = Check()
-    for entry in role_list(site, host):
+    for entry in _input_roles(site, host):
         role = cat.roles[entry.role]
         for option, spec in role.params.items():
             if option in role.bound:
@@ -301,7 +317,7 @@ def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     out: dict[str, Param] = {}
     c = Check()
     scope: frozenset[str] | None = None
-    for entry in role_list(site, host):
+    for entry in _input_roles(site, host):
         role, row = cat.roles[entry.role], rows[entry.role]
         if row.bind is None:
             continue

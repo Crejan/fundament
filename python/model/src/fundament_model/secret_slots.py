@@ -483,6 +483,11 @@ def host_keys(site: Site) -> dict[str, HostKey]:
     return out
 
 
+# The consumer relation of enrolment: a machine replaces the passphrase its install was
+# given by the boot service (enroll/pxe-and-autoinstall.md 3.8).
+INSTALL_PASSPHRASE = "install-passphrase"
+
+
 def _host_scope(site: Site, host: str) -> tuple[set[str], set[str]]:
     """The services `host` provides and the command accounts it carries. A consumer
     relation, when one comes, adds refs or a ref prefix of one entity kind here, never a
@@ -519,12 +524,15 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
 def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[str]:
     slots, shared = derived
     services, command = _host_scope(site, host)
+    machine = site.hosts[host].kind == "machine"
     out = set()
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
         if ((ns == "host" and entity == host) or (ns == "service" and entity in services)
-                or (ns == "account" and entity in command) or _consumed(site, host, ref)):
+                or (ns == "account" and entity in command) or _consumed(site, host, ref)
+                or (ns == "service" and parsed.key == INSTALL_PASSPHRASE and machine
+                    and site.services[entity].type == "pxe")):
             out.add(ref)
             out.add(str(shared.get(ref, ref)))
     return frozenset(out)

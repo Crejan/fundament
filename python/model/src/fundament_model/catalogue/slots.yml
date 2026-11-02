@@ -80,10 +80,11 @@ wireless:
 
 bmc:
   # A host whose hardware profile has a BMC (enroll/bmc.md 2, enroll/intake.md 2): its own
-  # login record, the site's administrator password the BMC and the BIOS share, and the
-  # factory login an intake reads off the carton, kept where there is one.
+  # login record, the administrator password the BMC and the BIOS share (per host; a site
+  # points every host at one with shared_slots), and the factory login an intake reads off
+  # the carton, kept where there is one.
   - {ns: host, key: bmc-login, kind: record, gate: stop}
-  - {ns: site, key: bmc/admin-password, kind: text, gate: generate, generator: password}
+  - {ns: host, key: bmc-admin-password, kind: text, gate: generate, generator: password}
   - {ns: site, key: bmc/factory, kind: record, gate: stop, required: false}
 
 client:

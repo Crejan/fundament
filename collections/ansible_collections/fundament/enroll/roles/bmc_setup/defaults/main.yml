@@ -1,0 +1,13 @@
+---
+# The registry name of the setup administrator's password; AMI's. A vendor's board row
+# overrides it.
+bmc_setup_admin_password_name: SETUP001
+# Registry AttributeName to value, by layer, later over earlier: the site's (class `managed`),
+# the board's (hardware row), the purpose's (class), the host's. Names are the vendor's
+# registry: a second vendor's board gets its own names on its row.
+bmc_setup_attributes_fleet: {}
+bmc_setup_attributes: {}
+bmc_setup_attributes_class: {}
+bmc_setup_attributes_host: {}
+# Redfish PowerRestorePolicy; empty leaves the BMC's own value.
+bmc_setup_power_restore_policy: ""

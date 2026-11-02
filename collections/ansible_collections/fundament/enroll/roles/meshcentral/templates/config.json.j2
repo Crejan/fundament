@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Ylianst/MeshCentral/master/meshcentral-config-schema.json",
+  "settings": {
+    "cert": "{{ meshcentral_hostname }}",
+    "port": {{ meshcentral_port }},
+    "aliasPort": {{ meshcentral_port }},
+    "redirPort": 0,
+    "LANonly": true,
+    "allowLoginToken": true,
+    "allowFraming": false,
+    "agentPong": 300
+  },
+  "domains": {
+    "": {
+      "title": "MeshCentral",
+      "title2": "{{ meshcentral_title }}",
+      "newAccounts": false{% if meshcentral_oidc_enabled %},
+      "authStrategies": {
+        "oidc": {
+          "issuer": "{{ meshcentral_oidc_issuer }}",
+          "clientid": "{{ meshcentral_oidc_client_id }}",
+          "clientsecret": "{{ meshcentral_oidc_secret }}",
+          "newAccounts": true{% if meshcentral_oidc_admin_groups | length > 0 %},
+          "groups": {
+            "claim": "groups",
+            "siteadmin": {{ meshcentral_oidc_admin_groups | to_json }}
+          }{% endif %}
+        }
+      }{% endif %}
+    }
+  }
+}

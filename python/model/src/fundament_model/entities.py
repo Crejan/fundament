@@ -331,6 +331,9 @@ class ProfileRow:
     bind: str | None  # the binding (bind_<name>) that supplies its model-derived inputs
     position: int  # product rows in file order, then site rows
     os: tuple[str, ...] = ()  # the families it runs on, refused elsewhere; empty: any
+    # A lifecycle action's inputs: projected like a row's, run by its playbook, never by the
+    # converge.
+    action: bool = False
 
 
 @dataclass(frozen=True)

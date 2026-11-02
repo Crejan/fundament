@@ -14,6 +14,9 @@ definitions:
   debian-13: {family: debian, release: "13"}
   ubuntu-22.04-server: {family: ubuntu, release: "22.04", variant: server}
   ubuntu-24.04-server: {family: ubuntu, release: "24.04", variant: server}
+  # An installer of its own on Debian's release: the boot service's hypervisor entry reads
+  # the variant.
+  debian-13-proxmox: {family: debian, release: "13", variant: proxmox}
   rhel-9: {family: rhel, release: "9"}
   freebsd-14: {family: freebsd, release: "14"}
   freebsd-15: {family: freebsd, release: "15"}

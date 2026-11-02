@@ -1,0 +1,48 @@
+---
+# Every input of bmc_setup; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: First setup of a BMC and its BIOS over Redfish
+    description:
+      - Runs on the controller, the host needs no OS. Moves the BMC login to the host's
+        administrator password, sets the BIOS administrator password, stages the attributes
+        and the power restore policy. The BIOS values apply at the next host reboot.
+    options:
+      bmc_setup_address:
+        type: str
+        required: true
+        description: The address of the host's attachment on its BMC interface. Bound.
+      bmc_setup_login:
+        type: dict
+        required: true
+        no_log: true
+        description: The host's login record, user and password, a lazy lookup of its slot. Bound.
+      bmc_setup_admin_password:
+        type: str
+        required: true
+        no_log: true
+        description: The BMC login's and the BIOS administrator's password, a lazy lookup. Bound.
+      bmc_setup_admin_password_name:
+        type: str
+        default: SETUP001
+        description: The registry name of the setup administrator's password. A hardware value.
+      bmc_setup_attributes_fleet:
+        type: dict
+        default: {}
+        description: Registry attribute to value, the site's layer. A class value.
+      bmc_setup_attributes:
+        type: dict
+        default: {}
+        description: Registry attribute to value, the board's layer. A hardware value.
+      bmc_setup_attributes_class:
+        type: dict
+        default: {}
+        description: Registry attribute to value, the purpose's layer. A class value.
+      bmc_setup_attributes_host:
+        type: dict
+        default: {}
+        description: Registry attribute to value, the host's own layer. Per host.
+      bmc_setup_power_restore_policy:
+        type: str
+        default: ""
+        description: Redfish PowerRestorePolicy; empty leaves the BMC's own.

@@ -99,6 +99,7 @@ def test_a_binding_returning_one_key_too_many_or_too_few_fails(site, monkeypatch
 def test_a_lookup_outside_the_hosts_slots_is_refused(site, monkeypatch):
     monkeypatch.setattr(bindings_module, "bind_disk_encryption", lambda s, h: {
         "disk_encryption_passphrase": Lookup("host/hv1/disk-passphrase"),
+        "disk_encryption_install_passphrase": "",
         "disk_encryption_tpm": True, "disk_encryption_kit_prefix": "/opt/fundament",
         "disk_encryption_textfile_dir": "/var/lib/node_exporter/textfile"})
     _, problems = bound_values(site, "desk1")

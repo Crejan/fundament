@@ -1,0 +1,144 @@
+#cloud-config
+autoinstall:
+  version: 1
+  # 1. PREVENT INTERACTIVE STOPS
+  interactive-sections: [] # Never ask questions, even on error (fail instead)
+
+  # 2. LOCALE & TIME
+  locale: {{ locale }}
+  timezone: {{ timezone }}
+  keyboard:
+    layout: {{ keyboard_layout }}
+
+  # 3. NETWORK (Aggressive DHCP)
+  network:
+    version: 2
+    ethernets:
+      id0:
+        match:
+          name: "en*"
+        dhcp4: true
+        dhcp6: true
+        optional: true
+
+  # 4. IDENTITY (throwaway user - autoinstall requires non-root identity)
+  identity:
+    hostname: {{ hostname }}
+    password: "!"
+    username: setup
+
+  ssh:
+    install-server: true
+    allow-pw: false
+
+  # 5. APT SOURCES (Remove cdrom, use archive mirror)
+  apt:
+    disable_components: []
+    preserve_sources_list: false
+    primary:
+      - arches: [amd64, i386]
+        uri: http://archive.ubuntu.com/ubuntu
+      - arches: [default]
+        uri: http://ports.ubuntu.com/ubuntu-ports
+    geoip: true
+
+  # 6. UPDATES (Speed optimization)
+  refresh-installer:
+    update: false # Don't update the installer itself
+  updates: security # Install security updates, but don't do a full dist-upgrade
+
+  # 7. STORAGE (plain ext4, no LUKS - host ZFS encryption is sufficient)
+  storage:
+    config:
+      - type: disk
+        id: disk0
+        match:
+          size: largest
+        wipe: superblock-recursive
+        preserve: false
+        ptable: gpt
+        grub_device: true
+      # EFI Partition (for UEFI boot)
+      - type: partition
+        id: part-efi
+        device: disk0
+        size: 512M
+        flag: boot
+        grub_device: true
+      - type: format
+        id: fmt-efi
+        volume: part-efi
+        fstype: fat32
+      - type: mount
+        id: mnt-efi
+        device: fmt-efi
+        path: /boot/efi
+
+      # Root Partition
+      - type: partition
+        id: part-root
+        device: disk0
+        size: -1
+      - type: format
+        id: fmt-root
+        volume: part-root
+        fstype: ext4
+      - type: mount
+        id: mnt-root
+        device: fmt-root
+        path: /
+
+  packages:
+    # Base
+    - python3
+    - python3-apt
+    - openssh-server
+    - grub-efi-amd64-signed
+    - shim-signed
+    # Network
+    - network-manager
+    - isc-dhcp-client
+    - netplan.io
+    - iproute2
+    - iputils-ping
+    - dnsutils
+    - curl
+    - wget
+    # Tools
+    - emacs-nox
+    - vim
+    - screen
+    - cpufrequtils
+    - linux-tools-common
+    - net-tools
+    - htop
+    - git
+    - rsync
+    - tmux
+    - sudo
+    - console-setup
+    - kbd
+
+  late-commands:
+    # 1. ROOT SSH ACCESS (deploy ansible admin key + configure sshd)
+    - "mkdir -p /target/etc/ssh/admin_keys /target/etc/ssh/sshd_config.d"
+    - "echo '{{ automation_key }}' > /target/etc/ssh/admin_keys/root"
+    - "chmod 644 /target/etc/ssh/admin_keys/root"
+    - "echo 'AuthorizedKeysFile /etc/ssh/admin_keys/%u' > /target/etc/ssh/sshd_config.d/user-keys.conf"
+    # Set root password for console emergency access
+    - "curtin in-target --target=/target -- usermod -p '{{ root_password_hash }}' root"
+    # Remove throwaway setup user
+    - "curtin in-target --target=/target -- userdel -r setup || true"
+
+    # 2. INSTALL BOOTLOADER
+    - "curtin in-target --target=/target -- apt-get update"
+    - "curtin in-target --target=/target -- apt-get install -y grub-efi-amd64-signed shim-signed"
+    - "curtin in-target --target=/target -- grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --no-nvram"
+    - "curtin in-target --target=/target -- update-grub"
+
+    # 3. FINALIZE
+    - "curtin in-target --target=/target -- sed -i 's/^#INIT_SYSTEM=.*/INIT_SYSTEM=systemd/' /etc/initramfs-tools/initramfs.conf || true"
+    - "curtin in-target --target=/target -- update-initramfs -u -k all || true"
+
+  power_state:
+    mode: poweroff

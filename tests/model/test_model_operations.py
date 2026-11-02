@@ -98,7 +98,8 @@ def test_contributions_are_the_active_blocks(site, copy):
 
 def test_monitored_units(site):
     assert monitored_units(site, "hv1") == (
-        "pxe-server.service", "prometheus-node-exporter.service", "ssh.service",
+        "dnsmasq.service", "nginx.service", "prometheus-node-exporter.service",
+        "ssh.service",
         "homes-snapshot-hourly.service", "homes-snapshot-daily.service",
         "backup-homes.service", "backup-homes-prune.service", "backup-homes-check.service",
         "backup-replica.service")

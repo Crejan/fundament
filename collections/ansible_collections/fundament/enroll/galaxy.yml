@@ -1,0 +1,15 @@
+---
+namespace: fundament
+name: enroll
+version: 0.1.0
+readme: README.md
+authors:
+  - fundament
+description: How a machine enters the fleet - network boot, autoinstall, enrolment, first BMC setup, out-of-band console.
+license:
+  - MIT
+tags:
+  - infrastructure
+dependencies:
+  fundament.core: ">=0.11.0,<0.12.0"
+  fundament.linux: ">=0.1.0,<0.2.0"

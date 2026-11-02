@@ -1,0 +1,23 @@
+---
+# Options the profile row's binding (bind_pxe_server) alone sets; no level may.
+bound:
+  - pxe_server_address
+  - pxe_server_networks
+  - pxe_server_boot_file
+  - pxe_server_known
+  - pxe_server_uncovered
+  - pxe_server_unknown_default
+  - pxe_server_installable
+  - pxe_server_kernel_consoles
+  - pxe_server_serial_units
+  - pxe_server_ubuntu_version
+  - pxe_server_ubuntu_iso_url
+  - pxe_server_ubuntu_iso_sha256
+  - pxe_server_proxmox_version
+  - pxe_server_proxmox_iso_url
+  - pxe_server_proxmox_iso_sha256
+  - pxe_server_automation_key
+  - pxe_server_timezone
+  - pxe_server_locale
+  - pxe_server_install_passphrase
+  - pxe_server_root_password_hash

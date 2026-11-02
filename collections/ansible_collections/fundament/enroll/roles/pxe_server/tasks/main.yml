@@ -1,0 +1,263 @@
+---
+# PXE network boot server: proxy-DHCP and TFTP (dnsmasq), HTTP fileserver (nginx).
+
+# 1. Packages
+- name: Install PXE server packages
+  ansible.builtin.apt:
+    name:
+      - dnsmasq
+      - grub-efi-amd64-signed
+      - grub-common
+      - ipxe
+      - memtest86+
+      - nginx
+      - shim-signed
+      - xorriso
+    state: present
+    update_cache: true
+
+# 2. Directory structure
+- name: Create PXE directory structure
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "/srv/pxe/tftp"
+    - "/srv/pxe/tftp/grub"
+    - "/srv/pxe/http/armed"
+    - "/srv/pxe/http/ubuntu"
+    - "/srv/pxe/http/ubuntu/autoinstall"
+    - "/srv/pxe/http/ubuntu/rescue"
+    - "/srv/pxe/http/ubuntu/wipe"
+    - "/srv/pxe/http/proxmox"
+    - "/srv/pxe/http/memtest"
+
+# 3. Shim, signed GRUB, font
+# Secure Boot on: the firmware trusts the Microsoft-signed shim, shim trusts
+# Canonical's GRUB and loads it as grubx64.efi from its own directory, and
+# MokManager (mmx64.efi) from beside it.
+- name: Copy the Secure Boot chain to the TFTP root
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "/srv/pxe/tftp/{{ item.dest }}"
+    remote_src: true
+    mode: "0644"
+  loop:
+    - {src: /usr/lib/shim/shimx64.efi.signed.latest, dest: "{{ pxe_server_boot_file }}"}
+    - {src: /usr/lib/shim/mmx64.efi, dest: mmx64.efi}
+    - {src: /usr/lib/grub/x86_64-efi-signed/grubnetx64.efi.signed, dest: grubx64.efi}
+
+- name: Copy GRUB font to TFTP root
+  ansible.builtin.copy:
+    src: /usr/share/grub/unicode.pf2
+    dest: "/srv/pxe/tftp/grub/font.pf2"
+    remote_src: true
+    mode: "0644"
+
+- name: Copy iPXE undionly.kpxe to TFTP root (legacy BIOS chainload)
+  ansible.builtin.copy:
+    src: /usr/lib/ipxe/undionly.kpxe
+    dest: "/srv/pxe/tftp/undionly.kpxe"
+    remote_src: true
+    mode: "0644"
+
+- name: Deploy iPXE chainload script (legacy BIOS, second-stage)
+  ansible.builtin.template:
+    src: boot.ipxe.j2
+    dest: "/srv/pxe/tftp/boot.ipxe"
+    mode: "0644"
+
+# 4. GRUB config, shared with arm.yml
+- name: Render the GRUB menu
+  ansible.builtin.import_tasks: grub.yml
+
+# 5. Ubuntu ISO, kernel extraction
+# The stamp names the release the kernel and initrd came from; a new release has no
+# stamp yet and extracts again.
+- name: Check which release the kernel was extracted from
+  ansible.builtin.stat:
+    path: "/srv/pxe/http/ubuntu/.extracted-{{ pxe_server_ubuntu_version }}"
+  register: pxe_server_extracted
+
+# The old ISO goes before the new one arrives: a container has room for one.
+- name: Make room for the pinned release
+  when: not pxe_server_extracted.stat.exists
+  block:
+    - name: Find the stamps and ISOs of earlier releases
+      ansible.builtin.find:
+        paths: "/srv/pxe/http/ubuntu"
+        patterns: [".extracted-*", "ubuntu-*-live-server-amd64.iso"]
+        hidden: true
+      register: pxe_server_old
+
+    - name: Remove the stamps and ISOs of earlier releases
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ pxe_server_old.files | rejectattr('path', 'search', '[-_]' ~ (pxe_server_ubuntu_version | regex_escape) ~ '([-.]|$)') | list }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+
+- name: Download the Ubuntu live-server ISO of the pinned release
+  ansible.builtin.get_url:
+    url: "{{ pxe_server_ubuntu_iso_url }}"
+    dest: "/srv/pxe/http/ubuntu/ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso"
+    tmp_dest: "/srv/pxe/http/ubuntu"  # same filesystem: a rename at the end, not a second copy
+    checksum: "{{ ('sha256:' ~ pxe_server_ubuntu_iso_sha256) if pxe_server_ubuntu_iso_sha256 else omit }}"
+    mode: "0644"
+
+- name: Extract the kernel and initrd of the pinned release
+  when: not pxe_server_extracted.stat.exists
+  block:
+    - name: Remove the kernel and initrd of an earlier release
+      ansible.builtin.file:
+        path: "/srv/pxe/http/ubuntu/{{ item }}"
+        state: absent
+      loop: [vmlinuz, initrd]
+
+    - name: Extract Ubuntu kernel and initrd from ISO
+      ansible.builtin.command:
+        argv:
+          - xorriso
+          - -osirrox
+          - "on"
+          - -indev
+          - "/srv/pxe/http/ubuntu/ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso"
+          - -extract
+          - "/casper/{{ item }}"
+          - "/srv/pxe/http/ubuntu/{{ item }}"
+      changed_when: true
+      loop: [vmlinuz, initrd]
+
+    - name: Stamp the release
+      ansible.builtin.copy:
+        content: "{{ pxe_server_ubuntu_version }}\n"
+        dest: "/srv/pxe/http/ubuntu/.extracted-{{ pxe_server_ubuntu_version }}"
+        mode: "0644"
+
+- name: Set permissions on extracted Ubuntu files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    mode: "0644"
+  loop:
+    - "/srv/pxe/http/ubuntu/vmlinuz"
+    - "/srv/pxe/http/ubuntu/initrd"
+
+# 6. memtest86+
+- name: Copy memtest86+ multiboot image (BIOS) to HTTP root
+  ansible.builtin.copy:
+    src: /boot/memtest86+x64.bin
+    dest: "/srv/pxe/http/memtest/memtest86+x64.bin"
+    remote_src: true
+    mode: "0644"
+
+- name: Copy memtest86+ EFI binary (UEFI) to HTTP root
+  ansible.builtin.copy:
+    src: /boot/memtest86+x64.efi
+    dest: "/srv/pxe/http/memtest/memtest86+x64.efi"
+    remote_src: true
+    mode: "0644"
+
+# 7. Proxmox ISO, kernel extraction: only where the site has the image row
+- name: Serve the hypervisor installer
+  ansible.builtin.include_tasks: proxmox.yml
+  when: pxe_server_proxmox_version | length > 0
+
+# 8. The generic autoinstall (a manual menu pick)
+- name: Deploy autoinstall user-data
+  ansible.builtin.template:
+    src: user-data.j2
+    dest: "/srv/pxe/http/ubuntu/autoinstall/user-data"
+    mode: "0644"
+  diff: false
+  no_log: true
+  vars:
+    hostname: "{{ pxe_server_generic_hostname }}"
+    timezone: "{{ pxe_server_timezone }}"
+    locale: "{{ pxe_server_locale }}"
+    keyboard_layout: "{{ pxe_server_keyboard }}"
+    luks_password: "{{ pxe_server_install_passphrase }}"
+    root_password_hash: "{{ pxe_server_root_password_hash }}"
+    automation_key: "{{ pxe_server_automation_key }}"
+    install_finish_b64: "{{ lookup('ansible.builtin.file', 'install_finish.py', rstrip=False) | b64encode }}"
+    autoinstall_profile: pxe
+
+- name: Deploy autoinstall meta-data (empty)
+  ansible.builtin.copy:
+    content: ""
+    dest: "/srv/pxe/http/ubuntu/autoinstall/meta-data"
+    mode: "0644"
+
+# 8b. Rescue and wipe live-mode cloud-init
+- name: Deploy rescue cloud-init user-data
+  ansible.builtin.template:
+    src: rescue-user-data.j2
+    dest: "/srv/pxe/http/ubuntu/rescue/user-data"
+    mode: "0644"
+
+- name: Deploy wipe cloud-init user-data
+  ansible.builtin.template:
+    src: wipe-user-data.j2
+    dest: "/srv/pxe/http/ubuntu/wipe/user-data"
+    mode: "0644"
+
+- name: Deploy empty meta-data and vendor-data for all cloud-init sources
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ item }}"
+    mode: "0644"
+  loop:
+    - "/srv/pxe/http/ubuntu/rescue/meta-data"
+    - "/srv/pxe/http/ubuntu/rescue/vendor-data"
+    - "/srv/pxe/http/ubuntu/wipe/meta-data"
+    - "/srv/pxe/http/ubuntu/wipe/vendor-data"
+    - "/srv/pxe/http/ubuntu/autoinstall/vendor-data"
+
+# 9. dnsmasq: proxy DHCP and TFTP
+- name: Deploy dnsmasq PXE configuration
+  ansible.builtin.template:
+    src: dnsmasq.conf.j2
+    dest: /etc/dnsmasq.d/pxe.conf
+    mode: "0644"
+  notify: Restart dnsmasq
+
+- name: Disable dnsmasq default DNS listener
+  ansible.builtin.lineinfile:
+    path: /etc/default/dnsmasq
+    regexp: '^#?DNSMASQ_EXCEPT='
+    line: 'DNSMASQ_EXCEPT=lo'
+  notify: Restart dnsmasq
+
+- name: Enable and start dnsmasq
+  ansible.builtin.systemd:
+    name: dnsmasq
+    enabled: true
+    state: started
+
+# 10. nginx: HTTP fileserver
+- name: Remove nginx default site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Restart nginx
+
+- name: Deploy nginx PXE site configuration
+  ansible.builtin.template:
+    src: nginx-pxe.conf.j2
+    dest: /etc/nginx/sites-available/pxe.conf
+    mode: "0644"
+  notify: Restart nginx
+
+- name: Enable nginx PXE site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/pxe.conf
+    dest: /etc/nginx/sites-enabled/pxe.conf
+    state: link
+  notify: Restart nginx
+
+- name: Enable and start nginx
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started

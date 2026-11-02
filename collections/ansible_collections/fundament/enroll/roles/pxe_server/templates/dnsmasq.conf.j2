@@ -1,0 +1,38 @@
+# Managed by Ansible - PXE boot server: proxy DHCP + TFTP only, no DNS/IP alloc
+port=0  # disable DNS
+
+# Proxy DHCP: sends boot options, allocates no IPs.
+{% for network in pxe_server_networks %}
+dhcp-range={{ network }},proxy
+{% endfor %}
+
+# Both vendor classes enter proxy-DHCP mode; without HTTPClient, UEFI HTTP
+# Boot clients get no boot file.
+dhcp-pxe-vendor=PXEClient,HTTPClient
+
+dhcp-vendorclass=set:httpboot,HTTPClient  # tags UEFI HTTP Boot clients
+
+# Firmware needs option 60 echoed back to accept the reply as authoritative.
+dhcp-option-force=tag:httpboot,60,HTTPClient
+
+# Tags iPXE-chainloaded clients so the second pass doesn't re-offer
+# undionly.kpxe and loop.
+dhcp-userclass=set:ipxe,iPXE
+
+pxe-service=tag:!ipxe,x86PC,"Network boot (BIOS)",undionly.kpxe
+pxe-service=tag:ipxe,x86PC,"iPXE menu",boot.ipxe
+# x64 UEFI firmware sends arch 7 (BC_EFI, AMI boards among them) or 9 (X86-64_EFI);
+# in proxy mode an arch without a pxe-service line
+# gets no reply and no log line, and the box falls through to the UEFI shell.
+pxe-service=BC_EFI,"Network boot (UEFI x64)",{{ pxe_server_boot_file }}
+pxe-service=X86-64_EFI,"Network boot (UEFI x64)",{{ pxe_server_boot_file }}
+
+# UEFI HTTP Boot (arch 16): boot file is an HTTP URL, option 67
+dhcp-boot=tag:httpboot,http://{{ pxe_server_address }}:{{ pxe_server_http_port }}/tftp/{{ pxe_server_boot_file }}
+
+enable-tftp  # for classic PXE clients
+tftp-root=/srv/pxe/tftp
+tftp-port-range={{ pxe_server_tftp_port_range_start }},{{ pxe_server_tftp_port_range_end }}
+
+log-dhcp
+log-queries

@@ -66,6 +66,7 @@ wheels: catalogue/roles collections/vendor ## Build the host wheel into the host
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
 	rm -rf $(MODEL_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(MODEL_WHEEL) python/model
 	rm -rf $(CLI_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(CLI_WHEEL) python/cli
+	rm -rf dist/iso && uv build --wheel --no-build-isolation --out-dir dist/iso python/iso
 
 .PHONY: check
 check: wheels lint test ## Everything a branch must pass before it integrates

@@ -1,0 +1,69 @@
+---
+# One-time setup of a machine after its install, before its first converge: disarm, interface
+# names, the install passphrase replaced by the host's, the TPM binding, the MOK import. Then
+# reboot, complete the MOK enrolment at the console where it applies, and converge.
+# ansible-playbook fundament.enroll.enroll -e host=<name>
+- name: Disarm the host's PXE autoinstall
+  hosts: type_pxe
+  gather_facts: false
+  tasks:
+    # First, so a host that installed over PXE cannot install again whatever fails below.
+    - name: Disarm on the boot service
+      ansible.builtin.include_role:
+        name: fundament.enroll.pxe_server
+        tasks_from: disarm.yml
+      vars:
+        pxe_server_target: "{{ host }}"
+
+- name: Enrol the host
+  hosts: "{{ host }}"
+  vars:
+    enroll_roles: "{{ fundament_roles | map(attribute='role') | list }}"
+  tasks:
+    - name: Force apt cache update (fresh install, cache likely stale)
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Name the interfaces
+      ansible.builtin.include_role:
+        name: fundament.network.network_interfaces
+      when: "'fundament.network.network_interfaces' in enroll_roles"
+      tags: [network]
+
+    - name: Self-service of secondary interfaces
+      ansible.builtin.include_role:
+        name: fundament.network.workstation_network
+      when: "'fundament.network.workstation_network' in enroll_roles"
+      tags: [network]
+
+    - name: Replace the install passphrase and bind the TPM
+      ansible.builtin.include_role:
+        name: fundament.linux.disk_encryption
+      vars:
+        disk_encryption_replace_install: true
+      when: "'fundament.linux.disk_encryption' in enroll_roles"
+      tags: [luks, tpm]
+
+    - name: Sign DKMS modules and queue the MOK import
+      ansible.builtin.include_role:
+        name: fundament.linux.dkms_signing
+      vars:
+        dkms_signing_enroll_password: "{{ lookup('fundament.core.secret', 'host/' ~ inventory_hostname ~ '/mok-enroll-password') }}"
+      when: "'fundament.linux.dkms_signing' in enroll_roles"
+      tags: [mok, dkms]
+
+    - name: Enrolment complete
+      ansible.builtin.debug:
+        msg: >-
+          Enrolment complete for {{ inventory_hostname }}.
+          {% if 'fundament.linux.dkms_signing' in enroll_roles %}
+          Reboot; at the blue MOK management screen choose Enroll MOK, Continue, Yes, and enter the
+          password of the slot host/{{ inventory_hostname }}/mok-enroll-password.
+          {% else %}
+          No MOK on this host: no MokManager at the next boot.
+          {% endif %}
+      tags: [mok]
+
+    - name: Reboot to complete MOK enrolment
+      ansible.builtin.reboot:
+      tags: [mok, reboot, never]

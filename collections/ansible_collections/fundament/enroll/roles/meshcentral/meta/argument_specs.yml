@@ -1,0 +1,55 @@
+---
+# Every input of meshcentral; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: MeshCentral, the out-of-band console of AMT machines
+    description:
+      - Node from NodeSource, MeshCentral from npm under one directory, its configuration and a
+        systemd unit. Local accounts keep working beside OIDC, the break-glass while the IdP is down.
+    options:
+      meshcentral_port:
+        type: int
+        default: 443
+        description: The HTTPS port.
+      meshcentral_title:
+        type: str
+        default: Remote Management
+        description: The login page's second title.
+      meshcentral_node_series:
+        type: str
+        default: node_20.x
+        description: The NodeSource repository's series.
+      meshcentral_acme_cert_dir:
+        type: path
+        default: /etc/ssl/acme
+        description: Where the delivered certificate's fullchain.pem and server.key lie.
+      meshcentral_hostname:
+        type: str
+        required: true
+        description: The name its certificate carries. Bound.
+      meshcentral_acme:
+        type: bool
+        required: true
+        description: The service's tls is acme; the role links the delivered certificate. Bound.
+      meshcentral_oidc_enabled:
+        type: bool
+        required: true
+        description: The site has an IdP. Bound.
+      meshcentral_oidc_issuer:
+        type: str
+        required: true
+        description: The IdP's issuer URL, empty without one. Bound.
+      meshcentral_oidc_client_id:
+        type: str
+        required: true
+        description: The derived client's id, the service's name. Bound.
+      meshcentral_oidc_secret:
+        type: str
+        required: true
+        no_log: true
+        description: The client secret, a lazy lookup, empty without an IdP. Bound.
+      meshcentral_oidc_admin_groups:
+        type: list
+        elements: str
+        required: true
+        description: Groups promoted to site admin at an OIDC login; empty promotes nobody. Bound.

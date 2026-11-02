@@ -5,6 +5,7 @@ per_host:
 # Options the profile row's binding (bind_disk_encryption) alone sets; no level may.
 bound:
   - disk_encryption_passphrase
+  - disk_encryption_install_passphrase
   - disk_encryption_tpm
   - disk_encryption_kit_prefix
   - disk_encryption_textfile_dir

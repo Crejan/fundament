@@ -1,0 +1,32 @@
+---
+# The bind opens an existing keyslot: on a fresh install only the install passphrase does,
+# on a re-enrolment only the host's. Probed read-only, on stdin only.
+- name: Refuse a device the probe cannot name, or a passphrase off the host's disk
+  ansible.builtin.assert:
+    that:
+      - disk_encryption_root.device is match(disk_encryption_device)
+      - disk_encryption_install_passphrase | length > 0
+      - ansible_ssh_pipelining | default(false) is sameas true
+    fail_msg: >-
+      replacing the install passphrase needs the root device's name, the install passphrase
+      and pipelining (fundament converge sets it), which keeps stdin off the host's disk
+    quiet: true
+
+- name: Probe whether the host's passphrase already opens a keyslot
+  ansible.builtin.command:
+    argv: [cryptsetup, open, --test-passphrase, --key-file=-, "{{ disk_encryption_root.device }}"]
+    stdin: "{{ disk_encryption_passphrase }}"
+    stdin_add_newline: false
+  register: disk_encryption_host_probe
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Change the install passphrase to the host's
+  ansible.builtin.command:
+    argv: [cryptsetup, luksChangeKey, "{{ disk_encryption_root.device }}"]
+    stdin: "{{ disk_encryption_install_passphrase }}\n{{ disk_encryption_passphrase }}"
+    stdin_add_newline: false
+  changed_when: true
+  no_log: true
+  when: disk_encryption_host_probe.rc != 0

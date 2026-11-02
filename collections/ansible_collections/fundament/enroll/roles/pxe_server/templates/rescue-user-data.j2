@@ -1,0 +1,34 @@
+#cloud-config
+# Live-system cloud-init for the "Rescue" PXE boot option.
+# Loaded as ds=nocloud-net by casper. NOT an autoinstall config -
+# the live system stays live and does not touch local disks.
+#
+# Provides a login with the automation key so admins can
+# SSH into the booted-from-network host and run recovery commands.
+
+ssh_pwauth: false
+
+# In-band BMC access (KCS): serial, BMC MAC and a new BMC password without the
+# sticker. Needs the live system's network; a failed install leaves SSH intact.
+packages:
+  - ipmitool
+
+users:
+  - name: {{ pxe_server_rescue_user }}
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - {{ pxe_server_automation_key }}
+
+write_files:
+  - path: /etc/motd
+    permissions: "0644"
+    content: |
+      ============================================================
+       Network Rescue - Ubuntu live, booted via PXE.
+       No local disks are mounted. Reboot to exit.
+      ============================================================
+
+runcmd:
+  - systemctl enable --now ssh

@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fundament-cli",
     "fundament-host",
+    "fundament-iso",
     "fundament-model",
     "fundament-secrets[import]",
 ]
@@ -17,6 +18,7 @@ members = ["python/*"]
 [tool.uv.sources]
 fundament-cli = { workspace = true }
 fundament-host = { workspace = true }
+fundament-iso = { workspace = true }
 fundament-model = { workspace = true }
 fundament-secrets = { workspace = true }
 
@@ -44,4 +46,11 @@ extend-exclude = [".cache", ".claude"]
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["fundament_cli", "fundament_host", "fundament_model", "fundament_secrets"]
+known-first-party = ["fundament_cli", "fundament_host", "fundament_iso", "fundament_model", "fundament_secrets"]
+
+[tool.ruff.lint.per-file-ignores]
+# fundament.enroll: moved from the source as they are; line lengths and raise-from stay.
+"collections/ansible_collections/fundament/enroll/plugins/**" = ["E501", "E402", "UP031", "B904"]
+"collections/ansible_collections/fundament/enroll/roles/pxe_server/files/install_finish.py" = ["E501", "UP031"]
+"python/iso/src/fundament_iso/build.py" = ["E501"]
+"tests/enroll/*" = ["E501", "E402", "E741"]

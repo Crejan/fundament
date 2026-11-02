@@ -383,7 +383,7 @@ def _cpus(c: Check, data: Any) -> dict[str, Cpu]:
     return out
 
 
-ROW_KEYS = ("tags", "when", "after", "why", "bind", "os")
+ROW_KEYS = ("tags", "when", "after", "why", "bind", "os", "action")
 # A binding's name is the rest of a Python function name bind_<name>, like a role's.
 BINDING = re.compile(r"[a-z][a-z0-9_]*")
 
@@ -431,7 +431,8 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
                 tags=tuple(t for t in tags if t not in ANSIBLE_TAGS),
                 when=c.text(row, "when", at, default=None),
                 after=after, why=why, bind=c.text(row, "bind", at, default=None, pattern=BINDING),
-                position=position, os=c.names(row, "os", at, pattern=NAME)))
+                position=position, os=c.names(row, "os", at, pattern=NAME),
+                action=c.flag(row, "action", at)))
             position += 1
         profiles[str(name)] = tuple(out)
     classes: dict[str, dict[str, Any]] = {}

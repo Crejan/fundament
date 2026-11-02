@@ -18,6 +18,17 @@ argument_specs:
         required: true
         no_log: true
         description: The host's disk passphrase, a lazy lookup of its own slot. Bound.
+      disk_encryption_install_passphrase:
+        type: str
+        default: ""
+        no_log: true
+        description: The boot service's install passphrase, a lazy lookup; empty on a host
+          no boot service installs. Bound.
+      disk_encryption_replace_install:
+        type: bool
+        default: false
+        description: Replace the install passphrase by the host's before the bind; the enroll
+          action sets it.
       disk_encryption_tpm:
         type: bool
         default: false

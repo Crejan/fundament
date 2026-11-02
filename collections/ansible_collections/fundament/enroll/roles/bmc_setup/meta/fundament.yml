@@ -1,0 +1,8 @@
+---
+# Options the action row's binding (bind_bmc_setup) alone sets; no level may.
+bound:
+  - bmc_setup_address
+  - bmc_setup_login
+  - bmc_setup_admin_password
+per_host:
+  - bmc_setup_attributes_host

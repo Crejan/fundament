@@ -46,6 +46,14 @@ profiles:
        why: "nginx does not start without its certificate"}
     - {role: fundament.edge.docs_portal, phase: service, when: static_site,
        os: [debian, ubuntu], bind: docs_portal}
+    # fundament.enroll: each row's predicate selects it.
+    - {role: fundament.enroll.pxe_server, phase: service, when: pxe_provider,
+       os: [debian, ubuntu], bind: pxe_server}
+    - {role: fundament.enroll.meshcentral, phase: service, when: remote_console_provider,
+       os: [debian, ubuntu], bind: meshcentral}
+    # Run by its playbook from the controller, before the host has an OS.
+    - {role: fundament.enroll.bmc_setup, phase: service, when: bmc_redfish, bind: bmc_setup,
+       action: true}
   # A realm member (identity/client.md): the join, the login gate, the ticket sync.
   directory-client:
     - {role: fundament.linux.identity_client, phase: identity, when: realm_member,

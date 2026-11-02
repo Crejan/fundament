@@ -1,0 +1,16 @@
+[Unit]
+Description=MeshCentral Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/meshcentral
+ExecStart=/usr/bin/node /opt/meshcentral/node_modules/meshcentral
+Restart=always
+RestartSec=10
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

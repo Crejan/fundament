@@ -83,6 +83,10 @@
       {{ disk_encryption_before.devices | rejectattr('root') | map(attribute='device') | join(', ') }}
   when: disk_encryption_before.devices | rejectattr('root') | list | length > 0
 
+- name: Replace the install passphrase
+  ansible.builtin.include_tasks: replace_install.yml
+  when: disk_encryption_replace_install
+
 - name: Report a host without a TPM
   ansible.builtin.debug:
     msg: no TPM; the root volume opens by passphrase at the console

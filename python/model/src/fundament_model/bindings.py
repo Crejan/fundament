@@ -314,6 +314,15 @@ def bind_unattended_updates(site: Site, host: str) -> dict[str, Any]:
     }
 
 
+def install_passphrase(site: Site, host: str) -> Lookup | str:
+    """The passphrase a machine's install was given, in its scope as the boot service's client;
+    empty on a site without one."""
+    pxe = next((s for s in site.services.values() if s.type == "pxe"), None)
+    if pxe is None or site.hosts[host].kind != "machine":
+        return ""
+    return Lookup(f"service/{pxe.name}/install-passphrase")
+
+
 def bind_disk_encryption(site: Site, host: str) -> dict[str, Any]:
     """The host's own passphrase slot (the store follows a pointer), the hardware row's TPM,
     the kit's prefix and textfile directory."""
@@ -321,6 +330,7 @@ def bind_disk_encryption(site: Site, host: str) -> dict[str, Any]:
     hw = _hardware(site, host)
     return {
         "disk_encryption_passphrase": Lookup(f"host/{host}/{DISK_PASSPHRASE_KEY}"),
+        "disk_encryption_install_passphrase": install_passphrase(site, host),
         "disk_encryption_tpm": bool(hw is not None and hw.tpm),
         "disk_encryption_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
         "disk_encryption_textfile_dir": _level_value(
@@ -1459,4 +1469,93 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
         "backup_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
         "backup_verify_log": backup_plan.VERIFY_LOG,
         "backup_scratch_dir": backup_plan.SCRATCH_DIR,
+    }
+
+
+# fundament.enroll
+def bind_pxe_server(site: Site, host: str) -> dict[str, Any]:
+    """The boot service on its provider: where it answers, whom it knows, what it installs."""
+    from .netboot import (
+        boot_hosts,
+        hypervisor_image,
+        installable,
+        installer_image,
+        kernel_consoles,
+        known_macs,
+        provided,
+        serial_units,
+        served_address,
+        served_networks,
+        uncovered,
+    )
+
+    require_host(site, host)
+    svc = provided(site, host, "pxe")[0]
+    medium = installer_image(site)
+    pve = hypervisor_image(site)
+    key = site.automation_public or Refusal(
+        f"host {host}: {AUTOMATION_PUBLIC} is missing; the installed machines trust the "
+        "automation key: import or create it, then commit the file to the site")
+    missing = Refusal(f"service {svc.name}: no image of kind iso with an os of family ubuntu "
+                      "and a version in virt.yml; the boot service installs from it")
+    exempt = list(svc.params.get("coverage_exempt", []))
+    for name in exempt:
+        if name not in site.hosts:
+            raise ModelError([f"service {svc.name} coverage_exempt: no host {name}"])
+    return {
+        "pxe_server_address": served_address(site, host, svc) or Refusal(
+            f"service {svc.name}: host {host} holds no address on a segment of its http "
+            "endpoint; GRUB names a bare address"),
+        "pxe_server_networks": served_networks(site, host, svc),
+        "pxe_server_boot_file": site.catalogue.service_types["pxe"].boot_files["efi"],
+        "pxe_server_known": known_macs(site),
+        "pxe_server_uncovered": uncovered(site, exempt),
+        "pxe_server_unknown_default": svc.params.get("unknown_default", "local"),
+        "pxe_server_installable": installable(site, boot_hosts(site)),
+        "pxe_server_kernel_consoles": kernel_consoles(site),
+        "pxe_server_serial_units": serial_units(site),
+        "pxe_server_ubuntu_version": medium.version if medium else missing,
+        "pxe_server_ubuntu_iso_url": medium.source if medium else missing,
+        "pxe_server_ubuntu_iso_sha256": (medium.sha256 or "") if medium else "",
+        "pxe_server_proxmox_version": (pve.version or "") if pve else "",
+        "pxe_server_proxmox_iso_url": pve.source if pve else "",
+        "pxe_server_proxmox_iso_sha256": (pve.sha256 or "") if pve else "",
+        "pxe_server_automation_key": key,
+        "pxe_server_timezone": _checked(site.info.timezone, _TIMEZONE, f"host {host} timezone"),
+        "pxe_server_locale": _checked(site.info.locale, _LOCALE, f"host {host} locale"),
+        "pxe_server_install_passphrase": Lookup(f"service/{svc.name}/install-passphrase"),
+        "pxe_server_root_password_hash": Lookup(f"service/{svc.name}/install-root-hash"),
+    }
+
+
+def bind_bmc_setup(site: Site, host: str) -> dict[str, Any]:
+    """The BMC's address and the host's login and administrator password slots."""
+    from .netboot import bmc_address
+
+    require_host(site, host)
+    return {"bmc_setup_address": bmc_address(site, host),
+            "bmc_setup_login": Lookup(f"host/{host}/bmc-login"),
+            "bmc_setup_admin_password": Lookup(f"host/{host}/bmc-admin-password")}
+
+
+def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
+    """The name its certificate carries; OIDC from the site's IdP where it has one."""
+    from .idp import _fqdn, idp_issuer, idp_service
+    from .netboot import provided
+
+    require_host(site, host)
+    svc = provided(site, host, "remote-console")[0]
+    idp = idp_service(site) is not None
+    public = _fqdn(site, svc.publish[0].names[0]) if svc.publish else None
+    return {
+        "meshcentral_hostname": public or fqdn(site, host) or Refusal(
+            f"service {svc.name}: host {host} has no name on a zoned segment; the certificate "
+            "and the login redirect carry it"),
+        "meshcentral_acme": svc.tls == "acme",
+        "meshcentral_oidc_enabled": idp,
+        "meshcentral_oidc_issuer": idp_issuer(site).url if idp else "",
+        "meshcentral_oidc_client_id": svc.name,
+        "meshcentral_oidc_secret": (
+            Lookup(f"service/{svc.name}/oidc-client-secret") if idp else ""),
+        "meshcentral_oidc_admin_groups": list(svc.params.get("admin_groups", [])),
     }

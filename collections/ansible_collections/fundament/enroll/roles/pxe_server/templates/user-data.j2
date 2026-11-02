@@ -1,0 +1,216 @@
+#cloud-config
+autoinstall:
+  version: 1
+  # 1. PREVENT INTERACTIVE STOPS
+  interactive-sections: [] # Never ask questions, even on error (fail instead)
+
+  # 2. LOCALE & TIME
+  locale: {{ locale }}
+  timezone: {{ timezone }}
+  keyboard:
+    layout: {{ keyboard_layout }}
+
+  # 3. NETWORK (Aggressive DHCP)
+  network:
+    version: 2
+    ethernets:
+      id0:
+        match:
+          name: "en*"
+        dhcp4: true
+        dhcp6: true
+        optional: true
+
+  # 4. IDENTITY (throwaway user - autoinstall requires non-root identity)
+  identity:
+    hostname: {{ hostname }}
+    password: "!"
+    username: setup
+
+  ssh:
+    install-server: true
+    allow-pw: false
+
+  # 5. APT SOURCES (Remove cdrom, use archive mirror)
+  apt:
+    disable_components: []
+    preserve_sources_list: false
+    primary:
+      - arches: [amd64, i386]
+        uri: http://archive.ubuntu.com/ubuntu
+      - arches: [default]
+        uri: http://ports.ubuntu.com/ubuntu-ports
+    geoip: true
+
+  # 6. UPDATES (Speed optimization)
+  refresh-installer:
+    update: false # Don't update the installer itself
+  updates: security # Install security updates, but don't do a full dist-upgrade
+
+  # 7. STORAGE
+  storage:
+    config:
+      - type: disk
+        id: disk0
+        match:
+          size: largest
+        wipe: superblock-recursive
+        preserve: false
+        ptable: gpt
+        grub_device: true
+      # BIOS boot partition (for grub-install on GPT disks)
+      - type: partition
+        id: part-bios
+        device: disk0
+        size: 1M
+        flag: bios_grub
+      # EFI Partition (for UEFI boot)
+      - type: partition
+        id: part-efi
+        device: disk0
+        size: 512M
+        flag: boot
+        grub_device: true
+      - type: format
+        id: fmt-efi
+        volume: part-efi
+        fstype: fat32
+      - type: mount
+        id: mnt-efi
+        device: fmt-efi
+        path: /boot/efi
+
+      # Boot Partition
+      - type: partition
+        id: part-boot
+        device: disk0
+        size: 1G
+      - type: format
+        id: fmt-boot
+        volume: part-boot
+        fstype: ext4
+      - type: mount
+        id: mnt-boot
+        device: fmt-boot
+        path: /boot
+
+      # Encrypted Container
+      - type: partition
+        id: part-crypt
+        device: disk0
+        size: -1
+        label: cryptroot
+      - type: dm_crypt
+        id: luks-crypt
+        volume: part-crypt
+        key: "{{ luks_password }}"
+
+      # LVM Group
+      - type: lvm_volgroup
+        id: vgroot
+        name: vgroot
+        devices:
+          - luks-crypt
+
+      # ROOT Logical Volume
+      - type: lvm_partition
+        id: lv-root
+        name: lvroot
+        volgroup: vgroot
+        size: -1
+      - type: format
+        id: fmt-root
+        volume: lv-root
+        fstype: ext4
+      - type: mount
+        id: mnt-root
+        device: fmt-root
+        path: /
+
+  packages:
+    # Base
+    - python3
+    - python3-apt
+    - openssh-server
+    - grub-efi-amd64-signed
+    - shim-signed
+    - efibootmgr
+    # LUKS unlock by TPM, bound by install_finish.py tpm-bind (the enroll role's packages)
+    - clevis
+    - clevis-luks
+    - clevis-tpm2
+    - clevis-initramfs
+    # Network
+    - network-manager
+    - isc-dhcp-client
+    - netplan.io
+    - iproute2
+    - iputils-ping
+    - dnsutils
+    - curl
+    - wget
+    # Tools
+    - emacs-nox
+    - vim
+    - screen
+    - cpufrequtils
+    - linux-tools-common
+    - net-tools
+    - htop
+    - git
+    - rsync
+    - tmux
+    - sudo
+    - console-setup
+    - kbd
+
+  late-commands:
+    # 1. ROOT SSH ACCESS (deploy ansible admin key + configure sshd)
+    - "mkdir -p /target/etc/ssh/admin_keys /target/etc/ssh/sshd_config.d"
+    - "echo '{{ automation_key }}' > /target/etc/ssh/admin_keys/root"
+    - "chmod 644 /target/etc/ssh/admin_keys/root"
+    - "echo 'AuthorizedKeysFile /etc/ssh/admin_keys/%u' > /target/etc/ssh/sshd_config.d/user-keys.conf"
+    # Set root password for console emergency access
+    - "curtin in-target --target=/target -- usermod -p '{{ root_password_hash }}' root"
+    # Remove throwaway setup user
+    - "curtin in-target --target=/target -- userdel -r setup || true"
+
+    # 2. INSTALL BOOTLOADER: curtin's own install (grub_device: true) creates the \EFI\ubuntu
+    # NVRAM entry boot-order requires; this one refreshes the signed chain, --no-nvram.
+    - "curtin in-target --target=/target -- apt-get update"
+    - "curtin in-target --target=/target -- apt-get install -y grub-efi-amd64-signed shim-signed"
+    - "curtin in-target --target=/target -- grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --no-nvram"
+    - "curtin in-target --target=/target -- update-grub"
+
+    # 3. FINALIZE: TPM bind (enroll keeps a working one), disk first, network second
+    - "echo '{{ install_finish_b64 }}' | base64 -d > /target/tmp/fundament-install-finish.py"
+    - "curtin in-target --target=/target -- python3 /tmp/fundament-install-finish.py tpm-bind --key '{{ luks_password }}' --pcr-bank sha256 --pcr-ids 0,2,7"
+    - "curtin in-target --target=/target -- python3 /tmp/fundament-install-finish.py boot-order{{ ' --required' if autoinstall_profile == 'pxe' else '' }}"
+    - "rm -f /target/tmp/fundament-install-finish.py"
+    - "curtin in-target --target=/target -- sed -i 's/^#INIT_SYSTEM=.*/INIT_SYSTEM=systemd/' /etc/initramfs-tools/initramfs.conf || true"
+
+    # 4. CONFIGURE LARGE CONSOLE FONT (for HiDPI displays)
+    - "sed -i 's/^FONTFACE=.*/FONTFACE=\"Terminus\"/' /target/etc/default/console-setup"
+    - "sed -i 's/^FONTSIZE=.*/FONTSIZE=\"16x32\"/' /target/etc/default/console-setup"
+
+    # 5. ONE initramfs for clevis, init system and font
+    - "curtin in-target --target=/target -- update-initramfs -u -k all || true"
+{% if autoinstall_profile == 'usb' %}
+
+    # 6. PRINT MAC ADDRESSES (for network registration)
+    # Note: late-commands stdout goes to subiquity logs, not the console.
+    # Redirect to /dev/tty1 so the operator can see them on screen.
+    - "echo '' > /dev/tty1"
+    - "echo '========== MAC ADDRESSES ==========' > /dev/tty1"
+    - "ip -br link | grep -v '^lo' | awk '{printf \"%-20s %s\\n\", $1, $3}' > /dev/tty1"
+    - "echo '====================================' > /dev/tty1"
+    - "echo 'Installation complete. Register MACs above, then reboot.' > /dev/tty1"
+    - "sleep 30"
+
+  power_state:
+    mode: poweroff
+{% else %}
+
+  # PXE: nobody at the console; the disk boots first and the TPM unlocks it.
+  shutdown: reboot
+{% endif %}

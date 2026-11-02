@@ -28,7 +28,15 @@ from .profile_table import binding_refusals, params_for, profiles, role_list
 
 # Every name this module writes for a host is in PROJECTED, which no role option may take.
 from .projected import PROJECTED as PROJECTED
-from .query import expand_classes, os_of, providers, require_host, scrape_targets, serving
+from .query import (
+    expand_classes,
+    os_of,
+    providers,
+    require_host,
+    scrape_targets,
+    services_on,
+    serving,
+)
 from .resolve import host_addresses, router, site_addresses
 
 # The remote connection that runs a guest's tasks through `pct` on its node, and the
@@ -155,6 +163,8 @@ def _groups(site: Site) -> tuple[dict[str, list[str]], list[str]]:
         declare("profile", profile)
     for row in sorted(cat.hardware):
         declare("hw", row)
+    for name in sorted(cat.service_types):
+        declare("type", name)
     for host in sorted(site.hosts):
         parent = site.hosts[host]
         if any(cat.classes[c].guests for c in expand_classes(cat, parent.classes)
@@ -180,6 +190,8 @@ def _groups(site: Site) -> tuple[dict[str, list[str]], list[str]]:
             member.append(group_name("parent", h.placement.parent))
         if MANAGED in classes:
             member.append(MANAGED)
+        member += [group_name("type", t) for t in sorted(
+            {site.services[s].type for s in services_on(site, host)})]
         for group in member:
             out.setdefault(group, []).append(host)
     return out, problems

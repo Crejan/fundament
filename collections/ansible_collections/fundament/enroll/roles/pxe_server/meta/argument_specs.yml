@@ -1,0 +1,133 @@
+---
+# Every input of pxe_server; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: Proxy-DHCP, TFTP and HTTP for autoinstall PXE
+    description:
+      - dnsmasq answers PXE and HTTP Boot alongside the network's real DHCP server, TFTP serves
+        the Secure Boot chain, nginx the installer and the per-host user-data. The GRUB menu
+        knows three states by MAC, armed, known, unknown. tasks_from arm and disarm are the
+        lifecycle actions.
+    options:
+      pxe_server_address:
+        type: str
+        required: true
+        description: The bare address GRUB, iPXE and HTTP Boot name, never a CIDR. Bound.
+      pxe_server_networks:
+        type: list
+        elements: str
+        required: true
+        description: The network address of each segment proxy-DHCP answers on. Bound.
+      pxe_server_boot_file:
+        type: str
+        required: true
+        description: What UEFI firmware fetches first, shim; the DHCP derivation reads the same type field. Bound.
+      pxe_server_known:
+        type: dict
+        required: true
+        description: MAC to host name, every machine that may land here. Bound.
+      pxe_server_uncovered:
+        type: list
+        elements: str
+        required: true
+        description: Machines with no known MAC and no exemption. Bound.
+      pxe_server_unknown_default:
+        type: str
+        required: true
+        description: What an unknown MAC boots after the timeout, local or rescue; the pxe service's param. Bound.
+      pxe_server_installable:
+        type: list
+        elements: str
+        required: true
+        description: Machines whose os is the medium's; an arm refuses any other. Bound.
+      pxe_server_kernel_consoles:
+        type: str
+        required: true
+        description: The console= list of every board; the last is /dev/console. Bound.
+      pxe_server_serial_units:
+        type: list
+        elements: str
+        required: true
+        description: The GRUB serial units of every board's UART. Bound.
+      pxe_server_ubuntu_version:
+        type: str
+        required: true
+        description: The point release the iso image row carries. Bound.
+      pxe_server_ubuntu_iso_url:
+        type: str
+        required: true
+        description: The iso image row's source. Bound.
+      pxe_server_ubuntu_iso_sha256:
+        type: str
+        required: true
+        description: The iso image row's checksum, empty when it has none. Bound.
+      pxe_server_proxmox_version:
+        type: str
+        required: true
+        description: The hypervisor iso row's version; empty leaves the entry out. Bound.
+      pxe_server_proxmox_iso_url:
+        type: str
+        required: true
+        description: The hypervisor iso row's source. Bound.
+      pxe_server_proxmox_iso_sha256:
+        type: str
+        required: true
+        description: The hypervisor iso row's checksum. Bound.
+      pxe_server_automation_key:
+        type: str
+        required: true
+        description: The automation key's public line, installed for root and the live login. Bound.
+      pxe_server_timezone:
+        type: str
+        required: true
+        description: The installed system's zone. Bound.
+      pxe_server_locale:
+        type: str
+        required: true
+        description: The installed system's locale. Bound.
+      pxe_server_install_passphrase:
+        type: str
+        required: true
+        no_log: true
+        description: The install's disk passphrase, a lazy lookup; replaced at enrolment. Bound.
+      pxe_server_root_password_hash:
+        type: str
+        required: true
+        no_log: true
+        description: The installed root hash for console access, a lazy lookup. Bound.
+      pxe_server_http_port:
+        type: int
+        default: 8080
+        description: The HTTP port; the pxe service type's http endpoint.
+      pxe_server_grub_timeout:
+        type: int
+        default: 30
+        description: Seconds the menu waits.
+      pxe_server_known_exit_seconds:
+        type: int
+        default: 3
+        description: Seconds a known host waits before its disk.
+      pxe_server_tftp_port_range_start:
+        type: int
+        default: 50000
+        description: First TFTP data port.
+      pxe_server_tftp_port_range_end:
+        type: int
+        default: 50100
+        description: Last TFTP data port.
+      pxe_server_generic_hostname:
+        type: str
+        default: new-machine
+        description: The host name of the generic autoinstall.
+      pxe_server_keyboard:
+        type: str
+        default: us
+        description: The installed system's keyboard layout.
+      pxe_server_rescue_user:
+        type: str
+        default: ansible
+        description: The live systems' login.
+      pxe_server_target:
+        type: str
+        default: ""
+        description: The host an arm or a disarm acts for; the actions set it.

@@ -1,0 +1,92 @@
+# Managed by Ansible - UEFI PXE / HTTP-Boot menu (GRUB)
+# Three states by MAC: armed (installs), known (boots its disk), unknown (menu,
+# then {{ pxe_server_unknown_default }}).
+
+set default={{ 'rescue' if pxe_server_unknown_default == 'rescue' else 'local' }}
+set timeout={{ pxe_server_grub_timeout }}
+
+loadfont /grub/font.pf2
+set gfxmode=auto
+insmod all_video
+insmod gfxterm
+insmod http
+{% for unit in pxe_server_serial_units %}
+serial --unit={{ unit }} --speed=115200
+{% endfor %}
+terminal_input console{% for unit in pxe_server_serial_units %} serial_com{{ unit }}{% endfor %}
+
+terminal_output console gfxterm{% for unit in pxe_server_serial_units %} serial_com{{ unit }}{% endfor %}
+
+
+set http_server={{ pxe_server_address }}:{{ pxe_server_http_port }}
+set ubuntu_iso=http://${http_server}/ubuntu/ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso
+
+# 1. Armed: the pxe_install action wrote this file; it boots the installer.
+# Sourced without a test: `[ -f ]` on an HTTP path is false in this GRUB even when
+# the file is there. An armed file ends in `boot` and never returns; a missing one
+# costs an error line and GRUB goes on to 2. and 3.
+source (http,${http_server})/armed/${net_default_mac}.cfg
+
+# 2. Known: a model host that landed here boots its disk.
+{% for mac, host in pxe_server_known.items() %}
+if [ "${net_default_mac}" = "{{ mac }}" ]; then set pxe_host={{ host }}; fi
+{% endfor %}
+if [ -n "${pxe_host}" ]; then
+    echo "${pxe_host} (${net_default_mac}) is known: disk in {{ pxe_server_known_exit_seconds }} s, ESC for the menu"
+    if sleep --interruptible {{ pxe_server_known_exit_seconds }}; then
+        exit
+    fi
+    set default=local
+fi
+
+# 3. Unknown: the menu, then the default above.
+menuentry "Boot from local disk{{ '  [DEFAULT]' if pxe_server_unknown_default != 'rescue' else '' }}" --id local {
+    echo "Exiting to firmware - boot from local disk..."
+    exit
+}
+
+menuentry "Rescue (Ubuntu Live, SSH as {{ pxe_server_rescue_user }}){{ '  [DEFAULT]' if pxe_server_unknown_default == 'rescue' else '' }}" --id rescue {
+    echo "Loading rescue (Ubuntu live + SSH)..."
+    linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} "ds=nocloud-net;s=http://${http_server}/ubuntu/rescue/" {{ pxe_server_kernel_consoles }} ---
+    initrd (http,${http_server})/ubuntu/initrd
+}
+
+menuentry "Ubuntu {{ pxe_server_ubuntu_version }} Autoinstall (LUKS + TPM + Ansible)" {
+    echo "Loading Ubuntu autoinstall..."
+    linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} autoinstall "ds=nocloud-net;s=http://${http_server}/ubuntu/autoinstall/" {{ pxe_server_kernel_consoles }} ---
+    initrd (http,${http_server})/ubuntu/initrd
+}
+
+menuentry "Ubuntu Server (interactive install)" {
+    echo "Loading Ubuntu interactive installer..."
+    linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} {{ pxe_server_kernel_consoles }} ---
+    initrd (http,${http_server})/ubuntu/initrd
+}
+
+{% if pxe_server_proxmox_version %}
+menuentry "Proxmox VE {{ pxe_server_proxmox_version }} installer (Secure Boot off)" {
+    echo "Loading Proxmox installer..."
+    linux (http,${http_server})/proxmox/vmlinuz vga=791 video=vesafb:ywrap,mtrr:3
+    initrd (http,${http_server})/proxmox/initrd.img
+}
+{% endif %}
+
+menuentry "Wipe disks (live + nwipe; confirmation required)" {
+    echo "Loading wipe live system..."
+    linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} "ds=nocloud-net;s=http://${http_server}/ubuntu/wipe/" {{ pxe_server_kernel_consoles }} ---
+    initrd (http,${http_server})/ubuntu/initrd
+}
+
+menuentry "Memtest86+ (UEFI, Secure Boot off)" {
+    echo "Loading Memtest86+..."
+    chainloader (http,${http_server})/memtest/memtest86+x64.efi
+}
+
+menuentry "GRUB command line" {
+    normal_exit
+}
+
+menuentry "Boot from local disk" {
+    echo "Exiting to firmware - boot from local disk..."
+    exit
+}

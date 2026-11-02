@@ -1,0 +1,43 @@
+---
+# Runs on the boot service for pxe_server_target: removes every armed file that names the
+# host and its autoinstall directory. The enroll action runs this first.
+- name: Refuse a disarm without a host
+  ansible.builtin.assert:
+    that: pxe_server_target | length > 0
+    fail_msg: pxe_server_target names the host to disarm
+    quiet: true
+
+- name: Find the armed files of this host
+  ansible.builtin.find:
+    paths: "/srv/pxe/http/armed"
+    patterns: "*.cfg"
+    contains: "^# pxe-armed: {{ pxe_server_target | regex_escape }}$"
+  register: pxe_server_armed
+
+- name: Remove the armed files of this host
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ pxe_server_armed.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  register: pxe_server_flags_removed
+
+- name: Remove the autoinstall directory of this host
+  ansible.builtin.file:
+    path: "/srv/pxe/http/ubuntu/autoinstall/{{ pxe_server_target }}"
+    state: absent
+  register: pxe_server_dir_removed
+
+- name: Log the disarm in the journal of the boot service
+  ansible.builtin.command:
+    argv:
+      - logger
+      - -t
+      - pxe-arm
+      - --
+      - >-
+        disarmed {{ pxe_server_target }},
+        {{ pxe_server_armed.files | map(attribute='path') | map('basename') | join(' ') or 'no flag' }}
+  changed_when: false
+  when: pxe_server_flags_removed.changed or pxe_server_dir_removed.changed

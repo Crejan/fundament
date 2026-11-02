@@ -103,6 +103,14 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
         "ansible.builtin.include_role name '{{ cloud_node_role }}'"):
         "the literal role list in tasks/user_layer.yml, each name fully qualified"
        for book in ("build_cloud_node_image", "update_cloud_node")},
+    # fundament.enroll
+    **{("fundament.enroll.bmc_setup", "tasks/main.yml", "delegate", task, digest, "delegate_to"):
+        "the literal localhost, which no inventory host may be named (RESERVED_HOSTS): the BMC "
+        "is reached from the controller, before the host has an OS"
+       for task, digest in (
+           ("Move the BMC login to the administrator password", "93cea2fa11167081"),
+           ("Set the BIOS administrator password, stage the attributes and the power restore "
+            "policy", "aa9b53d52ce43c1e"))},
     **{(_CONVERGE, "converge.yml", "include", "Apply the roles of the host", digest,
         "ansible.builtin.include_role name '{{ item.run }}'"):
         "the runner's fundament_run rows, each a collection role name of the release "

@@ -126,7 +126,7 @@ def test_dhcp_options_derive_from_the_dhcp_and_boot_services(site):
     assert dhcp_options(site, "admin") == DhcpOptions(
         segment="admin", servers=("192.0.2.1",), routers="192.0.2.1",
         domain_name="admin.example.org", next_server="192.0.2.10",
-        boot_files=(("bios", "pxelinux.0"), ("efi", "bootx64.efi")),
+        boot_files=(("bios", "undionly.kpxe"), ("efi", "shimx64.efi")),
         search=("admin.example.org", "example.org"), dns=("192.0.2.1",), ntp=("192.0.2.1",))
     # No time server on the guest segment: the provider's address the flows admit.
     assert dhcp_options(site, "guest") == DhcpOptions(

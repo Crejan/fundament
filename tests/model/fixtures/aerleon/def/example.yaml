@@ -357,7 +357,13 @@ services:
   - port: 8080
     protocol: tcp
   netboot-udp:
+  - port: 67
+    protocol: udp
   - port: 69
+    protocol: udp
+  - port: 4011
+    protocol: udp
+  - port: 50000-50100
     protocol: udp
   wiki-tcp:
   - port: 8443

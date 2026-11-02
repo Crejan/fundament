@@ -113,15 +113,25 @@ dhcp:
 pxe:
   description: Network boot; the DHCP options of its segments point clients here.
   endpoints:
+    # Proxy-DHCP answers on 67 and 4011; dnsmasq's TFTP data ports are its own range.
+    dhcp-proxy: {port: 67, proto: udp}
+    pxe-alt: {port: 4011, proto: udp}
     tftp: {port: 69, proto: udp}
+    tftp-data: {port: "50000-50100", proto: udp}
     http: {port: 8080, proto: tcp}
-  units: [pxe-server.service]
-  boot_files: {efi: bootx64.efi, bios: pxelinux.0}
-  # The installer's disk passphrase and the installed root hash, one each for the site
-  # (enroll/pxe-and-autoinstall.md 2, enroll/media.md 2).
+  units: [dnsmasq.service, nginx.service]
+  # Shim, the Secure Boot entry, and iPXE for a legacy BIOS; the DHCP derivation reads these.
+  boot_files: {efi: shimx64.efi, bios: undionly.kpxe}
+  params:
+    # What an unknown MAC boots after the menu's timeout; rescue needs every network-booting
+    # host known or exempt.
+    unknown_default: {type: enum, choices: [local, rescue], default: local}
+    coverage_exempt: {type: list, default: []}
+  # The installer's disk passphrase, deliberately weak on the wire and replaced at enrolment,
+  # and the installed root hash (enroll/pxe-and-autoinstall.md 2, enroll/media.md 2).
   secrets:
-    - {ns: site, key: install/passphrase, kind: text, gate: generate, generator: password}
-    - {ns: site, key: install/root-hash, kind: hash, gate: stop}
+    - {ns: service, key: install-passphrase, kind: text, gate: generate, generator: password}
+    - {ns: service, key: install-root-hash, kind: hash, gate: stop}
 
 media-relay:
   description: Real-time media relay; one UDP range for the media streams.
@@ -389,3 +399,17 @@ idp:
       - {kind: health, target: management}
     verbs: [idp]
     units: [fundament-idp.service]
+
+# fundament.enroll
+remote-console:
+  description: Out-of-band console of machines without a BMC; a management web application.
+  endpoints:
+    https: {port: 443, proto: tcp}
+  units: [meshcentral.service]
+  # Local accounts beside OIDC: it signs its users in itself.
+  own_auth: true
+  params:
+    # Directory groups whose members are promoted to site admin on an OIDC login.
+    admin_groups: {type: list, default: []}
+  sso: {protocol: oidc, callback: /auth-oidc-callback, groups: true,
+        backchannel_logout: false, session_revoke: {by: login}}

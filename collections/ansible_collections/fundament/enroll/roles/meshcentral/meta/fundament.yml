@@ -1,0 +1,10 @@
+---
+# Options the profile row's binding (bind_meshcentral) alone sets; no level may.
+bound:
+  - meshcentral_hostname
+  - meshcentral_acme
+  - meshcentral_oidc_enabled
+  - meshcentral_oidc_issuer
+  - meshcentral_oidc_client_id
+  - meshcentral_oidc_secret
+  - meshcentral_oidc_admin_groups

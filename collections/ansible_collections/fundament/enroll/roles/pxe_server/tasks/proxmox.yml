@@ -1,0 +1,44 @@
+---
+# Keyed on the file, not the version: a new version downloads but keeps the old kernel.
+- name: Check if Proxmox ISO exists
+  ansible.builtin.stat:
+    path: "/srv/pxe/http/proxmox/proxmox-ve_{{ pxe_server_proxmox_version }}.iso"
+  register: pxe_server_proxmox_iso
+
+- name: Download Proxmox VE ISO
+  ansible.builtin.get_url:
+    url: "{{ pxe_server_proxmox_iso_url }}"
+    dest: "/srv/pxe/http/proxmox/proxmox-ve_{{ pxe_server_proxmox_version }}.iso"
+    checksum: "{{ ('sha256:' ~ pxe_server_proxmox_iso_sha256) if pxe_server_proxmox_iso_sha256 else omit }}"
+    mode: "0644"
+  when: not pxe_server_proxmox_iso.stat.exists
+
+- name: Check if Proxmox kernel is already extracted
+  ansible.builtin.stat:
+    path: "/srv/pxe/http/proxmox/vmlinuz"
+  register: pxe_server_proxmox_kernel
+
+- name: Extract Proxmox kernel and initrd from ISO
+  ansible.builtin.command:
+    argv:
+      - xorriso
+      - -osirrox
+      - "on"
+      - -indev
+      - "/srv/pxe/http/proxmox/proxmox-ve_{{ pxe_server_proxmox_version }}.iso"
+      - -extract
+      - "{{ item.src }}"
+      - "/srv/pxe/http/proxmox/{{ item.dest }}"
+  changed_when: true
+  loop:
+    - {src: /boot/linux26, dest: vmlinuz}
+    - {src: /boot/initrd.img, dest: initrd.img}
+  when: not pxe_server_proxmox_kernel.stat.exists
+
+- name: Set permissions on extracted Proxmox files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    mode: "0644"
+  loop:
+    - "/srv/pxe/http/proxmox/vmlinuz"
+    - "/srv/pxe/http/proxmox/initrd.img"

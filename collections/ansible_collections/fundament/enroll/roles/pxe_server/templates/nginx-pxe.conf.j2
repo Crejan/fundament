@@ -1,0 +1,24 @@
+# Managed by Ansible - PXE HTTP file server
+server {
+    listen {{ pxe_server_http_port }};
+    server_name _;
+
+    root /srv/pxe/http;
+    autoindex off;  # user-data carries the install passphrase and root hash
+    # Its own file, combined format: the diag toolkit reads the boot chain a client fetched.
+    access_log /var/log/nginx/pxe-access.log;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # Serve TFTP root for UEFI HTTP Boot clients
+    location /tftp/ {
+        alias /srv/pxe/tftp/;
+    }
+
+    # GRUB's prefix after HTTP Boot is /grub on the boot server
+    location /grub/ {
+        alias /srv/pxe/tftp/grub/;
+    }
+}

@@ -30,7 +30,12 @@ def test_a_pointer_is_in_scope_as_derived_and_as_resolved(site):
 
 def test_the_projection_records_its_own_lookups(second):
     inv = inventory(second)
-    assert inv.lookups == {"lab1": {"ansible_become_password": "host/lab1/become-password"},
+    assert inv.lookups == {"hv1": {
+                               "pxe_server_install_passphrase":
+                                   "service/netboot/install-passphrase",
+                               "pxe_server_root_password_hash":
+                                   "service/netboot/install-root-hash"},
+                           "lab1": {"ansible_become_password": "host/lab1/become-password"},
                            "desk1": {"dkms_signing_key": "host/desk1/dkms-mok-key",
                                      "dkms_signing_certificate": "host/desk1/dkms-mok-cert"}}
     assert inv.hosts["lab1"]["ansible_become_password"] == lookup_expression(

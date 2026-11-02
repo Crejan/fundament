@@ -1,0 +1,34 @@
+---
+# First, so everything after it runs with the final login.
+- name: Move the BMC login to the administrator password
+  fundament.enroll.bmc_account:
+    address: "{{ bmc_setup_address }}"
+    user: "{{ bmc_setup_login.user }}"
+    current_password: "{{ bmc_setup_login.password }}"
+    password: "{{ bmc_setup_admin_password }}"
+  delegate_to: localhost
+  register: bmc_setup_account
+
+- name: Set the BIOS administrator password, stage the attributes and the power restore policy
+  fundament.enroll.bmc_bios:
+    address: "{{ bmc_setup_address }}"
+    user: "{{ bmc_setup_login.user }}"
+    # In check mode the record may still hold the only password that logs in.
+    password: "{{ bmc_setup_admin_password if bmc_setup_account.login == 'desired' else bmc_setup_login.password }}"
+    admin_password: "{{ bmc_setup_admin_password }}"
+    admin_password_name: "{{ bmc_setup_admin_password_name }}"
+    attributes: "{{ bmc_setup_attributes_fleet | combine(bmc_setup_attributes, bmc_setup_attributes_class, bmc_setup_attributes_host) }}"
+    power_restore_policy: "{{ bmc_setup_power_restore_policy or omit }}"
+  delegate_to: localhost
+  register: bmc_setup_bios
+
+- name: Report what is set and staged
+  ansible.builtin.debug:
+    msg: >-
+      BMC login: {{ 'the administrator password' if bmc_setup_account.login == 'desired' else 'still the login record one' }};
+      BIOS administrator password: {{ bmc_setup_bios.admin_password }};
+      {{ ('would stage ' if ansible_check_mode else 'staged ') ~ (bmc_setup_bios.pending | to_json) if bmc_setup_bios.pending else 'no attribute sent' }};
+      power restore policy {{ bmc_setup_bios.power_restore_policy.before }} ->
+      {{ bmc_setup_bios.power_restore_policy.after }};
+      {{ 'the BIOS values apply at the next reboot'
+         if bmc_setup_bios.reboot_required else 'the running BIOS already matches' }}

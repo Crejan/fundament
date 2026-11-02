@@ -1,0 +1,25 @@
+---
+# The GRUB menu, from the bound known set. main.yml and arm.yml render the same one, so a
+# new host is known from its arm on and no converge of the boot service is owed for it.
+- name: Refuse the rescue default while a machine has no known MAC
+  ansible.builtin.assert:
+    that:
+      - pxe_server_unknown_default in ['local', 'rescue']
+      - pxe_server_unknown_default == 'local' or pxe_server_uncovered | length == 0
+    fail_msg: >-
+      unknown_default={{ pxe_server_unknown_default }} would send these machines to rescue,
+      no MAC of theirs is known: {{ pxe_server_uncovered | join(', ') }}. Give them an uplink
+      interface with a MAC, or name them in the pxe service's coverage_exempt.
+    quiet: true
+
+- name: Machines the boot service does not know
+  ansible.builtin.debug:
+    msg: "No known MAC, these boot the unknown menu: {{ pxe_server_uncovered | join(', ') }}"
+  when: pxe_server_uncovered | length > 0
+
+- name: Deploy GRUB boot menu
+  ansible.builtin.template:
+    src: grub.cfg.j2
+    dest: "/srv/pxe/tftp/grub/grub.cfg"
+    mode: "0644"
+    validate: /usr/bin/grub-script-check %s
