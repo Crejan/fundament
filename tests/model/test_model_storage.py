@@ -254,8 +254,8 @@ def test_a_tree_source_loads_and_renders_beside_the_datasets(copy):
 
 def test_a_share_served_by_the_pools_host_is_the_native_mount(copy):
     """home-fix-a: no mount row of a host onto itself; the export is the dataset's mountpoint."""
-    copy.replace("storage.yml", "    service: files\n    dataset: tank/homes\n    export: /srv/homes",
-                 "    service: files\n    dataset: tank/homes\n    export: /tank/homes")
+    copy.replace("storage.yml", "dataset: tank/homes\n    export: /srv/homes",
+                 "dataset: tank/homes\n    export: /tank/homes")
     copy.replace("services.yml", "files:\n  type: nfs\n  provided_by: {host: store}",
                  "files:\n  type: nfs\n  provided_by: {host: hv1}")
     site = copy.load()

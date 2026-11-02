@@ -196,6 +196,21 @@ def test_a_run_backs_every_dataset_up_from_its_newest_snapshot(site):
     assert pathlib.Path(site.entry["group_lock"]).read_text() == ""
 
 
+def test_a_tree_is_read_live_beside_the_datasets_and_a_missing_one_fails(site, tmp_path):
+    """home-fix-a: a tree source: its own path, its own tag, no snapshot, no mount."""
+    tree = tmp_path / "etc-x"
+    tree.mkdir()
+    (tree / ".backup_excludes").write_text("cache\n")
+    site.entry["source"] = {"tree": [str(tree), str(tmp_path / "gone")]}
+    assert site.run("run") == 1
+    (backed,) = site.ran("restic", "backup")
+    assert backed[-1] == str(tree) and backed[backed.index("--tag") + 1] == str(tree)
+    assert not [w for w in backed if w.startswith("snap:")]
+    assert backed[backed.index("--exclude-file") + 1] == str(tree / ".backup_excludes")
+    assert site.ran("zfs") == [] and site.ran("mount") == []
+    assert set(site.pairs()) == {str(tree)}
+
+
 def test_a_dataset_that_fails_keeps_its_series_and_fails_the_run(site, caplog):
     old = backup.ledger(str(site.ledger))
     for source in ("tank/data/b", "tank/data/destroyed"):
