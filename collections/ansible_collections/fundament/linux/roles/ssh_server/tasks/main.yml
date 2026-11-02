@@ -1,0 +1,99 @@
+---
+# ssh_server: the hardening at 99- so any earlier drop-in wins by first match, the group
+# backstop at 01-, sshd self-healing, and a quiet login.
+
+# AllowGroups gates every account, the one the converge connects as too.
+- name: Refuse a group backstop that locks the converge out
+  ansible.builtin.assert:
+    that: ssh_server_allow_groups | length == 0 or 'root' in ssh_server_allow_groups
+    fail_msg: "ssh_server_allow_groups must hold root: {{ ssh_server_allow_groups | join(', ') }}"
+
+# sshd -t needs the privilege separation directory, which only a running sshd creates, and
+# /run is tmpfs: without it validation fails with a message that says nothing about the file.
+- name: Create sshd's runtime directory for the validation
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the hardening drop-in
+  ansible.builtin.template:
+    src: sshd_hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/99-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: "ssh_server: restart sshd"
+
+- name: Restrict sshd to the allowed groups
+  ansible.builtin.template:
+    src: sshd_allow_groups.conf.j2
+    dest: /etc/ssh/sshd_config.d/01-allow-groups.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  when: ssh_server_allow_groups | length > 0
+  notify: "ssh_server: restart sshd"
+
+- name: Remove the group restriction when unset
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/01-allow-groups.conf
+    state: absent
+  when: ssh_server_allow_groups | length == 0
+  notify: "ssh_server: restart sshd"
+
+- name: Create the sshd unit drop-in directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ ssh_server_unit[ansible_facts['os_family']] }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# sshd is the recovery path, and the stock unit has no Restart=: a crash is final until
+# the next reboot.
+- name: Make sshd restart after any exit
+  ansible.builtin.copy:
+    src: override.conf
+    dest: "/etc/systemd/system/{{ ssh_server_unit[ansible_facts['os_family']] }}.service.d/override.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  register: ssh_server_override
+
+- name: Reload systemd after the drop-in changed
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: ssh_server_override is changed
+
+- name: Find the dynamic MOTD scripts
+  ansible.builtin.find:
+    paths: /etc/update-motd.d
+    file_type: file
+  register: ssh_server_motd
+
+- name: Disable the dynamic MOTD scripts
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    mode: "0644"
+  loop: "{{ ssh_server_motd.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Disable pam_motd in sshd's PAM stack
+  ansible.builtin.replace:
+    path: /etc/pam.d/sshd
+    regexp: '^(session\s+.*pam_motd\.so.*)$'
+    replace: '# \1'
+
+- name: Empty the legal notice
+  ansible.builtin.copy:
+    content: ""
+    dest: /etc/legal
+    owner: root
+    group: root
+    mode: "0644"

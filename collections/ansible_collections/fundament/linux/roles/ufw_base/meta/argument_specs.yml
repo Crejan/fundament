@@ -1,0 +1,21 @@
+---
+# Every input of ufw_base; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The default-deny host firewall
+    description:
+      - Installs ufw, sets deny incoming and allow outgoing, applies the host's complete
+        rule set and enables the firewall, refusing to enable it without a NIC-wide SSH
+        rule. Containers get theirs from the hypervisor instead.
+    options:
+      ufw_base_enabled:
+        type: bool
+        default: true
+        description: Enable the firewall; false applies the rules and leaves it off.
+      ufw_base_rules:
+        type: list
+        elements: dict
+        default: []
+        description: The complete rule set from the model's flows, each C(rule) (allow, deny,
+          reject), C(proto), C(from) (a list), and optionally C(port) (a port or
+          first:last; absent, every port) and C(interface). Bound.

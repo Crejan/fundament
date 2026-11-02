@@ -1,0 +1,5 @@
+# Managed by fundament (ssh_server).
+# A backstop independent of the directory: sshd rejects any user outside these groups
+# before PAM is consulted, so a widened access rule or an SSSD outage cannot reopen
+# interactive login here.
+AllowGroups {{ ssh_server_allow_groups | join(' ') }}

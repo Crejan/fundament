@@ -1,0 +1,48 @@
+# Managed by fundament (ssh_server). Sorted last so an earlier drop-in wins by OpenSSH's
+# first-match rule: the second-factor gate turns KbdInteractiveAuthentication back on.
+
+PasswordAuthentication no
+PubkeyAuthentication yes
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+MaxAuthTries 8
+ClientAliveInterval 300
+ClientAliveCountMax 2
+PrintLastLog no
+PrintMotd no
+
+# No forwarded agent socket on the host, so nothing on it can ride one.
+AllowAgentForwarding no
+
+# X11 is negotiated with the host a session lands on, not the one it transits, so a jump
+# host's own setting does nothing against ssh -X through a ProxyJump. Handed back below.
+X11Forwarding no
+
+# local keeps -L and -D (ProxyJump, a remote editor, a tunnelled desktop) and drops -R, so
+# a session that entered from outside cannot publish a listener back.
+AllowTcpForwarding local
+GatewayPorts no
+PermitTunnel no
+
+MaxSessions {{ ssh_server_max_sessions }}
+
+# Match blocks last: every global keyword above must be read first, and an included Match
+# never leaks into the stock sshd_config below the Include. A blank term is a trailing
+# comma, and sshd rejects the whole file, so each list is emptied of blanks first.
+{% set boundary = (ssh_server_boundary_sources + ssh_server_boundary_extra) | reject('equalto', '') | list %}
+{% set fwd_open = ssh_server_forwarding_open_sources | reject('equalto', '') | list %}
+{% set fwd_excl = ssh_server_forwarding_open_excludes | reject('equalto', '') | list %}
+{% if boundary | length > 0 %}
+
+Match Address {{ boundary | join(',') }}
+    MaxSessions 1
+{% endif %}
+{% if fwd_open | length > 0 %}
+
+Match Address {{ fwd_open | join(',') }}{% for excluded in fwd_excl %},!{{ excluded }}{% endfor %}
+
+    AllowTcpForwarding yes
+{% if ssh_server_x11_forwarding %}
+    X11Forwarding yes
+{% endif %}
+{% endif %}

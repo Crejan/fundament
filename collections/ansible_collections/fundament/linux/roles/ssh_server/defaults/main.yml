@@ -1,0 +1,9 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+ssh_server_x11_forwarding: false
+ssh_server_allow_groups: []
+ssh_server_max_sessions: 1
+ssh_server_boundary_extra: []
+ssh_server_boundary_sources: []
+ssh_server_forwarding_open_sources: []
+ssh_server_forwarding_open_excludes: []

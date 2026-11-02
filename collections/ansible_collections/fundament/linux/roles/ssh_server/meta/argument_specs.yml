@@ -1,0 +1,48 @@
+---
+# Every input of ssh_server; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The sshd policy of a host
+    description:
+      - Writes the hardening drop-in and the optional AllowGroups backstop, makes sshd
+        restart after any exit, and quiets the login banner. An earlier drop-in (the
+        second-factor gate, the directory client) wins by first match.
+    options:
+      ssh_server_x11_forwarding:
+        type: bool
+        default: false
+        description: Hand X11 forwarding back to the forwarding-open sources; a class value.
+      ssh_server_allow_groups:
+        type: list
+        elements: str
+        default: []
+        description: sshd AllowGroups, a backstop under the directory's access rules; empty
+          writes none. Holds root, the account the converge connects as.
+      ssh_server_max_sessions:
+        type: int
+        default: 1
+        description: Global MaxSessions; 1 is fail-closed, a class value relaxes it.
+      ssh_server_boundary_extra:
+        type: list
+        elements: str
+        default: []
+        description: Match Address terms pinned to MaxSessions 1 beside the bound sources;
+          the class value of a host that is itself the boundary (every source but
+          loopback), for a host no model entry carries.
+      ssh_server_boundary_sources:
+        type: list
+        elements: str
+        default: []
+        description: The addresses of the site's jump hosts, pinned to MaxSessions 1. Bound.
+      ssh_server_forwarding_open_sources:
+        type: list
+        elements: str
+        default: []
+        description: Prefixes whose sessions keep remote forwarding, policy group
+          ssh-forwarding-open; empty writes no Match block. Bound.
+      ssh_server_forwarding_open_excludes:
+        type: list
+        elements: str
+        default: []
+        description: Addresses negated out of the open sources, the jump hosts and policy
+          group ssh-forwarding-closed. Bound.

@@ -1,0 +1,73 @@
+---
+# ufw_base: the host's complete inbound rule set; SSH is declared there like any other
+# port. Through the ufw program: a controller carries ansible-core and no other collection.
+
+# No hypervisor path into this host: default-deny without an SSH allow strands it. A rule
+# scoped to one interface does not count, it shuts SSH on every other NIC.
+- name: Refuse to enable the firewall without a NIC-wide SSH rule
+  ansible.builtin.assert:
+    that: >-
+      (ufw_base_rules | rejectattr('interface', 'defined') | selectattr('port', 'undefined') | list | length > 0)
+      or (ufw_base_rules | rejectattr('interface', 'defined') | selectattr('port', 'defined')
+          | map(attribute='port') | map('string') | select('equalto', '22') | list | length > 0)
+    fail_msg: >-
+      ufw_base_enabled is true but the host's rules hold no NIC-wide port 22: enabling
+      would lock it out. Add a flow to its ssh service in policy.yml.
+  when: ufw_base_enabled
+
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+# A rule from an older install that admits SSH from anywhere survives every narrower rule.
+- name: Remove an unrestricted SSH rule
+  ansible.builtin.command:
+    argv: [ufw, delete, allow, proto, tcp, to, any, port, "22"]
+  register: ufw_base_unrestricted
+  changed_when: "'Rule deleted' in ufw_base_unrestricted.stdout"
+  failed_when: false
+
+- name: Deny incoming and allow outgoing by default
+  ansible.builtin.lineinfile:
+    path: /etc/default/ufw
+    regexp: "^{{ item.key }}="
+    line: '{{ item.key }}="{{ item.value }}"'
+  loop:
+    - {key: DEFAULT_INPUT_POLICY, value: DROP}
+    - {key: DEFAULT_OUTPUT_POLICY, value: ACCEPT}
+  loop_control:
+    label: "{{ item.key }}"
+  notify: "ufw_base: reload ufw"
+
+# ufw skips a rule it holds, and rules it no longer gets stay: a removed flow is removed by hand.
+- name: Apply the host's rules
+  ansible.builtin.command:
+    argv: >-
+      {{ ['ufw', item.0.rule | default('allow')]
+         + (['in', 'on', item.0.interface] if item.0.interface is defined else [])
+         + ([] if item.0.proto | default('tcp') == 'any' else ['proto', item.0.proto | default('tcp')])
+         + ['from', item.1, 'to', 'any']
+         + (['port', item.0.port | string] if item.0.port is defined else []) }}
+  loop: "{{ ufw_base_rules | subelements('from') }}"
+  loop_control:
+    label: >-
+      {{ item.0.rule | default('allow') }} {{ item.0.port | default('any') }}/{{ item.0.proto | default('tcp') }}
+      from {{ item.1 }}{{ ' on ' ~ item.0.interface if item.0.interface is defined else '' }}
+  register: ufw_base_applied
+  changed_when: "'Skipping' not in ufw_base_applied.stdout"
+
+- name: Read whether the firewall is active
+  ansible.builtin.command:
+    argv: [ufw, status]
+  register: ufw_base_status
+  changed_when: false
+  check_mode: false
+
+- name: Enable the firewall
+  ansible.builtin.command:
+    argv: [ufw, --force, enable]
+  changed_when: true
+  when:
+    - ufw_base_enabled
+    - "'Status: active' not in ufw_base_status.stdout"

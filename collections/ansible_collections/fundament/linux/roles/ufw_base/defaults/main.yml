@@ -1,0 +1,4 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+ufw_base_enabled: true
+ufw_base_rules: []
