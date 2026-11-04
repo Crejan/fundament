@@ -579,7 +579,8 @@ Stages one site role on its host and starts `ansible-playbook -c local` there, w
 own `ansible-core`, so the role's Jinja and modules run on the host, never in the controller
 process that holds the store. What a site role may hold:
 [model/site-roles.md](model/site-roles.md). No profile names this role and the load refuses a
-row that does; it runs no loop, since its inputs are bound to the outer loop's `item`.
+row that does. Its inputs are bound to the outer loop's `fundament_row`, never `item`, so a
+looped task here or in any role cannot shadow them (fix-11).
 
 Inputs: `site_role_name`, `site_role_source`, `site_role_params` (from `converge.yml`),
 `site_role_stage`, `site_role_log` (role defaults).

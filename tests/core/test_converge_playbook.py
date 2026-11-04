@@ -53,9 +53,9 @@ def test_one_play_per_tier_in_the_model_order(plays):
         assert gate["tags"] == "always" and "ansible.builtin.assert" in gate
         assert task["tags"] == "always"
         assert task["loop"] == f"{{{{ fundament_run.tier_roles.{tier} | default([]) }}}}"
-        assert task["ansible.builtin.include_role"]["name"] == "{{ item.run }}"
+        assert task["ansible.builtin.include_role"]["name"] == "{{ fundament_row.run }}"
         assert task["ansible.builtin.include_role"]["apply"] == {
-            "tags": "{{ item.tags + [item.phase, item.role] }}"}
+            "tags": "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
         assert "inventory_hostname not in fundament_run.hub_only" in task["when"]
 
 

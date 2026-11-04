@@ -36,14 +36,15 @@
 # ten minutes (baseline trap 9). The fact decides, never a host list.
 - name: Mask e2scrub where the root volume group has no free extents
   ansible.builtin.systemd_service:
-    name: "{{ item.name }}"
+    name: "{{ base_e2scrub_unit.name }}"
     masked: true
-    state: "{{ item.state | default(omit) }}"
+    state: "{{ base_e2scrub_unit.state | default(omit) }}"
   loop:
     - {name: e2scrub_all.timer, state: stopped}
     - {name: e2scrub_reap.service}
   loop_control:
-    label: "{{ item.name }}"
+    loop_var: base_e2scrub_unit
+    label: "{{ base_e2scrub_unit.name }}"
   when:
     - base_root_free is not skipped
     - base_root_free.stdout | default('') | trim | int == 0

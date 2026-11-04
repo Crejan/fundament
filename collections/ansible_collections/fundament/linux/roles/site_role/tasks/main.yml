@@ -1,5 +1,5 @@
 ---
-# No loop in this role: its inputs are bound to the outer loop's `item` (converge.yml).
+# Its inputs are bound to the outer loop's `fundament_row` (converge.yml), never `item`.
 # The role takes a controller path, so it checks its shape: an empty one makes the copy below
 # walk the controller from `/`. The load refuses a row that could get there (decision 70).
 - name: Refuse a source that is no site role's directory

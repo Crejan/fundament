@@ -115,13 +115,13 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
            ("Set the BIOS administrator password, stage the attributes and the power restore "
             "policy", "aa9b53d52ce43c1e"))},
     **{(_CONVERGE, "converge.yml", "include", "Apply the roles of the host", digest,
-        "ansible.builtin.include_role name '{{ item.run }}'"):
+        "ansible.builtin.include_role name '{{ fundament_row.run }}'"):
         "the runner's fundament_run rows, each a collection role name of the release "
         "(release.role_refusals, ROLE fullmatch), checked before the play starts"
        # one per tier play, in the playbook's order
-       for digest in ("118a3f2cb2d1c475", "89fb5e73e80bb6a0", "8c42e6c670a6c230",
-                      "9af2dad5dd8116a3", "9c19a532ffc620f3", "b0db78108b5cba51",
-                      "e23badd3628fbd10")},
+       for digest in ("727e7035d2a8fc46", "99c8c400c89dae46", "f54e68d847b2c4f3",
+                      "a118b48ec3191492", "9584e54f06dd5420", "123d4d6b091422f8",
+                      "2d5e489da809a8d2")},
     # fundament.storage
     ("fundament.storage.nfs_server", "files/24-nfs-server.conf", "apt-insecure", "", "",
      "trusted = yes"):
