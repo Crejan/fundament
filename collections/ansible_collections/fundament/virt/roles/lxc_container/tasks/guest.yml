@@ -221,14 +221,51 @@
   when: _ct_start is changed
 
 # PVE regenerates resolv.conf at start only, and the very next role runs apt. The same lines
-# PVE would write, now; nothing else in the guest owns the file.
+# PVE would write, between its markers, now; nothing else in the guest owns the file.
+# fix-14: real lines in a block literal (ansible-core leaves a `\n` inside a Jinja string as two
+# characters, and the joined form wrote one line with no nameserver), and the running file is
+# compared with them, so a guest whose file is wrong is repaired although its config is right.
+- name: "Name the resolver lines of {{ _ct.name }}"
+  ansible.builtin.set_fact:
+    _ct_resolv_wanted: |
+      # --- BEGIN PVE ---
+      {% if _ct.search %}search {{ _ct.search | join(' ') }}
+      {% endif %}{% for ns in _ct.nameservers %}nameserver {{ ns }}
+      {% endfor %}
+      # --- END PVE ---
+  when:
+    - _ct.nameservers | length > 0
+    - _ct.resolver_owner | default('product') == 'product'
+
+- name: "Read the resolver of the running {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ _vmid }}", --, cat, /etc/resolv.conf]
+  register: _ct_resolv_running
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - _ct.nameservers | length > 0
+    - _ct.resolver_owner | default('product') == 'product'
+    - not (ansible_check_mode and _ct_start is changed)
+
+- name: "Say what the real run writes into the resolver of {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: the real run rewrites /etc/resolv.conf to the model's nameservers"
+  when:
+    - ansible_check_mode
+    - _ct_resolv_running.stdout is defined
+    - _ct_resolv_running.stdout | trim != _ct_resolv_wanted | trim
+
 - name: "Write the resolver into the running {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, exec, "{{ _vmid }}", --, tee, /etc/resolv.conf]
-    stdin: >-
-      {{ ((['search ' ~ (_ct.search | join(' '))] if _ct.search else [])
-          + (_ct.nameservers | map('regex_replace', '^', 'nameserver ') | list)) | join('\n') }}
-  when: _ct_nameserver_set is changed
+    stdin: "{{ _ct_resolv_wanted }}"
+    stdin_add_newline: false
+  changed_when: true
+  when:
+    - _ct_resolv_running.stdout is defined
+    - _ct_resolv_running.stdout | trim != _ct_resolv_wanted | trim
 
 - name: Bootstrap
   ansible.builtin.include_tasks: bootstrap.yml

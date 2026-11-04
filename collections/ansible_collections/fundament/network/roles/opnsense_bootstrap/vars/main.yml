@@ -8,7 +8,12 @@
 opnsense_bootstrap_api_secret_hash: >-
   {{ opnsense_bootstrap_api_secret | password_hash("sha512", (opnsense_bootstrap_api_key | hash("sha256"))[:16], rounds=5000) }}
 
-opnsense_bootstrap_authorized_keys_b64: '{{ (opnsense_bootstrap_root_authorized_keys | join("\n") ~ "\n") | b64encode }}'
+# fix-14: one key per line from a block literal; a `\n` inside a Jinja string stays two
+# characters in ansible-core, so the joined form wrote every key on one line.
+opnsense_bootstrap_authorized_keys_text: |
+  {% for key in opnsense_bootstrap_root_authorized_keys %}{{ key }}
+  {% endfor %}
+opnsense_bootstrap_authorized_keys_b64: "{{ opnsense_bootstrap_authorized_keys_text | b64encode }}"
 
 # The one rule the seed carries. A fresh OPNsense passes nothing on WAN, so without it the box
 # is unreachable from the moment the bootstrap reboots it.

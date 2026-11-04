@@ -318,3 +318,29 @@ def test_no_registered_result_shadows_an_option_of_its_role(role):
         for path in (role / folder).glob("*.yml"):
             registered |= set(re.findall(r"^\s*register:\s*(\S+)", path.read_text(), re.M))
     assert not options & registered, sorted(options & registered)
+
+
+# fix-14: ansible-core leaves a `\n` inside a Jinja string literal as two characters, so a
+# `join('\n')` in a folded or single-quoted scalar wrote one line: a container's resolv.conf
+# without a nameserver, an appliance's key file with every key on one line. Checked after
+# YAML parsing, so a double-quoted scalar, whose `\n` YAML already turned into a newline, passes.
+def _strings(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in node.values():
+            yield from _strings(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _strings(value)
+
+
+@pytest.mark.parametrize("role", ROLES, ids=_name)
+def test_no_jinja_expression_relies_on_an_escaped_newline(role):
+    hits = []
+    for path in sorted(role.rglob("*.yml")):
+        for text in _strings(yaml.safe_load(path.read_text()) or {}):
+            for expr in re.findall(r"\{\{.*?\}\}|\{%.*?%\}", text, re.S):
+                if "\\n" in expr:
+                    hits.append(f"{path.relative_to(role)}: {expr[:60]}")
+    assert not hits, hits
