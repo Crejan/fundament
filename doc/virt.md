@@ -74,9 +74,10 @@ Traps:
 Membership as `virt.yml clusters` states it (home-fix-b). On every member, in the storage phase after
 `admin_keys`: the cluster state is read; a node in another cluster is refused by name; every member's
 name is resolved and must give its link address (corosync and the join go by name; `base` writes
-`/etc/hosts` from the model); root's cluster identity, the member's generated `cluster-key` slot, is
-installed as `/root/.ssh/id_rsa`, the one file `pvecm add --use_ssh` (through `ssh-copy-id`) and
-`pvecm qdevice setup` read; the host keys the model knows go into root's `known_hosts`; the quorum
+`/etc/hosts` from the model); root's cluster identity, the member's `cluster-key` slot (an `ssh-key`
+of `type: rsa`, 4096 bits when the store makes it), is installed as `/root/.ssh/id_rsa`, the one file
+`pvecm add --use_ssh` (through `ssh-copy-id`) and `pvecm qdevice setup` read; the host keys the model
+knows go into root's `known_hosts`; the quorum
 client is installed where the cluster has a device. Then the master creates the cluster (`pvecm
 create`), and, where a member is still to join or the model names no device, removes the quorum
 device first, as the tool requires; a joiner refuses to join with guests on it, joins the master
@@ -88,7 +89,8 @@ every join precedes the setup.
 
 Inputs, bound by `bind_proxmox_cluster`: `proxmox_cluster_name`, `_create` (the master),
 `_link_address`, `_master_address`, `_members` (name to link address), `_key` (a lookup of
-`host/<member>/cluster-key`), `_key_public` (its public half, `public/host/<member>/cluster-key.pub`),
+`host/<member>/cluster-key`, an rsa key), `_key_public` (its public half,
+`public/host/<member>/cluster-key.pub`),
 `_known_hosts` (the master's host key on a joiner, the device's on the master, from
 `public/host/<h>/ssh-host-key.pub`), `_quorum_device` (its link address, empty for none), `_ha`.
 `admin_keys` on every member and on the device takes every member's cluster key
@@ -98,7 +100,12 @@ init host/<member>/cluster-key` (and a host key) has written it and the file is 
 
 Traps:
 
-- **Root's `id_rsa` is the model's.** pvecm hard-codes it; a key a hand put there is replaced.
+- **Root's `id_rsa` is the model's, and it is rsa.** pvecm hard-codes the file and creates it as an
+  rsa key, so every existing cluster holds one there; the slot is `ssh-key` with `type: rsa` so that
+  a member's key imports with `fundament secret put host/<member>/cluster-key --from-file
+  /root/.ssh/id_rsa` (any rsa key of 2048 bits or more, older pvecm made 2048) and `init` makes what
+  the tool makes (4096 bits). An ed25519 key is refused naming rsa. A key a hand put there is
+  replaced by the slot's.
 - **A joiner takes the cluster's `storage.cfg`.** The storage phase adds the node's storages onto it
   afterwards, which is why the row sits ahead of `container_state_datasets`.
 - **Leaving is a hand's work.** The role never deletes a node and never changes a running cluster's
@@ -240,8 +247,9 @@ NIC is attached.
   members to the `qnetd` service. A `backend` segment with `masquerade` for host-only guests.
 - Per cluster member, committed: `public/host/<member>/cluster-key.pub` and
   `public/host/<member>/ssh-host-key.pub`, the device's host key too: `fundament secret init
-  host/<member>/cluster-key` writes the first; the host key's half the store writes with the slot. The
-  cluster role refuses a member until they exist.
+  host/<member>/cluster-key` (a new member) or `put ... --from-file /root/.ssh/id_rsa` (an existing
+  one) writes the first; the host key's half the store writes with the slot. The cluster role refuses
+  a member until they exist.
 
 An image's `source` decides how it arrives:
 

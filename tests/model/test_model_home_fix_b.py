@@ -44,6 +44,36 @@ def test_predicates_and_rows(site, second):
     assert "fundament.virt.proxmox_cluster" not in [r.role for r in role_list(site, "hv1")]
 
 
+def test_the_cluster_key_slot_takes_an_rsa_import_and_refuses_ed25519(second, tmp_path,
+                                                                        monkeypatch):
+    """fix-6: pvecm makes root's id_rsa as an rsa key, so an existing member's key imports
+    with `put` (2048 bits, what older pvecm made, included) while `init` makes 4096; an
+    ed25519 key is refused naming rsa."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
+    from secret_fakes import build_store, sandboxed
+
+    from fundament_model.secret_slots import derive
+    from fundament_secrets import GeneratorError
+
+    ref = "host/hv2/cluster-key"
+    (slot,) = [d for d in derive(second)[0] if d.ref == ref]
+    assert (slot.slot.generator, dict(slot.slot.params)) == ("ssh-key", {"type": "rsa",
+                                                                        "bits": 4096})
+    store = build_store(sandboxed(tmp_path, monkeypatch), slots=(slot,),
+                        entities={"host": frozenset({"hv2"})})
+
+    def pem(key):
+        return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
+                                 serialization.NoEncryption())
+
+    with pytest.raises(GeneratorError, match=f"{ref}: .*takes type rsa, the key is ed25519"):
+        store.put(ref, pem(ed25519.Ed25519PrivateKey.generate()))
+    assert not store.exists(ref)
+    store.put(ref, pem(rsa.generate_private_key(65537, 2048)))
+    assert store.public_path(ref).read_text().startswith("ssh-rsa ")
+
+
 def test_the_cluster_key_slot_derives_per_member_and_the_mesh_peer_reads_its_provider(second):
     assert "host/hv2/cluster-key" in host_slots(second, "hv2")
     assert "host/quorum/cluster-key" not in host_slots(second, "quorum")

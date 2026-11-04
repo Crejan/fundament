@@ -21,9 +21,11 @@ host:
   # home-fix-b: a cluster member's root identity toward the other members and the quorum
   # device (fundament.virt.proxmox_cluster installs it as root's id_rsa, the file the
   # tool's join and quorum setup read; admin_keys authorizes every member's on each of
-  # them and on the device).
+  # them and on the device). rsa because pvecm makes that file as an rsa key, so an
+  # existing member's key imports with `put` (fix-6); the import takes any rsa key of
+  # 2048 bits or more, `init` makes 4096.
   - {ns: host, key: cluster-key, kind: blob, gate: generate, generator: ssh-key,
-     when: {cluster_member: true}}
+     params: {type: rsa, bits: 4096}, when: {cluster_member: true}}
 
 pool:
   # A file-keyed pool's raw key: 32 random bytes, hex, delivered as a root-only file.

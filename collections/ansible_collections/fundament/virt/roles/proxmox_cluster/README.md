@@ -3,9 +3,10 @@
 Membership of a Proxmox cluster as `virt.yml clusters` states it: the master creates it, every
 other member joins the master over ssh (`pvecm add --use_ssh`), the master removes the quorum
 device before a member joins and sets it up (`pvecm qdevice setup`) once every member is in.
-Root's identity toward the cluster is the member's `cluster-key` slot, installed as
-`/root/.ssh/id_rsa`: the file pvecm's join and quorum setup read; admin_keys authorizes every
-member's on each member and on the device.
+Root's identity toward the cluster is the member's `cluster-key` slot (an rsa key, as pvecm
+makes that file, so an existing member's imports), installed as `/root/.ssh/id_rsa`: the file
+pvecm's join and quorum setup read; admin_keys authorizes every member's on each member and on
+the device.
 
 Inputs: `meta/argument_specs.yml`, all bound by `bind_proxmox_cluster` but the packages and
 the join's retries.

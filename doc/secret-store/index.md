@@ -214,7 +214,9 @@ generated and an imported value derive their half the same way.
 (the default) or `rsa`, without a comment; the slot's `comment` goes on the
 public line only. `bits` applies to rsa only and is refused with ed25519;
 the exponent is `SshKey.RSA_E`. Use rsa only for a consumer that accepts
-nothing else.
+nothing else (the cluster key a hypervisor's own tool makes as rsa,
+[virt.md](../virt.md#proxmox_cluster)). An import is checked for the slot's
+`type`, not its `bits`: an rsa slot of `bits: 4096` takes a 2048-bit key.
 
 `wireguard` takes a value only in canonical base64: its 32 decoded bytes
 must re-encode to it. Trailing whitespace is allowed and leading

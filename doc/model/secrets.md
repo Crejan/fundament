@@ -85,11 +85,14 @@ login. Further:
   with a `sudo-password` login, its become password, both imported
   ([inventory.md#host-keys](inventory.md#host-keys));
 - per member of a `virt.yml` cluster its cluster key `host/<h>/cluster-key`
-  (home-fix-b; the `slots.yml` WHEN key `cluster_member`), generated:
-  root's identity toward the other members and the quorum device, installed
-  as root's `id_rsa` by the cluster role and authorized by `admin_keys` on
-  every member and on the device; its public half `public/host/<h>/cluster-key.pub`
-  is a committed site file the bindings read ([virt.md#virtyml](virt.md#virtyml));
+  (home-fix-b; the `slots.yml` WHEN key `cluster_member`), generated as an
+  `ssh-key` of `type: rsa` (4096 bits; an import takes any rsa key of 2048 or
+  more, since pvecm makes that file as rsa and an existing member's key is
+  imported with `put`): root's identity toward the other members and the
+  quorum device, installed as root's `id_rsa` by the cluster role and
+  authorized by `admin_keys` on every member and on the device; its public
+  half `public/host/<h>/cluster-key.pub` is a committed site file the
+  bindings read ([virt.md#virtyml](virt.md#virtyml));
 - per realm member its one-time join password `host/<h>/join-password`,
   generated (the `slots.yml` WHEN key `realm_member`, a host-row condition:
   the classes implying `directory-client` exist on local sites, which
