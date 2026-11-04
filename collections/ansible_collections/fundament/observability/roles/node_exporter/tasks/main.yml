@@ -129,21 +129,31 @@
   register: node_exporter_firewalld
 
 # A UFW host carries the scrape in its rule list, from the flows.
+# fix-15: one announcement per source for both commands below, on their loop and condition.
+- name: Say which scrape sources the real run admits (firewalld)
+  ansible.builtin.debug:
+    msg: >-
+      firewall-cmd [--permanent] --add-rich-rule: ipv4 from {{ item }} to tcp
+      {{ node_exporter_port }}, now and at boot (a change where not already enabled)
+  loop: &node_exporter_sources "{{ node_exporter_allow_from | reject('search', ':') | list }}"
+  when: [ansible_check_mode, &node_exporter_firewalld_when node_exporter_firewalld.stat.exists]
+  changed_when: true
+
 - name: Admit the scrape source now (firewalld)
   ansible.builtin.command:
     argv: [firewall-cmd, "--add-rich-rule=rule family=\"ipv4\" source address=\"{{ item }}\" port port=\"{{ node_exporter_port }}\" protocol=\"tcp\" accept"]
-  loop: "{{ node_exporter_allow_from | reject('search', ':') | list }}"
+  loop: *node_exporter_sources
   register: node_exporter_runtime_rule
   changed_when: "'ALREADY_ENABLED' not in node_exporter_runtime_rule.stderr"
-  when: node_exporter_firewalld.stat.exists
+  when: *node_exporter_firewalld_when
 
 - name: Admit the scrape source at boot (firewalld)
   ansible.builtin.command:
     argv: [firewall-cmd, --permanent, "--add-rich-rule=rule family=\"ipv4\" source address=\"{{ item }}\" port port=\"{{ node_exporter_port }}\" protocol=\"tcp\" accept"]
-  loop: "{{ node_exporter_allow_from | reject('search', ':') | list }}"
+  loop: *node_exporter_sources
   register: node_exporter_permanent_rule
   changed_when: "'ALREADY_ENABLED' not in node_exporter_permanent_rule.stderr"
-  when: node_exporter_firewalld.stat.exists
+  when: *node_exporter_firewalld_when
 
 - name: Enable and start node_exporter
   ansible.builtin.systemd_service:

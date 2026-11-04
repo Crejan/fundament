@@ -15,6 +15,14 @@
         group: root
         mode: "0700"
 
+    - name: Say that the real run mints a keytab
+      ansible.builtin.debug:
+        msg: >-
+          ipa-getkeytab -p {{ freeipa_server_keytab.key }}: the store holds no keytab for it; the
+          new one goes into its slot and voids any older keytab
+      when: ansible_check_mode
+      changed_when: true
+
     - name: Extract a fresh keytab
       ansible.builtin.command:
         argv:

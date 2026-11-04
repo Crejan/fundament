@@ -30,12 +30,18 @@
     version: "{{ acme_issuer_client_version }}"
   when: not acme_issuer_installed.stat.exists
 
+- name: Say that the real run installs acme.sh
+  ansible.builtin.debug:
+    msg: "./acme.sh --install --home /root/.acme.sh --nocron from {{ acme_issuer_client_repo }} at {{ acme_issuer_client_version }}"
+  when: [ansible_check_mode, &acme_install_when not acme_issuer_installed.stat.exists]
+  changed_when: true
+
 - name: Run the acme.sh installer
   ansible.builtin.command:
     argv: "{{ ['./acme.sh', '--install', '--home', '/root/.acme.sh', '--nocron'] + (['--accountemail', acme_issuer_contact] if acme_issuer_contact else []) }}"
     chdir: /tmp/acme.sh-src
   changed_when: true
-  when: not acme_issuer_installed.stat.exists
+  when: *acme_install_when
 
 - name: Remove the acme.sh source tree
   ansible.builtin.file:
@@ -97,20 +103,50 @@
   register: acme_issuer_current
   changed_when: false
   failed_when: false
+  check_mode: false
   loop: "{{ acme_issuer_certificates }}"
   loop_control:
     label: "{{ item.primary }}"
 
 # The client renews by age only: a changed SAN set forces a reissue. Exit 2 means still fresh.
+# fix-15: the debug before it reads the same SAN comparison, so the dry run says which
+# certificate is new, which is forced and which the client renews only by age.
+- name: Say what the real run issues or renews
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.item.primary }} (+{{ item.item.sans | length }} SANs):
+      {{ 'new certificate' if item.rc != 0 else ('reissued with --force, SAN set '
+         ~ (item.stdout | regex_findall('DNS:([^,\\s]+)') | sort | join(',')) ~ ' -> '
+         ~ (([item.item.primary] + item.item.sans) | sort | join(','))) if _acme_force | bool
+         else 'renewed only when within ' ~ acme_issuer_renew_days ~ ' days of expiry' }}
+  vars: &acme_issue_vars
+    _acme_force: "{{ item.rc == 0 and (item.stdout | regex_findall('DNS:([^,\\s]+)') | sort) != (([item.item.primary] + item.item.sans) | sort) }}"
+  loop: "{{ acme_issuer_current.results }}"
+  loop_control: &acme_issue_label
+    label: "{{ item.item.primary }} (+{{ item.item.sans | length }} SANs)"
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Issue or renew each certificate
   ansible.builtin.command:
-    argv: "{{ ['/usr/local/sbin/fundament-acme', '--issue', '--dns', acme_issuer_dns_hook, '--keylength', acme_issuer_key_length, '--days', acme_issuer_renew_days | string] + (['-d'] | product([item.item.primary] + item.item.sans) | list | flatten) + (['--force'] if item.rc == 0 and (item.stdout | regex_findall('DNS:([^,\\s]+)') | sort) != (([item.item.primary] + item.item.sans) | sort) else []) }}"
+    argv: "{{ ['/usr/local/sbin/fundament-acme', '--issue', '--dns', acme_issuer_dns_hook, '--keylength', acme_issuer_key_length, '--days', acme_issuer_renew_days | string] + (['-d'] | product([item.item.primary] + item.item.sans) | list | flatten) + (['--force'] if _acme_force | bool else []) }}"
+  vars: *acme_issue_vars
   register: acme_issuer_issue
   changed_when: "'Cert success' in acme_issuer_issue.stdout"
   failed_when: acme_issuer_issue.rc not in [0, 2]
   loop: "{{ acme_issuer_current.results }}"
-  loop_control:
-    label: "{{ item.item.primary }} (+{{ item.item.sans | length }} SANs)"
+  loop_control: *acme_issue_label
+
+- name: Say where the real run installs each certificate
+  ansible.builtin.debug:
+    msg: >-
+      fundament-acme --install-cert -d {{ item.primary }}: server.key, server.crt and
+      fullchain.pem into {{ acme_issuer_share_dir }}/{{ item.primary }}/
+  loop: "{{ acme_issuer_certificates }}"
+  loop_control: &acme_install_label
+    label: "{{ item.primary }}"
+  when: ansible_check_mode
+  changed_when: true
 
 # Every run: it is idempotent and the only step that refreshes the share after a renewal.
 - name: Register the install location of each certificate
@@ -130,8 +166,7 @@
   register: acme_issuer_install
   changed_when: "'Installing' in acme_issuer_install.stdout"
   loop: "{{ acme_issuer_certificates }}"
-  loop_control:
-    label: "{{ item.primary }}"
+  loop_control: *acme_install_label
 
 - name: Lock down key file permissions on the share
   ansible.builtin.file:

@@ -30,11 +30,30 @@
   check_mode: false
   when: not (ansible_check_mode and incus_host_install is changed)
 
+# fix-15: each command below is announced by the debug before it, on the same condition.
+- name: Say that the real run initialises Incus
+  ansible.builtin.debug:
+    msg: >-
+      incus admin init --preseed: storage pool {{ incus_host_storage_pool }} is missing; the
+      preseed creates it, the bridge {{ incus_host_bridge.name }} and the default profile
+  when:
+    - ansible_check_mode
+    - &incus_init_when _incus_host_pool.rc | default(1) != 0
+  changed_when: true
+
 - name: Initialise Incus (storage pool, NAT bridge, default profile)
   ansible.builtin.command:
     argv: [incus, admin, init, --preseed]
     stdin: "{{ lookup('ansible.builtin.template', 'preseed.yml.j2') }}"
-  when: _incus_host_pool.rc | default(1) != 0
+  when: *incus_init_when
+  changed_when: true
+
+- name: Say that the real run re-asserts the bridge
+  ansible.builtin.debug:
+    msg: >-
+      incus network set {{ incus_host_bridge.name }} ipv4.address={{ incus_host_bridge.ipv4 }}
+      ipv4.nat=true ipv6.address={{ incus_host_bridge_ipv6 }} (unconditionally)
+  when: ansible_check_mode
   changed_when: true
 
 # Every run: the bridge is the guests' only route out, and a hand-edit would otherwise stand.

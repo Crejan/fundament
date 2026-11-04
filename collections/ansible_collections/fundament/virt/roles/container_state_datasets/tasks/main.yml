@@ -42,6 +42,20 @@
   failed_when: false
   check_mode: false
 
+# fix-15: announced storage by storage, over the same read.
+- name: Say which Proxmox storages the real run defines
+  ansible.builtin.debug:
+    msg: >-
+      pvesm add {{ _store.value.type }} {{ _store.key }} --nodes {{ _store.value.nodes | join(',') }}
+      --content rootdir,images on {{ _store.value.backing }}
+  vars: &csd_store_vars
+    _store: "{{ item.item }}"
+  loop: &csd_store_loop "{{ _container_state_datasets_store.results | rejectattr('rc', 'equalto', 0) | list }}"
+  loop_control: &csd_store_label
+    label: "{{ item.item.key }}"
+  when: ansible_check_mode
+  changed_when: true
+
 # `pct create` dies without the storage, and nothing else makes it.
 - name: Define the Proxmox storages that are missing
   ansible.builtin.command:
@@ -52,9 +66,7 @@
             else (['--path', _store.value.backing] if _store.value.type == 'dir'
                   else ['--vgname', _store.value.backing.split('/')[0],
                         '--thinpool', _store.value.backing.split('/')[-1]])) }}
-  vars:
-    _store: "{{ item.item }}"
+  vars: *csd_store_vars
   changed_when: true
-  loop: "{{ _container_state_datasets_store.results | rejectattr('rc', 'equalto', 0) | list }}"
-  loop_control:
-    label: "{{ item.item.key }}"
+  loop: *csd_store_loop
+  loop_control: *csd_store_label

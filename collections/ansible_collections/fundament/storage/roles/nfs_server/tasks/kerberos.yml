@@ -88,10 +88,27 @@
     group: root
     mode: '0755'
 
+# fix-15: the toggle's own test, read in a dry run too, so the switch is announced and run only
+# where the kernel is not on gssproxy yet.
+- name: Read the kernel's gssproxy switch
+  ansible.builtin.slurp:
+    src: /proc/net/rpc/use-gss-proxy
+  register: nfs_server_gss_now
+  failed_when: false
+
+- name: Say that the real run switches the kernel to gssproxy
+  ansible.builtin.debug:
+    msg: "/proc/net/rpc/use-gss-proxy: {{ nfs_server_gss_now.content | default('') | b64decode | trim or '(absent)' }} -> 1"
+  when:
+    - ansible_check_mode
+    - &nfs_gss_when (nfs_server_gss_now.content | default('') | b64decode | trim) != '1'
+  changed_when: true
+
 - name: Switch the kernel to gssproxy
   ansible.builtin.command:
     argv: [/usr/local/sbin/fundament-use-gss-proxy]
   register: nfs_server_gss_runtime
+  when: *nfs_gss_when
   changed_when: "'switched' in nfs_server_gss_runtime.stdout"
 
 - name: Read the host keytab
@@ -115,6 +132,17 @@
           nfs/{{ nfs_server_fqdn }} is not in the host keytab and adding it takes the directory's
           admin: place a ticket at {{ nfs_server_admin_ccache }} (kinit -c) and converge again.
       when: not nfs_server_ccache.stat.exists
+
+    # fix-15: the block's condition holds for all three; one announcement for the add, which
+    # tolerates an existing entry, and for the key fetch after it.
+    - name: Say that the real run adds the nfs/ principal and fetches its key
+      ansible.builtin.debug:
+        msg: >-
+          nfs/{{ nfs_server_fqdn }}@{{ nfs_server_realm }} is not in /etc/krb5.keytab: ipa
+          service-add, then ipa-getkeytab -r from {{ nfs_server_directory }} (a first key where
+          none exists)
+      when: ansible_check_mode
+      changed_when: true
 
     - name: Add the service principal
       ansible.builtin.command:

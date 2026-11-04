@@ -127,6 +127,15 @@
         state: absent
       loop: [vmlinuz, initrd]
 
+    - name: Say what the real run extracts from the Ubuntu ISO
+      ansible.builtin.debug:
+        msg: >-
+          xorriso: /casper/{{ item }} from ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso
+          to /srv/pxe/http/ubuntu/{{ item }} (no stamp .extracted-{{ pxe_server_ubuntu_version }})
+      loop: &pxe_ubuntu_files [vmlinuz, initrd]
+      when: ansible_check_mode
+      changed_when: true
+
     - name: Extract Ubuntu kernel and initrd from ISO
       ansible.builtin.command:
         argv:
@@ -139,7 +148,7 @@
           - "/casper/{{ item }}"
           - "/srv/pxe/http/ubuntu/{{ item }}"
       changed_when: true
-      loop: [vmlinuz, initrd]
+      loop: *pxe_ubuntu_files
 
     - name: Stamp the release
       ansible.builtin.copy:

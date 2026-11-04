@@ -74,10 +74,34 @@
     dest: /etc/apt/apt.conf.d/no-nag-script
     mode: '0644'
 
+# fix-15: the script's own test, read in a dry run too, so the patch is announced and run only
+# where the nag is back.
+- name: Look for the nag
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -l
+      - "data\\.status.*!==.*'active'"
+      - /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+      - /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.mobile.js
+  register: _proxmox_nag_seen
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Say that the real run removes the nag
+  ansible.builtin.debug:
+    msg: "fundament-pve-remove-nag patches {{ _proxmox_nag_seen.stdout_lines | join(', ') }}"
+  when:
+    - ansible_check_mode
+    - &proxmox_nag_when _proxmox_nag_seen.stdout | length > 0
+  changed_when: true
+
 - name: Remove the nag
   ansible.builtin.command:
     argv: [/usr/local/bin/fundament-pve-remove-nag]
   register: _proxmox_nag
+  when: *proxmox_nag_when
   changed_when: "'Patched' in _proxmox_nag.stdout"
   notify: "proxmox: restart pveproxy"
 
@@ -97,13 +121,25 @@
     argv: [pvenode, config, get]
   register: _proxmox_node_config
   changed_when: false
+  check_mode: false
   when: proxmox_wakeonlan_mac != ''
+
+- name: Say that the real run records the wake-on-LAN MAC
+  ansible.builtin.debug:
+    msg:
+      - "pvenode config set --wakeonlan {{ proxmox_wakeonlan_mac }}"
+      - "before: {{ _proxmox_node_config.stdout | regex_search('(?m)^wakeonlan: .*') | default('(none)', true) }}"
+      - "after:  wakeonlan: {{ proxmox_wakeonlan_mac }}"
+  when:
+    - ansible_check_mode
+    - &proxmox_wol_when proxmox_wakeonlan_mac != '' and proxmox_wakeonlan_mac not in (_proxmox_node_config.stdout | lower)
+  changed_when: true
 
 - name: Record the wake-on-LAN MAC in the node config
   ansible.builtin.command:
     argv: [pvenode, config, set, --wakeonlan, "{{ proxmox_wakeonlan_mac }}"]
   changed_when: true
-  when: proxmox_wakeonlan_mac != '' and proxmox_wakeonlan_mac not in (_proxmox_node_config.stdout | lower)
+  when: *proxmox_wol_when
 
 - name: Device passthrough
   ansible.builtin.include_tasks: passthrough.yml

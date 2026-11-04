@@ -64,6 +64,13 @@
   register: nfs_server_tuning
 
 # May not exist in a container before NFS starts: tolerated.
+# fix-15: announced on the same condition; the file's diff above shows the values.
+- name: Say that the real run applies the slot table
+  ansible.builtin.debug:
+    msg: "sysctl -p /etc/sysctl.d/90-nfs-tuning.conf"
+  when: [ansible_check_mode, nfs_server_tuning.changed]
+  changed_when: true
+
 - name: Apply the slot table
   ansible.builtin.command:
     argv: [sysctl, -p, /etc/sysctl.d/90-nfs-tuning.conf]

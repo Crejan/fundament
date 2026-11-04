@@ -143,6 +143,14 @@
     group: root
     mode: "0644"
 
+- name: Say that the real run rebuilds the engine
+  ansible.builtin.debug:
+    msg: >-
+      /opt/keycloak/bin/kc.sh build as keycloak: an optimised rebuild, a change only where the
+      build options differ from the last build's
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Build the engine
   ansible.builtin.command:
     argv: [/opt/keycloak/bin/kc.sh, build]

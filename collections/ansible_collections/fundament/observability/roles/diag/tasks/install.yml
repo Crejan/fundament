@@ -1,4 +1,14 @@
 ---
+# fix-15: one announcement for both commands; the include's condition is theirs.
+- name: Say that the real run installs the diag package
+  ansible.builtin.debug:
+    msg: >-
+      uv venv --clear /opt/diag-tools/venv on {{ diag_kit_prefix }}/current/venv/bin/python, then
+      uv pip install {{ diag_wheel | basename }} (sha256 {{ diag_wheel_sha256 }}; installed
+      {{ (diag_marker_text.content | b64decode | trim) if diag_marker.stat.exists else '(none)' }})
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Create the venv on the kit's interpreter
   ansible.builtin.command:
     argv: [/usr/local/bin/uv, venv, --clear, --python, "{{ diag_kit_prefix }}/current/venv/bin/python", /opt/diag-tools/venv]

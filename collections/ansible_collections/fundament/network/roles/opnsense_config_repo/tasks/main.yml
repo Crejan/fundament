@@ -34,11 +34,18 @@
   register: opnsense_config_repo_dataset_seen
   failed_when: false
   changed_when: false
+  check_mode: false
+
+- name: Say that the real run creates the receiving dataset
+  ansible.builtin.debug:
+    msg: "zfs create -p -o compression=lz4 -o atime=off {{ opnsense_config_repo_dataset }}"
+  when: [ansible_check_mode, &config_repo_dataset_when opnsense_config_repo_dataset_seen.rc != 0]
+  changed_when: true
 
 - name: Create the receiving dataset
   ansible.builtin.command:
     argv: [zfs, create, -p, -o, compression=lz4, -o, atime=off, "{{ opnsense_config_repo_dataset }}"]
-  when: opnsense_config_repo_dataset_seen.rc != 0
+  when: *config_repo_dataset_when
 
 - name: Create the receiving account
   ansible.builtin.user:
@@ -149,9 +156,16 @@
   register: opnsense_config_repo_safe
   failed_when: false
   changed_when: false
+  check_mode: false
+
+- name: Say that the real run lets root read the repository
+  ansible.builtin.debug:
+    msg: "git config --global --add safe.directory {{ opnsense_config_repo_path }}"
+  when: [ansible_check_mode, &config_repo_safe_when opnsense_config_repo_path not in opnsense_config_repo_safe.stdout_lines]
+  changed_when: true
 
 - name: Let root read the repository
   ansible.builtin.command:
     argv: [git, config, --global, --add, safe.directory, "{{ opnsense_config_repo_path }}"]
-  when: opnsense_config_repo_path not in opnsense_config_repo_safe.stdout_lines
+  when: *config_repo_safe_when
   changed_when: true

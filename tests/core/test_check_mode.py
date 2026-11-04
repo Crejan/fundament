@@ -145,6 +145,22 @@ EXEMPT: dict[tuple[str, str], str] = {
         "gdm3 is the desktop role's, installed before this one",
     ("workstation.realtime_tuning", "Stop irqbalance"):
         "the base system's unit; failed_when: false takes its absence as the wanted state",
+    ("edge.acme_issuer", "Read the SANs of the existing certificates"):
+        "failed_when false: a missing openssl reads as no certificate",
+    ("network.opnsense_config_repo", "Look for the receiving dataset"):
+        "failed_when false: zfs ships with the host's base",
+    ("network.opnsense_config_repo", "Read the paths root already trusts"):
+        "failed_when false: a missing git reads as nothing trusted",
+    ("virt.proxmox", "Look for the nag"): "grep ships with the base system",
+    ("virt.proxmox", "Read the node config"): "pvenode ships with Proxmox VE",
+    ("virt.proxmox_cluster", "Read the cluster state"): "pvecm ships with Proxmox VE",
+    ("virt.proxmox_cluster", "Resolve every member's name"): "getent ships with the C library",
+    ("virt.proxmox_cluster", "Read the members present"): "pvecm ships with Proxmox VE",
+    ("virt.proxmox_cluster", "Read the guests of a node about to join"):
+        "pvesh ships with Proxmox VE",
+    ("virt.proxmox_cluster", "Read the members present after the joins"):
+        "pvecm ships with Proxmox VE",
+    ("virt.proxmox_cluster", "Read the HA resources"): "ha-manager ships with Proxmox VE",
 }
 
 
@@ -344,3 +360,128 @@ def test_no_jinja_expression_relies_on_an_escaped_newline(role):
                 if "\\n" in expr:
                     hits.append(f"{path.relative_to(role)}: {expr[:60]}")
     assert not hits, hits
+
+
+# fix-15: ansible-core skips a command or shell task in check mode, so a dry run of a node
+# reported nothing for its containers while the real run re-synced, rebooted and re-firewalled
+# them. A command that changes state (its changed_when is not constantly false, and it does not
+# run in check mode) is announced by the task right before it in the same list: a `debug` whose
+# `when` is `ansible_check_mode` plus the command's own conditions (a `not ansible_check_mode`
+# aside), over the same loop and the same vars those conditions read, with `changed_when: true`
+# so the recap counts what the real run changes. A handler is held to nothing: it runs on a
+# change the dry run already shows, and check mode prints it as notified. A command with
+# `creates` or `removes` needs none either: check mode reports it as changed where it would run.
+# Where the debug can ask the program what it would do (ufw's own dry run), its changed_when is
+# that answer instead of `true`. Anything else is listed in SILENT with the reason.
+SILENT: dict[tuple[str, str], str] = {
+    ("virt.lxc_container", "Download the template {{ _ct.image.name }} by name"):
+        "announced with the index update before it, on the same condition",
+    ("virt.lxc_container", "Save the firewall state of {{ _ct.name }}"):
+        "the reset's announcement names the state hash it records",
+    ("network.mesh_peer", "Bring it up with the host's DNS choice"):
+        "announced with the down before it, on the same condition",
+    ("network.network_interfaces", "Apply netplan (async, survives SSH drop)"):
+        "its block runs outside check mode only; the debug before the block announces it on the "
+        "block's condition",
+    ("observability.diag", "Install the wheel"):
+        "announced with the venv before it, under the include's condition",
+    ("observability.node_exporter", "Admit the scrape source at boot (firewalld)"):
+        "announced per source with the runtime rule before it, on the same loop and condition",
+    ("workstation.nvidia_desktop", "Run the installer"):
+        "announced with the block's first step, the debug before it",
+    ("workstation.nvidia_desktop", "Return to the graphical target"):
+        "the always half of the announced install sequence",
+    ("virt.incus_container", "Save the firewall state of {{ _ct.name }}"):
+        "the reset's announcement names the state hash it records",
+    ("virt.incus_host", "Create the ext4 filesystem (only on a freshly formatted container)"):
+        "announced with the format, on the same fact",
+    ("storage.nfs_server", "Retrieve the existing key"):
+        "announced with the principal's add, under the block's condition",
+    ("storage.nfs_server", "Generate the first key"):
+        "announced with the principal's add; it runs only when the retrieve failed",
+    ("identity.freeipa_server", "Ensure the ACL covers every user"):
+        "announced with the CA ACL's creation before it",
+    ("identity.freeipa_server", "Bind the profile to its ACL"):
+        "announced with the CA ACL's creation before it",
+    ("identity.freeipa_server", "Offline - bind the interfaces"):
+        "announced in order by the offline pre-stage debug before the default zone",
+    ("identity.freeipa_server", "Offline - open the base services, 636 not among them"):
+        "announced in order by the offline pre-stage debug before the default zone",
+    ("identity.freeipa_server", "Offline - accept 636 from the sources (priority -20)"):
+        "announced in order by the offline pre-stage debug before the default zone",
+    ("identity.freeipa_server", "Offline - drop all other 636 (priority -10)"):
+        "announced in order by the offline pre-stage debug before the default zone",
+    ("identity.freeipa_server", "Restart IPA against the restored files"):
+        "announced with ipa-restore before it",
+    ("linux.disk_encryption", "Bind a tpm2 slot with the product's PCR pin"):
+        "the role ends in check mode before it, after saying so",
+    ("linux.disk_encryption", "Change the install passphrase to the host's"):
+        "the role ends in check mode before it, after saying so",
+    ("linux.disk_encryption", "Unbind the old tpm2 slots"):
+        "the role ends in check mode before it, after saying so",
+    ("linux.host_kit",
+     "Install the wheels of the {{ host_kit_env_name }} environment without resolving"):
+        "announced with the environment sync before it, same condition",
+    ("linux.host_kit", "Publish the build-info metric"):
+        "writes only when the text differs; it follows the environment build the dry run announces",
+    ("linux.site_role", "Run the role"):
+        "its counterpart is the task before it, the inner play run with --check",
+}
+
+
+def _lists(items):
+    """Every task list of a file, blocks' lists included."""
+    items = [t for t in items or [] if isinstance(t, dict)]
+    yield items
+    for task in items:
+        for key in ("block", "rescue", "always"):
+            if key in task:
+                yield from _lists(task[key])
+
+
+def _changes_state(task: dict) -> bool:
+    if _module(task) not in COMMAND or task.get("check_mode") is False:
+        return False
+    args = _args(task, COMMAND)
+    if isinstance(args, dict) and ("creates" in args or "removes" in args):
+        return False
+    changed = task.get("changed_when")
+    return not (changed is False or str(changed).strip().lower() == "false")
+
+
+def _announces(debug: dict, task: dict) -> bool:
+    said = debug.get("changed_when")
+    if _module(debug) != "debug" or said is None or str(said).strip().lower() == "false":
+        return False
+    whens = sorted(w for w in _whens(task) if w != "not ansible_check_mode")
+    if sorted(_whens(debug)) != sorted([*whens, "ansible_check_mode"]):
+        return False
+    if debug.get("loop") != task.get("loop") or debug.get("with_items") != task.get("with_items"):
+        return False
+    read = set(WORD.findall(" ".join(whens)))
+    own, said = task.get("vars") or {}, debug.get("vars") or {}
+    return all(said.get(k) == v for k, v in own.items() if k in read)
+
+
+def _unannounced(role: Path) -> list[str]:
+    out = []
+    for path in sorted((role / "tasks").glob("*.yml")):
+        for items in _lists(yaml.safe_load(path.read_text())):
+            for i, task in enumerate(items):
+                if not _changes_state(task) or (_name(role), task.get("name")) in SILENT:
+                    continue
+                if i == 0 or not _announces(items[i - 1], task):
+                    out.append(f"{path.name}: {task.get('name')}")
+    return out
+
+
+@pytest.mark.parametrize("role", ROLES, ids=_name)
+def test_a_dry_run_announces_every_command_that_changes_state(role):
+    assert not _unannounced(role), ("no check-mode debug right before it with the same "
+                                    "conditions and no SILENT entry", _unannounced(role))
+
+
+def test_every_silent_entry_names_a_command_that_changes_state():
+    present = {(_name(r), t.get("name")) for r in ROLES
+               for kind, t in _tasks(r) if kind == "tasks" and _changes_state(t)}
+    assert set(SILENT) <= present, sorted(set(SILENT) - present)

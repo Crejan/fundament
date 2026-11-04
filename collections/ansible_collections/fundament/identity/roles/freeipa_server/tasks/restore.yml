@@ -57,6 +57,14 @@
     state: directory
     mode: "0755"
 
+- name: Say that the real run restores the archive
+  ansible.builtin.debug:
+    msg: >-
+      ipa-restore --unattended {{ freeipa_server_backup_dir }}/{{ freeipa_server_restore_archive }},
+      the Directory Manager password from the store; then /etc/hosts, gssproxy and ipactl restart
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Run ipa-restore
   ansible.builtin.command:
     argv:

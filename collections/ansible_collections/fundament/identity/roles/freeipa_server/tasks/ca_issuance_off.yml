@@ -2,14 +2,21 @@
 # A restored CA continues the original's serial range, so every certificate it issues collides
 # with one the original issues. Without the ACLs it still verifies and serves its CRL.
 
+- name: Say which CA ACLs the real run disables
+  ansible.builtin.debug:
+    msg: "ipa caacl-disable {{ item }} (a restored copy issues nothing; one already disabled stays)"
+  loop: &freeipa_server_caacls >-
+    {{ [freeipa_server_service_caacl]
+       + (freeipa_server_cert_profiles | dict2items | map(attribute='value.acl') | list) }}
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Disable the CA ACLs
   ansible.builtin.command:
     argv: [ipa, caacl-disable, "{{ item }}"]
   environment:
     KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
-  loop: >-
-    {{ [freeipa_server_service_caacl]
-       + (freeipa_server_cert_profiles | dict2items | map(attribute='value.acl') | list) }}
+  loop: *freeipa_server_caacls
   register: freeipa_server_caacl_disable
   changed_when: "'Disabled CA ACL' in freeipa_server_caacl_disable.stdout"
   # One this CA never had is nothing to disable; one already disabled is the state we want.

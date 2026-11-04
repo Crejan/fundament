@@ -59,6 +59,15 @@
         recurse: true
       register: dcv_server_debs
 
+    - name: Say which bundle packages the real run installs
+      ansible.builtin.debug:
+        msg: >-
+          apt-get install -y
+          {{ dcv_server_debs.files | map(attribute='path') | map('basename') | join(' ')
+             or 'the .deb files of ' ~ dcv_server_package_url ~ ' (not downloaded in a dry run)' }}
+      when: ansible_check_mode
+      changed_when: true
+
     - name: Install the bundle's packages
       ansible.builtin.command:
         argv: "{{ ['apt-get', 'install', '-y'] + (dcv_server_debs.files | map(attribute='path') | list) }}"

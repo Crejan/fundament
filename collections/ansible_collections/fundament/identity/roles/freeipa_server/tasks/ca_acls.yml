@@ -10,6 +10,12 @@
     loop_var: freeipa_server_profile
     label: "{{ freeipa_server_profile.key }}"
 
+- name: Say that the real run narrows the service certificate CA ACL
+  ansible.builtin.debug:
+    msg: "ipa caacl-mod {{ freeipa_server_service_caacl }} --usercat= (IPA changes nothing where it is narrowed)"
+  when: [ansible_check_mode, freeipa_server_cert_profiles | length > 0]
+  changed_when: true
+
 - name: Narrow the service certificate CA ACL to hosts and services
   # An empty value deletes the attribute, and it stays deleted on re-runs.
   ansible.builtin.command:

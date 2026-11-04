@@ -11,21 +11,35 @@
   failed_when: false
   check_mode: false
 
+- name: Say that the real run applies the NVENC patch
+  ansible.builtin.debug:
+    msg: "/opt/nvidia/patch.sh: no 'nvenc patched {{ nvidia_desktop_driver_version }}' in /var/log/nvidia-patch.log"
+  when:
+    - ansible_check_mode
+    - &nvidia_nvenc_when nvidia_desktop_patch == 'nvenc'
+    - &nvidia_unpatched_when nvidia_desktop_patched.rc != 0
+  changed_when: true
+
 - name: Apply the NVENC patch
   ansible.builtin.command:
     argv: [/opt/nvidia/patch.sh]
   changed_when: true
+  when: [*nvidia_nvenc_when, *nvidia_unpatched_when]
+
+- name: Say that the real run applies the FBC patch
+  ansible.builtin.debug:
+    msg: "/opt/nvidia/patch-fbc.sh: no 'fbc patched {{ nvidia_desktop_driver_version }}' in /var/log/nvidia-patch.log"
   when:
-    - nvidia_desktop_patch == 'nvenc'
-    - nvidia_desktop_patched.rc != 0
+    - ansible_check_mode
+    - &nvidia_fbc_when nvidia_desktop_patch == 'fbc'
+    - *nvidia_unpatched_when
+  changed_when: true
 
 - name: Apply the FBC patch
   ansible.builtin.command:
     argv: [/opt/nvidia/patch-fbc.sh]
   changed_when: true
-  when:
-    - nvidia_desktop_patch == 'fbc'
-    - nvidia_desktop_patched.rc != 0
+  when: [*nvidia_fbc_when, *nvidia_unpatched_when]
 
 - name: Record the {{ nvidia_desktop_patch }} patch
   ansible.builtin.lineinfile:

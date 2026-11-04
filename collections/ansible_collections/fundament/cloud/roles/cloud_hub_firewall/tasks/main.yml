@@ -17,10 +17,16 @@
     mode: '0644'
   register: cloud_hub_firewall_forwarding
 
+- name: Say that the real run applies the forwarding drop-in
+  ansible.builtin.debug:
+    msg: "sysctl -p /etc/sysctl.d/90-ip-forward.conf: IPv4 forwarding on now, not only from the next boot"
+  when: [ansible_check_mode, &hub_forward_when cloud_hub_firewall_forwarding is changed]
+  changed_when: true
+
 - name: Enable IPv4 forwarding
   ansible.builtin.command:
     argv: [sysctl, -p, /etc/sysctl.d/90-ip-forward.conf]
-  when: cloud_hub_firewall_forwarding is changed
+  when: *hub_forward_when
   changed_when: true
 
 - name: Install the firewall packages

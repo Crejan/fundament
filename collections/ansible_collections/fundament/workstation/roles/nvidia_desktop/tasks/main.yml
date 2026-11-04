@@ -10,12 +10,18 @@
     mode: "0644"
   register: nvidia_desktop_nouveau
 
+- name: Say that the real run updates the initramfs
+  ansible.builtin.debug:
+    msg: "update-initramfs -u, for the nouveau blacklist; then the reboot flag"
+  when: [ansible_check_mode, &nvidia_initramfs_when nvidia_desktop_nouveau.changed]
+  changed_when: true
+
 - name: Update the initramfs
   ansible.builtin.command:
     argv: [update-initramfs, -u]
   changed_when: true
   notify: "nvidia_desktop: raise the reboot flag"
-  when: nvidia_desktop_nouveau.changed
+  when: *nvidia_initramfs_when
 
 - name: Ask whether nouveau is loaded
   ansible.builtin.stat:
@@ -100,14 +106,24 @@
     - not (ansible_check_mode and nvidia_desktop_prime_install is changed)
     - nvidia_desktop_prime
 
+- name: Say that the real run selects the NVIDIA GPU
+  ansible.builtin.debug:
+    msg:
+      - "prime-select nvidia, then the reboot flag"
+      - "before: {{ nvidia_desktop_prime_now.stdout | default('') | trim or '(unknown)' }}"
+      - "after:  nvidia"
+  when:
+    - ansible_check_mode
+    - &nvidia_prime_when1 nvidia_desktop_prime
+    - &nvidia_prime_when2 "'nvidia' not in nvidia_desktop_prime_now.stdout | default('')"
+  changed_when: true
+
 - name: Select the NVIDIA GPU
   ansible.builtin.command:
     argv: [prime-select, nvidia]
   changed_when: true
   notify: "nvidia_desktop: raise the reboot flag"
-  when:
-    - nvidia_desktop_prime
-    - "'nvidia' not in nvidia_desktop_prime_now.stdout | default('')"
+  when: [*nvidia_prime_when1, *nvidia_prime_when2]
 
 - name: Write Xorg's configuration
   ansible.builtin.include_tasks: xorg.yml

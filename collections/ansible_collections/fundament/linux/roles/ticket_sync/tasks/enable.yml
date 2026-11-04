@@ -70,14 +70,25 @@
     src: /etc/pam.d/common-session
   register: ticket_sync_session_before
 
+- name: Say that the real run enables the session hook
+  ansible.builtin.debug:
+    msg:
+      - "pam-auth-update --package --enable fundament-ticket-sync"
+      - "{{ 'the profile changed' if ticket_sync_profile is changed
+            else '/etc/pam.d/common-session lacks: ' ~ ticket_sync_pam_line }}"
+  when:
+    - ansible_check_mode
+    - &ticket_sync_enable_when >-
+      ticket_sync_profile is changed
+      or ticket_sync_pam_line not in (ticket_sync_session_before.content | b64decode)
+         .splitlines() | map('split') | map('join', ' ')
+  changed_when: true
+
 - name: Start the sync at every session open
   ansible.builtin.command:
     argv: [pam-auth-update, --package, --enable, fundament-ticket-sync]
   changed_when: true
-  when: >-
-    ticket_sync_profile is changed
-    or ticket_sync_pam_line not in (ticket_sync_session_before.content | b64decode)
-       .splitlines() | map('split') | map('join', ' ')
+  when: *ticket_sync_enable_when
 
 - name: Read the session stack again
   ansible.builtin.slurp:

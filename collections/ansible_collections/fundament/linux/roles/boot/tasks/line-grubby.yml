@@ -14,6 +14,19 @@
       {{ (boot_grubby_info.stdout_lines | select('match', '^args=') | first
           | regex_replace('^args=', '') | replace('"', '')).split() }}
 
+- name: Say how the real run updates the kernel entries
+  ansible.builtin.debug:
+    msg:
+      - "grubby --update-kernel=ALL --args='{{ boot_line | join(' ') }}' --remove-args='{{ boot_stale | join(' ') }}'"
+      - "before: {{ boot_grubby_tokens | join(' ') }}"
+  when:
+    - ansible_check_mode
+    - &boot_grubby_when >-
+      (boot_line | difference(boot_grubby_tokens) | length > 0)
+      or (boot_grubby_tokens | map('regex_replace', '=.*', '') | map('replace', '-', '_') | list
+          | intersect(boot_stale) | length > 0)
+  changed_when: true
+
 - name: Update the entries
   ansible.builtin.command:
     argv:
@@ -22,10 +35,7 @@
       - "--args={{ boot_line | join(' ') }}"
       - "--remove-args={{ boot_stale | join(' ') }}"
   changed_when: true
-  when: >-
-    (boot_line | difference(boot_grubby_tokens) | length > 0)
-    or (boot_grubby_tokens | map('regex_replace', '=.*', '') | map('replace', '-', '_') | list
-        | intersect(boot_stale) | length > 0)
+  when: *boot_grubby_when
 
 # Machine settings: the guide's way here, no grub.d exists. GRUB_CMDLINE_LINUX is grubby's and
 # GRUB_DEFAULT stays `saved`, how grubby --set-default works.

@@ -44,6 +44,19 @@
     group: root
     mode: "0700"
 
+- name: Say that the real run bootstraps the realm
+  ansible.builtin.debug:
+    msg: >-
+      ipa-server-install --unattended --realm={{ freeipa_server_realm }}
+      --domain={{ freeipa_server_domain }} --hostname={{ freeipa_server_hostname }}
+      --no-ntp --no-dns-sshfp, the two passwords from the store; the dry run reads no realm
+      before it exists
+  when:
+    - ansible_check_mode
+    - &freeipa_server_bootstrap_when1 not freeipa_server_restored_copy
+    - &freeipa_server_bootstrap_when2 not freeipa_server_configured.stat.exists
+  changed_when: true
+
 - name: Bootstrap the realm
   ansible.builtin.command:
     argv:
@@ -56,9 +69,7 @@
       - "--admin-password={{ freeipa_server_admin_password }}"
       - --no-ntp
       - --no-dns-sshfp
-  when:
-    - not freeipa_server_restored_copy
-    - not freeipa_server_configured.stat.exists
+  when: [*freeipa_server_bootstrap_when1, *freeipa_server_bootstrap_when2]
   no_log: true  # the passwords are in argv
 
 # Failing is the point: a copy that bootstrapped would hold a realm and a CA no travelling
@@ -108,8 +119,12 @@
     - freeipa_server_acme_cert
     - not (ansible_check_mode and freeipa_server_install is changed)
 
+# fix-15: the ticket is taken in a dry run too, so the reads the announcements compare with
+# (the members' entries) run; a realm the real run would only now bootstrap has none to read.
 - name: Converge the policies inside one admin ticket
-  when: not (ansible_check_mode and freeipa_server_install is changed)
+  when:
+    - not (ansible_check_mode and freeipa_server_install is changed)
+    - not (ansible_check_mode and not freeipa_server_configured.stat.exists)
   block:
     - name: Cache an admin ticket
       ansible.builtin.command:
@@ -118,6 +133,8 @@
         stdin_add_newline: true
       no_log: true
       changed_when: false
+      check_mode: false
+      when: not (ansible_check_mode and freeipa_server_install is changed)
 
     - name: Converge the policies
       ansible.builtin.include_tasks: policies.yml
@@ -147,3 +164,4 @@
       ansible.builtin.file:
         path: "{{ freeipa_server_ccache }}"
         state: absent
+      check_mode: false

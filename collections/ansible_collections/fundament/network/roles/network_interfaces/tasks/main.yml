@@ -108,9 +108,20 @@
   when: network_interfaces_uplink not in (network_interfaces_netplan.bonds | default({}))
   notify: Reload NetworkManager
 
+# fix-15: the block below runs outside check mode only; this says, on its condition, what it does.
+- name: Say that the real run applies netplan
+  ansible.builtin.debug:
+    msg: >-
+      netplan apply and a NetworkManager restart, async (the SSH session drops), for
+      {{ ((['link files'] if interface_pinning_link_files.changed else [])
+          + (['removed files'] if network_interfaces_cleanup.changed else [])
+          + (['netplan config'] if network_interfaces_config.changed else [])) | join(', ') }}
+  when: [ansible_check_mode, &netplan_apply_when interface_pinning_link_files.changed or network_interfaces_cleanup.changed or network_interfaces_config.changed]
+  changed_when: true
+
 - name: Apply netplan configuration
   when:
-    - interface_pinning_link_files.changed or network_interfaces_cleanup.changed or network_interfaces_config.changed
+    - *netplan_apply_when
     - not ansible_check_mode   # the async job it would wait on never started
   block:
     # netplan apply drops the SSH session it runs over. async+poll:0 lets the task return at

@@ -154,7 +154,12 @@ Traps:
   uses its mesh client's resolver; then neither the container nor the VM role sets a nameserver or
   search line, and the node's `proxmox` role leaves the node's `resolv.conf` the same way
   (`proxmox_resolver_owner`, [model/services.md](model/services.md#several-dns-services-one-choice)).
+  The node's file is written through `fundament.linux.resolver_file`, which `mesh_peer` includes again
+  after its DNS switch (fix-15, [network.md](network.md)).
 - **Features and device lines apply at start,** so the role reboots a running guest when they changed.
+  A running guest is not started (the status read says so); the dry run announces each `pct set`
+  with the config line before and after, the start or the reboot and its reason, the bootstrap
+  steps and the firewall commands in order (fix-15).
 - **A bind mount with a missing source fails `pct start`.** A dataset's own mountpoint is never created
   here, which would hide a missing dataset; other sources are, and an empty one is legitimate.
 - **Firewall.** The rule set is applied in one `pct exec`, so an abort cannot strand it half-open, and a

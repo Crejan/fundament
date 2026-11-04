@@ -12,6 +12,12 @@
     path: /usr/share/pam-configs/fundament-ticket-sync
   register: ticket_sync_profile_present
 
+- name: Say that the real run takes the session hook out
+  ansible.builtin.debug:
+    msg: pam-auth-update --package --remove fundament-ticket-sync, then its profile file goes
+  when: [ansible_check_mode, ticket_sync_profile_present.stat.exists]
+  changed_when: true
+
 - name: Take the session hook out
   ansible.builtin.command:
     argv: [pam-auth-update, --package, --remove, fundament-ticket-sync]

@@ -5,6 +5,14 @@
 - name: Flush handlers before de-personalising
   ansible.builtin.meta: flush_handlers
 
+- name: Say that the real run de-personalises the builder
+  ansible.builtin.debug:
+    msg: >-
+      /opt/fundament-node/central/lib/fundament-depersonalize --yes: the builder's host keys,
+      identity and personal state go; the box is an image after this
+  when: ansible_check_mode
+  changed_when: true
+
 - name: De-personalise the builder
   ansible.builtin.command:
     argv: [/opt/fundament-node/central/lib/fundament-depersonalize, --yes]

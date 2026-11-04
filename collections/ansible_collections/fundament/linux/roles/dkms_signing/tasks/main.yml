@@ -24,11 +24,22 @@
   failed_when: false
   check_mode: false
 
+- name: Say that the real run sets the MOK prompt timeout
+  ansible.builtin.debug:
+    msg:
+      - "mokutil --timeout {{ dkms_signing_timeout }}"
+      - "before: {{ dkms_signing_timeout_now.stdout | trim or '(unset)' }}"
+      - "after:  {{ dkms_signing_timeout }}"
+  when:
+    - ansible_check_mode
+    - &dkms_signing_timeout_when dkms_signing_timeout_now.stdout | trim != (dkms_signing_timeout | string)
+  changed_when: true
+
 - name: Set the MOK prompt timeout
   ansible.builtin.command:
     argv: [mokutil, --timeout, "{{ dkms_signing_timeout }}"]
   changed_when: true
-  when: dkms_signing_timeout_now.stdout | trim != (dkms_signing_timeout | string)
+  when: *dkms_signing_timeout_when
 
 - name: Create the key directory
   ansible.builtin.file:
@@ -61,12 +72,22 @@
     path: /root/dkms-mok/mok.der
   register: dkms_signing_der
 
+- name: Say that the real run converts the certificate to DER
+  ansible.builtin.debug:
+    msg: >-
+      openssl x509 -in /root/dkms-mok/mok.pem -outform DER -out /root/dkms-mok/mok.der
+      ({{ 'the certificate changed' if dkms_signing_pem is changed else 'no DER copy yet' }})
+  when:
+    - ansible_check_mode
+    - &dkms_signing_der_when dkms_signing_pem is changed or not dkms_signing_der.stat.exists
+  changed_when: true
+
 # DKMS and mokutil --import read DER only.
 - name: Convert the certificate to DER
   ansible.builtin.command:
     argv: [openssl, x509, -in, /root/dkms-mok/mok.pem, -outform, DER, -out, /root/dkms-mok/mok.der]
   changed_when: true
-  when: dkms_signing_pem is changed or not dkms_signing_der.stat.exists
+  when: *dkms_signing_der_when
 
 - name: Create the DKMS configuration directory
   ansible.builtin.file:

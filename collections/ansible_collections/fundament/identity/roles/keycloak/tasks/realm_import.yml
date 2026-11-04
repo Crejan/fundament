@@ -39,6 +39,14 @@
         state: stopped
       when: not (ansible_check_mode and (keycloak_unit_file | default({})) is changed)
 
+    - name: Say that the real run imports the realm
+      ansible.builtin.debug:
+        msg: >-
+          {{ keycloak_realm }} does not exist (HTTP 404): the engine stops, kc.sh import
+          --override false loads the rendered skeleton, the engine starts again
+      when: ansible_check_mode
+      changed_when: true
+
     # kc.sh logs to a file, so a failure leaves stdout empty: the log tail below says why.
     - name: Import the rendered file
       ansible.builtin.command:

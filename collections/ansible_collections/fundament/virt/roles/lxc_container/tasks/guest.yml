@@ -36,6 +36,15 @@
   ansible.builtin.include_tasks: template.yml
   when: _ct_status.rc != 0
 
+- name: "Say that the real run creates {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: pct create {{ _vmid }} from {{ _ct.image.source | basename }}, features
+      {{ _ct.features | join(',') or '(none)' }}, {{ _ct.nics | length }} NIC(s); the rest of the
+      dry run reads a guest that does not exist yet
+  when: [ansible_check_mode, _ct_status.rc != 0]
+  changed_when: true
+
 - name: "Create {{ _ct.name }}"
   ansible.builtin.command:
     argv: >-
@@ -87,18 +96,34 @@
     quiet: true
 
 # Compared marker by marker: Proxmox re-serialises netN sorted and appends type=veth.
-- name: "Sync the NICs of {{ _ct.name }}"
-  ansible.builtin.command:
-    argv: [pct, set, "{{ _vmid }}", "--net{{ idx }}", "{{ item | fundament.virt.pct_net }}"]
-  vars:
+# fix-15: each sync below is announced by the debug before it, over the same comparison (a YAML
+# alias of its vars and condition), with the config line as it is and as the real run sets it.
+- name: "Say which NICs of {{ _ct.name }} the real run re-syncs"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: pct set {{ _vmid }} --net{{ idx }}"
+      - "before: {{ _live or '(none)' }}"
+      - "after:  net{{ idx }}: {{ item | fundament.virt.pct_net }}"
+  vars: &ct_nic_vars
     _live: "{{ _ct_config.stdout | regex_search('(?m)^net' ~ idx ~ ': .*$') | default('', true) | lower }}"
     _markers: "{{ (item | fundament.virt.pct_net | lower).split(',') }}"
   loop: "{{ _ct.nics }}"
-  loop_control:
+  loop_control: &ct_nic_loop
     index_var: idx
     label: "net{{ idx }} {{ item.bridge }} {{ item.cidr }}"
-  when: >-
-    _markers | difference((_live | regex_replace('^net[0-9]+: ', '')).split(',')) | length > 0
+  when:
+    - ansible_check_mode
+    - &ct_nic_when >-
+      _markers | difference((_live | regex_replace('^net[0-9]+: ', '')).split(',')) | length > 0
+  changed_when: true
+
+- name: "Sync the NICs of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", "--net{{ idx }}", "{{ item | fundament.virt.pct_net }}"]
+  vars: *ct_nic_vars
+  loop: "{{ _ct.nics }}"
+  loop_control: *ct_nic_loop
+  when: *ct_nic_when
   changed_when: true
 
 # fix-11: a guest whose resolver is its mesh client's gets none from the product.
@@ -108,34 +133,67 @@
   when: _ct.resolver_owner | default('product') == 'mesh'
 
 # `pct create` sets these once; a resolver left over from a segment move is no DNS at all.
+- name: "Say whether the real run re-syncs the nameserver of {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: pct set {{ _vmid }} --nameserver"
+      - "before: {{ _ct_config.stdout | regex_search('(?m)^nameserver: .*') | default('(none)', true) }}"
+      - "after:  nameserver: {{ _ct.nameservers | join(' ') }}"
+  when:
+    - ansible_check_mode
+    - &ct_ns_when1 _ct.nameservers | length > 0
+    - &ct_ns_when2 "('nameserver: ' ~ (_ct.nameservers | join(' '))) not in _ct_config.stdout_lines"
+  changed_when: true
+
 - name: "Sync the nameserver of {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, set, "{{ _vmid }}", --nameserver, "{{ _ct.nameservers | join(' ') }}"]
   register: _ct_nameserver_set
+  when: [*ct_ns_when1, *ct_ns_when2]
+  changed_when: true
+
+- name: "Say whether the real run re-syncs the search domain of {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: pct set {{ _vmid }} --searchdomain"
+      - "before: {{ _ct_config.stdout | regex_search('(?m)^searchdomain: .*') | default('(none)', true) }}"
+      - "after:  searchdomain: {{ _ct.search | join(' ') }}"
   when:
-    - _ct.nameservers | length > 0
-    - "('nameserver: ' ~ (_ct.nameservers | join(' '))) not in _ct_config.stdout_lines"
+    - ansible_check_mode
+    - &ct_sd_when1 _ct.search | length > 0
+    - &ct_sd_when2 "('searchdomain: ' ~ (_ct.search | join(' '))) not in _ct_config.stdout_lines"
   changed_when: true
 
 - name: "Sync the search domain of {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, set, "{{ _vmid }}", --searchdomain, "{{ _ct.search | join(' ') }}"]
+  when: [*ct_sd_when1, *ct_sd_when2]
+  changed_when: true
+
+- name: "Say which size and autostart values of {{ _ct.name }} the real run re-syncs"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: pct set {{ _vmid }} --{{ item.key }}"
+      - "before: {{ _ct_config.stdout | regex_search('(?m)^' ~ item.key ~ ': .*') | default('(none)', true) }}"
+      - "after:  {{ item.key }}: {{ item.value }}"
+  loop: &ct_size_loop >-
+    {{ ([{'key': 'cores', 'value': _ct.vcpus}] if _ct.vcpus else [])
+       + ([{'key': 'memory', 'value': _ct.memory}] if _ct.memory else [])
+       + ([{'key': 'swap', 'value': _ct.swap}] if _ct.swap is not none else [])
+       + [{'key': 'onboot', 'value': 1 if _ct.onboot else 0}] }}
+  loop_control: &ct_size_label
+    label: "{{ item.key }}={{ item.value }}"
   when:
-    - _ct.search | length > 0
-    - "('searchdomain: ' ~ (_ct.search | join(' '))) not in _ct_config.stdout_lines"
+    - ansible_check_mode
+    - &ct_size_when "(item.key ~ ': ' ~ item.value) not in _ct_config.stdout_lines"
   changed_when: true
 
 - name: "Sync the size and autostart of {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, set, "{{ _vmid }}", "--{{ item.key }}", "{{ item.value }}"]
-  loop: >-
-    {{ ([{'key': 'cores', 'value': _ct.vcpus}] if _ct.vcpus else [])
-       + ([{'key': 'memory', 'value': _ct.memory}] if _ct.memory else [])
-       + ([{'key': 'swap', 'value': _ct.swap}] if _ct.swap is not none else [])
-       + [{'key': 'onboot', 'value': 1 if _ct.onboot else 0}] }}
-  loop_control:
-    label: "{{ item.key }}={{ item.value }}"
-  when: "(item.key ~ ': ' ~ item.value) not in _ct_config.stdout_lines"
+  loop: *ct_size_loop
+  loop_control: *ct_size_label
+  when: *ct_size_when
   changed_when: true
 
 # `pct set -mpN` replaces whatever holds slot N, without error: a slot the live config gives
@@ -153,27 +211,55 @@
   loop_control:
     label: "mp{{ item.slot }} -> {{ item.dest }}"
 
+- name: "Say which mounts of {{ _ct.name }} the real run sets"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: pct set {{ _vmid }} -mp{{ item.slot }}"
+      - "before: {{ _ct_config.stdout | regex_search('(?m)^mp' ~ item.slot ~ ': .*') | default('(none)', true) }}"
+      - "after:  mp{{ item.slot }}: {{ _mp }}"
+  vars: &ct_mp_vars
+    _mp: "{{ item.src }},mp={{ item.dest }}{{ ',ro=1' if item.ro else '' }}"
+  loop: "{{ _ct.mounts }}"
+  loop_control: &ct_mp_label
+    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
+  when:
+    - ansible_check_mode
+    - &ct_mp_when "('mp' ~ item.slot ~ ': ' ~ _mp) not in _ct_config.stdout_lines"
+  changed_when: true
+
 - name: "Add the mounts of {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, set, "{{ _vmid }}", "-mp{{ item.slot }}", "{{ _mp }}"]
-  vars:
-    _mp: "{{ item.src }},mp={{ item.dest }}{{ ',ro=1' if item.ro else '' }}"
+  vars: *ct_mp_vars
   loop: "{{ _ct.mounts }}"
-  loop_control:
-    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
-  when: "('mp' ~ item.slot ~ ': ' ~ _mp) not in _ct_config.stdout_lines"
+  loop_control: *ct_mp_label
+  when: *ct_mp_when
   changed_when: true
 
-# As a set: PVE serialises the keys sorted. Takes effect at the next start.
-- name: "Sync the features of {{ _ct.name }}"
-  ansible.builtin.command:
-    argv: [pct, set, "{{ _vmid }}", --features, "{{ _ct.features | join(',') }}"]
-  vars:
+# As a set: PVE serialises the keys sorted. Takes effect at the next start. The debug registers
+# its own result, so the dry run's reboot below sees the change the real run makes here.
+- name: "Say whether the real run re-syncs the features of {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: pct set {{ _vmid }} --features (applies at the next start)"
+      - "before: features: {{ _live or '(none)' }}"
+      - "after:  features: {{ _ct.features | join(',') }}"
+  vars: &ct_features_vars
     _live: >-
       {{ (_ct_config.stdout | regex_search('(?m)^features: .*') | default('', true))
          | regex_replace('^features: ', '') | trim }}
+  register: _ct_features_said
+  when:
+    - ansible_check_mode
+    - &ct_features_when (_live.split(',') | map('trim') | sort) != (_ct.features | sort)
+  changed_when: true
+
+- name: "Sync the features of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", --features, "{{ _ct.features | join(',') }}"]
+  vars: *ct_features_vars
   register: _ct_features_set
-  when: (_live.split(',') | map('trim') | sort) != (_ct.features | sort)
+  when: *ct_features_when
   changed_when: true
 
 - name: "Write the device lines of {{ _ct.name }}"
@@ -196,6 +282,17 @@
     insertafter: '^onboot:'
   when: _ct.startup | length > 0
 
+# fix-15: a running guest is not started (the status read says so), so the dry run can tell a
+# start from a reboot; `already running` stays tolerated for a guest started in between.
+- name: "Say that the real run starts {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: pct start {{ _vmid }} ({{ 'new' if _ct_status.rc != 0 else _ct_status.stdout | trim }})"
+  register: _ct_start_said
+  when:
+    - ansible_check_mode
+    - &ct_start_when "'status: running' not in _ct_status.stdout"
+  changed_when: true
+
 - name: "Start {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, start, "{{ _vmid }}"]
@@ -203,17 +300,28 @@
   failed_when:
     - _ct_start.rc != 0
     - "'already running' not in _ct_start.stderr"
+  when: *ct_start_when
   changed_when: _ct_start.rc == 0
 
 # Features and device lines apply at start only, and the guest's converge needs them live.
+- name: "Say that the real run reboots {{ _ct.name }}, and why"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: pct reboot {{ _vmid }}, for its
+      {{ ((['features'] if _ct_features_set is changed or _ct_features_said is changed else [])
+          + (['device lines'] if _ct_devices_set is changed else [])) | join(' and ') }}
+  when:
+    - ansible_check_mode
+    - &ct_reboot_when1 _ct_status.rc == 0
+    - &ct_reboot_when2 _ct_start is not changed and _ct_start_said is not changed
+    - &ct_reboot_when3 _ct_features_set is changed or _ct_features_said is changed or _ct_devices_set is changed
+  changed_when: true
+
 - name: "Reboot {{ _ct.name }} for its changed features or devices"
   ansible.builtin.command:
     argv: [pct, reboot, "{{ _vmid }}"]
   changed_when: true
-  when:
-    - _ct_status.rc == 0
-    - _ct_start is not changed
-    - _ct_features_set is changed or _ct_devices_set is changed
+  when: [*ct_reboot_when1, *ct_reboot_when2, *ct_reboot_when3]
 
 - name: "Wait for {{ _ct.name }} to run"
   ansible.builtin.pause:
@@ -247,15 +355,17 @@
   when:
     - _ct.nameservers | length > 0
     - _ct.resolver_owner | default('product') == 'product'
-    - not (ansible_check_mode and _ct_start is changed)
+    - _ct_start_said is not changed
 
 - name: "Say what the real run writes into the resolver of {{ _ct.name }}"
   ansible.builtin.debug:
-    msg: "{{ _ct.name }}: the real run rewrites /etc/resolv.conf to the model's nameservers"
+    msg: "{{ [_ct.name ~ ': /etc/resolv.conf', 'before:'] + _ct_resolv_running.stdout_lines
+             + ['after:'] + _ct_resolv_wanted.splitlines() }}"
   when:
     - ansible_check_mode
-    - _ct_resolv_running.stdout is defined
-    - _ct_resolv_running.stdout | trim != _ct_resolv_wanted | trim
+    - &ct_resolv_when1 _ct_resolv_running.stdout is defined
+    - &ct_resolv_when2 _ct_resolv_running.stdout | trim != _ct_resolv_wanted | trim
+  changed_when: true
 
 - name: "Write the resolver into the running {{ _ct.name }}"
   ansible.builtin.command:
@@ -263,9 +373,7 @@
     stdin: "{{ _ct_resolv_wanted }}"
     stdin_add_newline: false
   changed_when: true
-  when:
-    - _ct_resolv_running.stdout is defined
-    - _ct_resolv_running.stdout | trim != _ct_resolv_wanted | trim
+  when: [*ct_resolv_when1, *ct_resolv_when2]
 
 - name: Bootstrap
   ansible.builtin.include_tasks: bootstrap.yml

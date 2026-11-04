@@ -70,6 +70,19 @@
     mode: '0644'
   when: _dialect == 'pve'
 
+# fix-15: each command is announced by the debug before it, on the same condition. The create's
+# debug registers its own result, so the dry run's follow-ups of a create see it.
+- name: "Say that the real run creates {{ _vm.name }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _vm.name }}: qm create {{ _vmid }} ({{ _vm.machine }}, {{ _vm.bios }},
+      {{ _vm.vcpus or proxmox_vm_cores }} cores, {{ _vm.memory or proxmox_vm_memory }} MiB,
+      {{ ('disk imported from ' ~ _disk_image) if _disk_image else ((_vm.disk or proxmox_vm_disk) ~ ' GB disk') }},
+      {{ _vm.nics | length }} NIC(s){{ (', ISO ' ~ _iso) if _iso else '' }})
+  register: _vm_created_said
+  when: [ansible_check_mode, _vm_status.rc != 0]
+  changed_when: true
+
 # ide0 is the seed's or the drive's: q35 offers ide0 and ide2, and the install ISO owns ide2.
 - name: "Create {{ _vm.name }}"
   ansible.builtin.command:
@@ -114,40 +127,60 @@
   when: _vm_status.rc != 0
   changed_when: true
 
+- name: "Say that the real run writes the startup order of {{ _vm.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _vm.name }}: qm set {{ _vmid }} --startup {{ _vm_startup }}"
+  vars: &vm_startup_vars
+    _vm_startup: >-
+      {{ (['order=' ~ _vm.startup.order]
+          + (['up=' ~ _vm.startup.up] if _vm.startup.up is not none else [])
+          + (['down=' ~ _vm.startup.down] if _vm.startup.down is not none else [])) | join(',') }}
+  when:
+    - ansible_check_mode
+    - &vm_startup_when _vm.startup | length > 0
+    - &vm_created_when _vm_created is changed or _vm_created_said is changed
+  changed_when: true
+
 - name: "Write the startup order of {{ _vm.name }}"
   ansible.builtin.command:
-    argv:
-      - qm
-      - set
-      - "{{ _vmid }}"
-      - --startup
-      - >-
-        {{ (['order=' ~ _vm.startup.order]
-            + (['up=' ~ _vm.startup.up] if _vm.startup.up is not none else [])
-            + (['down=' ~ _vm.startup.down] if _vm.startup.down is not none else [])) | join(',') }}
-  when:
-    - _vm.startup | length > 0
-    - _vm_created is changed
+    argv: [qm, set, "{{ _vmid }}", --startup, "{{ _vm_startup }}"]
+  vars: *vm_startup_vars
+  when: [*vm_startup_when, *vm_created_when]
   changed_when: true
 
 # Create time only: an imported cloud image is a few GB and the guest grows its root on its
 # first boot, so this lands between create and start, once. `qm disk resize` refuses to shrink,
 # so a later run against a disk grown by hand would fail, not no-op.
+- name: "Say that the real run grows the imported boot disk of {{ _vm.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _vm.name }}: qm disk resize {{ _vmid }} scsi0 {{ _vm.disk or proxmox_vm_disk }}G"
+  when:
+    - ansible_check_mode
+    - &vm_grow_when _disk_image | length > 0
+    - *vm_created_when
+  changed_when: true
+
 - name: "Grow the imported boot disk of {{ _vm.name }}"
   ansible.builtin.command:
     argv: [qm, disk, resize, "{{ _vmid }}", scsi0, "{{ _vm.disk or proxmox_vm_disk }}G"]
-  when:
-    - _disk_image | length > 0
-    - _vm_created is changed
+  when: [*vm_grow_when, *vm_created_when]
+  changed_when: true
+
+- name: "Say which USB devices the real run attaches to {{ _vm.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _vm.name }}: qm set {{ _vmid }} --usb{{ idx }} host={{ item }}"
+  loop: "{{ _vm.usb }}"
+  loop_control: &vm_usb_loop
+    index_var: idx
+  when: [ansible_check_mode, *vm_created_when]
   changed_when: true
 
 - name: "Attach the USB devices of {{ _vm.name }}"
   ansible.builtin.command:
     argv: [qm, set, "{{ _vmid }}", "--usb{{ idx }}", "host={{ item }}"]
   loop: "{{ _vm.usb }}"
-  loop_control:
-    index_var: idx
-  when: _vm_created is changed
+  loop_control: *vm_usb_loop
+  when: *vm_created_when
   changed_when: true
 
 - name: "Read the config of {{ _vm.name }}"
@@ -160,21 +193,45 @@
 
 # Guarded by the live config: an unguarded `qm set --hostpciN` reports changed on every run, and
 # real drift could not be told from the noise. As a set: PVE re-serialises the string.
-- name: "Configure the passthrough devices of {{ _vm.name }}"
-  ansible.builtin.command:
-    argv: [qm, set, "{{ _vmid }}", "--hostpci{{ idx }}", "{{ _want }}"]
-  vars:
+- name: "Say which passthrough devices of {{ _vm.name }} the real run sets"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _vm.name }}: qm set {{ _vmid }} --hostpci{{ idx }}"
+      - "before: hostpci{{ idx }}: {{ _live or '(none)' }}"
+      - "after:  hostpci{{ idx }}: {{ _want }}"
+  vars: &vm_pci_vars
     _want: "{{ item }},pcie=1,x-vga={{ '1' if item == _vm.pci_primary else '0' }}"
     _live: >-
       {{ (_vm_config.stdout | default('') | regex_search('(?m)^hostpci' ~ idx ~ ': .*') | default('', true))
          | regex_replace('^hostpci[0-9]+: ', '') | trim }}
   loop: "{{ _vm.pci }}"
-  loop_control:
+  loop_control: &vm_pci_loop
     index_var: idx
     label: "hostpci{{ idx }} {{ item }}"
-  when: >-
-    (_live | regex_replace('host=', '')).split(',') | map('trim') | sort
-    != (_want | regex_replace('host=', '')).split(',') | map('trim') | sort
+  when:
+    - ansible_check_mode
+    - &vm_pci_when >-
+      (_live | regex_replace('host=', '')).split(',') | map('trim') | sort
+      != (_want | regex_replace('host=', '')).split(',') | map('trim') | sort
+  changed_when: true
+
+- name: "Configure the passthrough devices of {{ _vm.name }}"
+  ansible.builtin.command:
+    argv: [qm, set, "{{ _vmid }}", "--hostpci{{ idx }}", "{{ _want }}"]
+  vars: *vm_pci_vars
+  loop: "{{ _vm.pci }}"
+  loop_control: *vm_pci_loop
+  when: *vm_pci_when
+  changed_when: true
+
+# fix-15: a running VM is not started (the status read says so), so the dry run announces only
+# a real start; `already running` stays tolerated for a VM started in between.
+- name: "Say that the real run starts {{ _vm.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _vm.name }}: qm start {{ _vmid }} ({{ 'new' if _vm_status.rc != 0 else _vm_status.stdout | trim }})"
+  when:
+    - ansible_check_mode
+    - &vm_start_when "'status: running' not in _vm_status.stdout"
   changed_when: true
 
 - name: "Start {{ _vm.name }}"
@@ -184,6 +241,7 @@
   failed_when:
     - _vm_start.rc != 0
     - "'already running' not in _vm_start.stderr"
+  when: *vm_start_when
   changed_when: _vm_start.rc == 0
 
 # The autoinstall ends in `power_state: poweroff`, so a stopped VM is the signal that it finished.
@@ -200,6 +258,15 @@
     - _unattended | bool
     - _vm_created is changed
 
+- name: "Say that the real run waits out the install of {{ _vm.name }} and boots it"
+  ansible.builtin.debug:
+    msg: "{{ _vm.name }}: waits for the unattended install to power off, then qm start {{ _vmid }}"
+  when:
+    - ansible_check_mode
+    - &vm_boot_when _unattended | bool
+    - *vm_created_when
+  changed_when: true
+
 - name: "Boot the installed {{ _vm.name }}"
   ansible.builtin.command:
     argv: [qm, start, "{{ _vmid }}"]
@@ -208,6 +275,4 @@
     - _vm_boot.rc != 0
     - "'already running' not in _vm_boot.stderr"
   changed_when: _vm_boot.rc == 0
-  when:
-    - _unattended | bool
-    - _vm_created is changed
+  when: [*vm_boot_when, *vm_created_when]

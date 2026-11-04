@@ -8,6 +8,8 @@
   register: _proxmox_cluster_status
   changed_when: false
   failed_when: false
+  # fix-15: the reads below run in a dry run too, so it plans from the node as it is.
+  check_mode: false
 
 # `Name:` is the cluster's; a node without corosync.conf has no status (rc 2).
 - name: Note the cluster the node is in
@@ -34,6 +36,7 @@
   register: _proxmox_cluster_names
   changed_when: false
   failed_when: false
+  check_mode: false
 
 # corosync and the join go by name: a name at another address than the model's link
 # address joins the wrong ring or nothing.
@@ -99,10 +102,19 @@
     cache_valid_time: 3600
   when: proxmox_cluster_quorum_device | length > 0
 
+# fix-15: each membership command is announced by the debug before it, on the same condition.
+- name: Say that the real run creates the cluster
+  ansible.builtin.debug:
+    msg: "pvecm create {{ proxmox_cluster_name }} --link0 {{ proxmox_cluster_link_address }}"
+  when:
+    - ansible_check_mode
+    - &cluster_create_when proxmox_cluster_create and _proxmox_cluster_current == ''
+  changed_when: true
+
 - name: Create the cluster
   ansible.builtin.command:
     argv: [pvecm, create, "{{ proxmox_cluster_name }}", --link0, "{{ proxmox_cluster_link_address }}"]
-  when: proxmox_cluster_create and _proxmox_cluster_current == ''
+  when: *cluster_create_when
 
 - name: Read the members present
   ansible.builtin.command:
@@ -110,17 +122,22 @@
   register: _proxmox_cluster_nodes
   changed_when: false
   failed_when: false
+  check_mode: false
   when: proxmox_cluster_create
 
 - name: Read the corosync configuration
   ansible.builtin.slurp:
     src: /etc/pve/corosync.conf
   register: _proxmox_cluster_corosync
+  # A dry run created no cluster, so a new one has no corosync.conf yet.
+  failed_when: >-
+    'content' not in _proxmox_cluster_corosync
+    and not (ansible_check_mode and _proxmox_cluster_current == '')
   when: proxmox_cluster_create
 
 - name: Note the quorum device and the members still to join
   ansible.builtin.set_fact:
-    _proxmox_cluster_qdevice: "{{ 'model: net' in (_proxmox_cluster_corosync.content | b64decode) }}"
+    _proxmox_cluster_qdevice: "{{ 'model: net' in (_proxmox_cluster_corosync.content | default('') | b64decode) }}"
     _proxmox_cluster_missing: >-
       {{ proxmox_cluster_members | dict2items | map(attribute='key')
          | difference(_proxmox_cluster_nodes.stdout | default('') | split) | list }}
@@ -128,19 +145,30 @@
 
 # The tool's own rule: a quorum device is removed before a node joins, and it goes where
 # the model names none.
+- name: Say that the real run removes the quorum device
+  ansible.builtin.debug:
+    msg: >-
+      pvecm qdevice remove:
+      {{ ('members still to join: ' ~ (_proxmox_cluster_missing | join(', ')))
+         if _proxmox_cluster_missing | length > 0 else 'the model names no quorum device' }}
+  when:
+    - ansible_check_mode
+    - &cluster_qrm_when1 proxmox_cluster_create
+    - &cluster_qrm_when2 _proxmox_cluster_qdevice
+    - &cluster_qrm_when3 _proxmox_cluster_missing | length > 0 or proxmox_cluster_quorum_device | length == 0
+  changed_when: true
+
 - name: Remove the quorum device before members join, or where the model names none
   ansible.builtin.command:
     argv: [pvecm, qdevice, remove]
-  when:
-    - proxmox_cluster_create
-    - _proxmox_cluster_qdevice
-    - _proxmox_cluster_missing | length > 0 or proxmox_cluster_quorum_device | length == 0
+  when: [*cluster_qrm_when1, *cluster_qrm_when2, *cluster_qrm_when3]
 
 - name: Read the guests of a node about to join
   ansible.builtin.command:
     argv: [pvesh, get, /cluster/resources, --type, vm, --output-format, json]
   register: _proxmox_cluster_guests
   changed_when: false
+  check_mode: false
   when: not proxmox_cluster_create and _proxmox_cluster_current == ''
 
 # pvecm refuses it too, with less of a reason: a joining node takes the cluster's
@@ -154,6 +182,16 @@
       a node joins empty. Move or destroy its guests first.
     quiet: true
   when: not proxmox_cluster_create and _proxmox_cluster_current == ''
+
+- name: Say that the real run joins the cluster
+  ansible.builtin.debug:
+    msg: >-
+      pvecm add {{ proxmox_cluster_master_address }} --link0 {{ proxmox_cluster_link_address }}
+      --use_ssh
+  when:
+    - ansible_check_mode
+    - &cluster_join_when not proxmox_cluster_create and _proxmox_cluster_current == ''
+  changed_when: true
 
 - name: Join the cluster through the master
   ansible.builtin.command:
@@ -169,7 +207,7 @@
   retries: "{{ proxmox_cluster_join_retries }}"
   delay: "{{ proxmox_cluster_join_delay }}"
   throttle: 1
-  when: not proxmox_cluster_create and _proxmox_cluster_current == ''
+  when: *cluster_join_when
 
 - name: Wait for quorum after a change of membership
   ansible.builtin.command:
@@ -179,27 +217,37 @@
   retries: 30
   delay: 5
   changed_when: false
-  when: _proxmox_cluster_current == ''
+  # A dry run changed no membership, so there is no quorum to wait for.
+  when: [_proxmox_cluster_current == '', not ansible_check_mode]
 
 - name: Read the members present after the joins
   ansible.builtin.command:
     argv: [pvecm, nodes]
   register: _proxmox_cluster_nodes_after
   changed_when: false
+  failed_when: _proxmox_cluster_nodes_after.rc != 0 and not ansible_check_mode
+  check_mode: false
   when: proxmox_cluster_create and proxmox_cluster_quorum_device | length > 0
 
 # The setup reaches the device as root with the cluster identity, exchanges the qnetd
 # certificates itself and starts corosync-qdevice on every member over the cluster's own
 # ssh, so every member is in first; a member still missing leaves it to the next converge.
+- name: Say that the real run sets up the quorum device
+  ansible.builtin.debug:
+    msg: "pvecm qdevice setup {{ proxmox_cluster_quorum_device }} -f (every member is in)"
+  when:
+    - ansible_check_mode
+    - &cluster_qset_when1 proxmox_cluster_create
+    - &cluster_qset_when2 proxmox_cluster_quorum_device | length > 0
+    - &cluster_qset_when3 not _proxmox_cluster_qdevice
+    - &cluster_qset_when4 proxmox_cluster_members | dict2items | map(attribute='key')
+      | difference(_proxmox_cluster_nodes_after.stdout | default('') | split) | length == 0
+  changed_when: true
+
 - name: Set up the quorum device once every member is in
   ansible.builtin.command:
     argv: [pvecm, qdevice, setup, "{{ proxmox_cluster_quorum_device }}", -f]
-  when:
-    - proxmox_cluster_create
-    - proxmox_cluster_quorum_device | length > 0
-    - not _proxmox_cluster_qdevice
-    - proxmox_cluster_members | dict2items | map(attribute='key')
-      | difference(_proxmox_cluster_nodes_after.stdout | default('') | split) | length == 0
+  when: [*cluster_qset_when1, *cluster_qset_when2, *cluster_qset_when3, *cluster_qset_when4]
 
 - name: Read the HA resources
   ansible.builtin.command:
@@ -207,6 +255,7 @@
   register: _proxmox_cluster_ha
   changed_when: false
   failed_when: false
+  check_mode: false
   when: proxmox_cluster_create
 
 - name: Refuse HA resources under a cluster the model runs without HA

@@ -25,6 +25,17 @@
   failed_when: false
   check_mode: false
 
+# fix-15: each command below is announced by the debug before it, over the same comparison (a
+# YAML alias of its vars and condition), with the live value where the role reads one.
+- name: "Say that the real run creates {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: incus init {{ _ct.image.source }} on pool
+      {{ _ct.storage or incus_container_storage }}; the rest of the dry run reads a guest that
+      does not exist yet
+  when: [ansible_check_mode, _ct_info.rc != 0]
+  changed_when: true
+
 # A dir pool has no quota support and Incus errors rather than ignoring the request: a chassis
 # without a disk creates none.
 - name: "Create {{ _ct.name }}"
@@ -40,16 +51,21 @@
   when: _ct_info.rc != 0
   changed_when: true
 
-- name: "Re-sync the limits and autostart of {{ _ct.name }}"
-  ansible.builtin.command:
-    argv:
-      - incus
-      - config
-      - set
-      - "{{ _ct.name }}"
+- name: "Say that the real run re-sets the limits and autostart of {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: incus config set {{ _ct_limits | join(' ') }} (unconditionally)"
+  vars: &ct_limits_vars
+    _ct_limits:
       - "limits.cpu={{ _ct.vcpus or incus_container_cores }}"
       - "limits.memory={{ _ct.memory or incus_container_memory }}MiB"
       - "boot.autostart={{ 'true' if _ct.onboot else 'false' }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: "Re-sync the limits and autostart of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: "{{ ['incus', 'config', 'set', _ct.name] + _ct_limits }}"
+  vars: *ct_limits_vars
   changed_when: true
 
 - name: "Read the devices of {{ _ct.name }}"
@@ -59,13 +75,22 @@
   changed_when: false
   check_mode: false
 
+- name: "Say that the real run attaches the NIC of {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: incus config device add {{ _ct.name }} eth0 nic name=eth0 {{ _ct_nic | join(' ') }}"
+  vars: &ct_nic_vars
+    _ct_nic: "{{ ['network=' ~ _ct.bridge, 'hwaddr=' ~ _ct.mac] + (['ipv4.address=' ~ _ct.address] if _ct.address else []) }}"
+  when:
+    - ansible_check_mode
+    - &ct_nic_add_when "'eth0' not in _ct_devices.stdout_lines"
+  changed_when: true
+
 # An instance-level eth0 overrides the default profile's random address.
 - name: "Attach the NIC of {{ _ct.name }}"
   ansible.builtin.command:
     argv: "{{ ['incus', 'config', 'device', 'add', _ct.name, 'eth0', 'nic', 'name=eth0'] + _ct_nic }}"
-  vars:
-    _ct_nic: "{{ ['network=' ~ _ct.bridge, 'hwaddr=' ~ _ct.mac] + (['ipv4.address=' ~ _ct.address] if _ct.address else []) }}"
-  when: "'eth0' not in _ct_devices.stdout_lines"
+  vars: *ct_nic_vars
+  when: *ct_nic_add_when
   changed_when: true
 
 - name: "Read the MAC of {{ _ct.name }}"
@@ -77,38 +102,81 @@
   failed_when: false
   check_mode: false
 
+- name: "Say that the real run re-syncs the NIC of {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: incus config device set {{ _ct.name }} eth0 {{ _ct_nic | join(' ') }}"
+      - "before: hwaddr={{ _ct_hwaddr.stdout | default('') | trim or '(none)' }}"
+      - "after:  hwaddr={{ _ct.mac }}"
+  vars: *ct_nic_vars
+  when:
+    - ansible_check_mode
+    - &ct_nic_set_when1 "'eth0' in _ct_devices.stdout_lines"
+    - &ct_nic_set_when2 _ct_hwaddr.stdout | default('') | trim | lower != _ct.mac | lower
+  changed_when: true
+
 # Incus restricts live NIC updates, so only touch the device when it is wrong.
 - name: "Re-sync the NIC of {{ _ct.name }}"
   ansible.builtin.command:
     argv: "{{ ['incus', 'config', 'device', 'set', _ct.name, 'eth0'] + _ct_nic }}"
-  vars:
-    _ct_nic: "{{ ['network=' ~ _ct.bridge, 'hwaddr=' ~ _ct.mac] + (['ipv4.address=' ~ _ct.address] if _ct.address else []) }}"
+  vars: *ct_nic_vars
+  when: [*ct_nic_set_when1, *ct_nic_set_when2]
+  changed_when: true
+
+- name: "Say which disk devices of {{ _ct.name }} the real run attaches"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: incus config device add {{ _ct.name }} mp{{ item.slot }} disk {{ _disk | join(' ') }}"
+  vars: &ct_disk_vars
+    _disk: "{{ ['source=' ~ item.src, 'path=' ~ item.dest, 'shift=' ~ ('true' if item.shift else 'false')] + (['readonly=true'] if item.ro else []) }}"
+  loop: "{{ _ct.mounts }}"
+  loop_control: &ct_disk_label
+    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
   when:
-    - "'eth0' in _ct_devices.stdout_lines"
-    - _ct_hwaddr.stdout | default('') | trim | lower != _ct.mac | lower
+    - ansible_check_mode
+    - &ct_disk_add_when ('mp' ~ item.slot) not in _ct_devices.stdout_lines
   changed_when: true
 
 - name: "Attach the disk devices of {{ _ct.name }}"
   ansible.builtin.command:
     argv: "{{ ['incus', 'config', 'device', 'add', _ct.name, 'mp' ~ item.slot, 'disk'] + _disk }}"
-  vars:
-    _disk: "{{ ['source=' ~ item.src, 'path=' ~ item.dest, 'shift=' ~ ('true' if item.shift else 'false')] + (['readonly=true'] if item.ro else []) }}"
+  vars: *ct_disk_vars
   loop: "{{ _ct.mounts }}"
-  loop_control:
-    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
-  when: ('mp' ~ item.slot) not in _ct_devices.stdout_lines
+  loop_control: *ct_disk_label
+  when: *ct_disk_add_when
+  changed_when: true
+
+- name: "Say which disk devices of {{ _ct.name }} the real run re-sets"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: incus config device set {{ _ct.name }} mp{{ item.slot }} {{ _disk | join(' ') }} (unconditionally)"
+  vars: *ct_disk_vars
+  loop: "{{ _ct.mounts }}"
+  loop_control: *ct_disk_label
+  when:
+    - ansible_check_mode
+    - &ct_disk_set_when ('mp' ~ item.slot) in _ct_devices.stdout_lines
   changed_when: true
 
 # Existence is not convergence: without this a changed source or path is a no-op that reports ok.
 - name: "Re-sync the disk devices of {{ _ct.name }}"
   ansible.builtin.command:
     argv: "{{ ['incus', 'config', 'device', 'set', _ct.name, 'mp' ~ item.slot] + _disk }}"
-  vars:
-    _disk: "{{ ['source=' ~ item.src, 'path=' ~ item.dest, 'shift=' ~ ('true' if item.shift else 'false')] + (['readonly=true'] if item.ro else []) }}"
+  vars: *ct_disk_vars
   loop: "{{ _ct.mounts }}"
-  loop_control:
-    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
-  when: ('mp' ~ item.slot) in _ct_devices.stdout_lines
+  loop_control: *ct_disk_label
+  when: *ct_disk_set_when
+  changed_when: true
+
+- name: "Say which ports of {{ _ct.name }} the real run publishes"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: proxy device px{{ idx }} (nat), {{ item.proto }} from
+      {{ item.listen_address }} port {{ item.listen_port }} to {{ _ct.address }} port
+      {{ item.connect_port }}, written on every run
+  loop: "{{ _ct.proxies }}"
+  loop_control: &ct_proxy_label
+    index_var: idx
+    label: "px{{ idx }} {{ item.listen_port }}"
+  when: ansible_check_mode
   changed_when: true
 
 - name: "Publish the ports of {{ _ct.name }}"
@@ -120,9 +188,17 @@
          + ['nat=true', 'listen=' ~ item.proto ~ ':' ~ item.listen_address ~ ':' ~ item.listen_port,
             'connect=' ~ item.proto ~ ':' ~ _ct.address ~ ':' ~ item.connect_port] }}
   loop: "{{ _ct.proxies }}"
-  loop_control:
-    index_var: idx
-    label: "px{{ idx }} {{ item.listen_port }}"
+  loop_control: *ct_proxy_label
+  changed_when: true
+
+# fix-15: a running guest is not started (the info read says so), so the dry run announces only
+# a real start; `already running` stays tolerated for a guest started in between.
+- name: "Say that the real run starts {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: incus start {{ _ct.name }} ({{ 'new' if _ct_info.rc != 0 else 'stopped' }})"
+  when:
+    - ansible_check_mode
+    - &ct_start_when "'Status: RUNNING' not in _ct_info.stdout"
   changed_when: true
 
 - name: "Start {{ _ct.name }}"
@@ -132,6 +208,7 @@
   failed_when:
     - _ct_start.rc != 0
     - "'already running' not in _ct_start.stderr"
+  when: *ct_start_when
   changed_when: _ct_start.rc == 0
 
 - name: "Wait for {{ _ct.name }} to settle"

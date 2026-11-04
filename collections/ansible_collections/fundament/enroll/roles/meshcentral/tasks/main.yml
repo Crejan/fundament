@@ -37,12 +37,18 @@
     path: "/opt/meshcentral/node_modules/meshcentral"
   register: meshcentral_installed
 
+- name: Say that the real run installs MeshCentral
+  ansible.builtin.debug:
+    msg: "npm install meshcentral in /opt/meshcentral (no /opt/meshcentral/node_modules/meshcentral)"
+  when: [ansible_check_mode, &meshcentral_install_when not meshcentral_installed.stat.exists]
+  changed_when: true
+
 - name: Install MeshCentral via npm
   ansible.builtin.command:
     argv: [npm, install, meshcentral]
     chdir: "/opt/meshcentral"
   changed_when: true
-  when: not meshcentral_installed.stat.exists
+  when: *meshcentral_install_when
 
 # 4. Configuration
 - name: Create meshcentral-data directory

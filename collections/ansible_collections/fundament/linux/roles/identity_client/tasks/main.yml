@@ -93,15 +93,26 @@
       with ipa-rmkeytab
   when: identity_client_extra_principals | length > 0
 
+- name: Say that the real run unenrols the host first
+  ansible.builtin.debug:
+    msg: >-
+      ipa-client-install --uninstall --unattended: the host has a trace
+      ({{ 'configuration' if identity_client_config.stat.exists else 'no configuration' }},
+      keytab principals {{ identity_client_keytab.host_principals | join(', ') or '(none)' }})
+      but not host/{{ identity_client_fqdn }}@{{ identity_client_realm }}; the join follows
+  when:
+    - ansible_check_mode
+    - &identity_client_unenrol_when1 identity_client_traces
+    - &identity_client_unenrol_when2 not identity_client_enrolled
+  changed_when: true
+
 - name: Unenrol a half-failed enrolment or one without the model's principal
   ansible.builtin.command:
     argv: [ipa-client-install, --uninstall, --unattended]
   register: identity_client_unenrol
   changed_when: identity_client_unenrol.rc == 0
   failed_when: identity_client_unenrol.rc not in [0, 2]
-  when:
-    - identity_client_traces
-    - not identity_client_enrolled
+  when: [*identity_client_unenrol_when1, *identity_client_unenrol_when2]
 
 - name: Create the product's configuration directory
   ansible.builtin.file:
@@ -215,24 +226,42 @@
       pam-auth-update --enable sss and converge again
   when: not (ansible_check_mode and identity_client_install is changed)
 
+- name: Say that the real run disables home creation in the session stack
+  ansible.builtin.debug:
+    msg: "pam-auth-update --package --disable mkhomedir: /etc/pam.d/common-session holds pam_mkhomedir.so"
+  when:
+    - ansible_check_mode
+    - &identity_client_mkhomedir_when1 not identity_client_mkhomedir
+    - &identity_client_mkhomedir_when2 "'pam_mkhomedir.so' in identity_client_session_before.content | b64decode"
+  changed_when: true
+
 # Homes on a share are provisioned by storage and people, and root is squashed there.
 - name: Leave home creation to the share's provisioning
   ansible.builtin.command:
     argv: [pam-auth-update, --package, --disable, mkhomedir]
   changed_when: true
+  when: [*identity_client_mkhomedir_when1, *identity_client_mkhomedir_when2]
+
+- name: Say that the real run enables the local-accounts profile
+  ansible.builtin.debug:
+    msg:
+      - "pam-auth-update --package --enable fundament-localuser"
+      - "{{ 'the profile changed' if identity_client_localuser_profile is changed
+            else '/etc/pam.d/common-session lacks: ' ~ identity_client_localuser_session }}"
   when:
-    - not identity_client_mkhomedir
-    - "'pam_mkhomedir.so' in identity_client_session_before.content | b64decode"
+    - ansible_check_mode
+    - &identity_client_localuser_when >-
+      identity_client_localuser_profile is changed
+      or identity_client_localuser_session not in
+         (identity_client_session_before.content | b64decode).splitlines() | map('split')
+         | map('join', ' ')
+  changed_when: true
 
 - name: Let local accounts' sessions skip pam_sss
   ansible.builtin.command:
     argv: [pam-auth-update, --package, --enable, fundament-localuser]
   changed_when: true
-  when: >-
-    identity_client_localuser_profile is changed
-    or identity_client_localuser_session not in
-       (identity_client_session_before.content | b64decode).splitlines() | map('split')
-       | map('join', ' ')
+  when: *identity_client_localuser_when
 
 - name: Read the session and account stacks again
   ansible.builtin.slurp:

@@ -9,6 +9,14 @@
   changed_when: false
   check_mode: false
 
+# fix-15: each bootstrap step is announced by the debug before it, on the same read. A guest
+# the dry run would start is not running yet, so its reads fail and every step is announced.
+- name: "Say that the real run installs python3 in {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: no python3; pct exec {{ _vmid }} -- sh -c '{{ _family.install_python }}'"
+  when: [ansible_check_mode, _ct_python.rc != 0]
+  changed_when: true
+
 # Retried: a guest boots before its network and DNS are up.
 - name: "Install python3 in {{ _ct.name }}"
   ansible.builtin.command:
@@ -28,17 +36,34 @@
   changed_when: false
   check_mode: false
 
+- name: "Say that the real run creates the admin keys directory in {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: install -d -m 0755 /etc/ssh/admin_keys"
+  when: [ansible_check_mode, _ct_keys.rc != 0]
+  changed_when: true
+
 - name: "Create the admin keys directory in {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, exec, "{{ _vmid }}", --, install, -d, -m, "0755", /etc/ssh/admin_keys]
   when: _ct_keys.rc != 0
   changed_when: true
 
+- name: "Say that the real run deploys the automation key in {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: /etc/ssh/admin_keys/root
+      {{ 'missing' if _ct_keys.rc != 0 else 'holds another key' }}; the real run writes the
+      automation key ({{ (lxc_container_automation_key.split() + ['', ''])[:3:2] | join(' ') | trim }})
+  when:
+    - ansible_check_mode
+    - &ct_key_when _ct_keys.rc != 0 or lxc_container_automation_key not in _ct_keys.stdout
+  changed_when: true
+
 - name: "Deploy the automation key in {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, exec, "{{ _vmid }}", --, tee, /etc/ssh/admin_keys/root]
     stdin: "{{ lxc_container_automation_key }}"
-  when: _ct_keys.rc != 0 or lxc_container_automation_key not in _ct_keys.stdout
+  when: *ct_key_when
   changed_when: true
 
 - name: "Check the SSH server in {{ _ct.name }}"
@@ -48,6 +73,12 @@
   failed_when: false
   changed_when: false
   check_mode: false
+
+- name: "Say that the real run installs the SSH server in {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: no SSH server; pct exec {{ _vmid }} -- sh -c '{{ _family.install_sshd }}'"
+  when: [ansible_check_mode, _ct_sshd.rc != 0]
+  changed_when: true
 
 - name: "Install the SSH server in {{ _ct.name }}"
   ansible.builtin.command:
@@ -62,6 +93,14 @@
   failed_when: false
   changed_when: false
   check_mode: false
+
+- name: "Say that the real run bootstraps sshd for root's key in {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: writes /etc/ssh/sshd_config.d/03-admin-keys.conf (PermitRootLogin
+      prohibit-password, AuthorizedKeysFile /etc/ssh/admin_keys/%u) and restarts {{ _family.sshd }}
+  when: [ansible_check_mode, _ct_dropin.rc != 0]
+  changed_when: true
 
 # Create-only: without it sshd would not read the key written above.
 - name: "Bootstrap sshd for root's key in {{ _ct.name }}"
@@ -97,6 +136,12 @@
   failed_when: false
   changed_when: false
   check_mode: false
+
+- name: "Say that the real run enables and starts sshd in {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: systemctl enable --now {{ _family.sshd }}"
+  when: [ansible_check_mode, _ct_sshd_running.rc != 0]
+  changed_when: true
 
 - name: "Ensure sshd is enabled and running in {{ _ct.name }}"
   ansible.builtin.command:

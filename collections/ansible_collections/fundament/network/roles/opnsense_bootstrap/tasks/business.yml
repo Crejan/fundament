@@ -26,6 +26,17 @@
       generator drops a key without one, and a mirror must be named.
     quiet: true
 
+# fix-15: uri does not run in check mode, so the dry run says what it would post and skips the
+# verdict on a response it never got.
+- name: Say which firmware settings the real run posts
+  ansible.builtin.debug:
+    msg: >-
+      /api/core/firmware/set: mirror {{ opnsense_bootstrap_firmware_mirror }}, flavour
+      {{ opnsense_bootstrap_firmware_flavour }}, type {{ opnsense_bootstrap_firmware_type }}, and
+      the subscription key
+  when: ansible_check_mode
+  changed_when: true
+
 # Loopback, so the request never crosses a wire, and validate_certs accordingly:
 # the GUI certificate on a freshly bootstrapped box is its own self-signed one.
 - name: Set the firmware flavour and the subscription
@@ -55,7 +66,15 @@
     msg: >-
       OPNsense rejected the firmware settings. Check the firmware-subscription slot and the
       box's Firmware > Settings page.
-  when: opnsense_bootstrap_firmware_set.json.status | default('failure') != 'ok'
+  when:
+    - not ansible_check_mode
+    - opnsense_bootstrap_firmware_set.json.status | default('failure') != 'ok'
+
+- name: Say that the real run starts the package-set swap
+  ansible.builtin.debug:
+    msg: "configctl firmware update: the box swaps its package set to the business flavour and reboots when the update needs it"
+  when: ansible_check_mode
+  changed_when: true
 
 - name: Start the package-set swap, which runs detached and reboots itself
   ansible.builtin.command: configctl firmware update

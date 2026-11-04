@@ -1,6 +1,14 @@
 ---
 # Ticket policy, global config, certificate issuance, groups. Inside main.yml's admin ticket.
 
+- name: Say how the real run sets the ticket policy
+  ansible.builtin.debug:
+    msg: >-
+      ipa krbtpolicy-mod --maxlife={{ freeipa_server_ticket_maxlife }}
+      --maxrenew={{ freeipa_server_ticket_maxrenew }} (IPA changes nothing where it holds these)
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Set the ticket policy
   ansible.builtin.command:
     argv:

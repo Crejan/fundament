@@ -52,6 +52,12 @@
           ipa_cert_user.stdout is not
           search('(?mi)^\s*memberof:\s*cn=' ~ (ipa_cert_required_group | regex_escape) ~ ',cn=groups,cn=accounts,')
 
+    - name: Say that the real run ensures the host entry
+      ansible.builtin.debug:
+        msg: "ipa host-add {{ ipa_cert_cn }} --force (IPA changes nothing where the entry exists)"
+      when: [ansible_check_mode, "ipa_cert_type == 'server'"]
+      changed_when: true
+
     - name: Ensure the host entry exists
       ansible.builtin.command:
         argv: [ipa, host-add, "{{ ipa_cert_cn }}", --force]

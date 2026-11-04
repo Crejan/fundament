@@ -18,6 +18,17 @@
     path: "/srv/pxe/http/proxmox/vmlinuz"
   register: pxe_server_proxmox_kernel
 
+- name: Say what the real run extracts from the Proxmox ISO
+  ansible.builtin.debug:
+    msg: >-
+      xorriso: {{ item.src }} from proxmox-ve_{{ pxe_server_proxmox_version }}.iso to
+      /srv/pxe/http/proxmox/{{ item.dest }}
+  loop: &pxe_proxmox_files
+    - {src: /boot/linux26, dest: vmlinuz}
+    - {src: /boot/initrd.img, dest: initrd.img}
+  when: [ansible_check_mode, &pxe_proxmox_when not pxe_server_proxmox_kernel.stat.exists]
+  changed_when: true
+
 - name: Extract Proxmox kernel and initrd from ISO
   ansible.builtin.command:
     argv:
@@ -30,10 +41,8 @@
       - "{{ item.src }}"
       - "/srv/pxe/http/proxmox/{{ item.dest }}"
   changed_when: true
-  loop:
-    - {src: /boot/linux26, dest: vmlinuz}
-    - {src: /boot/initrd.img, dest: initrd.img}
-  when: not pxe_server_proxmox_kernel.stat.exists
+  loop: *pxe_proxmox_files
+  when: *pxe_proxmox_when
 
 - name: Set permissions on extracted Proxmox files
   ansible.builtin.file:

@@ -117,13 +117,21 @@
   when: (item.path | basename | splitext | first) not in grafana_dashboards
   notify: "grafana: restart"
 
+- name: Say that the real run installs the node graph's datasource plugin
+  ansible.builtin.debug:
+    msg: >-
+      grafana cli plugins install yesoreyeram-infinity-datasource (from the internet; a change
+      where it is not installed yet, then a Grafana restart)
+  when: [ansible_check_mode, &grafana_infinity_when grafana_topology_exporter_url | length > 0]
+  changed_when: true
+
 # The node graph's plugin needs the internet at converge, as the source's does.
 - name: Install the node graph's datasource plugin
   ansible.builtin.command:
     argv: [grafana, cli, --homepath, /usr/share/grafana, plugins, install, yesoreyeram-infinity-datasource]
   register: grafana_infinity_plugin
   changed_when: "'already installed' not in grafana_infinity_plugin.stdout"
-  when: grafana_topology_exporter_url | length > 0
+  when: *grafana_infinity_when
   notify: "grafana: restart"
 
 - name: Deploy the node graph's datasource

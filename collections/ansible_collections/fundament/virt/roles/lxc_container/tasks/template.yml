@@ -13,14 +13,21 @@
   register: _ct_cached
   when: "'://' not in _ct.image.source"
 
+- name: "Say that the real run fetches {{ _ct.image.name }} by name"
+  ansible.builtin.debug:
+    msg: "pveam update, then pveam download {{ lxc_container_template_storage }} {{ _ct.image.source }}"
+  when:
+    - ansible_check_mode
+    - &ct_fetch_when1 "'://' not in _ct.image.source"
+    - &ct_fetch_when2 not _ct_cached.stat.exists
+  changed_when: true
+
 # A fresh node has no index: `pveam download` would not know the name.
 - name: Update the template index
   ansible.builtin.command:
     argv: [pveam, update]
   changed_when: true
-  when:
-    - "'://' not in _ct.image.source"
-    - not _ct_cached.stat.exists
+  when: [*ct_fetch_when1, *ct_fetch_when2]
 
 - name: "Download the template {{ _ct.image.name }} by name"
   ansible.builtin.command:

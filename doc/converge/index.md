@@ -123,6 +123,15 @@ converged host the install reports nothing and the task (a restart handler too) 
 it would run. The same test holds every role to the guard
 `not (ansible_check_mode and <install> is changed)`.
 
+Ansible skips a `command` or `shell` task in check mode, so a dry run would hide every change
+a role makes through a program (`pct set`, `pct reboot`, `ufw`, `netbird down`). Each such task
+that changes state is announced by the task right before it: a `debug` in check mode on the
+same condition (a YAML alias of it), with the values the real run sets, the live one beside
+the wanted one where the role reads it, and `changed_when: true`, so the recap counts what the
+real run changes. A handler needs none (it runs on a change the dry run already shows, and
+the dry run prints it as notified); the few tasks a neighbour's announcement covers are listed
+with the reason in `tests/core/test_check_mode.py` (`SILENT`), which holds every role to this.
+
 `--tags` names a phase, a profile row's tag or a role of the site's tier role
 orders. Ansible's special tags are refused by name: `always` and `never` would
 change what a selection means.

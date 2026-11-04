@@ -32,6 +32,14 @@
     group: root
     mode: "0700"
 
+- name: Say that the real run installs the certificate if its fingerprint changed
+  ansible.builtin.debug:
+    msg: >-
+      {{ freeipa_server_cert_program }}: installs {{ freeipa_server_cert_mount }}/fullchain.pem
+      as IPA's web certificate when its fingerprint differs from the installed one
+  when: [ansible_check_mode, freeipa_server_fullchain.stat.exists]
+  changed_when: true
+
 - name: Install the certificate when its fingerprint changed
   ansible.builtin.command:
     argv: [/usr/local/sbin/fundament-ipa-cert-reinstall]

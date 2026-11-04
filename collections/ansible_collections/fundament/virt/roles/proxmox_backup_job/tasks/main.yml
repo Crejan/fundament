@@ -6,6 +6,7 @@
     argv: [pvesh, get, /storage, --output-format, json]
   register: _proxmox_backup_job_storages
   changed_when: false
+  check_mode: false
 
 - name: Plan every dump storage
   ansible.builtin.set_fact:
@@ -17,27 +18,51 @@
   loop_control:
     label: "{{ item.key }}"
 
+# fix-15: each command is announced by the debug before it, on the same plan; a correction
+# shows the live entry it replaces.
+- name: Say which dump storages the real run adds
+  ansible.builtin.debug:
+    msg: "pvesm add {{ item.value.args | join(' ') }}"
+  loop: &pbj_storage_loop "{{ _proxmox_backup_job_storage_plans | default({}) | dict2items }}"
+  loop_control: &pbj_label
+    label: "{{ item.key }}"
+  when:
+    - ansible_check_mode
+    - &pbj_add_when item.value.action == 'add'
+  changed_when: true
+
 - name: Add a dump storage
   ansible.builtin.command:
     argv: "{{ ['pvesm', 'add'] + item.value.args }}"
-  loop: "{{ _proxmox_backup_job_storage_plans | default({}) | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  when: item.value.action == 'add'
+  loop: *pbj_storage_loop
+  loop_control: *pbj_label
+  when: *pbj_add_when
+
+- name: Say which dump storages the real run corrects
+  ansible.builtin.debug:
+    msg:
+      - "pvesm set {{ item.value.args | join(' ') }}"
+      - "before: {{ _proxmox_backup_job_storages.stdout | from_json | selectattr('storage', 'equalto', item.key) | first | to_json }}"
+  loop: *pbj_storage_loop
+  loop_control: *pbj_label
+  when:
+    - ansible_check_mode
+    - &pbj_set_when item.value.action == 'set'
+  changed_when: true
 
 - name: Correct a dump storage
   ansible.builtin.command:
     argv: "{{ ['pvesm', 'set'] + item.value.args }}"
-  loop: "{{ _proxmox_backup_job_storage_plans | default({}) | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  when: item.value.action == 'set'
+  loop: *pbj_storage_loop
+  loop_control: *pbj_label
+  when: *pbj_set_when
 
 - name: Read the backup jobs
   ansible.builtin.command:
     argv: [pvesh, get, /cluster/backup, --output-format, json]
   register: _proxmox_backup_job_jobs
   changed_when: false
+  check_mode: false
 
 - name: Plan every job
   ansible.builtin.set_fact:
@@ -48,18 +73,34 @@
   loop_control:
     label: "{{ item.key }}"
 
+- name: Say which backup jobs the real run creates
+  ansible.builtin.debug:
+    msg: "pvesh create /cluster/backup {{ item.value.args | join(' ') }}"
+  loop: &pbj_job_loop "{{ _proxmox_backup_job_plans | default({}) | dict2items }}"
+  loop_control: *pbj_label
+  when: [ansible_check_mode, *pbj_add_when]
+  changed_when: true
+
 - name: Create a job
   ansible.builtin.command:
     argv: "{{ ['pvesh', 'create', '/cluster/backup'] + item.value.args }}"
-  loop: "{{ _proxmox_backup_job_plans | default({}) | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  when: item.value.action == 'add'
+  loop: *pbj_job_loop
+  loop_control: *pbj_label
+  when: *pbj_add_when
+
+- name: Say which backup jobs the real run corrects
+  ansible.builtin.debug:
+    msg:
+      - "pvesh set /cluster/backup/{{ item.key }} {{ item.value.args[1:] | join(' ') }}"
+      - "before: {{ _proxmox_backup_job_jobs.stdout | from_json | selectattr('id', 'equalto', item.key) | first | to_json }}"
+  loop: *pbj_job_loop
+  loop_control: *pbj_label
+  when: [ansible_check_mode, *pbj_set_when]
+  changed_when: true
 
 - name: Correct a job
   ansible.builtin.command:
     argv: "{{ ['pvesh', 'set', '/cluster/backup/' ~ item.key] + item.value.args[1:] }}"
-  loop: "{{ _proxmox_backup_job_plans | default({}) | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  when: item.value.action == 'set'
+  loop: *pbj_job_loop
+  loop_control: *pbj_label
+  when: *pbj_set_when

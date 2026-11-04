@@ -19,6 +19,10 @@
 - name: "Reconcile the firewall of {{ _ct.name }}"
   vars:
     _ct_ufw_hash: "{{ _ct.firewall | to_json | hash('sha1') }}"
+    _ct_ufw_commands: >-
+      {{ ['ufw --force reset', 'ufw default deny incoming', 'ufw default allow outgoing']
+         + (_ct.firewall | map('fundament.virt.ufw_rule') | list)
+         + ['ufw --force enable'] }}
   when: _ct_ufw_current.stdout | default('') | trim != _ct_ufw_hash
   block:
     - name: "Install ufw in {{ _ct.name }}"
@@ -31,20 +35,21 @@
         argv: [incus, exec, "{{ _ct.name }}", --, sed, -i, 's/^IPV6=.*/IPV6=yes/', /etc/default/ufw]
       changed_when: false
 
+    # fix-15: the block's condition holds for both; the commands in the order the real run
+    # applies them, with the state hash it then records.
+    - name: "Say how the real run resets and rules the firewall of {{ _ct.name }}"
+      ansible.builtin.debug:
+        msg: "{{ [_ct.name ~ ': installs ufw, sets IPV6=yes, then in one exec:'] + _ct_ufw_commands
+                 + ['state ' ~ (_ct_ufw_current.stdout | default('') | trim or '(none)') ~ ' -> '
+                    ~ _ct_ufw_hash] }}"
+      when: ansible_check_mode
+      changed_when: true
+
     # One exec: the guest is never enabled with an incomplete rule set, so an abort cannot
     # strand it half-open or shut. Sources and ports are the model's.
     - name: "Reset, rule and enable the firewall of {{ _ct.name }}"
       ansible.builtin.command:
-        argv:
-          - incus
-          - exec
-          - "{{ _ct.name }}"
-          - --
-          - sh
-          - -c
-          - "{{ (['ufw --force reset', 'ufw default deny incoming', 'ufw default allow outgoing']
-                 + (_ct.firewall | map('fundament.virt.ufw_rule') | list)
-                 + ['ufw --force enable']) | join(' && ') }}"
+        argv: [incus, exec, "{{ _ct.name }}", --, sh, -c, "{{ _ct_ufw_commands | join(' && ') }}"]
       changed_when: true
 
     - name: "Save the firewall state of {{ _ct.name }}"

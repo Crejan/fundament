@@ -75,6 +75,12 @@
 
     # --store=TRUE writes issued certificates back onto the user entry, which cert-find,
     # rotation, offboarding and the access exporter read.
+    - name: Say that the real run registers the profile
+      ansible.builtin.debug:
+        msg: "ipa certprofile-import {{ freeipa_server_profile_id }} --store=TRUE, derived from {{ freeipa_server_service_profile }}"
+      when: [ansible_check_mode, "freeipa_server_profile_action == 'import'"]
+      changed_when: true
+
     - name: Register the profile
       ansible.builtin.command:
         argv:
@@ -87,6 +93,14 @@
       environment:
         KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
       when: freeipa_server_profile_action == 'import'
+
+    - name: Say that the real run rebuilds the registered profile
+      ansible.builtin.debug:
+        msg: >-
+          ipa certprofile-mod {{ freeipa_server_profile_id }}: a derived key differs from the
+          registered profile (the profile is disabled while it runs)
+      when: [ansible_check_mode, "freeipa_server_profile_action == 'mod'"]
+      changed_when: true
 
     - name: Rebuild the registered profile
       ansible.builtin.command:
@@ -103,6 +117,14 @@
       ansible.builtin.file:
         path: "{{ freeipa_server_workdir }}"
         state: absent
+
+- name: Say how the real run binds the profile to its CA ACL
+  ansible.builtin.debug:
+    msg: >-
+      ipa caacl-add {{ freeipa_server_profile.value.acl }} --usercat=all, caacl-mod --usercat=all,
+      caacl-add-profile --certprofiles={{ freeipa_server_profile.key }} (IPA changes nothing it holds)
+  when: ansible_check_mode
+  changed_when: true
 
 - name: Ensure the profile's CA ACL exists
   ansible.builtin.command:

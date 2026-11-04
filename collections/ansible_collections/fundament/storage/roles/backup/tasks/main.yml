@@ -65,10 +65,20 @@
 
 # Before any unit exists and before the service's phase: a restored dump is in place when it
 # first comes up, and a backup never runs ahead of it.
+# fix-15: the program has no dry run; the dry run names what the real run asks of it.
+- name: Say which services the real run restores or proves empty
+  ansible.builtin.debug:
+    msg: >-
+      fundament-backup reprovision {{ item }}: restores a fresh service from its repository,
+      bootstraps or initialises it, or proves there is nothing to restore (then no change)
+  loop: &backup_reprovision_loop "{{ backup_reprovision }}"
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Restore a fresh service, or prove there is nothing to restore
   ansible.builtin.command:
     argv: [/usr/local/sbin/fundament-backup, reprovision, "{{ item }}"]
-  loop: "{{ backup_reprovision }}"
+  loop: *backup_reprovision_loop
   register: backup_reprovisioned
   changed_when: "'changed' in backup_reprovisioned.stdout"
 

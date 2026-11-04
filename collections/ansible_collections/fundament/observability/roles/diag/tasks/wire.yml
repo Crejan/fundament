@@ -164,11 +164,17 @@
     mode: "0644"
   register: diag_tmpfiles
 
+- name: Say that the real run creates the runtime state
+  ansible.builtin.debug:
+    msg: "systemd-tmpfiles --create /etc/tmpfiles.d/diag.conf"
+  when: [ansible_check_mode, &diag_tmpfiles_when diag_tmpfiles is changed]
+  changed_when: true
+
 - name: Create the runtime state
   ansible.builtin.command:
     argv: [systemd-tmpfiles, --create, /etc/tmpfiles.d/diag.conf]
-  changed_when: diag_tmpfiles is changed
-  when: diag_tmpfiles is changed
+  changed_when: *diag_tmpfiles_when
+  when: *diag_tmpfiles_when
 
 - name: Say what the real run does after the install
   ansible.builtin.debug:

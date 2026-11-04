@@ -37,19 +37,37 @@
     path: /var/lib/fundament/ca-trust.pending
   register: ca_trust_pending
 
+- name: Say that the real run rebuilds the system store from scratch
+  ansible.builtin.debug:
+    msg: >-
+      update-ca-certificates --fresh, for {{ 'the changed anchors' if ca_trust_written is changed
+      else 'a rebuild an earlier run left undone' }}
+  when:
+    - ansible_check_mode
+    - &ca_trust_rebuild_when ca_trust_written is changed or ca_trust_pending.stat.exists
+    - &ca_trust_debian ansible_facts['os_family'] == 'Debian'
+  changed_when: true
+
 - name: Rebuild the system store from scratch
   ansible.builtin.command:
     argv: [update-ca-certificates, --fresh]
+  when: [*ca_trust_rebuild_when, *ca_trust_debian]
+
+- name: Say that the real run rebuilds the system store
+  ansible.builtin.debug:
+    msg: >-
+      update-ca-trust extract, for {{ 'the changed anchors' if ca_trust_written is changed
+      else 'a rebuild an earlier run left undone' }}
   when:
-    - ca_trust_written is changed or ca_trust_pending.stat.exists
-    - ansible_facts['os_family'] == 'Debian'
+    - ansible_check_mode
+    - *ca_trust_rebuild_when
+    - &ca_trust_redhat ansible_facts['os_family'] == 'RedHat'
+  changed_when: true
 
 - name: Rebuild the system store
   ansible.builtin.command:
     argv: [update-ca-trust, extract]
-  when:
-    - ca_trust_written is changed or ca_trust_pending.stat.exists
-    - ansible_facts['os_family'] == 'RedHat'
+  when: [*ca_trust_rebuild_when, *ca_trust_redhat]
 
 - name: Read the host's units
   ansible.builtin.service_facts:

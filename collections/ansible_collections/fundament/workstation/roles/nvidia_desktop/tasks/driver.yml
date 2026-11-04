@@ -49,6 +49,16 @@
 
 - name: Install with the display manager down
   block:
+    # fix-15: the whole sequence below, announced once; the include's condition is its own.
+    - name: Say how the real run installs the driver
+      ansible.builtin.debug:
+        msg:
+          - "driver {{ nvidia_desktop_installed.stdout_lines | default([''], true) | first | trim or '(none)' }} -> {{ nvidia_desktop_driver_version }}"
+          - "systemctl isolate multi-user.target (the display manager stops), rmmod the NVIDIA modules,"
+          - "nvidia-installer.run --dkms --silent -M=open signed with the MOK, systemctl isolate graphical.target, reboot flag"
+      when: ansible_check_mode
+      changed_when: true
+
     - name: Leave the graphical target
       ansible.builtin.command:
         argv: [systemctl, isolate, multi-user.target]

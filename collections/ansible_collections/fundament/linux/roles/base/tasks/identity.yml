@@ -16,6 +16,12 @@
     - base_set_hostname
     - base_fqdn != ''
 
+- name: Say that the real run sets the running name
+  ansible.builtin.debug:
+    msg: "hostname {{ base_fqdn }} (running: {{ ansible_facts['fqdn'] | default('?') }})"
+  when: [ansible_check_mode, base_hostname_file is changed]
+  changed_when: true
+
 - name: Set the running name when the static one changed
   ansible.builtin.command:
     argv: [hostname, "{{ base_fqdn }}"]

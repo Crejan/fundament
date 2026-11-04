@@ -28,6 +28,28 @@
       host's rules and enables it where the model says so
   when: ansible_check_mode and ufw_base_install is changed
 
+# fix-15: ufw's dry run answers as the deletion would ("Rule deleted"), the real run's own test.
+- name: Ask ufw whether it holds an unrestricted SSH rule
+  ansible.builtin.command:
+    argv: [ufw, --dry-run, delete, allow, proto, tcp, to, any, port, "22"]
+  register: ufw_base_unrestricted_planned
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - ansible_check_mode
+    - not (ansible_check_mode and ufw_base_install is changed)
+
+- name: Say whether the real run removes an unrestricted SSH rule
+  ansible.builtin.debug:
+    msg: >-
+      ufw delete allow proto tcp to any port 22:
+      {{ 'deletes the rule an older install left' if _ufw_base_held | bool else 'no such rule' }}
+  vars:
+    _ufw_base_held: "{{ 'Rule deleted' in ufw_base_unrestricted_planned.stdout | default('') }}"
+  when: ansible_check_mode
+  changed_when: _ufw_base_held | bool
+
 # A rule from an older install that admits SSH from anywhere survives every narrower rule.
 - name: Remove an unrestricted SSH rule
   ansible.builtin.command:
@@ -49,6 +71,46 @@
   when: not (ansible_check_mode and ufw_base_install is changed)
   notify: "ufw_base: reload ufw"
 
+# fix-15: ufw's own dry run says which rules it holds already ("Skipping"), the comparison the
+# real run's changed_when reads; the debug names each rule the real run adds. The words of a
+# rule are built twice: the surface check reads only an argv that starts as a literal list.
+- name: Ask ufw which of the host's rules it would add
+  ansible.builtin.command:
+    argv: "{{ ['ufw', '--dry-run'] + _ufw_base_rule }}"
+  vars: &ufw_base_rule_vars
+    _ufw_base_rule: >-
+      {{ [item.0.rule | default('allow')]
+         + (['in', 'on', item.0.interface] if item.0.interface is defined else [])
+         + ([] if item.0.proto | default('tcp') == 'any' else ['proto', item.0.proto | default('tcp')])
+         + ['from', item.1, 'to', 'any']
+         + (['port', item.0.port | string] if item.0.port is defined else []) }}
+  loop: &ufw_base_rules_loop "{{ ufw_base_rules | subelements('from') }}"
+  loop_control: &ufw_base_rules_label
+    label: >-
+      {{ item.0.rule | default('allow') }} {{ item.0.port | default('any') }}/{{ item.0.proto | default('tcp') }}
+      from {{ item.1 }}{{ ' on ' ~ item.0.interface if item.0.interface is defined else '' }}
+  register: ufw_base_planned
+  changed_when: false
+  check_mode: false
+  when:
+    - ansible_check_mode
+    - not (ansible_check_mode and ufw_base_install is changed)
+
+- name: Say which of the host's rules the real run adds
+  ansible.builtin.debug:
+    msg: >-
+      ufw {{ _ufw_base_rule | join(' ') }}:
+      {{ 'added' if _ufw_base_new | bool else 'held already, skipped' }}
+  vars:
+    <<: *ufw_base_rule_vars
+    _ufw_base_new: >-
+      {{ 'Skipping' not in (ufw_base_planned.results | selectattr('item', 'equalto', item)
+                            | map(attribute='stdout') | first | default('')) }}
+  loop: *ufw_base_rules_loop
+  loop_control: *ufw_base_rules_label
+  when: ansible_check_mode
+  changed_when: _ufw_base_new | bool
+
 # ufw skips a rule it holds, and rules it no longer gets stay: a removed flow is removed by hand.
 - name: Apply the host's rules
   ansible.builtin.command:
@@ -58,11 +120,8 @@
          + ([] if item.0.proto | default('tcp') == 'any' else ['proto', item.0.proto | default('tcp')])
          + ['from', item.1, 'to', 'any']
          + (['port', item.0.port | string] if item.0.port is defined else []) }}
-  loop: "{{ ufw_base_rules | subelements('from') }}"
-  loop_control:
-    label: >-
-      {{ item.0.rule | default('allow') }} {{ item.0.port | default('any') }}/{{ item.0.proto | default('tcp') }}
-      from {{ item.1 }}{{ ' on ' ~ item.0.interface if item.0.interface is defined else '' }}
+  loop: *ufw_base_rules_loop
+  loop_control: *ufw_base_rules_label
   register: ufw_base_applied
   changed_when: "'Skipping' not in ufw_base_applied.stdout"
 
@@ -74,10 +133,17 @@
   check_mode: false
   when: not (ansible_check_mode and ufw_base_install is changed)
 
+- name: Say that the real run enables the firewall
+  ansible.builtin.debug:
+    msg: "ufw --force enable (ufw status: {{ ufw_base_status.stdout_lines | default(['not installed yet']) | first }})"
+  when:
+    - ansible_check_mode
+    - &ufw_base_enable_when1 ufw_base_enabled
+    - &ufw_base_enable_when2 "'Status: active' not in ufw_base_status.stdout | default('')"
+  changed_when: true
+
 - name: Enable the firewall
   ansible.builtin.command:
     argv: [ufw, --force, enable]
   changed_when: true
-  when:
-    - ufw_base_enabled
-    - "'Status: active' not in ufw_base_status.stdout | default('')"
+  when: [*ufw_base_enable_when1, *ufw_base_enable_when2]

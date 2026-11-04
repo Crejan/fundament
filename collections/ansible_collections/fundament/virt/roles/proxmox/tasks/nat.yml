@@ -88,11 +88,19 @@
   loop_control:
     label: "{{ item.to_address }}:{{ item.to_port }}"
 
+# fix-15: announced rule by rule, over the same plan.
+- name: Say which rules the real run retires
+  ansible.builtin.debug:
+    msg: "{{ (['iptables', '-w', '-t', 'nat', '-D'] + (item | fundament.virt.iptables_argv)) | join(' ') }}"
+  loop: &proxmox_retire_loop "{{ (_proxmox_nat_plan.delete | map('regex_replace', '^', 'POSTROUTING ') | list) + _proxmox_forward_plan.delete }}"
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Retire the rules this role has superseded
   ansible.builtin.command:
     argv: "{{ ['iptables', '-w', '-t', 'nat', '-D'] + (item | fundament.virt.iptables_argv) }}"
   changed_when: true
-  loop: "{{ (_proxmox_nat_plan.delete | map('regex_replace', '^', 'POSTROUTING ') | list) + _proxmox_forward_plan.delete }}"
+  loop: *proxmox_retire_loop
 
 - name: Read the rules to persist
   ansible.builtin.command:

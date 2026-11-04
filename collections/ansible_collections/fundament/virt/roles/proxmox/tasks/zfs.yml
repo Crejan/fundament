@@ -32,15 +32,29 @@
   register: _proxmox_zfs_live
   loop: [zfs_arc_max, zfs_expire_snapshot]
 
+# fix-15: announced value by value, over the same comparison.
+- name: Say which ZFS module values the real run applies live
+  ansible.builtin.debug:
+    msg:
+      - "/sys/module/zfs/parameters/{{ item.name }}"
+      - "before: {{ item.live }}"
+      - "after:  {{ item.want }}"
+  loop: &proxmox_zfs_loop
+    - {name: zfs_arc_max, want: "{{ _proxmox_arc_bytes }}", live: "{{ _proxmox_zfs_live.results[0].content | b64decode | trim }}"}
+    - {name: zfs_expire_snapshot, want: "{{ proxmox_zfs_expire_snapshot }}", live: "{{ _proxmox_zfs_live.results[1].content | b64decode | trim }}"}
+  loop_control: &proxmox_zfs_label
+    label: "{{ item.name }}"
+  when:
+    - ansible_check_mode
+    - &proxmox_zfs_when item.live != (item.want | string)
+  changed_when: true
+
 # Live too, so no reboot is needed.
 - name: Apply the ZFS module values
   ansible.builtin.command:
     argv: [tee, "/sys/module/zfs/parameters/{{ item.name }}"]
     stdin: "{{ item.want }}"
   changed_when: true
-  loop:
-    - {name: zfs_arc_max, want: "{{ _proxmox_arc_bytes }}", live: "{{ _proxmox_zfs_live.results[0].content | b64decode | trim }}"}
-    - {name: zfs_expire_snapshot, want: "{{ proxmox_zfs_expire_snapshot }}", live: "{{ _proxmox_zfs_live.results[1].content | b64decode | trim }}"}
-  loop_control:
-    label: "{{ item.name }}"
-  when: item.live != (item.want | string)
+  loop: *proxmox_zfs_loop
+  loop_control: *proxmox_zfs_label
+  when: *proxmox_zfs_when
