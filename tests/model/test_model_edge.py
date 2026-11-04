@@ -74,6 +74,17 @@ def test_public_records(site, second):
     assert public_records(second) is None
 
 
+def test_the_dashboards_type_authenticates_its_own_users(site, copy):
+    """lab-fix-a: like the idp, the dashboard server signs its users in itself, so it publishes
+    at a path behind the proxy's TLS with `auth: none` and no second gate."""
+    assert site.catalogue.service_types["dashboards"].own_auth is True
+    copy.append("services.yml", "boards:\n  type: dashboards\n  provided_by: {host: store}\n"
+                "  segments: [backend]\n  publish:\n    - names: [boards]\n      path: /boards\n"
+                "      via: proxy\n      endpoint: http\n      auth: none\n")
+    pub = next(p for p in publications(copy.load(), "proxy") if p.service == "boards")
+    assert (pub.auth, pub.routes[0].path) == (("none", None), "/boards")
+
+
 def test_a_cloud_vms_public_name_is_a_dynamic_record_at_no_attachment(copy):
     """lab-fix-a: a cloud VM holds no public attachment; its `public` extra name is the
     provider's answer, a dynamic record the driver's play writes, answered by no resolver."""

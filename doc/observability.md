@@ -5,7 +5,7 @@ optional per site: a role runs where the model declares its service, and a site 
 none has no monitoring stack and loses nothing else. Rows, phases, predicates and `after`
 reasons live in `python/model/src/fundament_model/catalogue/profiles.yml` under the profile
 `observability`, which every `managed` host carries. Options of each role:
-`meta/argument_specs.yml`; bound and per-host options: `meta/fundament.yml`; release pins and
+`meta/argument_specs.yml`; bound options: `meta/fundament.yml`; release pins and
 fixed paths: `vars/main.yml`.
 
 | Role | Runs where (predicate) | Phase | OS |
@@ -163,7 +163,7 @@ last column says what the source did, in words.
 | `node-exporter` service, `monitoring.via` | `services.yml` | which hosts are scraped, on which segments | no host exporter | every play listed the role; per-group target lists |
 | `prometheus` service | `services.yml` | the metrics server | none | one fixed container |
 | `alerting` service | `services.yml` | routing; needs a receiver to deliver | none | same container |
-| `dashboards` service, `publish` | `services.yml` | the dashboard server; its first publication gives the alert link | none, no link | same container, a URL variable |
+| `dashboards` service, `publish` | `services.yml` | the dashboard server; its first publication gives the alert link; the type is `own_auth`, so a publication at a path behind the proxy (`auth: none`) needs no second gate | none, no link | same container, a URL variable |
 | `log-store` service | `services.yml` | the log store; adds `promtail` on the sink | none | same container |
 | `syslog` service, `transport` | `services.yml` | the sink: `plain-tcp` or `pull`; `tls` is refused | required by the type | plain TCP to a fixed name |
 | `log-source` service, `directory`, `include` | `services.yml` | a host whose log directory the sink mirrors | none | a list on the puller, the directory per group |

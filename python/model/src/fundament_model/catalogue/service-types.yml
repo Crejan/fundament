@@ -270,6 +270,9 @@ dashboards:
   endpoints:
     http: {port: 3000, proto: tcp}
   units: [grafana-server.service]
+  # lab-fix-a: it signs its users in itself (OIDC where an idp exists, else its own accounts), so
+  # a publication at a path behind the proxy's TLS takes `auth: none`: no second gate.
+  own_auth: true
   secrets:  # the server's own admin (observability/dashboards.md 2)
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
 

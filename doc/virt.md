@@ -5,7 +5,7 @@ roles make a guest and make it reachable; what runs inside is the guest's own co
 profile, in the tier after its node's. Rows, phases, predicates and `after` reasons live in
 `python/model/src/fundament_model/catalogue/profiles.yml`; the model's side (placement, `virt.yml`,
 mount rows, queries, connection) is [model/virt.md](model/virt.md). Options of each role:
-`meta/argument_specs.yml`; bound and per-host options: `meta/fundament.yml`.
+`meta/argument_specs.yml`; bound options: `meta/fundament.yml`.
 
 | Role | Profile, row | Page section |
 |---|---|---|

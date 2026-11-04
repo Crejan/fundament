@@ -4,7 +4,7 @@ What faces users over HTTP: the TLS front, the central ACME issuer and its consu
 site portal. The model side (publications, TLS modes, deliveries, providers, public records) is
 [model/edge.md](model/edge.md). Public DNS records are `fundament.cloud`'s. Rows, phases and `after`
 reasons live in `python/model/src/fundament_model/catalogue/profiles.yml`; options of each role in
-`meta/argument_specs.yml`, `ansible-doc -t role`; bound and per-host options in `meta/fundament.yml`.
+`meta/argument_specs.yml`, `ansible-doc -t role`; bound options in `meta/fundament.yml`.
 
 | Role | Row | Runs where |
 |---|---|---|

@@ -4,7 +4,7 @@ A host's interfaces, neighbours, clocks and tunnels, and the firewall appliance 
 phases, predicates and `after` reasons live in
 `python/model/src/fundament_model/catalogue/profiles.yml`; the derivations in
 `fundament_model.netconfig` and `fundament_model.opnsense`. Options of each role:
-`meta/argument_specs.yml`; bound and per-host options: `meta/fundament.yml`; traps: each role's README.
+`meta/argument_specs.yml`; bound options: `meta/fundament.yml`; traps: each role's README.
 
 | Role | Profile, row | Page section |
 |---|---|---|
