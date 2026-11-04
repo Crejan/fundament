@@ -147,6 +147,10 @@ Traps:
 - **Proxmox re-serialises `netN`,** so NICs are compared marker by marker.
 - **`pct set -mpN` replaces a slot silently,** so a slot the live config gives to another target is refused.
 - **`resolv.conf` is regenerated at start only,** so a changed resolver is also written live.
+- **One owner of the resolver** (fix-11): a guest record's `resolver_owner` is `mesh` where the guest
+  uses its mesh client's resolver; then neither the container nor the VM role sets a nameserver or
+  search line, and the node's `proxmox` role leaves the node's `resolv.conf` the same way
+  (`proxmox_resolver_owner`, [model/services.md](model/services.md#several-dns-services-one-choice)).
 - **Features and device lines apply at start,** so the role reboots a running guest when they changed.
 - **A bind mount with a missing source fails `pct start`.** A dataset's own mountpoint is never created
   here, which would hide a missing dataset; other sources are, and an empty one is legitimate.

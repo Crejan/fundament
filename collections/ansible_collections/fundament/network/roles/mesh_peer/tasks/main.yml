@@ -47,15 +47,41 @@
   register: _mesh_peer_status
   changed_when: false
   failed_when: false
+  check_mode: false  # fix-11: it only reads; in a dry run the enrolment check needs it
+  when: not (ansible_check_mode and mesh_peer_install is changed)
 
 # Enrolled is "Management: Connected"; the key is used once and never logged.
 - name: Enrol with the setup key
   ansible.builtin.command:
     argv: >-
-      {{ ['netbird', 'up', '--setup-key', mesh_peer_setup_key, '--hostname', mesh_peer_hostname]
+      {{ ['netbird', 'up', '--setup-key', mesh_peer_setup_key, '--hostname', mesh_peer_hostname,
+          '--disable-dns=' ~ ((not mesh_peer_dns) | string | lower)]
          + (['--management-url', mesh_peer_management_url] if mesh_peer_management_url | length > 0 else []) }}
-  when: "'Management: Connected' not in _mesh_peer_status.stdout"
+  when: "'Management: Connected' not in _mesh_peer_status.stdout | default('')"
   no_log: true
+
+# fix-11: the client's DNS management follows the host's resolver choice. `--disable-dns` is
+# stored in the profile (DisableDNS), and `up` on a connected peer changes nothing, so an
+# enrolled peer whose stored switch differs goes down and up again, without the setup key.
+- name: Read the client's stored DNS switch
+  ansible.builtin.slurp:
+    src: "{{ mesh_peer_config_path }}"
+  register: _mesh_peer_config
+  when: "'Management: Connected' in _mesh_peer_status.stdout | default('')"
+
+- name: Take the peer down to change its DNS management
+  ansible.builtin.command:
+    argv: [netbird, down]
+  when: &mesh_peer_dns_differs
+    - "'Management: Connected' in _mesh_peer_status.stdout | default('')"
+    - (_mesh_peer_config.content | b64decode | from_json).DisableDNS | default(false) == mesh_peer_dns
+  changed_when: true
+
+- name: Bring it up with the host's DNS choice
+  ansible.builtin.command:
+    argv: [netbird, up, "--disable-dns={{ (not mesh_peer_dns) | string | lower }}"]
+  when: *mesh_peer_dns_differs
+  changed_when: true
 
 - name: Forward IPv4 where the peer routes an IPv4 prefix or is the exit
   ansible.posix.sysctl:

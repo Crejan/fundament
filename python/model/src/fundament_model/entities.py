@@ -322,6 +322,8 @@ class HostClass:
     realm: bool = False  # carries the directory client: its hosts join a directory site's realm
     kernel: KernelBlock | None = None  # fundament.linux.boot: flavour, cmdline
     site: bool = False  # `catalogue._merge` sets it: a site's class outranks a product's
+    # fix-11: the DNS service its hosts use, a `dns` service or a mesh provider with `dns`.
+    resolver: str | None = None
 
 
 @dataclass(frozen=True)
@@ -601,6 +603,9 @@ class Host:
     # home-fix-a: the host whose serial port this host's console hangs on; a recorded relation,
     # rendered by nothing.
     console_via: str | None = None
+    # fix-11: the DNS service the host uses, a `dns` service or a mesh provider with `dns`;
+    # None: its classes', else every `dns` service the host reaches (servers.resolvers).
+    resolver: str | None = None
 
 
 @dataclass(frozen=True)

@@ -51,7 +51,8 @@
          + (['--memory', _ct.memory | string] if _ct.memory else [])
          + (['--swap', _ct.swap | string] if _ct.swap is not none else [])
          + (['--nameserver', _ct.nameservers | join(' ')] if _ct.nameservers else [])
-         + (['--searchdomain', _ct.search | join(' ')] if _ct.search else [])
+         + (['--searchdomain', _ct.search | join(' ')]
+            if _ct.search and _ct.resolver_owner | default('product') == 'product' else [])
          + (['--net0', _ct_nets[0]] if _ct_nets else []) }}
   vars:
     _ct_nets: "{{ _ct.nics | map('fundament.virt.pct_net') | list }}"
@@ -99,6 +100,12 @@
   when: >-
     _markers | difference((_live | regex_replace('^net[0-9]+: ', '')).split(',')) | length > 0
   changed_when: true
+
+# fix-11: a guest whose resolver is its mesh client's gets none from the product.
+- name: "Leave the resolver of {{ _ct.name }} to its mesh client"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }}: /etc/resolv.conf is the mesh client's; no nameserver or search set"
+  when: _ct.resolver_owner | default('product') == 'mesh'
 
 # `pct create` sets these once; a resolver left over from a segment move is no DNS at all.
 - name: "Sync the nameserver of {{ _ct.name }}"

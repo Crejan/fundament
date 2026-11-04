@@ -391,3 +391,42 @@ def ssh_service(site: Site, host: str) -> str | None:
     return next((svc.name for svc in site.services.values()
                  if host in providers(site, svc.name)
                  and any(e.name == "ssh" for e in svc.endpoints)), None)
+
+
+# fix-11: the DNS service a host uses. A site may run several: every `dns` service, and every
+# `mesh` provider whose client brings a resolver (`dns: {domain}`). The host or its class
+# chooses one by name; without a choice the host asks every `dns` service it reaches.
+RESOLVER_OWNERS = ("product", "mesh")
+
+
+@dataclass(frozen=True)
+class ResolverChoice:
+    kind: str  # "service": a `dns` service; "mesh": a mesh provider's client
+    name: str
+
+
+def resolver_choice(site: Site, host: str) -> ResolverChoice | None:
+    """The DNS service the host chose: its own `resolver`, else its classes' (the declared
+    ones before the implied, as `presence`); None: no choice, the derivation over every
+    `dns` service decides. A name of a service is a service, else a provider."""
+    h = require_host(site, host)
+    name = h.resolver
+    if name is None:
+        cat = site.catalogue
+        for classes in (h.classes, sorted(expand_classes(cat, h.classes) - set(h.classes))):
+            found = [cat.classes[c].resolver for c in classes
+                     if c in cat.classes and cat.classes[c].resolver]
+            if found:
+                name = found[0]
+                break
+    if name is None:
+        return None
+    return ResolverChoice("service" if name in site.services else "mesh", name)
+
+
+def resolver_owner(site: Site, host: str) -> str:
+    """Who writes the host's resolver configuration: `mesh` where the host uses its mesh
+    client's resolver (the client writes it, every product role leaves it alone), else
+    `product`. The one function every role that writes a resolver file is bound from."""
+    choice = resolver_choice(site, host)
+    return "mesh" if choice is not None and choice.kind == "mesh" else "product"

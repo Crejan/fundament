@@ -8,9 +8,16 @@ name, forwarding for the families of the segments the service `routes` (or both,
 the mesh's management; the mesh's prefix is a `foreign` row of policy.yml.
 
 Inputs: bound by `bind_mesh_peer` (`_management_url`, `_setup_key`, `_hostname`, `_routes`,
-`_exit_node`); `_apt_url`, `_key_url` by level.
+`_exit_node`, `_dns`); `_apt_url`, `_key_url`, `_config_path` by level.
 
-Traps: the client owns `/etc/resolv.conf` on the peer (a stub on the mesh address); a guest
-that inherits the node's file resolves nothing, so every guest states its resolvers, which
-the container role does from the model. A changed setup key re-enrols nothing: `netbird down`
-and a converge.
+DNS has one owner. `mesh_peer_dns` is true only where the host's resolver is this mesh
+(`resolver: <provider>`, `query.resolver_owner` is `mesh`); then the client writes
+`/etc/resolv.conf` and every product role leaves it. Otherwise the client runs with
+`--disable-dns` and the product's file stands. The switch is stored in the client's profile
+(`DisableDNS` in `/var/lib/netbird/default.json`; an old client's `/etc/netbird/config.json`
+is copied there on its first start), and `netbird up` on a connected peer changes nothing, so
+an enrolled peer whose stored switch differs goes `down` and `up` again, without the key.
+
+Traps: a client switched from managing DNS to not restores its saved file on `down`; the
+product's resolver role rewrites it on its next run. A changed setup key re-enrols nothing:
+`netbird down` and a converge.

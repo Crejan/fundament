@@ -126,14 +126,21 @@ to the peer in the mesh's management. The peer's mesh address is the client's: t
 `foreign` row of `policy.yml` ([model/policy.md](model/policy.md#foreign-prefixes)) until the product
 derives it from the provider.
 
+DNS has one owner (fix-11, [model/services.md](model/services.md#several-dns-services-one-choice)).
+`mesh_peer_dns` is true only where the host's `resolver` is this mesh; the client then writes
+`/etc/resolv.conf` and every product writer leaves it. Elsewhere the client runs with
+`--disable-dns`, so the product's file stands. The vendor stores the switch in the client's profile
+(`DisableDNS` in `/var/lib/netbird/default.json`, `mesh_peer_config_path`), and `netbird up` on a
+connected peer changes nothing: an enrolled peer whose stored switch differs goes `down` and `up
+--disable-dns=<bool>` again, without the setup key. The status read runs in a dry run too.
+
 Inputs, bound by `bind_mesh_peer`: `mesh_peer_management_url`, `_setup_key` (a lookup of
 `site/provider/<mesh>/setup-key`, in the peer's slot scope by the consumer relation,
 [model/secrets.md](model/secrets.md#the-slots-of-a-host)), `_hostname`, `_routes` (prefixes),
-`_exit_node`; `_apt_url`, `_key_url` by level.
+`_exit_node`, `_dns`; `_apt_url`, `_key_url`, `_config_path` by level.
 
-Traps: the client owns `/etc/resolv.conf` on the peer (a stub on the mesh address); a guest that
-inherits the node's file resolves nothing, so every guest states its resolvers, which the container
-role does from the model. A changed setup key re-enrols nothing: `netbird down`, then a converge.
+Traps: a client switched off restores its saved file on `down`; the product's writer rewrites it on
+its next run. A changed setup key re-enrols nothing: `netbird down`, then a converge.
 
 ## The export receiver
 
@@ -240,6 +247,7 @@ Traps:
 | `workstation_network_group` | class | str | default `netdev`; membership is the directory's |
 | `mesh-peer` service: `provided_by`, `params.provider`, `routes` (segments), `exit_node` | `services.yml` | model | which hosts peer, what they forward for (home-fix-b) |
 | `mesh` provider: `driver: netbird`, `management` | `site.yml` `providers` | str, url | the client the product installs and where it enrols; no driver, no role |
+| `mesh` provider `dns: {domain}`; host or class `resolver` | `site.yml`; `hosts/`, `classes.yml` | map; name | the client brings a resolver; which DNS service a host uses (fix-11) |
 | `site/provider/<mesh>/setup-key` | secret store | text, imported | the reusable setup key from the mesh's management |
 | `foreign` row of the mesh's prefix | `policy.yml` | prefix | the mesh as a flow source; the product derives none yet |
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |

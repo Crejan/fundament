@@ -12,4 +12,5 @@ Traps: never `systemctl restart networking` (it detaches every guest; `ifreload 
 Handlers run in definition order: initramfs before `proxmox-boot-tool refresh`. Every function of an
 IOMMU group or none. The role never reboots and never upgrades. `fundament-guests-up` has not run
 on a host; `pvenode startall --force --vms` is from the manual. Interface pins are
-`fundament.network.interface_pinning`.
+`fundament.network.interface_pinning`. `/etc/resolv.conf` has one owner
+(`proxmox_resolver_owner`): where the host's resolver is its mesh client's, the role leaves it.

@@ -33,6 +33,16 @@ argument_specs:
         type: bool
         default: false
         description: The peer is the mesh's exit; forwarding on for both families. Bound.
+      mesh_peer_dns:
+        type: bool
+        default: false
+        description: The client manages the host's DNS (the host's resolver is this mesh);
+          false runs it with its DNS management off, so the product's resolver file stands.
+          Bound.
+      mesh_peer_config_path:
+        type: str
+        default: /var/lib/netbird/default.json
+        description: The client's profile, whose DisableDNS key says the switch in force.
       mesh_peer_apt_url:
         type: str
         default: https://pkgs.netbird.io/debian

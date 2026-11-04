@@ -21,6 +21,7 @@ from .query import (
     providers,
     require_host,
     require_segment,
+    resolver_choice,
     serving,
 )
 from .resolve import host_addresses, router, site_addresses
@@ -104,18 +105,20 @@ def admits(site: Site, source: Network, segment: str, provider: str, address: st
 
 
 def _servers(site: Site, type_name: str, segments: list[str],
-             sources: list[tuple[Network, str]]) -> tuple[str, ...]:
+             sources: list[tuple[Network, str]], only: str | None = None) -> tuple[str, ...]:
+    """`only`: the one service the client chose (fix-11); None: every one of the type."""
     addrs = site_addresses(site)
     out: list[str] = []
     for segment in segments:
-        out += [a.address for _, a in serving(site, addrs, segment,
-                                              lambda t: t.name == type_name)]
+        out += [a.address for name, a in serving(site, addrs, segment,
+                                                 lambda t: t.name == type_name)
+                if only is None or name == only]
     if out:
         return tuple(dict.fromkeys(out))
     routed = set(routed_segments(site))
     order = {name: n for n, name in enumerate(site.segments)}
     for svc in site.services.values():
-        if svc.type != type_name:
+        if svc.type != type_name or (only is not None and svc.name != only):
             continue
         for host in providers(site, svc.name):
             segs = {s for ep in svc.endpoints for s in endpoint_segments(addrs, ep, host)}
@@ -139,16 +142,23 @@ def _host_sources(site: Site, host: str) -> list[tuple[Network, str]]:
 
 def resolvers(site: Site, host: str) -> tuple[str, ...]:
     """The `dns` providers the host asks: on its own segments, else the ones the flows
-    admit, nearest first. A host that provides a `dns` service asks that service's
-    `upstreams` and never itself (home-fix-a): a resolver that needs itself at boot has
-    nothing to ask."""
+    admit, nearest first; of the one service the host or its class chose, if any (fix-11),
+    and none where it chose its mesh client's resolver. A host that provides a `dns`
+    service and chose none asks that service's `upstreams` and never itself (home-fix-a): a
+    resolver that needs itself at boot has nothing to ask."""
     require_host(site, host)
+    # fix-11: a chosen mesh resolver is the client's own address, which the model does not
+    # hold: nothing to hand out. A chosen `dns` service narrows the rule to that service.
+    choice = resolver_choice(site, host)
+    if choice is not None and choice.kind == "mesh":
+        return ()
     own = [s for s in site.services.values() if s.type == "dns"
            and host in providers(site, s.name)]
-    if own:
+    if own and choice is None:
         return tuple(dict.fromkeys(str(u) for s in own for u in s.params.get("upstreams", [])))
     sources = _host_sources(site, host)
-    return _servers(site, "dns", list(dict.fromkeys(s for _, s in sources)), sources)
+    return _servers(site, "dns", list(dict.fromkeys(s for _, s in sources)), sources,
+                    only=choice.name if choice is not None else None)
 
 
 def time_servers(site: Site, host: str) -> tuple[str, ...]:
@@ -195,4 +205,38 @@ def check_servers(site: Site) -> list[str]:
             if type_name in running and not _segment_servers(site, type_name, seg.name):
                 problems.append(f"segment {seg.name}: no {type_name} provider is admitted "
                                 "from it; add a flow or an endpoint there")
+    return problems
+
+
+def check_resolvers(site: Site) -> list[str]:
+    """fix-11: a host's chosen DNS service exists and is reachable from it: a `dns` service
+    it does not provide itself and whose providers the rule above admits, or a mesh
+    provider with `dns` that the host is a peer of."""
+    problems = []
+    for name in sorted(site.hosts):
+        choice = resolver_choice(site, name)
+        if choice is None:
+            continue
+        where = f"host {name}: resolver {choice.name}"
+        spec = site.info.providers.get(choice.name)
+        if choice.kind == "service" and spec is not None:
+            problems.append(f"{where} names both a service and a provider; rename one")
+        elif choice.kind == "service":
+            svc = site.services[choice.name]
+            if svc.type != "dns":
+                problems.append(f"{where} is a {svc.type} service, not a dns one")
+            elif name in providers(site, svc.name):
+                problems.append(f"{where} is the host's own; a provider asks its upstreams")
+            elif not resolvers(site, name):
+                problems.append(f"{where} is not reached from the host: no provider on its "
+                                "segments and no flow admits it; add a flow or an endpoint")
+        elif spec is None:
+            problems.append(f"{where} is no dns service and no provider of the site")
+        elif spec.get("type") != "mesh" or "dns" not in spec:
+            problems.append(f"{where} is a provider that brings no resolver (a mesh provider "
+                            "with dns: {domain})")
+        elif not any(s.type == "mesh-peer" and s.params.get("provider") == choice.name
+                     and name in providers(site, s.name) for s in site.services.values()):
+            problems.append(f"{where} is a mesh the host is no peer of; its client is what "
+                            "answers")
     return problems

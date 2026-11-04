@@ -14,7 +14,8 @@ argument_specs:
         type: dict
         default: {}
         description: VM name to its record (vmid, size, firmware, machine, image, nics, pci, usb,
-          serial, onboot, startup, resolver). Bound.
+          serial, onboot, startup, resolver, resolver_owner (product, or mesh where the guest's
+          mesh client writes resolv.conf)). Bound.
       proxmox_vm_automation_key:
         type: str
         default: ""

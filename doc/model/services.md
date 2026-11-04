@@ -76,8 +76,8 @@ clients the same:
    The ports are the binding's, never restated: a binding that moves its
    endpoint is checked on the moved port.
 
-A host that provides a `dns` service asks that service's `upstreams`
-parameter and never itself: a resolver that needs itself at boot has
+A host that provides a `dns` service and chooses none asks that service's
+`upstreams` parameter and never itself: a resolver that needs itself at boot has
 nothing to ask. A `dns` service of a non-appliance host states them; the
 appliance's are its own.
 
@@ -89,6 +89,26 @@ flows deny is therefore never handed out. A pool whose clients reach no
 server of a type the site runs is refused at load, naming the segment and
 the type: the site writes the flow that admits them. A site that binds no
 `dns` or `ntp` service gets neither derived.
+
+## Several DNS services, one choice
+
+A site may run several DNS services: every `dns` service, and every `mesh`
+provider with `dns: {domain}`, whose client brings a resolver at its own
+address (the model holds none). A host or a class says which one it uses
+(`resolver: <service or provider>`, `query.resolver_choice`); without it the
+rule above runs over every `dns` service, as before (fix-11). A chosen `dns`
+service narrows the rule to that service; a chosen mesh gives no resolvers,
+since the client writes the file.
+
+`query.resolver_owner(site, host)` is the one answer every resolver writer is
+bound from: `product` (the node's `resolv.conf`, a container's or VM's
+nameserver and search lines) writes as today; `mesh` writes nothing and says
+so in one line, and the peer's mesh client runs with its DNS management on,
+everywhere else off ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)).
+Refused at load: a name that is neither, a service of another type, the
+host's own `dns` service, one the rule does not reach from the host, a
+provider without `dns`, a mesh the host is no peer of, a name that is both a
+service and a provider.
 
 ## Names
 

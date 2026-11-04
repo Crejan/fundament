@@ -34,6 +34,12 @@
     - _vm_status.rc != 0
     - _disk_image | length > 0
 
+# fix-11: a guest whose resolver is its mesh client's gets none from the product.
+- name: "Leave the resolver of {{ _vm.name }} to its mesh client"
+  ansible.builtin.debug:
+    msg: "{{ _vm.name }}: /etc/resolv.conf is the mesh client's; no nameserver or search set"
+  when: _vm.resolver_owner | default('product') == 'mesh'
+
 - name: "Build the seed of {{ _vm.name }}"
   ansible.builtin.include_role:
     name: fundament.virt.cloudinit_seed
@@ -102,7 +108,8 @@
          + (['--ipconfig0', 'ip=' ~ _vm.nics[0].cidr
              ~ ((',gw=' ~ _vm.nics[0].gateway) if _vm.nics[0].gateway else '')] if _vm.nics else [])
          + (['--nameserver', _vm.nameservers | join(' ')] if _vm.nameservers else [])
-         + (['--searchdomain', _vm.search | first] if _vm.search else []) }}
+         + (['--searchdomain', _vm.search | first]
+            if _vm.search and _vm.resolver_owner | default('product') == 'product' else []) }}
   register: _vm_created
   when: _vm_status.rc != 0
   changed_when: true

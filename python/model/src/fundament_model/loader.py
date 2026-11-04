@@ -59,7 +59,7 @@ from .people import directory_services as directory_services_of
 from .profile_table import check_table
 from .resolve import resolve_addresses, resolve_names
 from .secret_slots import derive
-from .servers import check_servers
+from .servers import check_resolvers, check_servers
 from .site_roles import COLLECTIONS, SITE_ROLES, shared_root
 from .yamlio import MAX_BYTES, load_budget, read_yaml
 
@@ -443,6 +443,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         check_ops(c, site)
     if not c.problems:
         c.problems += check_servers(site)
+        c.problems += check_resolvers(site)  # fix-11
         c.problems += derive(site)[2]
         c.problems += check_table(site)
         c.problems += check_kernels(site)

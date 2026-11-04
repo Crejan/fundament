@@ -29,7 +29,8 @@ PROVIDER_FIELDS = {
     # home-fix-b: known_hosts, the host's key lines, a site fact the deploy pins to.
     "web-hosting": (("host", "account", "docroot", "transport"), ("keep", "known_hosts")),
     "public-dns": (("zone", "driver"), ("deletes",)),
-    "mesh": ((), ("driver", "management")),
+    # fix-11: dns, {domain}: the client brings a resolver at its own address, a DNS service.
+    "mesh": ((), ("driver", "management", "dns")),
     # Forced IPv4 resolution of the API and provider-side ingress: off unless the site says.
     # ssh_key: the provider's key object new instances authorize, the automation key's.
     "cloud": (("driver", "accounts", "image_prefix"), ("api_base", "regions", "ipv4_only",
@@ -186,6 +187,11 @@ def provider_problems(site: Site) -> list[str]:
                     for line in lines)):
                 c.add(f"{where}: known_hosts is a list of the host's key lines, each "
                       f"`{spec.get('host')} <type> <key>` (ssh-keyscan prints them)")
+            problems += c.problems
+        if kind == "mesh" and "dns" in spec:  # fix-11
+            c = Check()
+            if c.mapping(spec["dns"], f"{where} dns", ("domain",)):
+                c.text(spec["dns"], "domain", f"{where} dns", pattern=DOTTED)
             problems += c.problems
         if kind == "public-dns" and not isinstance(spec.get("deletes", False), bool):
             problems.append(f"{where}: deletes is true or false")

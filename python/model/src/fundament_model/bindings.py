@@ -66,6 +66,7 @@ from .people import (
 )
 from .policy import admin_sources, flows_to, group_prefixes, nat
 from .query import (
+    ResolverChoice,
     classes_of,
     endpoint_segments,
     exports_on,
@@ -80,6 +81,8 @@ from .query import (
     providers,
     realm_name,
     require_host,
+    resolver_choice,
+    resolver_owner,
     shares_for_class,
 )
 from .resolve import host_addresses, site_addresses, site_names
@@ -665,6 +668,7 @@ def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
         "proxmox_wakeonlan_mac": mac.lower(),
         "proxmox_network": proxmox_network(site, host),
         "proxmox_dns_servers": list(resolvers(site, host)),
+        "proxmox_resolver_owner": resolver_owner(site, host),  # fix-11
         "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],
         "proxmox_ha_off": cluster is None or not cluster.ha,
         "proxmox_passthrough": list(h.passthrough),
@@ -834,6 +838,7 @@ def _guest_common(site: Site, name: str, spec: GuestSpec) -> dict[str, Any]:
         "disk": spec.disk or 0, "swap": spec.swap, "onboot": spec.onboot,
         "startup": spec.startup or {}, "storage": spec.storage or "", "nics": _nics(site, spec),
         "nameservers": list(resolvers(site, name)), "search": search,
+        "resolver_owner": resolver_owner(site, name),  # fix-11
     }
 
 
@@ -1892,7 +1897,7 @@ def bind_mesh_peer(site: Site, host: str) -> dict[str, Any]:
                           f"product ships {', '.join(sorted(MESH_DRIVERS))}")
         return {k: refusal for k in ("mesh_peer_management_url", "mesh_peer_setup_key",
                                      "mesh_peer_hostname", "mesh_peer_routes",
-                                     "mesh_peer_exit_node")}
+                                     "mesh_peer_exit_node", "mesh_peer_dns")}
     routes = []
     for seg in svc.params.get("routes") or ():
         segment = site.segments[seg]
@@ -1905,6 +1910,8 @@ def bind_mesh_peer(site: Site, host: str) -> dict[str, Any]:
         "mesh_peer_hostname": host,
         "mesh_peer_routes": routes,
         "mesh_peer_exit_node": bool(svc.params.get("exit_node")),
+        # fix-11: the client manages DNS only where the host chose this mesh's resolver.
+        "mesh_peer_dns": resolver_choice(site, host) == ResolverChoice("mesh", name),
     }
 
 

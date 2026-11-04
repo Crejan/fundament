@@ -498,7 +498,7 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
-             "os", "kernel", "console")
+             "os", "kernel", "console", "resolver")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -561,7 +561,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         login=_login(c, data.get("login"), where),
         reach=_reach(c, data.get("reach"), where),
         parked=c.flag(data, "parked", where), cloud=cloud,
-        os=c.text(data, "os", where, default=None, pattern=OS_KEY), console_via=console_via)
+        os=c.text(data, "os", where, default=None, pattern=OS_KEY), console_via=console_via,
+        resolver=c.text(data, "resolver", where, default=None, pattern=NAME))
 
 
 def validate_consoles(c: Check, site: Site) -> None:

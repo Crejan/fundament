@@ -12,7 +12,8 @@ tunnels need); `lxc_container_storage`, `lxc_container_disk` when the placement 
 
 Traps: create-only values are refused, not ignored (privilege); a disk change is not reconciled.
 `pct set -mpN` replaces a slot silently, so a foreign slot is refused. `resolv.conf` is regenerated at
-start only, so a changed resolver is also written live. A firewall with an interface rule is refused.
+start only, so a changed resolver is also written live; a guest whose `resolver_owner` is `mesh` gets
+none, its mesh client writes the file. A firewall with an interface rule is refused.
 A guest's tunnel (a `wireguard` interface with its own attachment) is no NIC: the node bridges nothing
 for it, the guest dials it itself (`wireguard_spoke`), and the node loads the `wireguard` module now
 and at boot, since a container holds `net_admin` in its own namespace but never `sys_module`.

@@ -5,6 +5,7 @@ bound:
   - proxmox_network
   - proxmox_dns_servers
   - proxmox_dns_search
+  - proxmox_resolver_owner
   - proxmox_wakeonlan_mac
   - proxmox_ha_off
   - proxmox_passthrough

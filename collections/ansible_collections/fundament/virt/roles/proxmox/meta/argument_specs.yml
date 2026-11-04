@@ -30,6 +30,12 @@ argument_specs:
         elements: str
         default: []
         description: The search list of /etc/resolv.conf. Bound.
+      proxmox_resolver_owner:
+        type: str
+        default: product
+        choices: [product, mesh]
+        description: Who writes /etc/resolv.conf; `mesh` leaves it to the host's mesh client.
+          Bound.
       proxmox_wakeonlan_mac:
         type: str
         default: ""

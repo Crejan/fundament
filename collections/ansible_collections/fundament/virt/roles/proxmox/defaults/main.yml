@@ -5,6 +5,7 @@ proxmox_network: {}
 proxmox_dns_servers: []
 proxmox_wakeonlan_mac: ""
 proxmox_dns_search: []
+proxmox_resolver_owner: product
 proxmox_ha_off: true
 proxmox_passthrough: []
 proxmox_pool_properties: {}

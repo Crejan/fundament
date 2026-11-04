@@ -69,7 +69,8 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
-              "observability", "encrypted", "presence", "realm", "accounts", "kernel")
+              "observability", "encrypted", "presence", "realm", "accounts", "kernel",
+              "resolver")
 
 
 def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str]) -> tuple[CatalogueSlot, ...]:
@@ -320,7 +321,8 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
             encrypted=c.flag(spec, "encrypted", here),
             presence=c.text(spec, "presence", here, default=None, choices=PRESENCE),
             realm=c.flag(spec, "realm", here),
-            kernel=kernel_block(c, spec.get("kernel"), here, ("flavour", "cmdline")))
+            kernel=kernel_block(c, spec.get("kernel"), here, ("flavour", "cmdline")),
+            resolver=c.text(spec, "resolver", here, default=None, pattern=NAME))
     return out
 
 

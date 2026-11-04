@@ -114,7 +114,8 @@ deploy's mirror script and argv. `web_deploy_inputs(site, service)` gives
 the one targeted site's source and provider with the deploy key's slot, and
 refuses none or several targeted sites, a site without a source and a
 provider without `known_hosts` by name. A `mesh` provider states `driver`
-and `management` ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)).
+and `management` ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)), and `dns:
+{domain}` where its client brings a resolver ([services.md](services.md#several-dns-services-one-choice)).
 
 ## Public records
 
