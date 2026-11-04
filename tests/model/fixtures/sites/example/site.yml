@@ -1,5 +1,7 @@
 # The invented fixture site: documentation ranges and example.org only.
 name: example
+# The product release the site is written against: major.minor of fundament-cli.
+release: "0.6"
 base_domain: example.org
 realm: EXAMPLE.ORG
 timezone: Etc/UTC

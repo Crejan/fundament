@@ -183,3 +183,22 @@ def test_redirects_map_names_to_names(copy, redirects, problem):
     copy.replace("services.yml", "params: {redirects: {old-wiki: wiki}}",
                  f"params: {{redirects: {redirects}}}")
     fails(copy, f"service proxy: {problem}")
+
+
+def test_a_publication_at_a_path_under_the_proxys_own_name(copy):
+    """cli-iface: the proxy serves its own name, so a publication at a `path` under it is
+    admitted; without the path, or as an alias, the name is the host's and refused."""
+    block = ("boards:\n  type: dashboards\n  provided_by: {host: store}\n  segments: [backend]\n"
+             "  publish:\n    - names: [jump]\n      path: /boards\n      via: proxy\n"
+             "      endpoint: http\n      auth: none\n")
+    copy.append("services.yml", block)
+    site = copy.load()
+    pub = next(p for p in publications(site, "proxy") if p.service == "boards")
+    assert pub.names == ("jump.example.org",) and pub.routes[0].path == "/boards"
+    assert [n.owner for n in names(site, "jump") if n.fqdn == "jump.example.org"] == ["jump"]
+    copy.replace("services.yml", "      path: /boards\n", "")
+    fails(copy, "duplicate name jump.example.org: container jump on office (plain) and "
+                "service boards publication jump")
+    copy.replace("services.yml", "    - names: [jump]\n", "    - names: [boards]\n"
+                 "      aliases: [jump]\n      path: /boards\n")
+    fails(copy, "duplicate name jump.example.org")

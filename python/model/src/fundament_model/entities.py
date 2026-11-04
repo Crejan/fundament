@@ -426,6 +426,9 @@ class SiteInfo:
     providers: dict[str, dict[str, Any]]  # name -> {type, ...}
     shared_slots: dict[str, str]  # slot key -> the one site ref every entity's slot points at
     secrets: StoreConfig | None  # the store binding; None: the site has no secret store yet
+    # cli-iface: the product release the site was written against, major.minor of the
+    # fundament-cli it converges with; the CLI refuses another minor (doc/converge/index.md).
+    release: str
     # Where the controller runs: a segment or group inside `admin-sources`; `connection`
     # checks the rules from it, never from any member. None: no admin sources.
     controller: Ref | None = None

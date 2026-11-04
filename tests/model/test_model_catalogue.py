@@ -190,3 +190,18 @@ def test_a_path_the_layout_does_not_name_is_refused(copy, rel, problem):
         copy.load()
 
 
+
+
+@pytest.mark.parametrize("new, problem", [
+    ("", "site example: missing release"),
+    ("release: 0.6\n", 'release 0.6 is a number; quote the pin (release: "0.6")'),
+    ("release: 0.10\n", 'release 0.1 is a number; quote the pin'),
+    ("release: v0.6\n", "release 'v0.6' is not a valid name"),
+])
+def test_the_release_pin_is_a_quoted_major_minor(site, copy, new, problem):
+    """cli-iface: the site names the product release it is written against; YAML would read
+    an unquoted 0.10 as 0.1, so a number is refused by name."""
+    assert site.info.release == "0.6"
+    copy.replace("site.yml", 'release: "0.6"\n', new)
+    with pytest.raises(ModelError, match=re.escape(problem)):
+        copy.load()

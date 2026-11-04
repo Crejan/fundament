@@ -67,6 +67,8 @@ from .yamlio import MAX_BYTES, load_budget, read_yaml
 AUTOMATION_KEY = "site/automation-key"
 
 _REALM = re.compile(r"[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?(\.[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+")
+# cli-iface: the release pin, major.minor of a fundament-cli version, quoted ("0.10" is not 0.1).
+RELEASE = re.compile(r"[0-9]+\.[0-9]+")
 
 
 def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
@@ -75,7 +77,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         raise ModelError([f"site {site_dir}: no site.yml"])
     data = read_yaml(path)
     where = f"site {site_dir.name}"
-    if not c.mapping(data, where, ("name", "base_domain", "realm"),
+    if not c.mapping(data, where, ("name", "base_domain", "realm", "release"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
                       "shared_slots", "controller", "search", SITE_ROLES)):
         return None
@@ -110,6 +112,13 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     secrets = None
     if data.get("secrets") is not None:
         secrets = parse_config(data["secrets"], where, c.problems)
+    release = data.get("release")
+    if isinstance(release, int | float) and not isinstance(release, bool):
+        c.add(f"{where}: release {release!r} is a number; quote the pin (release: \"{release}\"), "
+              "since YAML reads 0.10 as 0.1")
+        release = None
+    else:
+        release = c.text(data, "release", where, pattern=RELEASE)
     return SiteInfo(
         name=name or site_dir.name,
         base_domain=c.text(data, "base_domain", where, pattern=DOTTED) or "",
@@ -119,6 +128,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         locale=c.text(data, "locale", where, default="C.UTF-8"),
         contact=c.text(data, "contact", where, default=None),
         mirrors=dict(mirrors), providers=providers, shared_slots=shared, secrets=secrets,
+        release=release or "",
         controller=controller, search=c.names(data, "search", where, pattern=DOTTED),
         site_roles=c.text(data, SITE_ROLES, where, default=None))
 

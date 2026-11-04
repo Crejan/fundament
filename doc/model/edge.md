@@ -27,6 +27,11 @@ Two rules are load-bearing and checked at load:
   acknowledges the hop on any segment: the segment carries the upstream in
   clear and the site accepts that (a one-segment site has no backend); the
   binding passes the upstream unchanged and every consumer takes it.
+- **The proxy's own name** is taken by a publication only at a `path`: a
+  name the serving host holds at that address admits a path publication
+  (`resolve_names` leaves the name the host's); a whole-name publication
+  or an alias under it is a duplicate name
+  ([../edge.md#nginx_reverse_proxy](../edge.md#nginx_reverse_proxy)).
 
 `publications(site, proxy)` is what a proxy renders: every publication
 through it, the upstream resolved on a segment the proxy holds an address

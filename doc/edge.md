@@ -42,6 +42,11 @@ Inputs bound by `bind_nginx_reverse_proxy` from `edge.publications` and the prox
   in order: the type's root redirect (`= /`), the `{path, return}` rows, the type's rate-limited
   paths, the root with the publication's `rate_limit`. A publication with `path`: a subpath on the
   default server (`location = /p` 302, `location /p/` proxied).
+- A publication at a `path` under the proxy host's own name (a name the serving host already
+  holds at the address the publication is served at: its plain or zoned name) is admitted at
+  load: the proxy serves its own name, and the publication is a subpath on the default server
+  as any other. Without a `path`, or as an alias, the name is the host's and the load refuses
+  the duplicate: nothing else takes a host's name whole.
 - A redirect: a hidden `301` server, its name on the certificate.
 - `auth`: `none` adds nothing; `network` renders `allow` per prefix of its segments and foreign rows
   (`edge.network_allow`, v4 and v6; fix-3: the same list `site_publications` hands a site's proxy as

@@ -252,7 +252,15 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
             if not own:
                 continue  # the edge check names the publication
             for name in (*pub.names, *pub.aliases):
-                add(f"{name}.{base}", own[0], f"service {svc.name} publication {name}")
+                fqdn = f"{name}.{base}"
+                # cli-iface: the proxy serves its own name, so a publication at a `path`
+                # under a name the serving host already holds at this address is admitted;
+                # without a path, or as an alias, the name is taken and refused as any.
+                held = next((n for n in out if n.fqdn.lower() == fqdn.lower()), None)
+                if (pub.path is not None and name in pub.names and held is not None
+                        and held.owner == host and held.address == own[0].address):
+                    continue
+                add(fqdn, own[0], f"service {svc.name} publication {name}")
         if svc.type == "reverse-proxy" and svc.provider_host is not None:
             own = host_addresses(addresses, svc.provider_host)
             for name in svc.params.get("redirects", {}):
