@@ -1,0 +1,10 @@
+---
+# One template for every role that writes the host's resolver file, so two writers in one run
+# agree byte for byte and neither reports a change the other undoes.
+- name: Write /etc/resolv.conf from the model
+  ansible.builtin.template:
+    src: resolv.conf.j2
+    dest: /etc/resolv.conf
+    owner: root
+    group: root
+    mode: '0644'

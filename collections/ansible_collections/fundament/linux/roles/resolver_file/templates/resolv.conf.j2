@@ -1,0 +1,7 @@
+# Managed by fundament.
+{% if resolver_file_search %}
+search {{ resolver_file_search | join(' ') }}
+{% endif %}
+{% for server in resolver_file_servers %}
+nameserver {{ server }}
+{% endfor %}

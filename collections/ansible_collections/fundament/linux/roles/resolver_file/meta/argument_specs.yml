@@ -1,0 +1,19 @@
+---
+# Every input of resolver_file; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: The host's /etc/resolv.conf from the model
+    description:
+      - Included by every role that writes the resolver file where the product owns it
+        (the caller checks the owner); the same template for each writer.
+    options:
+      resolver_file_servers:
+        type: list
+        elements: str
+        required: true
+        description: The resolvers, in order.
+      resolver_file_search:
+        type: list
+        elements: str
+        default: []
+        description: The search list.

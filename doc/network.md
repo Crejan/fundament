@@ -133,11 +133,18 @@ DNS has one owner (fix-11, [model/services.md](model/services.md#several-dns-ser
 (`DisableDNS` in `/var/lib/netbird/default.json`, `mesh_peer_config_path`), and `netbird up` on a
 connected peer changes nothing: an enrolled peer whose stored switch differs goes `down` and `up
 --disable-dns=<bool>` again, without the setup key. The status read runs in a dry run too.
+A client switched from managing DNS to not puts back, on that `down`, the file it saved when it took
+the resolver over: the one from before the mesh. Where a product role writes the host's resolver file
+(the node role `fundament.virt.proxmox`, in phase os), `mesh_peer_resolver_servers` and `_search` carry
+its values, and the role writes the file again after the switch through the same template
+(`fundament.linux.resolver_file`), so one run ends with the model's file (fix-15). The other order,
+the switch before the node's write, would need the client in phase os, ahead of the node's
+repositories.
 
 Inputs, bound by `bind_mesh_peer`: `mesh_peer_management_url`, `_setup_key` (a lookup of
 `site/provider/<mesh>/setup-key`, in the peer's slot scope by the consumer relation,
 [model/secrets.md](model/secrets.md#the-slots-of-a-host)), `_hostname`, `_routes` (prefixes),
-`_exit_node`, `_dns`; `_apt_url`, `_key_url`, `_config_path` by level.
+`_exit_node`, `_dns`, `_resolver_servers`, `_resolver_search`; `_apt_url`, `_key_url`, `_config_path` by level.
 
 Traps: a client switched off restores its saved file on `down`; the product's writer rewrites it on
 its next run. A changed setup key re-enrols nothing: `netbird down`, then a converge.

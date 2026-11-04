@@ -652,11 +652,20 @@ def _node_nat(site: Site, host: str) -> dict[str, list[dict[str, Any]]]:
     return {"masquerade": masquerade, "forwards": forwards}
 
 
+def _node_resolver(site: Site, host: str) -> dict[str, Any]:
+    """The node's resolver file: its servers, search list and owner (fix-11)."""
+    rec = fqdn_attachment(site, host)
+    return {
+        "proxmox_dns_servers": list(resolvers(site, host)),
+        "proxmox_resolver_owner": resolver_owner(site, host),
+        "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],
+    }
+
+
 def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
     """The node's network rows, resolver, passthrough devices, pool properties, NAT, the
     guests a hand starts after unlocking a pool, HA, the kit's prefix, the nfs-server mask."""
     h = require_host(site, host)
-    rec = fqdn_attachment(site, host)
     cluster = next((c for c in site.virt.clusters.values() if host in c.members), None)
     late = prompt_guests(site, host)
     guests = guests_on(site, host, "container") + guests_on(site, host, "vm")
@@ -667,9 +676,7 @@ def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
         "proxmox_network_managed": h.network_managed,
         "proxmox_wakeonlan_mac": mac.lower(),
         "proxmox_network": proxmox_network(site, host),
-        "proxmox_dns_servers": list(resolvers(site, host)),
-        "proxmox_resolver_owner": resolver_owner(site, host),  # fix-11
-        "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],
+        **_node_resolver(site, host),
         "proxmox_ha_off": cluster is None or not cluster.ha,
         "proxmox_passthrough": list(h.passthrough),
         "proxmox_pool_properties": {p.zpool: dict(p.properties) for p in pools_on(site, host)
@@ -1897,7 +1904,8 @@ def bind_mesh_peer(site: Site, host: str) -> dict[str, Any]:
                           f"product ships {', '.join(sorted(MESH_DRIVERS))}")
         return {k: refusal for k in ("mesh_peer_management_url", "mesh_peer_setup_key",
                                      "mesh_peer_hostname", "mesh_peer_routes",
-                                     "mesh_peer_exit_node", "mesh_peer_dns")}
+                                     "mesh_peer_exit_node", "mesh_peer_dns",
+                                     "mesh_peer_resolver_servers", "mesh_peer_resolver_search")}
     routes = []
     for seg in svc.params.get("routes") or ():
         segment = site.segments[seg]
@@ -1912,7 +1920,20 @@ def bind_mesh_peer(site: Site, host: str) -> dict[str, Any]:
         "mesh_peer_exit_node": bool(svc.params.get("exit_node")),
         # fix-11: the client manages DNS only where the host chose this mesh's resolver.
         "mesh_peer_dns": resolver_choice(site, host) == ResolverChoice("mesh", name),
+        **_mesh_peer_resolver(site, host),
     }
+
+
+def _mesh_peer_resolver(site: Site, host: str) -> dict[str, list[str]]:
+    """fix-15: the resolver file a product role writes on the host, which the peer writes again
+    after its DNS switch: the node role's, with the node role's values; none elsewhere."""
+    from .profile_table import role_list
+
+    node = _node_resolver(site, host) if any(
+        e.role == "fundament.virt.proxmox" for e in role_list(site, host)) else {}
+    writes = node.get("proxmox_resolver_owner") == "product" and node.get("proxmox_dns_servers")
+    return {"mesh_peer_resolver_servers": list(node["proxmox_dns_servers"]) if writes else [],
+            "mesh_peer_resolver_search": list(node["proxmox_dns_search"]) if writes else []}
 
 
 def bind_network_interfaces(site: Site, host: str) -> dict[str, Any]:

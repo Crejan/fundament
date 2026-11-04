@@ -39,6 +39,17 @@ argument_specs:
         description: The client manages the host's DNS (the host's resolver is this mesh);
           false runs it with its DNS management off, so the product's resolver file stands.
           Bound.
+      mesh_peer_resolver_servers:
+        type: list
+        elements: str
+        default: []
+        description: The resolvers of the file a product role writes on this host (the node's
+          own), written again after the DNS switch; empty where the product writes none. Bound.
+      mesh_peer_resolver_search:
+        type: list
+        elements: str
+        default: []
+        description: That file's search list. Bound.
       mesh_peer_config_path:
         type: str
         default: /var/lib/netbird/default.json

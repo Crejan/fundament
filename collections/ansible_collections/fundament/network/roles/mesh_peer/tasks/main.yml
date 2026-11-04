@@ -40,6 +40,18 @@
   check_mode: false  # fix-11: it only reads; in a dry run the enrolment check needs it
   when: not (ansible_check_mode and mesh_peer_install is changed)
 
+# fix-15: announced without the key.
+- name: Say that the real run enrols the peer
+  ansible.builtin.debug:
+    msg: >-
+      netbird up --setup-key (the provider's) --hostname {{ mesh_peer_hostname }}
+      --disable-dns={{ (not mesh_peer_dns) | string | lower }}
+      {{ ('--management-url ' ~ mesh_peer_management_url) if mesh_peer_management_url | length > 0 else '' }}
+  when:
+    - ansible_check_mode
+    - &mesh_peer_unenrolled "'Management: Connected' not in _mesh_peer_status.stdout | default('')"
+  changed_when: true
+
 # Enrolled is "Management: Connected"; the key is used once and never logged.
 - name: Enrol with the setup key
   ansible.builtin.command:
@@ -47,7 +59,7 @@
       {{ ['netbird', 'up', '--setup-key', mesh_peer_setup_key, '--hostname', mesh_peer_hostname,
           '--disable-dns=' ~ ((not mesh_peer_dns) | string | lower)]
          + (['--management-url', mesh_peer_management_url] if mesh_peer_management_url | length > 0 else []) }}
-  when: "'Management: Connected' not in _mesh_peer_status.stdout | default('')"
+  when: *mesh_peer_unenrolled
   no_log: true
 
 # fix-11: the client's DNS management follows the host's resolver choice. `--disable-dns` is
@@ -64,17 +76,18 @@
     msg: >-
       the real run takes the peer down and brings it up with
       --disable-dns={{ (not mesh_peer_dns) | string | lower }}; the mesh drops for a few seconds
+      {{ 'and the down restores the file the client saved; then the product writes /etc/resolv.conf again'
+         if not mesh_peer_dns and mesh_peer_resolver_servers | length > 0 else '' }}
   when:
     - ansible_check_mode
-    - "'Management: Connected' in _mesh_peer_status.stdout | default('')"
-    - (_mesh_peer_config.content | b64decode | from_json).DisableDNS | default(false) == mesh_peer_dns
+    - &mesh_peer_connected "'Management: Connected' in _mesh_peer_status.stdout | default('')"
+    - &mesh_peer_switch (_mesh_peer_config.content | b64decode | from_json).DisableDNS | default(false) == mesh_peer_dns
+  changed_when: true
 
 - name: Take the peer down to change its DNS management
   ansible.builtin.command:
     argv: [netbird, down]
-  when: &mesh_peer_dns_differs
-    - "'Management: Connected' in _mesh_peer_status.stdout | default('')"
-    - (_mesh_peer_config.content | b64decode | from_json).DisableDNS | default(false) == mesh_peer_dns
+  when: &mesh_peer_dns_differs [*mesh_peer_connected, *mesh_peer_switch]
   changed_when: true
 
 - name: Bring it up with the host's DNS choice
@@ -82,6 +95,18 @@
     argv: [netbird, up, "--disable-dns={{ (not mesh_peer_dns) | string | lower }}"]
   when: *mesh_peer_dns_differs
   changed_when: true
+
+# fix-15: `netbird down` on a client that managed DNS puts back the file it saved when it took
+# the resolver over, which is the file from before the mesh; the node role wrote the model's
+# earlier in this run. Written again through the same template, so one run ends with it and
+# the next changes nothing.
+- name: Write the product's resolver file again after the client's DNS switch
+  ansible.builtin.include_role:
+    name: fundament.linux.resolver_file
+  vars:
+    resolver_file_servers: "{{ mesh_peer_resolver_servers }}"
+    resolver_file_search: "{{ mesh_peer_resolver_search }}"
+  when: not mesh_peer_dns and mesh_peer_resolver_servers | length > 0
 
 - name: Forward IPv4 where the peer routes an IPv4 prefix or is the exit
   ansible.posix.sysctl:

@@ -3,6 +3,8 @@ mesh_peer_management_url: ""
 mesh_peer_routes: []
 mesh_peer_exit_node: false
 mesh_peer_dns: false
+mesh_peer_resolver_servers: []
+mesh_peer_resolver_search: []
 mesh_peer_config_path: /var/lib/netbird/default.json
 mesh_peer_apt_url: https://pkgs.netbird.io/debian
 mesh_peer_key_url: https://pkgs.netbird.io/debian/public.key

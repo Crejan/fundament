@@ -8,7 +8,7 @@ name, forwarding for the families of the segments the service `routes` (or both,
 the mesh's management; the mesh's prefix is a `foreign` row of policy.yml.
 
 Inputs: bound by `bind_mesh_peer` (`_management_url`, `_setup_key`, `_hostname`, `_routes`,
-`_exit_node`, `_dns`); `_apt_url`, `_key_url`, `_config_path` by level.
+`_exit_node`, `_dns`, `_resolver_servers`, `_resolver_search`); `_apt_url`, `_key_url`, `_config_path` by level.
 
 DNS has one owner. `mesh_peer_dns` is true only where the host's resolver is this mesh
 (`resolver: <provider>`, `query.resolver_owner` is `mesh`); then the client writes
@@ -18,6 +18,10 @@ DNS has one owner. `mesh_peer_dns` is true only where the host's resolver is thi
 is copied there on its first start), and `netbird up` on a connected peer changes nothing, so
 an enrolled peer whose stored switch differs goes `down` and `up` again, without the key.
 
-Traps: a client switched from managing DNS to not restores its saved file on `down`; the
-product's resolver role rewrites it on its next run. A changed setup key re-enrols nothing:
+A client switched from managing DNS to not puts back its saved file (the one from before the
+mesh) on `down`. Where a product role writes the host's resolver file (the node role),
+`mesh_peer_resolver_servers` and `_search` carry the same values, and the role writes the file
+again after the switch through `fundament.linux.resolver_file`, the template the node role uses.
+
+Traps: A changed setup key re-enrols nothing:
 `netbird down` and a converge.

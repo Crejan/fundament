@@ -24,6 +24,7 @@ variables, so no site value replaces them.
 | `ticket_sync` | `directory-client`, predicate `realm_member`, `service` | [ticket_sync](#ticket_sync) |
 | `site_role` | no row; `converge.yml` includes it for a site role | [site_role](#site_role) |
 | `apt_source` | no row; every role that adds an apt repository includes it | [apt_source](#apt_source) |
+| `resolver_file` | no row; every role that writes the resolver file includes it | [resolver_file](#resolver_file) |
 
 Common to all: every role runs in its host's tier play under the runner's include
 loop ([converge/index.md#convergeyml](converge/index.md#convergeyml)); none reads
@@ -597,6 +598,15 @@ anything changed; `apt_source_changed` is the caller's guard for its install. Ca
 `grafana`, `loki`, `promtail`, `meshcentral`, `developer`, `gnome_desktop`. `base` keeps its own
 path through the same module (`inspect`, `convert`): the distribution's sources are matched by
 archive pattern, since a mirror replaces the URI.
+
+## resolver_file
+
+The host's `/etc/resolv.conf` from the model (fix-15): `resolver_file_servers` and `_search`,
+one template. Included by `fundament.virt.proxmox` where the node's resolver owner is the product,
+and by `fundament.network.mesh_peer` after the client's DNS switch, whose `netbird down` puts the
+pre-mesh file back; the two writes render the same bytes, so a run ends with the model's file
+and the next changes nothing. Where the host's resolver is the mesh nobody includes it
+(`resolver_owner`).
 
 ## site_role
 
