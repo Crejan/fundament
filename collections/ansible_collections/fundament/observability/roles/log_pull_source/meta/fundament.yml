@@ -4,5 +4,3 @@ bound:
 - log_pull_source_key
 - log_pull_source_from
 - log_pull_source_expiry_days
-per_host:
-- log_pull_source_read_groups

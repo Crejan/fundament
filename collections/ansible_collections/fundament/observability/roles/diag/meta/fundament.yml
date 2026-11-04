@@ -8,5 +8,3 @@ bound:
 - diag_key
 - diag_from
 - diag_expiry_days
-per_host:
-- diag_policy

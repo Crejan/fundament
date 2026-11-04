@@ -1,6 +1,4 @@
 ---
-per_host:
-- nfs_client_extra_opts
 bound:
 - nfs_client_mounts
 - nfs_client_kerberos

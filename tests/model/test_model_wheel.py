@@ -81,7 +81,7 @@ def _hatch(model: Path, out: Path) -> subprocess.CompletedProcess:
 
 @pytest.mark.parametrize("roles, problem", [
     (None, "roles.yml is missing: run `make catalogue/roles`"),
-    ("stale: {params: {}, per_host: []}\n", "roles.yml differs from a build of"),
+    ("stale: {params: {}}\n", "roles.yml differs from a build of"),
     ("[not, a, mapping]\n", "roles.yml is not a mapping of role to declaration"),
     ("a: [\n", "roles.yml does not parse"),
 ])

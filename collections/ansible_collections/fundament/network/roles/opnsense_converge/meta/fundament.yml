@@ -1,9 +1,4 @@
 ---
-per_host:
-  - opnsense_converge_delegate
-  - opnsense_converge_validate_certs
-  - opnsense_converge_seed_prefix
-  - opnsense_converge_areas
 bound:
   - opnsense_converge_url
   - opnsense_converge_api_key

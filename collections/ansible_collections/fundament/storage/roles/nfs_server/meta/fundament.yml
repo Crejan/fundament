@@ -1,6 +1,4 @@
 ---
-per_host:
-- nfs_server_threads
 bound:
 - nfs_server_exports
 - nfs_server_home_root

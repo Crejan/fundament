@@ -15,7 +15,6 @@ from fundament_model.rolespecs import role_entry
 
 def test_the_host_kit_role_in_the_catalogue(site):
     role = site.catalogue.roles["fundament.linux.host_kit"]
-    assert role.per_host == frozenset()
     assert role.params["host_kit_prefix"].default == "/opt/fundament"
     assert role.params["host_kit_uv_mirror"].type == "url"  # meta/fundament.yml url
     assert "host_kit_uv_sha256" not in role.params  # a release pin, vars/main.yml
@@ -30,7 +29,6 @@ def test_a_dict_with_options_is_a_record_and_choices_an_enum(site):
     assert tuning.type == "record" and set(tuning.fields) == {"irq_affinity", "latency_us"}
     assert tuning.default == {"irq_affinity": "", "latency_us": 50}  # field defaults filled
     assert role.params["realtime_governor"].choices == ("performance", "powersave")
-    assert role.per_host == frozenset({"realtime_isolcpus"})
 
 
 def test_hardware_and_host_values(site):
@@ -74,23 +72,22 @@ def test_the_loader_refuses_an_unprefixed_option(copy):
         copy.load()
 
 
-def test_the_build_refuses_a_per_host_option_the_role_lacks():
+def test_the_build_refuses_a_stale_meta_key():
     problems: list[str] = []
     role_entry("ns.coll.r", {"argument_specs": {"main": {"options": {
-        "r_x": {"type": "int", "default": 1}}}}}, {"per_host": ["r_y"]}, problems)
-    assert problems == ["role ns.coll.r: per_host names r_y, which the role does not declare"]
+        "r_x": {"type": "int", "default": 1}}}}}, {"per_host": ["r_x"]}, problems)
+    assert problems == ["role ns.coll.r: meta/fundament.yml is {url: [option], signed: "
+                        "[option], bound: [option], secrets: {option: slot key}}"]
 
 
-@pytest.mark.parametrize("name, options, per_host, problem", [
-    ("fundament.linux.host_kit", {}, (), "role fundament.linux.host_kit is a product row"),
-    ("example.other.journal", {"journal_cap": {"type": "str", "default": "1G"}}, (),
+@pytest.mark.parametrize("name, options, problem", [
+    ("fundament.linux.host_kit", {}, "role fundament.linux.host_kit is a product row"),
+    ("example.other.journal", {"journal_cap": {"type": "str", "default": "1G"}},
      "option journal_cap is role example.other.journal's already"),
-    ("example.site.journal2", {"journal2_cap": {"type": "str", "default": "1G"}},
-     ("journal2_size",), "per_host names journal2_size, which the role does not declare"),
-    ("example.site.other", {"other_x": {"type": "float"}}, (), "type float has no model type"),
+    ("example.site.other", {"other_x": {"type": "float"}}, "type float has no model type"),
 ])
-def test_bad_site_roles_are_refused(copy, name, options, per_host, problem):
-    copy.role(name, options, per_host)
+def test_bad_site_roles_are_refused(copy, name, options, problem):
+    copy.role(name, options)
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy.load()
 
@@ -115,12 +112,18 @@ def test_bad_hardware_values_are_refused(copy, value, problem):
         copy.load()
 
 
-def test_a_host_sets_only_its_per_host_options(copy):
+def test_a_host_sets_any_option_of_its_roles_and_wins(copy):
+    """lab-fix-a: a host's params take any option its roles declare and no binding writes;
+    the host level outranks the hardware row and the classes."""
+    from fundament_model import params_for
+
     copy.replace("hosts/desk1.yml", "example.site.journal.journal_cap: 4G",
-                 "example.site.journal.journal_forward: true")
-    with pytest.raises(ModelError, match=re.escape(
-            "role example.site.journal does not declare journal_forward per host")):
-        copy.load()
+                 "example.site.journal.journal_cap: 4G\n  example.site.journal.journal_forward: true\n"
+                 "  fundament.linux.host_kit.host_kit_keep_builds: 7")
+    found = params_for(copy.load(), "desk1")
+    assert found["example.site.journal.journal_forward"].value is True
+    assert (found["fundament.linux.host_kit.host_kit_keep_builds"].value,
+            found["fundament.linux.host_kit.host_kit_keep_builds"].level) == (7, "host")
 
 
 def test_a_class_declares_no_parameters(copy):

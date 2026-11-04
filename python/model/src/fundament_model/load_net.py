@@ -603,7 +603,7 @@ def validate_hosts(c: Check, site: Site) -> None:
                               f"{hardware.name}, which requires {hardware.bios[key]!r}")
         elif host.bios:
             c.add(f"{where}: a BIOS policy needs the host's hardware profile")
-        role_values(c, cat.roles, host.params, where, per_host=True)
+        role_values(c, cat.roles, host.params, where)
         managed = MANAGED in expand_classes(cat, host.classes)
         if host.os is None:
             if managed:

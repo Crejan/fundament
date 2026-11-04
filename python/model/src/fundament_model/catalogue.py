@@ -461,33 +461,28 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
 
 
 def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
-    """roles.yml: role -> {params, per_host, bound?}, in the declaration form."""
+    """roles.yml: role -> {params, bound?, secrets?}, in the declaration form."""
     out: dict[str, RoleSpec] = {}
     if not isinstance(data, dict):
-        c.add(f"{where}: a mapping of role name to {{params, per_host}}")
+        c.add(f"{where}: a mapping of role name to {{params, bound?, secrets?}}")
         return out
     for name, spec in data.items():
         here = f"{where} role {name}"
         if not isinstance(name, str) or not ROLE.fullmatch(name):
             c.add(f"{here}: not a collection role name <namespace>.<collection>.<role>")
             continue
-        if not c.mapping(spec, here, ("params",), ("per_host", "bound", "secrets")):
+        if not c.mapping(spec, here, ("params",), ("bound", "secrets")):
             continue
         params = parse_specs(c, spec["params"], here)
         for option in params:
             problem = rolespecs.option_problem(str(name), option)
             if problem is not None:
                 c.add(problem)
-        per_host = c.names(spec, "per_host", here)
-        for option in per_host:
-            if option not in params:
-                c.add(f"{here}: per_host names {option}, which the role does not declare")
         bound = c.names(spec, "bound", here)
         for option in bound:
-            if option not in params or option in per_host:
-                c.add(f"{here}: bound names {option}, which the role does not declare or "
-                      "declares per host")
-        out[str(name)] = RoleSpec(str(name), params, frozenset(per_host), frozenset(bound),
+            if option not in params:
+                c.add(f"{here}: bound names {option}, which the role does not declare")
+        out[str(name)] = RoleSpec(str(name), params, frozenset(bound),
                                   secrets=dict(spec.get("secrets") or {}))
     return out
 

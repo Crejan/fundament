@@ -1,6 +1,4 @@
 ---
-per_host:
-- backup_writer
 bound:
 - backup_settings
 - backup_jobs

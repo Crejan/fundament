@@ -1,9 +1,4 @@
 ---
-per_host:
-  - opnsense_bootstrap_firmware_type
-  - opnsense_bootstrap_firmware_mirror
-  - opnsense_bootstrap_firmware_convert
-  - opnsense_bootstrap_dns_servers
 bound:
   - opnsense_bootstrap_hostname
   - opnsense_bootstrap_domain

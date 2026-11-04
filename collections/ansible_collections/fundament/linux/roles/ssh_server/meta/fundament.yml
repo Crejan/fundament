@@ -4,6 +4,3 @@ bound:
   - ssh_server_boundary_sources
   - ssh_server_forwarding_open_sources
   - ssh_server_forwarding_open_excludes
-# A backstop under the directory's access rules: one host's, never a class's.
-per_host:
-  - ssh_server_allow_groups

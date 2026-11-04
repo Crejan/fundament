@@ -1,8 +1,0 @@
----
-per_host:
-  - ptp_shared_port
-  - ptp_shared_role
-  - ptp_ports
-  - ptp_domain
-  - ptp_priority1
-  - ptp_priority2

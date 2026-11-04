@@ -73,15 +73,12 @@ def test_a_host_cannot_set_a_bound_option(copy):
         copy.load()
 
 
-def test_bound_and_per_host_are_disjoint_and_declared():
+def test_bound_names_declared_options():
     problems: list[str] = []
     specs = {"argument_specs": {"main": {"options": {
         "demo_a": {"type": "str", "default": ""}, "demo_b": {"type": "str", "default": ""}}}}}
-    entry = role_entry("x.y.demo", specs, {"bound": ["demo_a", "demo_c"],
-                                           "per_host": ["demo_a"]}, problems)
-    assert problems == ["role x.y.demo: demo_a is bound and per_host; the binding is its one "
-                        "writer",
-                        "role x.y.demo: bound names demo_c, which the role does not declare"]
+    entry = role_entry("x.y.demo", specs, {"bound": ["demo_a", "demo_c"]}, problems)
+    assert problems == ["role x.y.demo: bound names demo_c, which the role does not declare"]
     assert entry["bound"] == ["demo_a", "demo_c"]
 
 

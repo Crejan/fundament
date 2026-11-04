@@ -12,8 +12,8 @@ The table is `profile_table.py`; the role catalogue `rolespecs.py`; tiers
 
 A role declares its options in `meta/argument_specs.yml` (the `main` entry
 point), as every Ansible role does, and in `meta/fundament.yml` which of
-them a host may set on its own (`per_host`), which are URLs (`url`, with
-`signed`) and which its binding alone sets (`bound`). There is no second declaration in
+them are URLs (`url`, with `signed`), which its binding alone sets
+(`bound`) and which a secret of the host's class fills (`secrets`). There is no second declaration in
 the model: `make catalogue/roles` translates the specs into the model's
 declaration form
 ([catalogue.md#typed-parameters](catalogue.md#typed-parameters)) and
@@ -113,8 +113,8 @@ the raw text. The roles that do: `fail2ban`, `auditd`, `boot`
 ### URL options
 
 Ansible has no URL type, so an option that is a URL stays `type: str` in
-`meta/argument_specs.yml` and is named under `url` in `meta/fundament.yml`,
-beside `per_host`. The build refuses a `url` entry that is not a declared
+`meta/argument_specs.yml` and is named under `url` in `meta/fundament.yml`.
+The build refuses a `url` entry that is not a declared
 `str` option, and a default that fails the check, and writes the option
 as `{type: url}` into `roles.yml` (`entities.PARAM_TYPES`). At load
 `params.url_problem` admits `""` (unset) or an https URL whose host is a
@@ -156,8 +156,7 @@ in `meta/argument_specs.yml` like any other, `required: true` or with a
 default, so a direct caller still meets Ansible's check. Rules, checked by
 the build and at load:
 
-- `bound` names declared options only, and no option is both `bound` and
-  `per_host`: the binding is its one writer.
+- `bound` names declared options only: the binding is its one writer.
 - No level sets a bound option ([Parameter values](#parameter-values)): a
   value for one on a host, a hardware or CPU row or a class of either
   layer is a load problem naming the role. Without the rule a class value
@@ -396,7 +395,7 @@ role list as `Param(value, level)`. A bound option has level `binding`
 ([Bindings](#bindings)) and nothing else sets it; every other option takes
 the first level that sets it (`profile_table.LEVELS`):
 
-1. `host`: the host's `params`, options the role declares per host only;
+1. `host`: the host's `params`, any option of a role the host runs;
 2. `hardware`: the host's hardware row;
 3. `cpu`: that row's CPU row;
 4. `site-class`: the site layer's class values;
@@ -405,9 +404,12 @@ the first level that sets it (`profile_table.LEVELS`):
 
 Values are keyed `<role>.<option>` on every level. The hardware levels sit
 above the classes because a board's need (a driver, a console) is a fact a
-class cannot know. A host value on an option not declared per host is
-refused: a host is a deviation from its classes, never a second place to
-configure a role.
+class cannot know. A host may set any option of its roles (lab-fix-a; the
+`per_host` list of `meta/fundament.yml` is gone): a host value is the
+deviation from its classes and its board, and it outranks both. The kernel
+command line merges its levels in another order, hardware lowest
+([hosts.md#the-operating-system](hosts.md#the-operating-system)), since it
+is a merge and not a choice.
 
 At load every host is resolved once. Refused: two of a host's classes
 giving different values at one level with nothing above to decide, a
@@ -459,7 +461,7 @@ tiers: [operations.md#maintenance](operations.md#maintenance).
   a stale name is refused at load.
 - Its CPU rows in `catalogue/cpus.yml` and role values that follow a board
   or a CPU on those rows.
-- Host `params` only for options a role declares per host.
+- Host `params` for any option of a role the host runs that no binding writes.
 - Where it ships its own roles, the tree of
   [site-roles.md#what-a-site-provides](site-roles.md#what-a-site-provides);
   options named with the role's prefix, never like a projected variable; role

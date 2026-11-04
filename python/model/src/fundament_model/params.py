@@ -354,10 +354,9 @@ def split_key(key: str) -> tuple[str, str]:
     return role, option
 
 
-def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str,
-                per_host: bool = False) -> dict[str, Any]:
+def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str) -> dict[str, Any]:
     """A `params` map of `<role>.<option>` values, each checked against the role's
-    declaration; `per_host` admits only the options the role declares per host."""
+    declaration; any level, a host included, may set any option its binding does not."""
     if raw is None:
         return {}
     if not isinstance(raw, dict):
@@ -375,10 +374,6 @@ def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str,
         if option in spec.written:
             c.add(f"{here}: {option} is bound: role {role}'s binding or secret slot is its one "
                   "writer, no level sets it")
-            continue
-        if per_host and option not in spec.per_host:
-            c.add(f"{here}: role {role} does not declare {option} per host (meta/fundament.yml "
-                  "per_host); a host sets only those")
             continue
         filled = check_value(c, spec.params[option], value, here)
         if lookup_problem(c, filled, here):  # after filling: a record's field defaults too

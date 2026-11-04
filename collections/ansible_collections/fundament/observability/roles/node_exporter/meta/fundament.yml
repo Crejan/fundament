@@ -7,7 +7,3 @@ bound:
 - node_exporter_listen_address
 - node_exporter_restart
 - node_exporter_collectors
-per_host:
-- node_exporter_extra_args
-- node_exporter_after
-- node_exporter_wants

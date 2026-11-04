@@ -5,7 +5,7 @@ declaration form.
 tests and the wheel, so an installed package reads one catalogue file and never a collection
 tree. A root holds `ansible_collections/<namespace>/<collection>/roles/<role>/`; each role's
 `main` entry point is its declaration and its optional `meta/fundament.yml` names the
-options a host may set (`per_host`), the options that are URLs (`url`), the URLs whose
+options that are URLs (`url`), the URLs whose
 role verifies a signature over what it fetches (`signed`: http admitted, decision 51) and
 the options the profile row's binding alone sets (`bound`). Every role and
 collection playbook passes the role-surface check (`rolesurface`) or nothing is written.
@@ -131,22 +131,14 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         if parsed is not None:
             params[option] = parsed
     extra = extra or {}
-    if not isinstance(extra, dict) or not set(extra) <= {"per_host", "url", "signed", "bound",
-                                                         "secrets"}:
-        problems.append(f"{where}: meta/fundament.yml is {{per_host: [option], url: [option], "
-                        "signed: [option], bound: [option], secrets: {option: slot key}}")
+    if not isinstance(extra, dict) or not set(extra) <= {"url", "signed", "bound", "secrets"}:
+        problems.append(f"{where}: meta/fundament.yml is {{url: [option], signed: [option], "
+                        "bound: [option], secrets: {option: slot key}}")
         extra = {}
-    per_host = extra.get("per_host") or []
-    for option in per_host:
-        if option not in params:
-            problems.append(f"{where}: per_host names {option}, which the role does not declare")
     bound = extra.get("bound") or []
     for option in bound:
         if option not in params:
             problems.append(f"{where}: bound names {option}, which the role does not declare")
-        elif option in per_host:
-            problems.append(f"{where}: {option} is bound and per_host; the binding is its one "
-                            "writer")
     secrets = extra.get("secrets") or {}
     if not isinstance(secrets, dict):
         problems.append(f"{where}: secrets is a mapping of option to slot key")
@@ -155,7 +147,7 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         if not isinstance(target, str) or not _SECRET.fullmatch(target):
             problems.append(f"{where}: secrets {option}: {target!r} is a slot key of the host's "
                             "scope, provider:<name>/<key> or persons:<key>")
-        if option not in params or option in per_host or option in bound:
+        if option not in params or option in bound:
             problems.append(f"{where}: secrets names {option}, which the role does not declare "
                             "or sets another way")
     options = main.get("options") or {}
@@ -175,7 +167,7 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
         # http is admitted only where the role verifies a signature (decision 51).
         if option not in (extra.get("url") or []):
             problems.append(f"{where}: signed names {option}, which url does not list")
-    entry: dict[str, Any] = {"params": params, "per_host": sorted(per_host)}
+    entry: dict[str, Any] = {"params": params}
     if bound:
         entry["bound"] = sorted(bound)
     if secrets:

@@ -104,7 +104,7 @@ A distribution upgrade cannot change what a program imports; an upgrade is built
 beside the live environment, proved, then switched to; every host publishes which
 build it runs.
 
-Inputs: all optional class values: `host_kit_prefix`, `host_kit_uv_bin`,
+Inputs: all optional, by level (class, hardware row or host): `host_kit_prefix`, `host_kit_uv_bin`,
 `host_kit_textfile_dir` (canonical paths), `host_kit_uv_mirror`,
 `host_kit_python_mirror` (https; a uv mirror reproduces upstream's layout
 `<base>/<version>/uv-<triple>.tar.gz`), `host_kit_uv_extra_args` (an argv, never a

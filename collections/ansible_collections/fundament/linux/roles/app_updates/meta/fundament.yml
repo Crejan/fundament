@@ -2,5 +2,3 @@
 # Options the profile row's binding (bind_app_updates) alone sets; no level may.
 bound:
   - app_updates_textfile_dir
-per_host:
-  - app_updates_enabled

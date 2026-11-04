@@ -305,7 +305,7 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                 continue
             key = f"{role.name}.{option}"
             found: Param | None = None
-            if option in role.per_host and key in h.params:
+            if key in h.params:  # lab-fix-a: a host may set any option of its roles
                 found = Param(h.params[key], "host")
             elif hw is not None and key in hw.params:
                 found = Param(hw.params[key], "hardware")

@@ -186,8 +186,9 @@ family, which has no consumer.
 `passthrough` lists the PCI devices guests may own (machines only;
 [virt.md](virt.md) checks a guest's `pci` against it). `kernel` (a block, also on a class, a CPU row and a hardware row; [../linux.md#boot](../linux.md#boot)), `kernel_hold`,
 `network_managed` and `disposable` are read by the base and enroll areas;
-their meaning is the README's. `params` (role values for options a role
-declares per host) is [roles.md#parameter-values](roles.md#parameter-values);
+their meaning is the README's. `params` (the host's role values, any
+option its roles declare and no binding writes, the first level) is
+[roles.md#parameter-values](roles.md#parameter-values);
 `login`, `reach` and `parked` are
 [inventory.md](inventory.md); a cloud VM's `placement` is
 [cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement).

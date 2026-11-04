@@ -4,7 +4,7 @@ How a machine enters the fleet: the network boot service, the autoinstall, enrol
 setup and the out-of-band console. Rows, phases and predicates live in
 `python/model/src/fundament_model/catalogue/profiles.yml`; the derivations in
 `python/model/src/fundament_model/netboot.py`. Options of each role: `meta/argument_specs.yml`;
-bound and per-host options: `meta/fundament.yml`. The image builder is the package `python/iso`.
+bound options: `meta/fundament.yml`. The image builder is the package `python/iso`.
 
 | Role | Profile, row | Page section |
 |---|---|---|

@@ -2,5 +2,3 @@
 # Options the profile row's binding (bind_ufw_base) alone sets; no level may.
 bound:
   - ufw_base_rules
-per_host:
-  - ufw_base_enabled
