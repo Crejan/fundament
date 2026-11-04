@@ -349,7 +349,9 @@ only collection path.
 - `make collections/vendor`, which `make sync`, `make test` and `make wheels` run, installs the lock's
   versions under `collections/`, gitignored but for `fundament/`, and lists them. So a source checkout
   has one collection root too. It needs `galaxy.ansible.com` and its download host only when the
-  versions differ, and retries, since a proxy may cut a Galaxy response short.
+  versions differ, and retries, since a proxy may cut a Galaxy response short. It installs into a
+  staging tree under `.cache/` and swaps that in only when every collection of the lock installed:
+  a failure leaves the vendored collections as they were and says so.
 
 Before any store is opened, `release.dependency_refusals` refuses a release whose root lacks a
 dependency `galaxy.yml` names, or carries one outside its range, by name and range; a missing one would

@@ -7,6 +7,10 @@ release's own root, so a controller gets from Galaxy nothing of its own.
     vendor_collections.py install  put the lock's versions under collections/; no network
                                    when they are there already
 
+An install goes into a staging tree under .cache/ and replaces the vendored collections only
+when every collection of the lock installed there: a Galaxy failure through a proxy leaves the
+old tree in place, and the converge keeps its collections.
+
 fundament.core's galaxy.yml is the one home of the ranges, read by ansible-galaxy; the lock
 holds what they resolved to, transitive dependencies included. It is JSON, which
 ansible-galaxy reads as YAML and this program reads without a parser of its own. Runs on
@@ -65,10 +69,15 @@ def installed(path: Path) -> dict[str, str]:
     return found
 
 
-def clear() -> None:
-    for path in BASE.iterdir():
-        if path.name != PRODUCT:
-            shutil.rmtree(path) if path.is_dir() else path.unlink()
+def swap(stage: Path) -> None:
+    """The staged tree's entries replace the external ones under BASE; the old ones go aside
+    first, so a move that fails leaves each entry either old or new, never removed."""
+    with tempfile.TemporaryDirectory(dir=ROOT / ".cache") as tmp:
+        for path in BASE.iterdir():
+            if path.name != PRODUCT:
+                path.rename(Path(tmp) / path.name)
+        for path in stage.iterdir():
+            path.rename(BASE / path.name)
 
 
 def lock() -> int:
@@ -86,8 +95,19 @@ def lock() -> int:
 def install() -> int:
     want = {r["name"]: r["version"] for r in json.loads(LOCK.read_text())["collections"]}
     if installed(COLLECTIONS) != want:
-        clear()
-        galaxy_retried("install", "--no-deps", "-r", str(LOCK), "-p", str(COLLECTIONS))
+        (ROOT / ".cache").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / ".cache") as tmp:
+            stage = Path(tmp) / "collections"
+            try:
+                galaxy_retried("install", "--no-deps", "-r", str(LOCK), "-p", str(stage),
+                               fresh=stage)
+            except SystemExit as failed:
+                sys.exit(f"{failed}\nthe vendored collections are left as they were")
+            staged = installed(stage)
+            if staged != want:
+                sys.exit(f"the staged collections are {staged}, the lock says {want}; the "
+                         "vendored collections are left as they were")
+            swap(stage / "ansible_collections")
     have = installed(COLLECTIONS)
     if have != want:
         sys.exit(f"the release's collections are {have}, the lock says {want}")

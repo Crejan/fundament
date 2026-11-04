@@ -23,7 +23,8 @@ sync: ## Create or update the dev environment (.venv) from pyproject.toml, the v
 
 # The external collections the release carries, gitignored under collections/; the runner's
 # only collection path is the release's root. First run per checkout: galaxy.ansible.com and
-# its download host.
+# its download host. Staged under .cache/ and swapped in only when the whole lock installed, so a
+# failed download leaves the old tree.
 .PHONY: collections/vendor
 collections/vendor: ## Install the lock's external collections under collections/ (no network when they are there)
 	uv sync --locked
