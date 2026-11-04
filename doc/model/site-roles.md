@@ -167,23 +167,26 @@ budget hold alone ([index.md#loading](index.md#loading)).
 
 ## Check before merging
 
-The converge refuses what this check refuses, so a site runs it first:
+The converge refuses what this check refuses, so a site runs it first, as part of
+[`fundament check`](../converge/index.md#fundament-check):
 
 ```
-fundament-catalogue-roles --site --out .cache/roles.yml <site>
+fundament check <site> [--roles-out .cache/roles.yml]
 ```
 
-`--site` takes site directories, resolves each one's roles directory as the
-load does (`collections/`, or `site_roles`) and adds the tree check to the
-program's surface check; without it the roots are collection trees, as the
-product's, which holds plugins. `--out` is required and the file is not a site
-file: `.cache/` is a path the site's git ignores, and no reader takes the
-result.
+It resolves the site's roles directory as the load does (`collections/`, or
+`site_roles`), runs the tree check, then the declaration and surface check,
+and lists each problem as a `role:` finding (exit 1). `--roles-out` writes the
+roles' catalogue when they pass; the file is not a site file: `.cache/` is a
+path the site's git ignores, and no reader takes the result. The same pass is
+`fundament-catalogue-roles --site --out <file> <site>`, the program the
+product's own checks run over `collections/` (without `--site` the roots are
+collection trees, which hold plugins).
 
-Stated limits: without `--site` the program has no deadline, being for the
-product's own tree, and with it the clock covers the tree check, not the
-program's own surface pass after a tree that passed. Its problems go to stderr
-raw: the escaping of [the report](../converge/index.md#the-report) does not apply.
+Stated limits: the clock covers the tree check, not the surface pass after a
+tree that passed, and without `--site` the program has no deadline, being for
+the product's own tree. Problems go to stdout and stderr raw: the escaping of
+[the report](../converge/index.md#the-report) does not apply.
 
 ## What a site role is
 

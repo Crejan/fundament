@@ -1,7 +1,7 @@
 [project]
 name = "fundament-cli"
-version = "0.5.0"
-description = "The fundament command: a dispatcher over the commands packages register, and `fundament converge`."
+version = "0.6.0"
+description = "The fundament command, a site's interface: `fundament check|secret|converge|play SITE_DIR ...`, a dispatcher over the commands packages register."
 requires-python = ">=3.12"
 dependencies = [
     # The site model: the inventory, the targets, the host keys, the unreachable targets and
@@ -10,8 +10,9 @@ dependencies = [
     # variables files and every insecure apt spelling (decision 53); 0.10.0: RoleSpec.site,
     # site_role_problems and read_roles, a site's roles run on their host (decision 69);
     # 0.11.0: the host-side roles are fundament.linux's, and an older model names roles the
-    # release no longer has; fundament_os for the gate (decision 72).
-    "fundament-model>=0.11.0",
+    # release no longer has; fundament_os for the gate (decision 72); 0.12.0: the site's
+    # release pin (`SiteInfo.release`), which every verb compares with its own version.
+    "fundament-model>=0.12.0",
     # The store: the automation key, the host-key slots, the hermetic git of the boundary
     # check; 0.3.5: an imported pair value writes its public half, which the model reads
     # for root's key file (the first live run imports the automation key); 0.3.6: put
@@ -36,6 +37,7 @@ dependencies = [
 fundament = "fundament_cli:main"
 
 [project.entry-points."fundament.commands"]
+check = "fundament_cli.check:main"
 converge = "fundament_cli.converge.cli:main"
 play = "fundament_cli.converge.play:main"
 

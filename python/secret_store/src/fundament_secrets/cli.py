@@ -1,4 +1,8 @@
-"""`fundament secret`: the operator's door to the store.
+"""`fundament secret SITE_DIR <op> ...`: the operator's door to the store.
+
+The site directory comes first, as in every fundament command; `--site DIR` stays as an
+alias, and a call that starts with an op reads `$FUNDAMENT_SITE_DIR`, else the working
+directory (a site directory spelled like an op is written `./check`).
 
 Precondition (decisions 34, 40): on a controller that also runs agents, the agent boundary
 is the sandbox's path rule, not this program. Every local store path (the git-crypt checkout,
@@ -315,9 +319,11 @@ COMMANDS = {"init": cmd_init, "put": cmd_put, "get": cmd_get, "exists": cmd_exis
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="fundament secret", description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(prog="fundament secret", description=__doc__.splitlines()[0],
+                                usage="fundament secret [SITE_DIR | --site DIR] <op> ...")
     p.add_argument("--site", default=os.environ.get(SITE_ENV, "."),
-                   help=f"the site directory (default: ${SITE_ENV} or .)")
+                   help="the site directory, an alias of the first positional "
+                        f"(default: ${SITE_ENV} or .)")
     sub = p.add_subparsers(dest="op", required=True)
     s = sub.add_parser("init", help="fill a generate slot with its generator; prints the "
                        "public part")
@@ -352,8 +358,12 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    # cli-iface: a first word that is neither an option nor an op is the site directory.
+    if argv and not argv[0].startswith("-") and argv[0] not in COMMANDS:
+        argv = ["--site", *argv]
     try:
-        args = parser().parse_args(sys.argv[1:] if argv is None else argv)
+        args = parser().parse_args(argv)
     except SystemExit as exc:
         return int(exc.code or 0)
     ref = getattr(args, "ref", None) or getattr(args, "prefix", None) or ""

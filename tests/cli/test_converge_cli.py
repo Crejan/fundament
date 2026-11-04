@@ -221,6 +221,20 @@ def test_other_arguments_are_refused(world, args, rule, capsys):
     assert rule in capsys.readouterr().err
 
 
+def test_another_release_pin_is_refused_before_the_store(world, monkeypatch, capsys):
+    """cli-iface: the site is written against one minor; another refuses converge and play,
+    naming both versions, before any role check or the store."""
+    site_yml = world["site"] / "site.yml"
+    site_yml.write_text(site_yml.read_text().replace('release: "0.6"', 'release: "0.4"'))
+    git(world["site"], "commit", "-qam", "pin")
+    monkeypatch.setattr(release, "installed", lambda: "0.6.2")
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
+    assert converge(str(world["site"])) == 2
+    err = capsys.readouterr().err
+    assert 'release "0.4"' in err and "fundament-cli 0.6.2 (release 0.6)" in err
+    assert play(str(world["site"]), "enroll.enroll") == 2
+
+
 def test_this_worktree_is_refused_as_the_product(world, monkeypatch, capsys):
     monkeypatch.undo()
     home_at(monkeypatch, world["top"])

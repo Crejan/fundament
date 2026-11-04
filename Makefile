@@ -55,18 +55,28 @@ WHEELS := collections/ansible_collections/fundament/linux/roles/host_kit/files/w
 
 # Without build isolation the backend comes from .venv, which a fresh checkout
 # (every new develop worktree) does not have yet; the locked sync is a no-op otherwise.
-# The model wheel, built after its role catalogue: the build hook refuses it otherwise.
-MODEL_WHEEL := dist/model
-# The runner's wheel carries every collection, the host wheel inside fundament.linux and the
-# vendored ones included: built last.
-CLI_WHEEL := dist/cli
+# The controller wheels, one flat directory `uv tool install --find-links` reads: the model
+# (built after its role catalogue: the build hook refuses it otherwise), the store, the
+# runner (every collection, the host wheel inside fundament.linux and the vendored ones
+# included: built last) and the image builder.
+DIST := dist
 
 .PHONY: wheels
-wheels: catalogue/roles collections/vendor ## Build the host wheel into the host_kit role, the model wheel into dist/model, the CLI wheel (with every collection) into dist/cli (no build isolation: the lock pins the backend)
+wheels: catalogue/roles collections/vendor ## Build the host wheel into the host_kit role, then the model, store, CLI (with every collection) and iso wheels into dist/ (no build isolation: the lock pins the backend)
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
-	rm -rf $(MODEL_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(MODEL_WHEEL) python/model
-	rm -rf $(CLI_WHEEL) && uv build --wheel --no-build-isolation --out-dir $(CLI_WHEEL) python/cli
-	rm -rf dist/iso && uv build --wheel --no-build-isolation --out-dir dist/iso python/iso
+	rm -rf $(DIST)
+	uv build --wheel --no-build-isolation --out-dir $(DIST) python/model
+	uv build --wheel --no-build-isolation --out-dir $(DIST) python/secret_store
+	uv build --wheel --no-build-isolation --out-dir $(DIST) python/cli
+	uv build --wheel --no-build-isolation --out-dir $(DIST) python/iso
+
+# The operator's controller: the CLI wheel as a uv tool, the model and store wheels from the
+# same dist/, so `fundament` is on PATH outside any checkout and the release root is the
+# wheel's own package data. uv's own tool directory, not the .cache/ redirect above: a tool
+# under the checkout would go with the worktree. The one make target a site needs.
+.PHONY: install
+install: wheels ## Install the CLI from the built wheels as a uv tool: `fundament` on PATH, outside any checkout
+	env -u UV_TOOL_DIR uv tool install --reinstall --find-links $(DIST) $(DIST)/fundament_cli-*.whl
 
 .PHONY: check
 check: wheels lint test ## Everything a branch must pass before it integrates

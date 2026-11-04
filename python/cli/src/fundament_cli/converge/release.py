@@ -1,5 +1,6 @@
 """The installed release the runner ships with: its collection root, its source checkout
-when it runs from one, the versions it reports, the ansible-core floor (runner brief B2, B5).
+when it runs from one, the versions it reports, the ansible-core floor (runner brief B2, B5),
+and the site's release pin against its own version (cli-iface).
 """
 
 from __future__ import annotations
@@ -121,6 +122,33 @@ def ansible_refusal() -> str | None:
         return (f"ansible-core {found} is installed; the converge's configuration is "
                 f"enumerated against {want} and needs {want} or later")
     return None
+
+
+def installed() -> str:
+    """The fundament-cli version this release runs as; `0+source` from a tree not installed."""
+    try:
+        return version("fundament-cli")
+    except PackageNotFoundError:
+        return "0+source"
+
+
+def pin_of(text: str) -> str:
+    """A version's release pin, its major.minor: what a site writes in `site.yml release`."""
+    major, minor, *_ = (*Version(text).release, 0)
+    return f"{major}.{minor}"
+
+
+def pin_refusal(pinned: str) -> str | None:
+    """Why the site's `release` pin and this fundament-cli disagree, or None: a site is
+    written against one major.minor of the product, and another one may read its files
+    differently or run other roles; a patch within the minor passes. The site moves the pin
+    by hand after reading the release's changes (doc/converge/index.md)."""
+    found = installed()
+    if pin_of(found) == pinned:
+        return None
+    return (f"site.yml release \"{pinned}\": the site is written against fundament {pinned}, "
+            f"this is fundament-cli {found} (release {pin_of(found)}); read the release's "
+            f"changes, adapt the site, then set release: \"{pin_of(found)}\"")
 
 
 def versions() -> dict[str, str]:

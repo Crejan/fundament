@@ -200,3 +200,18 @@ def test_check_refuses_a_store_path_without_a_secrets_segment(run, store, tmp_pa
     assert "precondition does not hold" in err
 
 
+
+
+def test_the_site_is_the_first_positional_and_site_its_alias(store, monkeypatch):
+    """cli-iface: `fundament secret SITE_DIR <op>`, as every fundament command; `--site` stays,
+    and a call starting with an op reads the environment, then the working directory."""
+    seen = []
+    monkeypatch.setattr(cli, "open_store", lambda site: seen.append(site) or store)
+    monkeypatch.setattr("sys.stdin", Pipe(""))
+    monkeypatch.delenv(cli.SITE_ENV, raising=False)
+    assert cli.main(["/s/one", "exists", "host/h1/ssh-host-key"]) == 3
+    assert cli.main(["--site", "/s/two", "exists", "host/h1/ssh-host-key"]) == 3
+    assert cli.main(["exists", "host/h1/ssh-host-key"]) == 3
+    monkeypatch.setenv(cli.SITE_ENV, "/s/env")
+    assert cli.main(["exists", "host/h1/ssh-host-key"]) == 3
+    assert seen == ["/s/one", "/s/two", ".", "/s/env"]

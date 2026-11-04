@@ -40,8 +40,20 @@ separate repository holding the model data, pinned to a fundament release.
 
 ## Using it
 
-`make help` lists every target; `make sync` and `make check` set up and test a clone.
-`CLAUDE.md` holds the working rules.
+`make help` lists every target; `make sync` and `make check` set up and test a clone;
+`make install` installs the CLI from the built wheels as a tool. `CLAUDE.md` holds the
+working rules.
+
+A site's interface is the `fundament` command, the site directory first:
+
+```
+fundament check SITE_DIR        # the load, the findings, the site roles, the release pin
+fundament secret SITE_DIR <op>  # the store
+fundament converge SITE_DIR     # the hosts, from a clean clone on main
+fundament play SITE_DIR <collection>.<playbook>
+```
+
+[doc/converge/index.md#the-commands](doc/converge/index.md#the-commands).
 
 ## On a controller that also runs agents
 

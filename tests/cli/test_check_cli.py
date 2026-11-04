@@ -1,0 +1,99 @@
+"""`fundament check SITE_DIR`: the load's problems at once (exit 2), then the findings, the
+site roles' check and the release pin as findings (exit 1), nothing to report (exit 0)."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+from fundament_cli import check as check_cmd
+from fundament_cli.converge import release
+from fundament_secrets.generators import SshKey
+
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
+ROLE = Path("collections", "ansible_collections", "example", "site", "roles")
+
+
+@pytest.fixture
+def site(tmp_path: Path) -> Path:
+    """The fixture site without its two findings: the automation key's public half written,
+    the laptop no rule reaches (the unreachable-host contract's) parked."""
+    shutil.copytree(EXAMPLE, tmp_path / "example")
+    half = tmp_path / "example" / "public" / "site" / "automation-key.pub"
+    half.parent.mkdir(parents=True)
+    half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
+    with (tmp_path / "example" / "hosts" / "desk1.yml").open("a") as handle:
+        handle.write("parked: true\n")
+    return tmp_path / "example"
+
+
+def test_a_site_with_nothing_to_report_is_exit_0(site, capsys):
+    """The fixture pins the release this tree is: a bump of fundament-cli moves the pin."""
+    assert check_cmd.main([str(site)]) == 0
+    out, err = capsys.readouterr()
+    assert out == "" and err.strip() == "check example: ok"
+
+
+def test_the_loads_findings_are_listed_and_exit_1(capsys):
+    """The bare fixture lacks the public half: what loads but a converge refuses."""
+    assert check_cmd.main([str(EXAMPLE)]) == 1
+    out, err = capsys.readouterr()
+    lines = out.splitlines()
+    assert lines and all(line.startswith("finding: ") for line in lines)
+    assert any("automation-key.pub is missing" in line for line in lines)
+    assert err.strip() == f"check example: {len(lines)} finding(s)"
+
+
+def test_every_model_problem_at_once_is_exit_2(site, capsys):
+    (site / "segments.yml").unlink()
+    (site / "site.yml").write_text((site / "site.yml").read_text() + "prefix: x\n")
+    assert check_cmd.main([str(site)]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "model: site example: unknown key(s) prefix" in err
+    assert "model: site example: no segments.yml" in err
+    assert "check example: refused (" in err
+
+
+def test_roles_out_writes_the_site_roles_catalogue(site, tmp_path, capsys):
+    out_file = tmp_path / "cache" / "roles.yml"
+    assert check_cmd.main([str(site), "--roles-out", str(out_file)]) == 0
+    assert "example.site." in out_file.read_text()
+
+
+def test_a_role_the_converge_refuses_is_a_finding(site, tmp_path, capsys):
+    role = next(p for p in (site / ROLE).iterdir() if p.is_dir())
+    (role / "tasks").mkdir(exist_ok=True)
+    (role / "tasks" / "main.yml").write_text("- ansible.builtin.shell: id\n")
+    out_file = tmp_path / "roles.yml"
+    assert check_cmd.main([str(site), "--roles-out", str(out_file)]) == 1
+    out, err = capsys.readouterr()
+    assert out.startswith("role: ") and "shell" in out
+    assert err.strip() == "check example: 1 finding(s)"
+    assert not out_file.exists()
+
+
+def test_another_release_is_a_finding_naming_both(site, monkeypatch, capsys):
+    monkeypatch.setattr(release, "installed", lambda: "0.7.1")
+    assert check_cmd.main([str(site)]) == 1
+    out = capsys.readouterr().out
+    assert out.startswith('release: site.yml release "0.6"')
+    assert "fundament-cli 0.7.1 (release 0.7)" in out and 'set release: "0.7"' in out
+
+
+def test_a_patch_within_the_minor_passes(site, monkeypatch):
+    monkeypatch.setattr(release, "installed", lambda: "0.6.9")
+    assert check_cmd.main([str(site)]) == 0
+
+
+@pytest.mark.parametrize("argv", [[], ["--rolesout", "x"]])
+def test_usage_is_exit_2(argv, capsys):
+    assert check_cmd.main(argv) == 2
+
+
+def test_no_such_directory_is_refused(tmp_path, capsys):
+    assert check_cmd.main([str(tmp_path / "nowhere")]) == 2
+    assert "no such directory" in capsys.readouterr().err

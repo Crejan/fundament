@@ -11,7 +11,8 @@ BIN = Path(sys.executable).parent / "fundament"
 
 def test_lists_installed_commands(capsys):
     assert fundament_cli.main(["--help"]) == 0
-    assert "secret" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert all(c in out for c in ("check", "secret", "converge", "play")), out
 
 
 def test_no_command_and_unknown_command_are_usage(capsys):

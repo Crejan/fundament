@@ -1,8 +1,10 @@
-"""The `fundament` command: `fundament <command> [args]`, one command per entry point.
+"""The `fundament` command, a site's interface: `fundament <command> SITE_DIR [args]`, one
+command per entry point; `check`, `secret`, `converge` and `play` take the site directory as
+their first positional argument.
 
 A package registers a command in the group `fundament.commands` as a callable taking the
-remaining argv and returning an exit code. The ops CLI unit grows this; it stays a
-dispatcher, so a command's package owns its parser and its exit codes.
+remaining argv and returning an exit code. It stays a dispatcher, so a command's package owns
+its parser and its exit codes.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ def _commands() -> dict[str, object]:
 
 def _usage(stream) -> None:
     names = sorted(_commands())
-    print("usage: fundament <command> [args]", file=stream)
+    print("usage: fundament <command> SITE_DIR [args]", file=stream)
     print(f"commands: {', '.join(names) or 'none installed'}", file=stream)
 
 

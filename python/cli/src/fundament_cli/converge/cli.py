@@ -7,8 +7,8 @@ product checkout that is not the operator's clean `main` (a guard, decision 40).
 ansible-playbook argument passes: the caller cannot extend the configuration.
 
 Exit: 0 ok; 1 a host failed or was unreachable, or a play or load error; 2 usage or
-refused; 3 the automation key or a `stop` slot is missing; 4 the store or the site's run
-lock is locked, denied or unreachable.
+refused (the site's release pin among it); 3 the automation key or a `stop` slot is
+missing; 4 the store or the site's run lock is locked, denied or unreachable.
 """
 
 from __future__ import annotations
@@ -324,6 +324,8 @@ def run_playbook(site_text: str, facts: dict[str, Any],
                 raise ConvergeError(f"{site_dir}: the model does not load "
                                     f"({len(exc.problems)} problem(s))") from None
             facts["site"] = site.info.name
+            if refusal := release.pin_refusal(site.info.release):
+                raise Refused(refusal)
             inv = inventory(site)
             root = release.collection_root()
             if problems := release.dependency_refusals(root):

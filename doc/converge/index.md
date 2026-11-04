@@ -1,5 +1,92 @@
 # The converge: operator's guide
 
+## The commands
+
+The `fundament` command is a site's interface: one program, the site directory as its
+first positional argument, four subcommands of one shape. A site has no make target;
+what its Makefile used to glue together is `fundament check`.
+
+```
+fundament check SITE_DIR [--roles-out FILE]
+fundament secret SITE_DIR <op> ...
+fundament converge SITE_DIR [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]
+fundament play SITE_DIR <collection>.<playbook> [-e key=value]... [--check]
+```
+
+`fundament secret` keeps `--site DIR` as an alias of the positional
+([../secret-store/cli.md](../secret-store/cli.md)). Every verb compares the site's
+[release pin](#the-release-pin) with its own version. The command is installed as a tool
+from the built wheels ([Installing the CLI](#installing-the-cli)); `fundament --version`
+names the release.
+
+## fundament check
+
+What a site runs before it commits, over the working tree (no boundary, no snapshot: the
+converge checks the commit). Code: `fundament_cli.check`. In order:
+
+1. `load_site`: every model problem at once, one `model:` line each on stderr, exit 2.
+2. The load's findings, what loads but a converge refuses
+   ([../model/index.md#loading](../model/index.md#loading), step 8), one `finding:` line
+   each on stdout.
+3. The site's own roles: the tree check and the declaration and surface check the
+   converge runs ([../model/site-roles.md#check-before-merging](../model/site-roles.md#check-before-merging)),
+   over `<site>/collections` or the shared `site_roles` directory, one `role:` line each.
+   `--roles-out FILE` writes the site roles' catalogue there when they pass, as
+   `fundament-catalogue-roles --site --out` does; that program stays for the product's
+   own checks.
+4. The release pin, a `release:` line when it differs.
+
+The last line, on stderr, is `check <site>: ok`, `N finding(s)` or `refused`. Exit 0 with
+nothing to report, 1 with findings, 2 refused (the model, usage, no such directory). A
+finding is not a refusal of the check: the site loads, and the converge or the play
+would refuse what the line names.
+
+## The release pin
+
+`site.yml` names the product release the site is written against:
+
+```
+release: "0.6"
+```
+
+The value is the major.minor of the `fundament-cli` version (`fundament --version`),
+quoted, since YAML reads an unquoted `0.10` as `0.1`; the loader refuses a number
+([../../model/README.md#siteyml](../../model/README.md#siteyml)). It states that the
+site's files were written for, and last checked against, that release: another minor
+may read a field differently, run other roles or need a value the site does not
+have. Every verb compares (`release.pin_refusal`): `converge` and `play` refuse another
+major.minor with exit 2 right after the load, before any role check and before the store
+opens, naming the pin and the installed version; `check` lists it as a finding. The same
+major.minor with another patch passes.
+
+A site moves its pin by hand: install the release, read its changes, adapt the site,
+run `fundament check`, then edit the field to the new major.minor and commit. Nothing
+moves it for you, and no older release is accepted by flag.
+
+## Installing the CLI
+
+The controller runs the installed release, not a checkout. In the product checkout:
+
+```
+make wheels     # dist/: the model, store, CLI (with every collection) and iso wheels
+make install    # uv tool install of the CLI wheel, the other two from the same dist/
+```
+
+`make install` runs `uv tool install --reinstall --find-links dist dist/fundament_cli-*.whl`
+into uv's own tool directory, so `fundament` is on `PATH` outside any checkout; the wheel's
+own package data is the release root ([What the release carries](#what-the-release-carries)).
+On a controller without the checkout, copy `dist/` over and run that `uv tool install`
+there; `uv` resolves the public dependencies from its index and the three `fundament-*`
+wheels from `dist/`. `--reinstall` is what moves an installed tool to a rebuilt wheel of
+the same version. Nothing else of make is for a site.
+
+The boundary's rule on [the product checkout](#the-product-checkout), no
+`.claude/worktrees` segment and `main` only, holds for a runner imported from a source
+checkout; an installed wheel is no checkout (`release.product_checkout()` is None), and
+the tool directory's own path is not checked, wherever uv puts it.
+
+## fundament converge
+
 `fundament converge` runs the product's `converge.yml` against a site, in an
 `ansible-playbook` process that holds the secret store and into which nothing
 loads from outside the installed release and the site checkout. Code:
@@ -29,7 +116,8 @@ In order, each step refusing before the next:
 4. [Settings](#controller-settings), the ssh programs, the run lock, stale runs
    cleared, the [run directory](#the-run-directory).
 5. [The snapshot](#the-snapshot) of the pinned commit; every reader reads it.
-6. `load_site`; targets, tier role orders, the tier plan.
+6. `load_site`; the [release pin](#the-release-pin); targets, tier role orders, the
+   tier plan.
 7. Every role of every tier resolved in the release, the site's own roles checked
    ([Roles from the release](#roles-from-the-release)), `--tags` against the site,
    the run's slots.
@@ -50,7 +138,7 @@ directory; the next run treats it as stale, and the key lifetime bounds the agen
 |---|---|
 | 0 | ok |
 | 1 | a host failed or was unreachable, the play failed, the model does not load, the agent holds another key, a signal ended the run, the merge-back failed, an unexpected error |
-| 2 | usage, or refused: a path, the boundary, the snapshot, the settings, a role outside the release, a tag, a site word the writer refuses, an unreadable public half, the pre-flight |
+| 2 | usage, or refused: a path, the boundary, the snapshot, the settings, the site's release pin, a role outside the release, a tag, a site word the writer refuses, an unreadable public half, the pre-flight |
 | 3 | missing: the automation key, a `stop` slot, a play target's host key; or a host key the probe refused |
 | 4 | the store is locked, denied or unreachable, or another run holds the site's run lock |
 
@@ -340,7 +428,7 @@ and commit its new public half. For a play target, after checking the scanned
 fingerprint:
 
 ```
-fundament secret put <host-key ref> --from-file <file>
+fundament secret SITE_DIR put <host-key ref> --from-file <file>
 ```
 
 ## converge.yml
@@ -421,9 +509,9 @@ or forge a line. The store's walk warning at half the bound appears here too.
 Before the first converge:
 
 ```
-fundament secret check
-fundament secret init site/automation-key
-fundament secret list
+fundament secret SITE_DIR check
+fundament secret SITE_DIR init site/automation-key
+fundament secret SITE_DIR list
 ```
 
 Commit `public/` to the site. Import what already exists (`put --from-file`, `import`), since a
@@ -436,6 +524,8 @@ path rule: [../secret-store/index.md](../secret-store/index.md).
 
 - The site checkout as a clean clone on `main`, run from by the operator, with none of what
   [The boundary](#the-boundary) refuses; no git filter (git LFS included).
+- `release` in `site.yml`, the major.minor of the installed `fundament-cli`
+  ([The release pin](#the-release-pin)); `fundament check` clean before a commit.
 - `site/automation-key` in the store and its public half in `public/`.
 - Every play target's host key imported; every managed host's public half committed.
 - `os` on every managed host, and an image of that `os` for every managed guest.

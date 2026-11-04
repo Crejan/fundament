@@ -33,7 +33,7 @@ The file is generated and untracked, and it is for installs only:
 - An installed package reads only its file; without one the loader refuses,
   naming the wheel `make wheels` builds.
 - `make wheels` depends on `catalogue/roles` and builds the model wheel
-  into `dist/model`. The hatch build hook (`python/model/hatch_build.py`)
+  into `dist/`. The hatch build hook (`python/model/hatch_build.py`)
   refuses a wheel or sdist whose file is missing, does not parse or is not
   a mapping, and, where the repository's `collections/` is beside the
   package, one whose file differs from a regeneration from it. The

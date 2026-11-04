@@ -23,8 +23,9 @@ from fundament_model import product_catalogue
 ROOT = Path(__file__).resolve().parents[2]
 CORE = "fundament_cli/collections/ansible_collections/fundament/core"
 PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); "
-         "from fundament_cli.converge import release; "
-         "print(release.collection_root()); print(release.product_checkout())")
+         "from fundament_cli.converge import preflight, release; "
+         "print(release.collection_root()); print(release.product_checkout()); "
+         "print(preflight.checkout_refusals())")
 
 
 @pytest.fixture(scope="module")
@@ -122,13 +123,16 @@ def test_the_wheel_carries_the_core_collection(wheel):
 
 
 def test_an_installed_release_finds_its_collection_as_package_data(wheel, tmp_path):
-    site = tmp_path / "site-packages"
+    """cli-iface: installed under a path with a `.claude/worktrees` segment (a uv tool
+    directory redirected into a worktree): no checkout, so nothing the boundary refuses."""
+    site = tmp_path / ".claude" / "worktrees" / "x" / "site-packages"
     with zipfile.ZipFile(wheel) as archive:
         archive.extractall(site)
     r = subprocess.run([sys.executable, "-c", PROBE, str(site)], capture_output=True,
                        text=True, check=True, env={"PATH": os.environ["PATH"]})
-    root, checkout = r.stdout.splitlines()
+    root, checkout, refusals = r.stdout.splitlines()
     assert root == str(site / "fundament_cli" / "collections") and checkout == "None"
+    assert refusals == "[]"
 
 
 def test_a_source_checkout_finds_collections():
@@ -176,3 +180,48 @@ def test_a_role_in_a_collection_without_metadata_is_refused(release_root):
     loose.mkdir(parents=True)
     [refusal] = release.role_refusals(["fundament.loose.x"], release_root)
     assert "is no collection of the release (no galaxy.yml or MANIFEST.json)" in refusal
+
+
+# -- the release pin and the tool install (cli-iface) ------------------------------
+
+
+def test_the_pin_is_major_minor_and_a_patch_within_it_passes(monkeypatch):
+    assert release.pin_of("0.6.3") == "0.6" and release.pin_of("1.0") == "1.0"
+    monkeypatch.setattr(release, "installed", lambda: "0.6.3")
+    assert release.pin_refusal("0.6") is None
+    refusal = release.pin_refusal("0.5")
+    assert refusal.startswith('site.yml release "0.5"')
+    assert "fundament-cli 0.6.3 (release 0.6)" in refusal and 'set release: "0.6"' in refusal
+
+
+def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
+    """`make install`'s command: `fundament` on PATH outside any checkout, its collections its
+    own package data, and `fundament check` runs from it. The public dependencies come from
+    the index; where the network is denied (a sandbox), the test says so and skips."""
+    uv = shutil.which("uv")
+    dist = ROOT / "dist"
+    wheels = {p.name.split("-")[0] for p in dist.glob("*.whl")} if dist.is_dir() else set()
+    if uv is None or not {"fundament_cli", "fundament_model", "fundament_secrets"} <= wheels:
+        pytest.skip("uv and the wheels of `make wheels` in dist/ are needed")
+    env = {**os.environ, "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR",
+                                                        str(ROOT / ".cache" / "uv")),
+           "UV_TOOL_DIR": str(tmp_path / "tools"), "UV_TOOL_BIN_DIR": str(tmp_path / "bin")}
+    (cli_wheel,) = dist.glob("fundament_cli-*.whl")
+    r = subprocess.run([uv, "tool", "install", "--find-links", str(dist), str(cli_wheel)],
+                       capture_output=True, text=True, env=env, cwd=tmp_path)
+    if r.returncode != 0 and ("network" in r.stderr or "connect" in r.stderr
+                              or "proxy" in r.stderr.lower()):
+        pytest.skip(f"the install needs the index: {r.stderr.strip()[-200:]}")
+    assert r.returncode == 0, r.stderr
+    fundament = tmp_path / "bin" / "fundament"
+    v = subprocess.run([str(fundament), "--version"], capture_output=True, text=True, env=env)
+    assert v.stdout.strip() == f"fundament {release.installed()}"
+    c = subprocess.run([str(fundament), "check", str(ROOT / "tests" / "model" / "fixtures" /
+                                                      "sites" / "example")],
+                       capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert c.returncode == 1 and "finding(s)" in c.stderr, c.stderr  # the fixture's findings
+    python = tmp_path / "tools" / "fundament-cli" / "bin" / "python"
+    p = subprocess.run([str(python), "-c", "from fundament_cli.converge import release; "
+                        "print(release.product_checkout(), release.collection_root())"],
+                       capture_output=True, text=True, check=True, env=env)
+    assert p.stdout.startswith("None ") and "fundament_cli/collections" in p.stdout
