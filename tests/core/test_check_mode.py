@@ -302,3 +302,19 @@ def test_a_task_writing_a_secret_shows_no_diff(role):
         if words.search(text):
             shown.append(task.get("name", "?"))
     assert not shown, shown
+
+
+# fix-10: a registered result named like one of the role's own options replaces the option
+# for the rest of the play (registered variables outrank role defaults and inventory), so a
+# template then renders the result's dict where the option's value belongs. The first real
+# run wrote such a dict into a timer's OnCalendar= and systemd refused the unit.
+@pytest.mark.parametrize("role", ROLES, ids=_name)
+def test_no_registered_result_shadows_an_option_of_its_role(role):
+    spec = yaml.safe_load((role / "meta" / "argument_specs.yml").read_text()) or {}
+    options = {name for entry in (spec.get("argument_specs") or {}).values()
+               for name in (entry.get("options") or {})}
+    registered = set()
+    for folder in ("tasks", "handlers"):
+        for path in (role / folder).glob("*.yml"):
+            registered |= set(re.findall(r"^\s*register:\s*(\S+)", path.read_text(), re.M))
+    assert not options & registered, sorted(options & registered)
