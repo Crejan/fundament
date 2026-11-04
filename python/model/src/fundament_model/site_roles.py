@@ -1,6 +1,7 @@
-"""The tree check of a site's roles (`<site>/collections`), run by the converge before any
-run file and by `fundament-catalogue-roles --site`, never by the load: a stray `library/`
-must not stop the secret CLI or the state report (decision 43's reason).
+"""The tree check of a site's roles (`<site>/collections`, or the directory `site.yml
+site_roles` names: `shared_root`), run by the converge before any run file and by
+`fundament-catalogue-roles --site`, never by the load: a stray `library/` must not stop the
+secret CLI or the state report (decision 43's reason).
 
 An allow-list by path, so a new plugin type or a case variant is refused unread: a role is
 tasks, handlers, defaults, vars, templates, files and meta. Then the content rules, then
@@ -36,6 +37,8 @@ from .yamlio import RoleLoader, load_bounded
 # complete, so one clock bounds them all (a site commit must not stall every converge).
 DEADLINE_SECONDS = 30.0
 COLLECTIONS = "collections"
+# fix-3: the site.yml key naming a collections directory the sites of one repository share.
+SITE_ROLES = "site_roles"
 ANSIBLE_COLLECTIONS = "ansible_collections"
 # A path component: plain, so no `{{` reaches a controller-side path, never a dot file.
 COMPONENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
@@ -202,11 +205,55 @@ def tree_problems(root: Path | str, seconds: float = DEADLINE_SECONDS) -> list[s
         signal.signal(signal.SIGALRM, previous)
 
 
-def site_role_problems(site_dir: Path | str) -> list[str]:
-    """Every problem of the site's own roles; a site without `collections/` has none."""
-    root = Path(site_dir) / COLLECTIONS
+def site_role_problems(site_dir: Path | str, roles: Path | str | None = None) -> list[str]:
+    """Every problem of the site's roles: the tree at `roles` (the directory
+    `loader.site_roles_root` resolved), by default the site's own `collections/`; a site
+    without one has none."""
+    root = Path(roles) if roles is not None else Path(site_dir) / COLLECTIONS
     if not root.exists() and not root.is_symlink():
         return []
     if root.is_symlink() or not root.is_dir():
-        return [f"{COLLECTIONS}: a link or no directory"]
+        return [f"{root.name}: a link or no directory"]
     return tree_problems(root)
+
+
+# fix-3: sites of one repository share their roles.
+def repository_of(site_dir: Path) -> Path | None:
+    """The site's repository: the nearest directory, the site itself included, that holds a
+    `.git` entry (a plain directory, or the file of a worktree); None outside any."""
+    for folder in (site_dir, *site_dir.parents):
+        if os.path.lexists(folder / ".git"):
+            return folder
+    return None
+
+
+def shared_root(site_dir: Path, rel: str) -> tuple[Path | None, str | None]:
+    """The directory `site_roles: <rel>` names, resolved relative to the site without a link
+    on the way, inside the site's repository and beside the site: a shared directory is
+    another site's as well, so it is reached through plain, committed paths only, as the
+    site's own `collections/` is. `site_dir` is its real path. One problem, or the path."""
+    where = f"{SITE_ROLES} {rel}"
+    if os.path.isabs(rel) or rel.startswith("~"):
+        return None, f"{where}: an absolute path; a relative path inside the site's repository"
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    if not parts or not all(p == ".." or COMPONENT.fullmatch(p) for p in parts):
+        return None, (f"{where}: a path of plain components (letters, digits, . _ -) and "
+                      "`..`, relative to the site")
+    repository = repository_of(site_dir)
+    if repository is None:
+        return None, f"{where}: the site lies in no repository (no .git above it)"
+    path = site_dir
+    for part in parts:
+        path = path.parent if part == ".." else path / part
+        if path.is_symlink():
+            return None, f"{where}: {path} is a link; no link on the way to shared roles"
+    if not path.is_relative_to(repository):
+        return None, f"{where}: {path} lies outside the site's repository {repository}"
+    if site_dir.is_relative_to(path):
+        return None, f"{where}: {path} holds the site; a shared directory lies beside it"
+    if path.is_relative_to(site_dir):
+        return None, (f"{where}: {path} lies inside the site; a site's own roles are its "
+                      f"{COLLECTIONS}/")
+    if not path.is_dir():
+        return None, f"{where}: {path} is no directory"
+    return path, None

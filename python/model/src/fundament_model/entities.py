@@ -427,6 +427,9 @@ class SiteInfo:
     controller: Ref | None = None
     # fix-a: domains a short name is also tried in, after the segments' zones and the base
     search: tuple[str, ...] = ()
+    # fix-3: a collections directory the sites of one repository share, relative to the
+    # site (`../collections`); None: the site's own `collections/`.
+    site_roles: str | None = None
 
 
 @dataclass(frozen=True)

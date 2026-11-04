@@ -149,7 +149,7 @@ def _stop(child: subprocess.Popen | None) -> None:
 def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
     """Each tier role whose `run` does not resolve in the release, with the profiles naming
     it, and every problem of the site's own roles in the snapshot `snap`."""
-    from fundament_model import site_role_problems
+    from fundament_model import site_role_problems, site_roles_root
 
     from . import targets
 
@@ -162,7 +162,27 @@ def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
                            for r in rows if r.role == role})
             shown = f"{role}: {problem}" if run != role else problem
             out.append(f"{shown} (profile {', '.join(rows) or '-'})")
-    return out + site_role_problems(snap)
+    return out + site_role_problems(snap, site_roles_root(snap))
+
+
+def shared_prefix(site_dir: Path, top: str) -> str | None:
+    """The `/`-terminated path inside the checkout `top` of the roles directory the site
+    shares (`site.yml site_roles`), or None for a site with its own `collections/`. The
+    boundary checks that directory with the site's and the snapshot carries it (fix-3). A
+    site.yml the model refuses answers None here: `load_site` names the problem."""
+    from fundament_model import ModelError, site_roles_root
+    from fundament_model.site_roles import COLLECTIONS
+
+    try:
+        root = site_roles_root(site_dir)
+    except ModelError:
+        return None
+    if root == site_dir / COLLECTIONS:
+        return None
+    rel = os.path.relpath(root, top)
+    if rel == ".." or rel.startswith(f"..{os.sep}"):
+        raise Refused(f"{site_dir}: site_roles {root} lies outside the checkout {top}")
+    return rel + "/"
 
 
 def _seed(site, site_dir: Path, store, strict, keys, hosts) -> tuple[list[str], dict, list]:
@@ -269,14 +289,15 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     if refusal:
         raise Refused(refusal)
     product = release.product_checkout()
-    # The commit every reader of the run reads (decision 46, ruling 4): pinned by the check.
-    commit = boundary.checked_commit(site_dir, "site")
-    facts["commit"] = commit
-    if product is not None and (refusal := boundary.checkout_refusal(product, "product")):
-        raise Refused(refusal)
     top, prefix = boundary.toplevel(site_dir), boundary.prefix(site_dir)
     if top is None or prefix is None:
         raise Refused(f"{site_dir}: git cannot name its checkout or its path in it")
+    shared = shared_prefix(site_dir, top)
+    # The commit every reader of the run reads (decision 46, ruling 4): pinned by the check.
+    commit = boundary.checked_commit(site_dir, "site", shared=shared)
+    facts["commit"] = commit
+    if product is not None and (refusal := boundary.checkout_refusal(product, "product")):
+        raise Refused(refusal)
     outside = tuple(Path(p) for p in (top, product) if p)
     # The model refuses a site whose name differs from its directory: the settings' name.
     settings = load_run_settings(site_dir.name, outside=outside)
@@ -294,8 +315,8 @@ def run_playbook(site_text: str, facts: dict[str, Any],
         merge_failed = False
         generated: dict[str, dict] = {}
         try:
-            snap = snapshot.export(top, prefix, commit,
-                                   run / snapshot.SNAPSHOT_DIR / site_dir.name)
+            snap = snapshot.export_site(top, prefix, shared, commit,
+                                        run / snapshot.SNAPSHOT_DIR, site_dir.name)
             try:
                 site = load_site(snap)
             except ModelError as exc:

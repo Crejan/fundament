@@ -37,10 +37,15 @@ is a site every query can answer. In order:
    committed link passes a clean-tree check, git tracking only its text,
    and would let a reader read a file no commit holds; a site holds no
    links. `load_site_info` refuses them the same way.
-1. The catalogue: the product's from the package, the site's
-   `catalogue/` merged on top ([catalogue.md](catalogue.md)). `product`
-   replaces the package's for tests only.
-2. `site.yml`, then the layout check: the site layout is closed, so a
+1. `site.yml`, then the site's roles directory: its `collections/`, or the
+   shared directory `site_roles` names, resolved inside the site's
+   repository without a link on the way or under it
+   ([site-roles.md#shared-between-the-sites-of-one-repository](site-roles.md#shared-between-the-sites-of-one-repository)).
+   Then the catalogue: the product's from the package, the site's
+   `catalogue/` merged on top, its roles read from that directory
+   ([catalogue.md](catalogue.md)). `product` replaces the package's for
+   tests only.
+2. The layout check: the site layout is closed, so a
    misspelt path is refused by name, never ignored. `loader.LAYOUT` lists
    every directory the loader reads (the top level, `hosts/`,
    `attachments/`, `catalogue/`, `catalogue/hardware/`) with the files
@@ -207,12 +212,12 @@ when present.
 
 | File | Holds | Mechanism |
 |---|---|---|
-| `site.yml` | name, base domain, realm, time zone, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller), [../base/base.md](../linux.md#base) |
+| `site.yml` | name, base domain, realm, time zone, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller`, `search`, `site_roles` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller), [../base/base.md](../linux.md#base), [site-roles.md#shared-between-the-sites-of-one-repository](site-roles.md#shared-between-the-sites-of-one-repository) |
 | `public/` | the store's public halves, the loader reads the automation key's; the realm CA's file | [The automation key's public half](#the-automation-keys-public-half), [The realm CA's public file](#the-realm-cas-public-file) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
 | `catalogue/profiles.yml`, `cpus.yml` | the site's profiles and class values; CPU rows | [roles.md](roles.md) |
 | `catalogue/os.yml` | the site's own operating systems, optional | [catalogue.md#what-a-site-adds](catalogue.md#what-a-site-adds) |
-| `collections/` | the site's own roles | [site-roles.md](site-roles.md) |
+| `collections/` | the site's own roles; or `site.yml site_roles` naming the directory the sites of one repository share, never both | [site-roles.md](site-roles.md) |
 | `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [hosts.md](hosts.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
 | `hosts/` | one file per host: `os` (required with `managed`), interfaces, routes, placement, BIOS policy, role values, login and reach, parked | [hosts.md](hosts.md), [virt.md](virt.md), [inventory.md](inventory.md), [cloud.md](cloud.md) |
 | `services.yml` | bindings with params, forwards, publications, TLS | [services.md](services.md), [edge.md](edge.md), [idp.md](idp.md) |

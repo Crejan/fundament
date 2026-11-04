@@ -60,7 +60,7 @@ from .profile_table import check_table
 from .resolve import resolve_addresses, resolve_names
 from .secret_slots import derive
 from .servers import check_servers
-from .site_roles import COLLECTIONS
+from .site_roles import COLLECTIONS, SITE_ROLES, shared_root
 from .yamlio import MAX_BYTES, load_budget, read_yaml
 
 # The managed class's slot whose public half the runner's agent and root's key file share.
@@ -77,7 +77,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller", "search")):
+                      "shared_slots", "controller", "search", SITE_ROLES)):
         return None
     name = c.text(data, "name", where, pattern=NAME)
     if name and name != site_dir.name:
@@ -119,7 +119,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         locale=c.text(data, "locale", where, default="C.UTF-8"),
         contact=c.text(data, "contact", where, default=None),
         mirrors=dict(mirrors), providers=providers, shared_slots=shared, secrets=secrets,
-        controller=controller, search=c.names(data, "search", where, pattern=DOTTED))
+        controller=controller, search=c.names(data, "search", where, pattern=DOTTED),
+        site_roles=c.text(data, SITE_ROLES, where, default=None))
 
 
 def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
@@ -271,11 +272,47 @@ def _links(site_dir: Path) -> list[str]:
             continue
         out += [f"{where}: {path.relative_to(site_dir).as_posix()} is a link; a site holds "
                 "no links" for path in sorted(folder.iterdir()) if path.is_symlink()]
-    for folder, dirs, files in os.walk(site_dir / COLLECTIONS):
-        out += [f"{where}: {(Path(folder) / name).relative_to(site_dir).as_posix()} is a link; "
-                "a site holds no links" for name in sorted(dirs + files)
-                if (Path(folder) / name).is_symlink()]
-    return out
+    return out + _tree_links(where, site_dir, site_dir / COLLECTIONS)
+
+
+def _tree_links(where: str, base: Path, root: Path) -> list[str]:
+    """Every link anywhere under `root`, shown relative to `base`."""
+    return [f"{where}: {(Path(folder) / name).relative_to(base).as_posix()} is a link; a site "
+            "holds no links" for folder, dirs, files in os.walk(root)
+            for name in sorted(dirs + files) if (Path(folder) / name).is_symlink()]
+
+
+# fix-3: sites of one repository share their roles.
+def _roles_root(c: Check, site_dir: Path, info: SiteInfo | None) -> Path:
+    """The directory the site's roles are read from: its own `collections/`, or the one
+    `site.yml site_roles` names (`site_roles.shared_root`), never both. A refusal is a
+    problem on `c`; the own directory stands in then."""
+    own = site_dir / COLLECTIONS
+    if info is None or info.site_roles is None:
+        return own
+    where = f"site {site_dir.name}"
+    if os.path.lexists(own):
+        c.add(f"{where}: {SITE_ROLES} {info.site_roles} and {COLLECTIONS}/ both; a site has one "
+              "roles directory")
+        return own
+    path, problem = shared_root(site_dir, info.site_roles)
+    if path is None:
+        c.add(f"{where}: {problem}")
+        return own
+    return path
+
+
+def site_roles_root(site_dir: str | Path) -> Path:
+    """The directory the site's roles are read from, for the tree check and the converge:
+    `<site>/collections`, or the resolved `site_roles` directory. Raises ModelError as
+    `load_site_info` does and when `site_roles` is refused."""
+    site_dir = Path(site_dir).resolve()
+    c = Check()
+    info = _site_info(c, site_dir)
+    root = _roles_root(c, site_dir, info)
+    if c.problems:
+        raise ModelError(c.problems)
+    return root
 
 
 def layout_reads(rel: str) -> bool:
@@ -331,9 +368,16 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         raise ModelError([f"site {site_dir}: no such directory"])
     if links := _links(site_dir):
         raise ModelError(links)
-    catalogue = extend(product or product_catalogue(), site_dir / CATALOGUE_DIR)
     c = Check()
     info = _site_info(c, site_dir)
+    roles = _roles_root(c, site_dir, info)
+    if roles != site_dir / COLLECTIONS and (links := _tree_links(f"site {site_dir.name}",
+                                                                 roles.parent, roles)):
+        raise ModelError(c.problems + links)
+    try:
+        catalogue = extend(product or product_catalogue(), site_dir / CATALOGUE_DIR, roles=roles)
+    except ModelError as exc:
+        raise ModelError(c.problems + exc.problems) from None
     _layout(c, site_dir)
     if not (site_dir / "segments.yml").is_file():
         c.add(f"site {site_dir.name}: no segments.yml")

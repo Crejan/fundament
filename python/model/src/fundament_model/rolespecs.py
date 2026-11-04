@@ -9,10 +9,11 @@ options a host may set (`per_host`), the options that are URLs (`url`), the URLs
 role verifies a signature over what it fetches (`signed`: http admitted, decision 51) and
 the options the profile row's binding alone sets (`bound`). Every role and
 collection playbook passes the role-surface check (`rolesurface`) or nothing is written.
-A site's roles are read at load with `read_roles` from `<site>/collections`, the same form
-without the surface check, which reads site-written code the load must not stop on
-(`site_roles`). A site checks its tree before merging with
-`fundament-catalogue-roles --site --out <file> <site>/collections`.
+A site's roles are read at load with `read_roles` from `<site>/collections` or the shared
+directory its `site.yml site_roles` names (`loader.site_roles_root`), the same form without
+the surface check, which reads site-written code the load must not stop on (`site_roles`).
+A site checks its tree before merging with `fundament-catalogue-roles --site --out <file>
+<site>`, which resolves that directory the same way.
 """
 
 from __future__ import annotations
@@ -253,15 +254,21 @@ def main(argv: list[str] | None = None) -> int:
         prog="fundament-catalogue-roles",
         description="Read every role's argument specs into a catalogue roles.yml.")
     parser.add_argument("--site", action="store_true",
-                        help="the roots are a site's collections/: also the tree check")
+                        help="the roots are site directories: their roles directory "
+                             "(collections/ or site_roles), with the tree check")
     parser.add_argument("--out", required=True, type=Path, help="the roles.yml to write")
     parser.add_argument("roots", nargs="+", type=Path,
-                        help="directories holding ansible_collections/")
+                        help="directories holding ansible_collections/, or sites with --site")
     args = parser.parse_args(argv)
     try:
-        if args.site and (problems := [p for r in args.roots for p in tree_problems(r)]):
-            raise ModelError(problems)
-        text = render(collect(*args.roots, skip_vendored=not args.site))
+        roots = list(args.roots)
+        if args.site:
+            from .loader import site_roles_root  # the loader imports this module
+
+            roots = [site_roles_root(site) for site in roots]
+            if problems := [p for r in roots for p in tree_problems(r)]:
+                raise ModelError(problems)
+        text = render(collect(*roots, skip_vendored=not args.site))
     except ModelError as exc:
         print(exc, file=sys.stderr)
         return 1

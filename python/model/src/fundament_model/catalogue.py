@@ -575,8 +575,10 @@ def _os(c: Check, data: Any, product: bool
     return families, definitions
 
 
-def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
-    """One catalogue directory as it stands, before merging."""
+def _layer(c: Check, root: Path | Traversable, required: bool,
+           roles_dir: Path | None = None) -> Catalogue:
+    """One catalogue directory as it stands, before merging; a site layer's roles come from
+    `roles_dir`, by default the `collections/` beside the catalogue (fix-3)."""
     def data(rel: str) -> Any:
         path = root / rel
         if not path.is_file():
@@ -590,7 +592,8 @@ def _layer(c: Check, root: Path | Traversable, required: bool) -> Catalogue:
     if required:
         roles = _product_roles(c, root)
     else:
-        roles = _site_role_specs(c, Path(str(root)).parent / COLLECTIONS)
+        roles = _site_role_specs(c, roles_dir if roles_dir is not None
+                                 else Path(str(root)).parent / COLLECTIONS)
     cpus = data(CPUS_FILE) if (root / CPUS_FILE).is_file() else None
     table = data(PROFILES_FILE)
     phases, profiles, class_values = (_profiles(c, table, required) if table is not None
@@ -824,8 +827,10 @@ def product_catalogue() -> Catalogue:
     return cat
 
 
-def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
-    """`base` with each site catalogue directory merged on top, in order."""
+def extend(base: Catalogue, *dirs: Path | str, roles: Path | None = None) -> Catalogue:
+    """`base` with each site catalogue directory merged on top, in order; `roles` is the
+    directory the site's roles are read from (`loader.site_roles_root`), by default the
+    `collections/` beside each catalogue."""
     c = Check()
     out = base
     for directory in dirs:
@@ -833,8 +838,8 @@ def extend(base: Catalogue, *dirs: Path | str) -> Catalogue:
         if root.is_dir():
             if (root / ROLES_FILE).is_file():
                 c.add(f"site catalogue {root}: {ROLES_FILE}: a site's role declarations are "
-                      f"read from its {COLLECTIONS}/ at load; remove the file")
-            layer = _layer(c, root, required=False)
+                      f"read from its {COLLECTIONS}/ (or site_roles) at load; remove the file")
+            layer = _layer(c, root, required=False, roles_dir=roles)
             for role in layer.roles.values():  # a default lands as a host variable too
                 for option, spec in role.params.items():
                     lookup_problem(c, spec_defaults(spec),

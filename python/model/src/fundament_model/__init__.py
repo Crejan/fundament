@@ -72,7 +72,7 @@ from .idp import (
 )
 from .inventory import Finding, Hub, Inventory, hubs_of, inventory, unreachable_targets
 from .keys import entity_keys, key
-from .loader import load_site, load_site_info
+from .loader import load_site, load_site_info, site_roles_root
 from .operations import (
     diag_nouns,
     expected_up,
@@ -184,7 +184,8 @@ __all__ = [
     "realm_member", "reboot_tiers",
     "rendered_flows", "resolvers", "restorable", "role_list", "root_keys", "routed_segments",
     "routes", "run_slots", "scrape_targets", "search_list", "segments_with_role", "services_on",
-    "share_protocol", "shares_for_class", "shares_on", "site_role_problems", "snapshot_policy",
+    "share_protocol", "shares_for_class", "shares_on", "site_role_problems", "site_roles_root",
+    "snapshot_policy",
     "tier_of",
     "time_servers", "unattached", "unreachable_targets", "uplink", "volumes_on", "vpn_identities",
     "watched_groups", "wireguard_peers", "zfs_dataset",

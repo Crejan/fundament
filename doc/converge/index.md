@@ -142,10 +142,15 @@ refused until the operator commits them; the report lists them.
 
 ### The snapshot
 
-`snapshot.export` writes the site subtree of the pinned commit into
-`<run>/site/<site directory name>` from raw blobs, read-only, each blob's hash
-verified, refusing links, gitlinks and colliding paths. An edit, a commit or an
-ignored file in the worktree after the check never reaches the run. Every reader
+`snapshot.export_site` writes the site subtree of the pinned commit into
+`<run>/site/<the site's path in its checkout>` from raw blobs, read-only, each
+blob's hash verified, refusing links, gitlinks and colliding paths; the roles
+directory a site shares (`site.yml site_roles`,
+[../model/site-roles.md#shared-between-the-sites-of-one-repository](../model/site-roles.md#shared-between-the-sites-of-one-repository))
+goes beside it at its own path, and a `.git` directory marks `<run>/site` as the
+top, so the loader resolves `site_roles` in the snapshot as in the checkout. An
+edit, a commit or an ignored file in the worktree after the check never reaches
+the run. Every reader
 takes the snapshot: `load_site`, the store's view, the public halves, the inventory
 source, the pre-flight, the gate, every lookup, the copy of a site role to its host.
 Writes go to the real checkout: the gate's public halves.

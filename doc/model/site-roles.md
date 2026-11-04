@@ -5,8 +5,9 @@ runs on the host it configures, through the product role
 `fundament.linux.site_role` ([../linux.md#site_role](../linux.md#site_role));
 the controller child never loads it
 ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
-Code: `fundament_model.site_roles` (the tree check), `catalogue._site_rules`
-(the load rules), `rolespecs.read_roles` (the read path).
+Code: `fundament_model.site_roles` (the tree check, the shared directory),
+`catalogue._site_rules` (the load rules), `rolespecs.read_roles` (the read
+path), `loader.site_roles_root` (which directory a site's roles come from).
 
 ## Layout
 
@@ -22,8 +23,42 @@ is allowed and not required: nothing reads it. A role is named in
 table order of its row, and `after:` is the one way to order it.
 
 A site holds no `catalogue/roles.yml`: one is refused by name, at load. The
-role catalogue is derived from `collections/` at load, since the run reads
+role catalogue is derived from the roles directory at load, since the run reads
 only the checked commit and a generated file would be the same facts twice.
+
+### Shared between the sites of one repository
+
+Two sites of one repository that run the same roles name one directory in
+`site.yml`:
+
+```
+site_roles: ../collections
+```
+
+A path relative to the site, the same layout under it as `collections/` has.
+`loader.site_roles_root(site_dir)` resolves it, and
+`site_roles.shared_root` refuses:
+
+- an absolute path, or a component that is not plain
+  (`site_roles.COMPONENT`) or `..`;
+- a link anywhere on the way down from the site (the site's own path is its
+  real one), and, as under `collections/`, a link anywhere under the
+  directory;
+- a directory outside the site's repository: the nearest directory, the site
+  itself included, holding a `.git` entry (`site_roles.repository_of`; a
+  plain directory or a worktree's file both count). A site in no repository
+  has no shared roles;
+- a directory that holds the site (`..`), or lies inside it (that is
+  `collections/`), or is no directory;
+- `site_roles` and `collections/` both: a site has one roles directory.
+
+A site may not share by a link: the loader refuses every link under a site.
+Otherwise nothing differs: the same catalogue derivation, tree check, surface
+check, snapshot and staging, over the resolved directory. The converge checks
+the shared directory as it checks the site (no ignored file a reader reads, no
+link, no converting attribute; `boundary.checkout_refusal(..., shared=)`) and
+its snapshot carries it beside the site
+([../converge/index.md#the-snapshot](../converge/index.md#the-snapshot)).
 
 ## The load
 
@@ -58,13 +93,14 @@ role, never the runner of site roles
 
 `loader._links` walks `collections/` too, and every file there counts for
 `loader.layout_reads`, so a link or an ignored file under it is refused
-([index.md#loading](index.md#loading)).
+([index.md#loading](index.md#loading)); a shared directory the same, by the
+load and the converge's check.
 
 ## The tree check
 
-`fundament_model.site_role_problems(site_dir)` runs in the runner, over the
-whole of the snapshot's `collections/`, whatever the limit and whichever role
-a profile names
+`fundament_model.site_role_problems(site_dir, roles)` runs in the runner, over
+the whole of the snapshot's roles directory (`site_roles_root`: `collections/`
+or the shared one), whatever the limit and whichever role a profile names
 ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
 It does not run at load: a stray `library/` must not stop the secret CLI or
 the state report.
@@ -134,13 +170,15 @@ budget hold alone ([index.md#loading](index.md#loading)).
 The converge refuses what this check refuses, so a site runs it first:
 
 ```
-fundament-catalogue-roles --site --out .cache/roles.yml <site>/collections
+fundament-catalogue-roles --site --out .cache/roles.yml <site>
 ```
 
-`--site` adds the tree check to the program's surface check; without it the
-program reads a product tree, which holds plugins. `--out` is required and the
-file is not a site file: `.cache/` is a path the site's git ignores, and no
-reader takes the result.
+`--site` takes site directories, resolves each one's roles directory as the
+load does (`collections/`, or `site_roles`) and adds the tree check to the
+program's surface check; without it the roots are collection trees, as the
+product's, which holds plugins. `--out` is required and the file is not a site
+file: `.cache/` is a path the site's git ignores, and no reader takes the
+result.
 
 Stated limits: without `--site` the program has no deadline, being for the
 product's own tree, and with it the clock covers the tree check, not the
@@ -249,8 +287,10 @@ log is on the host. A `blob` arrives as text and fails if it is not UTF-8.
 
 ## What a site provides
 
-- Its roles under `collections/` per [Layout](#layout), passing
-  [The tree check](#the-tree-check); no `catalogue/roles.yml`.
+- Its roles under `collections/` per [Layout](#layout), or `site_roles:` in
+  `site.yml` naming the directory the sites of its repository share
+  ([Shared between the sites of one repository](#shared-between-the-sites-of-one-repository)),
+  passing [The tree check](#the-tree-check); no `catalogue/roles.yml`.
 - Rows in `catalogue/profiles.yml`, none naming `fundament.linux.site_role`;
   `bind:` with the product binding or the entity-set bindings a role's
   `bound` options come from.

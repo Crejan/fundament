@@ -46,13 +46,14 @@ def checkout_refusals() -> list[str]:
 
 def snapshot_refusal(site_dir: str, config: str | None) -> str | None:
     """Why the run's site directory is not the runner's snapshot, or None: it lies under
-    `site/` of the child's run directory (that of `ANSIBLE_CONFIG`) and its owner cannot
-    write it."""
+    `site/` of the child's run directory (that of `ANSIBLE_CONFIG`), at its path in its
+    checkout (`snapshot.export_site`), and its owner cannot write it."""
     if not config:
         return "ANSIBLE_CONFIG is not set: run `fundament converge`"
     run = Path(os.path.realpath(os.path.dirname(config)))
     path = Path(site_dir)
-    if os.path.realpath(path) != str(path) or path.parent != run / SNAPSHOT_DIR:
+    if os.path.realpath(path) != str(path) or path == run / SNAPSHOT_DIR or not \
+            path.is_relative_to(run / SNAPSHOT_DIR):
         return (f"{site_dir} is not the run's snapshot under {run / SNAPSHOT_DIR}; the run "
                 "reads the checked commit only")
     try:

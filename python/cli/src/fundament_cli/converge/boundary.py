@@ -141,7 +141,7 @@ def _out(cwd: str, *args: str) -> str | None:
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def _rule(path: str, site: bool = False) -> str | None:
+def _rule(path: str, site: bool = False, shared: str | None = None) -> str | None:
     if os.path.realpath(path) != path:
         return (f"it is not its real path ({os.path.realpath(path)}); configure the real "
                 "path, so a link cannot point the run at another checkout")
@@ -178,7 +178,7 @@ def _rule(path: str, site: bool = False) -> str | None:
     head = _out(path, "symbolic-ref", "-q", "HEAD")
     if head != f"refs/heads/{BRANCH}":
         return f"HEAD is {head or 'detached'}, not branch {BRANCH}"
-    return _tree(path, lines[1], site)
+    return _tree(path, lines[1], site, shared)
 
 
 def _entries(path: str, *args: str) -> list[str] | str:
@@ -211,12 +211,14 @@ def _replaced(path: str, common: str) -> str | None:
     return None
 
 
-def _tree(path: str, common: str, site: bool = False) -> str | None:
+def _tree(path: str, common: str, site: bool = False, shared: str | None = None) -> str | None:
     """The whole checkout: every index entry plain (no assume-unchanged, skip-worktree or
     other state that hides an edit), no submodule, no repository-local exclude, no replace
     ref or graft, and a status that sees every untracked file and every submodule. For a
     site checkout also: no ignored file under the site directory that a reader reads, and
-    (`_site_tree`) no link and no converting attribute in the site's committed tree."""
+    (`_site_tree`) no link and no converting attribute in the site's committed tree; the
+    same for `shared`, the prefix of the roles directory the site shares (fix-3), every
+    file of which a reader reads."""
     if problem := _programs(path):
         return problem
     if problem := _replaced(path, common):
@@ -257,19 +259,24 @@ def _tree(path: str, common: str, site: bool = False) -> str | None:
         prefix = _out(path, "rev-parse", "--show-prefix")
         if prefix is None:
             return "git cannot name the site directory's prefix"
-        read = [e[3:] for e in entries if e.startswith("!! ") and e[3:].startswith(prefix)
-                and layout_reads(e[3:][len(prefix):])]
+        read = [e[3:] for e in entries if e.startswith("!! ") and (
+            (e[3:].startswith(prefix) and layout_reads(e[3:][len(prefix):]))
+            or (shared is not None and e[3:].startswith(shared)))]
         if read:
             return (f"git ignores {read[0]}{', ...' if len(read) > 1 else ''}, a file the "
                     "site's readers read; the run reads the commit only, so commit it or "
                     "remove it")
         # HEAD's tree first (a committed link), then the disk (ignored ones too).
-        return _site_tree(path, prefix) or _site_links(path, prefix)
+        if os.path.islink(path):
+            return f"{path} is a link; name the site directory by its own path"
+        for pre in (prefix, shared) if shared is not None else (prefix,):
+            if problem := _site_tree(path, pre) or _site_links(path, pre):
+                return problem
     return None
 
 
 def _site_links(path: str, prefix: str) -> str | None:
-    """No link on disk under the site directory, ignored or not, `public/` and dot
+    """No link on disk under the directory at `prefix`, ignored or not, `public/` and dot
     directories included, and none on the way from the checkout's top to it: the store and
     the gate read and write the worktree's `public/`, and a link there leads outside it
     (decision 48, ruling 5). The git directory is git's own and not walked."""
@@ -281,8 +288,6 @@ def _site_links(path: str, prefix: str) -> str | None:
         site = os.path.join(site, part)
         if os.path.islink(site):
             return f"{site} is a link; the way to the site directory holds no links"
-    if os.path.islink(path):
-        return f"{path} is a link; name the site directory by its own path"
     failed: list[OSError] = []
     for root, dirs, files in os.walk(site, onerror=failed.append, followlinks=False):
         if root == site and site == top:
@@ -330,12 +335,15 @@ def _site_tree(path: str, prefix: str) -> str | None:
     return None
 
 
-def checkout_refusal(path: str | os.PathLike, role: str) -> str | None:
+def checkout_refusal(path: str | os.PathLike, role: str,
+                     shared: str | None = None) -> str | None:
     """Why the `role` checkout (site or product) at `path` may not converge, or None. A
-    site checkout gets the site rules too (ignored files read, links, attributes)."""
+    site checkout gets the site rules too (ignored files read, links, attributes), over the
+    site directory and `shared`, its shared roles directory's `/`-terminated prefix in the
+    checkout, if it has one."""
     text = os.fspath(path)
     try:
-        problem = _rule(text, site=role == "site")
+        problem = _rule(text, site=role == "site", shared=shared)
     except _Hung as exc:
         problem = str(exc)
     if problem is None:
@@ -361,15 +369,15 @@ def _head(path: str) -> tuple[str | None, str | None]:
 
 
 def checked_commit(path: str | os.PathLike, role: str = "site", *,
-                   during: Callable[[], None] | None = None) -> str:
+                   during: Callable[[], None] | None = None, shared: str | None = None) -> str:
     """The commit the check vouched for: HEAD read before and after the whole check, the
     same commit on main both times, or Refused. Every reader of the run then reads this
     commit (the snapshot), never the worktree. `during` runs between the check and the
-    second read (a test moves HEAD there)."""
+    second read (a test moves HEAD there); `shared` as for `checkout_refusal`."""
     text = os.fspath(path)
     try:
         before = _head(text)[0]
-        refusal = checkout_refusal(text, role)
+        refusal = checkout_refusal(text, role, shared)
         if refusal is not None:
             raise Refused(refusal)
         if during is not None:
