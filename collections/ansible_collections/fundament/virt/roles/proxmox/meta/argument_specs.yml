@@ -94,16 +94,11 @@ argument_specs:
         type: list
         elements: str
         default:
-          - build-essential
-          - stress-ng
-          - trace-cmd
-          - git-lfs
           - python3
           - python3-proxmoxer
-          - ipmitool
-          - minicom
-          - picocom
-        description: The node's baseline packages; installed after the repositories.
+        description: The node's packages, installed after the repositories. The default is what
+          the product's roles need on a node; a site adds its tools (compilers, serial
+          terminals, IPMI clients) as a class or host value, never by a product default.
       proxmox_zfs_expire_snapshot:
         type: int
         default: 0

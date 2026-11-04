@@ -279,7 +279,7 @@ Role options a site may set; every other input is bound:
 | `proxmox_cluster_join_retries`, `_join_delay` | int | `30`, `10` | class | How long a joiner waits for the master's create |
 | `qnetd_packages` | list | `corosync-qnetd` | class | The quorum device's daemon |
 | `proxmox_backup_job_nfs_options` | str | `vers=4.2` | class | The mount options of an NFS dump storage |
-| `proxmox_packages` | list | a baseline | per host | The node's packages |
+| `proxmox_packages` | list | `python3`, `python3-proxmoxer` | class or host | The node's packages; a site lists its tools here (the product installs none of its own choosing) |
 | `proxmox_zfs_expire_snapshot` | int | `0`, never | class | Snapshot automount expiry, seconds |
 | `proxmox_bond_parameters` | dict | LACP, fast, miimon 100, layer3+4 | class | The set a bond without its own `mode` takes |
 | `proxmox_ceph_release` | str | `ceph-squid` | class | The Ceph repository directory for the node's release |
