@@ -30,9 +30,9 @@ class ActionModule(SecretAction):
         if unknown:
             return {"failed": True, "msg": "secret_gate: no slot derives "
                     + ", ".join(sorted(unknown))}
-        if self._task.check_mode:
-            absent = [ref for ref in wanted if not store.exists(ref)]
-            return {"changed": bool(absent), "absent": absent}
+        # Check mode too (fix-8): a generate slot is the product's own and the same whenever
+        # it is created, and a dry run without it fails at the first lookup; a missing stop
+        # slot fails it as it fails the real run, named, never prompted.
         result = store.gate([derived[ref] for ref in wanted])
         out = {"changed": bool(result.generated),
                "generated": {ref: dict(p.fields) for ref, p in result.generated.items()},

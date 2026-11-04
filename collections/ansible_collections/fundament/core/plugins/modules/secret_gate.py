@@ -13,6 +13,8 @@ description:
     stops before any change.
   - This is the bulk path. Missing values are created here, in one controller task with
     C(run_once), so parallel forks never queue on the store's lock (decision 34).
+  - Check mode acts the same. A C(generate) slot is created, so a dry run's lookups find
+    it, and C(generated) names it. A missing C(stop) slot fails the run.
   - An action plugin; this module only documents it.
 options:
   slots:

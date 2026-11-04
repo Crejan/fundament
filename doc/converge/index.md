@@ -493,6 +493,8 @@ without facts, `any_errors_fatal`, tagged `always`:
    `public_dir` the checkout's `public/`: a limited run creates values for its own hosts
    only, and a `stop` slot of a host outside the run does not stop it
    ([../secret-store/ansible.md#secret_gate](../secret-store/ansible.md#secret_gate)).
+   Under `--check` too: it creates a missing `generate` slot (the report names it on a
+   `generated:` line, its public half is to commit) and stops on a missing `stop` slot.
 
 Then one play per tier, in the model's `TIERS` order, with `hosts` from
 `fundament_run.tiers`, facts gathered, `force_handlers`. The include loop runs over

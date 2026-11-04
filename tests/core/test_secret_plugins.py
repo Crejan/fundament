@@ -254,6 +254,23 @@ def test_secret_gate_generates_and_lists(store):
     assert secret not in repr(result)
 
 
+def test_secret_gate_in_check_mode_creates_generate_slots_and_stops_on_stop(store, tmp_path,
+                                                                           monkeypatch):
+    """fix-8: a dry run gates as a real run: generated named, a missing stop slot fails."""
+    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
+
+    store.put("host/h1/bmc-login", b'{"a": "b"}')
+    result = action("secret_gate", {}, check_mode=True).run(task_vars=VARS)
+    assert not result.get("failed") and result["changed"]
+    assert set(result["generated"]) == {"host/h1/ssh-host-key", "service/idp/admin-password"}
+    assert "service/idp/admin-password" in mem(store).data
+    s = build_store(tmp_path / "two", slots=[derived("site/vendor-licence", "blob", "stop")])
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
+    result = action("secret_gate", {}, check_mode=True).run(task_vars=VARS)
+    assert result["failed"] and result["missing"] == ["site/vendor-licence"]
+    assert result["fundament_exit"] == 3
+
+
 def test_secret_gate_refuses_an_underived_ref(store):
     result = action("secret_gate", {"slots": ["site/nothing"]}).run(task_vars=VARS)
     assert result["failed"] and "no slot derives site/nothing" in result["msg"]
