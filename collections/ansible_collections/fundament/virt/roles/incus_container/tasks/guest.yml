@@ -123,12 +123,48 @@
   when: [*ct_nic_set_when1, *ct_nic_set_when2]
   changed_when: true
 
+# fix-16: the device `mpN` of a path is the one the guest holds; see lxc_container.
+- name: "Read the disk devices of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [incus, config, device, show, "{{ _ct.name }}"]
+  register: _ct_device_show
+  changed_when: false
+  check_mode: false
+
+- name: "Number the disk devices of {{ _ct.name }} from its live config"
+  ansible.builtin.set_fact:
+    _ct_mounts: "{{ _ct.mounts | fundament.virt.mount_numbers(_ct_live_mps) }}"
+    _ct_mount_strays: "{{ _ct.mounts | fundament.virt.mount_strays(_ct_live_mps) }}"
+  vars:
+    _ct_live_mps: "{{ _ct_device_show.stdout | from_yaml | fundament.virt.incus_mount_points }}"
+
+- name: "Say which number each disk device of {{ _ct.name }} has, and why"
+  ansible.builtin.debug:
+    msg: "{{ [_ct.name ~ ': mount numbers'] + _ct_mounts | map(attribute='said') | list
+             + _ct_mount_strays | map(attribute='said') | list }}"
+  when: _ct_mounts | length > 0 or _ct_mount_strays | length > 0
+
+# `device set` on a name rewrites its path: a pinned name another path holds is refused.
+- name: "Refuse a pinned disk device of {{ _ct.name }} that holds another mount"
+  ansible.builtin.assert:
+    that: item.moved_from is none and _live in ['', item.dest]
+    fail_msg: >-
+      mp{{ item.slot }} on {{ _ct.name }} is `{{ _live or '(none)' }}`, and {{ item.dest }} is
+      {{ ('mp' ~ item.moved_from) if item.moved_from is not none else 'nowhere' }} today. Pin
+      the number the guest holds, or drop the pin and let the live number stand.
+    quiet: true
+  vars:
+    _live: "{{ (_ct_device_show.stdout | from_yaml | fundament.virt.incus_mount_points).get(item.slot, '') }}"
+  loop: "{{ _ct_mounts | selectattr('why', 'equalto', 'pinned') | list }}"
+  loop_control:
+    label: "mp{{ item.slot }} -> {{ item.dest }}"
+
 - name: "Say which disk devices of {{ _ct.name }} the real run attaches"
   ansible.builtin.debug:
     msg: "{{ _ct.name }}: incus config device add {{ _ct.name }} mp{{ item.slot }} disk {{ _disk | join(' ') }}"
   vars: &ct_disk_vars
     _disk: "{{ ['source=' ~ item.src, 'path=' ~ item.dest, 'shift=' ~ ('true' if item.shift else 'false')] + (['readonly=true'] if item.ro else []) }}"
-  loop: "{{ _ct.mounts }}"
+  loop: "{{ _ct_mounts }}"
   loop_control: &ct_disk_label
     label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
   when:
@@ -140,7 +176,7 @@
   ansible.builtin.command:
     argv: "{{ ['incus', 'config', 'device', 'add', _ct.name, 'mp' ~ item.slot, 'disk'] + _disk }}"
   vars: *ct_disk_vars
-  loop: "{{ _ct.mounts }}"
+  loop: "{{ _ct_mounts }}"
   loop_control: *ct_disk_label
   when: *ct_disk_add_when
   changed_when: true
@@ -149,7 +185,7 @@
   ansible.builtin.debug:
     msg: "{{ _ct.name }}: incus config device set {{ _ct.name }} mp{{ item.slot }} {{ _disk | join(' ') }} (unconditionally)"
   vars: *ct_disk_vars
-  loop: "{{ _ct.mounts }}"
+  loop: "{{ _ct_mounts }}"
   loop_control: *ct_disk_label
   when:
     - ansible_check_mode
@@ -161,7 +197,7 @@
   ansible.builtin.command:
     argv: "{{ ['incus', 'config', 'device', 'set', _ct.name, 'mp' ~ item.slot] + _disk }}"
   vars: *ct_disk_vars
-  loop: "{{ _ct.mounts }}"
+  loop: "{{ _ct_mounts }}"
   loop_control: *ct_disk_label
   when: *ct_disk_set_when
   changed_when: true

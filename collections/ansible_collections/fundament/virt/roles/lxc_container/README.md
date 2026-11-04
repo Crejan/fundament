@@ -11,7 +11,9 @@ tunnels need); `lxc_container_storage`, `lxc_container_disk` when the placement 
 `lxc_container_template_storage`.
 
 Traps: create-only values are refused, not ignored (privilege); a disk change is not reconciled.
-`pct set -mpN` replaces a slot silently, so a foreign slot is refused. `resolv.conf` is regenerated at
+A mount is its path: `pct set -mpN` replaces whatever holds `mpN`, so each path keeps the number
+the live config holds, a new one takes the lowest free number, a pinned `slot` that holds another path
+is refused, and a number the model no longer has is named and left (removal by hand). `resolv.conf` is regenerated at
 start only, so a changed resolver is also written live; a guest whose `resolver_owner` is `mesh` gets
 none, its mesh client writes the file. A firewall with an interface rule is refused.
 A guest's tunnel (a `wireguard` interface with its own attachment) is no NIC: the node bridges nothing

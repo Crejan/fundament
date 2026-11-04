@@ -882,10 +882,13 @@ def _mount_rows(spec: GuestSpec) -> list[dict[str, Any]]:
     rows = []
     for m in spec.mounts:
         src = f"{m.host_path}/{m.subdir}" if m.subdir else m.host_path
-        rows.append({"slot": m.slot, "src": src, "dest": m.path, "ro": m.ro, "shift": m.shift,
+        rows.append({"src": src, "dest": m.path, "ro": m.ro, "shift": m.shift,
                      # A dataset's own mountpoint must be the dataset: a directory made here
                      # would hide a missing one. Any other source no dataset owns.
-                     "ensure": bool(m.subdir) or not m.source.startswith("dataset ")})
+                     "ensure": bool(m.subdir) or not m.source.startswith("dataset "),
+                     # fix-16: the number is the role's to keep from the live config; a row
+                     # carries one only where the site pins it.
+                     **({"slot": m.slot} if m.slot is not None else {})})
     return rows
 
 

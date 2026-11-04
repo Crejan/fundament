@@ -65,20 +65,22 @@ def test_a_vm_spec(site):
         guest(site, "hv1")
 
 
-def test_guest_mounts_keep_declared_slots(site, copy):
+def test_guest_mounts_are_paths_with_a_pinned_slot_kept(site, copy):
+    """fix-16: a mount is its guest and its path; only a pinned row carries a number, the rest
+    come in the order of their source and the role numbers them from the live config."""
     assert guest_mounts(site, "store") == [
         GuestMount(2, "dataset tank/homes", "/tank/homes", "/srv/homes", False, None, True)]
     # jump receives its certificate by share: its own directory of the issuer's store, read-only.
     assert guest_mounts(site, "jump") == [
-        GuestMount(0, "certificates tank/certs", "/tank/certs", "/etc/ssl/acme", True,
+        GuestMount(None, "certificates tank/certs", "/tank/certs", "/etc/ssl/acme", True,
                    "wiki.example.org", False),
-        GuestMount(1, "share scratch", "/scratch", "/scratch", True, "shared", False)]
+        GuestMount(None, "share scratch", "/scratch", "/scratch", True, "shared", False)]
     copy.replace("storage.yml", "mounts: [{host: store, path: /srv/homes, slot: 2, shift: true}]",
                  "mounts: [{host: store, path: /srv/homes, slot: 0}]")
     copy.replace("storage.yml", "binds:\n      - {host: jump,", "binds:\n      - {host: store,")
     mounts = guest_mounts(copy.load(), "store")
     assert [(m.slot, m.source) for m in mounts] == [(0, "dataset tank/homes"),
-                                                    (1, "share scratch")]
+                                                    (None, "share scratch")]
 
 
 def test_memory_budget(site, second):
@@ -133,6 +135,8 @@ def test_connection(site):
      "share scratch bind on jump: parent hv1 does not mount the share"),
     ("storage.yml", "{host: jump, path: /scratch, ro: true, subdir: shared}",
      "{host: store, path: /scratch, slot: 2}", "slot 2 on store is dataset tank/homes's already"),
+    ("storage.yml", "{host: jump, path: /scratch, ro: true, subdir: shared}",
+     "{host: store, path: /srv/homes}", "share scratch: /srv/homes on store is mounted already"),
 ])
 def test_guest_refusals(copy, rel, old, new, problem):
     copy.replace(rel, old, new)
@@ -298,7 +302,7 @@ def test_a_volume_hands_a_directory_to_a_guest_of_its_host(copy):
                  "data: {host: spoke1, mount: /srv/data, size: 100, type: ssd}\n"
                  "  chat: {host: hv1, mount: /srv/chat, size: 10, "
                  "mounts: [{host: store, path: /chat, subdir: state, shift: true}]}")
-    assert GuestMount(0, "volume chat", "/srv/chat", "/chat", False, "state", True) \
+    assert GuestMount(None, "volume chat", "/srv/chat", "/chat", False, "state", True) \
         in guest_mounts(copy.load(), "store")
 
 

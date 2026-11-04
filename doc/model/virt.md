@@ -119,13 +119,19 @@ is a third source: a `share` certificate delivery derives a read-only mount
 row into its consumer
 ([edge.md#tls-and-certificate-delivery](edge.md#tls-and-certificate-delivery)).
 
-Mount slots are a container's: a dataset mount or a share bind on a VM is
+Mount rows are a container's: a dataset mount or a share bind on a VM is
 refused, naming the dataset or share and the VM. A VM reaches storage
 through its own `storage`.
 
-`guest_mounts(site, host)` assigns slots: declared slots are kept, the
-rest take the free slots in the order of their source. A slot taken twice
-is refused. The source of a dataset mount on the parent is the dataset's
+A mount is its guest and its `path` (fix-16): a path twice on one guest
+is refused. `guest_mounts(site, host)` gives the rows in the order of their
+source's name and no number: the mount number (`mpN`) is the hypervisor's,
+and the container role keeps the one the live config holds for each path,
+gives a new path the lowest number nobody holds (a fresh guest numbers in
+the rows' order) and never reuses or removes a number the model no longer
+has. `slot` pins a number where something outside the product expects it
+(a hand-written hook, a backup exclusion by `mpN`); a slot pinned twice is
+refused at load, a pinned slot that holds another path at converge. The source of a dataset mount on the parent is the dataset's
 on-host mountpoint
 ([storage.md#pools-and-datasets](storage.md#pools-and-datasets)).
 

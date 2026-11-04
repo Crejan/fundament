@@ -934,7 +934,7 @@ class MountRow:
     from a share's mount on the guest's parent (`shares[].binds`)."""
     host: str
     path: str
-    slot: int | None  # the guest's fixed mount slot; None: assigned in name order
+    slot: int | None  # a pinned mount number (`mpN`); None: the role keeps the live one
     ro: bool
     subdir: str | None  # a directory inside the source
     shift: bool  # id-shifted (an unprivileged guest writes as its own ids)

@@ -148,7 +148,12 @@ Traps:
 - **Create-only values.** A changed privilege or a vmid holding another hostname is refused. A changed
   template, storage or disk size is ignored on an existing guest, without a message; rebuild it.
 - **Proxmox re-serialises `netN`,** so NICs are compared marker by marker.
-- **`pct set -mpN` replaces a slot silently,** so a slot the live config gives to another target is refused.
+- **A mount is its path, not its number** (fix-16). `pct set -mpN` replaces whatever holds `mpN`
+  silently, so the role reads `pct config` first: a path the guest holds keeps its `mpN`, a new path takes
+  the lowest number nobody holds (a fresh guest: in the rows' order), a pinned `slot` is taken as it is
+  and refused where another path holds it or its path sits under another number. A number whose path
+  the model no longer has is named in every run and left as it is; removing it (`pct set <vmid> -delete
+  mpN`) is by hand. Each number and its reason is a debug line of the run, the dry run's too.
 - **`resolv.conf` is regenerated at start only,** so a changed resolver is also written live.
 - **One owner of the resolver** (fix-11): a guest record's `resolver_owner` is `mesh` where the guest
   uses its mesh client's resolver; then neither the container nor the VM role sets a nameserver or
@@ -235,8 +240,8 @@ start; bootstrap; firewall. A guest is reached by ssh with its host as the hop.
 Inputs, bound: `incus_container_guests`, `incus_container_automation_key`. A `forwards` row through the host
 becomes a `nat=true` proxy device, so the guest sees the client's own address.
 
-Traps: the MAC is authoritative and re-applied; a licence hostid can be it. A device's index is its mount slot,
-a proxy's its position. A dir pool has no quota: leave `disk` out, or Incus errors at creation. Only the first
+Traps: the MAC is authoritative and re-applied; a licence hostid can be it. A disk device `mpN` is numbered
+as in `lxc_container`, from `incus config device show` (fix-16); a proxy's index is its position. A dir pool has no quota: leave `disk` out, or Incus errors at creation. Only the first
 NIC is attached.
 
 ## What a site provides

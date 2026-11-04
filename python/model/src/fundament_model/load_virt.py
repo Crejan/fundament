@@ -532,7 +532,8 @@ def _check_carried(site: Site, addresses: list[Address]) -> list[str]:
 
 
 def check_mounts(site: Site) -> list[str]:
-    """Share binds: a guest of a host that mounts the share; one slot per guest."""
+    """Share binds: a guest of a host that mounts the share; a mount is its guest and its
+    path (fix-16), so a path twice on one guest is refused, and so is a pinned slot twice."""
     problems: list[str] = []
     slots: dict[tuple[str, int], str] = {}
     for share in site.storage.shares.values():
@@ -552,6 +553,12 @@ def check_mounts(site: Site) -> list[str]:
                                 "the share (none of its classes is in the share's mount)")
     rows = [(f"dataset {d.name}", r) for d in site.storage.datasets.values() for r in d.mounts]
     rows += [(f"share {s.name}", r) for s in site.storage.shares.values() for r in s.binds]
+    rows += [(f"volume {v.name}", r) for v in site.storage.volumes.values() for r in v.mounts]
+    paths: set[tuple[str, str]] = set()
+    for source, row in rows:
+        if (row.host, row.path) in paths:
+            problems.append(f"{source}: {row.path} on {row.host} is mounted already")
+        paths.add((row.host, row.path))
     for source, row in rows:
         if row.slot is None:
             continue

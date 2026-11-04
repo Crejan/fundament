@@ -928,9 +928,14 @@ share)` adds the defaults). SMB: `smb`
 One mount row serves both homes of a mounted directory: `{host, path, slot?,
 ro?, subdir?, shift?}` under `datasets[].mounts` (the dataset, on the
 pool's host or one of its guests) and `shares[].binds` (the share's mount
-on the guest's parent, which must mount the share). `slot` is the guest's
-fixed mount slot, unique per guest; `subdir` a relative directory inside
-the source; `shift` maps ids for an unprivileged guest.
+on the guest's parent, which must mount the share). A mount is its guest
+and its `path`: a path twice on one guest is refused. The hypervisor's mount
+number (`mpN`) is no model fact: the container role keeps the number the
+live config holds for a path and gives a new path the lowest free one.
+`slot` pins a number, the exception for something outside the product that
+expects it; unique per guest, and refused at converge where the live config
+holds another path there. `subdir` is a relative directory inside the
+source; `shift` maps ids for an unprivileged guest.
 
 ### backups.yml
 
@@ -978,8 +983,8 @@ the source; `shift` maps ids for an unprivileged guest.
 
 Queries: `guest(site, host)` (vmid, node, size, `onboot`, startup, storages,
 image, NICs with the parent's bridge, mounts, the kind's keys),
-`guest_mounts` (declared slots kept, the rest take the free slots in the
-order of their source), `memory_budget(site, node)` (the profile's memory
+`guest_mounts` (the guest's mount rows in the order of their source, a
+pinned slot carried, no number otherwise), `memory_budget(site, node)` (the profile's memory
 less its reserve against the guests that start with the node, a guest
 without `memory` counted at its kind's default,
 `guests.GUEST_MEMORY_DEFAULT`: 512 MiB for a container and a VM, the

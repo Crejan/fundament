@@ -29,7 +29,7 @@ class Nic:
 
 @dataclass(frozen=True)
 class GuestMount:
-    slot: int
+    slot: int | None  # a pinned `mpN`; None: the role keeps the live number or takes a free one
     source: str  # `dataset <pool/path>` or `share <name>`
     host_path: str  # the directory on the parent
     path: str  # where the guest sees it
@@ -148,8 +148,10 @@ def onboot(site: Site, host: Host) -> bool:
 
 
 def guest_mounts(site: Site, host: str) -> list[GuestMount]:
-    """Every directory mounted into the guest: rows with a slot keep it, the rest
-    take the free slots in the order of their source's name."""
+    """Every directory mounted into the guest, known by its path (fix-16), in the order of
+    its source's name: the order a new guest's numbers are given in. The number (`mpN`) is
+    the hypervisor's: the role keeps the one the live config holds for a path and gives a
+    new path the lowest free one; only a row that pins `slot` carries it."""
     from .datasets import zfs_dataset  # the storage queries import this module
 
     _guest(site, host)
@@ -169,13 +171,8 @@ def guest_mounts(site: Site, host: str) -> list[GuestMount]:
         dataset, directory = share
         rows.append((f"certificates {dataset}", zfs_dataset(site, dataset).mountpoint,
                      MountRow(host, CERT_MOUNT, None, True, directory, False)))
-    taken = {r.slot for _, _, r in rows if r.slot is not None}
-    free = (n for n in range(256) if n not in taken)
-    out = []
-    for source, host_path, row in sorted(rows, key=lambda x: (x[2].slot is None, x[0])):
-        slot = row.slot if row.slot is not None else next(free)
-        out.append(GuestMount(slot, source, host_path, row.path, row.ro, row.subdir, row.shift))
-    return sorted(out, key=lambda m: m.slot)
+    return [GuestMount(row.slot, source, host_path, row.path, row.ro, row.subdir, row.shift)
+            for source, host_path, row in sorted(rows, key=lambda x: x[0])]
 
 
 def guest(site: Site, host: str) -> GuestSpec:

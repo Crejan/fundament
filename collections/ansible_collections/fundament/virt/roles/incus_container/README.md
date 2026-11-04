@@ -7,5 +7,5 @@ inbound firewall from outside. A guest is an inventory host reached with its Inc
 Inputs: bound (`bind_incus_container`; a `forwards` row through the host is a `nat=true` proxy device).
 
 Traps: the MAC is authoritative (a licence hostid can be it) and re-applied. `shift` comes from the mount
-row; set it where the guest's own root must own the directory. A device index is its mount slot; a proxy's is
-positional. A placement still names a `vmid`, which Incus does not read.
+row; set it where the guest's own root must own the directory. A disk device `mpN` keeps the number the live
+config holds for its path, as in `lxc_container`; a proxy's index is positional. A placement still names a `vmid`, which Incus does not read.
