@@ -170,6 +170,12 @@ Traps:
 - **Firewall.** The rule set is applied in one `pct exec`, so an abort cannot strand it half-open, and a
   hash in the guest decides whether it runs. A flow to an interface is refused. ICMP is left to ufw's own
   rules. A guest with no flows admits nothing inbound and is reached through `pct`.
+- **The previous state file is adopted** (fix-17). A guest that holds only `/var/lib/ansible-ufw-state.sha1`,
+  an earlier generation's name, keeps its live firewall: the run records the model's hash under
+  `/var/lib/fundament-ufw-state.sha1` instead of resetting it, and the dry run says so. That hash is of
+  another rule structure and never matches, so the model's rules apply at the guest's next rule change;
+  delete the old file in the guest to apply them now. The read of the old name can go once every
+  container of every site has been converged by a release with this rule (each then holds the new file).
 - **An unpinned MAC is derived from the IPv4 address,** so a rebuilt guest keeps its reservation.
 - **A guest's tunnel is no NIC.** An attachment on a container's `wireguard` interface gets no `netN`
   and no bridge on the node; the container dials it (`fundament.network.wireguard_spoke`, class
