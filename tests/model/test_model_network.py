@@ -53,6 +53,33 @@ def test_a_carried_bridge_gives_the_guest_its_nic_and_the_parent_nothing(site):
     assert (row["cidr"], row["ports"], row["accept_ra"]) == ("", ["vlan30"], False)
 
 
+def test_a_bridge_pins_its_mac_to_a_port_beneath_it(copy):
+    """lab-fix-a: `mac_from` names a port under the bridge, through vlans and bonds; the node's
+    bridge stanza carries that MAC, so the address survives a bond failover. Without it the
+    kernel chooses."""
+    copy.replace("hosts/hv1.yml", "{name: vmbr2, type: bridge,",
+                 "{name: vmbr2, type: bridge, mac_from: lan0,")
+    bridges = {b["name"]: b for b in bind_proxmox(copy.load(), "hv1")["proxmox_network"]["bridges"]}
+    assert bridges["vmbr2"]["mac"] == "02:00:00:00:01:01"  # lan0's, via vlan20 and vmbr0
+    assert bridges["vmbr0"]["mac"] == ""
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("{name: vmbr2, type: bridge,", "{name: vmbr2, type: bridge, mac_from: bmc,",
+     "interface vmbr2: mac_from bmc is no port beneath vmbr2 with a MAC of its own"),
+    ("{name: vmbr2, type: bridge,", "{name: vmbr2, type: bridge, mac_from: vlan20,",
+     "interface vmbr2: mac_from vlan20 is no port beneath vmbr2 with a MAC of its own"),
+    ("{name: vmbr2, type: bridge,",
+     '{name: vmbr2, type: bridge, mac: "02:00:00:00:01:01", mac_from: lan0,',
+     "interface vmbr2: mac and mac_from; a bridge pins its MAC one way"),
+    ("parent: vmbr0, bridge: vmbr2}", "parent: vmbr0, bridge: vmbr2, mac_from: lan0}",
+     "interface vlan20: mac_from on a vlan; only a bridge takes a port's MAC"),
+])
+def test_a_bad_mac_from_is_refused(copy, old, new, problem):
+    copy.replace("hosts/hv1.yml", old, new)
+    fails(copy, problem)
+
+
 @pytest.mark.parametrize("rel, old, new, problem", [
     ("hosts/hv1.yml", BRIDGE, "  - {name: vmbr3, type: bridge, carries: nowhere}\n",
      "interface vmbr3: carries nowhere, which is no segment"),

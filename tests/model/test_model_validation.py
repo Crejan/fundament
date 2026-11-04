@@ -50,6 +50,42 @@ def test_duplicate_mac(copy):
                 "container store interface net0")
 
 
+SHARED = ', shared_mac: true, why: "the licence hostid, one instance per L2 domain"}'
+
+
+def test_one_mac_on_two_hosts_needs_the_acknowledgement_on_both_and_no_common_segment(copy):
+    """lab-fix-a: a licence hostid lives on two hosts of separate L2 domains; both NIC rows say
+    `shared_mac` with a `why`, and the hosts share no segment. Anything less is a duplicate."""
+    copy.replace("hosts/spoke1.yml", '{name: eth0, type: ethernet, mac: "02:00:00:00:05:01"}',
+                 '{name: eth0, type: ethernet, mac: "02:00:00:00:03:01"' + SHARED)
+    fails(copy, "duplicate mac 02:00:00:00:03:01: machine desk1 interface lan0 and cloud_vm "
+                "spoke1 interface eth0; shared_mac with a why on both rows admits it where the "
+                "hosts share no segment")
+    copy.replace("hosts/desk1.yml", '{name: lan0, type: ethernet, mac: "02:00:00:00:03:01"}',
+                 '{name: lan0, type: ethernet, mac: "02:00:00:00:03:01"' + SHARED)
+    site = copy.load()
+    assert site.hosts["desk1"].interfaces[0].shared_mac is True
+    # The same on a host that shares the office segment with desk1: refused.
+    copy.replace("hosts/store.yml", '{name: net0, type: ethernet, mac: "02:00:00:00:02:01"}',
+                 '{name: net0, type: ethernet, mac: "02:00:00:00:03:01"' + SHARED)
+    fails(copy, "duplicate mac 02:00:00:00:03:01: machine desk1 interface lan0 and container "
+                "store interface net0; both carry shared_mac, yet the hosts share segment office")
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ('mac: "02:00:00:00:03:01"}', 'mac: "02:00:00:00:03:01", shared_mac: true}',
+     "interface lan0: shared_mac without why; the operator says what shares it"),
+    ('mac: "02:00:00:00:03:01"}', 'mac: "02:00:00:00:03:01", why: because}',
+     "interface lan0: why explains shared_mac and nothing else"),
+    ("match: {driver: iwlwifi, wireless: true}}",
+     "match: {driver: iwlwifi, wireless: true}, shared_mac: true, why: because}",
+     "interface wl0: shared_mac on an interface without a MAC of its own"),
+])
+def test_a_bad_shared_mac_is_refused(copy, old, new, problem):
+    copy.replace("hosts/desk1.yml", old, new)
+    fails(copy, problem)
+
+
 def test_mac_read_as_a_number(copy):
     copy.replace("hosts/desk1.yml", '"02:00:00:00:03:01"', "12:34:56:12:34:56")
     fails(copy, "host desk1 interface lan0: MAC")

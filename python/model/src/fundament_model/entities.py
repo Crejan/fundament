@@ -516,6 +516,13 @@ class Interface:
     static: str | None = None
     # fix-a: the segment a bridge carries for guests, the host holding no address on it
     carries: str | None = None
+    # lab-fix-a: a bridge pins its MAC to a port beneath it, so the address survives a bond
+    # failover; None: the kernel's choice (the first port that joins)
+    mac_from: str | None = None
+    # lab-fix-a: the operator's acknowledgement that this NIC's MAC is on one other host too
+    # (a licence hostid on two L2 domains), and the reason; never a default
+    shared_mac: bool = False
+    why: str | None = None
 
 
 @dataclass(frozen=True)

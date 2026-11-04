@@ -35,6 +35,15 @@ Load-bearing rules:
   transfer link) is a one-row segment of role `backend`. There is no
   segment-less address kind, so every address still resolves as (segment,
   index).
+- A bridge may pin its MAC to a port beneath it, `mac_from: <port>` (through
+  vlans and bonds; the port has a MAC of its own), so the node's address
+  survives a bond failover; the node's bridge stanza carries it
+  (`proxmox_network`). Without it the kernel chooses. Never with `mac`.
+- A MAC is unique across the site: `duplicate mac` names both rows. One
+  exception, the operator's acknowledgement and never a default: two NICs on
+  two hosts that share no segment may carry one MAC when both rows say
+  `shared_mac: true` with a `why` (a licence hostid, one instance per L2
+  domain). An attachment row's MAC never shares.
 
 - `carries: <segment>` on a bridge: the parent bridges the segment for its
   guests and holds nothing on it. No row, so no address, no DNS name, no DHCP

@@ -234,7 +234,8 @@ _KEY = re.compile(r"(wan|lan|opt[1-9][0-9]*)")
 _PCI = re.compile(r"([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 INTERFACE_KEYS = ("name", "type", "mac", "members", "parent", "bridge", "description", "mtu",
                   "dhcp", "coalesce", "match", "mode", "primary", "uplink", "role", "far_end",
-                  "key", "listen_port", "peers", "static", "carries")
+                  "key", "listen_port", "peers", "static", "carries",
+                  "mac_from", "shared_mac", "why")  # lab-fix-a
 
 
 def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
@@ -326,7 +327,25 @@ def _interface(c: Check, spec: dict, here: str) -> Interface | None:
         far_end=far_end, key=key,
         listen_port=c.integer(spec, "listen_port", here, default=None, low=1, high=65535),
         peers=_peers(c, spec.get("peers"), here), static=_static_address(c, spec, here),
-        carries=c.text(spec, "carries", here, default=None, pattern=NAME))
+        carries=c.text(spec, "carries", here, default=None, pattern=NAME),
+        mac_from=c.text(spec, "mac_from", here, default=None, pattern=NAME),
+        shared_mac=c.flag(spec, "shared_mac", here),
+        why=c.text(spec, "why", here, default=None))
+
+
+def _beneath(by_name: dict[str, Interface], bridge: str) -> set[str]:
+    """Every interface under a bridge: its ports, their members and parents, and so on down."""
+    out: set[str] = set()
+    todo = [i.name for i in by_name.values() if i.bridge == bridge]
+    while todo:
+        name = todo.pop()
+        if name in out or name not in by_name:
+            continue
+        out.add(name)
+        iface = by_name[name]
+        todo += list(iface.members) + ([iface.parent] if iface.parent else [])
+        todo += [i.name for i in by_name.values() if i.bridge == name]
+    return out
 
 
 def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
@@ -384,6 +403,23 @@ def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
                   "segment")
         if iface.carries and (iface.dhcp or iface.static or iface.role):
             c.add(f"{here}: carries {iface.carries}, so it holds no address and has no role")
+        # lab-fix-a
+        if iface.mac_from and iface.type != "bridge":
+            c.add(f"{here}: mac_from on a {iface.type}; only a bridge takes a port's MAC")
+        elif iface.mac_from and iface.mac:
+            c.add(f"{here}: mac and mac_from; a bridge pins its MAC one way")
+        elif iface.mac_from:
+            source = by_name.get(iface.mac_from)
+            if iface.mac_from not in _beneath(by_name, iface.name) or source is None \
+                    or not source.mac:
+                c.add(f"{here}: mac_from {iface.mac_from} is no port beneath {iface.name} "
+                      "with a MAC of its own")
+        if iface.shared_mac and not (iface.mac and iface.type == "ethernet"):
+            c.add(f"{here}: shared_mac on an interface without a MAC of its own")
+        if iface.shared_mac and not iface.why:
+            c.add(f"{here}: shared_mac without why; the operator says what shares it")
+        if iface.why and not iface.shared_mac:
+            c.add(f"{here}: why explains shared_mac and nothing else")
     return tuple(out)
 
 
@@ -613,20 +649,35 @@ def validate_hosts(c: Check, site: Site) -> None:
             other = vmids.setdefault(host.placement.vmid, host.name)
             if other != host.name:
                 c.add(f"{where}: vmid {host.placement.vmid} is {other}'s already")
-    macs: dict[str, str] = {}
+    # lab-fix-a: one MAC on two hosts is a refusal unless both NIC rows carry `shared_mac` and
+    # the hosts share no segment (a licence hostid on two L2 domains): the operator's
+    # acknowledgement, never a default. An attachment row's MAC never shares.
+    macs: dict[str, tuple[str, str | None, bool]] = {}
+    segments_of_host: dict[str, set[str]] = {}
+    for row in site.rows:
+        segments_of_host.setdefault(row.owner, set()).add(row.segment)
 
-    def seen(mac: str, here: str) -> None:
-        other = macs.setdefault(mac, here)
-        if other != here:
-            c.add(f"duplicate mac {mac}: {other} and {here}")
+    def seen(mac: str, here: str, host: str | None = None, shared: bool = False) -> None:
+        other = macs.setdefault(mac, (here, host, shared))
+        if other[0] == here:
+            return
+        common = sorted(segments_of_host.get(other[1] or "", set())
+                        & segments_of_host.get(host or "", set()))
+        if other[2] and shared and not common:
+            return
+        why = (f"; both carry shared_mac, yet the hosts share segment {', '.join(common)}"
+               if other[2] and shared else "; shared_mac with a why on both rows admits it "
+               "where the hosts share no segment")
+        c.add(f"duplicate mac {mac}: {other[0]} and {here}{why}")
 
     for host in site.hosts.values():
         for iface in host.interfaces or ():
             # A bridge or a bond carries a member's MAC: no duplicate.
             if iface.mac and iface.type == "ethernet":
-                seen(iface.mac, f"{host.kind} {host.name} interface {iface.name}")
+                seen(iface.mac, f"{host.kind} {host.name} interface {iface.name}", host.name,
+                     iface.shared_mac)
     for row in site.rows:
         if row.mac:
-            seen(row.mac, f"attachments {row.segment} {row.index} ({row.owner})")
+            seen(row.mac, f"attachments {row.segment} {row.index} ({row.owner})", row.owner)
 
 

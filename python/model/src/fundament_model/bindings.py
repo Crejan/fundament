@@ -576,9 +576,10 @@ def guests_on(site: Site, node: str, kind: str) -> list[str]:
     return [h.name for h in sorted(found, key=lambda h: h.placement.vmid)]
 
 
-def _bridge_row(iface: Any, ports: list[str], rec: Any, gw: tuple[str | None, str | None],
-                extra_routes: list[dict[str, str]], ra: bool) -> dict[str, Any]:
-    return {"name": iface.name, "ports": ports, "mac": (iface.mac or "").lower(),
+def _bridge_row(iface: Any, ports: list[str], mac: str | None, rec: Any,
+                gw: tuple[str | None, str | None], extra_routes: list[dict[str, str]],
+                ra: bool) -> dict[str, Any]:
+    return {"name": iface.name, "ports": ports, "mac": (mac or "").lower(),
             "mtu": iface.mtu or 0, "cidr": rec.cidr if rec else "",
             "cidr6": (rec.cidr6 or "") if rec else "", "gateway": gw[0] or "",
             "gateway6": gw[1] or "", "routes": extra_routes, "accept_ra": ra}
@@ -608,6 +609,12 @@ def proxmox_network(site: Site, host: str) -> dict[str, Any]:
 
     plain = [i for i in ifaces if i.type == "ethernet" and i.name != BMC_INTERFACE
              and not (i.match or {}).get("wireless")]
+    by_name = {i.name: i for i in ifaces}
+
+    def bridge_mac(iface: Any) -> str | None:
+        # lab-fix-a: `mac_from` pins the bridge to a port beneath it (the load checked it).
+        return by_name[iface.mac_from].mac if iface.mac_from else iface.mac
+
     return {
         "ports": [{"name": i.name, "mtu": i.mtu or 0,
                    "cidr": addrs[i.name].cidr if i.name in addrs else ""}
@@ -617,8 +624,8 @@ def proxmox_network(site: Site, host: str) -> dict[str, Any]:
                    "primary": i.primary or ""} for i in ifaces if i.type == "bond"],
         "vlans": [{"name": i.name, "raw": i.parent or ""} for i in ifaces if i.type == "vlan"],
         "bridges": [_bridge_row(i, [p.name for p in ifaces if p.bridge == i.name],
-                                addrs.get(i.name), gw(i.name), routed(addrs.get(i.name)),
-                                i.name in ra)
+                                bridge_mac(i), addrs.get(i.name), gw(i.name),
+                                routed(addrs.get(i.name)), i.name in ra)
                     for i in ifaces if i.type == "bridge"],
     }
 

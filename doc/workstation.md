@@ -119,7 +119,7 @@ converge. It only touches peers its own file has listed. Runs after `wg0` exists
 | Service of type `dcv-license` | `services.yml` | The license server, with flows from the seats to `rlm` and `isv` | A scalar per group |
 | An FQDN for the license host, resolvable from the seats | `hosts/`, DNS | The endpoint is `<rlm>@<fqdn>`, so moving it is a DNS edit | One DNS name |
 | Slots `service/<license>/license-file`, `isv-settings` | store; a second instance points at the first with `secrets:` | The signed license and `nice.set`, gate stop. The license's `HOST` port must be 5053 and its `ISV` port 5054, or the site overrides the endpoints | Two files |
-| The licensed MAC on the license host's port | `hosts/<name>.yml` | RLM's host id; the model refuses one MAC on two hosts, so two instances on separate L2 domains need the operator's call | The container's MAC |
+| The licensed MAC on the license host's port | `hosts/<name>.yml` | RLM's host id; one MAC on two hosts is refused unless both NIC rows say `shared_mac: true` with a `why` and the hosts share no segment (two instances on separate L2 domains, [model/hosts.md](model/hosts.md#interfaces)) | The container's MAC |
 | `dcv_server_token_ttl` (int, default 28800) | class | Connect token lifetime, seconds | 8 h on desktops, a day on cloud nodes |
 | `dcv_server_idle_timeout` (int, default 1080) | class | Minutes before an idle client drops | 18 h |
 | `dcv_server_host_mode` (`fqdn`, `public_ip`) | class | What the connect URL names | Public address on cloud nodes |

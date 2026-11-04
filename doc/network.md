@@ -228,6 +228,8 @@ Traps:
 | `static` | interface | cidr | an address without a segment; never with `dhcp` |
 | `role` | interface | enum | a port lldp leaves out, however it is addressed |
 | `mac` on a bond | interface | str | member 0's; refused without |
+| `mac_from: <port>` on a bridge | interface | str | the bridge's MAC pinned to a port beneath it; the kernel's choice without (lab-fix-a) |
+| `shared_mac: true`, `why` on a NIC | interface | bool, str | one MAC on two hosts that share no segment, both rows flagged: the operator's acknowledgement (lab-fix-a) |
 | `network_managed: false` | host | bool | a spare that keeps its installer's network |
 | `network_interfaces_bond_parameters` | class | map | when the switch wants another set |
 | `network_interfaces_unmanage_bmc_nic` | hardware row or class | bool | a board's USB gadget NIC |
