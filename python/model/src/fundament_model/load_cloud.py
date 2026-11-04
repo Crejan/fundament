@@ -78,7 +78,7 @@ def cloud_of(c: Check, data: Any) -> Cloud:
         here = f"estate {name}"
         if not named(c, name, here) or not c.mapping(
                 raw, here, ESTATE_REQUIRED,
-                ("standby", "automation_keys", *ESTATE_DEFAULTS)):
+                ("standby", "management_peer", "automation_keys", *ESTATE_DEFAULTS)):
             continue
         warm = raw["warm"]
         if c.mapping(warm, f"{here} warm", WARM_KEYS):
@@ -98,6 +98,7 @@ def cloud_of(c: Check, data: Any) -> Cloud:
         estates[name] = Estate(
             name=name, booking=c.text(raw, "booking", here, pattern=NAME) or "",
             standby=c.text(raw, "standby", here, default=None, pattern=NAME),
+            management_peer=c.text(raw, "management_peer", here, default=None, pattern=NAME),
             provider=c.text(raw, "provider", here, pattern=NAME) or "",
             account=c.text(raw, "account", here, pattern=NAME) or "",
             service_id=c.text(raw, "service_id", here) or "",
@@ -288,15 +289,23 @@ def _check_estate(site: Site, estate: Estate, addresses: list[Address],
     rows = sorted((a for a in addresses if a.segment == estate.tunnel), key=lambda a: a.index)
     anchors = [anchor.provider_host] if anchor is not None and anchor.provider_host else []
     bookers = [booking.provider_host] if booking is not None and booking.provider_host else []
-    # One row for the anchor at the first host index, one for the active booking host
-    # (the management peer, decision 33); the standby is cold and holds none.
+    # One row for the anchor at the first host index, one for the management peer
+    # (decision 33): its own fact (lab-fix-d), the booking host unless the estate names
+    # the standby, which may hold the tunnel while the booking service runs elsewhere.
     # The row count and interfaces are the segment's check (_check_tunnel); here who.
     if rows and rows[0].index == 1 and rows[0].owner not in anchors:
         out.append(f"{where}: tunnel {estate.tunnel}'s first host index holds the anchor's "
                    "row")
-    if len(rows) == 2 and rows[1].owner not in bookers:
-        out.append(f"{where}: tunnel {estate.tunnel}'s second row is the booking host's "
-                   f"(the management peer), not {rows[1].owner}'s")
+    peers = [estate.management_peer] if estate.management_peer is not None else bookers
+    if estate.management_peer is not None and estate.management_peer not in (
+            *bookers, estate.standby):
+        out.append(f"{where}: management_peer {estate.management_peer} is neither the "
+                   f"booking host ({', '.join(bookers) or 'none'}) nor its standby "
+                   f"({estate.standby or 'none'})")
+    elif len(rows) == 2 and rows[1].owner not in peers:
+        out.append(f"{where}: tunnel {estate.tunnel}'s second row is the management peer's "
+                   f"({', '.join(peers) or 'the booking host'}), not {rows[1].owner}'s; "
+                   "an estate whose peer is the standby says management_peer")
     if estate.standby is not None:
         standby = site.hosts.get(estate.standby)
         if standby is None:

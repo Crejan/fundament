@@ -1017,12 +1017,14 @@ refused because its node is names the node and gives the node's reason).
   `cloud_templates(site, family, region=None)` gives the rows of a family, in
   a region or any. The bake ledger is not model data: only the bake program
   and the operator read it.
-- `estates`: name -> `{booking, standby?, provider, account, service_id,
+- `estates`: name -> `{booking, standby?, management_peer?, provider, account, service_id,
   node_class, families, warm: {warm, per_pair, max}, concurrency?,
   poll_seconds?, retention_days?, max_wait_ceiling?, notify: {receiver},
   group, tunnel, anchor, endpoint, zone, automation_keys?}`: one booking
   deployment. `booking` is a `cloud-booking` service, `anchor` a
-  `node-anchor` service; `standby` a cold host with no tunnel row, of kind `machine`, `vm`, `container` or `cloud_vm`; `node_class` the
+  `node-anchor` service; `standby` a cold host, of kind `machine`, `vm`, `container` or `cloud_vm`;
+  `management_peer` the host holding the tunnel's second row (the WireGuard
+  management peer), the booking host or the standby, default the booking host; `node_class` the
   class booked nodes get their values from (nodes are no model hosts), one
   whose `kinds` admit `cloud_vm`; `warm` and `per_pair` at most `max`, the
   bound of the whole pool; every family has a registry row of the provider; `group`

@@ -148,6 +148,14 @@ def test_the_node_tunnel(site):
      "estate lab: standby spoke1 is the active booking host"),
     ("cloud.yml", "    automation_keys: true\n", "    automation_keys: true\n    standby: spare\n",
      "estate lab: standby spare is no host"),
+    # lab-fix-d: the management peer is its own fact, the booking host or its standby.
+    ("cloud.yml", "    automation_keys: true\n",
+     "    automation_keys: true\n    standby: hv1\n    management_peer: desk1\n",
+     "estate lab: management_peer desk1 is neither the booking host (spoke1) nor its standby "
+     "(hv1)"),
+    ("cloud.yml", "    automation_keys: true\n",
+     "    automation_keys: true\n    standby: hv1\n    management_peer: hv1\n",
+     "estate lab: tunnel nodes's second row is the management peer's (hv1), not spoke1's"),
     ("cloud.yml", "    warm: {warm: 2, per_pair: 1, max: 4}\n", "    warm: {warm: 2}\n",
      "estate lab warm: missing per_pair, max"),
     ("attachments/nodes.yml", "1: {owner: anchor1", "3: {owner: anchor1",

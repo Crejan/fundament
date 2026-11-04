@@ -1081,7 +1081,7 @@ class Estate:
     """One booking deployment: the service that books nodes, their tunnel and anchor."""
     name: str
     booking: str  # a cloud-booking service
-    standby: str | None  # the cold standby host; no tunnel row of its own
+    standby: str | None  # the cold standby host
     provider: str
     account: str
     service_id: str
@@ -1099,6 +1099,9 @@ class Estate:
     endpoint: str  # the anchor's public name, relative to the base domain
     zone: str  # the label instance names live under
     automation_keys: bool
+    # lab-fix-d: the host holding the node tunnel's second row (the WireGuard management
+    # peer): the booking host or its standby; None: the booking host.
+    management_peer: str | None = None
 
 
 @dataclass(frozen=True)

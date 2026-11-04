@@ -70,12 +70,17 @@ deploy role, anchor reconciler and node-push contract read.
 
 Load-bearing rules:
 
-- **One active booking host.** `standby` is a cold host with no tunnel row
- ; a standby that is the booking host is refused, and so is
+- **One active booking host.** `standby` is a cold host; a standby that is
+  the booking host is refused, and so is
   one that is no host of a machine kind (`load_cloud.STANDBY_KINDS`: no
   device, no appliance), since the booking service moves onto it. Exactly one
   booking service active per account is the booking repository's lease, not
   a model check.
+- **The management peer is its own fact** (`management_peer`): the host that
+  holds the node tunnel's second row, the WireGuard peer the anchor keeps for
+  management. Default the booking host; a live estate whose tunnel runs on the
+  standby names it there. Anything but the booking host or the standby is
+  refused, and so is a second row of another host.
 - **The group has a gid**: it is the booked nodes' primary group on both
   backends ([people.md#estate-persons](people.md#estate-persons)).
 - **The endpoint is a dynamic public record.** The anchor's provider
