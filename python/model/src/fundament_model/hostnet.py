@@ -113,7 +113,6 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
     for host in site.hosts.values():
         where = f"{host.kind} {host.name}"
         own = host_addresses(addrs, host.name)
-        used = in_use(host, addrs)
         for iface in host.interfaces or ():
             here = f"{where} interface {iface.name}"
             # lab-fix-a: a port's role is independent of how it is addressed (an attachment, a

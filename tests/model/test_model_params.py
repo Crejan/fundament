@@ -118,7 +118,8 @@ def test_a_host_sets_any_option_of_its_roles_and_wins(copy):
     from fundament_model import params_for
 
     copy.replace("hosts/desk1.yml", "example.site.journal.journal_cap: 4G",
-                 "example.site.journal.journal_cap: 4G\n  example.site.journal.journal_forward: true\n"
+                 "example.site.journal.journal_cap: 4G\n"
+                 "  example.site.journal.journal_forward: true\n"
                  "  fundament.linux.host_kit.host_kit_keep_builds: 7")
     found = params_for(copy.load(), "desk1")
     assert found["example.site.journal.journal_forward"].value is True
