@@ -7,7 +7,7 @@ from typing import Any
 
 from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import CERT_MOUNT, certificate_share
-from .entities import MANAGED, Cluster, Host, Image, MountRow, Site, ZfsPool
+from .entities import MANAGED, TUNNEL_TYPES, Cluster, Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
 from .hostnet import carried_by, default_of
 from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
@@ -56,6 +56,8 @@ class GuestSpec:
     nics: tuple[Nic, ...]
     mounts: tuple[GuestMount, ...]
     options: dict[str, Any]  # the VM's or the container's keys, defaults filled in
+    # lab-fix-b: the types of the tunnels the guest dials itself (no NIC, no bridge)
+    tunnels: tuple[str, ...] = ()
 
 
 # MiB a guest without `memory` gets: the hypervisor's config defaults (Proxmox pct.conf
@@ -186,6 +188,8 @@ def guest(site: Site, host: str) -> GuestSpec:
     own = host_addresses(addrs, host)
     nics = []
     for iface in h.interfaces or ():
+        if iface.type in TUNNEL_TYPES:
+            continue
         for rec in (a for a in own if a.interface == iface.name):
             gw = gateway(site, rec.segment)[0]
             nics.append(Nic(iface.name, bridges[rec.segment], rec.segment, rec.cidr, rec.cidr6,
@@ -198,7 +202,8 @@ def guest(site: Site, host: str) -> GuestSpec:
         storage=place.storage, efi_storage=place.efi_storage,
         image=image_of(site, h),
         nics=tuple(nics), mounts=tuple(guest_mounts(site, host)),
-        options=dict(place.vm or place.container))
+        options=dict(place.vm or place.container),
+        tunnels=tuple(sorted({i.type for i in h.interfaces or () if i.type in TUNNEL_TYPES})))
 
 
 def memory_budget(site: Site, node: str) -> MemoryBudget:

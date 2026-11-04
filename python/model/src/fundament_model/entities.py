@@ -20,7 +20,11 @@ SEGMENT_ROLES = frozenset({"management", "internal", "guest", "backend", "vpn", 
                            "node-tunnel"})
 HOST_KINDS = frozenset({"machine", "container", "vm", "appliance", "device", "cloud_vm"})
 GUEST_KINDS = frozenset({"container", "vm"})
-INTERFACE_TYPES = frozenset({"ethernet", "bond", "bridge", "vlan", "wireguard", "wireless"})
+INTERFACE_TYPES = frozenset({"ethernet", "bond", "bridge", "vlan", "wireguard", "ipsec",
+                             "wireless"})
+# lab-fix-b: an interface the host dials itself, with no NIC and no MAC behind it. On an
+# appliance it is a VPN segment's gateway row; on a guest its node bridges nothing for it.
+TUNNEL_TYPES = frozenset({"wireguard", "ipsec"})
 BOND_MODES = frozenset({"802.3ad", "active-backup", "balance-xor", "balance-rr", "broadcast",
                         "balance-tlb", "balance-alb"})
 # What an interface without an attachment is for: a fieldbus port, a cabled test pair.

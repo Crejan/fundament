@@ -16,6 +16,8 @@ from fundament_model import (
     wireguard_peers,
 )
 from fundament_model.hostnet import Peer, Route
+from fundament_model.opnsense import seed_interfaces, served_segments
+from fundament_model.resolve import site_addresses
 
 
 def fails(copy, expected: str) -> None:
@@ -127,6 +129,16 @@ def test_wireguard_peers(site):
     ("hosts/hv1.yml", "sriov: false", "fan_curve: quiet", "bios: unknown key(s) fan_curve"),
     ("hosts/fw.yml", "{host: spoke1, allowed: [remote]}", "{host: desk1, allowed: [remote]}",
      "peer desk1 is no host with a wireguard interface"),
+    # lab-fix-b: a tunnel has no NIC behind it
+    ("hosts/fw.yml", "type: wireguard\n    key: opt4",
+     'type: wireguard\n    mac: "02:00:00:00:0f:04"\n    key: opt4',
+     "interface wg0: a tunnel (wireguard) has no NIC and no MAC of its own"),
+    ("hosts/spoke1.yml", "{name: wgb, type: wireguard}",
+     '{name: wgb, type: ipsec, mac: "02:00:00:00:0f:05"}',
+     "interface wgb: a tunnel (ipsec) has no NIC and no MAC of its own"),
+    ("hosts/spoke1.yml", "{name: wgb, type: wireguard}",
+     "{name: wgb, type: ipsec, listen_port: 500}",
+     "listen_port and peers belong to a wireguard interface"),
     ("hosts/spoke1.yml", "endpoint: {segment: uplink}", "endpoint: {segment: backend}",
      "peer fw holds no address on backend to be dialled on"),
     ("segments.yml", "gateway6: fe80::1", "gateway6: 2001:db8::1",
@@ -166,3 +178,17 @@ def test_two_leases_need_an_uplink(copy):
 def test_a_bios_policy_needs_a_hardware_profile(copy):
     copy.append("hosts/store.yml", "bios: {sriov: true}\n")
     fails(copy, "container store: a BIOS policy needs the host's hardware profile")
+
+
+# lab-fix-b: the appliance terminates a VPN on an interface with no NIC
+
+def test_an_appliance_gateways_a_vpn_segment_on_a_tunnel_interface_without_a_nic(copy):
+    copy.replace("hosts/fw.yml", "names:\n", "  - {name: ipsec0, type: ipsec, key: opt5}\nnames:\n")
+    copy.replace("attachments/remote.yml", "1: {owner: fw, interface: wg0, static: true}",
+                 "1: {owner: fw, interface: ipsec0, static: true}")
+    site = copy.load()
+    rec = next(a for a in site_addresses(site) if a.owner == "fw" and a.segment == "remote")
+    assert (rec.interface, rec.mac) == ("ipsec0", None)
+    assert served_segments(site, "fw")["remote"] == "opt5"
+    # The seed carries the cabled ports alone; the tunnel is the converge's or the export's.
+    assert "opt5" not in [i["name"] for i in seed_interfaces(site, "fw")]

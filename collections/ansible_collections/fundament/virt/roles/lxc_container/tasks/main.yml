@@ -6,6 +6,30 @@
     quiet: true
   when: lxc_container_guests | length > 0
 
+# A container creates its tunnel interface itself (net_admin holds in its own network
+# namespace) but cannot load a kernel module (sys_module is dropped): the module comes from
+# the node, now and at boot, or the guest's wg-quick fails with an unknown link type.
+- name: Load the kernel modules the guests' tunnels need
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ lxc_container_modules }}"
+
+- name: Load them at boot
+  ansible.builtin.template:
+    src: modules-load.conf.j2
+    dest: /etc/modules-load.d/fundament-lxc-tunnels.conf
+    owner: root
+    group: root
+    mode: '0644'
+  when: lxc_container_modules | length > 0
+
+- name: Drop the boot list where no guest dials a tunnel
+  ansible.builtin.file:
+    path: /etc/modules-load.d/fundament-lxc-tunnels.conf
+    state: absent
+  when: lxc_container_modules | length == 0
+
 - name: One guest
   ansible.builtin.include_tasks: guest.yml
   loop: "{{ lxc_container_guests | dict2items }}"

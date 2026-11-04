@@ -19,6 +19,12 @@ argument_specs:
         type: str
         default: ""
         description: The automation key's public half, one key line. Bound.
+      lxc_container_modules:
+        type: list
+        elements: str
+        default: []
+        description: Kernel modules the node loads, now and at boot, for the tunnels its
+          containers dial (a guest's wireguard interface needs `wireguard`). Bound.
       lxc_container_storage:
         type: str
         default: local-zfs

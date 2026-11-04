@@ -17,7 +17,11 @@ VM is refused.
 The parent holds an attachment on every segment its guests use, or a bridge
 that `carries` it ([hosts.md#interfaces](hosts.md#interfaces)): that is the
 bridge a guest's NIC joins, so a guest on any other segment is refused rather
-than left without one. A guest's `pci` must be a subset of the parent's
+than left without one. The exception is an attachment on the guest's own
+tunnel interface (`wireguard`, `ipsec`): the guest dials it, the node forwards
+nothing, so no bridge is asked for and `guest()` gives it no NIC; a container's
+node loads the kernel module instead (`GuestSpec.tunnels`,
+`bind_lxc_container`). A guest's `pci` must be a subset of the parent's
 `passthrough`.
 
 `onboot` left out reads true, except for a guest on a pool keyed by

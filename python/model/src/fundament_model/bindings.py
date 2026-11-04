@@ -793,6 +793,11 @@ def _mac(nic: Nic) -> str:
     return "02:00:" + ":".join(f"{int(o):02x}" for o in octets)
 
 
+# lab-fix-b: the node's kernel modules per tunnel type a container dials. IPsec in a container
+# is nobody's use yet: it names no module and the container's own stack is on its own.
+TUNNEL_MODULES = {"wireguard": ("wireguard",)}
+
+
 def _nics(site: Site, spec: GuestSpec) -> list[dict[str, Any]]:
     """One row per interface in declared order; only the default route's carries a gateway."""
     default = default_route(site, spec.name)
@@ -859,11 +864,15 @@ def _mount_rows(spec: GuestSpec) -> list[dict[str, Any]]:
 
 
 def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
-    """The node's containers as `pct` creates them, the automation key."""
+    """The node's containers as `pct` creates them, the automation key, and the kernel
+    modules their tunnels need: a container may create a tunnel interface but not load a
+    module (sys_module is dropped), so the node holds it."""
     require_host(site, host)
     guests = {}
+    modules: set[str] = set()
     for name in guests_on(site, host, "container"):
         spec = guest(site, name)
+        modules.update(m for t in spec.tunnels for m in TUNNEL_MODULES.get(t, ()))
         guests[name] = {
             **_guest_common(site, name, spec),
             "image": _image(spec),
@@ -883,7 +892,8 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
             "firewall": _ufw_rules(site, name),
         }
     return {"lxc_container_guests": guests,
-            "lxc_container_automation_key": _automation_key(site, host, "lxc_container")}
+            "lxc_container_automation_key": _automation_key(site, host, "lxc_container"),
+            "lxc_container_modules": sorted(modules)}
 
 
 def bind_proxmox_vm(site: Site, host: str) -> dict[str, Any]:

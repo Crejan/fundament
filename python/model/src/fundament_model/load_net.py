@@ -23,6 +23,7 @@ from .entities import (
     MANAGED,
     PRESENCE,
     SEGMENT_ROLES,
+    TUNNEL_TYPES,
     ExtraName,
     FarEnd,
     Host,
@@ -365,8 +366,10 @@ def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
             c.add(f"{here}: primary {iface.primary} is not a member")
         if iface.bridge and iface.bridge in by_name and by_name[iface.bridge].type != "bridge":
             c.add(f"{here}: bridge {iface.bridge} is a {by_name[iface.bridge].type}")
-        if iface.type in ("vlan", "wireguard") and iface.mac:
-            c.add(f"{here}: a {iface.type} has no MAC of its own")
+        if iface.type == "vlan" and iface.mac:
+            c.add(f"{here}: a vlan has no MAC of its own")
+        if iface.type in TUNNEL_TYPES and iface.mac:
+            c.add(f"{here}: a tunnel ({iface.type}) has no NIC and no MAC of its own")
         if iface.match and iface.mac:
             c.add(f"{here}: match is for an interface without a MAC to pin by; not both")
         if iface.match and iface.type not in ("ethernet", "wireless"):

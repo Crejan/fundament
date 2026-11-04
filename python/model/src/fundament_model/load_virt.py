@@ -39,7 +39,7 @@ from .guests import (
     node_pool,
     prompt_pools,
 )
-from .hostnet import carried_by
+from .hostnet import carried_by, tunnel_interfaces
 from .query import expand_classes, os_unknown, providers
 from .resolve import Address, host_addresses
 
@@ -313,8 +313,10 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
         parent = site.hosts[place.parent]
         held = {a.segment for a in host_addresses(addresses, parent.name)} | set(
             carried_by(parent))
+        tunnels = tunnel_interfaces(host)
         for rec in host_addresses(addresses, host.name):
-            if rec.segment not in held:
+            # lab-fix-b: a tunnel is the guest's own interface; the node forwards nothing.
+            if rec.segment not in held and rec.interface not in tunnels:
                 problems.append(f"{where}: on segment {rec.segment}, where parent "
                                 f"{parent.name} holds no address and carries no bridge")
         for pci in place.vm.get("pci", ()):

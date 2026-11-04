@@ -22,6 +22,14 @@ Load-bearing rules:
 - A WireGuard interface's `peers` name hosts that have a WireGuard
   interface themselves; `allowed` segments route to the peer, `endpoint` is
   the segment it is dialled on (`wireguard_peers(site, host, iface)`).
+- A tunnel interface (`wireguard`, `ipsec`; `TUNNEL_TYPES`) has no NIC and no
+  MAC: the host dials it itself. On an appliance it takes a `key` like a port
+  and its attachment is the VPN segment's gateway row, so the policy can name
+  the segment with nothing cabled; a placeholder port with an invented MAC is
+  the wrong shape. On a guest the attachment is the guest's own
+  (`hostnet.tunnel_interfaces`): the placement check asks the parent for no
+  address and no bridge on that segment, and the guest gets no NIC for it. A
+  MAC on one is refused; `listen_port` and `peers` stay WireGuard's.
 - A static address without a segment of its own (a host-only bridge, a
   transfer link) is a one-row segment of role `backend`. There is no
   segment-less address kind, so every address still resolves as (segment,

@@ -9,7 +9,7 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from .entities import BMC_INTERFACE, Host, Interface, Site
+from .entities import BMC_INTERFACE, TUNNEL_TYPES, Host, Interface, Site
 from .errors import ModelError
 from .resolve import Address, host_addresses, site_addresses
 
@@ -40,6 +40,12 @@ def _host(site: Site, host: str) -> Host:
 def carried_by(host: Host) -> dict[str, str]:
     """Segment -> the bridge that carries it for the host's guests, no address held."""
     return {i.carries: i.name for i in host.interfaces or () if i.carries}
+
+
+def tunnel_interfaces(host: Host) -> set[str]:
+    """lab-fix-b: the interfaces the host dials itself (TUNNEL_TYPES). An attachment on one is
+    the host's own, so a guest's needs no bridge on its node and gives it no NIC."""
+    return {i.name for i in host.interfaces or () if i.type in TUNNEL_TYPES}
 
 
 def carried(site: Site, host: str) -> dict[str, str]:

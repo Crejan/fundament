@@ -15,8 +15,10 @@ from fundament_model import (
     memory_budget,
 )
 from fundament_model._check import Check
+from fundament_model.bindings import bind_lxc_container
 from fundament_model.guests import ClusterPeer, Connection, GuestMount, MemoryBudget, Nic
 from fundament_model.load_virt import placement_of
+from fundament_model.resolve import site_addresses
 
 
 def fails(copy, expected: str) -> None:
@@ -306,3 +308,40 @@ def test_an_appliance_placement_takes_vm_options():
     placement = placement_of(c, raw, "appliance", "host fw")
     assert not c.problems
     assert placement.vm["firmware"] == "bios" and placement.vm["machine"] == "q35"
+
+
+# lab-fix-b: a guest's attachment on its own tunnel interface
+
+def _with_tunnel(copy, interface: str, row: str) -> None:
+    copy.replace("hosts/jump.yml", "classes: [bastion]\n",
+                 "classes: [bastion]\ndefault_route: backend\n")
+    copy.replace("hosts/jump.yml", "  - {name: net1, type: ethernet}\n",
+                 "  - {name: net1, type: ethernet}\n  - " + interface + "\n")
+    copy.append("attachments/remote.yml", row)
+
+
+def test_a_guests_tunnel_needs_no_bridge_on_its_node_and_is_no_nic(copy):
+    _with_tunnel(copy, "{name: wg0, type: wireguard}",
+                 "11: {owner: jump, interface: wg0, static: true}\n")
+    site = copy.load()
+    rec = next(a for a in site_addresses(site) if a.owner == "jump" and a.segment == "remote")
+    assert (rec.interface, rec.mac) == ("wg0", None)
+    spec = guest(site, "jump")
+    assert [n.interface for n in spec.nics] == ["net0", "net1"]
+    assert spec.tunnels == ("wireguard",)
+    bound = bind_lxc_container(site, "hv1")
+    assert bound["lxc_container_modules"] == ["wireguard"]
+    assert [n["interface"] for n in bound["lxc_container_guests"]["jump"]["nics"]] == [
+        "net0", "net1"]
+
+
+def test_a_node_whose_guests_dial_no_tunnel_loads_no_module(site):
+    assert guest(site, "jump").tunnels == ()
+    assert bind_lxc_container(site, "hv1")["lxc_container_modules"] == []
+
+
+def test_a_guests_row_on_a_port_still_needs_the_parents_bridge(copy):
+    _with_tunnel(copy, "{name: wg0, type: wireguard}",
+                 "11: {owner: jump, interface: net1, static: true}\n")
+    fails(copy, "container jump: on segment remote, where parent hv1 holds no address and "
+                "carries no bridge")

@@ -1,7 +1,7 @@
 ---
 argument_specs:
   main:
-    short_description: A WireGuard spoke from one verbatim configuration
+    short_description: A WireGuard spoke, on a VM or a container, from one verbatim configuration
     description:
       - Installs WireGuard, writes the operator's configuration verbatim from the secret store and
         brings the interface up before anything later in the run needs the tunnel. Never generates

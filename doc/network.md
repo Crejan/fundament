@@ -89,7 +89,10 @@ by level. Trap: `_present{interface} 0` is what an alert reads; the `_info` seri
 ## Tunnels
 
 `wireguard_spoke` writes the operator's wg-quick file verbatim from `host/<host>/wireguard-config` and
-never makes a key; the peers in the model's `interfaces` are not read for it. `wg_fallback_ssh` opens
+never makes a key; the peers in the model's `interfaces` are not read for it. It runs on a VM or a
+container alike: the guest's attachment on its `wireguard` interface is its own, no bridge on the node
+([model/virt.md](model/virt.md#placement)); a container's node loads the module
+([virt.md](virt.md#lxc_container)). `wg_fallback_ssh` opens
 public SSH while one peer's handshake is absent, enforced on every tick against the firewall's own answer.
 
 Inputs. `wireguard_spoke`: bound `_config`; `_interface`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
@@ -160,7 +163,10 @@ binding; the inventory projects the values; the playbooks run the roles, each wi
 site's appliance specifics are data, never a site role: the items, settings and patches the playbooks
 take ([model/site-roles.md](model/site-roles.md)). A router VM is created by `proxmox_vm`: an appliance with a `placement` counts
 among its node's VMs. Interfaces of the seed: the keyed ethernet ports in order, entry N the guest's
-vtnetN; append, never insert.
+vtnetN; append, never insert. A VPN the appliance terminates (WireGuard, IKEv2) is an interface of
+type `wireguard` or `ipsec` with a `key` and no MAC: its attachment is the VPN segment's gateway row,
+so the policy can name the segment; the seed skips it, the converge or the operator's export brings
+the tunnel itself ([model/hosts.md](model/hosts.md#interfaces)).
 
 `opnsense_converge` guards the target, reads what stands, resolves reservations against hand-made
 subnets, reports what the model did not derive, stops at a hand-made item holding a row's MAC, address or
@@ -234,7 +240,7 @@ Traps:
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |
 | `ptp_ports` | host | map | port -> `{role, time_stamping?}` |
 | `ptp_domain`, `ptp_priority1`, `ptp_priority2` | host | int | BMCA |
-| class `wireguard-spoke` | host | class | the spoke |
+| class `wireguard-spoke` | host | class | the spoke, a VM or a container (its `wireguard` interface holds the attachment) |
 | `host/<host>/wireguard-config` | store, gate stop | blob | the verbatim wg-quick file |
 | class `wireguard-fallback` | host | class | the door |
 | `wg_fallback_ssh_peer` | host | str | the deciding peer's public key; required |
@@ -244,6 +250,7 @@ Traps:
 | `public/host/<fw>/config-push-key.pub` | site, committed | file | written by `fundament secret init host/<fw>/config-push-key` |
 | class `firewall`, `kind: appliance` | `hosts/<fw>.yml` | class | the appliance |
 | `key` on every interface that gateways a segment | interface | `wan`, `lan`, `opt<N>` | a missing one fails the load |
+| a `wireguard` or `ipsec` interface with a `key`, no MAC | `hosts/<fw>.yml` | interface | the gateway row of a VPN segment the appliance terminates |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |
 | `disposable: true` | host | bool | written without confirmation |
 | `placement` | host | model | a router VM; enables `opnsense_bootstrap` |

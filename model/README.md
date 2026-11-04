@@ -376,7 +376,10 @@ container or VM `placement`, and:
 - `interfaces`: list of `{name, type, ...}`. A bridge of a parent may say `carries:
   <segment>`: it bridges the segment for guests, the parent holding no address, name or rule
   there. `type` is `ethernet`, `bond`,
-  `bridge`, `vlan`, `wireguard` or `wireless`. A bond lists its `members`,
+  `bridge`, `vlan`, `wireguard`, `ipsec` or `wireless`. A `wireguard` or `ipsec`
+  interface is a tunnel the host dials itself: no NIC, no MAC; on an appliance
+  it carries a `key` and is a VPN segment's gateway row, on a guest its node
+  bridges nothing for it. A bond lists its `members`,
   pins its MAC (member 0's) and may set `mode` (`802.3ad`, `active-backup`,
   `balance-xor`, `balance-rr`, `broadcast`, `balance-tlb`, `balance-alb`)
   and `primary` (a member). A vlan names its `parent` and takes its MAC. An

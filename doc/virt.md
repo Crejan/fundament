@@ -129,7 +129,9 @@ Per guest: refuse until its received datasets arrived; make the mount sources no
 the template when absent; then on every run reconcile NICs, resolver, size, autostart, mounts, features,
 device and idmap lines and startup against `pct config`; start; bootstrap; firewall.
 
-Inputs, bound: `lxc_container_guests`, `lxc_container_automation_key`.
+Inputs, bound: `lxc_container_guests`, `lxc_container_automation_key`, `lxc_container_modules` (the
+kernel modules the guests' tunnels need, `wireguard` for a guest with a wireguard interface; loaded
+now and listed under `modules-load.d`).
 
 Traps:
 
@@ -145,6 +147,10 @@ Traps:
   hash in the guest decides whether it runs. A flow to an interface is refused. ICMP is left to ufw's own
   rules. A guest with no flows admits nothing inbound and is reached through `pct`.
 - **An unpinned MAC is derived from the IPv4 address,** so a rebuilt guest keeps its reservation.
+- **A guest's tunnel is no NIC.** An attachment on a container's `wireguard` interface gets no `netN`
+  and no bridge on the node; the container dials it (`fundament.network.wireguard_spoke`, class
+  `wireguard-spoke`). It holds `net_admin` in its own network namespace, which is what wg-quick
+  needs, but never `sys_module`: the node loads `wireguard`, or the link type is unknown inside.
 
 ## proxmox_vm
 
@@ -223,7 +229,7 @@ NIC is attached.
   (2 GiB plus a tenth of the memory, the ARC's default ceiling) is not the node's
   ([model/hosts.md](model/hosts.md#hardware-profiles-and-bios-policy)).
 - Guests: `placement` ([model/virt.md](model/virt.md#placement)), `os`, `interfaces`, attachments on segments
-  the parent also holds.
+  the parent also holds, or on the guest's own `wireguard` interface (no bridge, the node's module).
 - `virt.yml`: `storages`, `images`, `clusters` (members, master, link, `ha`, `quorum_device`: a managed
   host that provides a `qnetd` service, on the link, no member), `guest_backups` (`exclude`: guest
   names, and ids for guests the model does not hold). `storage.yml`: `pools`
