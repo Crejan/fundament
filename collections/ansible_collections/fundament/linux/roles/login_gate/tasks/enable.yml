@@ -269,3 +269,6 @@
     regexp: "{{ login_gate_pam_regexp }}"
     line: "auth {{ login_gate_pam_control }} pam_exec.so quiet {{ login_gate_kit_prefix }}/current/venv/bin/python -I -m fundament_host.identity.gate"
     insertbefore: '^@include\s+common-auth'
+
+- name: Remove a previous gate now that this one is in place
+  ansible.builtin.include_tasks: previous.yml

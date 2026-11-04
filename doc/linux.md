@@ -508,7 +508,13 @@ and the probe, from loopback and each own address), the reload marker put down, 
 file renamed into place. `rescue`: the PAM line out, `05-` removed, the role fails naming
 the likely cause. Then test and reload, inline; last the PAM line
 `auth [success=done default=ignore] pam_exec.so quiet <prefix>/current/venv/bin/python -I -m fundament_host.identity.gate`
-before `@include common-auth`. Disabled: PAM line first, then the drop-in.
+before `@include common-auth`. Then a previous gate goes (lab-fix-d): the files of the
+product's list (`05-ipa-mfa.conf`, `/usr/local/sbin/pam-check-tgt.py`, `.sh`, the PAM block
+marked `pam-check-tgt`) and the site's `login_gate_previous_dropins`, `_files`,
+`_pam_markers`: its marked block and any `pam_exec` line running one of its files leave
+`/etc/pam.d/sshd` first, then its drop-ins with `sshd -t` and a reload, then its files. A
+dry run lists both gates and what goes. Disabled: PAM line first, then the drop-in; a
+previous gate is left alone.
 
 Traps:
 
@@ -696,6 +702,7 @@ default applies where a row is left unset.
 | Slots `host/<host>/dkms-mok-key`, `dkms-mok-cert` (class `workstation`) | store, `shared_slots` to one site value | The MOK private key and certificate, both PEM; gate stop, so a workstation's converge stops until they exist. Convert a DER certificate first: `openssl x509 -inform DER -in <file> -outform PEM` | One site key and a DER certificate, as files |
 | Slot `host/<host>/mok-enroll-password` (class `workstation`) | store | MokManager's one-time password, read by `mok_enroll`; generated per host unless `shared_slots` points it at one value | One site password, as a file |
 | `dkms_signing_enroll` (bool, default true) | hardware row | Import the key at enrolment | Off on one board class that runs no DKMS module |
+| `login_gate_previous_dropins`, `_files`, `_pam_markers` (lists, default empty) | class | What a previous gate of the site installed beyond the product's list (`05-ipa-mfa.conf`, `pam-check-tgt.py` and `.sh`, the `pam-check-tgt` marked block): its settings file, another checker; removed once this gate is in place | The gate's settings under the source's prefix, beside its checker |
 
 ## Not run on a host
 

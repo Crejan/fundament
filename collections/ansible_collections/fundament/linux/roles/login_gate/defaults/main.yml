@@ -1,3 +1,6 @@
 ---
 # Mechanism defaults only; the realm's windows and the exemption list are bound.
 login_gate_enabled: true
+login_gate_previous_dropins: []
+login_gate_previous_files: []
+login_gate_previous_pam_markers: []

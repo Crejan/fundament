@@ -49,3 +49,22 @@ argument_specs:
         required: true
         description: The host kit's prefix, whose current venv carries the gate; bound
           from the host kit's input.
+      login_gate_previous_dropins:
+        type: list
+        elements: str
+        default: []
+        description: Drop-in names under /etc/ssh/sshd_config.d a previous gate of the site
+          installed, beyond the product's list; removed with a checked reload once this
+          gate is in place.
+      login_gate_previous_files:
+        type: list
+        elements: path
+        default: []
+        description: Files a previous gate of the site installed (its checker, its
+          settings), beyond the product's list; a PAM auth line running one leaves with it.
+      login_gate_previous_pam_markers:
+        type: list
+        elements: str
+        default: []
+        description: Marker lines (with {mark}) of a previous gate's block in
+          /etc/pam.d/sshd, beyond the product's list; the block is removed.

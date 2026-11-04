@@ -1,0 +1,78 @@
+---
+# A previous generation of the gate (lab-fix-d): its PAM line, its sshd drop-in and its
+# checker stay beside this gate unless something removes them, and two gates then run.
+# Here, once this gate is in sshd's PAM stack: the PAM lines leave first, then the
+# drop-ins with a checked reload, then the files.
+- name: Look for a previous gate's drop-ins and files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: >-
+    {{ (login_gate_previous_product_dropins + login_gate_previous_dropins)
+       | map('regex_replace', '^', '/etc/ssh/sshd_config.d/') | list
+       + login_gate_previous_product_files + login_gate_previous_files }}
+  register: login_gate_previous_found
+
+- name: Read sshd's PAM stack for a previous gate's lines
+  ansible.builtin.slurp:
+    src: /etc/pam.d/sshd
+  register: login_gate_previous_stack
+
+- name: Say what the real run removes of a previous gate
+  ansible.builtin.debug:
+    msg:
+      - "this gate: {{ login_gate_dropin }} and its PAM line"
+      - "a previous gate's, removed: {{ login_gate_previous_present | join(', ') or '(no file)' }}"
+      - "its PAM lines, removed: {{ login_gate_previous_lines | join(' | ') or '(none)' }}"
+  vars:
+    login_gate_previous_present: >-
+      {{ login_gate_previous_found.results | selectattr('stat.exists') | map(attribute='item')
+         | list }}
+    login_gate_previous_lines: >-
+      {{ (login_gate_previous_stack.content | b64decode).splitlines()
+         | select('search', 'pam_exec[.]so.*('
+                  ~ (login_gate_previous_product_files + login_gate_previous_files)
+                    | map('regex_escape') | join('|') ~ ')')
+         | list }}
+  when:
+    - ansible_check_mode
+    - login_gate_previous_present | length > 0 or login_gate_previous_lines | length > 0
+  changed_when: true
+
+- name: Take a previous gate's marked block out of sshd's PAM stack
+  ansible.builtin.blockinfile:
+    path: /etc/pam.d/sshd
+    marker: "{{ item }}"
+    state: absent
+  loop: "{{ login_gate_previous_product_pam_markers + login_gate_previous_pam_markers }}"
+
+- name: Take a previous gate's checker line out of sshd's PAM stack
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/sshd
+    regexp: '^auth\s.*pam_exec[.]so.*\s{{ item | regex_escape }}(\s.*)?\Z'
+    state: absent
+  loop: "{{ login_gate_previous_product_files + login_gate_previous_files }}"
+
+- name: Remove a previous gate's drop-ins
+  ansible.builtin.file:
+    path: "/etc/ssh/sshd_config.d/{{ item }}"
+    state: absent
+  loop: "{{ login_gate_previous_product_dropins + login_gate_previous_dropins }}"
+  register: login_gate_previous_dropins_removed
+
+- name: Test the sshd configuration without a previous gate's drop-in
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -t]
+  changed_when: false
+  when: login_gate_previous_dropins_removed is changed
+
+- name: Reload sshd without a previous gate's drop-in
+  ansible.builtin.systemd_service:
+    name: "{{ login_gate_sshd_unit }}"
+    state: reloaded
+  when: login_gate_previous_dropins_removed is changed
+
+- name: Remove a previous gate's files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ login_gate_previous_product_files + login_gate_previous_files }}"
