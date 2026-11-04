@@ -8,6 +8,7 @@ from typing import Any
 from ._check import DOTTED, NAME, Check
 from .edge import certificate_share, certificates, is_proxy
 from .entities import (
+    ANY,
     AUTH_KINDS,
     RATE_CLASSES,
     RECORD_TYPES,
@@ -255,6 +256,14 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                     problems += _source_problems(spec["source"], f"{where} site {name} source")
         for pub in svc.publish:
             here = f"{where} publication {pub.names[0]}"
+            if stype.tls_front and pub.via == "self":
+                problems.append(f"{here}: type {svc.type} serves plain HTTP; publish it "
+                                f"through a proxy that terminates TLS: {_front_hint(svc, pub)}")
+                continue
+            if (pub.endpoint or "http") in stype.private_endpoints:
+                problems.append(f"{here}: endpoint {pub.endpoint} of type {svc.type} is never "
+                                "published")
+                continue
             if pub.via == "self":
                 proxy_host = svc.provider_host
             else:
@@ -315,9 +324,41 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                     problems.append(f"{here}: a plain upstream runs on a backend segment or "
                                     "on the proxy itself; say upstream_tls (plain: the segment "
                                     "carries it in clear and the site accepts that)")
+    problems += _fronted_flows(site)
     if not problems:
         for cert in certificates(site):
             if cert.delivery == "share" and certificate_share(site, cert.host) is None:
                 problems.append(f"certificate of {cert.host}: delivered by share, but no "
                                 f"dataset is mounted on {cert.issuer} at the issuer's store")
+    return problems
+
+
+def _front_hint(svc: Any, pub: Any) -> str:
+    """The rows a site writes instead of a plain publication (lab-fix-d)."""
+    names = ", ".join(pub.names)
+    return (f"a service of type reverse-proxy (fundament.edge.nginx_reverse_proxy) on "
+            f"{svc.provider_host or 'its host'}, or a site's own proxy type, and "
+            f"{{names: [{names}], via: <that service>, auth: {pub.auth[0]}}}")
+
+
+def _fronted_flows(site: Site) -> list[str]:
+    """lab-fix-d: no declared flow opens a TLS-fronted or private endpoint to a foreign
+    source or to every address: the proxy's derived flow is the one way in."""
+    problems: list[str] = []
+    cat = site.catalogue
+    for flow in site.flows:
+        if flow.target.kind != "service" or flow.action != "allow":
+            continue
+        public = flow.source.kind == "foreign" or (
+            flow.source.kind == "group" and flow.source.name == ANY)
+        svc = site.services.get(flow.target.name)
+        stype = cat.service_types.get(svc.type) if svc is not None else None
+        if not public or stype is None or not (stype.tls_front or stype.private_endpoints):
+            continue
+        hint = (_front_hint(svc, svc.publish[0]) if svc.publish
+                else "a publication through a proxy that terminates TLS")
+        private = "".join(f", {e}" for e in stype.private_endpoints)
+        problems.append(f"flow {flow.name}: opens {svc.name} (type {svc.type}) to "
+                        f"{flow.source.name}: its plain HTTP{private}; the way in from "
+                        f"there is the proxy's: {hint}")
     return problems

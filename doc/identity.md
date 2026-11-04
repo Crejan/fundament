@@ -157,8 +157,10 @@ credential. The upgrade path is the source's: change `keycloak_version` and `key
 | `services.yml` | a service of type `identity` provided by the directory host | this makes it a directory site |
 | `services.yml` | that service's `params.restored_copy` | bool, default `false` |
 | `services.yml` | that service's `tls: acme` | installs the web certificate; the output must be mounted at `freeipa_server_cert_mount` |
-| `services.yml` | a service of type `idp` with a public publication | its first name is the issuer; a second publication with `listen` is the admin console |
-| `site.yml` | `realm`, `base_domain` | the Kerberos realm; the realm's domain is the base domain |
+| `services.yml` | a service of type `idp` with a public publication `via` a proxy | its first name is the issuer; a second publication with `listen` is the admin console; `via: self` is refused (plain HTTP) |
+| `services.yml` | a `reverse-proxy` service on the IdP host (`provided_by`, `tls: acme`), or a site type with `proxy: true` | the TLS front; `fundament.edge.nginx_reverse_proxy` lands on the host with it |
+| `policy.yml` | the public flow to that proxy service, not to the IdP | a foreign or `any` flow to the IdP's own ports (8080, 9000) is refused at load |
+| `site.yml` | `realm`, `base_domain` | the Kerberos realm; the realm's domain is the base domain unless `realm.domain` says |
 | `policy.yml` | a flow to the `ldaps` endpoint | any such flow turns the pin on; the IdP's is derived |
 | `jobs.yml` | the backup schedules, see below | none on a restored copy |
 | `public/realm-ca.pem` | `/etc/ipa/ca.crt` of the server, committed | see [by hand](#what-a-site-does-by-hand) |

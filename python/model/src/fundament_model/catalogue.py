@@ -67,7 +67,8 @@ DISK_PASSPHRASE = "disk-passphrase"
 TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params", "secrets",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
-             "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy")
+             "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy",
+             "tls_front", "private_endpoints")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts", "kernel",
               "resolver")
@@ -174,7 +175,9 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             publish_defaults=_publish_defaults(c, spec.get("publish_defaults"), here),
             realm_ca=_realm_ca(c, spec.get("realm_ca"), here, units),
             infopipe_readers=c.names(spec, "infopipe_readers", here, pattern=LOGIN),
-            proxy=c.flag(spec, "proxy", here))
+            proxy=c.flag(spec, "proxy", here),
+            tls_front=c.flag(spec, "tls_front", here),
+            private_endpoints=c.names(spec, "private_endpoints", here))
     return out
 
 

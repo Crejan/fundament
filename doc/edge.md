@@ -154,7 +154,7 @@ Traps:
 | A flow admitting 80 on the proxy | `policy.yml` | `nginx_reverse_proxy_http_redirect` derives from it (bound); none, no listener on 80 | 80 and 443 from anywhere on the proxy, 80 closed on the cloud VM |
 | `nginx_reverse_proxy_index_logout_url` (str, default empty) | host `params` | The landing page's logout link | The captive portal's logout URL |
 | `nginx_reverse_proxy_rate_limits` (dict, default general 30r/s, auth 5r/s) | class | Rate classes; the model's `general` and `auth` must stay keys | The defaults |
-| An IdP service with a public publication | `services.yml` | The landing page's account link (bound); the gate's issuer | The IdP's URL and realm |
+| An IdP service with a public publication `via` a proxy | `services.yml` | The landing page's account link (bound); the gate's issuer. The `idp` type is `tls_front`: `via: self` and a public flow to its ports are refused; a `reverse-proxy` service on the IdP host fronts it | The IdP's URL and realm; an nginx on 443 in front of the engine |
 | `acme` provider: `directory`, `dns`, `dns_hook`; `contact`, `key_type` | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` | The public CA by short name, one DNS hook, no contact |
 | `acme-issuer` service: `provided_by`; `store` (str, default `/srv/certificates`) | `services.yml` | A container on a Proxmox node; where it keeps certificates | The issuer container; a directory shared from the node |
 | A dataset mounted on the issuer at `store` | `storage.yml` | The share a consumer's directory is mounted from; refused at load without one | A plain directory on the node |

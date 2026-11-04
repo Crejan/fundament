@@ -519,6 +519,10 @@ proxy. A plain upstream runs only on a backend segment or on the proxy
 itself. Type flags: `proxy` (fronts publications: a `via` names a service of
 such a type, the product's `reverse-proxy` or a site's own), `own_auth`
 (authenticates its own users), `trusts_proxy` (reads the forwarded headers),
+`tls_front` (serves plain HTTP: published only `via` a proxy service, never
+`self`, and a declared `allow` flow from a foreign row or `any` to it is refused
+at load, naming the publication to write), `private_endpoints` (endpoints never
+published and never opened to a foreign source; the `idp` type's `management`),
 `oidc_gate` (gates an `auth: oidc` publication on its serving host; the
 proxy adds no authentication). A type's `publish_defaults:
 {locations?, rate_limit?: {paths, class}, root_redirect?, listen_only?:

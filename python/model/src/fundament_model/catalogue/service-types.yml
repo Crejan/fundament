@@ -375,6 +375,10 @@ idp:
   tier: identity
   own_auth: true
   trusts_proxy: true
+  # Keycloak serves plain HTTP (lab-fix-d): a reverse-proxy service terminates TLS in front
+  # of it, and its management port (health, metrics) stays on the host's own segments.
+  tls_front: true
+  private_endpoints: [management]
   params:
     # The application realm, a lower-case slug; not the Kerberos realm.
     realm: {type: str}

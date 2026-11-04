@@ -291,6 +291,11 @@ class ServiceType:
     # home-fix-a: fronts publications: a publication's `via` names a service of this type.
     # The product's reverse-proxy and a site's own proxy type alike.
     proxy: bool = False
+    # lab-fix-d: speaks plain HTTP only; published through a proxy service that terminates TLS,
+    # never `via: self`, and no foreign source reaches it but through that proxy.
+    tls_front: bool = False
+    # lab-fix-d: endpoints never published and never opened to a foreign source.
+    private_endpoints: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

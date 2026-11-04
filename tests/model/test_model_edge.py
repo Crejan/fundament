@@ -202,3 +202,23 @@ def test_a_publication_at_a_path_under_the_proxys_own_name(copy):
     copy.replace("services.yml", "    - names: [jump]\n", "    - names: [boards]\n"
                  "      aliases: [jump]\n      path: /boards\n")
     fails(copy, "duplicate name jump.example.org")
+
+
+# lab-fix-d: the IdP's plain ports reach the world only through a TLS front ----------------
+
+@pytest.mark.parametrize("rel, old, new, problem", [
+    ("services.yml", "{names: [id], via: proxy, endpoint: http, auth: none}",
+     "{names: [id], via: self, auth: none}",
+     "service login publication id: type idp serves plain HTTP; publish it through a proxy "
+     "that terminates TLS"),
+    ("services.yml", "{names: [id], via: proxy, endpoint: http, auth: none}",
+     "{names: [id], via: proxy, endpoint: management, auth: none}",
+     "service login publication id: endpoint management of type idp is never published"),
+    ("policy.yml", "flows:\n",
+     "flows:\n  public-login: {from: {foreign: partner}, to: {service: login}, action: allow}\n",
+     "flow public-login: opens login (type idp) to partner: its plain HTTP, management; the "
+     "way in from there is the proxy's: "),
+])
+def test_an_idp_without_its_tls_front_is_refused(copy, rel, old, new, problem):
+    copy.replace(rel, old, new)
+    fails(copy, problem)
