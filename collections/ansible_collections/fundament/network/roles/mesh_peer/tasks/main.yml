@@ -59,6 +59,16 @@
   register: _mesh_peer_config
   when: "'Management: Connected' in _mesh_peer_status.stdout | default('')"
 
+- name: Say what the real run does to the client's DNS management
+  ansible.builtin.debug:
+    msg: >-
+      the real run takes the peer down and brings it up with
+      --disable-dns={{ (not mesh_peer_dns) | string | lower }}; the mesh drops for a few seconds
+  when:
+    - ansible_check_mode
+    - "'Management: Connected' in _mesh_peer_status.stdout | default('')"
+    - (_mesh_peer_config.content | b64decode | from_json).DisableDNS | default(false) == mesh_peer_dns
+
 - name: Take the peer down to change its DNS management
   ansible.builtin.command:
     argv: [netbird, down]

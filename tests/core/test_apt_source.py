@@ -125,3 +125,24 @@ def test_a_second_plan_after_the_claim_finds_nothing(apt, tmp_path):
         Path(path).write_text(text)
     again = _plan(apt, directory, main)
     assert again["removed"] == [] and again["disabled"] == {} and again["keyrings"] == []
+
+
+# fix-12: python3-apt on a live node flagged the vendor's one-line list `invalid` while it
+# read every field; the claim skipped the file and left the repository configured twice.
+class _FlaggedSourceEntry(_SourceEntry):
+    def __init__(self, line: str) -> None:
+        super().__init__(line)
+        if "[" in line and self.uri and self.dist:
+            self.invalid = True
+
+
+def test_a_list_python_apt_flags_invalid_but_reads_is_still_claimed(apt, tmp_path, monkeypatch):
+    monkeypatch.setattr(apt, "SourceEntry", _FlaggedSourceEntry)
+    old = tmp_path / "vendor-archive-keyring.asc"
+    old.write_text("key")
+    directory, main = _host(tmp_path, {
+        "vendor.list": f"deb [signed-by={old}] {URI} stable main\n"})
+    found = apt.plan([URI], ["stable"], OURS, str(directory / "vendor.sources"),
+                     str(directory), str(main))
+    assert found["removed"] == [str(directory / "vendor.list")]
+    assert found["keyrings"] == [str(old)]

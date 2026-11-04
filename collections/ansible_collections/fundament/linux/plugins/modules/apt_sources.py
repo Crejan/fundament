@@ -181,7 +181,13 @@ def line_entry(line):
     """The entry a one-line sources line holds, or None (a comment, a blank line, a
     commented-out entry)."""
     entry = SourceEntry(line)
-    if entry.invalid or entry.disabled or entry.type not in ("deb", "deb-src"):
+    # fix-12: python3-apt on a live Debian 13 node sets `invalid` on a one-line entry with a
+    # `[signed-by=...]` block whose type, URI, suite and components it read correctly, so
+    # the flag alone would hide a vendor installer's list. An entry is what names a type, a
+    # URI and a suite; the flag decides only where those are missing.
+    if entry.disabled or entry.type not in ("deb", "deb-src"):
+        return None
+    if entry.invalid and not (entry.uri and entry.dist):
         return None
     return {"kind": "line", "uri": entry.uri, "types": [entry.type], "suites": [entry.dist],
             "components": list(entry.comps), "enabled": True}
