@@ -199,6 +199,20 @@ def test_a_replica_pool_points_at_its_source_pools_key(copy):
     assert not any("backup1" in d.ref or "backup2" in d.ref for d in slots)
 
 
+@pytest.mark.parametrize("name", ["backup_box_1", "Tank.0", "a:b"])
+def test_a_pool_name_follows_zfs_grammar(copy, name):
+    """lab-fix-a: the site key is a slug, the on-host name is whatever ZFS accepts, so a drive's
+    real pool loads under its own spelling."""
+    copy.replace("storage.yml", "pools:\n", f"pools:\n  extra: {{host: hv1, key: none, name: {name}}}\n")
+    assert copy.load().storage.pools["extra"].zpool == name
+
+
+@pytest.mark.parametrize("name", ["1box", "mirror2", "log", "c0t0", "a b", "a/b"])
+def test_a_pool_name_zfs_refuses_is_refused(copy, name):
+    copy.replace("storage.yml", "pools:\n", f"pools:\n  extra: {{host: hv1, key: none, name: '{name}'}}\n")
+    fails(copy, f"pool extra: pool name {name!r} is not a letter, then letters, digits")
+
+
 def test_a_dataset_carries_its_pool_name_on_the_host(second):
     from fundament_model import zfs_dataset
 

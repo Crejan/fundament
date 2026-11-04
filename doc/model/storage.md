@@ -16,7 +16,9 @@ only.
 
 A pool's key in `storage.yml` is site-unique and datasets are written under
 it; its `name` is what the pool is called on its host (default the key),
-unique per host. Two nodes may therefore each carry a pool of one name
+unique per host, in ZFS's grammar (a letter, then letters, digits, `_`, `-`,
+`.`, `:`; no reserved vdev word), so a drive's existing pool loads under
+its real name while the key stays a slug. Two nodes may therefore each carry a pool of one name
 under two keys, which is what a Proxmox `zfspool` storage spanning nodes
 needs ([virt.md#virtyml](virt.md#virtyml)). Keying pools by host instead
 was rejected: every dataset key would change with it.

@@ -26,7 +26,8 @@ says which purpose a VM needs.
 ## Cloud VM placement
 
 A `cloud_vm` host requires `placement`: provider, account, instance type,
-location (a region of the provider or `auto`), image (a provider image name
+location (a region of the provider in the provider's own spelling, upper case and
+underscores included, or `auto`), image (a provider image name
 or a registry family), OS volume size. `instance_name` defaults to the host
 name; the A/B recovery slot overrides it, which is why it is a field. It is
 unique per provider and account: a driver that keys instances by name would

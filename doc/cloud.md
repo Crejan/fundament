@@ -189,7 +189,7 @@ or `rsync` and `git` and `make` on the controller for `web_deploy`.
 | `static-site` service `sites.<name>`: `target`, `source: {git, ref?, build?, dist?}` | map | The repository (https, ssh or scp form), the ref (default `main`), the make target (none: no build), the tree to mirror (default the clone) |
 | `dns-records.yml` `records`, `remove` | rows | Declared records; withdrawals |
 | A host's `public` extra name, on a cloud VM | name | A dynamic record `provision` fills |
-| Host `kind: cloud_vm`, `placement` | map | provider, account, type, location or `auto`, `spot`, `image` or `{template}`, OS volume |
+| Host `kind: cloud_vm`, `placement` | map | provider, account, type, location (the provider's own spelling) or `auto`, `spot`, `image` or `{template}`, OS volume |
 | `storage.yml` volume on a cloud host | row | At most one data volume, created with the instance |
 | `cloud.yml` `templates` | rows | Registry rows, names under `image_prefix` |
 | Class `cloud-hub` on the anchor; `listen_port` on its WireGuard interface; its attachment on a `vpn` or `node-tunnel` segment | host fields | What the hub's firewall derives from |

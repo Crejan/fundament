@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ._check import DOTTED, NAME, Check
+from ._check import DOTTED, NAME, REGION, Check
 from ._parse import named, table
 from .entities import CLOUD_PURPOSES, Cloud, CloudPlacement, CloudTemplate, Estate, Site
 from .resolve import Address
@@ -45,7 +45,7 @@ def cloud_placement_of(c: Check, raw: Any, name: str, where: str) -> CloudPlacem
         provider=c.text(raw, "provider", here, pattern=NAME) or "",
         account=c.text(raw, "account", here, pattern=NAME) or "",
         instance_type=c.text(raw, "instance_type", here) or "",
-        location=c.text(raw, "location", here, pattern=NAME) or "",
+        location=c.text(raw, "location", here, pattern=REGION) or "",
         spot=c.flag(raw, "spot", here), image=image, template=template, os_volume=size or 0,
         description=c.text(raw, "description", here, default=None),
         instance_name=c.text(raw, "instance_name", here, default=name, pattern=NAME) or name)
@@ -71,7 +71,7 @@ def cloud_of(c: Check, data: Any) -> Cloud:
             families=c.names(row, "families", here, pattern=NAME),
             name=c.text(row, "name", here) or "",
             version=str(row["version"]) if row.get("version") is not None else None,
-            region=c.text(row, "region", here, default=None, pattern=NAME),
+            region=c.text(row, "region", here, default=None, pattern=REGION),
             note=c.text(row, "note", here, default=None)))
     estates: dict[str, Estate] = {}
     for name, raw in table(c, data, "estates", where):
@@ -130,7 +130,7 @@ def provider_problems(site: Site) -> list[str]:
                                     f"{', '.join(sorted(CLOUD_PURPOSES))}")
         regions = spec.get("regions")
         if regions is not None and not (isinstance(regions, list) and all(
-                isinstance(r, str) and NAME.fullmatch(r) for r in regions)):
+                isinstance(r, str) and REGION.fullmatch(r) for r in regions)):
             problems.append(f"{where}: regions is a list of region names")
         for flag in ("ipv4_only", "ingress"):
             if not isinstance(spec.get(flag, False), bool):

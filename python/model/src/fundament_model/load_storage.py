@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ._check import NAME, Check
+from ._check import NAME, Check, zpool_name_problem
 from ._parse import check_ref, named, ref_of, table
 from .datasets import replicas, zfs_dataset
 from .entities import (
@@ -66,6 +66,16 @@ def _properties(c: Check, raw: Any, where: str, allowed: frozenset[str],
     return {k: v for k, v in raw.items() if k in allowed}
 
 
+def _zpool_name(c: Check, raw: dict, where: str, default: str) -> str:
+    """lab-fix-a: the pool's name on its host, ZFS's grammar (a drive's real pool may carry an
+    underscore or upper case); the site key stays a slug."""
+    zpool = c.text(raw, "name", where, default=default) or default
+    problem = zpool_name_problem(zpool)
+    if problem is not None:
+        c.add(f"{where}: {problem}")
+    return zpool
+
+
 def _pool(c: Check, name: str, raw: Any) -> ZfsPool | None:
     where = f"pool {name}"
     if not c.mapping(raw, where, ("host", "key"), ("layout", "options", "properties",
@@ -95,7 +105,7 @@ def _pool(c: Check, name: str, raw: Any) -> ZfsPool | None:
                                FIXED_POOL_PROPERTIES),
         key=c.text(raw, "key", where, choices=POOL_KEYS) or "file",
         snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME),
-        zpool=c.text(raw, "name", where, default=name, pattern=NAME) or name)
+        zpool=_zpool_name(c, raw, where, name))
 
 
 def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:

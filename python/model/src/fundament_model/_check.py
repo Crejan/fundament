@@ -12,6 +12,22 @@ _LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
 NAME = re.compile(rf"{_LABEL}")
 DOTTED = re.compile(rf"{_LABEL}(\.{_LABEL})*")
 MAC = re.compile(r"([0-9a-f]{2}:){5}[0-9a-f]{2}")
+# lab-fix-a: a cloud provider's region keeps the provider's spelling (upper case, an underscore,
+# a dot); the grammar is the driver's, the model only refuses whitespace and an empty value.
+REGION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+# lab-fix-a: a pool's on-host name follows ZFS's grammar: a letter, then letters, digits, `_`,
+# `-`, `.` and `:`; never a reserved vdev word, `log`, or a Solaris device name (`c0...`).
+ZPOOL = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*")
+_ZPOOL_RESERVED = re.compile(r"(mirror|raidz|draid|spare|c[0-9]).*|log")
+ZPOOL_RULE = ("a letter, then letters, digits, _, -, . or :, not a reserved word (mirror, "
+              "raidz, draid, spare, log, c<digit>)")
+
+
+def zpool_name_problem(name: str) -> str | None:
+    """Why ZFS would refuse `name` as a pool name; None where it would not."""
+    if not ZPOOL.fullmatch(name) or _ZPOOL_RESERVED.fullmatch(name):
+        return f"pool name {name!r} is not {ZPOOL_RULE}"
+    return None
 # An OS definition's key: dots for a release (`NAME` has none), no brace, percent or hash.
 OS_KEY = re.compile(r"[a-z0-9][a-z0-9.-]*[a-z0-9]")
 # A collection role's fully qualified name, Ansible's charset per segment and exactly three

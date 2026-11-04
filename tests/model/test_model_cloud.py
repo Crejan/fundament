@@ -44,6 +44,16 @@ def test_bad_provider_entries_are_refused(copy, old, new, problem):
     fails(copy, problem)
 
 
+def test_a_region_keeps_the_providers_spelling(copy):
+    """lab-fix-a: the region grammar is the driver's; upper case and digits load as written."""
+    copy.replace("site.yml", "regions: [eu-1, eu-2]", "regions: [eu-1, FIN-03]")
+    copy.replace("hosts/spoke1.yml", "location: eu-1", "location: FIN-03")
+    copy.replace("cloud.yml", "region: eu-1,", "region: FIN-03,")
+    site = copy.load()
+    assert site.hosts["spoke1"].cloud.location == "FIN-03"
+    assert site.cloud.templates[0].region == "FIN-03"
+
+
 def test_a_cloud_vm_placement(site):
     place = site.hosts["spoke1"].cloud
     assert (place.provider, place.account, place.instance_type, place.location) == (

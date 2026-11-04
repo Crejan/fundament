@@ -214,7 +214,7 @@ What the source does and the product does not yet, each by hand or a later step:
 
 | Where | What | Needed for |
 |---|---|---|
-| `storage.yml` `pools.<key>` | `host`, `key` (`file`, `prompt`, `none`); optional `name` | Every pool |
+| `storage.yml` `pools.<key>` | `host`, `key` (`file`, `prompt`, `none`); optional `name` (the on-host name, ZFS's grammar; the key stays a slug) | Every pool |
 | `pools.<key>.layout` | `vdev`, `drives` (`/dev/disk/by-id/` paths) | A pool the product creates |
 | `pools.<key>.options`, `properties` | `ashift`; `sync`, `recordsize`, `compression`, ... | Optional, over the role's defaults |
 | `storage.yml` `snapshots` | Policies, with a `snapshots:` on the pool or dataset | Required on every zfs backup root |
