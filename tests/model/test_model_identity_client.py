@@ -161,6 +161,19 @@ def test_a_member_without_an_fqdn_is_refused(site, monkeypatch):
     assert any("jump" in r and "FQDN" in r for r in _preflight(site, ["jump"]))
 
 
+def test_a_member_without_a_zoned_attachment_has_the_realm_domain_as_its_one_canonical_domain(
+        site, monkeypatch):
+    """lab-fix-a: a backend-only member is joined by its realm name; its canonical domains are
+    a list of one, the realm's domain, never the name itself (the role takes a list)."""
+    real = bindings_module.fqdn_attachment
+    monkeypatch.setattr(bindings_module, "fqdn_attachment",
+                        lambda s, h: None if h == "jump" else real(s, h))
+    found = bindings_module.bind_identity_client(site, "jump")
+    assert found["identity_client_fqdn"] == "jump.realm.example.org"
+    assert found["identity_client_canonical_domains"] == ["realm.example.org"]
+    assert found["identity_client_canonical_domains"][-1] == found["identity_client_domain"]
+
+
 # -- the realm CA's file ---------------------------------------------------------------
 
 def _pem(der: bytes) -> str:

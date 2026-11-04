@@ -410,8 +410,15 @@ def bind_identity_client(site: Site, host: str) -> dict[str, Any]:
             servers.append(name)
     own = _fqdn_or_refusal(site, host, "the host")
     rec = fqdn_attachment(site, host)
-    domains = list(search_list(site, rec.segment)) \
-        if rec is not None and not isinstance(own, Refusal) else own
+    # The canonical domains: the search list of the FQDN's segment; a member joined by its
+    # realm name alone (no zoned attachment, lab-fix-a) has the realm's domain as its one.
+    domains: list[str] | Refusal
+    if isinstance(own, Refusal):
+        domains = own
+    elif rec is not None:
+        domains = list(search_list(site, rec.segment))
+    else:
+        domains = [info.domain]
     return {
         "identity_client_realm": info.name,
         "identity_client_domain": info.domain,
