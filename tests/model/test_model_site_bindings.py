@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 import yaml
+from site_role_secrets import resolver_row, samba_role
 
 from fundament_cli.converge.targets import SITE_PARAMS, secret_refs_path, write_site_params
 from fundament_model import ModelError, names
@@ -32,12 +33,7 @@ ROLE = Path("collections/ansible_collections/example/site/roles")
 
 
 def _resolver_row(copy: Any, role: str, bind: str) -> None:
-    """A profile `resolver` with one row, on a class of the second site's store."""
-    copy.replace("catalogue/profiles.yml", "profiles:\n  desk:",
-                 f"profiles:\n  resolver:\n    - {{role: {role}, phase: service, {bind}}}\n  desk:")
-    copy.append("catalogue/classes.yml", "resolver:\n  description: The house resolver.\n"
-                "  kinds: [container]\n  implies: [managed]\n  profiles: [resolver]\n")
-    copy.replace("hosts/store.yml", "classes: [file-server]", "classes: [file-server, resolver]")
+    resolver_row(copy.root, role, bind)
 
 
 def _site_role(copy: Any, short: str, options: dict, bound: list[str]) -> None:
@@ -216,13 +212,7 @@ def test_a_resolver_asks_its_upstreams_and_never_itself(second):
 
 
 def _samba_role(copy: Any, target: str, bind: str = "bind: [site_persons]") -> None:
-    _site_role(copy, "samba", {"samba_persons": {"type": "dict", "required": True},
-                               "samba_passwords": {"type": "dict", "required": True}},
-               ["samba_persons"])
-    meta = copy.root / ROLE / "samba" / "meta" / "fundament.yml"
-    meta.write_text(yaml.safe_dump({"bound": ["samba_persons"],
-                                    "secrets": {"samba_passwords": target}}))
-    _resolver_row(copy, "example.site.samba", bind)
+    samba_role(copy.root, target, bind)
 
 
 def test_an_smb_service_derives_one_password_per_person_in_its_providers_scope(second):

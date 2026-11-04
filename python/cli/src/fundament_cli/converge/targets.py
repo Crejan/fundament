@@ -18,9 +18,9 @@ from typing import Any
 import yaml
 
 from fundament_model._check import NAME
-from fundament_model.bindings import Lookup, Refusal
+from fundament_model.bindings import Refusal
 from fundament_model.entities import MANAGED, PHASES, SITE_ROLE, TIERS
-from fundament_model.inventory import group_name, hubs_of
+from fundament_model.inventory import group_name, hubs_of, secret_refs
 from fundament_model.loader import site_roles_root
 from fundament_model.profile_table import RoleEntry, params_for, role_list
 
@@ -232,13 +232,10 @@ def write_site_params(run: Path, site, hosts: Iterable[str]) -> None:
             folder.mkdir(parents=True, exist_ok=True)
             params = folder / f"{entry.role}.yml"
             # A `persons:` secret is login -> Lookup (home-fix-a): its refs nest the same way.
-            lookups = {k: v for k, v in mine.items() if isinstance(v, Lookup) or (
-                isinstance(v, dict) and v and all(isinstance(x, Lookup) for x in v.values()))}
+            refs = {k: r for k, v in mine.items() if (r := secret_refs(v)) is not None}
             params.write_text(params_yaml({k: v for k, v in mine.items()
-                                           if k not in lookups and not isinstance(v, Refusal)}))
-            secret_refs_path(params).write_text(json.dumps(
-                {k: v.ref if isinstance(v, Lookup) else {n: x.ref for n, x in v.items()}
-                 for k, v in lookups.items()}))
+                                           if k not in refs and not isinstance(v, Refusal)}))
+            secret_refs_path(params).write_text(json.dumps(refs))
 
 
 def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],

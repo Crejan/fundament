@@ -140,7 +140,17 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
   `Inventory.lookups[host][option]`, and appears in `fundament_params` as
   `{secret: ref, level}`, never the expression; a `Refusal` writes no
   value under the option's name and appears as `{refused: why, level}`
-  ([Refused inputs](#refused-inputs)).
+  ([Refused inputs](#refused-inputs)). A site role's secret
+  ([site-roles.md](site-roles.md#values-from-the-model), `secrets:`)
+  is the host's, resolved there from the refs the runner writes beside
+  the role's params: it appears in `fundament_params` only, as
+  `{secret: ref, level}` or, for a `persons:` option, `{secret: {login:
+  ref}, level}` (`inventory.secret_refs`, the one form of both), under no
+  option name and in no recorded lookup.
+- Every value is plain data: strings, numbers, booleans, lists and maps,
+  what JSON and Ansible's variable storage hold. A `Lookup` or any other
+  object reaching a host's variables is a `ModelError` naming the host and
+  key, a projection defect, never the plugin's parse error.
 - `fundament_tier` is a host variable: the converge plays per tier read it.
 - The become password is the one non-plain value, the secret lookup
   expression; nothing secret is ever a value in the inventory.

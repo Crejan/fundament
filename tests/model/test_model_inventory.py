@@ -254,3 +254,42 @@ def test_a_role_option_named_like_a_projected_variable_is_refused(copy, option):
     with pytest.raises(ModelError, match=re.escape(
             f"role example.site.proxmox: option {option} would set a connection")):
         copy.load()
+
+
+# -- what leaves the projection (fix-7) ---------------------------------------------------
+
+def test_a_site_roles_secret_reaches_the_inventory_as_its_ref_only(copy):
+    """A site role's secret is resolved on the host by site_params from the refs the runner
+    writes; the projection carries the ref under fundament_params and no lookup expression."""
+    from fundament_model.profile_table import params_for
+
+    host = copy.root / "hosts" / "desk1.yml"
+    host.write_text(host.read_text().replace("classes: [laptop]", "classes: [laptop, kiosk]"))
+    site = copy.load()
+    assert params_for(site, "desk1")["example.site.kiosk.kiosk_token"].value.ref == (
+        "host/desk1/kiosk-token")
+    desk = inventory(site).hosts["desk1"]
+    assert desk["fundament_params"]["example.site.kiosk.kiosk_token"] == {
+        "secret": "host/desk1/kiosk-token", "level": "binding"}
+    assert "kiosk_token" not in desk
+    assert "kiosk_token" not in inventory(site).lookups.get("desk1", {})
+
+
+def test_a_value_that_is_not_plain_data_is_a_projection_defect(site, monkeypatch):
+    import importlib
+
+    from fundament_model.profile_table import Param
+
+    projection = importlib.import_module("fundament_model.inventory")
+    real = projection.params_for
+
+    def planted(s, host):
+        values = dict(real(s, host))
+        if host == "desk1":
+            values["fundament.linux.base.base_fqdn"] = Param(frozenset({"x"}), "class")
+        return values
+
+    monkeypatch.setattr(projection, "params_for", planted)
+    with pytest.raises(ModelError, match=re.escape(
+            "host desk1: base_fqdn carries a frozenset, which no inventory holds")):
+        inventory(site)

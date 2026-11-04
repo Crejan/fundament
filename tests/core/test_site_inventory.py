@@ -137,3 +137,26 @@ def test_a_model_error_lists_every_problem(run, tmp_path):
     r = listing(run)
     assert r.returncode != 0 and "the model does not load" in r.stderr
     assert "bad1" in r.stderr and "bad2" in r.stderr
+
+
+def test_a_site_roles_per_person_secret_parses_as_its_refs(run, tmp_path):
+    """fix-7: the first real converge died here, a `Lookup` inside a site role's `persons:`
+    param. The projection is JSON with no `Lookup` anywhere, the secret appears as the ref form
+    the runner writes beside the role's params and never under the option's name, and the
+    plugin's parse path takes it."""
+    from site_role_secrets import SAMBA, persons_secret_site
+
+    site_dir = persons_secret_site(tmp_path / "example-two").resolve()
+    inv = inventory(load_site(site_dir))
+    assert "Lookup" not in json.dumps(inv.hosts)
+    source(run, site_dir)
+    r = listing(run)
+    assert r.returncode == 0, r.stderr
+    assert "Lookup" not in r.stdout
+    store = plain(json.loads(r.stdout))["_meta"]["hostvars"]["store"]
+    assert store["fundament_params"][f"{SAMBA}.samba_passwords"] == {
+        "secret": {"carol": "person/carol/smb-password/smbfiles",
+                   "dave": "person/dave/smb-password/smbfiles"}, "level": "binding"}
+    assert "samba_passwords" not in store
+    assert store == {**inv.all_vars, **inv.hosts["store"], "ansible_local": {},
+                     "fundament_site_dir": str(site_dir)}

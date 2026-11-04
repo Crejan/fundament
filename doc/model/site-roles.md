@@ -277,9 +277,10 @@ site need not restate. Both are written by nothing else: no level sets them.
   declaration (`profile_table.site_role_refs`), a relation the model states,
   never a widening of the scope at large.
 
-A secret stays out of the run directory and the snapshot: the runner writes its
-ref beside the params (`<role>.refs.json`; a `persons:` option as login -> ref),
-since the gate has not run yet, and
+A secret stays out of the run directory, the snapshot and the inventory: the
+projection carries only its ref under `fundament_params` (flat, or login -> ref),
+the runner writes the same refs beside the params (`<role>.refs.json`), since the
+gate has not run yet, and
 `fundament.core.site_params`, product code in the child, resolves it after the gate and
 writes the whole file over pipelining, every string `!unsafe`. On the host it lies
 in the stage, 0600 under a root 0700 directory, for the time of the run; a killed

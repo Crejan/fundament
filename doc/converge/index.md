@@ -355,8 +355,12 @@ beside the source, a second source. A `ModelError` is a parser error listing eve
 problem. SSH options are the run's `ssh_config`, never inventory variables.
 
 `ansible-core` treats inventory values as data. Only the secret lookups the projection
-recorded (the lazy become password) render, and only where the value equals
-`lookup_expression(ref)` byte for byte.
+recorded (the lazy become password, a product role's bound secret) render, and only where
+the value equals `lookup_expression(ref)` byte for byte. A site role's secret is none of
+them: it reaches the inventory as its ref under `fundament_params`, flat or login -> ref,
+and is resolved on the host by `fundament.core.site_params` from the refs file the runner
+writes ([Site roles](#site-roles)); the projection refuses any value that is not plain
+data before the plugin sees it.
 
 `site.connection_refusal` re-checks each connection variable before Ansible sees it,
 since the ssh plugin puts `ansible_user` into its command line unescaped. Refused too:

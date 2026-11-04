@@ -275,23 +275,60 @@ def _host_vars(site: Site, host: str
         out["fundament_parent"] = h.placement.parent
     params = params_for(site, host)
     # A secret input carries its ref, never the expression: fundament_params is data.
-    out["fundament_params"] = {
-        k: {"secret": p.value.ref, "level": p.level} if isinstance(p.value, Lookup)
-        else {"refused": p.value.why, "level": p.level} if isinstance(p.value, Refusal)
-        else {"value": p.value, "level": p.level} for k, p in params.items()}
+    out["fundament_params"] = {k: _param_entry(p) for k, p in params.items()}
     for key, param in params.items():
-        option = key.rpartition(".")[2]
+        role, _, option = key.rpartition(".")
         if option in PROJECTED:  # the catalogue refuses a projected name as an option first
             raise ModelError([f"host {host}: param {key} would replace the projected "
                               f"variable {option}"])
         if isinstance(param.value, Refusal):  # no value: the role and pre-flight refuse
             continue
-        if isinstance(param.value, Lookup):  # a binding's secret input: a recorded lookup
-            lookups[option] = param.value.ref
+        if secret_refs(param.value) is not None:
+            # A site role's secret, flat or per person, is the host's: the runner writes its
+            # ref beside the role's params and `site_params` resolves it there after the gate,
+            # so the inventory carries the ref form of fundament_params and nothing else.
+            if site.catalogue.roles[role].site:
+                continue
+            lookups[option] = param.value.ref  # a binding's secret input: a recorded lookup
             out[option] = lookup_expression(param.value.ref)
             continue
         out[option] = param.value  # the role's input, under its own name
-    return dict(sorted(out.items())), lookups, unreachable
+    out = dict(sorted(out.items()))
+    for key, value in out.items():
+        if (kind := _foreign(value)) is not None:
+            raise ModelError([f"host {host}: {key} carries a {kind}, which no inventory holds; "
+                              "a projection defect, the plugin never sees it"])
+    return out, lookups, unreachable
+
+
+def secret_refs(value: Any) -> str | dict[str, str] | None:
+    """The ref form of a secret param value: a `Lookup`'s ref, or login -> ref for a site
+    role's `persons:` option (login -> `Lookup`); None for a plain value."""
+    if isinstance(value, Lookup):
+        return value.ref
+    if isinstance(value, dict) and value and all(isinstance(v, Lookup) for v in value.values()):
+        return {login: v.ref for login, v in value.items()}
+    return None
+
+
+def _param_entry(param) -> dict[str, Any]:
+    if isinstance(param.value, Refusal):
+        return {"refused": param.value.why, "level": param.level}
+    if (refs := secret_refs(param.value)) is not None:
+        return {"secret": refs, "level": param.level}
+    return {"value": param.value, "level": param.level}
+
+
+def _foreign(value: Any) -> str | None:
+    """The type name of the first value that is not plain data (what JSON and Ansible's
+    variable storage hold), or None."""
+    if value is None or isinstance(value, str | int | float):
+        return None
+    if isinstance(value, dict):
+        return next((k for k in map(_foreign, value.values()) if k is not None), None)
+    if isinstance(value, list):
+        return next((k for k in map(_foreign, value) if k is not None), None)
+    return type(value).__name__
 
 
 def inventory(site: Site) -> Inventory:
