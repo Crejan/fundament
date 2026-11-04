@@ -21,8 +21,11 @@ on disk in every existing component below home; and below home through a segment
 named `secrets`. A path that breaks the rule is `StoreDenied`, status `denied`.
 
 Held to it: the git-crypt checkout, its git dir and what that holds; the controller
-settings file; the converge's settings file, state and output directories and the
-socket directory. `fundament secret check` refuses before any other finding.
+settings file; the converge's settings file and its socket directory (the agent's
+socket is root on every host). `fundament secret check` refuses before any other finding.
+The converge's state and output directories hold no secret (logs, snapshots, the carried
+`known_hosts`) and lie outside the segment, so a tool that reads a run's log can
+([../converge/index.md#controller-settings](../converge/index.md#controller-settings)).
 
 Outside the code's reach: the exported git-crypt key's placement; the keychain, a
 daemon; whether the sandbox matches case-variant spellings on a case-insensitive

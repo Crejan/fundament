@@ -45,6 +45,7 @@ from .errors import (
 from .settings import (
     RunLock,
     load_run_settings,
+    old_state,
     path_refusal,
     remove_run_dir,
     run_dir,
@@ -259,6 +260,26 @@ def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts) -> list[st
     return refused
 
 
+def carry_old_state(site: str, state: Path, facts: dict[str, Any]) -> None:
+    """The default state before fix-8 lay under the store's `secrets/`: it is left alone and
+    named once; its carried known_hosts seeds a state that has none, so a host trusted on
+    first use there is not trusted on first use again."""
+    from . import ssh
+
+    old = old_state(site)
+    if old is None or old == state:
+        return
+    source, target = old / ssh.KNOWN_HOSTS, state / ssh.KNOWN_HOSTS
+    carried = source.is_file() and not target.exists()
+    if carried:
+        target.write_bytes(source.read_bytes())
+        os.chmod(target, 0o600)
+    facts.setdefault("warnings", []).append(
+        f"{old} is the state directory of a release before fix-8, unused now"
+        + (f"; its known_hosts was copied to {state}" if carried else "")
+        + f"; runs and outputs live under {state}; remove it once nothing there is needed")
+
+
 @dataclass(frozen=True)
 class Context:
     """What a verb plans a run from."""
@@ -312,6 +333,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     outside = tuple(Path(p) for p in (top, product) if p)
     # The model refuses a site whose name differs from its directory: the settings' name.
     settings = load_run_settings(site_dir.name, outside=outside)
+    carry_old_state(site_dir.name, settings.state, facts)
     tools = ssh.resolve_tools()
     facts["executables"] = {"python": sys.executable, **tools}
     with RunLock(settings.state):

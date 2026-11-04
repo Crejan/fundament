@@ -273,23 +273,33 @@ pre-flight's recheck from the child. An installed release has no such window.
 ## Controller settings
 
 `~/.config/fundament/secrets/converge/<site>.toml`, optional, held to the same path
-rule, owner and mode as the store's settings file, since it decides where the agent
-socket lives. Keys and defaults: `settings.load_run_settings`.
+rule, owner and mode as the store's settings file, since it decides where the run's
+configuration and the carried `known_hosts` live. Keys and defaults:
+`settings.load_run_settings`.
 
-- `state` - the run lock, the carried `known_hosts`, the run directories.
-- `output` - the kept outputs of each run.
+- `state` - the run lock, the carried `known_hosts`, the run directories; default
+  `~/.local/state/fundament/<site>`.
+- `output` - the kept outputs of each run; default `<state>/out`.
 - `agent_key_lifetime` - how long the agent holds the key: a run's bound.
 
-Both directories are absolute, outside the site and product checkouts, with no link
-on them.
+Both directories are absolute, their own real path, under the caller's home and outside
+the site and product checkouts. They hold no secret, so they lie outside the store's
+`secrets` segment and every tool can read a run's log; the secret store keeps its own
+state under `~/.local/state/fundament/secrets/`, and a site named `secrets` must set
+`state`.
+
+Releases before fix-8 kept the default state under `~/.local/state/fundament/secrets/<site>`.
+That directory is left alone: each run names it in one `warning:` line, and copies its
+`known_hosts` into a new state that has none, so a host trusted on first use there is not
+trusted on first use again. Remove it once nothing in it is needed.
 
 ## The run directory
 
 `<state>/run/<run-id>`, 0700, removed on every exit. It holds the generated
 configuration, the inventory source, `run.yml`, `limit`, `ssh_config`, the run's
 `known_hosts` files, each host's site role params (a secret's ref, never its value) and the snapshot. The agent socket
-and control paths live apart under `~/.local/state/fundament/secrets/.s/`, short
-enough for `sun_path`; a home too long is refused.
+and control paths live apart under `~/.local/state/fundament/secrets/.s/`, under the
+store's path rule since the agent is root on every host, short enough for `sun_path`; a home too long is refused.
 
 `settings.RunLock` is a flock on `<state>/lock`: one run per site and controller.
 With the lock held, every other run directory is a dead runner's and is removed.

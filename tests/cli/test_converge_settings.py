@@ -39,7 +39,7 @@ def write_settings(home: Path, text: str) -> Path:
 
 def test_defaults_under_the_passwd_home(home):
     s = load_run_settings("example")
-    assert s.state == home / ".local/state/fundament/secrets/example"
+    assert s.state == home / ".local/state/fundament/example"  # fix-8: no secrets segment
     assert s.output == s.state / "out" and s.agent_key_lifetime == AGENT_KEY_LIFETIME
     assert s.file is None and (s.state.stat().st_mode & 0o777) == 0o700
 
@@ -67,9 +67,17 @@ def test_bad_settings_are_refused(home, text, rule):
 
 
 def test_a_directory_outside_the_path_rule_is_refused(home):
+    """fix-8: logs and snapshots are no secrets; the rule is the caller's home, real path."""
     write_settings(home, f'output = "{home}/plain/out"\n')
-    with pytest.raises(Refused, match="has no 'secrets' path segment"):
+    assert load_run_settings("example").output == home / "plain" / "out"
+    write_settings(home, 'output = "/nonexistent-fundament/out"\n')
+    with pytest.raises(Refused, match="is not under .*, the caller's home"):
         load_run_settings("example")
+
+
+def test_a_site_named_like_the_store_needs_its_own_state(home):
+    with pytest.raises(Refused, match="the secret store's own directory"):
+        load_run_settings("secrets")
 
 
 def test_a_directory_inside_a_checkout_is_refused(home):

@@ -94,7 +94,7 @@ def world(monkeypatch):
     # The default state (it overflowed sun_path on a macOS home).
     (settings / "example.toml").write_text("agent_key_lifetime = 600\n")
     (settings / "example.toml").chmod(0o600)
-    state = top / ".local" / "state" / "fundament" / "secrets" / "example"
+    state = top / ".local" / "state" / "fundament" / "example"
     yield {"top": top, "site": site, "state": state, "private": private}
     shutil.rmtree(top, ignore_errors=True)
 
@@ -566,3 +566,18 @@ def test_a_release_without_the_host_kit_is_refused_before_any_play(world, fake_c
     assert "fundament_host-*.whl is missing" in err
     assert not (world["state"] / "seen.json").exists()
 
+
+def test_the_old_state_is_left_alone_and_its_known_hosts_carried(world, fake_child, capsys):
+    """fix-8: the state left the store's secrets/; the old one is named, never changed."""
+    old = world["top"] / ".local" / "state" / "fundament" / "secrets" / "example"
+    (old / "out").mkdir(parents=True)
+    (old / "known_hosts").write_text("anchor1 ssh-ed25519 AAAA\n")
+    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+    err = capsys.readouterr().err
+    assert f"warning: {old} is the state directory of a release before fix-8" in err
+    assert "its known_hosts was copied" in err
+    assert "anchor1 ssh-ed25519 AAAA" in (world["state"] / "known_hosts").read_text()
+    assert sorted(p.name for p in old.iterdir()) == ["known_hosts", "out"]
+    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+    err = capsys.readouterr().err
+    assert err.count(str(old)) == 1 and "copied" not in err

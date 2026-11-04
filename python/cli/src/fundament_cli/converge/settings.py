@@ -1,12 +1,16 @@
 """Controller-local converge settings and the run directory (runner design note 2).
 
 `~/.config/fundament/secrets/converge/<site>.toml`, optional, held to the store's settings
-rule: it names where the agent socket and the carried `known_hosts` live, and the agent
-socket is root on every host, so an agent that could rewrite the file could take both.
+rule: it names where the carried `known_hosts` and the run directories live, and the file
+the child's configuration is read from is in a run directory.
 
-    state = "/home/op/.local/state/fundament/secrets/example"   # default
-    output = "/home/op/.local/state/fundament/secrets/example/out"  # default: <state>/out
-    agent_key_lifetime = 7200                                    # seconds, default
+    state = "/home/op/.local/state/fundament/example"         # default
+    output = "/home/op/.local/state/fundament/example/out"    # default: <state>/out
+    agent_key_lifetime = 7200                                  # seconds, default
+
+The state holds no secret: logs, snapshots, the carried known_hosts and the lock (fix-8).
+It is not under a `secrets` segment, so every tool can read a run's log; the agent socket,
+which is root on every host, stays apart under SOCKET_ROOT, under that segment.
 """
 
 from __future__ import annotations
@@ -41,6 +45,10 @@ _KEYS = {"state": str, "output": str, "agent_key_lifetime": int}
 # the default state, under the store's path rule: short whatever the state setting, so a
 # macOS home fits sun_path. The leading dot keeps it apart from every site's state.
 SOCKET_ROOT = (".local", "state", "fundament", "secrets", ".s")
+# The default state of a site: beside the store's own `secrets/` (fix-8).
+STATE_ROOT = (".local", "state", "fundament")
+# The default of the releases before fix-8, left alone and named once in a run's report.
+OLD_STATE_ROOT = (".local", "state", "fundament", "secrets")
 
 
 def path_refusal(text: str) -> str | None:
@@ -88,9 +96,9 @@ def _read(file: Path) -> dict:
 
 
 def _place(name: str, text: str, outside: tuple[Path, ...]) -> Path:
-    """A directory setting, created 0700, under the store's path rule and outside every
-    checkout: the runner writes nothing into a checkout (C3), and a checkout is where
-    agents write."""
+    """A directory setting, created 0700, its own real path under the caller's home and
+    outside every checkout: the runner writes nothing into a checkout (C3), and a checkout
+    is where agents write. No `secrets` segment: it holds no secret (fix-8)."""
     if not os.path.isabs(text) or ".." in Path(text).parts:
         raise Refused(f"converge setting {name} {text!r}: an absolute path without '..' is "
                       "required")
@@ -102,12 +110,15 @@ def _place(name: str, text: str, outside: tuple[Path, ...]) -> Path:
             raise Refused(f"converge setting {name} {path} lies inside the checkout "
                           f"{checkout}; the run's state and outputs stay outside every "
                           "checkout")
+    try:
+        home = caller_home()
+    except StoreDenied as exc:
+        raise Refused(str(exc)) from None
+    if not path.is_relative_to(home) or path == home:
+        raise Refused(f"converge setting {name} {path} is not under {home}, the caller's home")
     _real(f"converge setting {name}", path)  # before mkdir: a refused path makes nothing
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     _real(f"converge setting {name}", path)  # a link swapped in meanwhile
-    problem = outside_sandbox(path)
-    if problem:
-        raise Refused(f"converge setting {name}: {problem}")
     return path
 
 
@@ -139,11 +150,20 @@ def load_run_settings(site: str, *, outside: tuple[Path, ...] = (),
     lifetime = data.get("agent_key_lifetime", AGENT_KEY_LIFETIME)
     if lifetime <= 0:
         raise Refused(f"{file}: agent_key_lifetime must be positive seconds")
+    if "state" not in data and site == OLD_STATE_ROOT[-1]:
+        raise Refused(f"site {site!r}: its default state would be the secret store's own "
+                      f"directory; set state in {file}")
     resolved = tuple(Path(os.path.realpath(c)) for c in outside)
-    state = _place("state", data.get("state", str(
-        home / ".local" / "state" / "fundament" / "secrets" / site)), resolved)
+    state = _place("state", data.get("state", str(home.joinpath(*STATE_ROOT, site))), resolved)
     output = _place("output", data.get("output", str(state / "out")), resolved)
     return RunSettings(state, output, lifetime, file if data else None)
+
+
+def old_state(site: str) -> Path | None:
+    """The state directory a release before fix-8 used by default, when it exists: left
+    alone, named in the report."""
+    path = caller_home().joinpath(*OLD_STATE_ROOT, site)
+    return path if path.is_dir() else None
 
 
 def run_id(now: datetime | None = None) -> str:
