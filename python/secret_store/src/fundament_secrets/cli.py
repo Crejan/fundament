@@ -313,9 +313,22 @@ def _import_public(store: Store, ref, path: Path, apply: bool) -> str:
     return f"{ref}: public file written {target}"
 
 
-COMMANDS = {"init": cmd_init, "put": cmd_put, "get": cmd_get, "exists": cmd_exists,
-            "list": cmd_list, "rm": cmd_rm, "status": cmd_status, "check": cmd_check,
-            "import": cmd_import}
+def cmd_init_store(store: Store, args) -> str:
+    """The git-crypt store created at the controller's checkout path; its refusals (the path
+    rule, no git-crypt, a directory in use) are the caller's to fix: exit 2."""
+    provider = store.providers.get("git-crypt")
+    if provider is None:
+        raise Refused("init-store creates a git-crypt store; this site's secrets are of "
+                      f"type(s) {', '.join(store.providers) or 'none'}")
+    try:
+        return provider.init_store(args.remote)
+    except SettingsError as exc:
+        raise Refused(str(exc)) from None
+
+
+COMMANDS = {"init": cmd_init, "init-store": cmd_init_store, "put": cmd_put, "get": cmd_get,
+            "exists": cmd_exists, "list": cmd_list, "rm": cmd_rm, "status": cmd_status,
+            "check": cmd_check, "import": cmd_import}
 
 
 def parser() -> argparse.ArgumentParser:
@@ -328,6 +341,11 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("init", help="fill a generate slot with its generator; prints the "
                        "public part")
     s.add_argument("ref")
+    s = sub.add_parser("init-store", help="create the git-crypt store at the controller's "
+                       "checkout path (default ~/.config/fundament/secrets/<site>): git init, "
+                       "git-crypt init, the attributes, the sentinel, one commit")
+    s.add_argument("--remote", metavar="URL",
+                   help="the store's remote, added and pushed with the branch tracking it")
     s = sub.add_parser("put", help="import a value from a file (operator, create-only)")
     s.add_argument("ref")
     s.add_argument("--from-file", required=True)

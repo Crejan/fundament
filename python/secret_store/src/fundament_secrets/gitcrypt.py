@@ -24,6 +24,7 @@ import os
 import re
 import secrets
 import shlex
+import shutil
 import socket
 import stat
 import subprocess
@@ -43,10 +44,12 @@ from .errors import (
     StoreUnreachable,
     TransactionConflict,
 )
-from .provider import REQUIRED, Provider, Status, outside_sandbox
+from .provider import Provider, Status, outside_sandbox
 from .refs import Ref, parse_ref
 
 SENTINEL = ".fundament-store"
+# The branch init-store creates and the controllers' checkouts track.
+BRANCH = "main"
 HEADER = b"\0GITCRYPT\0"
 LOCK = "fundament-store.lock"
 # In the git dir while the store's own pull --rebase runs, holding a nonce that the rebase
@@ -136,10 +139,20 @@ class _Git:
         return self.run(*args).stdout.strip()
 
 
+def default_checkout(site: str) -> Path:
+    """Where a controller's store checkout lies when its settings name none:
+    `~/.config/fundament/secrets/<site>` under the real passwd home, beside the settings
+    file and under the path rule (cli-iface). A named `checkout` wins."""
+    from .settings import settings_path
+
+    return settings_path(site).parent / site
+
+
 class GitCrypt(Provider):
     type = "git-crypt"
     settings_schema = {
-        "checkout": (str, REQUIRED),
+        # Empty: `default_checkout`, beside the settings file (cli-iface); a named one wins.
+        "checkout": (str, ""),
         "remote": (str, "origin"),
         "lock_wait_sec": (int, 60),
         # Empty: the default key; else the name given to `git-crypt init -k`.
@@ -151,7 +164,7 @@ class GitCrypt(Provider):
     @property
     def root(self) -> Path:
         self.require()
-        root = Path(self.settings["checkout"])
+        root = Path(self.settings["checkout"] or default_checkout(self.site))
         if not root.is_absolute():
             raise SettingsError(f"{self.type}.checkout {root}: not an absolute path")
         return root
@@ -162,6 +175,8 @@ class GitCrypt(Provider):
         runs in no checkout outside it, and contents are moot under a git dir outside it."""
         if self.unconfigured() is not None:
             return ()
+        if not self.settings["checkout"] and not os.path.lexists(self.root):
+            return ()  # no store yet at the default: init-store makes one
         if outside_sandbox(self.root) or not self.root.is_dir():
             return (self.root,)
         dirs = self._git_dirs(self._git())
@@ -240,6 +255,11 @@ class GitCrypt(Provider):
         """The checkout, its git dirs and their contents under the path rule (decision 40),
         one repository, read by a git that takes the store's options. A path outside the
         rule is a boundary violation: StoreDenied."""
+        # Nothing there is no store, whatever the path (no git runs for it): the rule's
+        # on-disk reading of the default's parents would otherwise name a missing ~/.config.
+        if not os.path.lexists(self.root):
+            raise SettingsError(f"{self.type}.checkout {self.root}: no such directory; "
+                                "`fundament secret SITE_DIR init-store` creates a store there")
         problem = outside_sandbox(self.root)
         if problem:
             raise StoreDenied(f"{self.type}.checkout {problem}")
@@ -249,7 +269,7 @@ class GitCrypt(Provider):
                                 f"needed, found {_version_text(found)}")
         git = self._git()
         if not self.root.is_dir():
-            raise SettingsError(f"{self.type}.checkout {self.root}: no such directory")
+            raise SettingsError(f"{self.type}.checkout {self.root}: not a directory")
         dirs = self._git_dirs(git)
         if not dirs:
             raise SettingsError(f"{self.type}.checkout {self.root}: not a git checkout")
@@ -386,6 +406,76 @@ class GitCrypt(Provider):
         if remote and not self._reachable(git):
             return Status("unreachable", f"git ls-remote {self.settings['remote']} failed")
         return Status("usable", str(self.root))
+
+    # -- creating a store (cli-iface) ---------------------------------------------------
+
+    def init_store(self, remote_url: str | None = None) -> str:
+        """A new store at `root`: the directory private, `git init`, `git-crypt init`, the
+        attributes putting everything under the filter, the sentinel, one commit whose
+        blob is verified ciphertext; with `remote_url`, the remote added and pushed with
+        the branch tracking it, since every operation needs the upstream. Refused
+        (SettingsError) off the path rule, without git-crypt, and on a directory that is
+        not empty: an existing store is opened, never re-initialised. Returns what was done."""
+        root = self.root
+        # The rule reads every existing component down to the secrets segment: the default's
+        # parents (beside the settings file, under the passwd home) are made first; a named
+        # checkout's parent is the operator's layout.
+        if not self.settings["checkout"]:
+            root.parent.mkdir(parents=True, exist_ok=True)
+        if problem := outside_sandbox(root):
+            raise SettingsError(f"{self.type}.checkout {problem}")
+        if shutil.which("git-crypt") is None:
+            raise SettingsError("git-crypt is not installed on this controller; install the "
+                                "package git-crypt (apt, dnf, brew), then init-store again")
+        found = _git_version()
+        if found is None or found < MIN_GIT:
+            raise SettingsError(f"{self.type}: git {'.'.join(map(str, MIN_GIT))} or later is "
+                                f"needed, found {_version_text(found)}")
+        if os.path.lexists(root):
+            if root.is_symlink() or not root.is_dir():
+                raise SettingsError(f"{root}: exists and is not a directory")
+            if os.listdir(root):
+                raise SettingsError(f"{root}: exists and is not empty; init-store creates a "
+                                    "store in an empty directory only (an existing store is "
+                                    "opened as it is, a clone is made with git)")
+        else:
+            root.mkdir(0o700)
+        root.chmod(0o700)
+        git = _Git(root)
+        name = self.settings["key_name"]
+        attribute = "git-crypt" + (f"-{name}" if name else "")
+        try:
+            git.run("init", "-q", "-b", BRANCH)
+            r = subprocess.run(["git-crypt", "init", *(["-k", name] if name else [])], cwd=root,
+                               env=git.env, capture_output=True, text=True, check=False)
+            if r.returncode != 0:
+                raise StoreDenied(f"git-crypt init: {r.stderr.strip()}")
+            (root / ".gitattributes").write_text(
+                f"** filter={attribute} diff={attribute}\n.gitattributes !filter !diff\n")
+            sentinel = root / SENTINEL
+            sentinel.write_text(json.dumps({"format": FORMAT, "site": self.site}) + "\n")
+            sentinel.chmod(0o600)
+            git.run("add", "-A")
+            git.run("commit", "-q", "-m", f"store: init {self.site}")
+            if not git.run("cat-file", "blob", f"HEAD:{SENTINEL}", data=True).stdout.startswith(
+                    HEADER):
+                raise StoreDenied(f"{root}: the sentinel was committed in clear; git-crypt "
+                                  "did not take the filter")
+        except BaseException:
+            shutil.rmtree(root, ignore_errors=True)  # the directory was empty: nothing lost
+            raise
+        remote = self.settings["remote"]
+        if remote_url is None:
+            return (f"created {root} without a remote; every operation needs its branch to "
+                    f"track one: git -C {root} remote add {remote} <url> && git -C {root} push "
+                    f"-u {remote} {BRANCH}")
+        git.run("remote", "add", remote, remote_url)
+        pushed = git.run("push", "-q", "-u", RECEIVE_PACK, remote, f"HEAD:{BRANCH}", check=False)
+        if pushed.returncode != 0:
+            raise StoreUnreachable(f"created {root} with remote {remote} = {remote_url}, but "
+                                   f"the push failed: {pushed.stderr.strip()}; push by hand: "
+                                   f"git -C {root} push -u {remote} {BRANCH}")
+        return f"created {root}, pushed to {remote} ({remote_url})"
 
     # -- reads --------------------------------------------------------------------------
 

@@ -509,6 +509,7 @@ or forge a line. The store's walk warning at half the bound appears here too.
 Before the first converge:
 
 ```
+fundament secret SITE_DIR init-store [--remote URL]   # once per site, on one controller
 fundament secret SITE_DIR check
 fundament secret SITE_DIR init site/automation-key
 fundament secret SITE_DIR list

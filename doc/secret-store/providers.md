@@ -28,19 +28,24 @@ types and defaults below are cited from there, not copied.
 `fundament_secrets.gitcrypt.GitCrypt`, type `git-crypt`: one file per ref in
 an unlocked checkout of the store repository, one transaction per write.
 
-Settings (`GitCrypt.settings_schema`): `checkout` (required, absolute; the
-top of a checkout whose branch tracks a branch of `remote`; a missing
-directory or a worktree is `unconfigured`, and every operation raises
-`SettingsError`; a path outside the rule is `denied`), `remote`,
-`lock_wait_sec`, `key_name` (empty for the default key, else the name given
-to `git-crypt init -k`). Ref `a/b/c` is the file `<checkout>/a/b/c`, mode
+Settings (`GitCrypt.settings_schema`): `checkout` (absolute; the top of a
+checkout whose branch tracks a branch of `remote`; when the settings file
+names none, `gitcrypt.default_checkout`: `~/.config/fundament/secrets/<site>`
+under the real passwd home, beside the settings file, under the path rule as
+any; a named one wins; a missing directory or a worktree is `unconfigured`,
+and every operation raises `SettingsError`; a path outside the rule is
+`denied`), `remote`, `lock_wait_sec`, `key_name` (empty for the default key,
+else the name given to `git-crypt init -k`). Ref `a/b/c` is the file `<checkout>/a/b/c`, mode
 0600, written atomically.
 
 ### The checkout
 
 Before every operation, reads and `status` included, in this order:
 
-1. `checkout` passes the path rule
+1. `checkout` exists (nothing there is no store, `unconfigured`, naming
+   `init-store`, and no git runs for it; the rule's on-disk reading of a
+   not yet created default's parents would otherwise name a missing
+   `~/.config`) and passes the path rule
    ([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule))
    before any git call; git is at least `gitcrypt.MIN_GIT` (`git
    --version`, read once per process), since the store's rebase needs
@@ -107,6 +112,43 @@ directory on the way, or a parent resolving elsewhere is refused
 before it creates directories and again after. Reads open with
 `O_NOFOLLOW` and check the open file is regular; the temporary file of a
 write is `O_NOFOLLOW` and set to 0600 on its descriptor.
+
+### Creating a store
+
+```
+fundament secret SITE_DIR init-store [--remote URL]
+```
+
+`GitCrypt.init_store` makes the store at `checkout` (the default when the
+settings file names none, its parents created beside the settings file):
+
+1. The path passes the rule; `git-crypt` is on `PATH` (else the refusal
+   names the package); git is at least `MIN_GIT`.
+2. The directory does not exist, or exists empty: a directory in use is
+   refused, since an existing store is opened as it is and a second
+   controller clones the remote with git. Created or kept at mode 0700.
+3. `git init -b main`, `git-crypt init` (with `-k key_name` where set),
+   `.gitattributes` putting `**` under the filter except itself, the
+   [sentinel](#the-sentinel) naming the site, one commit `store: init
+   <site>`, whose sentinel blob is verified to start with the git-crypt
+   header. A failure in this step removes the directory again.
+4. With `--remote`, the URL is added as `remote` and the branch pushed with
+   `-u`, so every operation's upstream exists; a failed push leaves the
+   store with its remote and names the push to make by hand. Without it,
+   the outcome names the `remote add` and `push -u` to run: nothing works
+   on the store before its branch tracks one.
+
+The refusals of 1 and 2 are `SettingsError`, exit 2 of the command.
+
+**An unlocked checkout holds the key and the plaintext.** `.git/git-crypt/`
+holds the unlocked key, and every ref in the tree is plaintext while the
+checkout is unlocked, which it is on a working controller. The default
+lies under `~/.config`: a dotfile synchroniser, a cloud-synced home or a
+backup of `~/.config` must leave `~/.config/fundament/secrets/` out, or it
+copies every value and the key wherever it goes. The same holds for any
+named `checkout`. The exported key (`git-crypt export-key`) stays in human
+custody, outside any synced or backed-up directory, and is what unlocks a
+new controller's clone.
 
 ### The sentinel
 

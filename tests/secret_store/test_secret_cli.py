@@ -215,3 +215,27 @@ def test_the_site_is_the_first_positional_and_site_its_alias(store, monkeypatch)
     monkeypatch.setenv(cli.SITE_ENV, "/s/env")
     assert cli.main(["exists", "host/h1/ssh-host-key"]) == 3
     assert seen == ["/s/one", "/s/two", ".", "/s/env"]
+
+
+def test_init_store_runs_the_git_crypt_providers_and_its_refusals_are_exit_2(run, store):
+    """cli-iface: the op reaches the git-crypt provider; a site on another provider type and
+    every refusal of the provider (the rule, no git-crypt, a directory in use) are usage."""
+    from types import SimpleNamespace
+
+    from fundament_secrets.errors import SettingsError
+
+    code, _out, err = run("init-store")
+    assert code == 2 and "init-store creates a git-crypt store" in err
+    seen = []
+
+    def init_store(remote):
+        seen.append(remote)
+        if remote is None:
+            raise SettingsError("x: exists and is not empty")
+        return "created x"
+    store.providers["git-crypt"] = SimpleNamespace(init_store=init_store)
+    code, _out, err = run("init-store")
+    assert code == 2 and "exists and is not empty" in err
+    code, _out, err = run("init-store", "--remote", "ssh://git.example.org/store.git")
+    assert code == 0 and err.strip() == "secret init-store - created x"
+    assert seen == [None, "ssh://git.example.org/store.git"]

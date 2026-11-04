@@ -226,7 +226,10 @@ def test_plaintext_blob_is_caught_after_commit(world, monkeypatch):
 
 def test_another_sites_store_and_bad_settings(world):
     assert GitCrypt("other", {"checkout": str(world.a)}).status().state == "denied"
+    # cli-iface: the default checkout, not made yet, is no store and no boundary finding.
     assert GitCrypt("example", {}).status().state == "unconfigured"
+    assert "init-store" in GitCrypt("example", {}).status().detail
+    assert GitCrypt("example", {}).paths() == ()
     assert GitCrypt("example", {"checkout": "relative"}).status().state == "unconfigured"
     assert GitCrypt("example", {"checkout": str(world.a / "host")}).status().state == \
         "unconfigured"
@@ -375,3 +378,63 @@ def interrupt_at(monkeypatch, step: str, exc=KeyboardInterrupt) -> None:
     monkeypatch.setattr(gitcrypt._Git, "run", run)
 
 
+
+
+# -- a controller's default checkout and init-store (cli-iface) ----------------------
+
+
+def test_the_checkout_defaults_beside_the_settings_file(tmp_path, monkeypatch):
+    from secret_fakes import home_at
+
+    home_at(monkeypatch, tmp_path)
+    default = GitCrypt("example", {})
+    assert default.root == tmp_path / ".config" / "fundament" / "secrets" / "example"
+    named = GitCrypt("example", {"checkout": str(tmp_path / "secrets" / "s")})
+    assert named.root == tmp_path / "secrets" / "s"
+    assert GitCrypt("example", {}).unconfigured() is None
+
+
+def test_init_store_creates_a_store_the_provider_opens(world, tmp_path):
+    """Without a remote the store is committed and waits for one; with it, usable at once.
+    The world's home is the temp directory, so the default lies under it."""
+    provider = GitCrypt("example", {})
+    root = provider.root
+    assert root == tmp_path / ".config" / "fundament" / "secrets" / "example"
+    outcome = provider.init_store()
+    assert outcome.startswith(f"created {root} without a remote")
+    assert "push -u origin main" in outcome
+    assert stat.S_IMODE(os.stat(root).st_mode) == 0o700
+    assert (root / ".gitattributes").read_text() == \
+        "** filter=git-crypt diff=git-crypt\n.gitattributes !filter !diff\n"
+    assert json.loads((root / ".fundament-store").read_text()) == {"format": 1, "site": "example"}
+    blob = subprocess.run(["git", "cat-file", "blob", "HEAD:.fundament-store"], cwd=root,
+                          capture_output=True, check=True).stdout
+    assert blob.startswith(HEADER)
+    assert (root / ".git" / "git-crypt" / "keys").is_dir()
+    status = provider.status()
+    assert status.state == "unconfigured" and "tracks nothing" in status.detail
+    with pytest.raises(SettingsError, match="exists and is not empty"):
+        provider.init_store()
+    shutil.rmtree(root)
+    assert "no such directory; `fundament secret SITE_DIR init-store`" in \
+        provider.status().detail
+    remote = tmp_path / "store.git"
+    world.git(tmp_path, "init", "-q", "--bare", str(remote))
+    assert provider.init_store(str(remote)).startswith(f"created {root}, pushed to origin")
+    assert provider.status().state == "usable"
+    provider.put(R("host/h1/bmc-login"), b'{"a": "b"}')
+    log = world.git(tmp_path, "--git-dir", str(remote), "log", "--format=%s", "main").stdout
+    assert log.splitlines() == ["secret: put host/h1/bmc-login", "store: init example"]
+    assert GitCrypt("other", {"checkout": str(root)}).status().state == "denied"
+
+
+def test_init_store_refuses_a_path_off_the_rule_and_a_missing_git_crypt(world, tmp_path,
+                                                                        monkeypatch):
+    off = GitCrypt("example", {"checkout": str(tmp_path / "plain")})
+    with pytest.raises(SettingsError, match="has no 'secrets' path segment"):
+        off.init_store()
+    assert not (tmp_path / "plain").exists()
+    monkeypatch.setattr("fundament_secrets.gitcrypt.shutil.which", lambda name: None)
+    with pytest.raises(SettingsError, match="install the package git-crypt"):
+        GitCrypt("example", {}).init_store()
+    assert not GitCrypt("example", {}).root.exists()

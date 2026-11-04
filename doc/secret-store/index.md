@@ -330,7 +330,12 @@ checkout = "/home/admin/secrets/example-store"
 FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
 ```
 
-- No file is no settings, not an error.
+- No file is no settings, not an error. `[git-crypt]` without `checkout`
+  takes the default beside this file, `~/.config/fundament/secrets/<site>`,
+  which `fundament secret SITE_DIR init-store` creates
+  ([providers.md#creating-a-store](providers.md#creating-a-store)); a
+  dotfile sync or backup of `~/.config` must leave it out, since the
+  unlocked checkout holds the key and the plaintext.
 - The file read, the default or one passed to `open_store`, must pass the
   path rule ([Boundary 1](#boundary-1-the-path-rule)), be owned by the
   calling user and not be group or other writable; otherwise
