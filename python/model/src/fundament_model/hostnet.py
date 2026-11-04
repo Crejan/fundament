@@ -179,13 +179,16 @@ def default_route(site: Site, host: str) -> Address | None:
 
 
 def accept_ra(site: Site, host: str) -> list[str]:
-    """The interfaces that accept router advertisements: the one carrying the
-    management attachment, unless the host turns them off."""
+    """The interfaces that accept router advertisements and autoconfigure: the one carrying
+    the management attachment and each carrying an attachment on a `slaac` segment, unless
+    the host turns them off. Nothing else follows from it: no address, record or rule."""
     h = _host(site, host)
     if not h.accept_ra:
         return []
-    return [a.interface for a in host_addresses(site_addresses(site), host)
-            if site.segments[a.segment].role == "management" and a.interface]
+    found = [a.interface for a in host_addresses(site_addresses(site), host)
+             if a.interface and (site.segments[a.segment].role == "management"
+                                 or site.segments[a.segment].slaac)]
+    return list(dict.fromkeys(found))
 
 
 def unattached(site: Site, host: str, role: str | None = None) -> list[Interface]:

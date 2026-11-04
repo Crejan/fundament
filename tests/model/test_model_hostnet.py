@@ -15,6 +15,7 @@ from fundament_model import (
     uplink,
     wireguard_peers,
 )
+from fundament_model.bindings import proxmox_network
 from fundament_model.hostnet import Peer, Route
 from fundament_model.opnsense import seed_interfaces, served_segments
 from fundament_model.resolve import site_addresses
@@ -85,6 +86,26 @@ def test_accept_ra_is_the_management_interface_only(site, second):
     assert accept_ra(site, "hv1") == ["vmbr0"]
     assert accept_ra(site, "store") == []
     assert accept_ra(second, "hv1") == []
+
+
+def test_accept_ra_on_a_slaac_segment(copy):
+    """fix-9: a segment whose router announces makes its interfaces accept and autoconfigure;
+    the node's bridge on it is no longer turned off. The host switch still wins."""
+    copy.replace("segments.yml", "  role: internal\n  vlan: 20\n",
+                 "  role: internal\n  vlan: 20\n  slaac: true\n")
+    s = copy.load()
+    assert accept_ra(s, "hv1") == ["vmbr0", "vmbr2"]
+    assert accept_ra(s, "store") == ["net0"]
+    bridges = {b["name"]: b["accept_ra"] for b in proxmox_network(s, "hv1")["bridges"]}
+    assert (bridges["vmbr1"], bridges["vmbr2"]) == (False, True)
+    copy.append("hosts/store.yml", "accept_ra: false\n")
+    assert accept_ra(copy.load(), "store") == []
+
+
+def test_slaac_is_a_flag(copy):
+    copy.replace("segments.yml", "  role: internal\n  vlan: 20\n",
+                 "  role: internal\n  vlan: 20\n  slaac: maybe\n")
+    fails(copy, "segment office")
 
 
 def test_unattached(site):

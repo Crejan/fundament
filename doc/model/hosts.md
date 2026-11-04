@@ -90,9 +90,22 @@ host's segments.
 ## Router advertisements
 
 `accept_ra` is a host switch, not an interface field. When on (the
-default), only the interface carrying the management attachment accepts
-router advertisements (`accept_ra(site, host)`); off turns them off
-everywhere.
+default), the interface carrying the management attachment and each
+interface carrying an attachment on a segment with `slaac: true` accept
+router advertisements and autoconfigure (`accept_ra(site, host)`); every
+other interface takes none. Off turns them off everywhere, a `slaac`
+segment included. Every renderer that writes RA settings reads this one
+function; today that is the hypervisor's `/etc/network/interfaces`
+(`fundament.virt.proxmox`), which turns RAs and autoconf off on a bridge
+with ports outside the list.
+
+`slaac` is the segment's fact that its router (a device, say a consumer
+router announcing the provider's delegated prefix) announces prefixes. It
+is legal beside `prefix6`: the host keeps its static address and gains the
+announced one. Nothing else follows from an autoconfigured address: the
+model holds no address for it, the directory and DNS get no record of it,
+and the firewall writes no rule for it. A host is reached by its model
+addresses only.
 
 ## Hardware profiles and BIOS policy
 

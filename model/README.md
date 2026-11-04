@@ -291,7 +291,7 @@ and class tags live in the site's export namespace.
 ### segments.yml
 
 Segment name -> `{prefix, role, prefix6?, vlan?, gateway?, zone?,
-interface_prefix?, dhcp?, pool?, gateway6?, search?, members?, gateway_access?}` (`members`: a `vpn`
+interface_prefix?, dhcp?, pool?, gateway6?, search?, members?, gateway_access?, slaac?}` (`members`: a `vpn`
 segment's identity group, `people.yml`). A segment is an address
 plan and nothing else. `search` lists the zones (of segments) a short name
 is tried in. `gateway6` is a link-local IPv6 gateway the hex-octet rule
@@ -308,7 +308,11 @@ label under the base domain; a segment without one carries no names.
 gives `lan0`). `dhcp` says the segment has a pool; who serves it is a
 service (below). `pool: {provider, first, last}` says a device of the site
 leases that index range instead: no DHCP service, no attachment inside the
-range, never together with `dhcp`. IPv6 follows the hex-octet rule: the last IPv4 octet is
+range, never together with `dhcp`. `slaac: true` says the segment's router (a
+device or an appliance the product does not configure for it) announces prefixes by
+router advertisement and hosts on it autoconfigure: their interfaces on it accept the
+advertisements (`accept_ra` below); with `prefix6` the static address and the announced
+one coexist. IPv6 follows the hex-octet rule: the last IPv4 octet is
 written as the hex digits of the interface id (`.66` is `::66`), so a
 segment with `prefix6` needs an IPv4 prefix of /24 or longer. Prefixes and
 VLANs must not overlap.
@@ -340,7 +344,8 @@ container or VM `placement`, and:
   gateway. Without it the default leaves through the uplink's lease, else
   through the one static attachment behind a gateway.
 - `accept_ra` (default true): the interface carrying the management
-  attachment accepts router advertisements, no other; false turns all off.
+  attachment and each carrying an attachment on a `slaac` segment accept
+  router advertisements and autoconfigure, no other; false turns all off.
 - `passthrough`: PCI addresses (`0000:41:00.0`, every function) guests may
   own; machines only.
 - `kernel_hold`: `{series, reason}`: the kernel series the host stays on.

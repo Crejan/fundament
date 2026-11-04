@@ -462,6 +462,8 @@ class Segment:
     # home-fix-a: a pool a device leases (`pool: {provider, first, last}`), indices; the product
     # writes no DHCP server for it and keeps every attachment out of the range.
     pool: tuple[str, int, int] | None = None
+    # fix-9: the segment's router announces prefixes by RA; hosts on it autoconfigure
+    slaac: bool = False
 
 
 @dataclass(frozen=True)

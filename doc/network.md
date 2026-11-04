@@ -57,6 +57,10 @@ Traps:
   session: async, reset, wait, read the job; check mode skips it.
 - A secondary stanza is `optional`, or an unplugged cable holds the boot. `dhcp` there is IPv4 only: an
   advertisement on an experiment port must not add a default route.
+- Router advertisements: the netplan writes no `accept-ra`; the uplink's `dhcp6` (NetworkManager's
+  `auto`) takes them, as on a segment with `slaac: true` (`model/README.md`, segments). An address a host
+  autoconfigures there is no model address: no DNS record, no firewall rule, no flow follows from it
+  ([model/hosts.md#router-advertisements](model/hosts.md#router-advertisements)).
 - A cutover of the uplink to a bond wants a dead man's switch (an `at` job restoring the old netplan).
 
 ## ptp

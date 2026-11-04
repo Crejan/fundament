@@ -143,7 +143,7 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
         if not c.mapping(spec, where, ("prefix", "role"),
                          ("prefix6", "vlan", "gateway", "zone", "interface_prefix", "dhcp",
                           "gateway6", "search", "egress", "masquerade", "portal", "members",
-                          "gateway_access", "pool")):
+                          "gateway_access", "pool", "slaac")):
             continue
         prefix = prefix_of(c, spec["prefix"], f"{where} prefix", 4)
         prefix6 = (prefix_of(c, spec["prefix6"], f"{where} prefix6", 6)
@@ -181,7 +181,8 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
             egress=c.text(spec, "egress", where, default=None, choices=EGRESS),
             masquerade=c.flag(spec, "masquerade", where),
             portal=_portal(c, spec, where), members=_members(c, spec, where),
-            gateway_access=c.flag(spec, "gateway_access", where, default=True))
+            gateway_access=c.flag(spec, "gateway_access", where, default=True),
+            slaac=c.flag(spec, "slaac", where))
     segs = list(out.values())
     zones = {s.zone for s in segs if s.zone}
     for seg in segs:
