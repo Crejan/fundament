@@ -42,6 +42,16 @@ typed parameters of their types. The `map` type checks only that
 `redirects` is a mapping; what its keys and targets must be is the
 README's ([model/README.md#servicesyml](../../model/README.md#servicesyml)).
 
+An `auth: network` publication names its sources: `segments` of the site,
+`foreign` rows of `policy.yml` ([policy.md](policy.md)), or both (fix-3), so
+a mesh whose prefixes are a foreign row can reach a published name. A
+segment or foreign name that does not exist is refused at load. What the
+publication admits is one derivation, `edge.network_allow(site, auth)`: the
+prefixes of the segments (v4 and v6) and of the foreign rows, in the order
+named, once each; the product's proxy renders its allow list from it and
+`site_publications` hands it to a site's proxy as `auth_allow`
+([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)).
+
 ## What a publication contributes
 
 - Every published name, alias and redirect name answers at the proxy's

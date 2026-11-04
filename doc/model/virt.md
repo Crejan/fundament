@@ -89,7 +89,12 @@ calendar grammar, unchecked. `keep` names at least one of `last`, `hourly`,
 `daily`, `weekly`, `monthly`, `yearly` (`entities.BACKUP_KEEP`). `guests`
 is `all` with an optional `exclude`, or `{classes: [...]}` or `{hosts:
 [...]}`; every named host or exclusion is a guest of the job's nodes, every
-class is in the catalogue. `mode` (`snapshot`, `suspend`, `stop`) and
+class is in the catalogue. `exclude` lists guest names and, beside them,
+guest ids of the hypervisor for guests the model does not hold (fix-3; the
+tool excludes by id either way; `GuestBackup.exclude_ids`); an id that is a
+modelled guest's is refused naming both, since that guest goes by name and
+a renumbering would otherwise silently drop the exclusion. `mode`
+(`snapshot`, `suspend`, `stop`) and
 `compress` (`zstd`, `gzip`, `lzo`, `none`) have the tool's defaults;
 `bandwidth` is KiB/s; `content` is what a share-backed storage holds and
 includes `backup`. `backup_nodes(site, job)` gives the nodes a job covers.

@@ -178,14 +178,18 @@ on the node that holds the datacenter's jobs: a cluster's master, else the stand
 share a job dumps to becomes a Proxmox storage (`pvesm add nfs` / `pvesm set`, with the share's
 server on a segment every node holds, its export, the content, the nodes and the retention as
 `prune-backups`), and the job itself goes through `pvesh create|set /cluster/backup` with the
-selection as vmids. Both are planned by a filter against one read of the live state
+selection as vmids; an `exclude` names modelled guests and, as ids, guests of the hypervisor
+the model does not hold (fix-3), and both reach the job as ids. Both are planned by a filter
+against one read of the live state
 (`pve_storage_plan`, `vzdump_job_plan`, tested in `tests/core`): a second run plans nothing, a key the
 model dropped (a selection the job moved away from, a mail that went) is deleted by name.
 
 Inputs, bound by `bind_proxmox_backup_job`: `proxmox_backup_job_jobs`, `proxmox_backup_job_storages`;
 `proxmox_backup_job_nfs_options` by level. Traps: a `dir` storage of `virt.yml` is added by the
 storage phase and only named by the job; the share's `clients` must admit the nodes; a guest
-renumbered in the model is another guest to the job; the mail goes through the node's own mailer.
+renumbered in the model is another guest to the job; an excluded id the model later gives a guest
+is refused at load, so the exclusion is renamed, never lost; the mail goes through the node's own
+mailer.
 
 ## incus_host
 
@@ -221,7 +225,8 @@ NIC is attached.
 - Guests: `placement` ([model/virt.md](model/virt.md#placement)), `os`, `interfaces`, attachments on segments
   the parent also holds.
 - `virt.yml`: `storages`, `images`, `clusters` (members, master, link, `ha`, `quorum_device`: a managed
-  host that provides a `qnetd` service, on the link, no member), `guest_backups`. `storage.yml`: `pools`
+  host that provides a `qnetd` service, on the link, no member), `guest_backups` (`exclude`: guest
+  names, and ids for guests the model does not hold). `storage.yml`: `pools`
   with `key`, `datasets` and `mounts`, `shares[].binds`, `volumes` and their `mounts`; an NFS share a
   guest backup dumps to, its `clients` admitting the nodes. `services.yml`: `forwards`; a `qnetd`
   service on the quorum device. `policy.yml`: the flows that become a guest's firewall; a flow from the

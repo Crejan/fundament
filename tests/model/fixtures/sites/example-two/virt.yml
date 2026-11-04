@@ -34,5 +34,5 @@ guest_backups:
     schedule: "00:30"
     keep: {daily: 7, weekly: 4}
     guests: all
-    exclude: [quorum]
+    exclude: [quorum, 900]  # 900: a guest the model does not hold
     mail: ops@example.net

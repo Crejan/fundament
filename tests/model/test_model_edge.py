@@ -105,7 +105,7 @@ def test_a_plain_upstream_runs_on_a_backend_segment_or_loopback(copy):
     ("services.yml", "auth: {oidc: {groups: [team]}}", "auth: none",
      "auth none needs a type that authenticates its own users or a listen restriction"),
     ("services.yml", "auth: {oidc: {groups: [team]}}", "auth: open",
-     "auth is none, {oidc: {groups}}, {basic: {slot}} or {network: {segments}}"),
+     "auth is none, {oidc: {groups}}, {basic: {slot}} or {network: {segments, foreign}}"),
     ("services.yml", "      auth: none\n      rate_limit",
      "      auth: {oidc: {groups: [team]}}\n      rate_limit",
      "auth oidc needs a type that gates on its serving host"),

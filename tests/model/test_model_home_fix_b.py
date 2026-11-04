@@ -97,8 +97,8 @@ def test_the_backup_job_binding(site, second, copy):
     bound = bind_proxmox_backup_job(second, "hv1")
     job = bound["proxmox_backup_job_jobs"]["nightly"]
     assert (job["all"], job["vmids"], job["exclude"], job["prune"], job["mailto"]) == (
-        True, [], [second.hosts["quorum"].placement.vmid], "keep-daily=7,keep-weekly=4",
-        "ops@example.net")
+        True, [], [second.hosts["quorum"].placement.vmid, 900], "keep-daily=7,keep-weekly=4",
+        "ops@example.net")  # fix-3: 900 is a guest the model does not hold, excluded by id
     assert bound["proxmox_backup_job_storages"] == {}  # a dir storage is the storage phase's
     weekly = bind_proxmox_backup_job(site, "hv1")
     job = weekly["proxmox_backup_job_jobs"]["weekly"]

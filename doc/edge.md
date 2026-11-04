@@ -43,9 +43,10 @@ Inputs bound by `bind_nginx_reverse_proxy` from `edge.publications` and the prox
   paths, the root with the publication's `rate_limit`. A publication with `path`: a subpath on the
   default server (`location = /p` 302, `location /p/` proxied).
 - A redirect: a hidden `301` server, its name on the certificate.
-- `auth`: `none` adds nothing; `network` renders `allow` per segment prefix and `deny all` in every
-  location; `oidc` is the upstream's gate (a type flagged `oidc_gate`; refused at load otherwise);
-  `basic` is refused by the binding, since no renderer exists.
+- `auth`: `none` adds nothing; `network` renders `allow` per prefix of its segments and foreign rows
+  (`edge.network_allow`, v4 and v6; fix-3: the same list `site_publications` hands a site's proxy as
+  `auth_allow`) and `deny all` in every location; `oidc` is the upstream's gate (a type flagged
+  `oidc_gate`; refused at load otherwise); `basic` is refused by the binding, since no renderer exists.
 - `listen`: the server binds the proxy's address on that segment. `default`: the root and every
   unmatched Host answer 302 to the canonical name instead of the landing page.
 - Port 80 listens where a flow admits it on the proxy's host, and the redirect file is removed
@@ -159,5 +160,6 @@ Traps:
 | `static-site` service: `provided_by`, `segments`, `endpoints.http` (default 8080), `sites` (one name without `target`, `keep_releases` default 3), `publish` | `services.yml` | The portal, on a backend segment; the site name is the publish entry's | Port 8445; the repository's name as the served root; 3 releases |
 | `sites.<name>` with `target` and `source` | `services.yml` | A site the `web_deploy` play mirrors onto a `web-hosting` provider ([cloud.md](cloud.md#web_deploy)); never this role's | none |
 | `auth: {oidc: {groups: [...]}}` on the publication | `services.yml` | Identity groups the gate admits; none of it, no gate | One entitlement group |
+| `auth: {network: {segments: [...], foreign: [...]}}` on the publication | `services.yml` | The sources the proxy allows, as segments of the site and foreign rows of `policy.yml` (a mesh's prefixes), at least one of them | A literal allow list in the vhost |
 | `service/<service>/oidc-client-secret`, `service/<service>/cookie-secret` (generated) | secret store | The gate's two secrets; `fundament secret init` fills them, the IdP reads the first by pointer | Two files under the secrets directory |
 | `docs_portal_cookie_name` (str, default `_fundament_docs`), `docs_portal_cookie_expire` (str, default 8h), `docs_portal_oauth2_version`, `_sha256` | class | Session cookie and gate binary | A prefixed cookie name, the same lifetime, the same binary |

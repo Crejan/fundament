@@ -16,6 +16,7 @@ from fundament_model import ModelError, names
 from fundament_model.bindings import (
     Lookup,
     bind_nfs_server,
+    bind_nginx_reverse_proxy,
     bind_site_names,
     bind_site_persons,
     bind_site_publications,
@@ -95,6 +96,36 @@ def test_site_publications_are_the_proxys_publications(site):
     assert wiki["upstreams"] == [publications(site, "proxy")[0].routes[0].upstream]
     assert rows["handbook.example.org"]["auth_groups"] == ["team"]
     assert bind_site_publications(site, "store")["publications"] == {}
+
+
+# fix-3: a publication's network auth reaches a site proxy as prefixes, foreign rows included.
+def test_network_auth_reaches_the_site_proxy_as_the_proxys_allow_list(copy):
+    copy.replace("services.yml", "{names: [id], via: proxy, endpoint: http, auth: none}",
+                 "{names: [id], via: proxy, endpoint: http, "
+                 "auth: {network: {segments: [office], foreign: [partner]}}}")
+    loaded = copy.load()
+    allow = ["192.0.2.64/26", "2001:db8:0:20::/64", "203.0.113.128/25", "2001:db8:ff::/48"]
+    row = bind_site_publications(loaded, "jump")["publications"]["id.example.org"]
+    assert (row["auth"], row["auth_allow"]) == ("network", allow)
+    servers = bind_nginx_reverse_proxy(loaded, "jump")["nginx_reverse_proxy_vhosts"]
+    assert [s["allow"] for s in servers if s["server_name"] == "id.example.org"] == [allow]
+
+
+@pytest.mark.parametrize("auth, problem", [
+    ("{network: {foreign: [partner]}}", None),
+    ("{network: {segments: [office], foreign: [nowhere]}}",
+     "network foreign nowhere is no foreign row of policy.yml"),
+    ("{network: {}}", "auth network: names segments, foreign or both"),
+])
+def test_a_network_auths_sources(copy, auth, problem):
+    copy.replace("services.yml", "{names: [id], via: proxy, endpoint: http, auth: none}",
+                 f"{{names: [id], via: proxy, endpoint: http, auth: {auth}}}")
+    if problem is None:
+        assert copy.load().services["login"].publish[0].auth[1].foreign == ("partner",)
+        return
+    with pytest.raises(ModelError) as caught:
+        copy.load()
+    assert any(problem in p for p in caught.value.problems), caught.value.problems
 
 
 # --- a row's bind list --------------------------------------------------------------------

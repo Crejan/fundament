@@ -32,7 +32,7 @@ from .datasets import (
     shares_on,
     zfs_dataset,
 )
-from .edge import CERT_MOUNT, certificates, is_proxy, publications
+from .edge import CERT_MOUNT, certificates, is_proxy, network_allow, publications
 from .entities import (
     ACCESS_ALL,
     BACKUP_KEEP,
@@ -754,7 +754,7 @@ def bind_proxmox_backup_job(site: Site, host: str) -> dict[str, Any]:
                   if h.placement is not None and h.placement.parent in nodes}
         prune = ",".join(f"keep-{k}={job.keep[k]}" for k in BACKUP_KEEP if k in job.keep)
         if job.guests == "all":
-            vmids, exclude = [], sorted(guests[g] for g in job.exclude)
+            vmids, exclude = [], sorted({guests[g] for g in job.exclude} | set(job.exclude_ids))
         else:
             wanted = set(job.hosts) | {g for g in guests
                                        if classes_of(site, g) & set(job.classes)}
@@ -1300,8 +1300,7 @@ def _vhost_rows(site: Site, pub: Any, service: Any) -> list[dict[str, Any]] | Re
     if pub.listen:
         common["listen_ip"] = pub.listen
     if pub.auth[0] == "network":
-        common["allow"] = [str(p) for seg in pub.auth[1] for p in
-                           (site.segments[seg].prefix, site.segments[seg].prefix6) if p]
+        common["allow"] = network_allow(site, pub.auth[1])
     rows = [{"server_name": name, "hidden": pub.hidden or n > 0, "locations": locations, **common}
             for n, name in enumerate(pub.names)]
     rows += [{"server_name": alias, "hidden": True, **common, "locations": [
@@ -2464,7 +2463,8 @@ def bind_site_publications(site: Site, host: str) -> dict[str, Any]:
                 "upstreams": [r.upstream for r in pub.routes],
                 "tls": proxy.tls, "auth": kind,
                 "auth_groups": list(detail) if kind == "oidc" else [],
-                "auth_segments": list(detail) if kind == "network" else [],
+                # fix-3: the prefixes the product's proxy allows, one derivation
+                "auth_allow": network_allow(site, detail) if kind == "network" else [],
                 "listen": pub.listen or "", "hidden": pub.hidden, "default": pub.default,
                 "trusts_proxy": pub.trusts_proxy,
                 "locations": [dict(loc) for loc in pub.locations],

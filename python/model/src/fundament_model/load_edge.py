@@ -13,6 +13,7 @@ from .entities import (
     RECORD_TYPES,
     TLS_MODES,
     UPSTREAM_TLS,
+    NetworkAuth,
     Publication,
     Site,
 )
@@ -74,11 +75,16 @@ def _auth(c: Check, raw: Any, where: str) -> tuple[str, Any] | None:
             return kind, c.names(spec, "groups", here)
         if kind == "basic" and c.mapping(spec, here, ("slot",)):
             return kind, c.text(spec, "slot", here, pattern=NAME)
-        if kind == "network" and c.mapping(spec, here, ("segments",)):
-            return kind, c.names(spec, "segments", here)
+        if kind == "network" and c.mapping(spec, here, (), ("segments", "foreign")):
+            # fix-3: foreign rows beside segments, so a mesh can reach a published name
+            auth = NetworkAuth(c.names(spec, "segments", here, pattern=NAME),
+                               c.names(spec, "foreign", here, pattern=NAME))
+            if not auth.segments and not auth.foreign:
+                c.add(f"{here}: names segments, foreign or both")
+            return kind, auth
         return None
     c.add(f"{where}: auth is none, {{oidc: {{groups}}}}, {{basic: {{slot}}}} or "
-          "{network: {segments}}; it has no default")
+          "{network: {segments, foreign}}; it has no default")
     return None
 
 
@@ -279,9 +285,13 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                     if group not in site.identity.groups:
                         problems.append(f"{here}: oidc group {group} is no identity group")
             if pub.auth[0] == "network":
-                for seg in pub.auth[1]:
+                for seg in pub.auth[1].segments:
                     if seg not in site.segments:
                         problems.append(f"{here}: network segment {seg} is no segment")
+                for name in pub.auth[1].foreign:
+                    if name not in site.foreign:
+                        problems.append(f"{here}: network foreign {name} is no foreign row "
+                                        "of policy.yml")
             if pub.listen is not None and not any(
                     a.segment == pub.listen for a in host_addresses(addresses, proxy_host or "")):
                 problems.append(f"{here}: listen {pub.listen}: the proxy holds no address "

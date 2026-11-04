@@ -623,6 +623,14 @@ class Forward:
 
 
 @dataclass(frozen=True)
+class NetworkAuth:
+    """fix-3: `auth: {network: {segments, foreign}}`: who reaches a publication, by source
+    prefix; segments of the site and foreign rows of `policy.yml`, at least one of them."""
+    segments: tuple[str, ...]
+    foreign: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Publication:
     """A service published under names: through a proxy service, or by itself."""
     names: tuple[str, ...]  # relative to the base domain; the first is canonical
@@ -631,7 +639,8 @@ class Publication:
     path: str | None  # a subpath under the names
     endpoint: str  # the upstream endpoint
     upstream_tls: str
-    auth: tuple[str, Any]  # (none, None) | (oidc, groups) | (basic, slot) | (network, segments)
+    # (none, None) | (oidc, groups) | (basic, slot) | (network, NetworkAuth)
+    auth: tuple[str, Any]
     rate_limit: str | None
     locations: tuple[dict[str, Any], ...]  # {path, return}
     listen: str | None  # bind to the proxy's address on this segment only
@@ -1023,6 +1032,8 @@ class GuestBackup:
     mail: str | None  # who hears of a failed run
     bandwidth: int | None  # KiB/s; None: the tool's default
     content: tuple[str, ...]  # what a share-backed storage holds
+    # fix-3: ids of the hypervisor's guests the model does not hold, left out of `all`.
+    exclude_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

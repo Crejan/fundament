@@ -205,8 +205,8 @@ def _guest_backup(c: Check, name: str, raw: Any) -> GuestBackup | None:
     else:
         c.add(f"{where} guests: all, {{classes: [...]}} or {{hosts: [...]}}")
         guests = None
-    exclude = c.names(raw, "exclude", where, pattern=NAME)
-    if exclude and guests != "all":
+    exclude, exclude_ids = _exclusions(c, raw, where)
+    if (exclude or exclude_ids) and guests != "all":
         c.add(f"{where}: exclude goes with guests: all")
     mail = c.text(raw, "mail", where, default=None)
     if mail is not None and "@" not in mail:
@@ -226,7 +226,28 @@ def _guest_backup(c: Check, name: str, raw: Any) -> GuestBackup | None:
         compress=c.text(raw, "compress", where, default="zstd", choices=BACKUP_COMPRESSION)
         or "zstd",
         mail=mail, bandwidth=c.integer(raw, "bandwidth", where, default=None, low=0),
-        content=content)
+        content=content, exclude_ids=exclude_ids)
+
+
+def _exclusions(c: Check, raw: Any, where: str) -> tuple[tuple[str, ...], tuple[int, ...]]:
+    """fix-3: `exclude` lists modelled guests by name and, beside them, guests the model does
+    not hold by their id on the hypervisor (the tool excludes by id either way)."""
+    value = raw.get("exclude") or []
+    if not isinstance(value, list):
+        c.add(f"{where}: exclude is a list of guest names and ids")
+        return (), ()
+    names: list[str] = []
+    ids: list[int] = []
+    for item in value:
+        if isinstance(item, str) and NAME.fullmatch(item):
+            names.append(item)
+        elif isinstance(item, int) and not isinstance(item, bool) and item > 0:
+            ids.append(item)
+        else:
+            c.add(f"{where}: exclude {item!r} is neither a guest name nor a guest id")
+    for dup in sorted({v for v in (*names, *ids) if (*names, *ids).count(v) > 1}, key=str):
+        c.add(f"{where}: exclude lists {dup} twice")
+    return tuple(dict.fromkeys(names)), tuple(dict.fromkeys(ids))
 
 
 def virt_of(c: Check, data: Any) -> Virt:
@@ -457,6 +478,12 @@ def _check_guest_backups(site: Site, addresses: list[Address]) -> list[str]:
         for name in (*job.hosts, *job.exclude):
             if name not in guests:
                 problems.append(f"{where}: {name} is no guest of {', '.join(nodes)}")
+        # fix-3: an id is for a guest the model does not hold; a modelled one goes by name.
+        held = {site.hosts[g].placement.vmid: g for g in guests}
+        for vmid in job.exclude_ids:
+            if vmid in held:
+                problems.append(f"{where}: exclude id {vmid} is the modelled guest "
+                                f"{held[vmid]}; exclude it by name")
     return problems
 
 

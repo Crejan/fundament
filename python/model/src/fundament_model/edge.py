@@ -382,3 +382,17 @@ def certificate_share(site: Site, host: str) -> tuple[str, str] | None:
             if row.host == cert.issuer and row.path == store:
                 return ds.name, cert.primary
     return None
+
+
+# fix-3: a publication's network auth, as the prefixes a proxy allows.
+def network_allow(site: Site, auth: Any) -> list[str]:
+    """The source prefixes `auth: {network: {segments, foreign}}` admits, v4 and v6, in the
+    order named and once each: what the product's proxy renders its allow list from and what
+    `site_publications` hands a site's proxy."""
+    out: list[str] = []
+    for seg in auth.segments:
+        segment = site.segments[seg]
+        out += [str(p) for p in (segment.prefix, segment.prefix6) if p]
+    for name in auth.foreign:
+        out += [str(p) for p in site.foreign[name].prefixes]
+    return list(dict.fromkeys(out))

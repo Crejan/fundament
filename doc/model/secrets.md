@@ -294,6 +294,11 @@ limited run so creates values and public halves for its own hosts only.
   passdb's passwords are generated unless imported before the first gate.
 - A mail receiver's SMTP AUTH record where the relay asks for one; the
   gate passes without it.
+- A token a third party mints on the controller (a CI runner's registration
+  token, minted by the forge for an hour) is a `stop` slot by design
+  (fix-3): the product mints nothing it does not own, and a value that
+  cannot be derived from the model is the site's to put, right before the
+  run that registers. Nothing in the product fetches it.
 - `shared_slots` where it wants one value for many entities, on catalogue
   slot keys only.
 - A `secrets:` pointer on an entity that shares a value the catalogue

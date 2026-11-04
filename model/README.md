@@ -83,9 +83,12 @@ tests.
   `bool`, a `list` of strings to `list`, `choices` to `enum`, a `dict` with
   `options` to `record`, one without to `map`; an option needs a `default` or
   `required: true`, and any other type is refused. A site's own roles live
-  under `<site>/collections/ansible_collections/<ns>/<collection>/roles/`; their
-  declarations are read from there at load, and a site's `catalogue/roles.yml`
-  is refused by name. An option
+  under `<site>/collections/ansible_collections/<ns>/<collection>/roles/`, or
+  under the directory `site.yml site_roles` names relative to the site
+  (`../collections`: the sites of one repository share it; inside that
+  repository, no link on the way, never both); their declarations are read
+  from there at load, and a site's `catalogue/roles.yml` is refused by name.
+  An option
   becomes a host variable under its own name, so it starts with its role's
   short name and `_` (`host_kit_prefix`), is never an `ansible_*`, `fundament_*`
   or Ansible magic variable nor any name the projection or its plugin writes
@@ -218,7 +221,7 @@ group tiers.
 ```
 site.yml                   identity of the site
 catalogue/                 the site's own types, classes, hardware profiles, operating systems
-collections/               the site's own roles, run on their hosts (ansible_collections/<ns>/<collection>/roles/<role>/)
+collections/               the site's own roles, run on their hosts (ansible_collections/<ns>/<collection>/roles/<role>/); or site.yml site_roles: ../collections, shared by the sites of one repository
 segments.yml               address plan
 attachments/<segment>.yml  who holds which index on a segment
 hosts/<host>.yml           one file per host
@@ -276,7 +279,9 @@ key points at) and `controller` (where the controller runs: a source group
 or `{segment: <name>}`, required while the reserved group `admin-sources`
 has members and lying inside them; `connection` checks the rules from it) and
 `search` (domains a short name is also tried in, whole names after the segments' zones and
-the base domain, for a domain that is no segment's zone). The site has no name prefix: paths, unit, metric and
+the base domain, for a domain that is no segment's zone) and `site_roles` (a relative path
+to the collections directory the sites of one repository share, in place of the site's own
+`collections/`; `doc/model/site-roles.md`). The site has no name prefix: paths, unit, metric and
 environment names are the product's own (`fundament_host.names`)
 and class tags live in the site's export namespace.
 
@@ -487,7 +492,8 @@ the base domain, canonical first; `aliases` redirect to it; `via` a
 `reverse-proxy` service or `self`; `endpoint` the upstream (default
 `http`); `upstream_tls` `none`, `internal-ca` or `insecure`; `auth` is
 required: `none` (only on a type with `own_auth` or with `listen`),
-`{oidc: {groups}}`, `{basic: {slot}}` or `{network: {segments}}`;
+`{oidc: {groups}}`, `{basic: {slot}}` or `{network: {segments, foreign}}`
+(segments of the site, foreign rows of `policy.yml`, at least one);
 `rate_limit` `general` or `auth`; `locations` `[{path, return}]`; `listen`
 binds to the proxy's address on a segment; `default` marks a single-purpose
 proxy. A plain upstream runs only on a backend segment or on the proxy

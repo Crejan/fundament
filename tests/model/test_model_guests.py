@@ -179,6 +179,7 @@ def test_guest_backups(site, second):
             nightly.compress, nightly.keep, nightly.content) == (
         "hv1", "dumps", "all", ("quorum",), "snapshot", "zstd", {"daily": 7, "weekly": 4},
         ("backup",))
+    assert nightly.exclude_ids == (900,)  # fix-3: a guest the model does not hold, by id
     weekly = site.virt.guest_backups["weekly"]
     assert (weekly.guests, weekly.hosts, weekly.bandwidth, weekly.mail) == (
         None, ("jump",), 51200, None)
@@ -194,12 +195,20 @@ def test_guest_backups(site, second):
     ("storage: dumps", "storage: nowhere",
      "guest backup nightly: storage nowhere is no NFS share of storage.yml and no storage of "
      "virt.yml"),
-    ("exclude: [quorum]", "exclude: [desk1]",
+    ("exclude: [quorum, 900]", "exclude: [desk1]",
      "guest backup nightly: desk1 is no guest of hv1, hv2"),
+    # fix-3: an id that is a modelled guest's goes by name; an id is a positive integer
+    ("exclude: [quorum, 900]", "exclude: [quorum, 202]",
+     "guest backup nightly: exclude id 202 is the modelled guest jump; exclude it by name"),
+    ("exclude: [quorum, 900]", "exclude: [quorum, 0]",
+     "guest backup nightly: exclude 0 is neither a guest name nor a guest id"),
+    ("exclude: [quorum, 900]", "exclude: [quorum, 900, 900]",
+     "guest backup nightly: exclude lists 900 twice"),
     ("keep: {daily: 7, weekly: 4}", "keep: {}",
      "guest backup nightly keep: names at least one of last, hourly, daily, weekly, monthly, "
      "yearly"),
-    ("guests: all\n    exclude: [quorum]", "guests: {classes: [managed]}\n    exclude: [quorum]",
+    ("guests: all\n    exclude: [quorum, 900]",
+     "guests: {classes: [managed]}\n    exclude: [quorum]",
      "guest backup nightly: exclude goes with guests: all"),
 ])
 def test_guest_backup_refusals(copy_two, old, new, problem):
