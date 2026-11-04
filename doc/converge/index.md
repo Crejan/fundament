@@ -7,11 +7,19 @@ first positional argument, four subcommands of one shape. A site has no make tar
 what its Makefile used to glue together is `fundament check`.
 
 ```
-fundament check SITE_DIR [--roles-out FILE]
-fundament secret SITE_DIR <op> ...
-fundament converge SITE_DIR [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]
-fundament play SITE_DIR <collection>.<playbook> [-e key=value]... [--check]
+fundament check [SITE_DIR] [--roles-out FILE]
+fundament secret [SITE_DIR] <op> ...
+fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]
+fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check]
 ```
+
+The site is optional, the same way for every verb and for `fundament iso build --site`
+(`fundament_secrets.site.site_directory`): omitted, it is the nearest directory at or
+above the working directory that holds `site.yml`, so a command run from inside the
+checkout names nothing; given, a relative path is resolved against the working
+directory. Every rule a verb has for the path (the boundary's real-path rule, the
+characters ssh cannot carry) then runs on the resolved absolute path, and a refusal
+names that path. Nothing at or above the working directory is a refusal (exit 2).
 
 `fundament secret` keeps `--site DIR` as an alias of the positional
 ([../secret-store/cli.md](../secret-store/cli.md)). Every verb compares the site's
@@ -95,7 +103,7 @@ loads from outside the installed release and the site checkout. Code:
 ## The command
 
 ```
-fundament converge SITE_DIR [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]
+fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]
 ```
 
 The parser is closed: any other argument (`-e`, `-i`, a vault or connection flag)
@@ -108,8 +116,8 @@ change what a selection means.
 
 In order, each step refusing before the next:
 
-1. `SITE_DIR` absolute, its own real path, without characters ssh or `ansible.cfg`
-   cannot carry (`settings.path_refusal`).
+1. `SITE_DIR` resolved ([The commands](#the-commands)), its own real path, without
+   characters ssh or `ansible.cfg` cannot carry (`settings.path_refusal`).
 2. The installed `ansible-core` at least `release.ANSIBLE_MIN`.
 3. [The boundary](#the-boundary) on the site checkout, which pins the commit; on
    the [product checkout](#the-product-checkout) when running from source.
@@ -147,7 +155,7 @@ The code comes first from phase 0, else from `ansible-playbook`.
 ## fundament play
 
 ```
-fundament play SITE_DIR <collection>.<playbook> [-e key=value]... [--check]
+fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check]
 fundament play --list
 ```
 
@@ -502,8 +510,8 @@ by phase, then name; contradicting orders are refused.
 
 The callback `fundament.core.report` keeps the pre-flight's refusals and warnings, the gate's
 public fields, the first `fundament_exit` and the recap per host, in `play.json`. The runner
-adds site, commit, product versions, targets, hubs, refusals, per contacted host the key its
-connections accept, the probes, first contacts, scans with the import to make, the public files
+adds site, commit, product versions, targets, `mode: check` under `--check`, hubs, refusals,
+per contacted host the key its connections accept, the probes, first contacts, scans with the import to make, the public files
 to commit and the hosts trusted on first use, and writes `report.json` and `report.txt`, with the
 text to stderr. `report.text` escapes control characters, so site text cannot drive the terminal
 or forge a line. The store's walk warning at half the bound appears here too.

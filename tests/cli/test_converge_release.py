@@ -207,7 +207,10 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
                                                         str(ROOT / ".cache" / "uv")),
            "UV_TOOL_DIR": str(tmp_path / "tools"), "UV_TOOL_BIN_DIR": str(tmp_path / "bin")}
     (cli_wheel,) = dist.glob("fundament_cli-*.whl")
-    r = subprocess.run([uv, "tool", "install", "--find-links", str(dist), str(cli_wheel)],
+    # --reinstall as `make install` passes it: a wheel of the same version built earlier sits
+    # in uv's cache and shadows the fresh one in dist/ otherwise (versions are not bumped).
+    r = subprocess.run([uv, "tool", "install", "--reinstall", "--find-links", str(dist),
+                        str(cli_wheel)],
                        capture_output=True, text=True, env=env, cwd=tmp_path)
     if r.returncode != 0 and ("network" in r.stderr or "connect" in r.stderr
                               or "proxy" in r.stderr.lower()):

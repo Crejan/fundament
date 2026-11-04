@@ -1,8 +1,9 @@
-"""`fundament secret SITE_DIR <op> ...`: the operator's door to the store.
+"""`fundament secret [SITE_DIR] <op> ...`: the operator's door to the store.
 
 The site directory comes first, as in every fundament command; `--site DIR` stays as an
-alias, and a call that starts with an op reads `$FUNDAMENT_SITE_DIR`, else the working
-directory (a site directory spelled like an op is written `./check`).
+alias, and a call that starts with an op reads `$FUNDAMENT_SITE_DIR`, else the nearest
+directory at or above the working directory holding `site.yml` (`site.site_directory`; a
+site directory spelled like an op is written `./check`).
 
 Precondition (decisions 34, 40): on a controller that also runs agents, the agent boundary
 is the sandbox's path rule, not this program. Every local store path (the git-crypt checkout,
@@ -44,6 +45,7 @@ from .kinds import KINDS, encode, normalise
 from .modes import secret_mode
 from .provider import SANDBOX_SEGMENT
 from .refs import parse_ref
+from .site import site_directory
 from .store import Store, open_store
 
 OK, FAILED, USAGE, MISSING, UNAVAILABLE = 0, 1, 2, 3, 4
@@ -334,9 +336,9 @@ COMMANDS = {"init": cmd_init, "init-store": cmd_init_store, "put": cmd_put, "get
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fundament secret", description=__doc__.splitlines()[0],
                                 usage="fundament secret [SITE_DIR | --site DIR] <op> ...")
-    p.add_argument("--site", default=os.environ.get(SITE_ENV, "."),
+    p.add_argument("--site", default=os.environ.get(SITE_ENV),
                    help="the site directory, an alias of the first positional "
-                        f"(default: ${SITE_ENV} or .)")
+                        f"(default: ${SITE_ENV}, else the nearest site.yml at or above .)")
     sub = p.add_subparsers(dest="op", required=True)
     s = sub.add_parser("init", help="fill a generate slot with its generator; prints the "
                        "public part")
@@ -388,7 +390,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if ref and args.op != "list":
             parse_ref(ref)
-        store = open_store(args.site)
+        try:
+            site = site_directory(args.site)
+        except SettingsError as exc:
+            raise Refused(str(exc)) from None
+        store = open_store(site)
         outcome = COMMANDS[args.op](store, args)
     except (SecretError, Refused, OSError, KeyError, ValueError) as exc:
         if isinstance(exc, RefError):

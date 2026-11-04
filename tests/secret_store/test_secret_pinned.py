@@ -50,7 +50,7 @@ def test_the_cli_refuses_before_asking_for_the_ref(store, tmp_path, monkeypatch,
     src.write_bytes(_key(2))
     monkeypatch.setattr(cli, "open_store", lambda site: store)
     monkeypatch.setattr("sys.stdin", io.StringIO(""))  # no terminal: a prompt would fail
-    code = cli.main(["put", REF, "--from-file", str(src), "--replace"])
+    code = cli.main([str(tmp_path), "put", REF, "--from-file", str(src), "--replace"])
     err = capsys.readouterr().err
     assert code == 2 and "pinned, --replace refused" in err and "typed back" not in err
     assert store.get(REF) == before

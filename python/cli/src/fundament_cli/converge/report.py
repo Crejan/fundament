@@ -57,6 +57,8 @@ def text(report: dict[str, Any]) -> str:
         lines.append("executables: " + ", ".join(
             f"{k} {v}" for k, v in report["executables"].items()))
     lines.append("targets: " + (", ".join(report["targets"]) or "none"))
+    if report.get("check"):  # a pasted summary says what the run did not do
+        lines.append("mode: check")
     for hub, entry in report.get("hubs", {}).items():
         lines.append(f"hub {hub}: {', '.join(entry['reasons'])} (for {', '.join(entry['for'])})")
     for hub, entry in report.get("dropped", {}).items():

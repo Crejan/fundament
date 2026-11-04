@@ -1,4 +1,4 @@
-"""`fundament play SITE_DIR <collection>.<playbook> [-e key=value]... [--check]` and
+"""`fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check]` and
 `fundament play --list`.
 
 Runs a lifecycle playbook of a product collection the way the converge runs `converge.yml`
@@ -32,7 +32,8 @@ def parser() -> argparse.ArgumentParser:
     p = _Parser(prog="fundament play", allow_abbrev=False, add_help=False,
                 description="Run a lifecycle playbook of a product collection against a site. "
                             "-h or --help, as the only argument, prints this.")
-    p.add_argument("site_dir", metavar="SITE_DIR", help="absolute path of the site checkout")
+    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
+                   help="the site checkout (default: the nearest site.yml at or above .)")
     p.add_argument("playbook", metavar="COLLECTION.PLAYBOOK", help="see fundament play --list")
     p.add_argument("-e", action="append", default=[], metavar="KEY=VALUE", dest="extra",
                    help="a variable the playbook reads; repeatable")
@@ -86,6 +87,7 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
         raise Refused(f"{args.playbook}: no playbook of the release; see fundament play --list")
     extra = extra_vars(args.extra)
     facts["playbook"] = args.playbook
+    facts["check"] = args.check
 
     def plan_of(ctx: Context) -> Plan:
         if owned := _projected(extra, ctx.inv):

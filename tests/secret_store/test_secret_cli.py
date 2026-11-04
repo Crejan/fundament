@@ -25,9 +25,11 @@ class Pipe(io.StringIO):
 
 
 @pytest.fixture
-def run(store, monkeypatch, capsys):
+def run(store, monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(cli, "open_store", lambda site: store)
     monkeypatch.setattr("sys.stdin", Pipe(""))
+    (tmp_path / "site.yml").write_text("")  # a call starting with an op finds the site here
+    monkeypatch.chdir(tmp_path)
 
     def call(*argv, typed: str | None = None):
         if typed is not None:
@@ -202,19 +204,45 @@ def test_check_refuses_a_store_path_without_a_secrets_segment(run, store, tmp_pa
 
 
 
-def test_the_site_is_the_first_positional_and_site_its_alias(store, monkeypatch):
+def test_the_site_is_the_first_positional_and_site_its_alias(store, monkeypatch, tmp_path):
     """cli-iface: `fundament secret SITE_DIR <op>`, as every fundament command; `--site` stays,
-    and a call starting with an op reads the environment, then the working directory."""
+    and a call starting with an op reads the environment, then the nearest site.yml at or
+    above the working directory (fix-7); a relative site follows the working directory."""
     seen = []
     monkeypatch.setattr(cli, "open_store", lambda site: seen.append(site) or store)
     monkeypatch.setattr("sys.stdin", Pipe(""))
     monkeypatch.delenv(cli.SITE_ENV, raising=False)
+    (tmp_path / "one" / "hosts").mkdir(parents=True)
+    (tmp_path / "one" / "site.yml").write_text("")
+    monkeypatch.chdir(tmp_path / "one" / "hosts")
     assert cli.main(["/s/one", "exists", "host/h1/ssh-host-key"]) == 3
     assert cli.main(["--site", "/s/two", "exists", "host/h1/ssh-host-key"]) == 3
     assert cli.main(["exists", "host/h1/ssh-host-key"]) == 3
+    assert cli.main(["..", "exists", "host/h1/ssh-host-key"]) == 3
     monkeypatch.setenv(cli.SITE_ENV, "/s/env")
     assert cli.main(["exists", "host/h1/ssh-host-key"]) == 3
-    assert seen == ["/s/one", "/s/two", ".", "/s/env"]
+    one = Path.cwd().parent
+    assert seen == [Path("/s/one"), Path("/s/two"), one, one, Path("/s/env")]
+    monkeypatch.delenv(cli.SITE_ENV)
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["exists", "host/h1/ssh-host-key"]) == 2  # nothing at or above holds one
+
+
+def test_site_directory_resolves_against_the_working_directory_and_walks_up(tmp_path):
+    from fundament_secrets.errors import SettingsError
+    from fundament_secrets.site import site_directory
+
+    site = tmp_path / "repo" / "one"
+    (site / "hosts").mkdir(parents=True)
+    (site / "site.yml").write_text("")
+    assert site_directory(None, cwd=site / "hosts") == site
+    assert site_directory(None, cwd=site) == site
+    assert site_directory("..", cwd=site / "hosts") == site
+    assert site_directory("../one", cwd=tmp_path / "repo" / "two") == site
+    assert site_directory(".", cwd=site) == site
+    assert site_directory("/abs/x/../y", cwd=site) == Path("/abs/y")
+    with pytest.raises(SettingsError, match="no site.yml at or above"):
+        site_directory(None, cwd=tmp_path)
 
 
 def test_init_store_runs_the_git_crypt_providers_and_its_refusals_are_exit_2(run, store):

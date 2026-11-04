@@ -1,4 +1,4 @@
-"""`fundament converge SITE_DIR [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]`
+"""`fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]`
 
 Runs the product's `converge.yml` against the site, with a configuration and environment
 the runner fixes (nothing from `ANSIBLE_*`, `ansible.cfg`, `~/.ansible` or `PYTHON*`), the
@@ -27,6 +27,8 @@ from typing import Any
 from fundament_model.entities import PHASES
 from fundament_model.inventory import PCT_CONNECTION
 from fundament_model.profile_table import ANSIBLE_TAGS
+from fundament_secrets.errors import SettingsError
+from fundament_secrets.site import site_directory
 
 from . import boundary, release, report
 from .ansible_cfg import LOG, PLAY_REPORT, child_argv, child_env, write_config
@@ -77,7 +79,8 @@ def parser() -> argparse.ArgumentParser:
     p = _Parser(prog="fundament converge", allow_abbrev=False, add_help=False,
                 description="Converge a site from its model, hermetic. -h or --help, as "
                             "the only argument, prints this.")
-    p.add_argument("site_dir", metavar="SITE_DIR", help="absolute path of the site checkout")
+    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
+                   help="the site checkout (default: the nearest site.yml at or above .)")
     p.add_argument("--limit", action="append", default=[], metavar="NAME",
                    help="a model host or class; repeatable; adds their hubs")
     p.add_argument("--tags", metavar="T[,T]",
@@ -124,7 +127,13 @@ def tag_refusal(tags: str | None, roles) -> str | None:
     return None
 
 
-def site_path(text: str) -> Path:
+def site_path(argument: str | None) -> Path:
+    """The site checkout: the argument resolved against the working directory, or the nearest
+    site.yml at or above it; then the rules, on the resolved path."""
+    try:
+        text = str(site_directory(argument))
+    except SettingsError as exc:
+        raise Refused(str(exc)) from None
     if problem := path_refusal(text):
         raise Refused(f"SITE_DIR {problem}")
     if not os.path.isabs(text) or ".." in Path(text).parts:
@@ -404,6 +413,7 @@ def converge(args, facts: dict[str, Any]) -> int:
     from . import targets
 
     check_tags(args.tags)
+    facts["check"] = args.check
 
     def plan_of(ctx: Context) -> Plan:
         chosen = targets.targets(ctx.site, ctx.inv, args.limit, args.no_hubs)

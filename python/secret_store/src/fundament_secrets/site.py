@@ -6,6 +6,7 @@ This package never imports the model: `fundament.secrets.site` names a callable
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
@@ -16,6 +17,24 @@ from .routes import StoreConfig
 from .slots import DerivedSlot
 
 GROUP = "fundament.secrets.site"
+# The file at a site directory's root; what tells a directory from its parents.
+SITE_FILE = "site.yml"
+
+
+def site_directory(argument: str | os.PathLike | None, cwd: str | os.PathLike | None = None
+                   ) -> Path:
+    """The site directory a fundament command works on (fix-7): `argument` resolved against
+    the working directory, absolute and lexically normalised; without one, the nearest
+    directory at or above the working directory that holds `site.yml`. Every rule a command
+    has for the path (the boundary's real-path rule, the characters ssh cannot carry) runs on
+    the result, so a relative spelling and an omitted site behave as the absolute path would."""
+    here = Path(os.path.abspath(os.getcwd() if cwd is None else cwd))
+    if argument is not None:
+        return Path(os.path.normpath(here / os.fspath(argument)))
+    for candidate in (here, *here.parents):
+        if (candidate / SITE_FILE).is_file():
+            return candidate
+    raise SettingsError(f"no {SITE_FILE} at or above {here}; name the site directory")
 
 
 @dataclass(frozen=True)

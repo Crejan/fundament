@@ -89,9 +89,22 @@ def test_a_patch_within_the_minor_passes(site, monkeypatch):
     assert check_cmd.main([str(site)]) == 0
 
 
-@pytest.mark.parametrize("argv", [[], ["--rolesout", "x"]])
+@pytest.mark.parametrize("argv", [["--rolesout", "x"], ["a", "b"]])
 def test_usage_is_exit_2(argv, capsys):
     assert check_cmd.main(argv) == 2
+
+
+def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
+        site, monkeypatch, capsys):
+    """fix-7: as converge takes it; nothing above a site.yml is a refusal, exit 2."""
+    monkeypatch.chdir(site / "hosts")
+    assert check_cmd.main([]) == 0
+    assert check_cmd.main([".."]) == 0
+    assert "check example: ok" in capsys.readouterr().err
+    monkeypatch.chdir(site.parent)
+    assert check_cmd.main([]) == 2
+    err = capsys.readouterr().err
+    assert f"no site.yml at or above {site.parent}" in err and "check -: refused" in err
 
 
 def test_no_such_directory_is_refused(tmp_path, capsys):

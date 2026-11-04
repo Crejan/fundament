@@ -16,11 +16,12 @@ fundament secret --help
 
 ## Subcommands
 
-`fundament secret SITE_DIR <op> ...`: the site directory comes first, as in
-every fundament command ([../converge/index.md#the-commands](../converge/index.md#the-commands));
-`--site DIR` stays as an alias, and a call that starts with an op reads
-`FUNDAMENT_SITE_DIR`, else the working directory (a site directory spelled
-like an op is written `./check`). Every call goes
+`fundament secret [SITE_DIR] <op> ...`: the site directory comes first, as in
+every fundament command ([../converge/index.md#the-commands](../converge/index.md#the-commands)),
+relative to the working directory; `--site DIR` stays as an alias, and a call
+that starts with an op reads `FUNDAMENT_SITE_DIR`, else the nearest `site.yml`
+at or above the working directory (a site directory spelled like an op is
+written `./check`). Every call goes
 through the store ([index.md#store-operations](index.md#store-operations)).
 The command is the operator's; an agent never runs it against a store
 ([index.md#the-agent-boundary](index.md#the-agent-boundary)).

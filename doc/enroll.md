@@ -85,7 +85,8 @@ Traps:
 
 ## The image builder
 
-`fundament iso build --site DIR [--layout bare-metal|vm] [--keyboard us]`, also `fundament-iso`: the
+`fundament iso build [--site DIR] [--layout bare-metal|vm] [--keyboard us]`, also `fundament-iso`
+(the site as every verb takes it, [converge/index.md#the-commands](converge/index.md#the-commands)): the
 medium's ISO (cached in `FUNDAMENT_ISO_DIR`, default `~/Downloads`, sha256 checked where the row has
 one) with a `nocloud` directory and a patched `grub.cfg`, every boot structure kept by xorriso's replay,
 into `FUNDAMENT_ISO_OUTPUT` (default `custom-iso` under the former). It renders the role's templates

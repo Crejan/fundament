@@ -221,6 +221,35 @@ def test_other_arguments_are_refused(world, args, rule, capsys):
     assert rule in capsys.readouterr().err
 
 
+def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
+        world, fake_child, monkeypatch, capsys):
+    """fix-7: `.`, `..`, nothing at all from inside the checkout; the rules then run on the
+    resolved path, which a refusal names; nothing above a site.yml is a refusal."""
+    monkeypatch.chdir(world["site"])
+    assert converge(".", "--limit", "anchor1") == 0, capsys.readouterr().err
+    monkeypatch.chdir(world["site"] / "hosts")
+    assert converge("--limit", "anchor1") == 0, capsys.readouterr().err
+    assert converge("..", "--limit", "anchor1") == 0, capsys.readouterr().err
+    assert f"checkout: {world['site']}\n" in seen(world)["run_yml"]
+    assert converge("nowhere") == 2
+    assert (f"{world['site'] / 'hosts' / 'nowhere'}: SITE_DIR must be an existing directory"
+            in capsys.readouterr().err)
+    monkeypatch.chdir(world["top"])
+    assert converge("--limit", "anchor1") == 2
+    assert f"no site.yml at or above {world['top']}" in capsys.readouterr().err
+
+
+def test_check_mode_is_in_the_summary(world, fake_child, capsys):
+    """fix-7: a pasted summary says `mode: check`; a real run says nothing."""
+    assert converge(str(world["site"]), "--check", "--limit", "anchor1") == 0
+    err = capsys.readouterr().err
+    assert "targets: anchor1\nmode: check\n" in err
+    [out] = (world["state"] / "out").iterdir()
+    assert json.loads((out / "report.json").read_text())["check"] is True
+    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+    assert "mode: check" not in capsys.readouterr().err
+
+
 def test_another_release_pin_is_refused_before_the_store(world, monkeypatch, capsys):
     """cli-iface: the site is written against one minor; another refuses converge and play,
     naming both versions, before any role check or the store."""
@@ -487,7 +516,19 @@ def test_a_play_runs_through_the_converges_session(world, play_child, capsys):
     err = capsys.readouterr().err
     assert code == 0, err
     assert err.startswith("play example at ") and "targets: anchor1" in err
+    assert "mode: check" not in err
     assert not list((world["state"] / "run").iterdir())
+
+
+def test_a_play_takes_the_site_optionally_and_says_check_mode(world, play_child, monkeypatch,
+                                                              capsys):
+    """fix-7: the playbook is the one positional from inside the checkout."""
+    monkeypatch.chdir(world["site"] / "hosts")
+    assert play("enroll.pxe_install", "-e", "host=anchor1", "--check") == 0
+    assert "mode: check" in capsys.readouterr().err
+    monkeypatch.chdir(world["top"])
+    assert play("enroll.pxe_install", "-e", "host=anchor1") == 2
+    assert "no site.yml at or above" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(("args", "problem"), [
