@@ -539,7 +539,10 @@ Around a release upgrade the gate refuses rather than warns:
 - `--limit NAME`, repeatable: a model host or a class, never a pattern. A name that is both
   or neither, a parked host and an empty class are refused.
 - Every limit adds the managed hosts `hubs_of` names as `hub_only`, unless `--no-hubs`. A hub
-  the product does not manage is dropped and reported.
+  the product does not manage is dropped and reported. So is a managed hub no connection derives
+  for (fix-17), with the finding that says why: the summary names it before any play runs, never
+  as an unreachable host mid-run. A hub-only host runs no role yet, so leaving it out loses no
+  refresh. The summary's `hub <name>: <reasons> (for <targets>)` line says each added hub and why.
 
 `targets.tier_roles` gives per tier one role order that every managed host's role list is a
 subsequence of, computed over the whole site so a limited run has the same order; ties break

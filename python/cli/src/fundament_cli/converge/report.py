@@ -61,11 +61,16 @@ def text(report: dict[str, Any]) -> str:
         lines.append("mode: " + {(True, True): "check (diff)", (True, False): "check",
                                  (False, True): "diff"}[(bool(report.get("check")),
                                                          bool(report.get("diff")))])
+    # fix-17: a limit's hubs say they were added, why, and how to leave them out.
     for hub, entry in report.get("hubs", {}).items():
-        lines.append(f"hub {hub}: {', '.join(entry['reasons'])} (for {', '.join(entry['for'])})")
+        lines.append(f"hub {hub}: {', '.join(entry['reasons'])} (for {', '.join(entry['for'])}); "
+                     "added hub-only, --no-hubs leaves it out")
     for hub, entry in report.get("dropped", {}).items():
         lines.append(f"hub {hub} dropped: {', '.join(entry['reasons'])} (for "
                      f"{', '.join(entry['for'])}); not managed, its refresh is not this run's")
+    for hub, entry in report.get("unreached", {}).items():
+        lines.append(f"hub {hub} dropped: {', '.join(entry['reasons'])} (for "
+                     f"{', '.join(entry['for'])}); no connection derives ({entry['why']})")
     play = report.get("play") or {}
     pre = play.get("preflight") or {}
     for line in pre.get("refusals", []):

@@ -447,7 +447,8 @@ def converge(args, facts: dict[str, Any]) -> int:
         chosen = targets.targets(ctx.site, ctx.inv, args.limit, args.no_hubs)
         if not chosen.hosts:
             raise Refused("nothing to converge: no target")
-        facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped)
+        facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped,
+                     unreached=chosen.unreached)
         roles = targets.tier_roles(ctx.site, ctx.inv)
         if problems := role_refusals(ctx.site, roles, ctx.root, ctx.snapshot):
             facts.setdefault("refusals", []).extend(problems)

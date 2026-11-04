@@ -62,6 +62,23 @@ def test_a_host_limit_adds_its_managed_hubs_and_drops_the_rest(site, inv):
     assert t.dropped == {"fw": {"for": ["anchor1"], "reasons": ["dhcp", "dns", "router"]}}
 
 
+def test_a_hub_no_connection_derives_for_is_dropped_with_why(site, inv, monkeypatch):
+    """fix-17: reported before any play, never an unreachable host mid-run."""
+    from fundament_cli.converge import targets as module
+    from fundament_model.inventory import Finding
+
+    found = Finding("store", None, "no rule", "store: no rule on store admits it")
+    monkeypatch.setattr(module, "unreachable_targets", lambda _site: {"store": found})
+    t = targets(site, inv, ["anchor1"])
+    assert t.hub_only == () and t.hubs == {}
+    assert t.unreached == {"store": {"for": ["anchor1"], "reasons": ["scrape"],
+                                     "why": "store: no rule on store admits it"}}
+    lines = report.text({"site": "s", "exit": 0, "versions": {}, "targets": ["anchor1"],
+                         "unreached": t.unreached}).splitlines()
+    assert ("hub store dropped: scrape (for anchor1); no connection derives (store: no rule on "
+            "store admits it)") in lines
+
+
 def test_no_hubs_drops_them(site, inv):
     assert targets(site, inv, ["anchor1"], no_hubs=True) == Targets(("anchor1",), ())
     assert targets(site, inv, ["anchor1"], no_hubs=True).dropped == {}

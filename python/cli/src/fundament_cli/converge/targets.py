@@ -20,7 +20,7 @@ import yaml
 from fundament_model._check import NAME
 from fundament_model.bindings import Refusal
 from fundament_model.entities import MANAGED, PHASES, SITE_ROLE, TIERS
-from fundament_model.inventory import group_name, hubs_of, secret_refs
+from fundament_model.inventory import group_name, hubs_of, secret_refs, unreachable_targets
 from fundament_model.loader import site_roles_root
 from fundament_model.profile_table import RoleEntry, params_for, role_list
 
@@ -39,12 +39,16 @@ class Targets:
     hubs: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # hub -> reasons, for
     # Hubs the product does not manage (an appliance): reported, not refreshed by this run.
     dropped: dict[str, dict[str, list[str]]] = field(default_factory=dict, compare=False)
+    # fix-17: managed hubs no connection derives for, with why: reported before any play and
+    # left out, so they never surface as an unreachable host mid-run.
+    unreached: dict[str, dict[str, Any]] = field(default_factory=dict, compare=False)
 
 
 def targets(site, inv, limits: list[str], no_hubs: bool = False) -> Targets:
     """Without a limit every managed host; a limit names model hosts or classes, never a
     pattern, and adds the managed hubs of what it names unless `no_hubs`; a hub that is not
-    managed is dropped and named, never reached by a play."""
+    managed is dropped and named, never reached by a play, and so is a managed hub no
+    connection derives for, with the finding that says why."""
     managed = set(inv.groups.get(MANAGED, ()))
     if not limits:
         return Targets(tuple(sorted(managed)), ())
@@ -74,9 +78,12 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False) -> Targets:
                     entry["reasons"] |= set(hub.reasons)
                     entry["for"].add(host)
     rows = {h: {k: sorted(v) for k, v in e.items()} for h, e in sorted(hubs.items())}
-    kept = {h: e for h, e in rows.items() if h in managed}
+    findings = unreachable_targets(site) if rows else {}
+    kept = {h: e for h, e in rows.items() if h in managed and h not in findings}
     return Targets(tuple(sorted(chosen)), tuple(kept), kept,
-                   {h: e for h, e in rows.items() if h not in managed})
+                   {h: e for h, e in rows.items() if h not in managed},
+                   {h: {**e, "why": findings[h].line} for h, e in rows.items()
+                    if h in managed and h in findings})
 
 
 def _merge(lists: list[tuple[RoleEntry, ...]], tier: str) -> tuple[RoleEntry, ...]:
