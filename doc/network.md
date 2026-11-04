@@ -272,6 +272,7 @@ Traps:
 | class `firewall`, `kind: appliance` | `hosts/<fw>.yml` | class | the appliance |
 | `key` on every interface that gateways a segment | interface | `wan`, `lan`, `opt<N>` | a missing one fails the load |
 | a `wireguard` or `ipsec` interface with a `key`, no MAC | `hosts/<fw>.yml` | interface | the gateway row of a VPN segment the appliance terminates |
+| `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway (fix-17) |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |
 | `disposable: true` | host | bool | written without confirmation |
 | `placement` | host | model | a router VM; enables `opnsense_bootstrap` |

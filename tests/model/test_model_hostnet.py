@@ -57,6 +57,17 @@ def test_host_fields(site, second):
     assert site.segments["remote"].gateway6 == "fe80::1"
 
 
+def test_a_declared_gateway6_wins_over_the_derived_one(site, copy):
+    """fix-17: the declared router is the IPv6 gateway wherever one is rendered; without one,
+    the hex-octet address of the gateway index."""
+    from fundament_model.query import gateway
+
+    assert gateway(site, "remote") == ("198.51.100.129", "fe80::1")
+    assert gateway(site, "office") == ("192.0.2.65", "2001:db8:0:20::65")
+    copy.replace("segments.yml", "gateway6: fe80::1", "gateway6: 2001:db8:0:40::fe")
+    assert gateway(copy.load(), "remote") == ("198.51.100.129", "2001:db8:0:40::fe")
+
+
 def test_hardware_profiles_carry_board_facts(site, second):
     server = site.catalogue.hardware["generic-server"]
     assert (server.memory, server.cores, server.wol) == (65536, 16, True)
@@ -163,7 +174,7 @@ def test_wireguard_peers(site):
     ("hosts/spoke1.yml", "endpoint: {segment: uplink}", "endpoint: {segment: backend}",
      "peer fw holds no address on backend to be dialled on"),
     ("segments.yml", "gateway6: fe80::1", "gateway6: 2001:db8::1",
-     "gateway6 '2001:db8::1' is not a link-local IPv6 address"),
+     "gateway6 2001:db8::1 is neither link-local nor in prefix6 2001:db8:0:40::/64"),
 ])
 def test_network_refusals(copy, rel, old, new, problem):
     copy.replace(rel, old, new)

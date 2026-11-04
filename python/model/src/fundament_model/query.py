@@ -263,12 +263,16 @@ def serving(site: Site, addresses: list[Address], segment: str,
 
 
 def gateway(site: Site, segment: str) -> tuple[str | None, str | None]:
-    """The segment's gateway address and IPv6 address (None where it has none)."""
+    """The segment's gateway address and IPv6 address (None where it has none). A declared
+    `gateway6` is the IPv6 one (fix-17), a link-local one reached on the attachment's own
+    interface; else the hex-octet address of the gateway index."""
     require_segment(site, segment)
     seg = site.segments[segment]
     if seg.gateway is None:
-        return None, None
+        return None, seg.gateway6
     v4 = seg.prefix.network_address + seg.gateway
+    if seg.gateway6 is not None:
+        return str(v4), seg.gateway6
     v6 = hex_octet_address6(v4, seg.prefix6, f"gateway of {segment}") if seg.prefix6 else None
     return str(v4), str(v6) if v6 else None
 

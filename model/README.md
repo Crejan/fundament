@@ -295,8 +295,10 @@ Segment name -> `{prefix, role, prefix6?, vlan?, gateway?, zone?,
 interface_prefix?, dhcp?, pool?, gateway6?, search?, members?, gateway_access?, slaac?}` (`members`: a `vpn`
 segment's identity group, `people.yml`). A segment is an address
 plan and nothing else. `search` lists the zones (of segments) a short name
-is tried in. `gateway6` is a link-local IPv6 gateway the hex-octet rule
-cannot derive. A static address without a segment of its own (a host-only
+is tried in. `gateway6` is the segment's IPv6 router where the hex-octet
+rule does not give it: link-local (reached on the attachment's own interface)
+or an address in `prefix6`; it wins over the derived address everywhere an
+IPv6 gateway is rendered (fix-17). A static address without a segment of its own (a host-only
 bridge, a transfer link) is a one-row segment of role `backend`.
 An address is (segment, index): the index counts from the prefix's network
 address, so index 0 (the network address) and the last index (the

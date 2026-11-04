@@ -41,7 +41,7 @@ from .query import expand_classes, os_unknown
 from .yamlio import read_yaml
 
 
-def _link_local(c: Check, spec: dict, where: str) -> str | None:
+def _gateway6(c: Check, spec: dict, where: str) -> str | None:
     value = spec.get("gateway6")
     if value is None:
         return None
@@ -49,12 +49,21 @@ def _link_local(c: Check, spec: dict, where: str) -> str | None:
         address = ipaddress.IPv6Address(str(value))
     except ValueError:
         address = None
-    if address is None or not address.is_link_local:
-        c.add(f"{where}: gateway6 {value!r} is not a link-local IPv6 address; a global "
-              "gateway derives from the gateway index")
+    if address is None:
+        c.add(f"{where}: gateway6 {value!r} is not an IPv6 address")
         return None
-    if spec.get("prefix6") is None:
+    prefix6 = spec.get("prefix6")
+    if prefix6 is None:
         c.add(f"{where}: gateway6 without prefix6")
+        return None
+    # fix-17: a declared router wins over the derived one; a global one lies on the segment.
+    try:
+        inside = address in ipaddress.IPv6Network(str(prefix6))
+    except ValueError:
+        inside = True  # the prefix's own check reports it
+    if not address.is_link_local and not inside:
+        c.add(f"{where}: gateway6 {address} is neither link-local nor in prefix6 {prefix6}")
+        return None
     return str(address)
 
 
@@ -176,7 +185,7 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
             gateway=gateway, zone=c.text(spec, "zone", where, default=None, pattern=DOTTED),
             interface_prefix=c.text(spec, "interface_prefix", where, default=None, pattern=NAME),
             dhcp=c.flag(spec, "dhcp", where),
-            gateway6=_link_local(c, spec, where),
+            gateway6=_gateway6(c, spec, where),
             search=c.names(spec, "search", where, pattern=DOTTED) if "search" in spec else None,
             egress=c.text(spec, "egress", where, default=None, choices=EGRESS),
             masquerade=c.flag(spec, "masquerade", where),

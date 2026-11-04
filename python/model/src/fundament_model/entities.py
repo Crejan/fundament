@@ -453,7 +453,7 @@ class Segment:
     zone: str | None  # label under the base domain; None: no names on the segment
     interface_prefix: str | None  # a host's interface on the segment is <prefix>0
     dhcp: bool  # the segment has a pool
-    gateway6: str | None  # a link-local IPv6 gateway the hex-octet rule cannot derive
+    gateway6: str | None  # the IPv6 router, link-local or on prefix6; wins over the derived one
     search: tuple[str, ...] | None  # zones a short name is tried in; None: the segment's own
     egress: str | None  # a routed segment's default toward the internet: allow or deny
     masquerade: bool  # a backend segment leaves through its gateway host by NAT
