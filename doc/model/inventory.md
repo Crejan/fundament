@@ -34,8 +34,9 @@ at load by name (`guests.check_reach`, run after the flows resolve):
 
 What the flows decide is no refusal but a check finding on the target
 ([Unreachable hosts](#unreachable-hosts)): a carrier no connection derives
-for, and a carrier the controller reaches only by `pct` through its node,
-where a ProxyCommand would land as root on the node. Such a target is
+for, a carrier the controller reaches only by `pct` through its node,
+where a ProxyCommand would land as root on the node, and a carrier reached
+through its own parent (fix-17), since a jump has one hop. Such a target is
 projected without `ansible_host` and `fundament_jump`. A container carrier
 falls back to `pct` when a flow denies its ssh, so one deny flow must not
 refuse the load.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,6 +11,7 @@ from .edge import CERT_MOUNT, certificate_share
 from .entities import MANAGED, TUNNEL_TYPES, Cluster, Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
 from .hostnet import carried_by, default_of
+from .policy import routed_segments
 from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
 from .resolve import Address, host_addresses, site_addresses
 from .servers import verdict
@@ -338,11 +340,51 @@ def reach_hop(site: Site, host: str) -> tuple[Address, Address] | None:
     return (rec, carrier[rec.segment]) if rec is not None else None
 
 
+def _controller_segments(site: Site) -> set[str]:
+    """The segments the controller's path reaches: its own and, where it sits on one the
+    appliance routes, every routed one."""
+    if site.info.controller is None:
+        return set()
+    own = {s.segment for s in ref_sources(site, site.info.controller) if s.segment is not None}
+    routed = set(routed_segments(site))
+    return own | (routed if own & routed else set())
+
+
+def _parent_hop(site: Site, host: str) -> Connection | None:
+    """fix-17: a guest whose every address sits on a segment the controller's path does not
+    route (a node's host-only bridge, an Incus host's bridge) is reached by ssh with its
+    parent as the jump, on a segment both hold, where the guest's own rules admit the
+    parent's address there to its ssh endpoint. None: the guest has an address the
+    controller routes to, or no such hop admits it."""
+    addrs = site_addresses(site)
+    own = host_addresses(addrs, host)
+    if not own or {a.segment for a in own} & _controller_segments(site):
+        return None
+    svc = ssh_service(site, host)
+    if svc is None:
+        return None
+    parent = site.hosts[host].placement.parent
+    ep = next(e for e in site.services[svc].endpoints if e.name == "ssh")
+    segs = endpoint_segments(addrs, ep, host)
+    carrier = {a.segment: a for a in host_addresses(addrs, parent)}
+    flows = tuple(f for f in rendered_flows(site) if f.origin != COMMAND_ORIGIN)
+    for rec in own:
+        hop = carrier.get(rec.segment)
+        if hop is None or rec.segment not in segs:
+            continue
+        source = ipaddress.ip_network(hop.address)
+        if verdict(site, source, rec.segment, host, rec.address, rec.segment, ep.proto,
+                   ep.ports.first, flows) is None:
+            return Connection("ssh", rec.address, parent)
+    return None
+
+
 def connection(site: Site, host: str) -> Connection:
     """How the controller reaches a host. A play target outside the converge: its own
     login at its address, through its carrier where it names one. A cloud VM: its
     tunnel address, the provider's address for the first contact only. Else ssh where
-    the rules admit the site's `controller` source to its ssh endpoint, else `pct`
+    the rules admit the site's `controller` source to its ssh endpoint, else for a guest on
+    segments the controller does not route alone ssh with its parent as the jump, else `pct`
     through its parent; otherwise refused with what denied it."""
     h = site.hosts.get(host)
     if h is None:
@@ -365,6 +407,8 @@ def connection(site: Site, host: str) -> Connection:
     address, denied = _ssh_address(site, host)
     if address is not None:
         return Connection("ssh", address, None)
+    if h.placement is not None and (hop := _parent_hop(site, host)) is not None:
+        return hop
     if h.kind == "container" and h.placement is not None:
         node = h.placement.parent
         # An Incus guest has no `pct`: its host is the ssh hop to the host-only bridge.

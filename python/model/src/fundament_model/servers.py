@@ -76,16 +76,20 @@ def verdict(site: Site, source: Network, segment: str, provider: str, address: s
             flows: tuple[Flow, ...] | None = None) -> str | None:
     """Whether traffic from `source` on `segment` reaches the provider's address: its
     own firewall's rules (port rules, not interface ones) and, where it crosses the
-    appliance, the appliance's rules for the ingress segment. None: admitted; else what
-    denied it, the rule's flow or no rule at all, and where. `flows`: the subset of the
-    rendered flows to judge by; all of them by default."""
+    appliance, the appliance's rules for the ingress segment. An address on another
+    segment that no appliance routes is reached by nobody off it (fix-17): a host-only
+    bridge has no route in. None: admitted; else what denied it, the rule's flow or no
+    rule at all, or the unrouted segment, and where. `flows`: the subset of the rendered
+    flows to judge by; all of them by default."""
+    routed = set(routed_segments(site))
+    if address_segment != segment and address_segment not in routed:
+        return f"{address_segment} is routed from no other segment, {segment} included"
     own = [r for r in flows_to(site, provider, flows) if r.interface is None]
     rule = _first(own, source, address, proto, port)
     if rule is None or rule.action != "allow":
         return (f"no rule on {provider} admits it" if rule is None
                 else f"flow {rule.flow} ({rule.action}) on {provider}")
     gate = router(site, site_addresses(site), address_segment)
-    routed = set(routed_segments(site))
     if (address_segment != segment and segment in routed and address_segment in routed
             and gate is not None and gate.owner != provider):
         forward = [r for r in flows_between_segments(site, flows)

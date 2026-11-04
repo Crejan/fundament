@@ -261,7 +261,10 @@ NIC is attached.
   with `key`, `datasets` and `mounts`, `shares[].binds`, `volumes` and their `mounts`; an NFS share a
   guest backup dumps to, its `clients` admitting the nodes. `services.yml`: `forwards`; a `qnetd`
   service on the quorum device. `policy.yml`: the flows that become a guest's firewall; a flow from the
-  members to the `qnetd` service. A `backend` segment with `masquerade` for host-only guests.
+  members to the `qnetd` service. A `backend` segment with `masquerade` for host-only guests, and a flow
+  from the parent to the `ssh` service of a guest that sits on host-only segments alone: the controller
+  reaches it with its parent as the jump; without that flow a container is reached by `pct` and a VM
+  not at all (fix-17, [model/virt.md](model/virt.md#connection)).
 - Per cluster member, committed: `public/host/<member>/cluster-key.pub` and
   `public/host/<member>/ssh-host-key.pub`, the device's host key too: `fundament secret init
   host/<member>/cluster-key` (a new member) or `put ... --from-file /root/.ssh/id_rsa` (an existing

@@ -82,7 +82,11 @@ nothing to ask. A `dns` service of a non-appliance host states them; the
 appliance's are its own.
 
 `servers.verdict` is that rule evaluation: `None` where the rules admit,
-else the reason (the flow that denied it, or that no rule matches);
+else the reason (the flow that denied it, or that no rule matches). An
+address on another segment than the client's that no appliance routes (a
+host-only bridge) is reached by nobody off it, whatever the rules say
+(fix-17); the way out of such a segment, through its gateway host, stays
+judged by the rules alone;
 `servers.admits` is the verdict as a bool. The connection projection
 reports the verdict ([virt.md#connection](virt.md#connection)). A server the model's own
 flows deny is therefore never handed out. A pool whose clients reach no

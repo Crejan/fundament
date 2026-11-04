@@ -185,12 +185,19 @@ elsewhere (`bootstrap`). In order:
    endpoint's port, for each address family the controller has, IPv4
    first (`servers.verdict`,
    [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers));
-4. else, for a container on an `incus-host`, ssh to its first address through
+4. else, for a guest whose every address sits on a segment the controller's path
+   does not route (fix-17: its own segment and, where that one is routed, every
+   segment an appliance gateways; a node's host-only bridge, an Incus host's
+   bridge are neither), ssh to its address on a segment its parent holds, with
+   the parent as the jump, where the guest's own rules admit the parent's
+   address there to its ssh endpoint;
+5. else, for a container on an `incus-host`, ssh to its first address through
    that host; for any other container, `pct` through its parent's connection; where
    the node is unreachable too, the refusal names the node and carries
    the node's reasons;
-5. else the query raises `ModelError` naming, per address, the flow that
-   denied it or that no rule admits it: no address is guessed. Such a
+6. else the query raises `ModelError` naming, per address, the flow that
+   denied it, that no rule admits it, or that its segment is routed from no
+   other: no address is guessed. Such a
    managed host or play target is a check finding of the load, not a
    refusal ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)).
 
