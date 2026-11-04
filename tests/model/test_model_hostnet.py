@@ -149,10 +149,17 @@ def test_network_refusals(copy, rel, old, new, problem):
     fails(copy, problem)
 
 
-def test_role_only_on_an_attachment_less_interface(copy):
-    copy.append("attachments/admin.yml", '41: {owner: desk1, interface: fb0, static: true}\n')
-    fails(copy, "machine desk1 interface fb0: role field is for an interface without an "
-                "attachment")
+def test_a_ports_role_is_independent_of_how_it_is_addressed(copy):
+    """lab-fix-a: a field port with a static address, or one with an attachment, keeps its
+    role; lldp leaves every port with a role out, `unattached` lists the address-less ones."""
+    from fundament_model.bindings import bind_lldp
+
+    copy.replace("hosts/desk1.yml", "static: 203.0.113.1/24, mtu: 9000}",
+                 "static: 203.0.113.1/24, mtu: 9000, role: field}")
+    copy.append("attachments/backend.yml", '4: {owner: desk1, interface: fb0, static: true}\n')
+    site = copy.load()
+    assert bind_lldp(site, "desk1")["lldp_interface_pattern"] == "*,!fb0,!cam0,!tp0"
+    assert [i.name for i in unattached(site, "desk1", role="field")] == []
 
 
 def test_two_static_gateways_need_a_default_route(copy):

@@ -15,8 +15,9 @@ Load-bearing rules:
 - A port is identified by its MAC, or by `match` where nobody has read the
   MAC (a driver for a radio, the original kernel name as the last resort),
   never both.
-- `role` (a field port, a test pair) is admitted only on an interface no
-  attachment uses: a port with an address has its role from the segment.
+- `role` (a field port, a test pair) says what the port is for, independent
+  of how it is addressed: an attachment, a `static` address or nothing. lldp
+  leaves every port with a role out; `unattached` lists the address-less ones.
 - An appliance's `key` (`wan`, `lan`, `opt<N>`) is unique; the appliance's
   NIC order is the list order.
 - A WireGuard interface's `peers` name hosts that have a WireGuard

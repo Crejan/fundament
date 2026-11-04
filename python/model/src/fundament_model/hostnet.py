@@ -107,8 +107,8 @@ def default_of(site: Site, host: Host, addrs: list[Address]) -> Address | None:
 
 
 def check_network(site: Site, addrs: list[Address]) -> list[str]:
-    """What only resolved addresses show: roles on attached ports, peers, routes,
-    the default route and the uplink."""
+    """What only resolved addresses show: appliance keys, far ends, peers, routes, the
+    default route and the uplink."""
     problems: list[str] = []
     for host in site.hosts.values():
         where = f"{host.kind} {host.name}"
@@ -116,9 +116,8 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
         used = in_use(host, addrs)
         for iface in host.interfaces or ():
             here = f"{where} interface {iface.name}"
-            if iface.role and iface.name in used:
-                problems.append(f"{here}: role {iface.role} is for an interface without an "
-                                "attachment")
+            # lab-fix-a: a port's role is independent of how it is addressed (an attachment, a
+            # static address, nothing); lldp follows the role, `unattached` the address.
             if iface.key and host.kind != "appliance":
                 problems.append(f"{here}: an interface key belongs to an appliance")
             if iface.far_end is not None:

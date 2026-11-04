@@ -226,7 +226,7 @@ Traps:
 | `interfaces`: name, type, `mac` or `match`, `members`, `dhcp`, `mtu`, `coalesce`, `description` | `hosts/<host>.yml` | model | pins and netplan |
 | `uplink: true` | interface | bool | where a host holds two leases |
 | `static` | interface | cidr | an address without a segment; never with `dhcp` |
-| `role` | interface | enum | a port lldp leaves out |
+| `role` | interface | enum | a port lldp leaves out, however it is addressed |
 | `mac` on a bond | interface | str | member 0's; refused without |
 | `network_managed: false` | host | bool | a spare that keeps its installer's network |
 | `network_interfaces_bond_parameters` | class | map | when the switch wants another set |
