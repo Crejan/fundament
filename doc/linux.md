@@ -23,6 +23,7 @@ variables, so no site value replaces them.
 | `login_gate` | `directory-client`, predicate `realm_member`, `identity` | [login_gate](#login_gate) |
 | `ticket_sync` | `directory-client`, predicate `realm_member`, `service` | [ticket_sync](#ticket_sync) |
 | `site_role` | no row; `converge.yml` includes it for a site role | [site_role](#site_role) |
+| `apt_source` | no row; every role that adds an apt repository includes it | [apt_source](#apt_source) |
 
 Common to all: every role runs in its host's tier play under the runner's include
 loop ([converge/index.md#convergeyml](converge/index.md#convergeyml)); none reads
@@ -572,6 +573,30 @@ canonical content a step wrote. A record that cannot be written means the step d
 a leftover `pending` marks the canonical share-sourced; a renewal carries the record. A record
 that is a link, not root's or malformed makes the gate refuse every cache of the uid until an
 operator removed it (`KRB-SYNC-RECORD-UNREADABLE`).
+
+## apt_source
+
+One mechanism for every product apt repository (fix-11): a role that adds one includes
+`fundament.linux.apt_source` with the repository (`apt_source_name`, `_uris`, `_suites`,
+`_components`, `_architectures`, and `_key_url` or a packaged `_keyring`). It reads
+`/etc/apt/sources.list` and every `.list` and `.sources` under `sources.list.d` in both formats
+(`apt_sources`, states `plan` and `claim`), matching by URI and suite, never by file name:
+
+1. An entry it cannot drop alone (a link, a deb822 stanza that also names another URI or suite)
+   with another `Signed-By` than the product's is refused, naming both files, before anything is
+   written; with the same key it is kept and reported (apt warns about the duplicate).
+2. `<name>.sources` is written with `deb822_repository`, the key under `/etc/apt/keyrings`.
+3. Then every other file holding only the repository is removed, its line is commented out or its
+   stanza set `Enabled: no` in a file holding others (`sources.list` is edited, never removed),
+   and a keyring only a removed file named goes, unless a package owns it.
+
+The dry run reports every file (`--diff` shows the text) and installs nothing; on a host without
+python3-debian and python3-apt it says the real run installs them first. The cache refreshes when
+anything changed; `apt_source_changed` is the caller's guard for its install. Callers: `mesh_peer`,
+`proxmox` (pve and ceph; the enterprise sources stay disabled by the role, another URI),
+`grafana`, `loki`, `promtail`, `meshcentral`, `developer`, `gnome_desktop`. `base` keeps its own
+path through the same module (`inspect`, `convert`): the distribution's sources are matched by
+archive pattern, since a mirror replaces the URI.
 
 ## site_role
 

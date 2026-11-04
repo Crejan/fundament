@@ -66,6 +66,12 @@ _UMASK = ("the umask wrapper sh -c 'umask 022 && exec \"$0\" \"$@\"': the script
 _HOST_KIT = "fundament.linux.host_kit"
 _CONVERGE = "ansible_collections/fundament/core/playbooks/converge.yml"
 EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
+    # fix-11: the one writer of a product apt source.
+    ("fundament.linux.apt_source", "tasks/main.yml", "apt-insecure",
+     "Write the source of {{ apt_source_name }}", "fd6c1b2a149c96ed",
+     "ansible.builtin.deb822_repository signed_by: '{{ _apt_source_keyring }}'"):
+        "a keyring path: apt_source_keyring or /etc/apt/keyrings/<name>.asc, asserted an "
+        "absolute path before this task, so deb822_repository never fetches a key itself",
     ("fundament.observability.grafana", "templates/grafana.ini.j2", "apt-insecure", "", "",
      "allow_insecure"):
         "the dashboard server's ini option oauth_allow_insecure_email_lookup, no apt switch",

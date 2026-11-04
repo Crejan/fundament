@@ -1,0 +1,8 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+apt_source_types: [deb]
+apt_source_components: []
+apt_source_architectures: []
+apt_source_key_url: ""
+apt_source_keyring: ""
+apt_source_libraries: [python3-debian, python3-apt]

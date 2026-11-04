@@ -1,23 +1,15 @@
 ---
 # The log store, from the same repository as the dashboard server.
 
-- name: Ensure the keyring directory exists
-  ansible.builtin.file:
-    path: /etc/apt/keyrings
-    state: directory
-    mode: "0755"
-
-- name: Add the Grafana signing key
-  ansible.builtin.get_url:
-    url: https://apt.grafana.com/gpg.key
-    dest: /etc/apt/keyrings/grafana.asc
-    mode: "0644"
-
 - name: Add the Grafana repository
-  ansible.builtin.apt_repository:
-    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
-    state: present
-    filename: grafana
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: grafana
+    apt_source_uris: [https://apt.grafana.com]
+    apt_source_suites: [stable]
+    apt_source_components: [main]
+    apt_source_key_url: https://apt.grafana.com/gpg.key
 
 - name: Install loki
   ansible.builtin.apt:

@@ -116,8 +116,8 @@ Traps:
 
 `mesh_peer` (home-fix-b) is the client of the site's `mesh` provider on every host that provides a
 `mesh-peer` service whose provider names a `driver`; the product ships `netbird`, another driver is a
-`Refusal`. The vendor's client comes from its signed apt repository (the key fetched to
-`/etc/apt/keyrings`, a deb822 source templated with the URL), runs as a service, and is enrolled once
+`Refusal`. The vendor's client comes from its signed apt repository through `fundament.linux.apt_source`
+(which retires the installer's `netbird.list` and its keyring, [linux.md](linux.md#apt_source)), runs as a service, and is enrolled once
 with the provider's setup key under the host's name and the provider's `management` URL ("Management:
 Connected" is enrolled; the key is never logged). Forwarding is turned on per family for the prefixes
 of the segments the service `routes` and for both with `exit_node`; the routes themselves are assigned

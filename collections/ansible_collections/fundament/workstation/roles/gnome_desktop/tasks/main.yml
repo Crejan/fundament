@@ -67,31 +67,22 @@
     name: firefox
     state: present
 
-- name: Download the Chrome signing key
-  ansible.builtin.get_url:
-    url: https://dl.google.com/linux/linux_signing_key.pub
-    dest: /usr/share/keyrings/google-chrome.asc
-    owner: root
-    group: root
-    mode: "0644"
-  when: gnome_desktop_chrome
-
 - name: Add the Chrome repository
-  ansible.builtin.deb822_repository:
-    name: google-chrome
-    types: deb
-    uris: https://dl.google.com/linux/chrome/deb/
-    suites: stable
-    components: main
-    architectures: amd64
-    signed_by: /usr/share/keyrings/google-chrome.asc
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: google-chrome
+    apt_source_uris: [https://dl.google.com/linux/chrome/deb/]
+    apt_source_suites: [stable]
+    apt_source_components: [main]
+    apt_source_architectures: [amd64]
+    apt_source_key_url: https://dl.google.com/linux/linux_signing_key.pub
   when: gnome_desktop_chrome
-  register: gnome_desktop_chrome_repo
 
 - name: Say what the real run does after adding the repository
   ansible.builtin.debug:
     msg: "check mode: the Chrome repository is not added yet; the real run installs Chrome from it"
-  when: ansible_check_mode and gnome_desktop_chrome_repo is changed
+  when: ansible_check_mode and apt_source_changed | default(false)
 
 - name: Install Google Chrome
   ansible.builtin.apt:
@@ -99,5 +90,5 @@
     state: present
     update_cache: true
   when:
-    - not (ansible_check_mode and gnome_desktop_chrome_repo is changed)
+    - not (ansible_check_mode and apt_source_changed | default(false))
     - gnome_desktop_chrome

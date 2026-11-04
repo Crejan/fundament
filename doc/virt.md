@@ -48,7 +48,10 @@ in the node config with `pvenode config set --wakeonlan`, the tool's own mechani
 Traps:
 
 - **Repositories before packages.** A fresh node has only the enterprise source, which answers 401, so
-  every package name fails to resolve until the sources are rewritten.
+  every package name fails to resolve until the sources are rewritten. The no-subscription pve and
+  ceph repositories go through `fundament.linux.apt_source` ([linux.md](linux.md#apt_source)), which
+  retires an older copy of either (a `.list`, a line of `sources.list`); the enterprise sources are
+  another URI and stay disabled by the role.
 - **Never `systemctl restart networking`.** It re-creates the bridges and detaches every running guest;
   the handler is `ifreload -a`, which does not re-attach a detached guest either.
 - **The wrong command-line file is silent.** `/etc/kernel/proxmox-boot-uuids` decides between

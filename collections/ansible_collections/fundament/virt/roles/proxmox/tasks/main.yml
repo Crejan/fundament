@@ -31,17 +31,27 @@
   loop_control:
     label: "{{ item.path }}"
 
+# The packaged keyring; an older copy of either repository (a .list, a line of sources.list)
+# is retired by URI and suite.
 - name: Configure the PVE no-subscription repository
-  ansible.builtin.template:
-    src: proxmox.sources.j2
-    dest: /etc/apt/sources.list.d/proxmox.sources
-    mode: '0644'
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: proxmox
+    apt_source_uris: [http://download.proxmox.com/debian/pve]
+    apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
+    apt_source_components: [pve-no-subscription]
+    apt_source_keyring: /usr/share/keyrings/proxmox-archive-keyring.gpg
 
 - name: Configure the Ceph no-subscription repository
-  ansible.builtin.template:
-    src: ceph.sources.j2
-    dest: /etc/apt/sources.list.d/ceph.sources
-    mode: '0644'
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: ceph
+    apt_source_uris: ["http://download.proxmox.com/debian/{{ proxmox_ceph_release }}"]
+    apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
+    apt_source_components: [no-subscription]
+    apt_source_keyring: /usr/share/keyrings/proxmox-archive-keyring.gpg
 
 - name: Install the node's packages
   ansible.builtin.apt:

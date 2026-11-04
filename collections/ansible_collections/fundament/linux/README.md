@@ -21,6 +21,7 @@ release missing this collection fails per role, by name.
 | `host_kit` | `doc/linux.md#host_kit` |
 | `identity_client`, `login_gate`, `ticket_sync`, `ca_trust` | `doc/linux.md` |
 | `site_role` | `doc/linux.md#site_role` |
+| `apt_source` (include-only) | `doc/linux.md#apt_source` |
 | `ssh_server`, `ufw_base`, `monitored_job`, `app_updates`, `udev_rules`, `performance`, `dkms_signing` | the role's `README.md` |
 
 | Playbook | What it does |
@@ -29,7 +30,7 @@ release missing this collection fails per role, by name.
 
 | Module | Called by | Documentation |
 |---|---|---|
-| `apt_sources`, `hosts_line` | `base` | `doc/linux.md#base` |
+| `apt_sources`, `hosts_line` | `base`; `apt_sources` also `apt_source` | `doc/linux.md#base`, `#apt_source` |
 | `ca_anchors` | `ca_trust` | `doc/linux.md#ca_trust` |
 | `ipa_join`, `krb5_keytab`, `krb5_host_ticket`, `krb5_ccache_guard` (with `module_utils/krb5_host.py`) | `identity_client` | `doc/linux.md#identity_client` |
 

@@ -1,0 +1,103 @@
+---
+# apt_source: the product's deb822 file for one repository, and nobody else's copy of it. A
+# vendor installer's .list beside the product's file makes apt see the repository twice: a
+# warning on every update, or a Signed-By conflict that stops apt.
+- name: "Refuse a source of {{ apt_source_name }} with no key or two"
+  ansible.builtin.assert:
+    that: (apt_source_key_url | length > 0) != (apt_source_keyring | length > 0)
+    fail_msg: "{{ apt_source_name }}: name the vendor's key URL or a keyring on the host, one"
+
+- name: "Name the keyring of {{ apt_source_name }}"
+  ansible.builtin.set_fact:
+    _apt_source_keyring: >-
+      {{ apt_source_keyring or '/etc/apt/keyrings/' ~ apt_source_name ~ '.asc' }}
+    _apt_source_file: "/etc/apt/sources.list.d/{{ apt_source_name }}.sources"
+
+# deb822_repository fetches a Signed-By URL itself, unverified: the keyring is a path.
+- name: "Refuse a keyring of {{ apt_source_name }} that is no absolute path"
+  ansible.builtin.assert:
+    that: _apt_source_keyring is match('^/[^\\s:]+\\Z')
+    fail_msg: "{{ apt_source_name }}: the keyring {{ _apt_source_keyring }} is no path on the host"
+
+- name: Install the libraries the sources are read with
+  ansible.builtin.apt:
+    name: "{{ apt_source_libraries }}"
+    state: present
+  register: _apt_source_libraries
+
+- name: "Say why a dry run cannot read the sources for {{ apt_source_name }}"
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ apt_source_libraries | join(' and ') }} would be installed first; the
+      real run writes {{ _apt_source_file }} and retires every other copy of the repository
+  when: ansible_check_mode and _apt_source_libraries is changed
+
+- name: "Read every other source of {{ apt_source_name }}"
+  fundament.linux.apt_sources:
+    uris: "{{ apt_source_uris }}"
+    suites: "{{ apt_source_suites }}"
+    signed_by: "{{ _apt_source_keyring }}"
+    own_file: "{{ _apt_source_file }}"
+    state: plan
+  register: _apt_source_plan
+  when: not (ansible_check_mode and _apt_source_libraries is changed)
+
+- name: Create the apt keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+  when: apt_source_key_url | length > 0
+
+# Armored, so no gpg --dearmor: apt reads a .asc under Signed-By.
+- name: "Fetch the signing key of {{ apt_source_name }}"
+  ansible.builtin.get_url:
+    url: "{{ apt_source_key_url }}"
+    dest: "{{ _apt_source_keyring }}"
+    mode: "0644"
+  register: _apt_source_key
+  when: apt_source_key_url | length > 0
+
+- name: "Write the source of {{ apt_source_name }}"
+  ansible.builtin.deb822_repository:
+    name: "{{ apt_source_name }}"
+    types: "{{ apt_source_types }}"
+    uris: "{{ apt_source_uris }}"
+    suites: "{{ apt_source_suites }}"
+    components: "{{ apt_source_components | default(omit, true) }}"
+    architectures: "{{ apt_source_architectures | default(omit, true) }}"
+    signed_by: "{{ _apt_source_keyring }}"
+  register: _apt_source_written
+  when: not (ansible_check_mode and _apt_source_libraries is changed)
+
+# After the product's file is in place, so the repository is never missing in between.
+- name: "Retire every other copy of {{ apt_source_name }}"
+  fundament.linux.apt_sources:
+    uris: "{{ apt_source_uris }}"
+    suites: "{{ apt_source_suites }}"
+    signed_by: "{{ _apt_source_keyring }}"
+    own_file: "{{ _apt_source_file }}"
+    state: claim
+  register: _apt_source_claimed
+  when: not (ansible_check_mode and _apt_source_libraries is changed)
+
+- name: "Report what stays beside {{ apt_source_name }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ apt_source_name }}: kept {{ _apt_source_claimed.kept | map(attribute='file') | unique
+      | join(', ') }}, which name the repository in an entry that cannot go alone and sign
+      it with the same key; apt warns about the duplicate
+  when: _apt_source_claimed.kept | default([]) | length > 0
+
+- name: "Refresh the package cache after the source of {{ apt_source_name }} changed"
+  ansible.builtin.apt:
+    update_cache: true
+  when: >-
+    _apt_source_key is changed or _apt_source_written is changed
+    or _apt_source_claimed is changed
+
+- name: "Tell the caller whether the source of {{ apt_source_name }} changed"
+  ansible.builtin.set_fact:
+    apt_source_changed: >-
+      {{ _apt_source_libraries is changed or _apt_source_key is changed
+         or _apt_source_written is changed or _apt_source_claimed is changed }}

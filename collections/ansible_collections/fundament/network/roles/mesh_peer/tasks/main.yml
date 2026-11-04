@@ -1,31 +1,21 @@
 ---
 # mesh_peer: the vendor's client from its signed repository, one enrolment, forwarding where
 # the model routes through this peer, the mesh address as a report.
-- name: Create the apt keyrings directory
-  ansible.builtin.file:
-    path: /etc/apt/keyrings
-    state: directory
-    mode: "0755"
-
-# Armored, so no gpg --dearmor: apt reads a .asc under Signed-By.
-- name: Fetch the vendor's signing key
-  ansible.builtin.get_url:
-    url: "{{ mesh_peer_key_url }}"
-    dest: /etc/apt/keyrings/netbird.asc
-    mode: "0644"
-
+# The vendor's installer leaves a netbird.list with its own keyring: retired by URI and suite.
 - name: Add the vendor's package repository
-  ansible.builtin.template:
-    src: netbird.sources.j2
-    dest: /etc/apt/sources.list.d/netbird.sources
-    mode: "0644"
-  register: _mesh_peer_source
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: netbird
+    apt_source_uris: ["{{ mesh_peer_apt_url }}"]
+    apt_source_suites: [stable]
+    apt_source_components: [main]
+    apt_source_key_url: "{{ mesh_peer_key_url }}"
 
 - name: Install the client
   ansible.builtin.apt:
     name: netbird
     state: present
-    update_cache: "{{ _mesh_peer_source is changed }}"
     cache_valid_time: 3600
   register: mesh_peer_install
 

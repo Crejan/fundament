@@ -30,6 +30,8 @@ dev = [
     # The playbook and role tests load through ansible's own loader and templar.
     "ansible-core>=2.18",
     "pytest>=8",
+    # fix-11: the deb822 parser fundament.linux.apt_sources reads with on a host.
+    "python-debian>=1.0",
     "ruff>=0.6",
 ]
 

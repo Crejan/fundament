@@ -33,46 +33,28 @@
   changed_when: true
   when: item.stdout | trim != item.item.value
 
-- name: Download the Microsoft key
-  ansible.builtin.get_url:
-    url: https://packages.microsoft.com/keys/microsoft.asc
-    dest: /usr/share/keyrings/microsoft.asc
-    owner: root
-    group: root
-    mode: "0644"
-
-- name: Remove the older VS Code repository files
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/apt/sources.list.d/vscode.list
-    - /etc/apt/sources.list.d/packages_microsoft_com_repos_code.list
-
+# A legacy vscode.list of the vendor's package is retired by URI and suite, whatever its name.
 - name: Add the VS Code repository
-  ansible.builtin.copy:
-    src: vscode.sources
-    dest: /etc/apt/sources.list.d/vscode.sources
-    owner: root
-    group: root
-    mode: "0644"
-  register: developer_vscode_repo
-
-- name: Update the apt cache after adding the repository
-  ansible.builtin.apt:
-    update_cache: true
-  when: developer_vscode_repo.changed
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: vscode
+    apt_source_uris: [https://packages.microsoft.com/repos/code]
+    apt_source_suites: [stable]
+    apt_source_components: [main]
+    apt_source_architectures: [amd64, arm64, armhf]
+    apt_source_key_url: https://packages.microsoft.com/keys/microsoft.asc
 
 - name: Say what the real run does after adding the repository
   ansible.builtin.debug:
     msg: "check mode: the VS Code repository is not added yet; the real run installs VS Code from it"
-  when: ansible_check_mode and developer_vscode_repo is changed
+  when: ansible_check_mode and apt_source_changed
 
 - name: Install VS Code
   ansible.builtin.apt:
     name: code
     state: present
-  when: not (ansible_check_mode and developer_vscode_repo is changed)
+  when: not (ansible_check_mode and apt_source_changed)
 
 # The vendors' installers, once; their updates are app_updates'.
 - name: Download the uv installer

@@ -1,0 +1,56 @@
+---
+# Every input of apt_source; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: One apt repository as the product's deb822 file, every other copy retired
+    description:
+      - Included by every role that adds an apt repository. Refuses first where another
+        file names the repository in an entry it cannot drop alone with another Signed-By,
+        writes /etc/apt/sources.list.d/<name>.sources with deb822_repository, then removes
+        every other file holding only that repository (URI and suite), disables its
+        entries in a file holding others, and removes a keyring only a removed file named.
+        Refreshes the cache when anything changed. Sets apt_source_changed for the caller.
+    options:
+      apt_source_name:
+        type: str
+        required: true
+        description: The file's name under /etc/apt/sources.list.d, without .sources.
+      apt_source_uris:
+        type: list
+        elements: str
+        required: true
+        description: The repository's URIs.
+      apt_source_suites:
+        type: list
+        elements: str
+        required: true
+        description: The repository's suites.
+      apt_source_components:
+        type: list
+        elements: str
+        default: []
+        description: Its components; none for a flat repository.
+      apt_source_types:
+        type: list
+        elements: str
+        default: [deb]
+        description: deb, deb-src.
+      apt_source_architectures:
+        type: list
+        elements: str
+        default: []
+        description: The architectures it serves; none for every one.
+      apt_source_key_url:
+        type: str
+        default: ""
+        description: The vendor's signing key, fetched to /etc/apt/keyrings/<name>.asc.
+          This or apt_source_keyring.
+      apt_source_keyring:
+        type: str
+        default: ""
+        description: A keyring already on the host (a package's). This or apt_source_key_url.
+      apt_source_libraries:
+        type: list
+        elements: str
+        default: [python3-debian, python3-apt]
+        description: The packages the sources are read with.

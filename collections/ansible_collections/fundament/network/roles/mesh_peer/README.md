@@ -2,7 +2,7 @@
 
 The client of the site's `mesh` provider (`driver: netbird`) on a host that provides a
 `mesh-peer` service: the vendor's client from its signed apt repository (never a
-curl-to-shell), the service, one enrolment with the provider's setup key under the host's
+curl-to-shell; through `fundament.linux.apt_source`, which retires the installer's `netbird.list`), the service, one enrolment with the provider's setup key under the host's
 name, forwarding for the families of the segments the service `routes` (or both, as an
 `exit_node`), and the peer's mesh address as a report. The routes are assigned to the peer in
 the mesh's management; the mesh's prefix is a `foreign` row of policy.yml.

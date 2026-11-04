@@ -7,30 +7,15 @@
     update_cache: true
     cache_valid_time: 3600
 
-- name: Create apt keyrings directory
-  ansible.builtin.file:
-    path: /etc/apt/keyrings
-    state: directory
-    mode: "0755"
-
-# Armored, so no gpg --dearmor: apt reads a .asc under signed-by.
-- name: Add NodeSource GPG key
-  ansible.builtin.get_url:
-    url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
-    dest: /etc/apt/keyrings/nodesource.asc
-    mode: "0644"
-
 - name: Add NodeSource repository
-  ansible.builtin.template:
-    src: nodesource.list.j2
-    dest: /etc/apt/sources.list.d/nodesource.list
-    mode: "0644"
-  register: meshcentral_repo
-
-- name: Update apt cache
-  ansible.builtin.apt:
-    update_cache: true
-  when: meshcentral_repo.changed
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: nodesource
+    apt_source_uris: ["https://deb.nodesource.com/{{ meshcentral_node_series }}"]
+    apt_source_suites: [nodistro]
+    apt_source_components: [main]
+    apt_source_key_url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
 
 - name: Install Node.js
   ansible.builtin.apt:
