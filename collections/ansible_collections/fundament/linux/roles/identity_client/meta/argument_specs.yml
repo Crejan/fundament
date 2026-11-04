@@ -33,7 +33,13 @@ argument_specs:
       identity_client_fqdn:
         type: str
         required: true
-        description: The host's FQDN, the name of its host principal. Bound.
+        description: The host's realm name, the name of its host principal. Bound.
+      identity_client_reenrol:
+        type: bool
+        default: false
+        description: Unenrol and join under identity_client_fqdn a host the keytab holds
+          under another host principal; false refuses that difference, naming both.
+          Bound from the host.
       identity_client_join_slot:
         type: str
         required: true

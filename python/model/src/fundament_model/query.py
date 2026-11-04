@@ -185,14 +185,42 @@ def fqdn(site: Site, host: str) -> str | None:
     return f"{rec.label}.{site.segments[rec.segment].zone}.{site.info.base_domain}"
 
 
-def realm_name(site: Site, host: str) -> str | None:
-    """The host's name in the realm, what a principal, a join and a TLS name of the directory
-    say: `<host>.<domain>` under the realm's `domain`, else its FQDN on its segment."""
+def realm_attachment(site: Site, host: str,
+                     addresses: list[Address] | None = None) -> Address | None:
+    """lab-fix-d: the attachment the realm reaches the host on: its own first one on a segment
+    of a directory service's endpoints, in the service's order; else its first on a zoned
+    segment (its FQDN's). `addresses`: the resolver's, while the site still loads."""
+    require_host(site, host)
+    own = host_addresses(site_addresses(site) if addresses is None else addresses, host)
+    cat = site.catalogue
+    for svc in site.services.values():
+        stype = cat.service_types.get(svc.type)
+        if stype is None or not stype.directory or not providers(site, svc.name):
+            continue
+        for ep in svc.endpoints:
+            for segment in ep.segments:
+                rec = next((a for a in own if a.segment == segment), None)
+                if rec is not None:
+                    return rec
+    return next((a for a in own if site.segments[a.segment].zone is not None), None)
+
+
+def realm_name(site: Site, host: str, addresses: list[Address] | None = None) -> str | None:
+    """The host's name in the realm, what a principal, a join, a member's hostname and a TLS
+    name of the directory say (lab-fix-d): the host's `realm.name` where it states one; else
+    its name on `realm_attachment`, the base-domain name of a `plain` row, the zone's name
+    otherwise; `<host>.<domain>` under the realm's `domain` where that segment has no zone;
+    None without one."""
+    h = require_host(site, host)
+    if h.realm_name is not None:
+        return h.realm_name
+    rec = realm_attachment(site, host, addresses)
+    zone = site.segments[rec.segment].zone if rec is not None else None
+    if zone is not None:
+        return (f"{rec.label}.{site.info.base_domain}" if rec.plain
+                else f"{rec.label}.{zone}.{site.info.base_domain}")
     realm = site.identity.realm
-    if realm is not None and realm.domain is not None:
-        require_host(site, host)
-        return f"{host}.{realm.domain}"
-    return fqdn(site, host)
+    return f"{host}.{realm.domain}" if realm is not None and realm.domain is not None else None
 
 
 def live_names(site: Site) -> list[Name]:
@@ -333,13 +361,13 @@ def scrape_targets(site: Site) -> list[ScrapeTarget]:
 
 def _share_server(site: Site, share: Share) -> str:
     """The name clients mount from: the provider's name on the segment of the service's first
-    endpoint, or its address there on a segment without names; a Kerberos share's under the
-    realm's domain, since the client asks for the ticket of the name it mounts."""
+    endpoint, or its address there on a segment without names; a Kerberos share's is the
+    provider's realm name, since the client asks for the ticket of the name it mounts."""
     svc = site.services[share.service]
     host, segment = svc.provider_host, svc.endpoints[0].segments[0]
-    realm = site.identity.realm
-    if share.sec in KERBEROS_SEC and realm is not None and realm.domain is not None:
-        return f"{host}.{realm.domain}"
+    if share.sec in KERBEROS_SEC and site.identity.realm is not None and (
+            name := realm_name(site, host)) is not None:
+        return name
     return name_on(site, host, segment) or address(site, host, segment)
 
 

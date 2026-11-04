@@ -151,7 +151,8 @@ credential. The upgrade path is the source's: change `keycloak_version` and `key
 
 | Where | What | Notes |
 |---|---|---|
-| `hosts/<dir>.yml` | `classes: [directory-server]`, `os` of the `rhel` family | an FQDN: an attachment on a zoned segment |
+| `hosts/<dir>.yml` | `classes: [directory-server]`, `os` of the `rhel` family | a realm name: an attachment on a zoned segment, `plain` where it is enrolled on the base domain |
+| `hosts/<member>.yml` | `realm: {name?, reenrol?}` | only where the enrolled name is not the derived one, or to re-enrol ([people.md](model/people.md#realms-domain)) |
 | `hosts/<dir>.yml` | a `names` entry `ipa-ca` | FreeIPA writes that name into every certificate's OCSP and CRL URIs |
 | `hosts/<idp>.yml` | class `idp-server`, `os` of the `debian` or `ubuntu` family | |
 | `services.yml` | a service of type `identity` provided by the directory host | this makes it a directory site |

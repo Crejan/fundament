@@ -204,16 +204,21 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
         if rec.plain:
             add(f"{rec.label}.{base}", rec, source + " (plain)")
 
-    domain = site.identity.realm.domain if site.identity.realm else None
-    if domain is not None:
+    if site.identity.realm is not None:
         from .people import realm_member  # the identity queries import this module
+        from .query import realm_attachment, realm_name
 
-        # A member's realm name resolves at its FQDN's attachment unless a row says it already.
+        # A member's realm name resolves at the attachment the realm reaches it on, else at its
+        # FQDN's, unless a row says it already (lab-fix-d).
         for host in site.hosts.values():
-            rec = next((a for a in host_addresses(addresses, host.name)
-                        if site.segments[a.segment].zone is not None), None)
-            name = f"{host.name}.{domain}"
-            if rec is not None and name not in homes and realm_member(site, host.name):
+            if not realm_member(site, host.name):
+                continue
+            name = realm_name(site, host.name, addresses)
+            rec = realm_attachment(site, host.name, addresses)
+            if rec is None or site.segments[rec.segment].zone is None:
+                rec = next((a for a in host_addresses(addresses, host.name)
+                            if site.segments[a.segment].zone is not None), None)
+            if name is not None and rec is not None and name not in homes:
                 add(name, rec, f"{rec.kind} {host.name} (realm)")
 
     for host in site.hosts.values():

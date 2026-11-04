@@ -54,8 +54,9 @@ from .people import (
     command_blocks,
     directory_services,
     grant_blocks,
+    realm_member,
 )
-from .query import ssh_service
+from .query import providers, realm_name, ssh_service
 from .system_accounts import system_accounts
 
 _DURATION = re.compile(r"\d+[smhdw]")
@@ -709,4 +710,28 @@ def check_identity(site: Site, directory: bool) -> list[str]:
             if acct.source.kind == "type" and acct.source.name not in cat.service_types:
                 problems.append(f"{where}: from type {acct.source.name} is not in the "
                                 "catalogue")
+    problems += _realm_names(site, directory)
+    return problems
+
+
+def _realm_names(site: Site, directory: bool) -> list[str]:
+    """lab-fix-d: a host's `realm` is a member's or a directory server's; two hosts never
+    share a realm name, since a principal names one host."""
+    problems: list[str] = []
+    servers = {h for s in directory_services(site) for h in providers(site, s)}
+    held: dict[str, str] = {}
+    for host in sorted(site.hosts):
+        h = site.hosts[host]
+        enrolled = directory and (host in servers or realm_member(site, host))
+        if (h.realm_name is not None or h.reenrol) and not enrolled:
+            problems.append(f"host {host}: realm is a realm member's or a directory server's; "
+                            "this host is neither")
+        if not enrolled:
+            continue
+        name = realm_name(site, host)
+        if name is not None and name in held:
+            problems.append(f"host {host}: realm name {name} is {held[name]}'s too; a "
+                            "principal names one host")
+        elif name is not None:
+            held[name] = host
     return problems

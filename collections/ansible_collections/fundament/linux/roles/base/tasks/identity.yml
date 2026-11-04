@@ -1,6 +1,29 @@
 ---
 # The host's name, hosts line, time zone and locale.
 
+# A member the realm knows by another name keeps it: a new static name breaks its keytab's
+# principal, and the client would unenrol and rejoin (lab-fix-d). identity_client
+# refuses the same difference.
+- name: Read the host principals of a realm member
+  fundament.linux.krb5_keytab:
+  register: base_keytab
+  when: &base_rename_when
+    - base_realm != ''
+    - base_set_hostname
+    - base_fqdn != ''
+
+- name: Refuse to rename a member enrolled under another principal
+  ansible.builtin.assert:
+    that: >-
+      base_reenrol or base_keytab.host_principals | length == 0
+      or 'host/' ~ base_fqdn ~ '@' ~ base_realm in base_keytab.host_principals
+    fail_msg: >-
+      the realm knows this host as {{ base_keytab.host_principals | join(', ') }}, the model
+      names it host/{{ base_fqdn }}@{{ base_realm }}; a renamed principal is never the
+      default: state the enrolled name as the host's realm name (realm: {name: ...}), or
+      realm: {reenrol: true} to unenrol and join under the model's name
+  when: *base_rename_when
+
 # The file directly, never hostnamectl: it hangs for 25 s where systemd-hostnamed is
 # masked (baseline trap 5). Not on a class whose node name is the short installer name
 # (trap 6), and not without an FQDN.

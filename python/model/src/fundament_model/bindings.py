@@ -222,6 +222,9 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
         # the two, and its role would otherwise fight this one over /etc/hostname.
         "base_fqdn": (realm_name(site, host) if realm_member(site, host)
                       else fqdn(site, host)) or "",
+        # lab-fix-d: a member is renamed only where its keytab holds no other principal.
+        "base_realm": realm(site).name if realm_member(site, host) else "",
+        "base_reenrol": h.reenrol,
         "base_hosts_address": "" if loopback else hosts_address(site, host),
         "base_mirror_debian": site.info.mirrors.get("debian", ""),
         "base_mirror_rhel": site.info.mirrors.get("rhel", ""),
@@ -380,8 +383,8 @@ def _realm_ca_or_refusal(site: Site, host: str) -> list[str] | Refusal:
 def _fqdn_or_refusal(site: Site, host: str, what: str) -> str | Refusal:
     name = realm_name(site, host)
     if name is None:
-        return Refusal(f"host {host}: {what} holds no attachment on a zoned segment, so it "
-                       "has no FQDN; a realm principal is never guessed")
+        return Refusal(f"host {host}: {what} has no realm name: the realm reaches it on no "
+                       "zoned segment and states no domain; a realm principal is never guessed")
     return name
 
 
@@ -406,8 +409,9 @@ def bind_identity_client(site: Site, host: str) -> dict[str, Any]:
     for server in info.servers:
         name = realm_name(site, server)
         if name is None:
-            servers = Refusal(f"host {host}: the directory server {server} holds no attachment "
-                              "on a zoned segment, so it has no FQDN to join against")
+            servers = Refusal(f"host {host}: the directory server {server} has no realm name "
+                              "to join against: no zoned segment reaches it and the realm "
+                              "states no domain")
             break
         if name not in servers:
             servers.append(name)
@@ -427,6 +431,7 @@ def bind_identity_client(site: Site, host: str) -> dict[str, Any]:
         "identity_client_domain": info.domain,
         "identity_client_servers": servers,
         "identity_client_fqdn": own,
+        "identity_client_reenrol": site.hosts[host].reenrol,
         # The ref, not a lookup: argument validation templates every option at role entry,
         # so only the join block resolves it (decision 58).
         "identity_client_join_slot": f"host/{host}/{JOIN_PASSWORD_KEY}",

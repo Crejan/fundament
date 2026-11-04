@@ -49,7 +49,10 @@ every earlier kernel or hook change. A container gets `base`, `admin_keys`,
 Package prerequisites, name, time zone, locale, time sources, journal cap and, on
 a machine, masked sleep targets and e2scrub. Reboots nothing.
 
-Inputs bound by `bind_base`: `base_host_name`, `base_fqdn` (`query.fqdn`),
+Inputs bound by `bind_base`: `base_host_name`, `base_fqdn` (`query.fqdn`, a realm member's
+`query.realm_name`), `base_realm` and `base_reenrol` (a member's realm and its host's
+`realm.reenrol`: the static name is not written over a keytab holding another host
+principal),
 `base_hosts_address` (only where `base_hosts_loopback` is false),
 `base_mirror_debian`, `base_mirror_rhel`, `base_timezone`, `base_locale`,
 `base_time_servers` (without the host's own addresses), `base_time_upstream` and
@@ -421,14 +424,16 @@ wrong stops there. The rows carry `os` (the apt families); a realm member on a f
 the rows do not admit is refused at load.
 
 Inputs bound by `bind_identity_client`: `identity_client_realm`, `_domain`, `_servers`,
-`_fqdn` (a `Refusal` without one), `_join_slot` (the ref as plain text), `_ca`,
+`_fqdn` (the realm name, a `Refusal` without one), `_reenrol` (the host's `realm.reenrol`),
+`_join_slot` (the ref as plain text), `_ca`,
 `_renew_lifetime`, `_canonical_domains`, `_ifp_uids`, `_mkhomedir`, `_addresses`. Class
 values: the SSSD timings `identity_client_cache_timeout`, `_refresh_interval`,
 `_renew_interval`.
 
-Order: guard; packages; `hostname -f` equals the FQDN (base's hosts line owns the name);
-state from the keytab and `/etc/ipa/default.conf`; uninstall on drift (a configuration
-without the model's principal, or the reverse); CA file; join when not enrolled; keytab
+Order: guard; packages; the keytab: host principals none of which is the model's are a
+refusal naming both, unless `_reenrol`; `hostname -f` equals the FQDN (base's hosts line
+owns the name); state from the keytab and `/etc/ipa/default.conf`; uninstall on drift (a
+configuration without the model's principal, a half-failed enrolment, a re-enrolment); CA file; join when not enrolled; keytab
 assertion; keytab proof; PAM stacks; SSSD drop-in; nsswitch; banner; SSH client drop-in;
 `sssd.conf`; SSSD and sockets; ccache contract; keys drop-ins.
 
@@ -664,8 +669,9 @@ Traps:
 - A class with `encrypted` and its `disk-passphrase` slot; `shared_slots` for one fleet value.
 - On a class whose `base_hosts_loopback` is false: each host's attachment on its cluster's link
   segment or a zoned segment.
-- On a directory site: the realm in `identity.yml`; `public/realm-ca.pem`, committed; an FQDN for
-  every realm member and directory server; access rules naming every member's class; accounts
+- On a directory site: the realm in `identity.yml`; `public/realm-ca.pem`, committed; a realm name
+  for every realm member and directory server, derived or a host's `realm: {name}`, and
+  `realm: {reenrol: true}` where a host is to be enrolled anew under the model's name; access rules naming every member's class; accounts
   flagged `unattended` for directory accounts a program logs in with by key; for a shared ticket,
   a share at `/home` with `sec` `krb5i` or `krb5p`.
 - On hosts already managed: import the key root trusts and the disk passphrase before the first

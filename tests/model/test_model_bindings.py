@@ -210,13 +210,13 @@ def test_the_public_half_is_read_at_load(copy):
 def test_the_projection_carries_bound_values_and_records_the_lookup(site, second):
     inv = inventory(site)
     desk = inv.hosts["desk1"]
-    assert desk["base_fqdn"] == "desk1.realm.example.org"
+    assert desk["base_fqdn"] == "desk1.office.example.org"
     assert desk["disk_encryption_passphrase"] == lookup_expression("host/desk1/disk-passphrase")
     assert inv.lookups["desk1"]["disk_encryption_passphrase"] == "host/desk1/disk-passphrase"
     assert desk["fundament_params"]["fundament.linux.disk_encryption.disk_encryption_passphrase"] \
         == {"secret": "host/desk1/disk-passphrase", "level": "binding"}
     assert desk["fundament_params"]["fundament.linux.base.base_fqdn"] == {
-        "value": "desk1.realm.example.org", "level": "binding"}
+        "value": "desk1.office.example.org", "level": "binding"}
     assert "disk_encryption_passphrase" not in inv.hosts["hv1"]
     assert all("disk_encryption_passphrase" not in v for v in inventory(second).lookups.values())
 

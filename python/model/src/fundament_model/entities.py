@@ -611,6 +611,11 @@ class Host:
     # fix-11: the DNS service the host uses, a `dns` service or a mesh provider with `dns`;
     # None: its classes', else every `dns` service the host reaches (servers.resolvers).
     resolver: str | None = None
+    # lab-fix-d: the host's name in the realm where it is not its name on the attachment the
+    # realm reaches it on (`query.realm_name`); `reenrol`: a principal that differs from the
+    # model's name is unenrolled and joined again, not refused.
+    realm_name: str | None = None
+    reenrol: bool = False
 
 
 @dataclass(frozen=True)
@@ -774,8 +779,8 @@ class Realm:
     # one a site pins, lies inside. None only on a site without a directory.
     id_range: tuple[int, int] | None = None
     hbac: str | None = None  # enforced or allow-all; required on a directory site
-    # fix-b: the domain a member's name in the realm lies under (`<host>.<domain>`); None: its
-    # FQDN on its segment. A restored realm's principals cannot be renamed.
+    # fix-b, lab-fix-d: the domain of a member's realm name where the realm reaches it on a
+    # segment without a zone (`<host>.<domain>`); None: such a member has none and is refused.
     domain: str | None = None
 
 

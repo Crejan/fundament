@@ -18,8 +18,19 @@ argument_specs:
       base_fqdn:
         type: str
         default: ""
-        description: The host's FQDN; empty where no attachment sits on a zoned segment
-          (the name is then left alone). Bound.
+        description: The host's FQDN, a realm member's realm name; empty where no attachment
+          sits on a zoned segment (the name is then left alone). Bound.
+      base_realm:
+        type: str
+        default: ""
+        description: A realm member's Kerberos realm; empty on a host outside the realm.
+          With it the static name is written only when the keytab holds no host principal
+          or holds host/<base_fqdn>, unless base_reenrol. Bound.
+      base_reenrol:
+        type: bool
+        default: false
+        description: The host's re-enrolment under the model's name; true lets the static
+          name change from the one the keytab's principal holds. Bound from the host.
       base_hosts_address:
         type: str
         default: ""

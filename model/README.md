@@ -359,6 +359,11 @@ container or VM `placement`, and:
   declared classes', then its implied ones'). None: every `dns` service it
   reaches. A choice it cannot reach is refused at load
   ([../doc/model/services.md](../doc/model/services.md#resolvers-and-time-servers)).
+- `realm`: `{name?, reenrol?}`, on a realm member or a directory server only:
+  `name` the host's whole name in the realm where it is not the derived one
+  (`../doc/model/people.md#realms-domain`), unique; `reenrol: true` lets base and
+  the client rename a host the keytab holds under another principal (unenrol,
+  join again) instead of refusing it.
 - `names`: `[{name, at?, retired?, public?, zoned?}]`: extra names under the
   base domain, or under the attachment's zone where `zoned`.
 - `kernel`: `{flavour, isolated_cpus, cmdline: {add, remove}}`: what the host boots; also on a class
@@ -723,8 +728,9 @@ matches `source-interface` on the host. `targets` maps `input` and
 ### identity.yml
 
 - `realm`: `{ticket: {max_life, max_renew}, reauth_after?, auth_types?,
-  default_shell?, cert_profiles?, id_range?, hbac?, domain?}`; `domain`, a member's
-  name in the realm (`../doc/model/people.md#realms-domain`); durations like `18h`, `7d`;
+  default_shell?, cert_profiles?, id_range?, hbac?, domain?}`; `domain`, the
+  domain of a member the realm reaches on a segment without a zone
+  (`../doc/model/people.md#realms-domain`); durations like `18h`, `7d`;
   `reauth_after` defaults to `max_life`, `auth_types` to `[password,
   passkey]`, `default_shell` to `/bin/bash`; `cert_profiles`: name -> `{id,
   description, display_name?, eku?, acl?, requires_group?}`; `hbac` is

@@ -152,15 +152,28 @@ another spelling is a different account.
 
 ## Realm's domain
 
-`realm.domain` names a realm member's name in the realm, `query.realm_name(site, host)`:
-`<host>.<domain>`; without it, the host's FQDN on its segment. It is a fact of the realm, since a
-restored realm's principals cannot be renamed. Everything that names a principal or the
-directory's certificate binds to it: the directory's hostname, its member list and hostgroups, the
-client's join and servers, `nfs/<host>`, the `server` of a share with `sec: krb5*`, the IdP's
-federation URL, a member's `base_fqdn`. The segment name stays and resolves; the resolver answers
-the realm name too, at the attachment of the host's FQDN, unless a `plain` row or another row says it
-already. `realm(site).domain` is the domain, else the site's base domain. On a site without a
-directory, `domain` is refused.
+A member's name in the realm, `query.realm_name(site, host)`, is its FQDN on the attachment
+the realm reaches it on (`query.realm_attachment`): its first attachment on a segment of a
+directory service's endpoints, else its first on a zoned segment. On that attachment a `plain`
+row gives the base-domain name, any other row the zone's; on a segment without a zone the name
+is `<host>.<domain>` under `realm.domain`, and without `domain` the member has none and its
+bindings are refused. A host states otherwise with `realm: {name}`. Two hosts with one realm
+name are refused. A realm's principals cannot be renamed in place, so these are facts the
+live realm fixes: an endpoint enrolled under its segment's zone keeps that name, a container
+enrolled flat on the base domain is a `plain` row.
+
+Everything that names a principal or the directory's certificate binds to it: the directory's
+hostname, its member list and hostgroups, the client's join and servers, `nfs/<host>`, the
+`server` of a share with `sec: krb5*`, the IdP's federation URL, a member's `base_fqdn`. The
+resolver answers the realm name too, at the realm's attachment, unless a row says it already.
+`realm(site).domain` is the domain, else the site's base domain. On a site without a directory,
+`domain` is refused.
+
+**A renamed principal is never the default.** On a host whose keytab holds host principals
+and none is `host/<realm name>`, `base` does not write the static name and `identity_client`
+does not unenrol: both refuse, naming the enrolled and the model's principal. The site then
+states the enrolled name (`realm: {name}`) or `realm: {reenrol: true}`, which unenrols and
+joins under the model's name with a fresh join password.
 
 ## Realm and access
 

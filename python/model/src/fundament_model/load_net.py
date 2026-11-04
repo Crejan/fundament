@@ -507,7 +507,7 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
-             "os", "kernel", "console", "resolver")
+             "os", "kernel", "console", "resolver", "realm")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -541,6 +541,15 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
     console_via = None
     if console is not None and c.mapping(console, f"{where} console", ("via",)):
         console_via = c.text(console, "via", f"{where} console", pattern=NAME)
+    realm_name, reenrol = None, False
+    raw_realm = data.get("realm")
+    if raw_realm is not None and c.mapping(raw_realm, f"{where} realm", (), ("name", "reenrol")):
+        realm_name = c.text(raw_realm, "name", f"{where} realm", default=None, pattern=DOTTED)
+        if realm_name is not None and "." not in realm_name:
+            c.add(f"{where} realm: name {realm_name} is the host's whole name in the realm, "
+                  "its domain included")
+            realm_name = None
+        reenrol = c.flag(raw_realm, "reenrol", f"{where} realm")
     hold = data.get("kernel_hold")
     if hold is not None:
         if c.mapping(hold, f"{where} kernel_hold", ("series", "reason")):
@@ -571,7 +580,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         reach=_reach(c, data.get("reach"), where),
         parked=c.flag(data, "parked", where), cloud=cloud,
         os=c.text(data, "os", where, default=None, pattern=OS_KEY), console_via=console_via,
-        resolver=c.text(data, "resolver", where, default=None, pattern=NAME))
+        resolver=c.text(data, "resolver", where, default=None, pattern=NAME),
+        realm_name=realm_name, reenrol=reenrol)
 
 
 def validate_consoles(c: Check, site: Site) -> None:

@@ -2,6 +2,8 @@
 # Mechanism defaults only; meta/argument_specs.yml describes each input. Required inputs
 # (the host name, time zone, locale) have no default: the binding is their one home.
 base_fqdn: ""
+base_realm: ""
+base_reenrol: false
 base_hosts_address: ""
 base_mirror_debian: ""
 base_mirror_rhel: ""

@@ -105,8 +105,7 @@ def idp_federation(site: Site) -> Federation:
     addrs = site_addresses(site)
     segment = endpoint_segments(addrs, ep, host)[0]
     # The directory's certificate names its realm name.
-    realm_domain = site.identity.realm.domain if site.identity.realm else None
-    name = realm_name(site, host) if realm_domain else name_on(site, host, segment) or next(
+    name = realm_name(site, host) or name_on(site, host, segment) or next(
         a.address for a in host_addresses(addrs, host) if a.segment == segment)
     bind = next(a for a in site.catalogue.service_types[IDP_TYPE].accounts.values()
                 if a.kind == "bind")

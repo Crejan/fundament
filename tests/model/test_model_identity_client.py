@@ -99,8 +99,8 @@ def test_the_client_binding_on_both_kinds_of_member(site):
     desk = bound(site, "desk1", "identity_client")
     assert desk["identity_client_realm"] == "EXAMPLE.ORG"
     assert desk["identity_client_domain"] == "realm.example.org"
-    assert desk["identity_client_fqdn"] == "desk1.realm.example.org"
-    assert desk["identity_client_servers"] == ["dir1.realm.example.org"]
+    assert desk["identity_client_fqdn"] == "desk1.office.example.org"
+    assert desk["identity_client_servers"] == ["dir1.office.example.org"]
     assert desk["identity_client_canonical_domains"][-1] == "example.org"
     assert desk["identity_client_mkhomedir"] is False  # /home is the homes share
     assert desk["identity_client_ifp_uids"] == ["root"]
@@ -154,20 +154,25 @@ def test_a_member_without_an_fqdn_is_refused(site, monkeypatch):
     monkeypatch.setattr(bindings_module, "realm_name",
                         lambda s, h: None if h == "jump" else real(s, h))
     found = binding_refusals(site, "jump")
-    assert "no attachment on a zoned segment" in found[
+    assert "has no realm name" in found[
         "fundament.linux.identity_client.identity_client_fqdn"]
     assert isinstance(bindings_module.bind_identity_client(site, "jump")[
         "identity_client_canonical_domains"], Refusal)
-    assert any("jump" in r and "FQDN" in r for r in _preflight(site, ["jump"]))
+    assert any("jump" in r and "realm name" in r for r in _preflight(site, ["jump"]))
 
 
 def test_a_member_without_a_zoned_attachment_has_the_realm_domain_as_its_one_canonical_domain(
         site, monkeypatch):
     """lab-fix-a: a backend-only member is joined by its realm name; its canonical domains are
     a list of one, the realm's domain, never the name itself (the role takes a list)."""
+    import fundament_model.query as query_module
+
     real = bindings_module.fqdn_attachment
     monkeypatch.setattr(bindings_module, "fqdn_attachment",
                         lambda s, h: None if h == "jump" else real(s, h))
+    reach = query_module.realm_attachment
+    monkeypatch.setattr(query_module, "realm_attachment",
+                        lambda s, h, a=None: None if h == "jump" else reach(s, h, a))
     found = bindings_module.bind_identity_client(site, "jump")
     assert found["identity_client_fqdn"] == "jump.realm.example.org"
     assert found["identity_client_canonical_domains"] == ["realm.example.org"]
@@ -208,22 +213,47 @@ def test_a_ca_file_that_is_not_certificates_alone_is_refused(copy, mutate, probl
 
 
 
-# fix-b: a member's name in the realm ------------------------------------------------------
+# fix-b, lab-fix-d: a member's name in the realm ------------------------------------------
 
-def test_the_realm_binds_its_domain_and_the_segment_name_stays_in_dns(site):
+def test_a_members_realm_name_is_its_name_where_the_realm_reaches_it(site):
+    """A plain row's base-domain name, else the zone's; base and the client read the one."""
     client = bindings_module.bind_identity_client(site, "jump")
-    assert client["identity_client_fqdn"] == "jump.realm.example.org"
+    assert client["identity_client_fqdn"] == "jump.example.org"  # plain on office
     assert client["identity_client_domain"] == "realm.example.org"
-    assert all(s.endswith(".realm.example.org") for s in client["identity_client_servers"])
-    assert bindings_module.bind_base(site, "jump")["base_fqdn"] == "jump.realm.example.org"
+    assert client["identity_client_servers"] == ["dir1.office.example.org"]
+    assert bindings_module.bind_base(site, "jump")["base_fqdn"] == "jump.example.org"
+    assert bindings_module.bind_base(site, "jump")["base_realm"] == "EXAMPLE.ORG"
+    assert bindings_module.bind_base(site, "desk1")["base_fqdn"] == "desk1.office.example.org"
     names = {n.fqdn for n in query_names(site, "jump")}
-    assert {"jump.realm.example.org", fqdn(site, "jump")} <= names
+    assert {"jump.example.org", fqdn(site, "jump")} <= names
+
+
+def test_a_host_states_its_realm_name_and_its_reenrolment(copy):
+    copy.replace("hosts/desk1.yml", "kind: machine\n",
+                 "kind: machine\nrealm: {name: desk1.realm.example.org, reenrol: true}\n")
+    site = copy.load()
+    client = bindings_module.bind_identity_client(site, "desk1")
+    assert client["identity_client_fqdn"] == "desk1.realm.example.org"
+    assert client["identity_client_reenrol"] is True
+    assert bindings_module.bind_base(site, "desk1")["base_reenrol"] is True
+    assert "desk1.realm.example.org" in {n.fqdn for n in query_names(site, "desk1")}
+
+
+@pytest.mark.parametrize("host, line, problem", [
+    ("hv1", "realm: {reenrol: true}", "host hv1: realm is a realm member's"),
+    ("desk1", "realm: {name: jump.example.org}", "realm name jump.example.org is "),
+    ("desk1", "realm: {name: desk1}", "is the host's whole name in the realm"),
+])
+def test_a_realm_name_off_a_member_or_twice_is_refused(copy, host, line, problem):
+    copy.replace(f"hosts/{host}.yml", "kind: ", f"{line}\nkind: ")
+    with pytest.raises(ModelError, match=problem):
+        copy.load()
 
 
 def test_a_kerberos_share_mounts_the_servers_realm_name(site):
     homes = next(m for m in shares_for_class(site, "workstation") if m.share == "homes")
     provider = site.services[site.storage.shares["homes"].service].provider_host
-    assert homes.server == f"{provider}.realm.example.org"
+    assert homes.server == f"{provider}.example.org"
     assert bindings_module.bind_nfs_server(site, provider)[
         "nfs_server_fqdn"] == homes.server
 
