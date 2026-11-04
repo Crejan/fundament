@@ -185,12 +185,12 @@ def _desk_is_a_kiosk(copy) -> Any:
 def test_a_site_role_takes_its_binding_and_its_class_secret(copy, tmp_path):
     site = _desk_is_a_kiosk(copy)
     values = params_for(site, "desk1")
-    assert values["example.site.kiosk.kiosk_base_fqdn"].value == "desk1.realm.example.org"
+    assert values["example.site.kiosk.kiosk_base_fqdn"].value == "desk1.office.example.org"
     assert values["example.site.kiosk.kiosk_token"].value == Lookup("host/desk1/kiosk-token")
     targets.write_site_params(tmp_path, site, ["desk1"])
     params = tmp_path / targets.SITE_PARAMS / "desk1" / "example.site.kiosk.yml"
     assert "kiosk-token" not in params.read_text()  # the store gates in the child, later
-    assert "kiosk_base_fqdn: !unsafe 'desk1.realm.example.org'" in params.read_text()
+    assert "kiosk_base_fqdn: !unsafe 'desk1.office.example.org'" in params.read_text()
     assert json.loads(targets.secret_refs_path(params).read_text()) == {
         "kiosk_token": "host/desk1/kiosk-token"}
 
