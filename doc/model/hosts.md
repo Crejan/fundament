@@ -131,7 +131,12 @@ A host's extra name (`names: [{name, at?, retired?, public?, zoned?}]`) lands
 under the base domain, `<name>.<base domain>` (a dotted name is a relative
 part there: `pub.docs`); with `zoned: true` it lands under the zone of its
 attachment's segment, `<name>.<zone>.<base domain>`, exactly like the
-attachment's own name, and is refused at a segment without a zone. The
+attachment's own name, and is refused at a segment without a zone. A
+`public` name sits at an attachment on a segment with role `public`, except
+on a cloud VM: there it names the provider's address, which no attachment
+of the site holds, so it takes no `at` and no zone, no resolver of the site
+answers it, and it is a dynamic record of the public zone the provider
+driver's play writes ([edge.md#public-records](edge.md#public-records)). The
 realm's CA name stays unzoned, the directory's convention. Under a `dns`
 suffix every name answers as its first label
 ([services.md#names](services.md#names)).

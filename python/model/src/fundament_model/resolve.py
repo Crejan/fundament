@@ -220,6 +220,14 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
         own = host_addresses(addresses, host.name)
         for extra in host.names:
             where = f"{host.kind} {host.name} name {extra.name}"
+            if extra.public and host.kind == "cloud_vm":
+                # lab-fix-a: the provider's address, no attachment of the site; the record is
+                # dynamic (`edge.public_records`), written by the driver's play, answered by
+                # no resolver of the site.
+                if extra.at is not None or extra.zoned:
+                    problems.append(f"{where}: a public name of a cloud VM is the provider's "
+                                    "address; it sits at no attachment and in no zone")
+                continue
             if extra.at is None:
                 hits = [a for a in own if site.segments[a.segment].dhcp]
             else:

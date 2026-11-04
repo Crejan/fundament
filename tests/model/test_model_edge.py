@@ -74,6 +74,22 @@ def test_public_records(site, second):
     assert public_records(second) is None
 
 
+def test_a_cloud_vms_public_name_is_a_dynamic_record_at_no_attachment(copy):
+    """lab-fix-a: a cloud VM holds no public attachment; its `public` extra name is the
+    provider's answer, a dynamic record the driver's play writes, answered by no resolver."""
+    from fundament_model.edge import public_dns_inputs
+
+    copy.append("hosts/spoke1.yml", "names:\n  - {name: book, public: true}\n")
+    site = copy.load()
+    assert Record("book", "A", (), dynamic="spoke1") in public_records(site).records
+    assert public_dns_inputs(site, "spoke1")["names"] == ["book.example.org"]
+    assert "book.example.org" not in {n.fqdn for n in names(site, "spoke1")}
+    copy.replace("hosts/spoke1.yml", "{name: book, public: true}",
+                 "{name: book, public: true, at: nodes}")
+    fails(copy, "cloud_vm spoke1 name book: a public name of a cloud VM is the provider's "
+                "address; it sits at no attachment and in no zone")
+
+
 def test_a_proxy_reaches_an_upstream_on_another_host(copy):
     copy.replace("services.yml", "  type: wiki\n  provided_by: {host: jump}",
                  "  type: wiki\n  provided_by: {host: store}")
