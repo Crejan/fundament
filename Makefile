@@ -16,9 +16,10 @@ help: ## List every target with its description
 	  | awk -F ':.*## ' '{ printf "  %-26s %s\n", $$1, $$2 }'
 
 .PHONY: sync
-sync: ## Create or update the dev environment (.venv) from pyproject.toml, and the vendored collections
+sync: ## Create or update the dev environment (.venv) from pyproject.toml, the vendored collections and the host kit's wheel
 	uv sync
 	uv run --locked python tools/vendor_collections.py install
+	$(MAKE) kit
 
 # The external collections the release carries, gitignored under collections/; the runner's
 # only collection path is the release's root. First run per checkout: galaxy.ansible.com and
@@ -43,7 +44,7 @@ catalogue/roles: ## Build catalogue roles.yml from every role's meta/argument_sp
 	uv run --locked fundament-catalogue-roles --out $(ROLES) collections
 
 .PHONY: test
-test: catalogue/roles collections/vendor ## Run the unit tests
+test: catalogue/roles collections/vendor kit ## Run the unit tests
 	uv run --locked pytest
 
 .PHONY: lint
@@ -61,9 +62,15 @@ WHEELS := collections/ansible_collections/fundament/linux/roles/host_kit/files/w
 # included: built last) and the image builder.
 DIST := dist
 
-.PHONY: wheels
-wheels: catalogue/roles collections/vendor ## Build the host wheel into the host_kit role, then the model, store, CLI (with every collection) and iso wheels into dist/ (no build isolation: the lock pins the backend)
+# A converge from a source checkout ships it to every host: the pre-flight refuses a release
+# without it (`release.kit_refusals`).
+.PHONY: kit
+kit: ## Build the host wheel into the host_kit role
+	uv sync --locked
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
+
+.PHONY: wheels
+wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the host_kit role, then the model, store, CLI (with every collection) and iso wheels into dist/ (no build isolation: the lock pins the backend)
 	rm -rf $(DIST)
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/model
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/secret_store

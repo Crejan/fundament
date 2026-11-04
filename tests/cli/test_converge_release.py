@@ -51,6 +51,7 @@ def test_the_wheel_carries_every_product_role(wheel, tmp_path):
     root = tmp_path / "fundament_cli" / "collections"
     assert release.role_refusals(product_catalogue().roles, root) == []
     assert release.dependency_refusals(root) == []
+    assert release.kit_refusals(root) == []
     for dependency in ("community/proxmox", "community/general", "ansible/posix"):
         assert (root / "ansible_collections" / dependency / "MANIFEST.json").is_file()
 
@@ -228,3 +229,38 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
                         "print(release.product_checkout(), release.collection_root())"],
                        capture_output=True, text=True, check=True, env=env)
     assert p.stdout.startswith("None ") and "fundament_cli/collections" in p.stdout
+
+
+def _kit(tmp_path: Path, *, wheel: bool = True, lock: bool = True) -> Path:
+    root = tmp_path / "collections"
+    files = root / release.KIT
+    (files / "envs" / "core").mkdir(parents=True)
+    (files / "envs" / "core" / "pyproject.toml").write_text("")
+    if lock:
+        (files / "envs" / "core" / "uv.lock").write_text("")
+    if wheel:
+        (files / "wheels").mkdir()
+        (files / "wheels" / "fundament_host-0.1.0-py3-none-any.whl").write_text("")
+    return root
+
+
+def test_the_source_checkout_carries_the_kit():
+    """`make test` builds it first, as `make sync` and `make wheels` do."""
+    assert release.kit_refusals(release.collection_root()) == []
+
+
+def test_a_release_without_the_kit_is_refused_naming_what_is_missing(tmp_path):
+    """fix-8: the run failed on the host in host_kit; the pre-flight names it first."""
+    assert release.kit_refusals(_kit(tmp_path / "a")) == []
+    [refusal] = release.kit_refusals(_kit(tmp_path / "b", wheel=False))
+    assert "wheels/fundament_host-*.whl is missing" in refusal
+    assert "the installed fundament-cli wheel is broken" in refusal
+    [refusal] = release.kit_refusals(_kit(tmp_path / "c", lock=False))
+    assert "envs/core/uv.lock is missing" in refusal
+
+
+def test_a_source_checkout_without_the_kit_names_make_wheels(tmp_path, monkeypatch):
+    root = _kit(tmp_path, wheel=False)
+    monkeypatch.setattr(release, "_checkout", lambda: tmp_path)
+    [refusal] = release.kit_refusals(root)
+    assert "run `make wheels`" in refusal

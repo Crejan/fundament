@@ -343,7 +343,10 @@ only collection path.
 
 Before any store is opened, `release.dependency_refusals` refuses a release whose root lacks a
 dependency `galaxy.yml` names, or carries one outside its range, by name and range; a missing one would
-otherwise fail mid-play on a module's name.
+otherwise fail mid-play on a module's name. Beside it `release.kit_refusals` refuses a release without the host kit
+`fundament.linux.host_kit` ships (the `fundament_host` wheel under its `files/wheels`, untracked, and
+`files/envs/core`): in a source checkout `make wheels` or `make kit` (which `make sync` runs) builds it;
+an installed release without it is a broken wheel. Both run for `converge` and `play`, exit 2.
 
 ### Roles from the release
 

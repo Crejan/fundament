@@ -111,6 +111,31 @@ def dependency_refusals(root: Path) -> list[str]:
     return out
 
 
+# What fundament.linux.host_kit ships to every host from the controller: the host wheel
+# `make kit` builds (untracked) and the environment's manifest and lock (tracked).
+KIT = Path("ansible_collections", "fundament", "linux", "roles", "host_kit", "files")
+KIT_ENV = ("envs/core/pyproject.toml", "envs/core/uv.lock")
+
+
+def kit_refusals(root: Path) -> list[str]:
+    """Why the release at `root` lacks the host kit, or []: without it host_kit fails on the
+    first host, after the play started. A source checkout builds it with `make kit` (`make
+    sync` and `make wheels` run it); an installed release without it is a broken wheel."""
+    files = root / KIT
+    missing = [f"{KIT}/{name}" for name in KIT_ENV if not (files / name).is_file()]
+    if not any((files / "wheels").glob("fundament_host-*.whl")):
+        missing.append(f"{KIT}/wheels/fundament_host-*.whl")
+    if not missing:
+        return []
+    checkout = _checkout()
+    source = checkout is not None and root == checkout / "collections"
+    remedy = ("run `make wheels` (or `make kit`) in the product checkout" if source else
+              "the installed fundament-cli wheel is broken: rebuild it with `make wheels` and "
+              "reinstall it")
+    return [f"host kit: {path} is missing from the release's collections ({root}); {remedy}"
+            for path in missing]
+
+
 def ansible_refusal() -> str | None:
     """Why the installed ansible-core cannot run the configuration, or None (B5)."""
     want = ".".join(map(str, ANSIBLE_MIN))

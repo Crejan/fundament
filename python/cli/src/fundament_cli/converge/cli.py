@@ -343,6 +343,9 @@ def run_playbook(site_text: str, facts: dict[str, Any],
                 facts.setdefault("refusals", []).extend(problems)
                 raise Refused(f"{len(problems)} collection(s) missing from the release; "
                               "nothing ran")
+            if problems := release.kit_refusals(root):
+                facts.setdefault("refusals", []).extend(problems)
+                raise Refused("the release lacks the host kit; nothing ran")
             plan = plan_of(Context(site, inv, site_dir, snap, commit, rid, run, root))
             keys = host_keys(site)
             out.mkdir(mode=0o700)

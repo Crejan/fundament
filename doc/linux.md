@@ -113,8 +113,10 @@ the URL and the build id. A host needs egress to the uv release host and the
 managed-interpreter host unless mirrors name copies, and must be Linux on glibc on
 an architecture of `host_kit_architectures`.
 
-`make wheels` on the controller first: the wheel is untracked; without it the role
-fails on the controller before touching a host.
+The host wheel under `files/wheels` is untracked: `make kit` builds it, and `make sync`,
+`make test` and `make wheels` run it. A converge refuses a release without it, or without
+`files/envs/core`, before any play (`release.kit_refusals`, exit 2), naming `make wheels`
+for a source checkout and a broken wheel for an installed one.
 
 Order: run once per host (`host_kit_converged`); normalise the prefix into
 `host_kit_root` (two spellings of one directory would make the prune miss the live

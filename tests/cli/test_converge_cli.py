@@ -554,3 +554,15 @@ def test_a_value_reaches_the_playbook_as_data(tmp_path):
     (tmp_path / PLAY_VARS).write_text(params_yaml(play_module.extra_vars(["host={{ 7 * 7 }}"])))
     assert (tmp_path / PLAY_VARS).read_text() == "host: !unsafe '{{ 7 * 7 }}'\n"
 
+
+def test_a_release_without_the_host_kit_is_refused_before_any_play(world, fake_child, capsys):
+    """fix-8: no wheel under host_kit's files is exit 2 with the remedy, and no child ran."""
+    root = release.collection_root()
+    for wheel in (root / release.KIT / "wheels").glob("*.whl"):
+        wheel.unlink()
+    assert converge(str(world["site"]), "--limit", "anchor1") == 2
+    err = capsys.readouterr().err
+    assert "the release lacks the host kit; nothing ran" in err
+    assert "fundament_host-*.whl is missing" in err
+    assert not (world["state"] / "seen.json").exists()
+
