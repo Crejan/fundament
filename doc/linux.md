@@ -593,7 +593,9 @@ One mechanism for every product apt repository (fix-11): a role that adds one in
 
 The dry run reports every file (`--diff` shows the text) and installs nothing; on a host without
 python3-debian and python3-apt it says the real run installs them first. The cache refreshes when
-anything changed; `apt_source_changed` is the caller's guard for its install. Callers: `mesh_peer`,
+anything changed; `apt_source_changed` is the caller's guard for its install. The key is fetched as
+text (`uri`, in a dry run too) and written with `copy`, which compares it: `get_url` in check mode
+sends a HEAD only and reported a changed key, and so a cache refresh, on every converged host. Callers: `mesh_peer`,
 `proxmox` (pve and ceph; the enterprise sources stay disabled by the role, another URI),
 `grafana`, `loki`, `promtail`, `meshcentral`, `developer`, `gnome_desktop`. `base` keeps its own
 path through the same module (`inspect`, `convert`): the distribution's sources are matched by

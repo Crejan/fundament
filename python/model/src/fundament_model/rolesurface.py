@@ -72,6 +72,12 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
      "ansible.builtin.deb822_repository signed_by: '{{ _apt_source_keyring }}'"):
         "a keyring path: apt_source_keyring or /etc/apt/keyrings/<name>.asc, asserted an "
         "absolute path before this task, so deb822_repository never fetches a key itself",
+    # fix-15: the key as text, so a dry run compares it.
+    ("fundament.linux.apt_source", "tasks/main.yml", "apt-insecure",
+     "Write the signing key of {{ apt_source_name }}", "25b06d9c63550a72",
+     "templated key: {{ _apt_source_key_text.content }}"):
+        "the signing key fetched from apt_source_key_url, written into the keyring Signed-By "
+        "names; apt still verifies every index against it",
     ("fundament.observability.grafana", "templates/grafana.ini.j2", "apt-insecure", "", "",
      "allow_insecure"):
         "the dashboard server's ini option oauth_allow_insecure_email_lookup, no apt switch",

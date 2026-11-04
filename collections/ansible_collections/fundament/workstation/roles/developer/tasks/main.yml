@@ -68,9 +68,18 @@
   when: not (ansible_check_mode and apt_source_changed)
 
 # The vendors' installers, once; their updates are app_updates'.
+# fix-15: fetched as text and written with copy, which compares the content in a dry run too;
+# get_url in check mode sends a HEAD only and reports a change on every converged host.
 - name: Download the uv installer
-  ansible.builtin.get_url:
+  ansible.builtin.uri:
     url: https://astral.sh/uv/install.sh
+    return_content: true
+  register: developer_uv_script
+  check_mode: false
+
+- name: Write the uv installer
+  ansible.builtin.copy:
+    content: "{{ developer_uv_script.content }}"
     dest: /usr/local/share/uv-install.sh
     owner: root
     group: root
@@ -85,8 +94,15 @@
     UV_INSTALL_DIR: /usr/local/bin
 
 - name: Download the rustup installer
-  ansible.builtin.get_url:
+  ansible.builtin.uri:
     url: https://sh.rustup.rs
+    return_content: true
+  register: developer_rustup_script
+  check_mode: false
+
+- name: Write the rustup installer
+  ansible.builtin.copy:
+    content: "{{ developer_rustup_script.content }}"
     dest: /usr/local/share/rustup-init.sh
     owner: root
     group: root
