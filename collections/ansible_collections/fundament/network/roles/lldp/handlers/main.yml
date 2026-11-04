@@ -4,3 +4,4 @@
     name: lldpd
     state: restarted
     enabled: true
+  when: not (ansible_check_mode and (lldp_install | default({})) is changed)

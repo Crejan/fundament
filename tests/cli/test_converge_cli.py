@@ -148,7 +148,7 @@ CHILD = textwrap.dedent('''
 def fake_child(world, monkeypatch):
     script = world["top"] / "child.py"
     script.write_text(CHILD)
-    monkeypatch.setattr(cli, "child_argv", lambda run, check=False, tags=None: [
+    monkeypatch.setattr(cli, "child_argv", lambda run, check=False, diff=False, tags=None: [
         sys.executable, str(script), str(run), str(check), str(tags)])
     return script
 
@@ -240,14 +240,18 @@ def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
 
 
 def test_check_mode_is_in_the_summary(world, fake_child, capsys):
-    """fix-7: a pasted summary says `mode: check`; a real run says nothing."""
+    """fix-7: a pasted summary says `mode: check`; a real run says nothing. fix-8: a dry run
+    shows the diff, and --diff alone is a real run that says so."""
     assert converge(str(world["site"]), "--check", "--limit", "anchor1") == 0
     err = capsys.readouterr().err
-    assert "targets: anchor1\nmode: check\n" in err
+    assert "targets: anchor1\nmode: check (diff)\n" in err
     [out] = (world["state"] / "out").iterdir()
-    assert json.loads((out / "report.json").read_text())["check"] is True
+    report = json.loads((out / "report.json").read_text())
+    assert report["check"] is True and report["diff"] is True
     assert converge(str(world["site"]), "--limit", "anchor1") == 0
-    assert "mode: check" not in capsys.readouterr().err
+    assert "mode:" not in capsys.readouterr().err
+    assert converge(str(world["site"]), "--diff", "--limit", "anchor1") == 0
+    assert "targets: anchor1\nmode: diff\n" in capsys.readouterr().err
 
 
 def test_another_release_pin_is_refused_before_the_store(world, monkeypatch, capsys):
@@ -497,7 +501,8 @@ def play_child(world, monkeypatch):
     script = world["top"] / "child.py"
     script.write_text("import os, sys\n"
                       "assert os.path.isfile(os.path.join(sys.argv[1], 'play.yml'))\n")
-    monkeypatch.setattr(play_module, "playbook_argv", lambda run, playbook, check=False: [
+    monkeypatch.setattr(play_module, "playbook_argv", lambda run, playbook, check=False,
+                        diff=False: [
         sys.executable, str(script), str(run), str(check), playbook])
     monkeypatch.setattr(play_module, "playbooks", lambda root: {"enroll.pxe_install": "Arm"})
 
@@ -525,7 +530,7 @@ def test_a_play_takes_the_site_optionally_and_says_check_mode(world, play_child,
     """fix-7: the playbook is the one positional from inside the checkout."""
     monkeypatch.chdir(world["site"] / "hosts")
     assert play("enroll.pxe_install", "-e", "host=anchor1", "--check") == 0
-    assert "mode: check" in capsys.readouterr().err
+    assert "mode: check (diff)" in capsys.readouterr().err
     monkeypatch.chdir(world["top"])
     assert play("enroll.pxe_install", "-e", "host=anchor1") == 2
     assert "no site.yml at or above" in capsys.readouterr().err
@@ -548,3 +553,4 @@ def test_a_play_refuses_a_name_the_model_or_ansible_owns(world, play_child, caps
 def test_a_value_reaches_the_playbook_as_data(tmp_path):
     (tmp_path / PLAY_VARS).write_text(params_yaml(play_module.extra_vars(["host={{ 7 * 7 }}"])))
     assert (tmp_path / PLAY_VARS).read_text() == "host: !unsafe '{{ 7 * 7 }}'\n"
+

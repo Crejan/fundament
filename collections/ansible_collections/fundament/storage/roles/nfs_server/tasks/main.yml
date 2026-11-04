@@ -4,6 +4,14 @@
     name: [nfs-kernel-server, nfs-common, acl]
     state: present
     update_cache: true
+  register: nfs_server_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the NFS server is not installed yet; the real run enables and starts it and
+      its Kerberos stack
+  when: ansible_check_mode and nfs_server_install is changed
 
 - name: Configure the nfsd defaults
   ansible.builtin.template:
@@ -68,6 +76,7 @@
     name: nfs-kernel-server
     enabled: true
     state: started
+  when: not (ansible_check_mode and nfs_server_install is changed)
 
 - name: Set up the snapshot primer
   ansible.builtin.include_tasks: primer.yml

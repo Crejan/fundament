@@ -5,6 +5,7 @@
     name: alertmanager
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (alertmanager_unit | default({})) is changed)
 
 # Type=simple with Restart=always: systemctl returns success even when the new process
 # exits on a rejected config. Ask the process.
@@ -23,9 +24,11 @@
     name: alert-github-webhook
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (alertmanager_issues_unit | default({})) is changed)
 
 - name: "alertmanager: restart the chat bridge"
   ansible.builtin.systemd_service:
     name: alert-zulip-webhook
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (alertmanager_chat_unit | default({})) is changed)

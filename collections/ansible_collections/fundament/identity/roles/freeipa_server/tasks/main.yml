@@ -22,6 +22,14 @@
       - ipa-server-dns
       - ansible-freeipa
     state: present
+  register: freeipa_server_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the directory server is not installed yet; the real run bootstraps the
+      realm, starts it and converges its certificate, policies, accounts and rules
+  when: ansible_check_mode and freeipa_server_install is changed
 
 - name: Check whether IPA is configured
   ansible.builtin.stat:
@@ -88,6 +96,7 @@
     name: ipa
     enabled: true
     state: started
+  when: not (ansible_check_mode and freeipa_server_install is changed)
 
 - name: Pin LDAPS to the flows' sources
   ansible.builtin.include_tasks: firewall.yml
@@ -95,9 +104,12 @@
 
 - name: Install the ACME certificate as IPA's web certificate
   ansible.builtin.include_tasks: acme_cert.yml
-  when: freeipa_server_acme_cert
+  when:
+    - freeipa_server_acme_cert
+    - not (ansible_check_mode and freeipa_server_install is changed)
 
 - name: Converge the policies inside one admin ticket
+  when: not (ansible_check_mode and freeipa_server_install is changed)
   block:
     - name: Cache an admin ticket
       ansible.builtin.command:

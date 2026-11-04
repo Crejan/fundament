@@ -29,6 +29,14 @@
   ansible.builtin.dnf:
     name: "{{ boot_kernel.packages[ansible_facts['architecture']] | default(boot_kernel.packages['any']) }}"
     state: present
+  register: boot_kernel_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the wanted kernel is not installed yet; the real run installs it, makes it the
+      default and checks that the next boot takes it
+  when: ansible_check_mode and boot_kernel_install is changed
 
 - name: Keep the flavour the default across updates
   ansible.builtin.lineinfile:

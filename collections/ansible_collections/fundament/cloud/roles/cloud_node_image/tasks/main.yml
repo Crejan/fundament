@@ -81,9 +81,16 @@
   loop:
     - fundament-firstboot.service
     - fundament-firstboot-retry.timer
+  register: cloud_node_image_firstboot_units
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the first-boot units are not written yet; the real run enables them"
+  when: ansible_check_mode and cloud_node_image_firstboot_units is changed
 
 - name: Enable the first-boot unit, which fires on a clone's first boot
   ansible.builtin.systemd:
     name: fundament-firstboot.service
     enabled: true
     daemon_reload: true
+  when: not (ansible_check_mode and cloud_node_image_firstboot_units is changed)

@@ -24,3 +24,4 @@
     name: certmonger
     state: stopped
     enabled: false
+  when: not (ansible_check_mode and (freeipa_server_install | default({})) is changed)

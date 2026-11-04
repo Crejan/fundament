@@ -42,6 +42,7 @@
     name: linuxptp
     state: present
   when: ptp_all_ports | length > 0
+  register: ptp_install
 
 - name: Look for each PTP port
   ansible.builtin.stat:
@@ -109,6 +110,7 @@
   notify:
     - Reload systemd
     - Restart ptp4l instances
+  register: ptp_ptp4l_unit
 
 # phc2sys only on a master port with a PHC: it drives the PHC from the system
 # clock, which on a client would fight ptp4l for the same clock.
@@ -123,6 +125,12 @@
   notify:
     - Reload systemd
     - Restart phc2sys instances
+  register: ptp_phc2sys_unit
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: linuxptp or its units are not on the host yet; the real run enables, starts and restarts the PTP instances"
+  when: ansible_check_mode and (ptp_install is changed or ptp_ptp4l_unit is changed or ptp_phc2sys_unit is changed)
 
 - name: Enable and start one ptp4l instance per PTP port
   ansible.builtin.systemd:
@@ -131,6 +139,7 @@
     state: started
     daemon_reload: true
   loop: "{{ ptp_all_ports | map(attribute='port') | list }}"
+  when: not (ansible_check_mode and (ptp_install is changed or ptp_ptp4l_unit is changed))
 
 - name: Enable and start one phc2sys instance per master port
   ansible.builtin.systemd:
@@ -139,6 +148,7 @@
     state: started
     daemon_reload: true
   loop: "{{ ptp_phc2sys_ports }}"
+  when: not (ansible_check_mode and (ptp_install is changed or ptp_phc2sys_unit is changed))
 
 # The PHC index is per host and per port, so it is read off the port rather
 # than guessed.

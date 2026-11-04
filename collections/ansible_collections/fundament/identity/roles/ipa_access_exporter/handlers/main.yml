@@ -4,3 +4,4 @@
     name: fundament-ipa-access-exporter
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (ipa_access_exporter_unit | default({})) is changed)

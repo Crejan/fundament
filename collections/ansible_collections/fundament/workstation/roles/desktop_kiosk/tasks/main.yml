@@ -60,6 +60,12 @@
     owner: root
     group: root
     mode: "0755"
+  register: desktop_kiosk_locker
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the no-op locker is not written yet; the real run links it in place"
+  when: ansible_check_mode and desktop_kiosk_locker is changed
 
 - name: Divert the real KDE screen locker
   ansible.builtin.command:
@@ -83,6 +89,7 @@
 # The compiled database is what GNOME reads; the keyfiles are only its input. As a handler this is
 # one failure away from never running: a converge that dies before handlers flush leaves them
 # uncompiled, and the next run finds them correct and notifies nothing. Recompiling is cheap.
+  when: not (ansible_check_mode and desktop_kiosk_locker is changed)
 - name: Rebuild the dconf database
   ansible.builtin.command:
     argv: [dconf, update]

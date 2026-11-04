@@ -170,12 +170,18 @@
   changed_when: diag_tmpfiles is changed
   when: diag_tmpfiles is changed
 
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the diag package is not installed yet; the real run derives and writes its sudoers file and entrance"
+  when: ansible_check_mode and (diag_install | default({})) is changed
+
 - name: Derive the sudoers file
   ansible.builtin.command:
     argv: ["/opt/diag-tools/venv/bin/diag", sudoers, --user, "{{ diag_account }}"]
   register: diag_sudoers
   changed_when: false
   check_mode: false
+  when: not (ansible_check_mode and (diag_install | default({})) is changed)
 
 - name: Write the sudoers file
   ansible.builtin.copy:
@@ -185,6 +191,7 @@
     group: root
     mode: "0440"
     validate: /usr/sbin/visudo -cf %s
+  when: not (ansible_check_mode and (diag_install | default({})) is changed)
 
 # A generated shell script, not a console script: it names this environment's path and the
 # policy's audit settings, so it is written after the policy, on every run.
@@ -194,6 +201,7 @@
   register: diag_wrapper
   changed_when: false
   check_mode: false
+  when: not (ansible_check_mode and (diag_install | default({})) is changed)
 
 - name: Install the entrance
   ansible.builtin.copy:
@@ -202,6 +210,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: not (ansible_check_mode and (diag_install | default({})) is changed)
 
 # Exactly one line, root's; an empty file means no agent. The private half stays with the
 # operator: nothing here generates a key.

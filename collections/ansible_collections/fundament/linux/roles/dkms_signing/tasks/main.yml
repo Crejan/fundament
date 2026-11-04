@@ -6,6 +6,14 @@
     name: [dkms, openssl, mokutil]
     state: present
     update_cache: true
+  register: dkms_signing_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: DKMS and mokutil are not installed yet; the real run asks mokutil whether the
+      key is enrolled and queues its import
+  when: ansible_check_mode and dkms_signing_install is changed
 
 # A UEFI variable: 4 bytes of attributes, then the seconds as a little-endian UINT16.
 - name: Read the MOK prompt timeout

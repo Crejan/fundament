@@ -15,12 +15,19 @@
       - postgresql-client
       - python3-psycopg2
     state: present
+  register: keycloak_postgres_install
+
+- name: Say what the real run does after the database install
+  ansible.builtin.debug:
+    msg: "check mode: PostgreSQL is not installed yet; the real run starts it and creates the database, its user and grants"
+  when: ansible_check_mode and keycloak_postgres_install is changed
 
 - name: Ensure PostgreSQL runs
   ansible.builtin.systemd_service:
     name: postgresql
     state: started
     enabled: true
+  when: not (ansible_check_mode and keycloak_postgres_install is changed)
 
 - name: Create the database
   become: true
@@ -29,6 +36,7 @@
     name: "{{ keycloak_db_name }}"
     encoding: UTF-8
     template: template0
+  when: not (ansible_check_mode and keycloak_postgres_install is changed)
 
 - name: Create the database user
   become: true
@@ -37,6 +45,7 @@
     name: "{{ keycloak_db_user }}"
     password: "{{ keycloak_db_password }}"
   no_log: true
+  when: not (ansible_check_mode and keycloak_postgres_install is changed)
 
 - name: Grant the database
   become: true
@@ -46,6 +55,7 @@
     role: "{{ keycloak_db_user }}"
     type: database
     privs: ALL
+  when: not (ansible_check_mode and keycloak_postgres_install is changed)
 
 - name: Grant the schema
   become: true
@@ -56,6 +66,7 @@
     type: schema
     objs: public
     privs: ALL
+  when: not (ansible_check_mode and keycloak_postgres_install is changed)
 
 - name: Create the system user
   ansible.builtin.user:
@@ -107,6 +118,7 @@
     owner: keycloak
     group: keycloak
   notify: Rebuild and restart the IdP
+  when: not (ansible_check_mode and not keycloak_binary.stat.exists)
 
 - name: Remove the download
   ansible.builtin.file:
@@ -158,6 +170,12 @@
     dest: "/etc/systemd/system/{{ keycloak_unit }}.service"
     mode: "0644"
   notify: Restart the IdP
+  register: keycloak_unit_file
+
+- name: Say what the real run does with the unit
+  ansible.builtin.debug:
+    msg: "check mode: the IdP's unit is not written yet; the real run enables and starts it"
+  when: ansible_check_mode and keycloak_unit_file is changed
 
 - name: Enable and start the IdP
   ansible.builtin.systemd_service:
@@ -165,6 +183,12 @@
     state: started
     enabled: true
     daemon_reload: true
+  when: not (ansible_check_mode and keycloak_unit_file is changed)
+
+- name: Say that a dry run does not call the admin API
+  ansible.builtin.debug:
+    msg: "check mode: the realm import and the admin API converge run only in the real run (uri has no check mode)"
+  when: ansible_check_mode
 
 - name: Wait for the engine
   ansible.builtin.uri:
@@ -174,10 +198,12 @@
   until: keycloak_ready.status == 200
   retries: 30
   delay: 5
+  when: not ansible_check_mode
 
 # Before any admin read, so those succeed on a fresh database.
 - name: Import the realm on a fresh database
   ansible.builtin.include_tasks: realm_import.yml
+  when: not ansible_check_mode
 
 - name: Apply pending build and restart handlers
   ansible.builtin.meta: flush_handlers
@@ -190,9 +216,11 @@
   until: keycloak_realm_ready.status == 200
   retries: 30
   delay: 5
+  when: not ansible_check_mode
 
 - name: Converge the permanent admin
   ansible.builtin.include_tasks: master_admin.yml
+  when: not ansible_check_mode
 
 - name: Read the realm
   ansible.builtin.uri:
@@ -201,6 +229,7 @@
       Authorization: "Bearer {{ kc_token.json.access_token }}"
     status_code: 200
   register: kc_realm
+  when: not ansible_check_mode
 
 - name: Configure the passkey policy
   ansible.builtin.uri:
@@ -219,6 +248,7 @@
       webAuthnPolicyPasswordlessAuthenticatorAttachment: "{{ keycloak_attachment }}"
     status_code: 204
   when:
+    - not ansible_check_mode
     - keycloak_passkey_enabled
     - >-
       kc_realm.json.webAuthnPolicyPasswordlessRpEntityName != keycloak_passkey_rp_entity_name
@@ -245,7 +275,9 @@
       priority: 70
       config: {}
     status_code: 204
-  when: keycloak_passkey_enabled
+  when:
+    - not ansible_check_mode
+    - keycloak_passkey_enabled
 
 - name: Configure the SSO session lifespans
   ansible.builtin.uri:
@@ -258,12 +290,16 @@
       ssoSessionMaxLifespan: "{{ keycloak_sso_session_max_seconds }}"
       ssoSessionIdleTimeout: "{{ keycloak_sso_session_idle_seconds }}"
     status_code: 204
-  when: >-
-    kc_realm.json.ssoSessionMaxLifespan != keycloak_sso_session_max_seconds
-    or kc_realm.json.ssoSessionIdleTimeout != keycloak_sso_session_idle_seconds
+  when:
+    - not ansible_check_mode
+    - >-
+      kc_realm.json.ssoSessionMaxLifespan != keycloak_sso_session_max_seconds
+      or kc_realm.json.ssoSessionIdleTimeout != keycloak_sso_session_idle_seconds
 
 - name: Apply the realm hardening
   ansible.builtin.include_tasks: realm_security.yml
+  when: not ansible_check_mode
 
 - name: Converge the realm's objects
   ansible.builtin.include_tasks: converge.yml
+  when: not ansible_check_mode

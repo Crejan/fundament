@@ -52,6 +52,11 @@
     mode: '0755'
   register: _proxmox_cmdline_script
 
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the command line editor or its interpreter is not on the host yet; the real run adds the IOMMU parameters"
+  when: ansible_check_mode and (_proxmox_cmdline_script is changed or not _proxmox_cmdline_python.stat.exists)
+
 # Merged into what is there: a literal line would drop root=, boot= and every other
 # parameter. check_mode false with the dry run in the environment, because `command` in check
 # mode is skipped and would leave the plan empty.

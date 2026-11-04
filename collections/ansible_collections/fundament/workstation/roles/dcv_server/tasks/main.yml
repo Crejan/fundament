@@ -43,12 +43,14 @@
         dest: /tmp/dcv/dcv.tgz
         checksum: "{{ ('sha256:' + dcv_server_package_sha256) if dcv_server_package_sha256 else omit }}"
         mode: "0600"
+      register: dcv_server_bundle
 
     - name: Extract the DCV bundle
       ansible.builtin.unarchive:
         src: /tmp/dcv/dcv.tgz
         dest: /tmp/dcv/
         remote_src: true
+      when: not (ansible_check_mode and dcv_server_bundle is changed)
 
     - name: Find the bundle's packages
       ansible.builtin.find:
@@ -64,11 +66,17 @@
       environment:
         DEBIAN_FRONTEND: noninteractive
 
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the DCV bundle is not downloaded yet; the real run installs its packages, then enables and starts dcvserver"
+  when: ansible_check_mode and (dcv_server_bundle | default({})) is changed
+
 - name: Enable and start DCV
   ansible.builtin.systemd_service:
     name: dcvserver
     enabled: true
     state: started
+  when: not (ansible_check_mode and (dcv_server_bundle | default({})) is changed)
 
 # An endpoint that does not resolve surfaces only at `dcv create-session`, as RLM -17, the same
 # code as a dead license server. Name the cause here instead.
@@ -139,6 +147,12 @@
     group: root
     mode: "0644"
   notify: "dcv_server: restart the token verifier"
+  register: dcv_server_verifier_unit
+
+- name: Say what the real run does with the verifier's unit
+  ansible.builtin.debug:
+    msg: "check mode: the token verifier's unit is not written yet; the real run enables and starts it"
+  when: ansible_check_mode and dcv_server_verifier_unit is changed
 
 - name: Enable and start the token verifier
   ansible.builtin.systemd_service:
@@ -146,6 +160,7 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and dcv_server_verifier_unit is changed)
 
 - name: Create the seat directories
   ansible.builtin.file:

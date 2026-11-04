@@ -1,4 +1,4 @@
-"""`fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]`
+"""`fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]`
 
 Runs the product's `converge.yml` against the site, with a configuration and environment
 the runner fixes (nothing from `ANSIBLE_*`, `ansible.cfg`, `~/.ansible` or `PYTHON*`), the
@@ -85,7 +85,9 @@ def parser() -> argparse.ArgumentParser:
                    help="a model host or class; repeatable; adds their hubs")
     p.add_argument("--tags", metavar="T[,T]",
                    help="phases, profile row tags or role names to run")
-    p.add_argument("--check", action="store_true", help="ansible check mode")
+    p.add_argument("--check", action="store_true", help="ansible check mode, with --diff")
+    p.add_argument("--diff", action="store_true",
+                   help="show what templates, copies and line edits change")
     p.add_argument("--no-hubs", action="store_true", help="do not refresh the limit's hubs")
     return p
 
@@ -414,6 +416,7 @@ def converge(args, facts: dict[str, Any]) -> int:
 
     check_tags(args.tags)
     facts["check"] = args.check
+    facts["diff"] = args.check or args.diff
 
     def plan_of(ctx: Context) -> Plan:
         chosen = targets.targets(ctx.site, ctx.inv, args.limit, args.no_hubs)
@@ -440,7 +443,8 @@ def converge(args, facts: dict[str, Any]) -> int:
             targets.write_site_params(run, ctx.site, chosen.hosts)
 
         return Plan(chosen.hosts, run_hosts, write,
-                    lambda run: child_argv(run, check=args.check, tags=args.tags))
+                    lambda run: child_argv(run, check=args.check, diff=args.diff,
+                                           tags=args.tags))
 
     return run_playbook(args.site_dir, facts, plan_of)
 

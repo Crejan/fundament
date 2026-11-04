@@ -8,6 +8,7 @@
     owner: root
     group: root
     mode: '0644'
+  register: nfs_server_primer_service
 
 - name: Deploy the snapshot primer timer
   ansible.builtin.template:
@@ -16,6 +17,12 @@
     owner: root
     group: root
     mode: '0644'
+  register: nfs_server_primer_timer
+
+- name: Say what the real run does after writing the primer units
+  ansible.builtin.debug:
+    msg: "check mode: the primer units are not on the host yet; the real run enables and starts the timer"
+  when: ansible_check_mode and (nfs_server_primer_service is changed or nfs_server_primer_timer is changed)
 
 # daemon_reload here, not a handler flush: that would fire the pending NFS and GSS restarts
 # before the Kerberos block has configured them.
@@ -25,3 +32,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and (nfs_server_primer_service is changed or nfs_server_primer_timer is changed))

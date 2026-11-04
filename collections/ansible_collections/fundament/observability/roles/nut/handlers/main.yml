@@ -13,20 +13,24 @@
     state: restarted
     daemon_reload: true
   listen: "nut: restart the driver"
+  when: not (ansible_check_mode and (nut_install | default({})) is changed)
 
 - name: Restart the nut driver instance
   ansible.builtin.systemd:
     name: "nut-driver@{{ nut_ups_name }}.service"
     state: restarted
   listen: "nut: restart the driver"
+  when: not (ansible_check_mode and (nut_install | default({})) is changed)
 
 - name: "nut: restart the server"
   ansible.builtin.systemd:
     name: nut-server.service
     state: restarted
+  when: not (ansible_check_mode and (nut_install | default({})) is changed)
 
 - name: "nut: restart the decision timer"
   ansible.builtin.systemd:
     name: nut-shutdown-decide.timer
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (nut_decide_units | default({})) is changed)

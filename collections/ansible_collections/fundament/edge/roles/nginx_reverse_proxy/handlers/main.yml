@@ -13,3 +13,4 @@
     name: nginx
     state: reloaded
   listen: "nginx_reverse_proxy: reload"
+  when: not (ansible_check_mode and (nginx_reverse_proxy_install | default({})) is changed)

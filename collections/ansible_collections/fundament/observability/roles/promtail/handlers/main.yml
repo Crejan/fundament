@@ -4,3 +4,4 @@
     name: promtail
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (promtail_install | default({})) is changed)

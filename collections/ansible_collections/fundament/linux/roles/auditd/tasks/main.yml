@@ -12,6 +12,14 @@
   ansible.builtin.package:
     name: "{{ auditd_package[ansible_facts['os_family']] }}"
     state: present
+  register: auditd_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the audit daemon is not installed yet; the real run sets its log size,
+      writes its rules and enables and starts it
+  when: ansible_check_mode and auditd_install is changed
 
 - name: Set the audit log size and rotation
   ansible.builtin.lineinfile:
@@ -24,6 +32,7 @@
     - {key: max_log_file_action, value: ROTATE}
   loop_control:
     label: "{{ item.key }}"
+  when: not (ansible_check_mode and auditd_install is changed)
   notify: "auditd: restart auditd"
 
 # A watch on a missing path can fail the whole load (baseline trap 19).
@@ -52,3 +61,4 @@
     name: auditd
     enabled: true
     state: started
+  when: not (ansible_check_mode and auditd_install is changed)

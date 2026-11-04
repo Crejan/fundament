@@ -4,6 +4,12 @@
     name: [sanoid, mbuffer, lzop, pv]
     state: present
     update_cache: true
+  register: backup_sanoid_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: sanoid is not installed yet; the real run enables and starts its timer"
+  when: ansible_check_mode and backup_sanoid_install is changed
 
 - name: Look for the pool keys
   ansible.builtin.stat:
@@ -73,12 +79,19 @@
     owner: root
     group: root
     mode: '0755'
+  register: backup_zfs_collector
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the status collector is not written yet; the real run registers it in the slow tier"
+  when: ansible_check_mode and backup_zfs_collector is changed
 
 - name: Register the status collector
   ansible.builtin.file:
     src: /usr/local/bin/fundament-zfs-status-exporter
     dest: /etc/node_exporter/collectors/slow/zfs-status
     state: link
+  when: not (ansible_check_mode and backup_zfs_collector is changed)
 
 - name: Enable the sanoid timer
   ansible.builtin.systemd:
@@ -86,6 +99,7 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and backup_sanoid_install is changed)
 
 - name: Prime the status metrics
   ansible.builtin.command:

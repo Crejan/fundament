@@ -3,3 +3,4 @@
   ansible.builtin.systemd:
     name: NetworkManager
     state: reloaded
+  when: not (ansible_check_mode and (network_interfaces_install | default({})) is changed)

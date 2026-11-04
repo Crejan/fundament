@@ -186,20 +186,27 @@ def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
     return env
 
 
-def playbook_argv(run: Path, playbook: str, *, check: bool = False) -> list[str]:
+def mode_flags(*, check: bool = False, diff: bool = False) -> list[str]:
+    """`--check` and `--diff`: a dry run always shows the differences (fix-8), a real run
+    only when asked. A task writing a secret carries no_log or diff: false."""
+    return [*(["--check"] if check else []), *(["--diff"] if check or diff else [])]
+
+
+def playbook_argv(run: Path, playbook: str, *, check: bool = False,
+                  diff: bool = False) -> list[str]:
     """A lifecycle playbook of the release: its hosts are the playbook's, its variables the
     run's file (`fundament play`)."""
     return [sys.executable, "-I", "-m", "ansible", "playbook", playbook,
-            "-e", f"@{run / PLAY_VARS}", *(["--check"] if check else [])]
+            "-e", f"@{run / PLAY_VARS}", *mode_flags(check=check, diff=diff)]
 
 
-def child_argv(run: Path, *, check: bool = False, tags: str | None = None) -> list[str]:
+def child_argv(run: Path, *, check: bool = False, diff: bool = False,
+               tags: str | None = None) -> list[str]:
     """ansible-playbook in this interpreter, isolated (-I: no user site, no PYTHON*, no
     script directory on sys.path), with the runner's own files only."""
     argv = [sys.executable, "-I", "-m", "ansible", "playbook", PLAYBOOK,
-            "-e", f"@{run / RUN_VARS}", "--limit", f"@{run / LIMIT}"]
-    if check:
-        argv.append("--check")
+            "-e", f"@{run / RUN_VARS}", "--limit", f"@{run / LIMIT}",
+            *mode_flags(check=check, diff=diff)]
     if tags:
         argv.append(f"--tags={tags}")  # one word: a value is never read as an option
     return argv

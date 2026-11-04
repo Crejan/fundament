@@ -178,6 +178,16 @@ def test_the_child_runs_this_interpreter_isolated(tmp_path):
     argv = cfg.child_argv(tmp_path, check=True, tags="a,b")
     assert argv[:5] == [sys.executable, "-I", "-m", "ansible", "playbook"]
     assert argv[5:] == ["fundament.core.converge", "-e", f"@{tmp_path}/run.yml",
-                        "--limit", f"@{tmp_path}/limit", "--check", "--tags=a,b"]
+                        "--limit", f"@{tmp_path}/limit", "--check", "--diff", "--tags=a,b"]
+
+
+def test_a_dry_run_shows_the_diff_and_a_real_run_only_when_asked(tmp_path):
+    """fix-8: --check passes --diff; --diff alone is a real run that shows it."""
+    assert "--diff" not in cfg.child_argv(tmp_path)
+    real = cfg.child_argv(tmp_path, diff=True)
+    assert "--diff" in real and "--check" not in real
+    assert cfg.playbook_argv(tmp_path, "fundament.x.y", check=True)[-2:] == ["--check", "--diff"]
+    assert cfg.playbook_argv(tmp_path, "fundament.x.y", diff=True)[-1] == "--diff"
+    assert "--diff" not in cfg.playbook_argv(tmp_path, "fundament.x.y")
 
 

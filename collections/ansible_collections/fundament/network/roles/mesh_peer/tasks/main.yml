@@ -27,12 +27,19 @@
     state: present
     update_cache: "{{ _mesh_peer_source is changed }}"
     cache_valid_time: 3600
+  register: mesh_peer_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the mesh client is not installed yet; the real run enables and starts it, then enrols"
+  when: ansible_check_mode and mesh_peer_install is changed
 
 - name: Run the client
   ansible.builtin.systemd:
     name: netbird
     enabled: true
     state: started
+  when: not (ansible_check_mode and mesh_peer_install is changed)
 
 - name: Read the client's state
   ansible.builtin.command:
@@ -81,4 +88,4 @@
       {{ mesh_peer_hostname }} in the mesh:
       {{ (_mesh_peer_report.stdout | from_json).netbirdIp | default('no address yet') }}
       (management {{ (_mesh_peer_report.stdout | from_json).management.connected | default(false) }})
-  when: _mesh_peer_report.rc == 0
+  when: _mesh_peer_report.rc == 0 and _mesh_peer_report.stdout | length > 0

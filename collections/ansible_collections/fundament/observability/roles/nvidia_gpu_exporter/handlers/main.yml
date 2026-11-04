@@ -4,3 +4,4 @@
     name: nvidia_gpu_exporter
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (nvidia_gpu_exporter_fetch | default({})) is changed)

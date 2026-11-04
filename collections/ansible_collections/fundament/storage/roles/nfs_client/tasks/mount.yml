@@ -22,6 +22,13 @@
     line: "{{ nfs_client_item.value.src }} {{ nfs_client_item.key }} nfs4 {{ nfs_client_item.value.opts }} 0 0"
   register: nfs_client_fstab
 
+- name: Say what the real run does after the fstab line
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the fstab line of {{ nfs_client_item.key }} is not written yet; the real run
+      reloads systemd and starts its automount
+  when: ansible_check_mode and nfs_client_fstab is changed
+
 - name: Reload systemd for the new fstab unit
   ansible.builtin.systemd:
     daemon_reload: true
@@ -33,10 +40,13 @@
     name: "{{ nfs_client_item.value.unit | regex_replace('[.]automount\\Z', '.mount') }}"
     state: stopped
   failed_when: false
-  when: nfs_client_fstab.changed
+  when:
+    - nfs_client_fstab.changed
+    - not (ansible_check_mode and nfs_client_fstab is changed)
 
 - name: Enable and start the automount
   ansible.builtin.systemd:
     name: "{{ nfs_client_item.value.unit }}"
     enabled: true
     state: started
+  when: not (ansible_check_mode and (nfs_client_fstab is changed or nfs_client_install is changed))

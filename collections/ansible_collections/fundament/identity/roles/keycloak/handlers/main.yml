@@ -13,3 +13,4 @@
     name: "{{ keycloak_unit }}"
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (keycloak_unit_file | default({})) is changed)

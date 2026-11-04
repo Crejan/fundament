@@ -37,6 +37,7 @@
       ansible.builtin.systemd_service:
         name: "{{ keycloak_unit }}"
         state: stopped
+      when: not (ansible_check_mode and (keycloak_unit_file | default({})) is changed)
 
     # kc.sh logs to a file, so a failure leaves stdout empty: the log tail below says why.
     - name: Import the rendered file
@@ -74,6 +75,7 @@
       ansible.builtin.systemd_service:
         name: "{{ keycloak_unit }}"
         state: started
+      when: not (ansible_check_mode and (keycloak_unit_file | default({})) is changed)
   always:
     - name: Remove the rendered realm
       ansible.builtin.file:

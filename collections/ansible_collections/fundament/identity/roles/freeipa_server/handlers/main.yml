@@ -3,3 +3,4 @@
   ansible.builtin.systemd_service:
     name: httpd
     state: reloaded
+  when: not (ansible_check_mode and (freeipa_server_install | default({})) is changed)

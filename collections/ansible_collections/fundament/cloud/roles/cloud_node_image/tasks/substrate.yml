@@ -41,12 +41,19 @@
     owner: root
     group: root
     mode: '0644'
+  register: cloud_node_image_xorg_unit
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the Xorg regen unit is not written yet; the real run enables it"
+  when: ansible_check_mode and cloud_node_image_xorg_unit is changed
 
 - name: Enable the NVIDIA Xorg regen unit
   ansible.builtin.systemd:
     name: fundament-nvidia-xorg.service
     enabled: true
     daemon_reload: true
+  when: not (ansible_check_mode and cloud_node_image_xorg_unit is changed)
 
 # --- 20: projected identity via libnss-extrausers ------------------------------
 # The booking service PUSHES passwd/group/shadow/keys into /var/lib/extrausers
@@ -199,9 +206,16 @@
     owner: root
     group: root
     mode: '0644'
+  register: cloud_node_image_booking_unit
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the booking-startup unit is not written yet; the real run enables it"
+  when: ansible_check_mode and cloud_node_image_booking_unit is changed
 
 - name: Enable the booking-startup unit
   ansible.builtin.systemd:
     name: fundament-booking-startup.service
     enabled: true
     daemon_reload: true
+  when: not (ansible_check_mode and cloud_node_image_booking_unit is changed)

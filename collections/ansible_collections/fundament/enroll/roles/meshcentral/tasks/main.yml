@@ -96,7 +96,13 @@
     src: meshcentral.service.j2
     dest: /etc/systemd/system/meshcentral.service
     mode: "0644"
+  register: meshcentral_unit
   notify: Restart MeshCentral
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the MeshCentral unit is not written yet; the real run enables and starts it"
+  when: ansible_check_mode and meshcentral_unit is changed
 
 - name: Enable and start MeshCentral
   ansible.builtin.systemd:
@@ -104,3 +110,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and meshcentral_unit is changed)

@@ -3,3 +3,4 @@
   ansible.builtin.systemd_service:
     name: rsyslog
     state: restarted
+  when: not (ansible_check_mode and (log_aggregator_install | default({})) is changed)

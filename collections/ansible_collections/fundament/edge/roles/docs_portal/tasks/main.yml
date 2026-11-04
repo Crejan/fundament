@@ -7,6 +7,12 @@
   ansible.builtin.apt:
     name: nginx
     state: present
+  register: docs_portal_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: nginx is not installed yet; the real run enables, starts and reloads it"
+  when: ansible_check_mode and docs_portal_install is changed
 
 # The distribution default site listens on 80 and would answer any probe that
 # reaches the container; the portal is the only thing served here.
@@ -56,6 +62,12 @@
     group: root
     mode: "0644"
   notify: "docs_portal: reload nginx"
+  register: docs_portal_vhost
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the vhost is not written yet; the real run links it into sites-enabled"
+  when: ansible_check_mode and docs_portal_vhost is changed
 
 - name: Enable the portal vhost
   ansible.builtin.file:
@@ -63,9 +75,11 @@
     dest: /etc/nginx/sites-enabled/docs-portal.conf
     state: link
   notify: "docs_portal: reload nginx"
+  when: not (ansible_check_mode and docs_portal_vhost is changed)
 
 - name: Enable and start nginx
   ansible.builtin.systemd:
     name: nginx.service
     enabled: true
     state: started
+  when: not (ansible_check_mode and docs_portal_install is changed)

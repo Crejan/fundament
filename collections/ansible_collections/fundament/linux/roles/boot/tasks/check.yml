@@ -46,7 +46,9 @@
     boot_next: >-
       {{ (boot_next_redhat.stdout | trim) if ansible_facts['os_family'] == 'RedHat'
          else (boot_next_debian.stdout_lines | last) }}
-  when: boot_kernel | length > 0
+  when:
+    - boot_kernel | length > 0
+    - not (ansible_check_mode and (boot_kernel_install | default({})) is changed)
 
 - name: Read the running line
   ansible.builtin.slurp:

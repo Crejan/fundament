@@ -7,6 +7,12 @@
     owner: root
     group: root
     mode: "0755"
+  register: dcv_exporter_script
+
+- name: Say what the real run does with the collector
+  ansible.builtin.debug:
+    msg: "check mode: the DCV collector is not written yet; the real run links it into the registry"
+  when: ansible_check_mode and dcv_exporter_script is changed
 
 - name: Create the collector registry
   ansible.builtin.file:
@@ -21,3 +27,4 @@
     src: /usr/local/bin/dcv-exporter.sh
     dest: "{{ dcv_exporter_collector_dir }}/dcv"
     state: link
+  when: not (ansible_check_mode and dcv_exporter_script is changed)

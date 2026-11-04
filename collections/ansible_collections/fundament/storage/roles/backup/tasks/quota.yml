@@ -24,6 +24,7 @@
     owner: root
     group: root
     mode: '0644'
+  register: backup_quota_service
 
 - name: Deploy the quota timer
   ansible.builtin.template:
@@ -32,6 +33,12 @@
     owner: root
     group: root
     mode: '0644'
+  register: backup_quota_timer
+
+- name: Say what the real run does after writing the units
+  ansible.builtin.debug:
+    msg: "check mode: the quota units are not on the host yet; the real run enables and starts the timer"
+  when: ansible_check_mode and (backup_quota_service is changed or backup_quota_timer is changed)
 
 - name: Enable the quota timer
   ansible.builtin.systemd:
@@ -39,3 +46,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and (backup_quota_service is changed or backup_quota_timer is changed))

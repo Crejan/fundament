@@ -3,8 +3,10 @@
   ansible.builtin.systemd:
     name: dnsmasq
     state: restarted
+  when: not (ansible_check_mode and (pxe_server_install | default({})) is changed)
 
 - name: Restart nginx
   ansible.builtin.systemd:
     name: nginx
     state: restarted
+  when: not (ansible_check_mode and (pxe_server_install | default({})) is changed)

@@ -19,6 +19,7 @@
   ansible.builtin.package:
     name: [rsync, sudo]
     state: present
+  register: log_pull_source_install
 
 - name: Stat rrsync
   ansible.builtin.stat:
@@ -34,6 +35,7 @@
     fail_msg: >-
       {{ log_pull_source_rrsync }} is missing. rsync ships it from 3.2.4 on; older releases
       carry it under /usr/share/doc/rsync/scripts, for the operator to install.
+  when: not (ansible_check_mode and log_pull_source_install is changed)
 
 - name: Create the serving account
   ansible.builtin.user:
@@ -45,6 +47,12 @@
     groups: "{{ log_pull_source_read_groups }}"
     append: false
     password_lock: true
+  register: log_pull_source_account
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: rsync, sudo or the serving account are not on the host yet; the real run checks rrsync and proves the account can read the served directory"
+  when: ansible_check_mode and (log_pull_source_install is changed or log_pull_source_account is changed)
 
 - name: Create the root-owned home
   ansible.builtin.file:
@@ -72,3 +80,4 @@
   become_user: "{{ log_pull_source_user }}"
   changed_when: false
   check_mode: false
+  when: not (ansible_check_mode and (log_pull_source_install is changed or log_pull_source_account is changed))

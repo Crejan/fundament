@@ -5,6 +5,14 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  register: nfs_client_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the NFS client is not installed yet; the real run sets its idmap domain,
+      starts its daemons and mounts the shares
+  when: ansible_check_mode and nfs_client_install is changed
 
 - name: Set the NFSv4 idmap domain
   ansible.builtin.lineinfile:
@@ -12,6 +20,7 @@
     regexp: '^\s*Domain\s*='
     line: "Domain = {{ nfs_client_idmap_domain }}"
     insertafter: '^\[General\]'
+  when: not (ansible_check_mode and nfs_client_install is changed)
   notify: Restart NFS idmapd
 
 - name: Load sunrpc
@@ -45,8 +54,14 @@
     owner: root
     group: root
     mode: '0644'
+  register: nfs_client_idmapd_unit
   when: nfs_client_idmapd
   notify: Restart NFS idmapd
+
+- name: Say what the real run does after writing the unit
+  ansible.builtin.debug:
+    msg: "check mode: the client nfs-idmapd unit is not on the host yet; the real run enables and starts it"
+  when: ansible_check_mode and nfs_client_idmapd_unit is changed
 
 - name: Enable and start nfs-idmapd
   ansible.builtin.systemd:
@@ -54,7 +69,9 @@
     enabled: true
     state: started
     daemon_reload: true
-  when: nfs_client_idmapd
+  when:
+    - nfs_client_idmapd
+    - not (ansible_check_mode and (nfs_client_install is changed or nfs_client_idmapd_unit is changed))
 
 - name: Mount each share
   ansible.builtin.include_tasks: mount.yml

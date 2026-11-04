@@ -49,6 +49,12 @@
     group: root
     mode: "0644"
   notify: "alertmanager: restart the chat bridge"
+  register: alertmanager_chat_unit
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the chat bridge unit is not written yet; the real run enables, starts and restarts it"
+  when: ansible_check_mode and alertmanager_chat_unit is changed
 
 - name: Enable and start the chat bridge
   ansible.builtin.systemd_service:
@@ -56,3 +62,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and alertmanager_chat_unit is changed)

@@ -15,9 +15,11 @@
     name: nginx.service
     state: reloaded
   listen: "docs_portal: reload nginx"
+  when: not (ansible_check_mode and (docs_portal_install | default({})) is changed)
 
 - name: "docs_portal: restart oauth2-proxy"
   ansible.builtin.systemd:
     name: oauth2-proxy-docs.service
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (docs_portal_o2p_unit | default({})) is changed)

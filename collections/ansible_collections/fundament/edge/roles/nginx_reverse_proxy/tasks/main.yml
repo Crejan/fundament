@@ -6,6 +6,12 @@
   ansible.builtin.apt:
     name: nginx
     state: present
+  register: nginx_reverse_proxy_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: nginx is not installed yet; the real run enables, starts and reloads it"
+  when: ansible_check_mode and nginx_reverse_proxy_install is changed
 
 - name: Deploy WebSocket upgrade map
   ansible.builtin.copy:
@@ -40,6 +46,12 @@
     group: root
     mode: "0644"
   notify: "nginx_reverse_proxy: reload"
+  register: nginx_reverse_proxy_site
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the site is not written yet; the real run links it into sites-enabled"
+  when: ansible_check_mode and nginx_reverse_proxy_site is changed
 
 - name: Enable reverse proxy site
   ansible.builtin.file:
@@ -47,6 +59,7 @@
     dest: /etc/nginx/sites-enabled/reverse-proxy.conf
     state: link
   notify: "nginx_reverse_proxy: reload"
+  when: not (ansible_check_mode and nginx_reverse_proxy_site is changed)
 
 - name: Deploy HTTP-to-HTTPS redirect
   ansible.builtin.copy:
@@ -57,13 +70,21 @@
     mode: "0644"
   when: nginx_reverse_proxy_http_redirect | bool
   notify: "nginx_reverse_proxy: reload"
+  register: nginx_reverse_proxy_redirect
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the redirect is not written yet; the real run links it into sites-enabled"
+  when: ansible_check_mode and nginx_reverse_proxy_redirect is changed
 
 - name: Enable HTTPS redirect
   ansible.builtin.file:
     src: /etc/nginx/sites-available/redirect-https.conf
     dest: /etc/nginx/sites-enabled/redirect-https.conf
     state: link
-  when: nginx_reverse_proxy_http_redirect | bool
+  when:
+    - nginx_reverse_proxy_http_redirect | bool
+    - not (ansible_check_mode and nginx_reverse_proxy_redirect is changed)
   notify: "nginx_reverse_proxy: reload"
 
 # When 80 is firewalled, nginx must not listen on it at all.
@@ -89,3 +110,4 @@
     name: nginx
     enabled: true
     state: started
+  when: not (ansible_check_mode and nginx_reverse_proxy_install is changed)

@@ -32,6 +32,14 @@
   ansible.builtin.apt:
     name: "{{ identity_client_packages }}"
     state: present
+  register: identity_client_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the directory client is not installed yet; the real run checks the sss PAM
+      profile, runs SSSD, its responder sockets and InfoPipe
+  when: ansible_check_mode and identity_client_install is changed
 
 # base owns /etc/hosts and the static name (decisions 51 to 53); the client asserts, never
 # writes, because the installer enrols under the canonical name of gethostname().
@@ -205,6 +213,7 @@
     fail_msg: >-
       /etc/pam.d/common-session has no pam_sss line: the sss PAM profile is off; run
       pam-auth-update --enable sss and converge again
+  when: not (ansible_check_mode and identity_client_install is changed)
 
 # Homes on a share are provisioned by storage and people, and root is squashed there.
 - name: Leave home creation to the share's provisioning
@@ -292,6 +301,7 @@
     name: sssd.service
     enabled: true
     state: started
+  when: not (ansible_check_mode and identity_client_install is changed)
 
 # files first: a local rule decides before SSSD, and the host stays administrable with the
 # directory down.
@@ -344,7 +354,9 @@
   ansible.builtin.systemd_service:
     name: sssd.service
     state: restarted
-  when: identity_client_sssd_conf is changed or identity_client_old_dropin is changed
+  when:
+    - identity_client_sssd_conf is changed or identity_client_old_dropin is changed
+    - not (ansible_check_mode and identity_client_install is changed)
 
 # Newer SSSD packages may ship no separate privileged PAM socket. Merged /usr (mandatory
 # since bookworm) puts every package's units under /usr/lib/systemd/system.
@@ -375,12 +387,14 @@
         enabled: true
         state: started
       loop: "{{ identity_client_present_sockets }}"
+      when: not (ansible_check_mode and identity_client_install is changed)
 
   rescue:
     - name: Restart SSSD after a refused socket
       ansible.builtin.systemd_service:
         name: sssd.service
         state: restarted
+      when: not (ansible_check_mode and identity_client_install is changed)
 
     - name: Enable and start every responder socket again
       ansible.builtin.systemd_service:
@@ -388,6 +402,7 @@
         enabled: true
         state: started
       loop: "{{ identity_client_present_sockets }}"
+      when: not (ansible_check_mode and identity_client_install is changed)
 
 # The one responder without a socket: reached over the system bus.
 - name: Run the InfoPipe responder
@@ -395,6 +410,7 @@
     name: sssd-ifp.service
     enabled: true
     state: started
+  when: not (ansible_check_mode and identity_client_install is changed)
 
 # Through the nss socket alone (-s sss): an answer proves the responder, its socket and
 # the domain. Retried while a just restarted SSSD comes online.

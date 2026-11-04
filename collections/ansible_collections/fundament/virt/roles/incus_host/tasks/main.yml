@@ -4,12 +4,21 @@
     name: "{{ incus_host_packages }}"
     state: present
     update_cache: true
+  register: incus_host_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: Incus is not installed yet; the real run starts it and initialises its
+      storage pool, bridge and default profile
+  when: ansible_check_mode and incus_host_install is changed
 
 - name: Enable and start the Incus daemon
   ansible.builtin.systemd:
     name: incus.service
     enabled: true
     state: started
+  when: not (ansible_check_mode and incus_host_install is changed)
 
 # `incus admin init --preseed` refuses an initialised daemon rather than converging it.
 - name: Check whether the storage pool exists
@@ -19,12 +28,13 @@
   changed_when: false
   failed_when: false
   check_mode: false
+  when: not (ansible_check_mode and incus_host_install is changed)
 
 - name: Initialise Incus (storage pool, NAT bridge, default profile)
   ansible.builtin.command:
     argv: [incus, admin, init, --preseed]
     stdin: "{{ lookup('ansible.builtin.template', 'preseed.yml.j2') }}"
-  when: _incus_host_pool.rc != 0
+  when: _incus_host_pool.rc | default(1) != 0
   changed_when: true
 
 # Every run: the bridge is the guests' only route out, and a hand-edit would otherwise stand.

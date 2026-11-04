@@ -19,6 +19,12 @@
   ansible.builtin.apt:
     name: [cpuset, cpufrequtils, ethtool]
     state: present
+  register: realtime_tuning_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: cpufrequtils is not installed yet; the real run restarts it on the new governor"
+  when: ansible_check_mode and realtime_tuning_install is changed
 
 - name: Configure the governor and the frequency cap
   ansible.builtin.template:
@@ -47,6 +53,12 @@
     mode: "0644"
   when: realtime_tuning_power_limit_w > 0
   notify: "realtime_tuning: reload systemd"
+  register: realtime_tuning_cpu_unit
+
+- name: Say what the real run does with the CPU parameter unit
+  ansible.builtin.debug:
+    msg: "check mode: the CPU parameter unit is not written yet; the real run enables and starts it"
+  when: ansible_check_mode and realtime_tuning_cpu_unit is changed
 
 - name: Enable and start the CPU parameter unit
   ansible.builtin.systemd_service:
@@ -54,7 +66,9 @@
     enabled: true
     state: started
     daemon_reload: true
-  when: realtime_tuning_power_limit_w > 0
+  when:
+    - not (ansible_check_mode and realtime_tuning_cpu_unit is changed)
+    - realtime_tuning_power_limit_w > 0
 
 - name: Configure the watchdogs and network polling
   ansible.builtin.template:
@@ -95,6 +109,7 @@
     group: root
     mode: "0644"
   notify: "realtime_tuning: enable the IRQ pinning"
+  register: realtime_tuning_irq_unit
 
 - name: Deploy the port tuning script
   ansible.builtin.template:
@@ -114,6 +129,12 @@
     mode: "0644"
   when: realtime_tuning_port_glob | length > 0
   notify: "realtime_tuning: enable the port tuning"
+  register: realtime_tuning_ports_unit
+
+- name: Say what the real run does with the pinning and tuning units
+  ansible.builtin.debug:
+    msg: "check mode: the IRQ pinning or port tuning unit is not written yet; the real run enables and starts it"
+  when: ansible_check_mode and (realtime_tuning_irq_unit is changed or realtime_tuning_ports_unit is changed)
 
 - name: Configure sudo for the RT commands
   ansible.builtin.copy:

@@ -11,4 +11,7 @@
     name: nfs-idmapd
     state: restarted
   failed_when: false
+  when: >-
+    not (ansible_check_mode and ((nfs_client_install | default({})) is changed
+    or (nfs_client_idmapd_unit | default({})) is changed))
   listen: Restart NFS idmapd

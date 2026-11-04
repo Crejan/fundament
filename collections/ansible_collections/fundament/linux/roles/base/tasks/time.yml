@@ -6,11 +6,20 @@
   ansible.builtin.package:
     name: chrony
     state: present
+  register: base_chrony_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: chrony is not installed yet; the real run includes its drop-in directory
+      and enables and starts it
+  when: ansible_check_mode and base_chrony_install is changed
 
 - name: Include the drop-in directory from the main configuration
   ansible.builtin.lineinfile:
     path: "{{ base_chrony[ansible_facts['os_family']].main }}"
     line: "confdir {{ base_chrony[ansible_facts['os_family']].confdir }}"
+  when: not (ansible_check_mode and base_chrony_install is changed)
   notify: "base: restart chrony"
 
 - name: Create the chrony drop-in directory
@@ -60,3 +69,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and base_chrony_install is changed)

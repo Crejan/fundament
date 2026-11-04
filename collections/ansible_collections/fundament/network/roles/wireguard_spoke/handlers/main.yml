@@ -3,3 +3,4 @@
   ansible.builtin.systemd:
     name: "wg-quick@{{ wireguard_spoke_interface }}"
     state: restarted
+  when: not (ansible_check_mode and (wireguard_spoke_install | default({})) is changed)

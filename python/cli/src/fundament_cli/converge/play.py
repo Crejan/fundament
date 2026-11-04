@@ -1,4 +1,4 @@
-"""`fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check]` and
+"""`fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]` and
 `fundament play --list`.
 
 Runs a lifecycle playbook of a product collection the way the converge runs `converge.yml`
@@ -37,7 +37,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("playbook", metavar="COLLECTION.PLAYBOOK", help="see fundament play --list")
     p.add_argument("-e", action="append", default=[], metavar="KEY=VALUE", dest="extra",
                    help="a variable the playbook reads; repeatable")
-    p.add_argument("--check", action="store_true", help="ansible check mode")
+    p.add_argument("--check", action="store_true", help="ansible check mode, with --diff")
+    p.add_argument("--diff", action="store_true",
+                   help="show what templates, copies and line edits change")
     return p
 
 
@@ -88,6 +90,7 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
     extra = extra_vars(args.extra)
     facts["playbook"] = args.playbook
     facts["check"] = args.check
+    facts["diff"] = args.check or args.diff
 
     def plan_of(ctx: Context) -> Plan:
         if owned := _projected(extra, ctx.inv):
@@ -101,7 +104,7 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
             (run / PLAY_VARS).write_text(params_yaml(extra))
 
         return Plan(named, named, write, lambda run: playbook_argv(
-            run, f"{NAMESPACE}.{args.playbook}", check=args.check))
+            run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff))
 
     return run_playbook(args.site_dir, facts, plan_of)
 

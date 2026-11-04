@@ -42,6 +42,7 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  register: nut_install
 
 - name: Configure NUT mode (standalone)
   ansible.builtin.template:
@@ -142,6 +143,12 @@
     - nut-shutdown-decide.service
     - nut-shutdown-decide.timer
   notify: "nut: restart the decision timer"
+  register: nut_decide_units
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: NUT or the decision timer units are not on the host yet; the real run enables and starts the NUT services and the timer, restarts them and masks upsmon"
+  when: ansible_check_mode and (nut_install is changed or nut_decide_units is changed)
 
 - name: Deploy the UPS textfile collector
   ansible.builtin.copy:
@@ -175,6 +182,7 @@
   loop:
     - nut-driver-enumerator.service
     - nut-server.service
+  when: not (ansible_check_mode and nut_install is changed)
 
 - name: Enable and start the decision timer
   ansible.builtin.systemd:
@@ -182,6 +190,7 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and (nut_install is changed or nut_decide_units is changed))
 
 # The timer is the halt path now, so it has to be live and running the new
 # decider before upsmon is taken away.
@@ -198,3 +207,4 @@
     enabled: false
     masked: true
     daemon_reload: true
+  when: not (ansible_check_mode and nut_install is changed)

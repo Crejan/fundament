@@ -11,11 +11,19 @@
     checksum: "sha256:{{ nvidia_gpu_exporter_release.sha256 }}"
     mode: "0644"
   when: (ansible_facts.packages['nvidia-gpu-exporter'] | default([{}]) | first).version | default('') != nvidia_gpu_exporter_release.version
+  register: nvidia_gpu_exporter_fetch
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the exporter package is not fetched yet; the real run installs it, then enables, starts and restarts the exporter"
+  when: ansible_check_mode and nvidia_gpu_exporter_fetch is changed
 
 - name: Install the package
   ansible.builtin.apt:
     deb: /var/cache/nvidia-gpu-exporter.deb
-  when: (ansible_facts.packages['nvidia-gpu-exporter'] | default([{}]) | first).version | default('') != nvidia_gpu_exporter_release.version
+  when:
+    - (ansible_facts.packages['nvidia-gpu-exporter'] | default([{}]) | first).version | default('') != nvidia_gpu_exporter_release.version
+    - not (ansible_check_mode and nvidia_gpu_exporter_fetch is changed)
   notify: "nvidia_gpu_exporter: restart"
 
 - name: Create the override directory
@@ -41,3 +49,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and nvidia_gpu_exporter_fetch is changed)

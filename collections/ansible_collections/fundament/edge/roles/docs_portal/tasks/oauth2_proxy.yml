@@ -89,6 +89,12 @@
   notify:
     - "docs_portal: reload systemd"
     - "docs_portal: restart oauth2-proxy"
+  register: docs_portal_o2p_unit
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the oauth2-proxy unit is not written yet; the real run enables and starts it"
+  when: ansible_check_mode and docs_portal_o2p_unit is changed
 
 - name: Enable and start oauth2-proxy
   ansible.builtin.systemd:
@@ -96,3 +102,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and docs_portal_o2p_unit is changed)

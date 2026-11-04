@@ -43,6 +43,12 @@
         owner: root
         group: root
         mode: '0644'
+      register: backup_restic_download
+
+    - name: Say what the real run does after the download
+      ansible.builtin.debug:
+        msg: "check mode: the pinned restic is not downloaded yet; the real run unpacks and installs it"
+      when: ansible_check_mode and backup_restic_download is changed
 
     - name: Unpack the release
       ansible.builtin.command:
@@ -57,3 +63,4 @@
         owner: root
         group: root
         mode: '0755'
+      when: not (ansible_check_mode and backup_restic_download is changed)

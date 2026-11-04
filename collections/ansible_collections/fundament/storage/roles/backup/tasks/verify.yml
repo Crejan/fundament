@@ -28,6 +28,12 @@
     owner: root
     group: root
     mode: '0755'
+  register: backup_restore_collector
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the restore-test collector is not written yet; the real run registers it in the slow tier"
+  when: ansible_check_mode and backup_restore_collector is changed
 
 - name: Ensure the slow collector registry exists
   ansible.builtin.file:
@@ -42,6 +48,7 @@
     src: /usr/local/bin/fundament-restore-test-exporter
     dest: /etc/node_exporter/collectors/slow/restore-test
     state: link
+  when: not (ansible_check_mode and backup_restore_collector is changed)
 
 - name: Prime the restore-test metrics
   ansible.builtin.command:

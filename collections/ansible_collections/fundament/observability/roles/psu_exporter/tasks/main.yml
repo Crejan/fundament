@@ -96,6 +96,12 @@
     owner: root
     group: root
     mode: "0755"
+  register: psu_exporter_program
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the collector is not written yet; the real run registers it"
+  when: ansible_check_mode and psu_exporter_program is changed
 
 - name: Ensure the collector registry exists
   ansible.builtin.file:
@@ -110,3 +116,4 @@
     src: /usr/local/bin/psu-exporter.sh
     dest: "/etc/node_exporter/collectors/{{ psu_exporter_collector_tier }}/psu"
     state: link
+  when: not (ansible_check_mode and psu_exporter_program is changed)

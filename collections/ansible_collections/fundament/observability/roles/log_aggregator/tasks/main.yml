@@ -4,6 +4,12 @@
   ansible.builtin.apt:
     name: rsyslog
     state: present
+  register: log_aggregator_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: rsyslog is not installed yet; the real run enables, starts and restarts it"
+  when: ansible_check_mode and log_aggregator_install is changed
 
 - name: Create the archive
   ansible.builtin.file:
@@ -35,3 +41,4 @@
     name: rsyslog
     enabled: true
     state: started
+  when: not (ansible_check_mode and log_aggregator_install is changed)

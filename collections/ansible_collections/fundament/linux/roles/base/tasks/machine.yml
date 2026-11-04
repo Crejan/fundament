@@ -3,9 +3,10 @@
 
 - name: Mask the sleep targets
   ansible.builtin.systemd_service:
-    name: "{{ item }}"
+    name: "{{ base_sleep_target }}"
     masked: true
   loop: "{{ base_sleep_targets }}"
+  loop_control: {loop_var: base_sleep_target}
 
 - name: Find the device mounted on /
   ansible.builtin.set_fact:

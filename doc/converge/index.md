@@ -9,8 +9,8 @@ what its Makefile used to glue together is `fundament check`.
 ```
 fundament check [SITE_DIR] [--roles-out FILE]
 fundament secret [SITE_DIR] <op> ...
-fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]
-fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check]
+fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
+fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
 ```
 
 The site is optional, the same way for every verb and for `fundament iso build --site`
@@ -103,12 +103,25 @@ loads from outside the installed release and the site checkout. Code:
 ## The command
 
 ```
-fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--no-hubs]
+fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
 ```
 
 The parser is closed: any other argument (`-e`, `-i`, a vault or connection flag)
 is a usage error. `-e` outranks every projected variable, so a passthrough would
 let the caller rewrite the model.
+
+`--check` is a dry run and always passes `--diff` too: templates, copies and line
+edits print what they would change. `--diff` alone is a real run that prints the same. A
+task that writes a secret (a `no_log` input, a secret lookup) carries `no_log` or
+`diff: false`, and `fundament.core.secret_file` never returns a diff, so no secret reaches
+the terminal or `ansible.log`; `tests/core/test_check_mode.py` holds every role to it.
+
+A dry run on a fresh host only announces an install. A task that enables, starts or
+restarts the unit that install brings, or runs its program, is skipped in check mode
+when the install reported a change, and a `debug` line says what the real run does; on a
+converged host the install reports nothing and the task (a restart handler too) shows as
+it would run. The same test holds every role to the guard
+`not (ansible_check_mode and <install> is changed)`.
 
 `--tags` names a phase, a profile row's tag or a role of the site's tier role
 orders. Ansible's special tags are refused by name: `always` and `never` would
@@ -155,7 +168,7 @@ The code comes first from phase 0, else from `ansible-playbook`.
 ## fundament play
 
 ```
-fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check]
+fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
 fundament play --list
 ```
 
@@ -510,7 +523,7 @@ by phase, then name; contradicting orders are refused.
 
 The callback `fundament.core.report` keeps the pre-flight's refusals and warnings, the gate's
 public fields, the first `fundament_exit` and the recap per host, in `play.json`. The runner
-adds site, commit, product versions, targets, `mode: check` under `--check`, hubs, refusals,
+adds site, commit, product versions, targets, `mode: check (diff)` under `--check` (`mode: diff` under `--diff` alone), hubs, refusals,
 per contacted host the key its connections accept, the probes, first contacts, scans with the import to make, the public files
 to commit and the hosts trusted on first use, and writes `report.json` and `report.txt`, with the
 text to stderr. `report.text` escapes control characters, so site text cannot drive the terminal

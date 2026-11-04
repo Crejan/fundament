@@ -5,6 +5,12 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  register: lldp_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: lldpd is not installed yet; the real run enables and starts it"
+  when: ansible_check_mode and lldp_install is changed
 
 - name: Deploy lldpd configuration
   ansible.builtin.template:
@@ -20,6 +26,7 @@
     name: lldpd
     enabled: true
     state: started
+  when: not (ansible_check_mode and lldp_install is changed)
 
 - name: Deploy the LLDP exporter
   ansible.builtin.template:
@@ -28,6 +35,12 @@
     owner: root
     group: root
     mode: '0755'
+  register: lldp_exporter
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the exporter is not written yet; the real run registers it in the fast tier"
+  when: ansible_check_mode and lldp_exporter is changed
 
 - name: Ensure the fast collector registry exists
   ansible.builtin.file:
@@ -42,3 +55,4 @@
     src: /usr/local/bin/fundament-lldp-exporter
     dest: "{{ lldp_collector_dir }}/lldp"
     state: link
+  when: not (ansible_check_mode and lldp_exporter is changed)

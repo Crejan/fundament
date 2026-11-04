@@ -42,3 +42,4 @@
   loop:
     - "/srv/pxe/http/proxmox/vmlinuz"
     - "/srv/pxe/http/proxmox/initrd.img"
+  when: not (ansible_check_mode and not pxe_server_proxmox_kernel.stat.exists)

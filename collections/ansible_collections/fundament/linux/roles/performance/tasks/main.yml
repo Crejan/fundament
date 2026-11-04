@@ -11,4 +11,10 @@
     owner: root
     group: root
     mode: "0644"
+  register: performance_unit_file
   notify: "performance: enable the governor service"
+
+- name: Say what the real run does after writing the unit
+  ansible.builtin.debug:
+    msg: "check mode: the governor unit is not on the host yet; the real run enables and starts it"
+  when: ansible_check_mode and performance_unit_file is changed

@@ -20,116 +20,128 @@
     owner: root
     group: root
     mode: '0755'
+  register: _incus_host_probe_file
 
-- name: Identify the non-root data block device
-  ansible.builtin.command:
-    argv: [/usr/local/sbin/fundament-detect-data-device]
-  environment:
-    OVERRIDE: "{{ incus_host_volume.value.device }}"
-    WANT_GB: "{{ incus_host_volume.value.size | string }}"
-  register: _incus_host_probe
-  changed_when: false
-  failed_when: false
-  check_mode: false
+- name: Say what the real run does after placing the probe
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the device probe is not on the host yet; the real run finds the data device
+      of {{ _mapper }}, formats it only when blank, opens and mounts it
+  when: ansible_check_mode and _incus_host_probe_file is changed
 
-- name: Set the data device fact
-  ansible.builtin.set_fact:
-    _incus_host_dev: "{{ _incus_host_probe.stdout | trim }}"
+# Every step reads the probe's answer: a dry run before the probe exists evaluates none.
+- name: "Open and mount volume {{ _mapper }}"
+  when: not (ansible_check_mode and _incus_host_probe_file is changed)
+  block:
+    - name: Identify the non-root data block device
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/fundament-detect-data-device]
+      environment:
+        OVERRIDE: "{{ incus_host_volume.value.device }}"
+        WANT_GB: "{{ incus_host_volume.value.size | string }}"
+      register: _incus_host_probe
+      changed_when: false
+      failed_when: false
+      check_mode: false
 
-- name: Assert a data device was uniquely identified
-  ansible.builtin.assert:
-    that: _incus_host_dev is match('^/dev/.+')
-    fail_msg: >-
-      Could not uniquely identify the encrypted service volume
-      (stdout='{{ _incus_host_probe.stdout | trim }}'
-      stderr='{{ _incus_host_probe.stderr | trim }}'). Attach a data volume
-      or name its device in the model.
+    - name: Set the data device fact
+      ansible.builtin.set_fact:
+        _incus_host_dev: "{{ _incus_host_probe.stdout | trim }}"
 
-- name: Probe whether the data device is already a LUKS container
-  ansible.builtin.command:
-    argv: [cryptsetup, isLuks, "{{ _incus_host_dev }}"]
-  check_mode: false
-  register: _incus_host_isluks
-  failed_when: false
-  changed_when: false
+    - name: Assert a data device was uniquely identified
+      ansible.builtin.assert:
+        that: _incus_host_dev is match('^/dev/.+')
+        fail_msg: >-
+          Could not uniquely identify the encrypted service volume
+          (stdout='{{ _incus_host_probe.stdout | trim }}'
+          stderr='{{ _incus_host_probe.stderr | trim }}'). Attach a data volume
+          or name its device in the model.
 
-- name: Probe any existing on-device filesystem signature
-  ansible.builtin.command:
-    argv: [blkid, -o, value, -s, TYPE, "{{ _incus_host_dev }}"]
-  check_mode: false
-  register: _incus_host_blkid
-  failed_when: false
-  changed_when: false
+    - name: Probe whether the data device is already a LUKS container
+      ansible.builtin.command:
+        argv: [cryptsetup, isLuks, "{{ _incus_host_dev }}"]
+      check_mode: false
+      register: _incus_host_isluks
+      failed_when: false
+      changed_when: false
 
-# One fact gates both luksFormat and mkfs, so a re-run cannot wipe an existing
-# volume through either path.
-- name: Decide whether the device is safe to format (blank + not LUKS)
-  ansible.builtin.set_fact:
-    _incus_host_format: "{{ (_incus_host_isluks.rc != 0) and (_incus_host_blkid.stdout | trim | length == 0) }}"
+    - name: Probe any existing on-device filesystem signature
+      ansible.builtin.command:
+        argv: [blkid, -o, value, -s, TYPE, "{{ _incus_host_dev }}"]
+      check_mode: false
+      register: _incus_host_blkid
+      failed_when: false
+      changed_when: false
 
-- name: Refuse to touch a device that carries an unexpected (non-LUKS) filesystem
-  ansible.builtin.assert:
-    that: (_incus_host_isluks.rc == 0) or (_incus_host_blkid.stdout | trim | length == 0)
-    fail_msg: >-
-      {{ _incus_host_dev }} already holds a '{{ _incus_host_blkid.stdout | trim }}'
-      signature but is not LUKS. Refusing to format (possible data). Inspect the
-      device manually.
+    # One fact gates both luksFormat and mkfs, so a re-run cannot wipe an existing
+    # volume through either path.
+    - name: Decide whether the device is safe to format (blank + not LUKS)
+      ansible.builtin.set_fact:
+        _incus_host_format: "{{ (_incus_host_isluks.rc != 0) and (_incus_host_blkid.stdout | trim | length == 0) }}"
 
-- name: LUKS-format the data device (only when blank; NEVER reformat)
-  ansible.builtin.command:
-    argv: [cryptsetup, luksFormat, --type, luks2, --batch-mode, --key-file, "{{ _keyfile }}", "{{ _incus_host_dev }}"]
-  changed_when: true
-  when: _incus_host_format
+    - name: Refuse to touch a device that carries an unexpected (non-LUKS) filesystem
+      ansible.builtin.assert:
+        that: (_incus_host_isluks.rc == 0) or (_incus_host_blkid.stdout | trim | length == 0)
+        fail_msg: >-
+          {{ _incus_host_dev }} already holds a '{{ _incus_host_blkid.stdout | trim }}'
+          signature but is not LUKS. Refusing to format (possible data). Inspect the
+          device manually.
 
-- name: Open the LUKS container
-  ansible.builtin.command:
-    argv: [cryptsetup, luksOpen, --key-file, "{{ _keyfile }}", "{{ _incus_host_dev }}", "{{ _mapper }}"]
-    creates: "/dev/mapper/{{ _mapper }}"
+    - name: LUKS-format the data device (only when blank; NEVER reformat)
+      ansible.builtin.command:
+        argv: [cryptsetup, luksFormat, --type, luks2, --batch-mode, --key-file, "{{ _keyfile }}", "{{ _incus_host_dev }}"]
+      changed_when: true
+      when: _incus_host_format
 
-- name: Create the ext4 filesystem (only on a freshly formatted container)
-  ansible.builtin.command:
-    argv: [mkfs.ext4, -q, -L, "{{ _mapper }}", "/dev/mapper/{{ _mapper }}"]
-  changed_when: true
-  when: _incus_host_format
+    - name: Open the LUKS container
+      ansible.builtin.command:
+        argv: [cryptsetup, luksOpen, --key-file, "{{ _keyfile }}", "{{ _incus_host_dev }}", "{{ _mapper }}"]
+        creates: "/dev/mapper/{{ _mapper }}"
 
-- name: Get the LUKS container UUID
-  ansible.builtin.command:
-    argv: [cryptsetup, luksUUID, "{{ _incus_host_dev }}"]
-  check_mode: false
-  register: _incus_host_uuid
-  changed_when: false
+    - name: Create the ext4 filesystem (only on a freshly formatted container)
+      ansible.builtin.command:
+        argv: [mkfs.ext4, -q, -L, "{{ _mapper }}", "/dev/mapper/{{ _mapper }}"]
+      changed_when: true
+      when: _incus_host_format
 
-- name: Persist the crypttab auto-unlock entry
-  community.general.crypttab:
-    name: "{{ _mapper }}"
-    backing_device: "UUID={{ _incus_host_uuid.stdout | trim }}"
-    password: "{{ _keyfile }}"
-    opts: luks,nofail
-    state: present
+    - name: Get the LUKS container UUID
+      ansible.builtin.command:
+        argv: [cryptsetup, luksUUID, "{{ _incus_host_dev }}"]
+      check_mode: false
+      register: _incus_host_uuid
+      changed_when: false
 
-- name: Ensure the data mountpoint exists
-  ansible.builtin.file:
-    path: "{{ incus_host_volume.value.mount }}"
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
+    - name: Persist the crypttab auto-unlock entry
+      community.general.crypttab:
+        name: "{{ _mapper }}"
+        backing_device: "UUID={{ _incus_host_uuid.stdout | trim }}"
+        password: "{{ _keyfile }}"
+        opts: luks,nofail
+        state: present
 
-- name: Mount the encrypted data volume + persist in fstab
-  ansible.posix.mount:
-    path: "{{ incus_host_volume.value.mount }}"
-    src: "/dev/mapper/{{ _mapper }}"
-    fstype: ext4
-    opts: defaults,nofail
-    state: mounted
+    - name: Ensure the data mountpoint exists
+      ansible.builtin.file:
+        path: "{{ incus_host_volume.value.mount }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
 
-# Root-owned here. A shift=true disk device gives the container's own root
-# authority over the mount, so the service's uids are set from inside.
-- name: Ensure the per-service backing dirs on the encrypted volume
-  ansible.builtin.file:
-    path: "{{ incus_host_volume.value.mount }}/{{ item }}"
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-  loop: "{{ incus_host_volume.value.subdirs }}"
+    - name: Mount the encrypted data volume + persist in fstab
+      ansible.posix.mount:
+        path: "{{ incus_host_volume.value.mount }}"
+        src: "/dev/mapper/{{ _mapper }}"
+        fstype: ext4
+        opts: defaults,nofail
+        state: mounted
+
+    # Root-owned here. A shift=true disk device gives the container's own root
+    # authority over the mount, so the service's uids are set from inside.
+    - name: Ensure the per-service backing dirs on the encrypted volume
+      ansible.builtin.file:
+        path: "{{ incus_host_volume.value.mount }}/{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop: "{{ incus_host_volume.value.subdirs }}"

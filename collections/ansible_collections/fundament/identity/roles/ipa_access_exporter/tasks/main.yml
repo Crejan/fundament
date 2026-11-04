@@ -54,7 +54,13 @@
     owner: root
     group: root
     mode: "0644"
+  register: ipa_access_exporter_unit
   notify: Restart the exporter
+
+- name: Say what the real run does with the unit
+  ansible.builtin.debug:
+    msg: "check mode: the exporter's unit is not written yet; the real run enables and starts it"
+  when: ansible_check_mode and ipa_access_exporter_unit is changed
 
 - name: Probe the firewalld state
   ansible.builtin.service_facts:
@@ -78,6 +84,7 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and ipa_access_exporter_unit is changed)
 
 - name: Apply a pending restart now
   ansible.builtin.meta: flush_handlers
