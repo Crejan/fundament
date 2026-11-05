@@ -76,3 +76,10 @@ def test_a_retention_the_tool_stored_in_its_own_order_is_no_change():
     storage = {**STORAGE, "prune": "keep-daily=7,keep-weekly=4"}
     live = {**LIVE_STORAGE, "prune-backups": "keep-weekly=4,keep-daily=7"}
     assert pve_storage_plan("scratch", storage, [live])["action"] == ""
+
+
+def test_a_set_leaves_the_fixed_keys_out_and_a_moved_server_is_refused():
+    plan = pve_storage_plan("scratch", {**STORAGE, "nodes": ["hv1"]}, [LIVE_STORAGE])
+    assert "--server" not in plan["args"] and "--export" not in plan["args"]
+    with pytest.raises(AnsibleFilterError, match="pvesm remove scratch"):
+        pve_storage_plan("scratch", STORAGE, [{**LIVE_STORAGE, "server": "192.0.2.10"}])

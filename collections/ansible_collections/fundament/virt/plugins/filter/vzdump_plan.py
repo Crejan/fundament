@@ -12,6 +12,9 @@ from ansible.errors import AnsibleFilterError
 JOB_KEYS = ("storage", "schedule", "mode", "compress", "prune-backups", "enabled", "all",
             "vmid", "exclude", "mailto", "mailnotification", "bwlimit")
 STORAGE_KEYS = ("server", "export", "content", "nodes", "options", "prune-backups")
+# The NFS plugin's fixed keys: pvesm set refuses them even unchanged, so a set leaves them out and
+# a storage that differs in one is the operator's to remove before the run adds it anew.
+STORAGE_FIXED = ("server", "export")
 
 
 def _csv(value):
@@ -51,6 +54,15 @@ def pve_storage_plan(name, storage, live, options="vers=4.2"):
     if current.get("type") != "nfs":
         raise AnsibleFilterError(f"pve_storage_plan: {name} is a {current.get('type')} storage on "
                                  "the node; the model dumps to an NFS share of that name")
+    moved = [k for k in STORAGE_FIXED if str(current.get(k, "")) != str(desired[k])]
+    if moved:
+        raise AnsibleFilterError(
+            f"pve_storage_plan: {name}: " + ", ".join(
+                f"{k} is {current.get(k, '')}, the model says {desired[k]}" for k in moved)
+            + f"; the tool does not change them: move the jobs off it, `pvesm remove {name}`, "
+            "and run again")
+    args = [a for key in STORAGE_KEYS if key not in STORAGE_FIXED
+            for a in (f"--{key}", desired[key])]
     same = all(_csv(current.get(k, "")) == _csv(v) if k in ("content", "nodes")
                else _prune(current.get(k)) == _prune(v) if k == "prune-backups"
                else str(current.get(k, "")) == str(v) for k, v in desired.items())
