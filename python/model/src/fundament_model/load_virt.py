@@ -51,6 +51,8 @@ PLACEMENT_KEYS = ("chassis", "storage", "efi_storage", "image", *VM_DEFAULTS,
                   *CONTAINER_DEFAULTS)
 _PCI = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 _USB = re.compile(r"[0-9a-f]{4}:[0-9a-f]{4}")
+# pvecm create: letters, digits and hyphens, at most 15 (corosync's cluster_name).
+PVE_CLUSTER_NAME = re.compile(r"[A-Za-z0-9-]{1,15}")
 _CPUSET = re.compile(r"\d+(-\d+)?(,\d+(-\d+)?)*")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -290,13 +292,15 @@ def virt_of(c: Check, data: Any) -> Virt:
     for name, raw in table(c, data, "clusters", "virt.yml"):
         where = f"cluster {name}"
         if named(c, name, where) and c.mapping(raw, where, ("members", "master", "link"),
-                                                ("ha", "quorum_device")):
+                                                ("ha", "quorum_device", "name")):
             clusters[name] = Cluster(
                 name=name, members=c.names(raw, "members", where, pattern=NAME),
                 master=c.text(raw, "master", where, pattern=NAME) or "",
                 link=c.text(raw, "link", where, pattern=NAME) or "",
                 ha=c.flag(raw, "ha", where),
-                quorum_device=c.text(raw, "quorum_device", where, default=None, pattern=NAME))
+                quorum_device=c.text(raw, "quorum_device", where, default=None, pattern=NAME),
+                cluster_name=c.text(raw, "name", where, default=name,
+                                    pattern=PVE_CLUSTER_NAME) or name)
     return Virt(storages, images, clusters, backups)
 
 

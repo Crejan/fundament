@@ -39,6 +39,19 @@ def test_virt_yml(site, second):
     assert site.virt.clusters == {}
 
 
+def test_a_cluster_keeps_the_name_pvecm_knows(copy_two):
+    # fix-21: a live cluster may be named otherwise than its key; the role compares that name.
+    data = copy_two.data("virt.yml")
+    data["clusters"]["pair"]["name"] = "Pair-1"
+    copy_two.write("virt.yml", data)
+    loaded = copy_two.load()
+    assert loaded.virt.clusters["pair"].cluster_name == "Pair-1"
+    data["clusters"]["pair"]["name"] = "pair_of_nodes_too_long"
+    copy_two.write("virt.yml", data)
+    with pytest.raises(ModelError):
+        copy_two.load()
+
+
 def test_a_container_spec(site):
     spec = guest(site, "store")
     assert (spec.kind, spec.vmid, spec.node, spec.memory, spec.swap, spec.onboot) == (

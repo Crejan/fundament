@@ -775,7 +775,7 @@ def bind_proxmox_cluster(site: Site, host: str) -> dict[str, Any]:
         known[quorum] = _host_key_line(site, cluster.quorum_device)
     refused = next((v for v in known.values() if isinstance(v, Refusal)), None)
     return {
-        "proxmox_cluster_name": cluster.name,
+        "proxmox_cluster_name": cluster.cluster_name or cluster.name,
         "proxmox_cluster_create": create,
         "proxmox_cluster_link_address": members[host],
         "proxmox_cluster_master_address": members[cluster.master],

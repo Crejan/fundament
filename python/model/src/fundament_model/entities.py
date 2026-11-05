@@ -1036,6 +1036,9 @@ class Cluster:
     # home-fix-b: the host that provides the cluster's qnetd service, on the link; None: no
     # quorum device.
     quorum_device: str | None
+    # fix-21: the name pvecm and corosync know, which a live cluster may spell otherwise than
+    # its key (case included); the key by default.
+    cluster_name: str = ""
 
 
 # home-fix-b: a hypervisor's own guest backup (vzdump), virt.yml `guest_backups`.

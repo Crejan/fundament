@@ -988,10 +988,12 @@ source; `shift` maps ids for an unprivileged guest.
   on a vendor image of an unmanaged guest; `version` the artefact's own; `kind` is `template`, `cloud`,
   `appliance` or `iso`; `cloud_init` is `pve`, `nocloud` or `none`;
   `secure_boot` says the image boots with Secure Boot on (default false).
-- `clusters`: name -> `{members, master, link, ha?, qdevice?}`: every member
-  holds an address on the `link` segment and is in one cluster only;
-  `master` is the member the others join; `qdevice` a `qnetd` service. No
-  cluster: single nodes.
+- `clusters`: name -> `{members, master, link, ha?, quorum_device?, name?}`:
+  every member holds an address on the `link` segment and is in one cluster
+  only; `master` is the member the others join; `quorum_device` a `qnetd`
+  service; `name` the cluster's name as pvecm knows it (letters, digits and
+  hyphens, at most 15), where a live cluster spells it otherwise than the key;
+  the key by default. No cluster: single nodes.
 
 Queries: `guest(site, host)` (vmid, node, size, `onboot`, startup, storages,
 image, NICs with the parent's bridge, mounts, the kind's keys),
