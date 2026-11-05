@@ -1036,7 +1036,8 @@ refused because its node is names the node and gives the node's reason).
   deployment. `booking` is a `cloud-booking` service, `anchor` a
   `node-anchor` service; `standby` a cold host, of kind `machine`, `vm`, `container` or `cloud_vm`;
   `management_peer` the host holding the tunnel's second row (the WireGuard
-  management peer), the booking host or the standby, default the booking host; `node_class` the
+  management peer), the booking host or the standby, default the booking host; a
+  named one needs that row; `node_class` the
   class booked nodes get their values from (nodes are no model hosts), one
   whose `kinds` admit `cloud_vm`; `warm` and `per_pair` at most `max`, the
   bound of the whole pool; every family has a registry row of the provider; `group`
@@ -1048,10 +1049,11 @@ refused because its node is names the node and gives the node's reason).
   `automation_keys` false.
 
 A `node-tunnel` segment, an estate's or not, holds node /32s allocated at
-run time: exactly two rows, the first host index the anchor's and one more
-(an estate's: its anchor's provider and its active booking host, the
-management peer), both on wireguard interfaces; no pool; its prefix leaves
-at least one node address beyond the two. `node_tunnel(site, estate) -> (prefix, anchor, anchor_address,
+run time: the first host index the anchor's and at most one more (an
+estate's: its anchor's provider and its active booking host, the management
+peer; fix-20: none where the booking host reaches the anchor routed or on its
+bridge, and `management_peer` is then None), all on wireguard interfaces; no
+pool; its prefix leaves at least one node address beyond the rows. `node_tunnel(site, estate) -> (prefix, anchor, anchor_address,
 endpoint, port, destinations, management_peer, keepalive)`: `destinations`
 are the /32s the flows from the tunnel segment reach (consumption is a flow,
 not a list), `keepalive` 25 s.
@@ -1122,7 +1124,9 @@ inventory's `fundament_classes`).
 
 Base: class flags `presence` (`always`, `on-demand`, `ephemeral`; whether a
 missing host is an incident) and `encrypted` (its hosts install onto an
-encrypted layout); a host may state its own `presence`. `presence(site,
+encrypted layout); a host may state its own `presence`. A container guest of
+`on-demand` is the operator's to start and stop (fix-20: autostart off, started by
+its node only when created, left out of a converge while down). `presence(site,
 host)` (the host's, its declared classes', its implied classes', else
 `always`), `expected_up(site)`, `install_layout(site, host)` (`encrypted`
 or `plain` for machines, VMs and cloud VMs; none for the rest). The OS

@@ -37,6 +37,7 @@ from .guests import (
     image_of,
     memory_budget,
     node_pool,
+    operator_run,
     prompt_pools,
 )
 from .hostnet import carried_by, tunnel_interfaces
@@ -336,6 +337,9 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             elif parent.name not in store.nodes:
                 problems.append(f"{where}: {key} {name} is not on {parent.name} (nodes: "
                                 f"{', '.join(store.nodes)})")
+        if operator_run(site, host) and place.chassis.get("onboot"):
+            problems.append(f"{where}: onboot on a guest of presence on-demand, whose run state "
+                            "is the operator's; leave onboot out")
         locked = prompt_pools(site, host)
         if locked and place.chassis.get("onboot"):
             problems.append(f"{where}: onboot on pool {locked[0]}, which a hand unlocks after "

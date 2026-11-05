@@ -65,6 +65,10 @@ _UMASK = ("the umask wrapper sh -c 'umask 022 && exec \"$0\" \"$@\"': the script
           "so exec never reads it as an option")
 _HOST_KIT = "fundament.linux.host_kit"
 _CONVERGE = "ansible_collections/fundament/core/playbooks/converge.yml"
+_GUEST_STATE = "ansible_collections/fundament/virt/playbooks/guest_state.yml"
+_GUEST_NODE = ("the guest's node as the projection names it (fundament_operator_run.node, the "
+               "model's placement parent, a model host name), never a site value or the "
+               "controller: only the node holds the container's run state")
 EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
     # fix-11: the one writer of a product apt source.
     ("fundament.linux.apt_source", "tasks/main.yml", "apt-insecure",
@@ -134,6 +138,24 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
        for digest in ("727e7035d2a8fc46", "99c8c400c89dae46", "f54e68d847b2c4f3",
                       "a118b48ec3191492", "9584e54f06dd5420", "123d4d6b091422f8",
                       "2d5e489da809a8d2")},
+    # fix-20: an on-demand container's run state is held by its node and read or set there.
+    **{(_CONVERGE, "tasks/operator_run.yml", "delegate", task, digest, "delegate_to"):
+        _GUEST_NODE
+       for task, digest in (
+           ("Read the run state of {{ inventory_hostname }} on its Incus host",
+            "b4b44c08e843b02e"),
+           ("Read the run state of {{ inventory_hostname }} on its Proxmox node",
+            "5527df037a50a2de"))},
+    **{(_GUEST_STATE, "guest_state.yml", "delegate", task, digest, "delegate_to"): _GUEST_NODE
+       for task, digest in (
+           ("Read the run state of {{ inventory_hostname }} on its Incus host",
+            "45f066a056c04c25"),
+           ("Read the run state of {{ inventory_hostname }} on its Proxmox node",
+            "0e5b4f84acd67474"),
+           ("Start {{ inventory_hostname }} on its Incus host", "4e53ef1039c2059a"),
+           ("Stop {{ inventory_hostname }} on its Incus host", "e57333fcb111802b"),
+           ("Start {{ inventory_hostname }} on its Proxmox node", "e76cb3d2a3f9fe88"),
+           ("Stop {{ inventory_hostname }} on its Proxmox node", "b9a7a718986b6c79"))},
     # fundament.storage
     ("fundament.storage.nfs_server", "files/24-nfs-server.conf", "apt-insecure", "", "",
      "trusted = yes"):

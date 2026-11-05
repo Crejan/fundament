@@ -1,0 +1,52 @@
+---
+# fix-20: a container guest whose run state is the operator's (presence on-demand) is converged
+# only while it runs, and only its node knows whether it does. Read at the guest's own tier, after
+# its node's: a guest the node created and started in this run is converged in the same run, and a
+# stopped one is left out with the line that says how to start it, never failed as unreachable.
+# The node is the model's (`fundament_operator_run`, projected), never a name.
+- name: Read the run state of {{ inventory_hostname }} on its Incus host
+  ansible.builtin.command:
+    argv: [incus, info, "{{ fundament_operator_run.id }}"]
+  delegate_to: "{{ fundament_operator_run.node }}"
+  register: _operator_run_incus
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: fundament_operator_run.manager == 'incus'
+
+- name: Read the run state of {{ inventory_hostname }} on its Proxmox node
+  ansible.builtin.command:
+    argv: [pct, status, "{{ fundament_operator_run.id }}"]
+  delegate_to: "{{ fundament_operator_run.node }}"
+  register: _operator_run_pct
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: fundament_operator_run.manager == 'pct'
+
+- name: Name how to start {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    _operator_run_up: "{{ _operator_run_status.rc == 0 and _running in _operator_run_status.stdout }}"
+    _operator_run_line: >-
+      {{ inventory_hostname }}: on-demand guest of {{ fundament_operator_run.node }},
+      {{ 'stopped' if _operator_run_status.rc == 0 else 'absent' }}; left out of this run.
+      Start it with `fundament play virt.guest_state -e host={{ inventory_hostname }} -e
+      state=started`, then converge it.
+  vars:
+    _operator_run_status: "{{ _operator_run_incus if fundament_operator_run.manager == 'incus' else _operator_run_pct }}"
+    _running: "{{ 'Status: RUNNING' if fundament_operator_run.manager == 'incus' else 'status: running' }}"
+
+# A run that names it alone has nothing else to do: it refuses with the same line.
+- name: Refuse a run that names only {{ inventory_hostname }} while it is down
+  ansible.builtin.fail:
+    msg: "{{ _operator_run_line }}"
+  when: [not _operator_run_up, "fundament_run.targets == [inventory_hostname]"]
+
+- name: Say that {{ inventory_hostname }} is left out
+  ansible.builtin.debug:
+    msg: "{{ _operator_run_line }}"
+  when: not _operator_run_up
+
+- name: Leave {{ inventory_hostname }} out of this run
+  ansible.builtin.meta: end_host
+  when: not _operator_run_up

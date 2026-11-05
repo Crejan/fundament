@@ -17,7 +17,7 @@ PROJECTED = frozenset({
     # the host's model facts (inventory._host_vars)
     "fundament_host", "fundament_kind", "fundament_classes", "fundament_profiles",
     "fundament_tier", "fundament_roles", "fundament_hardware", "fundament_parent",
-    "fundament_params", "fundament_os",
+    "fundament_params", "fundament_os", "fundament_operator_run",
     # every host (inventory.inventory's all_vars) and the plugin
     "ansible_python_interpreter", "ansible_ssh_pipelining", "ansible_ssh_common_args",
     "fundament_site_dir",

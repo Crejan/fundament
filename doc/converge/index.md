@@ -543,6 +543,13 @@ Around a release upgrade the gate refuses rather than warns:
   for (fix-17), with the finding that says why: the summary names it before any play runs, never
   as an unreachable host mid-run. A hub-only host runs no role yet, so leaving it out loses no
   refresh. The summary's `hub <name>: <reasons> (for <targets>)` line says each added hub and why.
+- A container guest of presence `on-demand` (fix-20) is the operator's to run. Each tier play asks
+  its node first (`incus info` or `pct status`, before facts are gathered): a guest that is stopped
+  or absent is left out of the run with the line `<guest>: on-demand guest of <node>, stopped; left
+  out of this run. Start it with fundament play virt.guest_state ...`, instead of failing as
+  unreachable; a run whose only target it is fails with that line. Asked in the play, not by the
+  pre-flight: the node's tier in the same run may just have created and started it, and only the
+  node holds the state. The node is a contacted host of the run.
 
 `targets.tier_roles` gives per tier one role order that every managed host's role list is a
 subsequence of, computed over the whole site so a limited run has the same order; ties break

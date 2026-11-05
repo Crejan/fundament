@@ -12,7 +12,7 @@ argument_specs:
         type: dict
         default: {}
         description: Guest name to its record (size, image, bridge, mac, address, mounts, proxies,
-          firewall, onboot, unprivileged). Bound.
+          firewall, onboot, unprivileged, operator_run: a run state that is the operator's, fix-20). Bound.
       incus_container_automation_key:
         type: str
         default: ""

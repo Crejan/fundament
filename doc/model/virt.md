@@ -24,7 +24,10 @@ node loads the kernel module instead (`GuestSpec.tunnels`,
 `bind_lxc_container`). A guest's `pci` must be a subset of the parent's
 `passthrough`.
 
-`onboot` left out reads true, except for a guest on a pool keyed by
+`onboot` left out reads true, except for a container of presence
+`on-demand`, whose run state is the operator's (fix-20: `GuestSpec.operator_run`,
+the inventory's `fundament_operator_run`; there it derives false and an explicit
+`onboot: true` is refused), and for a guest on a pool keyed by
 `prompt`: there it derives false and an explicit `onboot: true` is refused,
 because the guest cannot start before a person has typed the pool's key
 ([storage.md#pools-and-datasets](storage.md#pools-and-datasets)). A guest

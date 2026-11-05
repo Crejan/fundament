@@ -1,0 +1,92 @@
+---
+# Starts or stops one container guest whose run state is the operator's (presence on-demand), on its node.
+# fundament play virt.guest_state -e host=<guest> -e state=started|stopped [--check]
+# A converge creates such a guest and leaves it as it finds it; a standby that shares a service id
+# with an active twin is started here only when the twin is gone, and stopped before it returns.
+- name: Set the run state of an on-demand container guest
+  hosts: "{{ host }}"
+  gather_facts: false
+  tasks:
+    # The guest itself is never contacted: every task runs on its node.
+    - name: Refuse anything but one on-demand container guest and a known state
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - fundament_operator_run is defined
+          - state | default('') in ['started', 'stopped']
+        fail_msg: >-
+          host names one container guest of presence on-demand (another guest's run state is its
+          node's converge), state is started or stopped.
+        quiet: true
+
+    - name: Read the run state of {{ inventory_hostname }} on its Incus host
+      ansible.builtin.command:
+        argv: [incus, info, "{{ fundament_operator_run.id }}"]
+      delegate_to: "{{ fundament_operator_run.node }}"
+      register: _guest_incus
+      changed_when: false
+      check_mode: false
+      when: fundament_operator_run.manager == 'incus'
+
+    - name: Read the run state of {{ inventory_hostname }} on its Proxmox node
+      ansible.builtin.command:
+        argv: [pct, status, "{{ fundament_operator_run.id }}"]
+      delegate_to: "{{ fundament_operator_run.node }}"
+      register: _guest_pct
+      changed_when: false
+      check_mode: false
+      when: fundament_operator_run.manager == 'pct'
+
+    - name: Name the change
+      ansible.builtin.set_fact:
+        _guest_running: >-
+          {{ 'Status: RUNNING' in _guest_incus.stdout if fundament_operator_run.manager == 'incus'
+             else 'status: running' in _guest_pct.stdout }}
+        _guest_tool: "{{ fundament_operator_run.manager }}"
+
+    # A clean shutdown, bounded: a guest that does not stop in time fails its task, never a kill.
+    - name: Say what the real run does to {{ inventory_hostname }}
+      ansible.builtin.debug:
+        msg:
+          - >-
+            {{ inventory_hostname }} on {{ fundament_operator_run.node }}:
+            {{ {'incus': {'started': 'incus start', 'stopped': 'incus stop --timeout 120'},
+                'pct': {'started': 'pct start', 'stopped': 'pct shutdown --timeout 120'}}
+               [_guest_tool][state] }} {{ fundament_operator_run.id }}
+          - "before: {{ 'running' if _guest_running else 'stopped' }}"
+          - "after:  {{ 'running' if state == 'started' else 'stopped' }}"
+      when: [ansible_check_mode, _guest_running != (state == 'started')]
+      changed_when: true
+
+    - name: Start {{ inventory_hostname }} on its Incus host
+      ansible.builtin.command:
+        argv: [incus, start, "{{ fundament_operator_run.id }}"]
+      delegate_to: "{{ fundament_operator_run.node }}"
+      when: [_guest_tool == 'incus', state == 'started', not _guest_running]
+      changed_when: true
+
+    - name: Stop {{ inventory_hostname }} on its Incus host
+      ansible.builtin.command:
+        argv: [incus, stop, --timeout, "120", "{{ fundament_operator_run.id }}"]
+      delegate_to: "{{ fundament_operator_run.node }}"
+      when: [_guest_tool == 'incus', state == 'stopped', _guest_running]
+      changed_when: true
+
+    - name: Start {{ inventory_hostname }} on its Proxmox node
+      ansible.builtin.command:
+        argv: [pct, start, "{{ fundament_operator_run.id }}"]
+      delegate_to: "{{ fundament_operator_run.node }}"
+      when: [_guest_tool == 'pct', state == 'started', not _guest_running]
+      changed_when: true
+
+    - name: Stop {{ inventory_hostname }} on its Proxmox node
+      ansible.builtin.command:
+        argv: [pct, shutdown, "{{ fundament_operator_run.id }}", --timeout, "120"]
+      delegate_to: "{{ fundament_operator_run.node }}"
+      when: [_guest_tool == 'pct', state == 'stopped', _guest_running]
+      changed_when: true
+
+    - name: Say that {{ inventory_hostname }} already is {{ state }}
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} on {{ fundament_operator_run.node }}: already {{ 'running' if _guest_running else 'stopped' }}"
+      when: _guest_running == (state == 'started')

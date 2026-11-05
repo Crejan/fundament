@@ -20,6 +20,10 @@ its host's profile, in the tier after its node's; these roles only make it and m
 Filters (`plugins/filter`): `nat_reconcile`, `forward_reconcile`, `iptables_argv`; the guests' argument
 strings `pct_net`, `qm_net`, `lxc_idmap`, `ufw_rule`, `seed_interface`.
 
-This collection has no playbooks: the source's container and VM playbooks became these rows.
+The source's container and VM playbooks became these rows. One lifecycle playbook:
+
+| Playbook | Variables | What it does |
+|---|---|---|
+| `guest_state` | `host` (a container guest of presence on-demand), `state` (`started`, `stopped`) | Starts or stops it on its node, incus or pct, with a dry run (fix-20) |
 
 The page of this collection: `doc/virt.md`.

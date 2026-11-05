@@ -949,6 +949,8 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
                                for d in site.storage.datasets.values()
                                if d.received and any(r.host == name for r in d.mounts)),
             "firewall": _ufw_rules(site, name),
+            # fix-20: the node starts it only when it creates it, and never stops it.
+            "operator_run": spec.operator_run,
         }
     return {"lxc_container_guests": guests,
             "lxc_container_automation_key": _automation_key(site, host, "lxc_container"),
@@ -1021,6 +1023,7 @@ def bind_incus_container(site: Site, host: str) -> dict[str, Any]:
             "proxies": [{"listen_address": r.address, "listen_port": r.port, "proto": r.proto,
                          "connect_port": r.to_port} for r in forwards if r.to_address in own],
             "firewall": _ufw_rules(site, name),
+            "operator_run": spec.operator_run,  # fix-20, as in bind_lxc_container
         }
     return {"incus_container_guests": guests,
             "incus_container_automation_key": _automation_key(site, host, "incus_container")}

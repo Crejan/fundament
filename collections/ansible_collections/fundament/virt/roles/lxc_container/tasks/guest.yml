@@ -331,14 +331,19 @@
   when: _ct.startup | length > 0
 
 # fix-15: a running guest is not started (the status read says so), so the dry run can tell a
-# start from a reboot; `already running` stays tolerated for a guest started in between.
+# start from a reboot; `already running` stays tolerated for a guest started in between. fix-20: a
+# guest whose run state is the operator's is started only when this run creates it (its bootstrap
+# needs it up); otherwise the run neither starts nor stops it.
 - name: "Say that the real run starts {{ _ct.name }}"
   ansible.builtin.debug:
-    msg: "{{ _ct.name }}: pct start {{ _vmid }} ({{ 'new' if _ct_status.rc != 0 else _ct_status.stdout | trim }})"
+    msg: >-
+      {{ _ct.name }}: pct start {{ _vmid }} ({{ 'new' if _ct_status.rc != 0 else _ct_status.stdout
+      | trim }}{{ '; on-demand, started this once for its first bootstrap' if _ct.operator_run
+      else '' }})
   register: _ct_start_said
   when:
     - ansible_check_mode
-    - &ct_start_when "'status: running' not in _ct_status.stdout"
+    - &ct_start_when "'status: running' not in _ct_status.stdout and (not _ct.operator_run or _ct_status.rc != 0)"
   changed_when: true
 
 - name: "Start {{ _ct.name }}"
@@ -351,8 +356,19 @@
   when: *ct_start_when
   changed_when: _ct_start.rc == 0
 
+- name: "Say that the run leaves the run state of {{ _ct.name }} to the operator"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: on-demand and {{ 'running' if _ct_running else 'stopped' }}; neither
+      started nor stopped by a converge{{ '' if _ct_running else ', so its resolver, bootstrap
+      and firewall wait for a converge while it runs (fundament.virt.guest_state starts it)' }}
+  vars: &ct_running_vars
+    _ct_running: "{{ 'status: running' in _ct_status.stdout }}"
+  when: _ct.operator_run and _ct_status.rc == 0
+
 # Features and device lines apply at start only, and the guest's converge needs them live. A
-# hostname alone is no reason (fix-18): it takes effect at the next start.
+# hostname alone is no reason (fix-18): it takes effect at the next start. fix-20: a stopped
+# guest the run leaves stopped takes them at its next start.
 - name: "Say that the real run reboots {{ _ct.name }}, and why"
   ansible.builtin.debug:
     msg: >-
@@ -361,7 +377,7 @@
           + (['device lines'] if _ct_devices_set is changed else [])) | join(' and ') }}
   when:
     - ansible_check_mode
-    - &ct_reboot_when1 _ct_status.rc == 0
+    - &ct_reboot_when1 "'status: running' in _ct_status.stdout"
     - &ct_reboot_when2 _ct_start is not changed and _ct_start_said is not changed
     - &ct_reboot_when3 _ct_features_set is changed or _ct_features_said is changed or _ct_devices_set is changed
   changed_when: true
@@ -394,6 +410,8 @@
     - _ct.nameservers | length > 0
     - _ct.resolver_owner | default('product') == 'product'
 
+# fix-20: over `pct exec`, like the bootstrap and the firewall: a stopped guest the run left
+# stopped has nothing to reach.
 - name: "Read the resolver of the running {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, exec, "{{ _vmid }}", --, cat, /etc/resolv.conf]
@@ -401,10 +419,12 @@
   changed_when: false
   failed_when: false
   check_mode: false
+  vars: *ct_running_vars
   when:
     - _ct.nameservers | length > 0
     - _ct.resolver_owner | default('product') == 'product'
     - _ct_start_said is not changed
+    - _ct_running or _ct_start is changed
 
 - name: "Say what the real run writes into the resolver of {{ _ct.name }}"
   ansible.builtin.debug:
@@ -426,6 +446,10 @@
 
 - name: Bootstrap
   ansible.builtin.include_tasks: bootstrap.yml
+  vars: *ct_running_vars
+  when: &ct_up_when _ct_running or _ct_start is changed or _ct_start_said is changed
 
 - name: Inbound firewall
   ansible.builtin.include_tasks: firewall.yml
+  vars: *ct_running_vars
+  when: *ct_up_when

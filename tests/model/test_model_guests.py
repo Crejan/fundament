@@ -403,3 +403,22 @@ def test_a_vm_behind_a_host_only_bridge_without_a_hop_is_refused(copy):
             "back1: the controller reaches no ssh endpoint on it, and it is no container to "
             "reach through its node (198.51.100.4: backend is routed from no other segment")):
         connection(copy.load(), "back1")
+
+
+def test_an_on_demand_container_is_the_operators_to_run(site, copy):
+    """fix-20: autostart off, flagged to its node's role, and its node and tool projected,
+    so a converge leaves it as it finds it and a stopped one is left out of a run."""
+    from fundament_model.inventory import inventory
+
+    assert not guest(site, "acme1").operator_run  # ephemeral: the node's, as before
+    assert "fundament_operator_run" not in inventory(site).hosts["acme1"]
+    copy.replace("hosts/acme1.yml", "presence: ephemeral", "presence: on-demand")
+    changed = copy.load()
+    spec = guest(changed, "acme1")
+    assert (spec.operator_run, spec.onboot) == (True, False)
+    row = bind_lxc_container(changed, "hv1")["lxc_container_guests"]["acme1"]
+    assert (row["operator_run"], row["onboot"]) == (True, False)
+    assert inventory(changed).hosts["acme1"]["fundament_operator_run"] == {
+        "node": "hv1", "manager": "pct", "id": "204"}
+    copy.replace("hosts/acme1.yml", "disk: 2}", "disk: 2, onboot: true}")
+    fails(copy, "container acme1: onboot on a guest of presence on-demand")

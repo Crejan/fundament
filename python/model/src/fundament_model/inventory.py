@@ -19,7 +19,7 @@ from .bindings import Lookup, Refusal
 from .datasets import pools_on
 from .entities import HOST_KINDS, MANAGED, Site
 from .errors import ModelError
-from .guests import connection
+from .guests import connection, operator_run
 from .operations import tier_of
 from .params import SECRET_PLUGIN
 from .people import converged, directory_services, realm_member
@@ -278,6 +278,8 @@ def _host_vars(site: Site, host: str
             "distributions": list(site.catalogue.os_families[definition.family].distributions)}
     if h.placement is not None:
         out["fundament_parent"] = h.placement.parent
+        if (state := _operator_run(site, host)) is not None:
+            out["fundament_operator_run"] = state
     params = params_for(site, host)
     # A secret input carries its ref, never the expression: fundament_params is data.
     out["fundament_params"] = {k: _param_entry(p) for k, p in params.items()}
@@ -304,6 +306,28 @@ def _host_vars(site: Site, host: str
             raise ModelError([f"host {host}: {key} carries a {kind}, which no inventory holds; "
                               "a projection defect, the plugin never sees it"])
     return out, lookups, unreachable
+
+
+# fix-20: how a node reads and sets a container's run state, by the role that creates it.
+CONTAINER_MANAGERS = {"fundament.virt.incus_container": "incus",
+                      "fundament.virt.lxc_container": "pct"}
+
+
+def _operator_run(site: Site, host: str) -> dict[str, Any] | None:
+    """A container whose run state is the operator's: its node, the tool that holds it
+    there and its id in that tool; read by the converge (a stopped one is left out) and by
+    `fundament.virt.guest_state`. None for any other host, or where no role of its node
+    creates containers."""
+    h = site.hosts[host]
+    if not operator_run(site, h):
+        return None
+    node = h.placement.parent
+    manager = next((CONTAINER_MANAGERS[e.role] for e in role_list(site, node)
+                    if e.role in CONTAINER_MANAGERS), None)
+    if manager is None:
+        return None
+    return {"node": node, "manager": manager,
+            "id": host if manager == "incus" else str(h.placement.vmid)}
 
 
 def secret_refs(value: Any) -> str | dict[str, str] | None:

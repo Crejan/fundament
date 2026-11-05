@@ -267,6 +267,22 @@ Traps: the MAC is authoritative and re-applied; a licence hostid can be it. A di
 as in `lxc_container`, from `incus config device show` (fix-16); a proxy's index is its position. A dir pool has no quota: leave `disk` out, or Incus errors at creation. Only the first
 NIC is attached.
 
+## An on-demand container
+
+A container guest of `presence: on-demand` (its own or its classes') is the operator's to run
+(fix-20), for a standby that must never run beside its active twin. Its node creates it with
+autostart off and starts it once, when it creates it, for its first bootstrap; after that a converge
+neither starts nor stops it, and the dry run says which of the two it does. A stopped one keeps its
+config reconciled; its resolver, bootstrap and firewall (all through the guest) wait for a converge
+while it runs. A converge that targets it while it is down leaves it out with one line naming how to
+start it; a converge naming it alone fails with that line (see the converge guide). Start and stop:
+
+    fundament play virt.guest_state -e host=<guest> -e state=started|stopped [--check]
+
+`state: stopped` is a clean shutdown bounded at 120 s (`incus stop --timeout`, `pct shutdown
+--timeout`), never a kill. Any other guest is refused: its run state is its node's converge. A guest
+of `presence: always` keeps the old contract (started on every run).
+
 ## What a site provides
 
 - `public/site/automation-key.pub`, committed: every bootstrap and seed writes it.

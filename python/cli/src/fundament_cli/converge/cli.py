@@ -218,7 +218,8 @@ def _seed(site, site_dir: Path, store, strict, keys, hosts) -> tuple[list[str], 
 
 def contacted(inv, hosts) -> list[str]:
     """The run's hosts and every jump their ssh_config blocks hop through, transitively:
-    each is a host whose key the run accepts. A `pct` guest is none: its node is."""
+    each is a host whose key the run accepts. A `pct` guest is none: its node is. fix-20: the
+    node of a guest whose run state is the operator's is, since the run asks it first."""
     out, todo = [], list(hosts)
     while todo:
         host = todo.pop(0)
@@ -229,6 +230,8 @@ def contacted(inv, hosts) -> list[str]:
             todo.append(variables["fundament_parent"])
             continue
         out.append(host)
+        if variables.get("fundament_operator_run"):
+            todo.append(variables["fundament_operator_run"]["node"])
         jump = (variables.get("fundament_jump") or {}).get("host")
         if jump:
             todo.append(jump)

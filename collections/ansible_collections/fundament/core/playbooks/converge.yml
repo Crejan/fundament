@@ -12,6 +12,8 @@
 # the role itself, or fundament.linux.site_role for a site role, which reads the three vars.
 # The row is `fundament_row`, never `item` (fix-11): a role's own loops bind `item`, and the
 # three vars are lazy, so an `item` row would be shadowed inside every looped task.
+# A tier gathers its facts as a task (fix-20): first a container guest whose run state is the
+# operator's is checked on its node (`tasks/operator_run.yml`) and left out while it is down.
 
 - name: Phase 0, pre-flight and secret gates
   hosts: all
@@ -32,9 +34,22 @@
 
 - name: Tier appliance
   hosts: "{{ fundament_run.tiers.appliance }}"
-  gather_facts: true
+  gather_facts: false
   force_handlers: true
   tasks:
+    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # its line instead of failing the gather as unreachable; the facts come right after.
+    - name: Leave out an on-demand guest that is not running
+      ansible.builtin.include_tasks:
+        file: tasks/operator_run.yml
+        apply: {tags: always}
+      when: fundament_operator_run is defined
+      tags: always
+
+    - name: Gather the host's facts
+      ansible.builtin.setup:
+      tags: always
+
     # The model and the host agree before any role; a play's own task, since phase 0 gathers
     # no facts and a role's row would be skipped by --tags. The appended dot separates 12
     # from 120 and 24.04 from 24.10.
@@ -66,9 +81,22 @@
 
 - name: Tier hypervisor
   hosts: "{{ fundament_run.tiers.hypervisor }}"
-  gather_facts: true
+  gather_facts: false
   force_handlers: true
   tasks:
+    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # its line instead of failing the gather as unreachable; the facts come right after.
+    - name: Leave out an on-demand guest that is not running
+      ansible.builtin.include_tasks:
+        file: tasks/operator_run.yml
+        apply: {tags: always}
+      when: fundament_operator_run is defined
+      tags: always
+
+    - name: Gather the host's facts
+      ansible.builtin.setup:
+      tags: always
+
     # The model and the host agree before any role; a play's own task, since phase 0 gathers
     # no facts and a role's row would be skipped by --tags. The appended dot separates 12
     # from 120 and 24.04 from 24.10.
@@ -100,9 +128,22 @@
 
 - name: Tier identity
   hosts: "{{ fundament_run.tiers.identity }}"
-  gather_facts: true
+  gather_facts: false
   force_handlers: true
   tasks:
+    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # its line instead of failing the gather as unreachable; the facts come right after.
+    - name: Leave out an on-demand guest that is not running
+      ansible.builtin.include_tasks:
+        file: tasks/operator_run.yml
+        apply: {tags: always}
+      when: fundament_operator_run is defined
+      tags: always
+
+    - name: Gather the host's facts
+      ansible.builtin.setup:
+      tags: always
+
     # The model and the host agree before any role; a play's own task, since phase 0 gathers
     # no facts and a role's row would be skipped by --tags. The appended dot separates 12
     # from 120 and 24.04 from 24.10.
@@ -134,9 +175,22 @@
 
 - name: Tier storage
   hosts: "{{ fundament_run.tiers.storage }}"
-  gather_facts: true
+  gather_facts: false
   force_handlers: true
   tasks:
+    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # its line instead of failing the gather as unreachable; the facts come right after.
+    - name: Leave out an on-demand guest that is not running
+      ansible.builtin.include_tasks:
+        file: tasks/operator_run.yml
+        apply: {tags: always}
+      when: fundament_operator_run is defined
+      tags: always
+
+    - name: Gather the host's facts
+      ansible.builtin.setup:
+      tags: always
+
     # The model and the host agree before any role; a play's own task, since phase 0 gathers
     # no facts and a role's row would be skipped by --tags. The appended dot separates 12
     # from 120 and 24.04 from 24.10.
@@ -168,9 +222,22 @@
 
 - name: Tier shared
   hosts: "{{ fundament_run.tiers.shared }}"
-  gather_facts: true
+  gather_facts: false
   force_handlers: true
   tasks:
+    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # its line instead of failing the gather as unreachable; the facts come right after.
+    - name: Leave out an on-demand guest that is not running
+      ansible.builtin.include_tasks:
+        file: tasks/operator_run.yml
+        apply: {tags: always}
+      when: fundament_operator_run is defined
+      tags: always
+
+    - name: Gather the host's facts
+      ansible.builtin.setup:
+      tags: always
+
     # The model and the host agree before any role; a play's own task, since phase 0 gathers
     # no facts and a role's row would be skipped by --tags. The appended dot separates 12
     # from 120 and 24.04 from 24.10.
@@ -202,9 +269,22 @@
 
 - name: Tier client
   hosts: "{{ fundament_run.tiers.client }}"
-  gather_facts: true
+  gather_facts: false
   force_handlers: true
   tasks:
+    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # its line instead of failing the gather as unreachable; the facts come right after.
+    - name: Leave out an on-demand guest that is not running
+      ansible.builtin.include_tasks:
+        file: tasks/operator_run.yml
+        apply: {tags: always}
+      when: fundament_operator_run is defined
+      tags: always
+
+    - name: Gather the host's facts
+      ansible.builtin.setup:
+      tags: always
+
     # The model and the host agree before any role; a play's own task, since phase 0 gathers
     # no facts and a role's row would be skipped by --tags. The appended dot separates 12
     # from 120 and 24.04 from 24.10.
@@ -236,9 +316,22 @@
 
 - name: Tier hub
   hosts: "{{ fundament_run.tiers.hub }}"
-  gather_facts: true
+  gather_facts: false
   force_handlers: true
   tasks:
+    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # its line instead of failing the gather as unreachable; the facts come right after.
+    - name: Leave out an on-demand guest that is not running
+      ansible.builtin.include_tasks:
+        file: tasks/operator_run.yml
+        apply: {tags: always}
+      when: fundament_operator_run is defined
+      tags: always
+
+    - name: Gather the host's facts
+      ansible.builtin.setup:
+      tags: always
+
     # The model and the host agree before any role; a play's own task, since phase 0 gathers
     # no facts and a role's row would be skipped by --tags. The appended dot separates 12
     # from 120 and 24.04 from 24.10.

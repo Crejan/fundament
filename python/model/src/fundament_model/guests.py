@@ -11,6 +11,7 @@ from .edge import CERT_MOUNT, certificate_share
 from .entities import MANAGED, TUNNEL_TYPES, Cluster, Host, Image, MountRow, Site, ZfsPool
 from .errors import ModelError
 from .hostnet import carried_by, default_of
+from .operations import presence
 from .policy import routed_segments
 from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
 from .resolve import Address, host_addresses, site_addresses
@@ -60,6 +61,8 @@ class GuestSpec:
     options: dict[str, Any]  # the VM's or the container's keys, defaults filled in
     # lab-fix-b: the types of the tunnels the guest dials itself (no NIC, no bridge)
     tunnels: tuple[str, ...] = ()
+    # fix-20: a container whose run state is the operator's (`operator_run`)
+    operator_run: bool = False
 
 
 # MiB a guest without `memory` gets: the hypervisor's config defaults (Proxmox pct.conf
@@ -140,9 +143,20 @@ def image_of(site: Site, host: Host) -> Image | None:
     return images[found[0]] if len(found) == 1 else None
 
 
+def operator_run(site: Site, host: Host) -> bool:
+    """fix-20: a container guest of `presence: on-demand` is started and stopped by the
+    operator, never by its node's converge: a standby that must not run beside its active
+    twin. Its node creates it with autostart off and starts it only when it creates it."""
+    return host.kind == "container" and host.placement is not None \
+        and presence(site, host.name) == "on-demand"
+
+
 def onboot(site: Site, host: Host) -> bool:
     """The chassis' onboot; left out: true, but false on a passphrase-keyed pool,
-    which is locked until a hand unlocks it after the node's boot."""
+    which is locked until a hand unlocks it after the node's boot, and on a guest whose run
+    state is the operator's (the load refuses a declared true there)."""
+    if operator_run(site, host):
+        return False
     declared = host.placement.chassis.get("onboot")
     if declared is None:
         return not prompt_pools(site, host)
@@ -202,7 +216,8 @@ def guest(site: Site, host: str) -> GuestSpec:
         image=image_of(site, h),
         nics=tuple(nics), mounts=tuple(guest_mounts(site, host)),
         options=dict(place.vm or place.container),
-        tunnels=tuple(sorted({i.type for i in h.interfaces or () if i.type in TUNNEL_TYPES})))
+        tunnels=tuple(sorted({i.type for i in h.interfaces or () if i.type in TUNNEL_TYPES})),
+        operator_run=operator_run(site, h))
 
 
 def memory_budget(site: Site, node: str) -> MemoryBudget:
