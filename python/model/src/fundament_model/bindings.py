@@ -589,8 +589,8 @@ def bind_app_updates(site: Site, host: str) -> dict[str, Any]:
 def bind_dkms_signing(site: Site, host: str) -> dict[str, Any]:
     """The host's own MOK slots; a site points them at one key with shared_slots."""
     require_host(site, host)
-    return {"dkms_signing_key": Lookup(f"host/{host}/{DKMS_KEY}"),
-            "dkms_signing_certificate": Lookup(f"host/{host}/{DKMS_CERT}")}
+    return {"dkms_signing_key_ref": f"host/{host}/{DKMS_KEY}",
+            "dkms_signing_certificate_ref": f"host/{host}/{DKMS_CERT}"}
 
 
 # --- fundament.virt ---------------------------------------------------------------------
@@ -780,7 +780,7 @@ def bind_proxmox_cluster(site: Site, host: str) -> dict[str, Any]:
         "proxmox_cluster_link_address": members[host],
         "proxmox_cluster_master_address": members[cluster.master],
         "proxmox_cluster_members": members,
-        "proxmox_cluster_key": Lookup(f"host/{host}/cluster-key"),
+        "proxmox_cluster_key_ref": f"host/{host}/cluster-key",
         "proxmox_cluster_key_public": public,
         "proxmox_cluster_known_hosts": refused if refused is not None else known,
         "proxmox_cluster_quorum_device": quorum,  # every member installs the client

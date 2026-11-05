@@ -36,12 +36,11 @@ argument_specs:
         default: {}
         description: Every member's name to its link address; each name must resolve to
           it. Bound.
-      proxmox_cluster_key:
+      proxmox_cluster_key_ref:
         type: str
         required: true
-        no_log: true
-        description: The private half of root's cluster identity, the member's
-          cluster-key slot. Bound.
+        description: The member's cluster-key slot, the private half of root's cluster
+          identity; a blob, placed by fundament.core.secret_file. Bound.
       proxmox_cluster_key_public:
         type: str
         required: true

@@ -35,13 +35,9 @@ def test_the_projection_records_its_own_lookups(second):
                                    "service/netboot/install-passphrase",
                                "pxe_server_root_password_hash":
                                    "service/netboot/install-root-hash",
-                               # home-fix-b: the cluster identity, the mesh provider's key
-                               "proxmox_cluster_key": "host/hv1/cluster-key",
+                               # home-fix-b: the mesh provider's key
                                "mesh_peer_setup_key": "site/provider/overlay/setup-key"},
-                           "hv2": {"proxmox_cluster_key": "host/hv2/cluster-key"},
                            "lab1": {"ansible_become_password": "host/lab1/become-password"},
-                           "desk1": {"dkms_signing_key": "host/desk1/dkms-mok-key",
-                                     "dkms_signing_certificate": "host/desk1/dkms-mok-cert"},
                            "fw": {"opnsense_converge_api_key": "host/fw/api-key",
                                   "opnsense_converge_api_secret": "host/fw/api-secret"}}
     assert inv.hosts["lab1"]["ansible_become_password"] == lookup_expression(
@@ -99,3 +95,14 @@ def test_run_slots_are_built_from_host_slots(request, fixture):
         assert set(run_slots(s, [host])) == everything | mine, host
 
 
+
+
+@pytest.mark.parametrize("name", ["site", "second"])
+def test_no_lookup_returns_a_blob(name, request):
+    # fix-19: the secret lookup refuses a blob, so a binding hands a blob's ref to the role,
+    # which places it with fundament.core.secret_file; the cluster key was a lookup once.
+    site = request.getfixturevalue(name)
+    kinds = {str(d.ref): d.slot.kind for d in derive(site)[0]}
+    blobs = {host: {opt: ref for opt, ref in refs.items() if kinds.get(ref) == "blob"}
+             for host, refs in inventory(site).lookups.items()}
+    assert {host: found for host, found in blobs.items() if found} == {}

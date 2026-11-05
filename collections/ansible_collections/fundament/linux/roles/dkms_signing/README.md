@@ -3,7 +3,7 @@
 Signs DKMS modules with the site's MOK, so third-party drivers load under Secure Boot.
 Lifecycle action: `playbooks/mok_enroll.yml` (variable `host`) queues the import.
 
-Inputs: bound `dkms_signing_key`, `dkms_signing_certificate` (slots `host/<host>/dkms-mok-key`
+Inputs: bound `dkms_signing_key_ref`, `dkms_signing_certificate_ref` (slots `host/<host>/dkms-mok-key`
 and `dkms-mok-cert`, PEM; `shared_slots` points them at one site key);
 `dkms_signing_timeout`; `dkms_signing_enroll` (hardware row); `dkms_signing_enroll_password`.
 

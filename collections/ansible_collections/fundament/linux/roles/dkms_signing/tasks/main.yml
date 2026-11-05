@@ -49,19 +49,22 @@
     group: root
     mode: "0700"
 
+# Both slots are blobs, which secret_file places without the bytes passing through a variable;
+# the store's key is the one the firmware enrolled, so a file with other content is replaced.
 - name: Place the MOK private key
-  ansible.builtin.copy:
-    content: "{{ dkms_signing_key | trim }}\n"
+  fundament.core.secret_file:
+    ref: "{{ dkms_signing_key_ref }}"
     dest: /root/dkms-mok/mok.priv
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+    on_differ: replace
 
 - name: Place the MOK certificate
-  ansible.builtin.copy:
-    content: "{{ dkms_signing_certificate | trim }}\n"
+  fundament.core.secret_file:
+    ref: "{{ dkms_signing_certificate_ref }}"
     dest: /root/dkms-mok/mok.pem
+    on_differ: replace
     owner: root
     group: root
     mode: "0644"

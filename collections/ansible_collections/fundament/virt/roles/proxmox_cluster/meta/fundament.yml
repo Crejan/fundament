@@ -6,7 +6,7 @@ bound:
   - proxmox_cluster_link_address
   - proxmox_cluster_master_address
   - proxmox_cluster_members
-  - proxmox_cluster_key
+  - proxmox_cluster_key_ref
   - proxmox_cluster_key_public
   - proxmox_cluster_known_hosts
   - proxmox_cluster_quorum_device

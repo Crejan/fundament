@@ -101,7 +101,7 @@ def test_the_cluster_binding(copy_two):
     master, joiner = bind_proxmox_cluster(loaded, "hv1"), bind_proxmox_cluster(loaded, "hv2")
     assert master["proxmox_cluster_create"] and not joiner["proxmox_cluster_create"]
     assert master["proxmox_cluster_name"] == "pair" and master["proxmox_cluster_ha"] is True
-    assert joiner["proxmox_cluster_key"] == Lookup("host/hv2/cluster-key")
+    assert joiner["proxmox_cluster_key_ref"] == "host/hv2/cluster-key"
     assert joiner["proxmox_cluster_key_public"] == KEY % "hv2"
     members = master["proxmox_cluster_members"]
     assert set(members) == {"hv1", "hv2"}

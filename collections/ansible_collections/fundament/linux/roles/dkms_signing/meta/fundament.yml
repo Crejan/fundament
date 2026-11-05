@@ -1,5 +1,5 @@
 ---
 # Options the profile row's binding (bind_dkms_signing) alone sets; no level may.
 bound:
-  - dkms_signing_key
-  - dkms_signing_certificate
+  - dkms_signing_key_ref
+  - dkms_signing_certificate_ref

@@ -8,16 +8,15 @@ argument_specs:
         key and certificate and makes DKMS sign with them. Given the enrolment password
         (the mok_enroll playbook) it also queues the key's import.
     options:
-      dkms_signing_key:
+      dkms_signing_key_ref:
         type: str
         required: true
-        no_log: true
-        description: The MOK private key, PEM, a lazy lookup of the host's slot, which a site
-          points at one shared key. Bound.
-      dkms_signing_certificate:
+        description: The host's MOK private key slot, PEM, a blob placed by
+          fundament.core.secret_file; a site points it at one shared key. Bound.
+      dkms_signing_certificate_ref:
         type: str
         required: true
-        description: The MOK certificate, PEM, a lazy lookup of the host's slot. Bound.
+        description: The host's MOK certificate slot, PEM, a blob. Bound.
       dkms_signing_timeout:
         type: int
         default: 600

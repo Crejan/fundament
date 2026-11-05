@@ -64,15 +64,17 @@
     mode: "0700"
 
 # pvecm's join (`ssh-copy-id -i /root/.ssh/id_rsa`, then ssh) and its quorum setup read this
-# file and no other: root's identity toward the cluster is the model's key.
+# file and no other: root's identity toward the cluster is the model's key. The slot is a blob,
+# which secret_file places without the bytes passing through a variable; a file with other
+# content is replaced, because the model's key is the identity the other members authorize.
 - name: Install root's cluster identity
-  ansible.builtin.copy:
-    content: "{{ proxmox_cluster_key | trim }}\n"
+  fundament.core.secret_file:
+    ref: "{{ proxmox_cluster_key_ref }}"
     dest: /root/.ssh/id_rsa
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+    on_differ: replace
 
 - name: Install its public half
   ansible.builtin.template:
