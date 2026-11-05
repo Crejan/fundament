@@ -51,6 +51,12 @@ argument_specs:
         elements: str
         default: []
         description: PCI addresses guests own, every function of the group. Bound.
+      proxmox_vfio_disable_vga:
+        type: bool
+        default: false
+        description: vfio-pci's disable_vga for those devices, so the host's VGA arbitration
+          never claims a passed-through display card (a node whose own console is another
+          GPU).
       proxmox_pool_properties:
         type: dict
         default: {}

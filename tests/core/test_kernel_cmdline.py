@@ -94,24 +94,24 @@ def test_the_grub_file_keeps_every_other_line(tmp_path):
     move, and the quoting has to come back."""
     path = tmp_path / "grub"
     path.write_text('GRUB_DEFAULT=0\n'
-                    'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\n'
-                    'GRUB_CMDLINE_LINUX=""\n')
+                    'GRUB_CMDLINE_LINUX="quiet"\n'
+                    'GRUB_CMDLINE_LINUX_DEFAULT=""\n')
     rc, out = run(path, "grub", "amd_iommu=on", "iommu=pt")
     assert rc == 0 and out["changed"]
     assert path.read_text() == (
         'GRUB_DEFAULT=0\n'
-        'GRUB_CMDLINE_LINUX_DEFAULT="quiet amd_iommu=on iommu=pt"\n'
-        'GRUB_CMDLINE_LINUX=""\n')
+        'GRUB_CMDLINE_LINUX="quiet amd_iommu=on iommu=pt"\n'
+        'GRUB_CMDLINE_LINUX_DEFAULT=""\n')
 
 
 def test_the_other_grub_cmdline_variable_is_not_touched(tmp_path):
-    """GRUB_CMDLINE_LINUX and GRUB_CMDLINE_LINUX_DEFAULT differ by a suffix; a
+    """GRUB_CMDLINE_LINUX_DEFAULT and GRUB_CMDLINE_LINUX differ by a suffix; a
     loose regexp would edit whichever came first."""
     path = tmp_path / "grub"
-    path.write_text('GRUB_CMDLINE_LINUX="audit=1"\n'
-                    'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\n')
+    path.write_text('GRUB_CMDLINE_LINUX_DEFAULT="audit=1"\n'
+                    'GRUB_CMDLINE_LINUX="quiet"\n')
     run(path, "grub", *INTEL)
-    assert 'GRUB_CMDLINE_LINUX="audit=1"' in path.read_text()
+    assert 'GRUB_CMDLINE_LINUX_DEFAULT="audit=1"' in path.read_text()
 
 
 def test_a_second_run_changes_nothing(tmp_path):
@@ -196,8 +196,8 @@ def test_a_grub_file_that_assigns_the_line_twice_is_an_error(tmp_path):
     the host kept booting without an IOMMU - the silent failure the role's
     own comment warns about."""
     path = tmp_path / "grub"
-    text = ('GRUB_CMDLINE_LINUX_DEFAULT="quiet intel_iommu=on iommu=pt"\n'
-            'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\n')
+    text = ('GRUB_CMDLINE_LINUX="quiet intel_iommu=on iommu=pt"\n'
+            'GRUB_CMDLINE_LINUX="quiet"\n')
     path.write_text(text)
     rc, out = run(path, "grub", *INTEL)
     assert rc == 1 and out["failed"] and "2 times" in out["msg"]
@@ -213,7 +213,7 @@ def test_a_grub_file_that_assigns_the_line_twice_is_an_error(tmp_path):
 ])
 def test_a_parameter_that_would_be_code_or_two_parameters_is_refused(tmp_path, parameter):
     path = tmp_path / "grub"
-    text = 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\n'
+    text = 'GRUB_CMDLINE_LINUX="quiet"\n'
     path.write_text(text)
     rc, out = run(path, "grub", parameter)
     assert rc == 1 and out["failed"]
@@ -257,7 +257,7 @@ def test_the_result_is_readable_again(tmp_path, mode):
     second converge reports a change forever."""
     path = tmp_path / "f"
     path.write_text("quiet\n" if mode == "cmdline"
-                    else 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\n')
+                    else 'GRUB_CMDLINE_LINUX="quiet"\n')
     run(path, mode, *INTEL)
     reader = KC.FORMATS[mode][0]
     assert reader(str(path)) == "quiet intel_iommu=on iommu=pt"

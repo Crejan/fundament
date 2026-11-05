@@ -8,7 +8,7 @@ disagree about where the command line lives (Host Bootloader, PVE admin guide):
 
   cmdline  /etc/kernel/cmdline, one bare line, applied by `proxmox-boot-tool
            refresh`. This is the file when proxmox-boot-tool manages booting.
-  grub     /etc/default/grub, the parameters inside GRUB_CMDLINE_LINUX_DEFAULT,
+  grub     /etc/default/grub, the parameters inside GRUB_CMDLINE_LINUX,
            applied by `update-grub`.
 
 Merging, never rewriting: a parameter already on the line keeps its place and
@@ -35,7 +35,9 @@ import sys
 from fundament_host.files import atomic_write
 from fundament_host.settings import env
 
-GRUB_KEY = "GRUB_CMDLINE_LINUX_DEFAULT"
+# Not _DEFAULT: fundament.linux.boot's drop-in, sourced after this file, sets that one empty
+# on a machine, and a parameter there would be gone at the next update-grub.
+GRUB_KEY = "GRUB_CMDLINE_LINUX"
 GRUB_LINE = re.compile(r'^\s*%s\s*=\s*"(?P<value>[^"]*)"\s*$' % GRUB_KEY)
 # What a parameter may be made of. The grub file is sourced by a shell, so a
 # quote, a `$` or a backtick in one is code; a blank makes two parameters of

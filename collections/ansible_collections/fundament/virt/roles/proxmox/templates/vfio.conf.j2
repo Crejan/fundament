@@ -1,4 +1,4 @@
 # Managed by fundament.virt.proxmox. The host must not claim these devices: they belong to a
 # guest, and a driver that binds first wins. The IDs are read off proxmox_passthrough's
 # addresses at converge time, so replacing the card needs no edit here.
-options vfio-pci ids={{ _proxmox_vfio_ids | join(',') }}
+options vfio-pci ids={{ _proxmox_vfio_ids | join(',') }}{{ ' disable_vga=1' if proxmox_vfio_disable_vga else '' }}

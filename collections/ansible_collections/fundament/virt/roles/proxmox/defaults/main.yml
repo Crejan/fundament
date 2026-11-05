@@ -8,6 +8,7 @@ proxmox_dns_search: []
 proxmox_resolver_owner: product
 proxmox_ha_off: true
 proxmox_passthrough: []
+proxmox_vfio_disable_vga: false
 proxmox_pool_properties: {}
 proxmox_nat: {}
 proxmox_unlock: {}
