@@ -936,6 +936,7 @@ class ZfsPool:
     key: str  # file (from the store), prompt (a hand after every boot) or none
     snapshots: str | None  # the snapshot policy of every dataset without its own
     zpool: str = ""  # its name on the host; the site-unique key unless stated
+    snapshot_root: bool = False  # sanoid takes the whole tree, backed up or not
 
 
 @dataclass(frozen=True)
@@ -961,6 +962,7 @@ class Dataset:
     received: bool  # created by its first `zfs receive`, never by the converge
     homes: dict[str, Any] | None  # the parent of the per-person homes: {quota} per home
     snapshots: str | None
+    snapshot_root: bool = False
 
 
 @dataclass(frozen=True)

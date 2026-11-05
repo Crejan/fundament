@@ -16,6 +16,13 @@ autoprune = yes
 use_template = {{ policy }}
 recursive = yes
 {% endfor %}
+{% for dataset in backup_sanoid.excluded %}
+
+[{{ dataset }}]
+autosnap = no
+autoprune = no
+recursive = yes
+{% endfor %}
 {% for destination, keep in backup_sanoid.destinations | dictsort %}
 
 [template_copy_{{ loop.index }}]

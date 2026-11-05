@@ -72,7 +72,8 @@ def test_a_retention_the_tool_stored_in_its_own_order_is_no_change():
     job = {**JOB, "prune": "keep-daily=7,keep-weekly=4,keep-monthly=3"}
     for live in ("keep-daily=7,keep-monthly=3,keep-weekly=4",
                  {"keep-daily": "7", "keep-monthly": "3", "keep-weekly": "4"}):
-        assert vzdump_job_plan("nightly", job, [{**LIVE_JOB, "prune-backups": live}])["action"] == ""
+        plan = vzdump_job_plan("nightly", job, [{**LIVE_JOB, "prune-backups": live}])
+        assert plan["action"] == ""
     storage = {**STORAGE, "prune": "keep-daily=7,keep-weekly=4"}
     live = {**LIVE_STORAGE, "prune-backups": "keep-weekly=4,keep-daily=7"}
     assert pve_storage_plan("scratch", storage, [live])["action"] == ""

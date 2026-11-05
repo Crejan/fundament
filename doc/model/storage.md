@@ -73,6 +73,14 @@ A `received` dataset inherits nothing and takes only a policy it states
 itself: local snapshots on a receive destination come after the base and
 branch the dataset on every sync.
 
+The policy says how, not what: sanoid takes the roots of the host's ZFS
+backups, recursively, and nothing else. A site that snapshots more than it
+backs up, an operating system pool or a dump target, marks that tree
+`snapshot_root: true`. The two ways stay explicit because the sites differ:
+one keeps container root filesystems out of its snapshots under a pool-wide
+policy, the other snapshots every pool whole. A tree left out of sanoid keeps
+the snapshots it has; nothing prunes them any more.
+
 ## Volumes
 
 A LUKS volume belongs to a host, and a host with one carries the

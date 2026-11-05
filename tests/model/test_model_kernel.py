@@ -24,8 +24,9 @@ def test_the_line_is_consoles_then_isolation_then_the_merge(copy):
 
 
 def test_a_parameter_per_target_is_one_key_per_target(copy):
-    # fix-25: `video=` is read once per driver or connector, not once.
-    copy.append("hosts/desk1.yml", "kernel:\n  cmdline: {add: [video=efifb:off, video=vesafb:off]}\n")
+    # `video=` is read once per driver or connector, not once.
+    copy.append("hosts/desk1.yml",
+                "kernel:\n  cmdline: {add: [video=efifb:off, video=vesafb:off]}\n")
     assert boot_line(copy.load(), "desk1")[-2:] == ["video=efifb:off", "video=vesafb:off"]
 
 

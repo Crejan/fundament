@@ -183,6 +183,35 @@ def test_a_received_dataset_inherits_no_snapshot_policy(site, copy):
     assert snapshot_policy(copy.load(), "tank/received").name == "frequent"
 
 
+def test_a_snapshot_root_takes_its_whole_tree(site, copy):
+    """sanoid takes the backup roots; snapshot_root adds a tree backed up or not, keeps the
+    policies of its datasets and leaves a received one without its own alone."""
+    from fundament_model.backup_plan import sanoid
+
+    assert sanoid(site, "hv1")["excluded"] == []
+    copy.replace("storage.yml", "  vault:\n    host: hv1\n    key: prompt",
+                 "  vault:\n    host: hv1\n    key: prompt\n    snapshots: standard\n"
+                 "    snapshot_root: true")
+    copy.replace("storage.yml", "    snapshots: standard\n  vault:",
+                 "    snapshots: standard\n    snapshot_root: true\n  vault:")
+    plan = sanoid(copy.load(), "hv1")
+    assert plan["sources"] == {"tank": "standard", "tank/homes": "frequent",
+                               "vault": "standard"}
+    assert plan["excluded"] == ["tank/received"]
+
+
+def test_a_snapshot_root_needs_a_policy_and_a_zfs_backup(copy):
+    copy.replace("storage.yml", "  vault:\n    host: hv1\n    key: prompt",
+                 "  vault:\n    host: hv1\n    key: prompt\n    snapshot_root: true\n"
+                 "  spare:\n    host: jump\n    key: none\n    snapshots: standard\n"
+                 "    snapshot_root: true")
+    copy.replace("storage.yml", "  tank/received:\n    received: true",
+                 "  tank/received:\n    received: true\n    snapshot_root: true")
+    fails(copy, "pool vault: snapshot_root without a snapshot policy")
+    fails(copy, "pool spare: snapshot_root on jump, which runs no ZFS backup")
+    fails(copy, "dataset tank/received: snapshot_root without a snapshot policy")
+
+
 REPLICAS = ("  backup1: {host: hv1, key: file}\n  backup2: {host: hv1, key: file}\n")
 
 

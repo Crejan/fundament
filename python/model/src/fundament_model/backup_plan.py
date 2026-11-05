@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .datasets import backups_on, datasets_on, pools_on, snapshot_policy, zfs_dataset
-from .entities import BackupEntry, Repository, Site
+from .entities import BackupEntry, Repository, Site, SnapshotPolicy
 from .errors import ModelError
 
 PROGRAM = "/usr/local/sbin/fundament-backup"
@@ -333,11 +333,20 @@ def _zfs_roots(site: Site, host: str) -> dict[str, Any]:
 
 def sanoid(site: Site, host: str) -> dict[str, Any]:
     """What sanoid and the status collector read: the snapshot policies in use, the
-    sections of the source roots, the destinations of every rotation pool."""
+    sections of the source roots and of the trees snapshotted whole, the received datasets
+    beneath those left alone, the destinations of every rotation pool."""
     entries = [e for e in backups_on(site, host) if e.source[0] == "zfs"]
     sources: dict[str, str] = {}
     policies: dict[str, dict[str, int]] = {}
     offset = None
+
+    def take(root: str, policy: SnapshotPolicy) -> None:
+        nonlocal offset
+        sources[zfs_dataset(site, root).name] = policy.name
+        policies[policy.name] = {"hourly": policy.hourly, "daily": policy.daily,
+                                 "monthly": policy.monthly, "yearly": policy.yearly}
+        offset = offset if offset is not None else policy.offset
+
     for entry in entries:
         for root in entry.source[1]:
             if root in site.storage.datasets:
@@ -352,10 +361,21 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
             if policy is None:
                 raise ModelError([f"backup {entry.name}: root {root} has no snapshot policy; "
                                   "the backup reads the newest snapshot"])
-            sources[zfs_dataset(site, root).name] = policy.name
-            policies[policy.name] = {"hourly": policy.hourly, "daily": policy.daily,
-                                     "monthly": policy.monthly, "yearly": policy.yearly}
-            offset = offset if offset is not None else policy.offset
+            take(root, policy)
+    # A tree snapshotted whole, backed up or not (the loader refused one without a policy):
+    # its root, every dataset beneath with a policy of its own, and a received one without.
+    roots = [p.name for p in pools_on(site, host) if p.snapshot_root]
+    for pool in roots:
+        take(pool, site.storage.snapshots[site.storage.pools[pool].snapshots or ""])
+    excluded: list[str] = []
+    for ds in datasets_on(site, host):
+        if ds.snapshot_root:
+            roots.append(ds.name)
+        under = any(ds.name.startswith(r + "/") for r in roots)
+        if ds.snapshot_root or (under and ds.snapshots):
+            take(ds.name, snapshot_policy(site, ds.name))
+        elif under and ds.received:
+            excluded.append(zfs_dataset(site, ds.name).name)
     destinations: dict[str, dict[str, int]] = {}
     prefixes: list[str] = []
     for entry in entries:
@@ -368,7 +388,8 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
                 last = zfs_dataset(site, root).name.rsplit("/", 1)[-1]
                 destinations[f"{cls.prefix}{number}/{last}"] = {
                     k: int(cls.retention.get(k, 0)) for k in ("daily", "monthly", "yearly")}
-    return {"sources": sources, "policies": policies, "destinations": destinations,
+    return {"sources": sources, "policies": policies, "excluded": sorted(excluded),
+            "destinations": destinations,
             "pool_prefixes": sorted(set(prefixes)),
             # Off the top of the hour: a sanoid prune must not start with the runs reading.
             "schedule": f"*:{10 if offset is None else offset:02d}:00"}

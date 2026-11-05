@@ -889,7 +889,7 @@ override, a site renames.
 ### storage.yml
 
 - `pools`: key -> `{host, key, name?, layout?, options?, properties?,
-  snapshots?}`: the key is site-unique (datasets are written under it), `name`
+  snapshots?, snapshot_root?}`: the key is site-unique (datasets are written under it), `name`
   the pool's name on its host (default the key), unique per host, so two
   nodes may carry a pool of one name. A dataset is written under the key; on its host
   it is `<pool name>/<path>`, which `zfs_dataset(site, dataset)` gives with
@@ -908,7 +908,7 @@ override, a site renames.
   `keyformat`, `keylocation`, `casesensitivity`, `normalization`,
   `utf8only`) are the product's and refused.
 - `datasets`: `<pool>/<path>` -> `{quota?, parent?, properties?, received?,
-  homes?, snapshots?, backup?, mounts?}`. `parent`: the children are capped
+  homes?, snapshots?, snapshot_root?, backup?, mounts?}`. `parent`: the children are capped
   one by one, so `quota` is a ZFS `quota` here and a `refquota` elsewhere.
   `properties`: `recordsize`, `snapdir`, `mountpoint` over the product's
   defaults (`compression` lz4, `atime` off, mountpoint `/<dataset>`;
@@ -918,7 +918,11 @@ override, a site renames.
   must hold it.
 - `snapshots`: name -> `{hourly, daily, monthly, yearly, offset?}`; a
   dataset takes its own policy, else the nearest ancestor's, else its
-  pool's (`snapshot_policy`).
+  pool's (`snapshot_policy`). sanoid snapshots the roots of the host's ZFS
+  backups; `snapshot_root: true` on a pool or dataset adds its whole tree,
+  backed up or not. Such a root needs a policy and a ZFS backup on its host
+  (sanoid is the backup role's); a received dataset beneath it without a
+  policy of its own is left alone.
 - `volumes`: name -> `{host, mount, size, device?, type?, mounts?}`: a LUKS
   volume (size in GiB) the host unlocks; a host with one carries the
   encrypted-volume marker (`volumes_on`). `type` is a cloud data volume's

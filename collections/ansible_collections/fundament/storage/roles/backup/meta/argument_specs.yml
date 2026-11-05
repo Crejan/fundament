@@ -50,7 +50,7 @@ argument_specs:
       backup_sanoid:
         type: dict
         required: true
-        description: Policies, source and destination sections, schedule. Bound.
+        description: Policies, source, excluded and destination sections, schedule. Bound.
       backup_status:
         type: dict
         required: true

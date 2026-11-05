@@ -7,7 +7,7 @@ from typing import Any
 
 from ._check import NAME, Check, zpool_name_problem
 from ._parse import check_ref, named, ref_of, table
-from .datasets import replicas, zfs_dataset
+from .datasets import replicas, snapshot_policy, zfs_dataset
 from .entities import (
     BACKUP_DEFAULT_KEYS,
     DATASET_PROPERTIES,
@@ -79,7 +79,7 @@ def _zpool_name(c: Check, raw: dict, where: str, default: str) -> str:
 def _pool(c: Check, name: str, raw: Any) -> ZfsPool | None:
     where = f"pool {name}"
     if not c.mapping(raw, where, ("host", "key"), ("layout", "options", "properties",
-                                                    "snapshots", "name")):
+                                                    "snapshots", "snapshot_root", "name")):
         return None
     layout = raw.get("layout")
     if layout is not None:
@@ -105,7 +105,8 @@ def _pool(c: Check, name: str, raw: Any) -> ZfsPool | None:
                                FIXED_POOL_PROPERTIES),
         key=c.text(raw, "key", where, choices=POOL_KEYS) or "file",
         snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME),
-        zpool=_zpool_name(c, raw, where, name))
+        zpool=_zpool_name(c, raw, where, name),
+        snapshot_root=c.flag(raw, "snapshot_root", where))
 
 
 def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
@@ -114,7 +115,7 @@ def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
         c.add(f"{where}: not a dataset path")
         return None
     if not c.mapping(raw, where, (), ("quota", "backup", "mounts", "parent", "properties",
-                                      "received", "homes", "snapshots")):
+                                      "received", "homes", "snapshots", "snapshot_root")):
         return None
     homes = raw.get("homes")
     if homes is not None:
@@ -127,7 +128,8 @@ def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
         parent=c.flag(raw, "parent", where),
         properties=_properties(c, raw.get("properties"), where, DATASET_PROPERTIES),
         received=c.flag(raw, "received", where), homes=homes,
-        snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME))
+        snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME),
+        snapshot_root=c.flag(raw, "snapshot_root", where))
 
 
 def _share(c: Check, name: str, raw: Any) -> Share | None:
@@ -327,6 +329,13 @@ def check_storage(c: Check, site: Site) -> None:
                   f"({other})")
         if pool.snapshots and pool.snapshots not in storage.snapshots:
             c.add(f"pool {pool.name}: no snapshot policy {pool.snapshots}")
+    # sanoid is the backup role's: a tree snapshotted whole needs a ZFS backup on its host.
+    sanoid_hosts = {e.host for e in site.backups.entries.values() if e.source[0] == "zfs"}
+    for pool in storage.pools.values():
+        if pool.snapshot_root and not pool.snapshots:
+            c.add(f"pool {pool.name}: snapshot_root without a snapshot policy")
+        if pool.snapshot_root and pool.host not in sanoid_hosts:
+            c.add(f"pool {pool.name}: snapshot_root on {pool.host}, which runs no ZFS backup")
     homes_on: dict[str, str] = {}
     for ds in storage.datasets.values():
         pool = storage.pools.get(ds.name.split("/")[0])
@@ -335,6 +344,15 @@ def check_storage(c: Check, site: Site) -> None:
             continue
         if ds.snapshots and ds.snapshots not in storage.snapshots:
             c.add(f"dataset {ds.name}: no snapshot policy {ds.snapshots}")
+        elif ds.snapshot_root:
+            try:
+                policy = None if ds.received else snapshot_policy(site, ds.name)
+            except KeyError:  # an unknown policy above, refused there
+                policy = True
+            if policy is None:
+                c.add(f"dataset {ds.name}: snapshot_root without a snapshot policy")
+            if pool.host not in sanoid_hosts:
+                c.add(f"dataset {ds.name}: snapshot_root on {pool.host}, which runs no ZFS backup")
         if ds.homes is not None:
             other = homes_on.setdefault(pool.host, ds.name)
             if other != ds.name:
