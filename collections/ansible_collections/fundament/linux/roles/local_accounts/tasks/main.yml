@@ -1,0 +1,228 @@
+---
+# local_accounts: read what the host holds, refuse a collision before any change, then the
+# groups, the users, their key files, the grants, and last the record of what it created.
+
+- name: Read the host's users
+  ansible.builtin.getent:
+    database: passwd
+
+- name: Read the host's groups
+  ansible.builtin.getent:
+    database: group
+
+- name: Look for the record of what this role created
+  ansible.builtin.stat:
+    path: /var/lib/fundament/local-accounts.json
+  register: _local_accounts_record_file
+
+- name: Read the record
+  ansible.builtin.slurp:
+    src: /var/lib/fundament/local-accounts.json
+  register: _local_accounts_record_raw
+  when: _local_accounts_record_file.stat.exists
+
+- name: Derive the wanted groups, the users left behind and the collisions
+  ansible.builtin.set_fact:
+    _local_accounts_prior: >-
+      {{ {'users': [], 'groups': [], 'locked': []}
+         | combine((_local_accounts_record_raw.content | b64decode | from_json)
+                   if _local_accounts_record_file.stat.exists else {}) }}
+    _local_accounts_names: "{{ local_accounts_users | map(attribute='name') | list }}"
+    # A user's private group takes its uid as gid; the model keeps uids off gids.
+    _local_accounts_wanted_groups: >-
+      {{ local_accounts_groups | combine(dict(local_accounts_users | map(attribute='name')
+         | zip(local_accounts_users | map(attribute='uid')))) }}
+    _local_accounts_live_users: "{{ ansible_facts.getent_passwd.keys() | list }}"
+    _local_accounts_live_groups: "{{ ansible_facts.getent_group.keys() | list }}"
+
+- name: Derive the collisions and what the model no longer holds
+  ansible.builtin.set_fact:
+    # usermod -u and groupmod -g re-own files: a name held at another id is refused too.
+    _local_accounts_collisions: >-
+      {%- set out = [] -%}
+      {%- set passwd = ansible_facts.getent_passwd -%}
+      {%- set group = ansible_facts.getent_group -%}
+      {%- for u in local_accounts_users -%}
+      {%-   for name, row in passwd.items() if row[1] | int == u.uid and name != u.name -%}
+      {%-     set _ = out.append('uid ' ~ u.uid ~ ' of the model user ' ~ u.name ~ ' is held by ' ~ name) -%}
+      {%-   endfor -%}
+      {%-   if u.name in passwd and passwd[u.name][1] | int != u.uid -%}
+      {%-     set _ = out.append('user ' ~ u.name ~ ' has uid ' ~ passwd[u.name][1] ~ ', the model ' ~ u.uid) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- for g, gid in _local_accounts_wanted_groups.items() -%}
+      {%-   for name, row in group.items() if row[1] | int == gid | int and name != g -%}
+      {%-     set _ = out.append('gid ' ~ gid ~ ' of the model group ' ~ g ~ ' is held by ' ~ name) -%}
+      {%-   endfor -%}
+      {%-   if g in group and group[g][1] | int != gid | int -%}
+      {%-     set _ = out.append('group ' ~ g ~ ' has gid ' ~ group[g][1] ~ ', the model ' ~ gid) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ out }}
+    _local_accounts_gone_users: >-
+      {{ _local_accounts_prior.users | difference(_local_accounts_names)
+         | intersect(_local_accounts_live_users) | sort }}
+    _local_accounts_gone_groups: >-
+      {{ _local_accounts_prior.groups | difference(_local_accounts_wanted_groups.keys() | list)
+         | intersect(_local_accounts_live_groups) | sort }}
+
+- name: Refuse a model id or name the host holds otherwise
+  ansible.builtin.assert:
+    that: _local_accounts_collisions | length == 0
+    fail_msg: "{{ _local_accounts_collisions | join('; ') }}; nothing changed"
+    quiet: true
+
+- name: The groups at the model's gids
+  ansible.builtin.group:
+    name: "{{ item.key }}"
+    gid: "{{ item.value }}"
+    state: present
+  loop: "{{ _local_accounts_wanted_groups | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} {{ item.value }}"
+
+# Memberships in groups the role does not manage (another role's) are kept; in its own
+# they are the model's. A dry run names only groups the host already has: the user module
+# refuses a group that does not exist yet, and the group task above announced it.
+- name: The users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    uid: "{{ item.uid }}"
+    group: "{{ item.name if not ansible_check_mode or item.name in _local_accounts_live_groups else omit }}"
+    groups: "{{ (item.groups + _others) | select('in', _known) | list }}"
+    append: false
+    shell: "{{ item.shell }}"
+    home: "{{ item.home or omit }}"
+    create_home: false
+    expires: "{{ -1 if item.name in _local_accounts_prior.locked else omit }}"
+  vars:
+    _managed: "{{ (_local_accounts_wanted_groups.keys() | list) + _local_accounts_prior.groups }}"
+    _others: >-
+      {%- set out = [] -%}
+      {%- for name, row in ansible_facts.getent_group.items()
+            if item.name in (row[2] | default('', true)).split(',') and name not in _managed -%}
+      {%-   set _ = out.append(name) -%}
+      {%- endfor -%}
+      {{ out }}
+    _known: >-
+      {{ _local_accounts_live_groups if ansible_check_mode
+         else _local_accounts_live_groups + (_local_accounts_wanted_groups.keys() | list) }}
+  loop: "{{ local_accounts_users }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.uid }}"
+
+# A declared home is made only where nothing is: an existing one, or a mount, is never
+# re-owned. A person's home is none of the role's; the model holds no path for it.
+- name: Look for each declared home
+  ansible.builtin.stat:
+    path: "{{ item.home }}"
+  loop: "{{ local_accounts_users | selectattr('home') | list }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.home }}"
+  register: _local_accounts_homes
+
+- name: Create a declared home that is missing
+  ansible.builtin.file:
+    path: "{{ item.item.home }}"
+    state: directory
+    owner: "{{ item.item.uid }}"
+    group: "{{ item.item.uid }}"
+    mode: "0700"
+  loop: "{{ _local_accounts_homes.results }}"
+  loop_control:
+    label: "{{ item.item.name }} {{ item.item.home }}"
+  when: not item.stat.exists
+
+# Exact: a key the model dropped leaves with the next converge.
+- name: Write each user's key file
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item['keys'] | join(local_accounts_newline) }}"
+    path: "{{ local_accounts_key_dir }}/{{ item.name }}"
+    manage_dir: false
+    exclusive: true
+    state: present
+  loop: "{{ local_accounts_users | selectattr('keys') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not (ansible_check_mode and item.name not in _local_accounts_live_users)
+
+- name: Say which key files the real run writes for users it creates
+  ansible.builtin.debug:
+    msg: "{{ item.name }}: the real run writes {{ local_accounts_key_dir }}/{{ item.name }} with {{ item['keys'] | length }} key(s)"
+  loop: "{{ local_accounts_users | selectattr('keys') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: ansible_check_mode and item.name not in _local_accounts_live_users
+  changed_when: true
+
+- name: Remove the key file of a user without keys or left behind
+  ansible.builtin.file:
+    path: "{{ local_accounts_key_dir }}/{{ item }}"
+    state: absent
+  loop: >-
+    {{ (local_accounts_users | rejectattr('keys') | map(attribute='name') | list)
+       + _local_accounts_gone_users }}
+
+# Locked, never deleted: its files and its uid stay, and a return unlocks it.
+- name: Lock a user this role created that the model no longer holds
+  ansible.builtin.user:
+    name: "{{ item }}"
+    expires: 1
+  loop: "{{ _local_accounts_gone_users }}"
+
+- name: Name the users locked and the groups left
+  ansible.builtin.debug:
+    msg: >-
+      no longer in the model: users {{ _local_accounts_gone_users | join(', ') or 'none' }}
+      (locked), groups {{ _local_accounts_gone_groups | join(', ') or 'none' }} (left in place)
+  when: _local_accounts_gone_users or _local_accounts_gone_groups
+
+- name: Install sudo for the grants
+  ansible.builtin.package:
+    name: sudo
+    state: present
+  when: local_accounts_grants | length > 0
+
+- name: The grants, checked by visudo before they land
+  ansible.builtin.template:
+    src: sudoers.j2
+    dest: /etc/sudoers.d/fundament-grants
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  when: local_accounts_grants | length > 0
+
+- name: Remove the grants file when the host has no grant
+  ansible.builtin.file:
+    path: /etc/sudoers.d/fundament-grants
+    state: absent
+  when: local_accounts_grants | length == 0
+
+- name: Create the record directory
+  ansible.builtin.file:
+    path: /var/lib/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the record of what this role created
+  ansible.builtin.template:
+    src: record.json.j2
+    dest: /var/lib/fundament/local-accounts.json
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    _local_accounts_next:
+      users: >-
+        {{ (_local_accounts_prior.users + (_local_accounts_names
+            | difference(_local_accounts_live_users))) | unique | sort }}
+      groups: >-
+        {{ (_local_accounts_prior.groups + (_local_accounts_wanted_groups.keys() | list
+            | difference(_local_accounts_live_groups))) | unique | sort }}
+      locked: >-
+        {{ (_local_accounts_prior.locked + _local_accounts_gone_users) | unique
+           | difference(_local_accounts_names) | sort }}

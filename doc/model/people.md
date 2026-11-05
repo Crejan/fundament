@@ -474,5 +474,6 @@ entry)`: a type's providers, a class's hosts.
   for their groups, uids kept off gids; `known_by` where a shared password must rotate with its
   knowers.
 
-Not built: no people converge, delivery or local-accounts renderer reads
-these contracts yet.
+`fundament.linux.local_accounts` renders local users, their groups and the
+host's grants on a local site ([../linux.md#local_accounts](../linux.md#local_accounts)).
+Not built: no people converge or delivery reads these contracts yet.

@@ -1,0 +1,6 @@
+---
+# Options the profile row's binding (bind_local_accounts) alone sets; no level may.
+bound:
+  - local_accounts_users
+  - local_accounts_groups
+  - local_accounts_grants

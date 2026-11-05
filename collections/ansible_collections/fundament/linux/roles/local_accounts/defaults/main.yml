@@ -1,0 +1,5 @@
+---
+# Everything is bound; an unbound run renders nothing and removes nothing it did not create.
+local_accounts_users: []
+local_accounts_groups: {}
+local_accounts_grants: []

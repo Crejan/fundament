@@ -17,7 +17,7 @@ release missing this collection fails per role, by name.
 
 | Role | Documentation |
 |---|---|
-| `base`, `boot`, `admin_keys`, `auditd`, `disk_encryption`, `fail2ban`, `unattended_updates` | `doc/linux.md` |
+| `base`, `boot`, `admin_keys`, `local_accounts`, `auditd`, `disk_encryption`, `fail2ban`, `unattended_updates` | `doc/linux.md` |
 | `host_kit` | `doc/linux.md#host_kit` |
 | `identity_client`, `login_gate`, `ticket_sync`, `ca_trust` | `doc/linux.md` |
 | `site_role` | `doc/linux.md#site_role` |

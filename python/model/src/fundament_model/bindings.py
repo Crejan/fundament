@@ -54,9 +54,11 @@ from .people import (
     active_accounts,
     active_grants,
     directory_services,
+    grants_on,
     hbac,
     infopipe_readers,
     local_users,
+    persons,
     pubkey_only,
     realm,
     realm_ca,
@@ -2536,6 +2538,28 @@ def bind_site_persons(site: Site, host: str) -> dict[str, Any]:
     return {"persons": {u.name: row(u) for u in users if u.kind == "person"},
             "accounts": {u.name: row(u) for u in users if u.kind != "person"},
             "groups": groups}
+
+
+def bind_local_accounts(site: Site, host: str) -> dict[str, Any]:
+    """fix-27: a local site's users on a converged host (`local_users`), the identity groups
+    they need with their gids, and the host's sudo grants (`grants_on`). A person with
+    `login: none` carries no key: nothing logs in as that person."""
+    require_host(site, host)
+    nologin = {p.login for p in persons(site) if p.login_method == "none"}
+    users = local_users(site, host)
+    gids = {g: gid for u in users for g, gid in u.groups}
+    return {
+        "local_accounts_users": [
+            {"name": u.name, "kind": u.kind, "uid": u.uid, "groups": [g for g, _ in u.groups],
+             "keys": [] if u.kind == "person" and u.name in nologin else list(u.keys),
+             "shell": u.shell, "home": u.home or ""}
+            for u in sorted(users, key=lambda u: u.name)],
+        "local_accounts_groups": dict(sorted(gids.items())),
+        "local_accounts_grants": [
+            {"name": g.name, "group": g.group or "", "account": g.account or "",
+             "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}
+            for g in grants_on(site, host)],
+    }
 
 
 def bind_site_publications(site: Site, host: str) -> dict[str, Any]:

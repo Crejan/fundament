@@ -17,6 +17,10 @@ profiles:
     # A slot for the site's rule files; no file by default.
     - {role: fundament.linux.udev_rules, phase: os}
     - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
+    # fix-27: on a site without a directory, its users, groups and sudo grants.
+    - {role: fundament.linux.local_accounts, phase: identity, when: local_accounts,
+       bind: local_accounts, after: [fundament.linux.admin_keys],
+       why: "the users' key files live in the key source admin_keys makes"}
     # A host outside the realm whose service talks TLS to the directory (certificates 3.5).
     - {role: fundament.linux.ca_trust, phase: identity, when: realm_ca_consumer, bind: ca_trust}
     - {role: fundament.linux.unattended_updates, phase: harden, bind: unattended_updates,

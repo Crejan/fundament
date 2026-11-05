@@ -1,0 +1,29 @@
+---
+# Every input of local_accounts; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Local users, groups and sudo grants on a host of a site without a directory
+    description:
+      - Refuses a model uid or gid held live by another name, or a model name held at
+        another id, before any change. Then the identity groups and each user's private
+        group at their gids, the users (uid, groups, shell, home; a declared home created
+        only when missing), each user's key file under /etc/ssh/admin_keys exactly, the
+        grants as one sudoers drop-in validated by visudo. A user it created that the model
+        no longer holds is locked, a group left; both are named.
+    options:
+      local_accounts_users:
+        type: list
+        elements: dict
+        default: []
+        description: The host's local users, {name, kind, uid, groups, keys, shell, home};
+          home empty for none declared. Bound.
+      local_accounts_groups:
+        type: dict
+        default: {}
+        description: The identity groups the users are in, name -> gid. Bound.
+      local_accounts_grants:
+        type: list
+        elements: dict
+        default: []
+        description: The host's sudo grants, {name, group, account, commands, runas,
+          options}; one of group and account is set. Bound.

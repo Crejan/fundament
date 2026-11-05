@@ -14,6 +14,7 @@ variables, so no site value replaces them.
 | `host_kit` | `base`, every managed host | [host_kit](#host_kit) |
 | `boot` | `base`, predicate `own_kernel`, `os` | [boot](#boot) |
 | `admin_keys` | `base`, phase `access` | [admin_keys](#admin_keys) |
+| `local_accounts` | `base`, predicate `local_accounts`, `identity` | [local_accounts](#local_accounts) |
 | `unattended_updates` | `base`, phase `harden` | [unattended_updates](#unattended_updates) |
 | `fail2ban` | `base`, predicate `ssh_beyond_segment`, `harden` | [fail2ban](#fail2ban) |
 | `auditd` | `base`, predicate `kernel_audit`, `harden` | [auditd](#auditd) |
@@ -313,6 +314,55 @@ host trusting a key the runner no longer holds.
    ```
 
 3. Commit `public/` to the site and converge: `admin_keys` writes the new key only.
+
+## local_accounts
+
+On a site without a directory (`people.backend` is `local`), each converged host's local
+users, the identity groups they are in, and the host's sudo grants
+([model/people.md#local-users](model/people.md#local-users),
+[#grants](model/people.md#grants)). On a directory site the row does not run: the
+directory answers, and `local_users` is empty there. After `admin_keys`, whose key source
+the users' key files live in.
+
+Inputs bound by `bind_local_accounts`: `local_accounts_users` (`local_users`: name, kind,
+uid, groups, keys, shell, home; no keys for a person with `login: none`),
+`local_accounts_groups` (the identity groups those users are in, name -> gid),
+`local_accounts_grants` (`grants_on`).
+
+What it renders, in order:
+
+- Refuses, before any change and naming both, a model uid or gid the host holds under
+  another name, and a model user or group the host holds at another id: `usermod -u` and
+  `groupmod -g` re-own files, so an id is never changed in place.
+- The identity groups and each user's private group (gid = uid) at the model's gids.
+- The users with uid, private group, shell and, for an account, its declared home
+  (`create_home: false`, never moved). Memberships in the role's own groups are the
+  model's; memberships in a group another role made stay.
+- An account's declared home is made, `0700` and owned by the account, only where the
+  path does not exist; an existing home, a mount among them, is never re-owned or
+  emptied. A person gets no home from the role: the model holds none.
+- Each user's keys exactly in `/etc/ssh/admin_keys/<user>` (`ansible.posix.authorized_key`,
+  `exclusive`); no file for a user without keys or with `login: none`.
+- The grants as `/etc/sudoers.d/fundament-grants`, validated by `visudo -cf` before it
+  lands; `sudo` is installed for it; no grant, no file.
+- `/var/lib/fundament/local-accounts.json` records the users and groups the role created.
+  A recorded user the model no longer holds is locked (account expired, key file
+  removed), never deleted, and unlocked when it returns; a recorded group is left. Both
+  are named in the run and the dry run. A user the role did not create is not its
+  business.
+
+Traps:
+
+- Keys live under `/etc/ssh/admin_keys`, not the home: a home on a share may be
+  root-squashed or down, and where `/home` is a share it is the only source sshd reads.
+  Where `admin_keys` keeps the home fallback, a `~/.ssh/authorized_keys` the role did not
+  write still admits its keys; the site removes it.
+- A grant's `options` become `Defaults!<alias>` on its commands: sudoers has no
+  per-rule defaults, so a second rule over the same command shares them.
+- A dry run on a fresh host names the groups it would create, but the user task lists
+  only groups the host already has: the user module refuses a group not yet there.
+- Passwords are not set: a person's `password` slot and Samba's password database stay
+  with the role that serves them.
 
 ## unattended_updates
 

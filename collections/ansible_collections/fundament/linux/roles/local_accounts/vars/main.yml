@@ -1,0 +1,7 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+# admin_keys makes this directory the first key source (/etc/ssh/admin_keys/%u): a key file
+# here needs no home, and on a host whose homes are a share it is the only source sshd reads.
+local_accounts_key_dir: /etc/ssh/admin_keys
+# One key per line of a key file; a Jinja literal would carry an escaped newline.
+local_accounts_newline: "\n"

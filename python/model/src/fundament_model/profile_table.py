@@ -174,6 +174,8 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "ssh_beyond_segment": ssh_beyond_segment,
     # fundament.linux
     "sshd_policy": sshd_policy,
+    # fix-27: a converged host of a site without a directory renders its accounts itself.
+    "local_accounts": lambda site, host: backend(site) == "local" and converged(site, host),
     "host_firewall": host_firewall,
     "host_jobs": lambda site, host: any(j.host == host for j in site.jobs.values()),
     # fundament.virt

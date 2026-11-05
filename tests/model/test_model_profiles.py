@@ -37,7 +37,8 @@ def test_the_product_table(site):
     cat = product_catalogue()
     assert cat.phases == PHASES
     assert [r.role for r in cat.profiles["base"]] == [f"fundament.linux.{r}" for r in (
-        "base", "host_kit", "boot", "udev_rules", "admin_keys", "ca_trust", "unattended_updates",
+        "base", "host_kit", "boot", "udev_rules", "admin_keys", "local_accounts", "ca_trust",
+        "unattended_updates",
         "monitored_job", "ufw_base", "ssh_server", "fail2ban", "auditd", "disk_encryption")] + [
         f"fundament.edge.{r}" for r in (
             "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")] + [
@@ -120,7 +121,7 @@ def test_predicates_select_rows(site, second, copy):
         "fundament.linux.performance", "fundament.linux.dkms_signing",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "fundament.network.network_interfaces", "example.site.journal",
-        "fundament.linux.admin_keys",
+        "fundament.linux.admin_keys", "fundament.linux.local_accounts",
         "fundament.linux.app_updates", "fundament.workstation.developer",
         "fundament.workstation.user_proxy", "fundament.network.workstation_network",
         "fundament.network.ptp", "fundament.network.lldp", "fundament.linux.unattended_updates",
