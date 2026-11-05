@@ -336,8 +336,10 @@ What it renders, in order:
   `groupmod -g` re-own files, so an id is never changed in place.
 - The identity groups and each user's private group (gid = uid) at the model's gids.
 - The users with uid, private group, shell and, for an account, its declared home
-  (`create_home: false`, never moved). Memberships in the role's own groups are the
-  model's; memberships in a group another role made stay.
+  (`create_home: false`, never moved). A user that exists keeps its primary group, and
+  the run names it where that is not the private one: `usermod -g` re-groups the files
+  in the home, which fails on a share that squashes root. Memberships in the role's own
+  groups are the model's; memberships in a group another role made stay.
 - An account's declared home is made, `0700` and owned by the account, only where the
   path does not exist; an existing home, a mount among them, is never re-owned or
   emptied. A person gets no home from the role: the model holds none.

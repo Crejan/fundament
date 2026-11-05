@@ -81,6 +81,20 @@
   loop_control:
     label: "{{ item.key }} {{ item.value }}"
 
+# An existing user keeps its primary group: `usermod -g` re-groups the files in its home,
+# which fails on a share that squashes root and rewrites ownership the user's peers rely on.
+- name: Name an existing user whose primary group is not its private one
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.name }}: primary group stays gid {{ ansible_facts.getent_passwd[item.name][2] }}
+      (the model's private group is gid {{ item.uid }}); change it by hand if wanted
+  loop: "{{ local_accounts_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: >-
+    item.name in _local_accounts_live_users
+    and ansible_facts.getent_passwd[item.name][2] | int != item.uid
+
 # Memberships in groups the role does not manage (another role's) are kept; in its own
 # they are the model's. A dry run names only groups the host already has: the user module
 # refuses a group that does not exist yet, and the group task above announced it.
@@ -88,7 +102,10 @@
   ansible.builtin.user:
     name: "{{ item.name }}"
     uid: "{{ item.uid }}"
-    group: "{{ item.name if not ansible_check_mode or item.name in _local_accounts_live_groups else omit }}"
+    group: >-
+      {{ omit if item.name in _local_accounts_live_users
+         or (ansible_check_mode and item.name not in _local_accounts_live_groups)
+         else item.name }}
     groups: "{{ (item.groups + _others) | select('in', _known) | list }}"
     append: false
     shell: "{{ item.shell }}"
