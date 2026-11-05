@@ -15,13 +15,37 @@
   failed_when: false
   check_mode: false
 
+# The module counts an inherited value as unset and sets it again; for the mountpoint that is
+# an unmount and a mount, which fails on a busy dataset and pulls it from under its users.
+- name: Read the live mountpoints
+  ansible.builtin.command:
+    argv: [zfs, get, -H, -o, value, mountpoint, "{{ item.key }}"]
+  loop: "{{ container_state_datasets_entries | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: _container_state_datasets_mounts
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 # The mountpoint is in the properties: a dataset mounted elsewhere fails a guest's pre-start
-# hook like a missing one, and `state: present` on an existing dataset would not say so.
+# hook like a missing one, and `state: present` on an existing dataset would not say so. One
+# that already sits where the model has it is left out.
 - name: Create the datasets
   community.general.zfs:
     name: "{{ item.key }}"
     state: present
-    extra_zfs_properties: "{{ item.value.properties }}"
+    extra_zfs_properties: >-
+      {{ item.value.properties
+         if _live.get(item.key) != item.value.properties.get('mountpoint')
+         else item.value.properties | dict2items | rejectattr('key', 'equalto', 'mountpoint')
+              | items2dict }}
+  vars:
+    _live: >-
+      {{ dict(_container_state_datasets_mounts.results | selectattr('rc', 'equalto', 0)
+              | map(attribute='item.key')
+              | zip(_container_state_datasets_mounts.results | selectattr('rc', 'equalto', 0)
+                    | map(attribute='stdout'))) }}
   loop: "{{ container_state_datasets_entries | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
