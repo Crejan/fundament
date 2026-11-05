@@ -4,7 +4,7 @@
 # whose sort breaks one. `when` is a model predicate, `bind` a binding in
 # fundament_model.bindings, `os` the OS families a row runs on, refused elsewhere. `classes` holds the product's class values of role options.
 # Every other profile arrives with the unit that ships its roles.
-phases: [gate, os, access, identity, storage, service, observe, harden]
+phases: [os, access, identity, storage, service, observe, harden]
 profiles:
   # What every managed host gets (base/build-brief.md, design note base-roles 5).
   base:

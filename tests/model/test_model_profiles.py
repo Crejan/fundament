@@ -204,7 +204,7 @@ def test_values_equal_to_a_default_are_reported(site):
      "profile kiosk role example.site.lectern: no role example.site.lectern in the catalogue"),
     ("{role: example.site.kiosk, phase: service, bind: base}",
      "{role: example.site.kiosk, phase: late}",
-     "profile kiosk role example.site.kiosk: phase late is not one of gate, os"),
+     "profile kiosk role example.site.kiosk: phase late is not one of os, access"),
     ("{role: example.site.kiosk, phase: service, bind: base}",
      "{role: example.site.kiosk, phase: service, bind: base, when: has_kiosk}",
      "when has_kiosk is not one of acme_issuer, acme_issuer_node"),
@@ -246,7 +246,7 @@ def test_a_class_names_only_profiles_that_exist(copy):
 
 def test_the_product_phases_are_the_vocabulary():
     c = Check()
-    _profiles(c, {"phases": ["os", "gate"], "profiles": {}}, product=True)
+    _profiles(c, {"phases": ["access", "os"], "profiles": {}}, product=True)
     assert c.problems == ["profiles.yml: phases are the product's, in order: "
                           + ", ".join(PHASES)]
 

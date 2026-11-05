@@ -163,7 +163,7 @@ reads only the active ones (`active_types`, `active_classes`).
 
 ### The profile table
 
-`profiles.yml`, both layers: `phases` (the product's only, exactly `gate`,
+`profiles.yml`, both layers: `phases` (the product's only, exactly
 `os`, `access`, `identity`, `storage`, `service`, `observe`, `harden`),
 `profiles: name -> [{role, phase, tags?, when?, after?, why?, bind?, os?}]`
 (`bind` a name or a list of names; a

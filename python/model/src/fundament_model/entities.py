@@ -163,7 +163,7 @@ MANAGED_MARKER = "fundament.managed"
 # How a play target outside the converge gains root: not at all, sudo, sudo with a password.
 BECOME = frozenset({"none", "sudo", "sudo-password"})
 # The in-host converge's phases, in order; a profile row runs in one.
-PHASES = ("gate", "os", "access", "identity", "storage", "service", "observe", "harden")
+PHASES = ("os", "access", "identity", "storage", "service", "observe", "harden")
 # The order hosts converge in; reboots run it backwards, the hypervisor tier never.
 TIERS = ("appliance", "hypervisor", "identity", "storage", "shared", "client", "hub")
 # The tiers a service type may place its providers in (appliance and hypervisor come from
