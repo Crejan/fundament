@@ -29,7 +29,8 @@ class NodeTunnel:
     endpoint: str  # the anchor's public name
     port: int
     destinations: tuple[str, ...]  # /32s the flows from the tunnel segment reach
-    management_peer: ManagementPeer
+    # fix-20: None where the tunnel holds the anchor's row alone; no consumer reads it yet
+    management_peer: ManagementPeer | None
     keepalive: int
 
 
@@ -75,7 +76,8 @@ def node_tunnel(site: Site, estate: str) -> NodeTunnel:
         prefix=str(seg.prefix), anchor=rows[0].owner, anchor_address=rows[0].address,
         endpoint=f"{found.endpoint}.{site.info.base_domain}", port=port,
         destinations=tuple(sorted(destinations, key=ipaddress.ip_network)),
-        management_peer=ManagementPeer(rows[1].owner, f"{rows[1].address}/32"),
+        management_peer=ManagementPeer(rows[1].owner, f"{rows[1].address}/32")
+        if len(rows) > 1 else None,
         keepalive=NODE_KEEPALIVE)
 
 

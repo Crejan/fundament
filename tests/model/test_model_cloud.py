@@ -127,6 +127,19 @@ def test_the_node_tunnel(site):
         node_tunnel(site, "desk")
 
 
+def test_a_node_tunnel_without_a_management_peer(copy):
+    """fix-20: a booking host that reaches the anchor routed or on its bridge holds no row."""
+    copy.replace("attachments/nodes.yml", "2: {owner: spoke1, interface: wgb, static: true}\n", "")
+    tunnel = node_tunnel(copy.load(), "lab")
+    assert (tunnel.anchor, tunnel.management_peer) == ("anchor1", None)
+    # A peer the estate names needs its row.
+    copy.replace("cloud.yml", "    automation_keys: true\n",
+                 "    automation_keys: true\n    management_peer: spoke1\n")
+    with pytest.raises(ModelError, match="estate lab: management_peer spoke1 holds no row on "
+                                         "tunnel nodes"):
+        copy.load()
+
+
 @pytest.mark.parametrize("rel, old, new, problem", [
     ("cloud.yml", "    booking: booking\n", "    booking: wiki\n",
      "estate lab: booking wiki is no cloud-booking service"),
@@ -159,11 +172,11 @@ def test_the_node_tunnel(site):
     ("cloud.yml", "    warm: {warm: 2, per_pair: 1, max: 4}\n", "    warm: {warm: 2}\n",
      "estate lab warm: missing per_pair, max"),
     ("attachments/nodes.yml", "1: {owner: anchor1", "3: {owner: anchor1",
-     "segment nodes: a node tunnel holds two rows, the anchor's at host index 1"),
+     "segment nodes: a node tunnel holds the anchor's row at host index 1"),
     ("attachments/nodes.yml", "2: {owner: spoke1, interface: wgb, static: true}\n",
      "2: {owner: spoke1, interface: wgb, static: true}\n"
      "3: {owner: hv1, interface: vmbr0, static: true}\n",
-     "segment nodes: a node tunnel holds two rows, the anchor's at host index 1 and the "
+     "segment nodes: a node tunnel holds the anchor's row at host index 1 and at most the "
      "management peer's; found 3"),
     ("attachments/nodes.yml", "1: {owner: anchor1, interface: wgn",
      "1: {owner: spoke1, interface: wgb",
@@ -181,8 +194,7 @@ def test_the_node_tunnel(site):
     ("cloud.yml", "    node_class: cloud-node\n", "    node_class: workstation\n",
      "estate lab: node_class workstation admits no cloud_vm (machine, vm)"),
     ("segments.yml", "  prefix: 198.51.100.64/27\n", "  prefix: 198.51.100.64/30\n",
-     "segment nodes: prefix 198.51.100.64/30 leaves no node address beyond the anchor's and "
-     "the management peer's"),
+     "segment nodes: prefix 198.51.100.64/30 leaves no node address beyond the tunnel's rows"),
     ("cloud.yml", 'name: "_ex_ debian 12"', 'name: "debian 12"',
      "cloud.yml template debian 12: the name does not start with cloudy's image_prefix '_ex_'"),
     ("cloud.yml", "     note: the service VMs' base}\n", "     note: the service VMs' base}\n"

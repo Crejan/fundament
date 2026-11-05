@@ -80,7 +80,10 @@ Load-bearing rules:
   holds the node tunnel's second row, the WireGuard peer the anchor keeps for
   management. Default the booking host; a live estate whose tunnel runs on the
   standby names it there. Anything but the booking host or the standby is
-  refused, and so is a second row of another host.
+  refused, and so is a second row of another host. The row is optional
+  (fix-20): a booking host that reaches the anchor routed (through the site's
+  VPN) or on the anchor's own bridge needs none; a `management_peer` the estate
+  names needs it.
 - **The group has a gid**: it is the booked nodes' primary group on both
   backends ([people.md#estate-persons](people.md#estate-persons)).
 - **The endpoint is a dynamic public record.** The anchor's provider
@@ -101,12 +104,13 @@ and are the README's.
 ## The node tunnel
 
 A segment of role `node-tunnel` carries the nodes' /32s, allocated at run
-time by the booking service, so the model holds only two rows: the first
-host index is the anchor's, the next the active booking host's, the one
-management peer. A third row is refused (one management peer
-per anchor, the assumption the node-push contract and the reconciler state).
-Both rows sit on WireGuard interfaces; the segment has no pool, and its
-prefix leaves at least one host address beyond the two rows. These shape
+time by the booking service, so the model holds one or two rows: the first
+host index is the anchor's, the next, where there is one, the active booking
+host's, the one management peer (fix-20: optional, `node_tunnel`'s
+`management_peer` is then None; nothing reads it yet). A third row is refused
+(one management peer per anchor, the assumption the node-push contract and the
+reconciler state). The rows sit on WireGuard interfaces; the segment has no
+pool, and its prefix leaves at least one host address beyond the rows. These shape
 checks run on every `node-tunnel` segment, whether an estate names it or
 not; the estate check adds only who holds the rows (the anchor, the
 booking host).

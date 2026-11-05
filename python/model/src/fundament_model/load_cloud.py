@@ -217,24 +217,25 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
 
 
 def _check_tunnel(site: Site, name: str, addresses: list[Address]) -> list[str]:
-    """Every node-tunnel segment, an estate's or not: two rows, the anchor's at the first
-    host index and the management peer's, both on wireguard interfaces, and room for at
-    least one node /32 beyond them."""
+    """Every node-tunnel segment, an estate's or not: the anchor's row at the first host
+    index and at most one more, the management peer's (fix-20: a booking host that reaches
+    the anchor routed or on its bridge needs none), all on wireguard interfaces, and room for
+    at least one node /32 beyond them."""
     where = f"segment {name}"
     out = []
     rows = sorted((a for a in addresses if a.segment == name), key=lambda a: a.index)
-    if len(rows) != 2 or rows[0].index != 1:
-        out.append(f"{where}: a node tunnel holds two rows, the anchor's at host index 1 "
-                   f"and the management peer's; found {len(rows)}")
+    if len(rows) not in (1, 2) or rows[0].index != 1:
+        out.append(f"{where}: a node tunnel holds the anchor's row at host index 1 and at "
+                   f"most the management peer's; found {len(rows)}")
     for rec in rows:
         iface = next((i for i in site.hosts[rec.owner].interfaces or ()
                       if i.name == rec.interface), None)
         if iface is None or iface.type != "wireguard":
             out.append(f"{where}: {rec.owner}'s row is not on a wireguard interface")
     hosts = site.segments[name].prefix.num_addresses - 2
-    if hosts < 3:
+    if hosts < max(len(rows), 1) + 1:
         out.append(f"{where}: prefix {site.segments[name].prefix} leaves no node address "
-                   "beyond the anchor's and the management peer's")
+                   "beyond the tunnel's rows")
     return out
 
 
@@ -289,9 +290,10 @@ def _check_estate(site: Site, estate: Estate, addresses: list[Address],
     rows = sorted((a for a in addresses if a.segment == estate.tunnel), key=lambda a: a.index)
     anchors = [anchor.provider_host] if anchor is not None and anchor.provider_host else []
     bookers = [booking.provider_host] if booking is not None and booking.provider_host else []
-    # One row for the anchor at the first host index, one for the management peer
-    # (decision 33): its own fact (lab-fix-d), the booking host unless the estate names
-    # the standby, which may hold the tunnel while the booking service runs elsewhere.
+    # One row for the anchor at the first host index, and where the booking host reaches
+    # the anchor only through the tunnel one for the management peer (decision 33; fix-20:
+    # optional): its own fact (lab-fix-d), the booking host unless the estate names the
+    # standby, which may hold the tunnel while the booking service runs elsewhere.
     # The row count and interfaces are the segment's check (_check_tunnel); here who.
     if rows and rows[0].index == 1 and rows[0].owner not in anchors:
         out.append(f"{where}: tunnel {estate.tunnel}'s first host index holds the anchor's "
@@ -302,6 +304,9 @@ def _check_estate(site: Site, estate: Estate, addresses: list[Address],
         out.append(f"{where}: management_peer {estate.management_peer} is neither the "
                    f"booking host ({', '.join(bookers) or 'none'}) nor its standby "
                    f"({estate.standby or 'none'})")
+    elif estate.management_peer is not None and len(rows) < 2:
+        out.append(f"{where}: management_peer {estate.management_peer} holds no row on "
+                   f"tunnel {estate.tunnel}; give it the second row or leave it out")
     elif len(rows) == 2 and rows[1].owner not in peers:
         out.append(f"{where}: tunnel {estate.tunnel}'s second row is the management peer's "
                    f"({', '.join(peers) or 'the booking host'}), not {rows[1].owner}'s; "
