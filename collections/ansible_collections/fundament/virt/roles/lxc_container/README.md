@@ -1,8 +1,8 @@
 # lxc_container
 
-The node's containers: `pct create` when absent, then on every run NICs, resolver, size, autostart,
+The node's containers: `pct create` when absent, then on every run hostname, NICs, resolver, size, autostart,
 mounts, features, device and idmap lines and startup reconciled against `pct config`, start, a
-reboot when features or devices changed, bootstrap over `pct exec` (python3, sshd, the automation
+reboot when features, devices or the hostname changed, bootstrap over `pct exec` (python3, sshd, the automation
 key, the sshd drop-in), the inbound firewall from outside. The guest's own converge is its own host's
 profile, in a later tier; `pct exec` is only for what must precede the first ssh.
 
@@ -16,6 +16,9 @@ the live config holds, a new one takes the lowest free number, a pinned `slot` t
 is refused, and a number the model no longer has is named and left (removal by hand). `resolv.conf` is regenerated at
 start only, so a changed resolver is also written live; a guest whose `resolver_owner` is `mesh` gets
 none, its mesh client writes the file. A firewall with an interface rule is refused.
+The guest's name is the node's: `pct` writes the hostname's first label to `/etc/hostname` and
+`<net0 address> <fqdn> <label>` between its markers in `/etc/hosts` at every start, and `base` writes
+neither; a renamed running guest is rebooted, since `pct set --hostname` changes the config only.
 A guest's tunnel (a `wireguard` interface with its own attachment) is no NIC: the node bridges nothing
 for it, the guest dials it itself (`wireguard_spoke`), and the node loads the `wireguard` module now
 and at boot, since a container holds `net_admin` in its own namespace but never `sys_module`.

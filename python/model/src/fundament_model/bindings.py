@@ -189,6 +189,25 @@ def hosts_address(site: Site, host: str) -> str | Refusal:
     return rec.address
 
 
+def host_name_fqdn(site: Site, host: str) -> str:
+    """The name a host answers to as itself: a realm member's realm name, else its FQDN;
+    empty without one. base writes it, or the node gives it to an LXC guest (fix-18)."""
+    return (realm_name(site, host) if realm_member(site, host) else fqdn(site, host)) or ""
+
+
+def names_by_node(site: Site, host: str) -> bool:
+    """fix-18: the host is a container of a node that runs lxc_container. `pct` rewrites its
+    /etc/hostname and its section of /etc/hosts from the config's `hostname` at every start,
+    so the node owns the name and base leaves both files alone."""
+    from .profile_table import role_list  # profile_table imports the catalogue, which imports us
+
+    h = require_host(site, host)
+    if h.kind != "container" or h.placement is None:
+        return False
+    return any(e.role == "fundament.virt.lxc_container"
+               for e in role_list(site, h.placement.parent))
+
+
 def bind_base(site: Site, host: str) -> dict[str, Any]:
     """Name, mirrors, time and locale, chrony's servers, and the
     address of the hosts line where the class keeps no loopback line."""
@@ -220,8 +239,7 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
         "base_host_name": host,
         # A member's hostname is its realm name: the directory's install and restore compare
         # the two, and its role would otherwise fight this one over /etc/hostname.
-        "base_fqdn": (realm_name(site, host) if realm_member(site, host)
-                      else fqdn(site, host)) or "",
+        "base_fqdn": host_name_fqdn(site, host),
         # lab-fix-d: a member is renamed only where its keytab holds no other principal.
         "base_realm": realm(site).name if realm_member(site, host) else "",
         "base_reenrol": h.reenrol,
@@ -235,6 +253,7 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
         "base_time_upstream": upstream,
         "base_time_allow": allow,
         "base_machine": machine,
+        "base_names_by_node": names_by_node(site, host),
     }
 
 
@@ -909,6 +928,10 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
         modules.update(m for t in spec.tunnels for m in TUNNEL_MODULES.get(t, ()))
         guests[name] = {
             **_guest_common(site, name, spec),
+            # fix-18: the config's hostname, dotted where the model has an FQDN: pct writes
+            # its first label to /etc/hostname and `<net0 address> <fqdn> <label>` into its
+            # section of /etc/hosts at every start (pve-container Setup/Base.pm).
+            "hostname": host_name_fqdn(site, name) or name,
             "image": _image(spec),
             "os_family": os_like(site, name) or "debian",
             "unprivileged": spec.options["unprivileged"],

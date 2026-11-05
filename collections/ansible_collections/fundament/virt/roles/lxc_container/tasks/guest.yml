@@ -50,7 +50,7 @@
     argv: >-
       {{ ['pct', 'create', _vmid,
           lxc_container_template_storage ~ ':vztmpl/' ~ (_ct.image.source | basename),
-          '--hostname', _ct.name,
+          '--hostname', _ct.hostname,
           '--storage', _ct.storage or lxc_container_storage,
           '--rootfs', (_ct.storage or lxc_container_storage) ~ ':' ~ (_ct.disk or lxc_container_disk),
           '--features', _ct.features | join(','),
@@ -75,10 +75,13 @@
   changed_when: false
   check_mode: false
 
-# A vmid another guest holds, or one created by hand: never reconciled into this guest.
+# A vmid another guest holds, or one created by hand: never reconciled into this guest. fix-18:
+# the config names it by its model name (created before) or by the hostname this role sets.
 - name: "Refuse a vmid that holds another guest than {{ _ct.name }}"
   ansible.builtin.assert:
-    that: "('hostname: ' ~ _ct.name) in _ct_config.stdout_lines"
+    that: >-
+      ('hostname: ' ~ _ct.name) in _ct_config.stdout_lines
+      or ('hostname: ' ~ _ct.hostname) in _ct_config.stdout_lines
     fail_msg: >-
       vmid {{ _vmid }} on this node is not {{ _ct.name }}; it is somebody else's guest in that
       slot. Move one of them.
@@ -94,6 +97,31 @@
       and the model says otherwise. Privilege is set at creation: rebuild it (pct destroy
       {{ _vmid }}, then converge); its state is on its datasets.
     quiet: true
+
+# fix-18: the node owns the guest's name. pct writes the hostname's first label to /etc/hostname
+# and `<net0 address> <hostname> <label>` between its markers in /etc/hosts at every start; on a
+# running guest `pct set` changes the config only, so the reboot below applies it.
+- name: "Say whether the real run renames {{ _ct.name }}"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: pct set {{ _vmid }} --hostname (applies at the next start)"
+      - "before: {{ _ct_config.stdout | regex_search('(?m)^hostname: .*') | default('(none)', true) }}"
+      - "after:  hostname: {{ _ct_hostname }}"
+  vars: &ct_hostname_vars
+    _ct_hostname: "{{ _ct.hostname }}"
+  register: _ct_hostname_said
+  when:
+    - ansible_check_mode
+    - &ct_hostname_when "('hostname: ' ~ _ct_hostname) not in _ct_config.stdout_lines"
+  changed_when: true
+
+- name: "Set the hostname of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", --hostname, "{{ _ct_hostname }}"]
+  vars: *ct_hostname_vars
+  register: _ct_hostname_set
+  when: *ct_hostname_when
+  changed_when: true
 
 # Compared marker by marker: Proxmox re-serialises netN sorted and appends type=veth.
 # fix-15: each sync below is announced by the debug before it, over the same comparison (a YAML
@@ -324,21 +352,26 @@
   when: *ct_start_when
   changed_when: _ct_start.rc == 0
 
-# Features and device lines apply at start only, and the guest's converge needs them live.
+# Features, device lines and the hostname apply at start only, and the guest's converge needs them
+# live (its names: base no longer writes them, fix-18).
 - name: "Say that the real run reboots {{ _ct.name }}, and why"
   ansible.builtin.debug:
     msg: >-
       {{ _ct.name }}: pct reboot {{ _vmid }}, for its
       {{ ((['features'] if _ct_features_set is changed or _ct_features_said is changed else [])
-          + (['device lines'] if _ct_devices_set is changed else [])) | join(' and ') }}
+          + (['device lines'] if _ct_devices_set is changed else [])
+          + (['hostname'] if _ct_hostname_set is changed or _ct_hostname_said is changed else []))
+         | join(' and ') }}
   when:
     - ansible_check_mode
     - &ct_reboot_when1 _ct_status.rc == 0
     - &ct_reboot_when2 _ct_start is not changed and _ct_start_said is not changed
-    - &ct_reboot_when3 _ct_features_set is changed or _ct_features_said is changed or _ct_devices_set is changed
+    - &ct_reboot_when3 >-
+      _ct_features_set is changed or _ct_features_said is changed or _ct_devices_set is changed
+      or _ct_hostname_set is changed or _ct_hostname_said is changed
   changed_when: true
 
-- name: "Reboot {{ _ct.name }} for its changed features or devices"
+- name: "Reboot {{ _ct.name }} for its changed features, devices or hostname"
   ansible.builtin.command:
     argv: [pct, reboot, "{{ _vmid }}"]
   changed_when: true

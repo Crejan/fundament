@@ -136,7 +136,7 @@ and a `prompt` pool must be unlocked before this runs.
 ## lxc_container
 
 Per guest: refuse until its received datasets arrived; make the mount sources no dataset owns; create from
-the template when absent; then on every run reconcile NICs, resolver, size, autostart, mounts, features,
+the template when absent; then on every run reconcile hostname, NICs, resolver, size, autostart, mounts, features,
 device and idmap lines and startup against `pct config`; start; bootstrap; firewall.
 
 Inputs, bound: `lxc_container_guests`, `lxc_container_automation_key`, `lxc_container_modules` (the
@@ -147,6 +147,16 @@ Traps:
 
 - **Create-only values.** A changed privilege or a vmid holding another hostname is refused. A changed
   template, storage or disk size is ignored on an existing guest, without a message; rebuild it.
+- **One owner of the name** (fix-18). At every start `pct` writes the config's `hostname` into the
+  guest: its first label to `/etc/hostname`, and `<net0 address> <hostname> <label>` (with the
+  localhost lines where the file has none) between `# --- BEGIN PVE ---` and `# --- END PVE ---` in
+  `/etc/hosts`, keeping every line outside the markers (pve-container `src/PVE/LXC/Setup/Base.pm`).
+  An edit inside the guest lasts until the next start, so the node owns the name: the record's
+  `hostname` is the guest's realm name on a realm member, else its FQDN, else its model name, and
+  `base` writes neither file on the guest (`base_names_by_node`); no `.pve-ignore` file. `pct set
+  --hostname` on a running guest changes the config only, so a rename reboots it, announced in the
+  dry run with the config line before and after. A vmid whose config names the guest by its model
+  name or by that hostname is the guest's.
 - **Proxmox re-serialises `netN`,** so NICs are compared marker by marker.
 - **A mount is its path, not its number** (fix-16). `pct set -mpN` replaces whatever holds `mpN`
   silently, so the role reads `pct config` first: a path the guest holds keeps its `mpN`, a new path takes

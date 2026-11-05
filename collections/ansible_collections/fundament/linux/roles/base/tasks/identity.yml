@@ -1,6 +1,17 @@
 ---
 # The host's name, hosts line, time zone and locale.
 
+# fix-18: an LXC guest's node writes /etc/hostname (the first label) and `<address> <fqdn>
+# <label>` between its markers in /etc/hosts from the guest's config at every start; an edit
+# here would last until the next one. The node owns the name (lxc_container), base neither
+# file, and no line of the model's remains beyond the node's: no other line is written.
+- name: Leave the name and hosts lines of an LXC guest to its node
+  ansible.builtin.debug:
+    msg: >-
+      {{ base_host_name }}: /etc/hostname and its names in /etc/hosts are the node's, from
+      the guest's config (lxc_container sets its hostname {{ base_fqdn or base_host_name }})
+  when: base_names_by_node
+
 # A member the realm knows by another name keeps it: a new static name breaks its keytab's
 # principal, and the client would unenrol and rejoin (lab-fix-d). identity_client
 # refuses the same difference.
@@ -10,6 +21,7 @@
   when: &base_rename_when
     - base_realm != ''
     - base_set_hostname
+    - not base_names_by_node
     - base_fqdn != ''
 
 - name: Refuse to rename a member enrolled under another principal
@@ -37,6 +49,7 @@
   register: base_hostname_file
   when:
     - base_set_hostname
+    - not base_names_by_node
     - base_fqdn != ''
 
 - name: Say that the real run sets the running name
@@ -55,7 +68,7 @@
     msg: >-
       {{ base_host_name }} has no attachment on a zoned segment: the static name stays,
       the hosts line maps the short name only
-  when: base_fqdn == ''
+  when: [base_fqdn == '', not base_names_by_node]
 
 # FQDN first, so hostname -f answers it and GSSAPI finds its keytab entry (trap 4). The
 # names leave every other line first: a cloud-init 127.0.0.1 line, ::1, an installer's
@@ -71,6 +84,7 @@
     owner: root
     group: root
     mode: "0644"
+  when: not base_names_by_node
 
 # tzdata ships some names as links (UTC, the backward names): a link is followed only
 # while it stays inside /usr/share/zoneinfo.

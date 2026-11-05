@@ -77,6 +77,12 @@ argument_specs:
         type: bool
         default: false
         description: The host is a machine (sleep targets, e2scrub). Bound.
+      base_names_by_node:
+        type: bool
+        default: false
+        description: The host is an LXC guest of a Proxmox node, which writes its
+          /etc/hostname and its names into /etc/hosts at every start from the guest's
+          config; base then writes neither (fix-18). Bound.
       base_set_hostname:
         type: bool
         default: true

@@ -56,7 +56,8 @@ principal),
 `base_hosts_address` (only where `base_hosts_loopback` is false),
 `base_mirror_debian`, `base_mirror_rhel`, `base_timezone`, `base_locale`,
 `base_time_servers` (without the host's own addresses), `base_time_upstream` and
-`base_time_allow` (on an `ntp` provider), `base_machine`. Class
+`base_time_allow` (on an `ntp` provider), `base_machine`, `base_names_by_node` (a
+container of a node that runs `lxc_container`). Class
 values: `base_set_hostname`, `base_hosts_loopback`, `base_journal_cap`,
 `base_packages_extra`, `base_apt_components_*`, `base_apt_pockets_*`.
 
@@ -74,6 +75,11 @@ Traps:
   `base_hosts_loopback` false (`hypervisor`) the address is the model's: a cluster
   node's name on a loopback line breaks the cluster stack's lookup. No address
   derives: a `Refusal`, never a fallback to `127.0.1.1`.
+- An LXC guest's name is its node's (fix-18): `pct` rewrites `/etc/hostname` and its
+  section of `/etc/hosts` from the guest's config at every start, so with
+  `base_names_by_node` base writes neither, nor any other hosts line (the node's
+  `<address> <fqdn> <label>` is every name the model gives the guest), and says so in one
+  line; `lxc_container` sets the hostname ([virt](virt.md#lxc_container)).
 - e2scrub is masked where the root volume group has no free extent, since its reap
   then hangs every boot.
 - chrony's unit drop-in restarts it whenever it stops: a clock past Kerberos
