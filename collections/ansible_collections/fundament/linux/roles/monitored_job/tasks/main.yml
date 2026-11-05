@@ -48,10 +48,12 @@
   loop: "{{ monitored_job_units }}"
   loop_control:
     label: "{{ item.name }}"
+  register: monitored_job_timers
   notify: "monitored_job: reload systemd"
 
 # The timer is enabled, never the service: a timer-driven oneshot with an [Install] section
-# of its own would also run at every boot.
+# of its own would also run at every boot. A dry run skips a timer it would only now write:
+# systemd knows no such unit yet.
 - name: Enable and start the job timers
   ansible.builtin.systemd_service:
     name: "{{ item.name }}.timer"
@@ -61,3 +63,5 @@
   loop: "{{ monitored_job_units }}"
   loop_control:
     label: "{{ item.name }}"
+    index_var: monitored_job_index
+  when: not (ansible_check_mode and monitored_job_timers.results[monitored_job_index] is changed)
