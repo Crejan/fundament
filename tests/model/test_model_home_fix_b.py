@@ -140,7 +140,7 @@ def test_the_backup_job_binding(site, second, copy):
     store = bind_proxmox_backup_job(copy.load(), "hv1")["proxmox_backup_job_storages"]["scratch"]
     assert (store["export"], store["content"], store["nodes"], store["prune"]) == (
         "/srv/scratch", ["backup"], ["hv1"], "keep-last=2")
-    assert store["server"].startswith("store.")
+    assert re.fullmatch(r"[0-9.]+", store["server"])  # the mount table's source
 
 
 def test_the_mesh_peer_binding(second, copy_two):

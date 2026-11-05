@@ -14,3 +14,7 @@ Traps: the share admits the nodes as clients (its `clients`), or the mount fails
 tool's side; a `dir` storage of `virt.yml` is added by the storage phase and only named here.
 The retention is the job's `prune-backups` and the storage's alike. The job's selection is
 by vmid: a guest renumbered in the model is a different guest to the job.
+The storage's server is an address: the tool counts a storage as mounted only when the mount
+table's source is `<server>:<export>`, which an NFSv4 mount records by address, so a named
+server stays inactive while mounted. Server and export are fixed keys of the tool: a storage
+that differs in one is refused; move the jobs off it, remove it and run again.

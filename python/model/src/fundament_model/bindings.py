@@ -76,7 +76,6 @@ from .query import (
     home_mounts,
     hosts_with_class,
     live_names,
-    name_on,
     os_like,
     providers,
     realm_name,
@@ -823,8 +822,11 @@ def bind_proxmox_backup_job(site: Site, host: str) -> dict[str, Any]:
             if segment is None:
                 raise ModelError([f"guest backup {job.name}: no segment both {server} and "
                                   f"every node holds"])
+            # The address, never the name: PVE takes a storage as mounted only when the
+            # mount table's source is `<server>:<export>`, and an NFSv4 mount records the
+            # address, so a named server stays inactive while mounted.
             storages[job.storage] = {
-                "server": name_on(site, server, segment) or _link_address(site, server, segment),
+                "server": _link_address(site, server, segment),
                 "export": share.export, "content": list(job.content), "nodes": nodes,
                 "prune": prune}
         jobs[job.name] = {
