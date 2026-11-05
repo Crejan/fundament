@@ -15,7 +15,7 @@ argument_specs:
         default: {}
         description: Guest name to its record (vmid, hostname (its FQDN where it has one), size, image, nics, nameservers, search,
           resolver_owner (product, or mesh where the guest's mesh client writes resolv.conf),
-          features, devices, idmap, mounts, received, firewall, onboot, startup, operator_run: a run state that is the operator's, fix-20). Bound.
+          features, devices, idmap, mounts, received, firewall, onboot, startup, operator_run, whether its run state is the operator's - fix-20). Bound.
       lxc_container_automation_key:
         type: str
         default: ""
