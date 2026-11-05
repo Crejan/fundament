@@ -65,3 +65,14 @@ def test_a_moved_selection_sets_vmid_and_deletes_the_rest_by_name():
 def test_a_job_without_a_selection_is_refused():
     with pytest.raises(AnsibleFilterError, match="selects all or names guests"):
         vzdump_job_plan("nightly", {**JOB, "all": False, "vmids": []}, [])
+
+
+def test_a_retention_the_tool_stored_in_its_own_order_is_no_change():
+    # The tool sorts the keep-* keys; an API read may answer a mapping.
+    job = {**JOB, "prune": "keep-daily=7,keep-weekly=4,keep-monthly=3"}
+    for live in ("keep-daily=7,keep-monthly=3,keep-weekly=4",
+                 {"keep-daily": "7", "keep-monthly": "3", "keep-weekly": "4"}):
+        assert vzdump_job_plan("nightly", job, [{**LIVE_JOB, "prune-backups": live}])["action"] == ""
+    storage = {**STORAGE, "prune": "keep-daily=7,keep-weekly=4"}
+    live = {**LIVE_STORAGE, "prune-backups": "keep-weekly=4,keep-daily=7"}
+    assert pve_storage_plan("scratch", storage, [live])["action"] == ""

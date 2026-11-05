@@ -21,6 +21,16 @@ def _csv(value):
     return ",".join(sorted(p for p in str(value or "").split(",") if p))
 
 
+def _prune(value):
+    """A retention as the tool stores it, order-free: it sorts the keys, the model need not; a
+    mapping as an API read may answer it."""
+    if isinstance(value, dict):
+        pairs = (f"{k}={v}" for k, v in value.items())
+    else:
+        pairs = (p for p in str(value or "").split(",") if p)
+    return ",".join(sorted(pairs))
+
+
 def _storage_desired(storage, options):
     return {"server": storage["server"], "export": storage["export"],
             "content": _csv(storage["content"]), "nodes": _csv(storage["nodes"]),
@@ -42,6 +52,7 @@ def pve_storage_plan(name, storage, live, options="vers=4.2"):
         raise AnsibleFilterError(f"pve_storage_plan: {name} is a {current.get('type')} storage on "
                                  "the node; the model dumps to an NFS share of that name")
     same = all(_csv(current.get(k, "")) == _csv(v) if k in ("content", "nodes")
+               else _prune(current.get(k)) == _prune(v) if k == "prune-backups"
                else str(current.get(k, "")) == str(v) for k, v in desired.items())
     return {"action": "" if same else "set", "args": [name, *args]}
 
@@ -84,9 +95,12 @@ def vzdump_job_plan(name, job, live):
             return _csv(value)
         if key in ("all", "enabled"):
             return "1" if value in (1, "1", True) else ""
+        if key == "prune-backups":
+            return _prune(value)
         return "" if value is None else str(value)
 
-    same = all(shown(k) == desired.get(k, "") for k in JOB_KEYS)
+    same = all(shown(k) == (_prune(desired[k]) if k == "prune-backups" and k in desired
+                            else desired.get(k, "")) for k in JOB_KEYS)
     gone = [k for k in JOB_KEYS if k not in desired and shown(k)]
     if gone:
         args += ["--delete", ",".join(gone)]
