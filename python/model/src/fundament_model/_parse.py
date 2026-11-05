@@ -120,9 +120,18 @@ OWNED_KEYS = {
 }
 
 
+# Parameters the kernel takes once per target named before the first `:` of the value
+# (`video=efifb:off video=vesafb:off`), so the target is part of the key.
+PER_TARGET = frozenset({"video"})
+
+
 def boot_key(token: str) -> str:
     """The key of a boot-line token, as the kernel reads it: `-` and `_` are equal."""
-    return token.split("=", 1)[0].replace("-", "_")
+    key, _, value = token.partition("=")
+    key = key.replace("-", "_")
+    if key in PER_TARGET and ":" in value:
+        return f"{key}={value.split(':', 1)[0]}"
+    return key
 
 
 def cpu_ids(value: str) -> list[int]:

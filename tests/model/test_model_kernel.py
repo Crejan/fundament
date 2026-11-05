@@ -23,6 +23,12 @@ def test_the_line_is_consoles_then_isolation_then_the_merge(copy):
         "isolcpus=domain,managed_irq,2-4", "nohz_full=2-4", "rcu_nocbs=2-4", "skew_tick=1", "nosmt"]
 
 
+def test_a_parameter_per_target_is_one_key_per_target(copy):
+    # fix-25: `video=` is read once per driver or connector, not once.
+    copy.append("hosts/desk1.yml", "kernel:\n  cmdline: {add: [video=efifb:off, video=vesafb:off]}\n")
+    assert boot_line(copy.load(), "desk1")[-2:] == ["video=efifb:off", "video=vesafb:off"]
+
+
 @pytest.mark.parametrize(("block", "problem"), [
     ("kernel: {cmdline: {add: [console=ttyS0]}}", "console is written by the board's consoles"),
     ("kernel: {cmdline: {add: [a=1], remove: [a]}}", "cmdline adds and removes a"),

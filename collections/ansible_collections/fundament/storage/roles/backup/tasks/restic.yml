@@ -35,7 +35,9 @@
         group: root
         mode: '0755'
 
+    # Not in check mode: the directory above is not there yet, and get_url fails on it.
     - name: Download the release
+      when: not ansible_check_mode
       ansible.builtin.get_url:
         url: "https://github.com/restic/restic/releases/download/v{{ backup_restic_version }}/restic_{{ backup_restic_version }}_linux_{{ backup_restic_arch }}.bz2"
         dest: "/usr/local/lib/fundament-backup/restic_{{ backup_restic_version }}.bz2"
@@ -43,12 +45,11 @@
         owner: root
         group: root
         mode: '0644'
-      register: backup_restic_download
 
     - name: Say what the real run does after the download
       ansible.builtin.debug:
         msg: "check mode: the pinned restic is not downloaded yet; the real run unpacks and installs it"
-      when: ansible_check_mode and backup_restic_download is changed
+      when: ansible_check_mode
 
     - name: Unpack the release
       ansible.builtin.command:
@@ -63,4 +64,4 @@
         owner: root
         group: root
         mode: '0755'
-      when: not (ansible_check_mode and backup_restic_download is changed)
+      when: not ansible_check_mode
