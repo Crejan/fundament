@@ -938,7 +938,9 @@ override, a site renames.
 share)` adds the defaults). SMB: `smb`
   (`writable`, `write_list`, `create_mode`, `directory_mask`,
   `inherit_acls`, `force_group`, `guest_ok`), no `sec`, no `binds`. Both:
-  `owner`, `group`, `mode` (an octal string) of the export directory.
+  `owner`, `group` (a name, or a numeric id where the pool host has no name
+  for it, such as a container's shifted one), `mode` (an octal string) of
+  the export directory.
   `shares_on(site, host, protocol)`.
 
 One mount row serves both homes of a mounted directory: `{host, path, slot?,

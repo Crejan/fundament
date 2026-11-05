@@ -132,6 +132,16 @@ def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
         snapshot_root=c.flag(raw, "snapshot_root", where))
 
 
+def _owner(c: Check, raw: dict, key: str, where: str) -> str | None:
+    """A login, or a numeric id: a container's shifted id has no name on the pool host."""
+    value = raw.get(key)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return str(value)
+    if isinstance(value, str) and value.isdigit():
+        return value
+    return c.login(raw, key, where, default=None)
+
+
 def _share(c: Check, name: str, raw: Any) -> Share | None:
     where = f"share {name}"
     if not c.mapping(raw, where, ("service", "export", "clients"),
@@ -168,8 +178,8 @@ def _share(c: Check, name: str, raw: Any) -> Share | None:
         options=c.names(mount, "options", f"{where} mount") if mount else (),
         classes=c.names(mount, "classes", f"{where} mount") if mount else (),
         binds=mount_rows(c, raw.get("binds"), f"{where} bind"),
-        export_options=options, owner=c.login(raw, "owner", where, default=None),
-        group=c.login(raw, "group", where, default=None),
+        export_options=options, owner=_owner(c, raw, "owner", where),
+        group=_owner(c, raw, "group", where),
         mode=mode if isinstance(mode, str) else None, smb=dict(smb))
 
 

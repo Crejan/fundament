@@ -261,6 +261,18 @@ def test_a_dataset_carries_its_pool_name_on_the_host(second):
         zfs_dataset(second, "tank-hv9")
 
 
+def test_an_export_owner_may_be_a_numeric_id(copy):
+    """A container's shifted id has no name on the pool host."""
+    copy.replace("storage.yml", "    owner: root\n    group: root\n",
+                 "    owner: 101000\n    group: \"100100\"\n")
+    site = copy.load()
+    host = site.services[site.storage.shares["homes"].service].provider_host
+    export = bind_nfs_server(site, host)["nfs_server_exports"]["/srv/homes"]
+    assert (export["owner"], export["group"]) == ("101000", "100100")
+    copy.replace("storage.yml", "    owner: 101000\n", "    owner: -1\n")
+    fails(copy, "share homes: owner -1 is not a login name")
+
+
 def test_sync_false_renders_async(copy):
     copy.replace("storage.yml", "options: {crossmnt: true}",
                  "options: {crossmnt: true, sync: false}")
