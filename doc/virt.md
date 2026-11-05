@@ -148,15 +148,22 @@ Traps:
 - **Create-only values.** A changed privilege or a vmid holding another hostname is refused. A changed
   template, storage or disk size is ignored on an existing guest, without a message; rebuild it.
 - **One owner of the name** (fix-18). At every start `pct` writes the config's `hostname` into the
-  guest: its first label to `/etc/hostname`, and `<net0 address> <hostname> <label>` (with the
-  localhost lines where the file has none) between `# --- BEGIN PVE ---` and `# --- END PVE ---` in
-  `/etc/hosts`, keeping every line outside the markers (pve-container `src/PVE/LXC/Setup/Base.pm`).
-  An edit inside the guest lasts until the next start, so the node owns the name: the record's
-  `hostname` is the guest's realm name on a realm member, else its FQDN, else its model name, and
-  `base` writes neither file on the guest (`base_names_by_node`); no `.pve-ignore` file. `pct set
-  --hostname` on a running guest changes the config only, so a rename reboots it, announced in the
-  dry run with the config line before and after. A vmid whose config names the guest by its model
-  name or by that hostname is the guest's.
+  guest: to `/etc/hostname` its first label on the Debian family (`Setup/Base.pm`) and the whole name
+  on the RHEL family (`Setup/CentOS.pm`, which also sets `HOSTNAME=` in an existing
+  `/etc/sysconfig/network`), and `<net0 address> <hostname> <label>` (with the localhost lines where
+  the file has none) between `# --- BEGIN PVE ---` and `# --- END PVE ---` in `/etc/hosts`, keeping
+  every line outside the markers. An edit inside the guest lasts until the next start, so the node
+  owns the name: the record's `hostname` is the realm name of a realm member or a directory server,
+  else the FQDN, else the model name. `base` writes neither file on the guest (`base_names_by_node`),
+  `freeipa_server` no hosts line (`freeipa_server_names_by_node`); no `.pve-ignore` file.
+- **A rename takes effect at the next start.** `pct set --hostname` on a running guest changes the
+  config only (a fast-plug option); the dry run shows the config line before and after and says so.
+  A rename is never a reboot reason by itself. A vmid whose config names the guest by its model name
+  or by that hostname is the guest's.
+- **The directory server's FQDN.** `ipa-server-install` needs `hostname` to answer the FQDN. The
+  server is RHEL family, whose start writes the whole configured name, so its config hostname, the
+  realm name `freeipa_server_hostname` holds, keeps `/etc/hostname` the FQDN across every start; the
+  role's own hostname task is a no-op there.
 - **Proxmox re-serialises `netN`,** so NICs are compared marker by marker.
 - **A mount is its path, not its number** (fix-16). `pct set -mpN` replaces whatever holds `mpN`
   silently, so the role reads `pct config` first: a path the guest holds keeps its `mpN`, a new path takes

@@ -49,7 +49,7 @@ every earlier kernel or hook change. A container gets `base`, `admin_keys`,
 Package prerequisites, name, time zone, locale, time sources, journal cap and, on
 a machine, masked sleep targets and e2scrub. Reboots nothing.
 
-Inputs bound by `bind_base`: `base_host_name`, `base_fqdn` (`query.fqdn`, a realm member's
+Inputs bound by `bind_base`: `base_host_name`, `base_fqdn` (`query.fqdn`, a realm member's or directory server's
 `query.realm_name`), `base_realm` and `base_reenrol` (a member's realm and its host's
 `realm.reenrol`: the static name is not written over a keytab holding another host
 principal),
@@ -76,7 +76,8 @@ Traps:
   node's name on a loopback line breaks the cluster stack's lookup. No address
   derives: a `Refusal`, never a fallback to `127.0.1.1`.
 - An LXC guest's name is its node's (fix-18): `pct` rewrites `/etc/hostname` and its
-  section of `/etc/hosts` from the guest's config at every start, so with
+  section of `/etc/hosts` from the guest's config at every start (`base_fqdn` and that
+  hostname: a realm member's or directory server's realm name, else the FQDN), so with
   `base_names_by_node` base writes neither, nor any other hosts line (the node's
   `<address> <fqdn> <label>` is every name the model gives the guest), and says so in one
   line; `lxc_container` sets the hostname ([virt](virt.md#lxc_container)).

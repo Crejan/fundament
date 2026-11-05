@@ -1,7 +1,7 @@
 ---
 # The host's name, hosts line, time zone and locale.
 
-# fix-18: an LXC guest's node writes /etc/hostname (the first label) and `<address> <fqdn>
+# fix-18: an LXC guest's node writes /etc/hostname (first label or whole name by family) and `<address> <fqdn>
 # <label>` between its markers in /etc/hosts from the guest's config at every start; an edit
 # here would last until the next one. The node owns the name (lxc_container), base neither
 # file, and no line of the model's remains beyond the node's: no other line is written.

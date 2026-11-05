@@ -190,9 +190,11 @@ def hosts_address(site: Site, host: str) -> str | Refusal:
 
 
 def host_name_fqdn(site: Site, host: str) -> str:
-    """The name a host answers to as itself: a realm member's realm name, else its FQDN;
-    empty without one. base writes it, or the node gives it to an LXC guest (fix-18)."""
-    return (realm_name(site, host) if realm_member(site, host) else fqdn(site, host)) or ""
+    """The name a host answers to as itself: a realm member's or a directory server's realm
+    name (the server's install takes it as its hostname), else its FQDN; empty without one.
+    base writes it, or the node gives it to an LXC guest (fix-18)."""
+    in_realm = realm_member(site, host) or host in realm(site).servers
+    return (realm_name(site, host) if in_realm else fqdn(site, host)) or ""
 
 
 def names_by_node(site: Site, host: str) -> bool:
@@ -1083,6 +1085,7 @@ def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
         "freeipa_server_realm": info.name,
         "freeipa_server_domain": info.domain,
         "freeipa_server_hostname": _fqdn_or_refusal(site, host, "the directory server"),
+        "freeipa_server_names_by_node": names_by_node(site, host),  # fix-18
         "freeipa_server_admin_password": Lookup(f"service/{name}/admin-password"),
         "freeipa_server_dirman_password": Lookup(
             f"service/{name}/directory-manager-password"),

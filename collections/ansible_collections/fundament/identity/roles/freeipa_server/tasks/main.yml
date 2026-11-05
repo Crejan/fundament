@@ -2,6 +2,8 @@
 # freeipa_server: the realm, then everything converged on it. A restored copy holds a realm
 # it received: no bootstrap, no backup, no issuance, no HBAC converge, by one attribute.
 
+# On an LXC guest the node's start writes the same FQDN (its config hostname, the realm
+# name; PVE's RHEL family setup writes the full name), so this is a no-op there (fix-18).
 - name: Ensure the hostname is the server's FQDN
   ansible.builtin.hostname:
     name: "{{ freeipa_server_hostname }}"
@@ -14,6 +16,9 @@
     line: >-
       {{ ansible_facts['default_ipv4']['address'] | default('127.0.1.1') }}
       {{ freeipa_server_hostname }} {{ freeipa_server_hostname.split('.')[0] }}
+  # fix-18: on an LXC guest the node's start maps the FQDN to net0's address between its
+  # markers; a line here would be rewritten by every start and written again by every run.
+  when: not freeipa_server_names_by_node
 
 - name: Install the FreeIPA server packages
   ansible.builtin.dnf:

@@ -21,3 +21,4 @@ bound:
 - freeipa_server_grants
 - freeipa_server_rbac_roles
 - freeipa_server_accounts
+- freeipa_server_names_by_node
