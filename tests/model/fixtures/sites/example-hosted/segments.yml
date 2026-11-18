@@ -1,0 +1,5 @@
+office:
+  role: internal
+  prefix: 192.0.2.0/26
+  prefix6: 2001:db8:3:10::/64
+  gateway: 1

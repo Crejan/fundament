@@ -9,6 +9,9 @@ docs_portal_client_id: ""
 docs_portal_client_secret: ""
 docs_portal_cookie_secret: ""
 docs_portal_allowed_groups: []
+docs_portal_oauth2_provider: oidc
+docs_portal_google_admin_email: ""
+docs_portal_google_service_account: ""
 docs_portal_oauth2_version: "7.15.3"
 docs_portal_oauth2_sha256: "0ae5a43adde4d6c5081ba018e70a76041f496377b12a173da36b419082dd1ab6"
 docs_portal_oauth2_user: oauth2-proxy

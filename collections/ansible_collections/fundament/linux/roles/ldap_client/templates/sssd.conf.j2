@@ -1,0 +1,50 @@
+# Written whole by fundament ldap_client: the hosted directory over LDAPS with this host's
+# client certificate. No services line: the responders are socket-activated and refuse
+# to start beside one.
+[sssd]
+domains = {{ ldap_client_domain }}
+
+[domain/{{ ldap_client_domain }}]
+id_provider = ldap
+auth_provider = ldap
+# Who may log in: the groups the host's classes admit. An empty list denies, because
+# the simple provider with no rule admits everyone.
+{% if ldap_client_access_groups %}
+access_provider = simple
+simple_allow_groups = {{ ldap_client_access_groups | join(', ') }}
+{% else %}
+access_provider = deny
+{% endif %}
+ldap_uri = {{ ldap_client_uri }}
+ldap_search_base = {{ ldap_client_search_base }}
+ldap_user_search_base = {{ ldap_client_user_base }}
+ldap_group_search_base = {{ ldap_client_group_base }}
+# The provider binds no DN: the client certificate is the credential.
+ldap_tls_cert = /etc/sssd/ldap/client.crt
+ldap_tls_key = /etc/sssd/ldap/client.key
+# Not the vendor example's `never`: the server's certificate is public and is verified.
+ldap_tls_cacert = {{ ldap_client_cacert }}
+ldap_tls_reqcert = demand
+ldap_schema = rfc2307bis
+ldap_user_uuid = entryUUID
+ldap_groups_use_matching_rule_in_chain = true
+ldap_initgroups_use_matching_rule_in_chain = true
+ldap_user_ssh_public_key = sshPublicKey
+enumerate = false
+min_id = {{ ldap_client_min_id }}
+max_id = {{ ldap_client_max_id }}
+# The user's private group is synthesised at gid = uid; no directory group carries it.
+auto_private_groups = true
+# The directory's homeDirectory default is no per-user path.
+override_homedir = /home/%u
+shell_fallback = /bin/bash
+cache_credentials = true
+account_cache_expiration = {{ ldap_client_offline_days }}
+
+[nss]
+homedir_substring = /home
+
+[pam]
+offline_credentials_expiration = {{ ldap_client_offline_days }}
+
+[ssh]

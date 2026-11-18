@@ -22,6 +22,29 @@ local site the same person rows render local users and their SMB
 credentials, and service and shared accounts become local users too
 ([Local users](#local-users)); there is no separate share-account entity.
 
+## A hosted directory
+
+`backend(site)` is `hosted-ldap` where `site.yml` names a provider of type `hosted-ldap`
+and no directory service is active (both at once are refused: one user store). The
+people are a hosted workspace directory's: users, POSIX ids, groups and SSH public keys
+live at the provider, and hosts read them live over its LDAP with one client certificate
+per host ([../linux.md#ldap_client](../linux.md#ldap_client)). There is no realm, no
+Kerberos, no HBAC and no sync job.
+
+- The provider entry states the `ldaps://` URI, the user and group search bases and
+  `id_range: {first, last}`, the ids the provider hands out (from `entities.FIRST_ID` up).
+- `persons.yml` may be empty. A person row the site keeps (for a profile or a delivery)
+  is a directory site's: `groups` refused, `uid` a pin inside the range.
+- `identity.yml` `groups` name the provider's groups by their LDAP `cn`, with `gid` as
+  the provider holds it (a pin inside the range); `access` and `grants` work as on a
+  directory site, enforced by SSSD's access provider and one sudoers drop-in. A group
+  without a POSIX gid at the provider is invisible to SSSD, so a grant's group needs one.
+- `realm` is optional; its `hbac`, `domain` and `id_range` are refused, and so is a
+  `keytab` account. `local_users` is empty, as on a directory site; `estate_persons` and
+  `vpn_identities` give no persons (the provider answers).
+- Every converged host has the imported slot `host/<host>/ldap-client`, a record
+  `{certificate, key}` issued in the provider's console (gate `stop`).
+
 ## Converged hosts
 
 A host is converged when it has the product class `managed`
@@ -473,6 +496,9 @@ entry)`: a type's providers, a class's hosts.
 - On a local site, a `uid` for every service and shared account and a gid
   for their groups, uids kept off gids; `known_by` where a shared password must rotate with its
   knowers.
+
+On a hosted-ldap site, a `hosted-ldap` provider in `site.yml`, the groups with the
+provider's gids, `access` and `grants`, and each converged host's `ldap-client` record.
 
 `fundament.linux.local_accounts` renders local users, their groups and the
 host's grants on a local site ([../linux.md#local_accounts](../linux.md#local_accounts)).

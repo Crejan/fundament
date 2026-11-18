@@ -38,6 +38,7 @@ fundament = "fundament_cli:main"
 
 [project.entry-points."fundament.commands"]
 check = "fundament_cli.check:main"
+clients = "fundament_cli.clients:main"
 converge = "fundament_cli.converge.cli:main"
 play = "fundament_cli.converge.play:main"
 

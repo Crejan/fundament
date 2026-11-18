@@ -122,7 +122,11 @@ resolved path. An unchanged tree is a no-op that burns no retention slot.
 The binding takes the one site of the service without a `target`; two are refused, since a built
 `site_url` assumes the root. A site with a `target` is the `web-hosting` driver's, not this role's.
 The gate's client id is the service's name, its redirect URI `https://<name>/oauth2/callback`
-([model/idp.md](model/idp.md#derived-clients)).
+([model/idp.md](model/idp.md#derived-clients)). With an external issuer whose token carries no
+groups (`groups_api: google`), the gate runs oauth2-proxy's `google` provider: `google_groups` are
+the publication's groups as `<group>@<group_domain>`, looked up as `admin_email` with the service
+account key from `site/provider/<issuer>/service-account`
+([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
 
 Traps:
 
@@ -135,6 +139,8 @@ Traps:
 - `scope` is written out: the gate adds `groups` implicitly and the IdP rejects a scope the client
   does not carry. The claim comes from the client's mapper.
 - `auth_request` copies one `Set-Cookie`: `session_cookie_minimal`.
+- The `google` provider needs the service account's domain-wide delegation of the group read
+  scope and outbound HTTPS to the vendor's directory API; a group is its mail address.
 - The gate's scheme and host are pinned to the canonical name; the listener is plain HTTP.
 - `absolute_redirect off`, or nginx absolutises a redirect with its own port. `open_file_cache off`:
   promote swaps a symlink under the root.

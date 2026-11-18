@@ -18,6 +18,7 @@ from .entities import (
     Publication,
     Site,
 )
+from .hosted import hosted_problems
 from .query import endpoint_segments, providers
 from .resolve import Address, host_addresses
 
@@ -36,6 +37,10 @@ PROVIDER_FIELDS = {
     # ssh_key: the provider's key object new instances authorize, the automation key's.
     "cloud": (("driver", "accounts", "image_prefix"), ("api_base", "regions", "ipv4_only",
                                                        "ingress", "ssh_key")),
+    # hosted-dir: a hosted workspace directory, its LDAP and its id range; an external OIDC
+    # issuer, with the vendor's group API where its ID token carries no groups.
+    "hosted-ldap": (("uri", "users", "groups", "id_range"), ()),
+    "oidc-issuer": (("issuer",), ("groups_api", "admin_email", "group_domain")),
 }
 CHALLENGES = frozenset({"dns-01", "http-01"})
 TRANSPORTS = frozenset({"sftp", "rsync"})
@@ -196,7 +201,7 @@ def provider_problems(site: Site) -> list[str]:
             problems += c.problems
         if kind == "public-dns" and not isinstance(spec.get("deletes", False), bool):
             problems.append(f"{where}: deletes is true or false")
-    return problems
+    return problems + hosted_problems(site)
 
 
 def _source_problems(raw: Any, where: str) -> list[str]:

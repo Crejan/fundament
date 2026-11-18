@@ -1,0 +1,15 @@
+---
+# The whole configuration is tested before every reload, and a reload never stops a
+# listening sshd.
+
+- name: "ldap_client: test the sshd configuration"
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -t]
+  changed_when: false
+  listen: "ldap_client: check and reload sshd"
+
+- name: "ldap_client: reload sshd"
+  ansible.builtin.systemd_service:
+    name: "{{ ldap_client_sshd_unit }}"
+    state: reloaded
+  listen: "ldap_client: check and reload sshd"

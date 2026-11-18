@@ -45,6 +45,7 @@ from .entities import (
 )
 from .errors import ModelError
 from .guests import TUNNEL_ROLES, GuestSpec, Nic, backup_nodes, cluster_of, guest, reach_hop
+from .hosted import external_issuer, hosted_ldap
 from .hostnet import accept_ra, default_of, default_route, routes, uplink_of
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
@@ -53,6 +54,7 @@ from .operations import install_layout
 from .people import (
     active_accounts,
     active_grants,
+    admitted,
     directory_services,
     grants_on,
     hbac,
@@ -1487,6 +1489,11 @@ def bind_docs_portal(site: Site, host: str) -> dict[str, Any]:
     port = next(e.ports.first for e in svc.endpoints if e.name == "http")
     pub = svc.publish[0] if svc.publish else None
     gated = pub is not None and pub.auth[0] == "oidc"
+    groups = list(pub.auth[1]) if gated else []
+    # hosted-dir: an external issuer whose ID token carries no groups; the gate asks the
+    # vendor's group API, where a group is its mail address.
+    external = external_issuer(site)
+    api = external.groups_api if external is not None and gated else None
     return {
         "docs_portal_server_name": (
             f"{pub.names[0]}.{site.info.base_domain}" if pub else
@@ -1500,7 +1507,12 @@ def bind_docs_portal(site: Site, host: str) -> dict[str, Any]:
         "docs_portal_client_secret": (
             Lookup(f"service/{svc.name}/oidc-client-secret") if gated else ""),
         "docs_portal_cookie_secret": Lookup(f"service/{svc.name}/cookie-secret") if gated else "",
-        "docs_portal_allowed_groups": list(pub.auth[1]) if gated else [],
+        "docs_portal_allowed_groups": (
+            [f"{g}@{external.group_domain}" for g in groups] if api else groups),
+        "docs_portal_oauth2_provider": api or "oidc",
+        "docs_portal_google_admin_email": (external.admin_email or "") if api else "",
+        "docs_portal_google_service_account": (
+            Lookup(f"site/provider/{external.name}/service-account") if api else ""),
     }
 
 
@@ -2556,6 +2568,41 @@ def bind_local_accounts(site: Site, host: str) -> dict[str, Any]:
             for u in sorted(users, key=lambda u: u.name)],
         "local_accounts_groups": dict(sorted(gids.items())),
         "local_accounts_grants": [
+            {"name": g.name, "group": g.group or "", "account": g.account or "",
+             "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}
+            for g in grants_on(site, host)],
+    }
+
+
+def _common_base(*dns: str) -> str | Refusal:
+    """The longest DN suffix the bases share."""
+    parts = [[r.strip() for r in dn.split(",")][::-1] for dn in dns]
+    shared = []
+    for rdns in zip(*parts, strict=False):
+        if any(r.lower() != rdns[0].lower() for r in rdns):
+            break
+        shared.append(rdns[0])
+    return ",".join(shared[::-1]) or Refusal(
+        "the hosted directory's user and group bases share no suffix")
+
+
+def bind_ldap_client(site: Site, host: str) -> dict[str, Any]:
+    """hosted-dir: the hosted directory's LDAP, the host's client certificate, the groups
+    its access admits and its sudo grants."""
+    require_host(site, host)
+    hosted = hosted_ldap(site)
+    if hosted is None:
+        raise ModelError([f"site {site.info.name}: no hosted-ldap provider"])
+    return {
+        "ldap_client_uri": hosted.uri,
+        "ldap_client_search_base": _common_base(hosted.users, hosted.groups),
+        "ldap_client_user_base": hosted.users,
+        "ldap_client_group_base": hosted.groups,
+        "ldap_client_min_id": hosted.id_range[0],
+        "ldap_client_max_id": hosted.id_range[1],
+        "ldap_client_tls": Lookup(f"host/{host}/ldap-client"),
+        "ldap_client_access_groups": sorted(admitted(site, host)),
+        "ldap_client_grants": [
             {"name": g.name, "group": g.group or "", "account": g.account or "",
              "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}
             for g in grants_on(site, host)],

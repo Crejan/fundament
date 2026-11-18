@@ -1,0 +1,14 @@
+sshd:
+  type: ssh
+  provided_by: {class: managed}
+handbook:
+  type: static-site
+  provided_by: {host: docs}
+  segments: [office]
+  endpoints:
+    http: {port: 8445, proto: tcp}
+  params:
+    sites:
+      guide: {auth: {oidc: {groups: [engineers]}}}
+  publish:
+    - {names: [handbook], via: self, auth: {oidc: {groups: [engineers]}}}

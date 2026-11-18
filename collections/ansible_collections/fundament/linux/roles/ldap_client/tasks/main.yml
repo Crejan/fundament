@@ -1,0 +1,240 @@
+---
+# ldap_client: users, groups, keys and access from a hosted directory, read live over its
+# LDAP with this host's client certificate; SSSD caches them for offline login.
+
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ldap_client_uri is match(ldap_client_ldaps)
+      - ldap_client_min_id | int >= 1000
+      - ldap_client_min_id | int < ldap_client_max_id | int
+      - ldap_client_tls.certificate is defined and 'BEGIN CERTIFICATE' in ldap_client_tls.certificate
+      - ldap_client_tls.key is defined and 'PRIVATE KEY' in ldap_client_tls.key
+      - ldap_client_offline_days | int >= 0
+    fail_msg: >-
+      ldap_client needs the Debian family, an ldaps:// URI, an id range from 1000 up, and the
+      host's slot ldap-client as a record {certificate, key} in PEM (imported from the
+      provider's console: fundament secret put host/<host>/ldap-client --kind record)
+  no_log: true
+
+- name: Install SSSD with its LDAP backend, PAM and NSS modules
+  ansible.builtin.apt:
+    name: "{{ ldap_client_packages }}"
+    state: present
+  register: ldap_client_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: SSSD is not installed yet; the real run configures and starts it"
+  when: ansible_check_mode and ldap_client_install is changed
+
+# The key is readable by the user SSSD runs as: root, or `sssd` where the package drops
+# privileges.
+- name: Look for an unprivileged SSSD user
+  ansible.builtin.getent:
+    database: passwd
+    key: sssd
+    fail_key: false
+
+- name: Create the client certificate directory
+  ansible.builtin.file:
+    path: /etc/sssd/ldap
+    state: directory
+    owner: root
+    group: "{{ ldap_client_tls_group }}"
+    mode: "0750"
+
+# Literal destinations: the role surface reads a template written to a computed path as
+# apt text; the template's ldap_tls_cert and ldap_tls_key name these paths.
+- name: Write the client certificate
+  ansible.builtin.template:
+    src: client.crt.j2
+    dest: /etc/sssd/ldap/client.crt
+    owner: root
+    group: "{{ ldap_client_tls_group }}"
+    mode: "0640"
+  no_log: true
+  register: ldap_client_tls_cert
+
+- name: Write the client key
+  ansible.builtin.template:
+    src: client.key.j2
+    dest: /etc/sssd/ldap/client.key
+    owner: root
+    group: "{{ ldap_client_tls_group }}"
+    mode: "0640"
+  no_log: true
+  register: ldap_client_tls_key
+
+- name: Create the SSSD unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/sssd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Start SSSD after the network and restart it when it dies
+  ansible.builtin.copy:
+    src: sssd-override.conf
+    dest: /etc/systemd/system/sssd.service.d/fundament.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: ldap_client_sssd_unit
+
+- name: Reload systemd after the SSSD drop-in changed
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: ldap_client_sssd_unit is changed
+
+# Checked before it replaces the file SSSD runs on: a refused configuration never lands.
+- name: Write SSSD's configuration
+  ansible.builtin.template:
+    src: sssd.conf.j2
+    dest: /etc/sssd/sssd.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: /usr/sbin/sssctl config-check -c %s
+  register: ldap_client_sssd_conf
+  when: not (ansible_check_mode and ldap_client_install is changed)
+
+- name: Restart SSSD on the checked configuration and certificate
+  ansible.builtin.systemd_service:
+    name: sssd.service
+    enabled: true
+    state: "{{ 'restarted' if ldap_client_sssd_conf is changed or ldap_client_tls_cert is changed
+               or ldap_client_tls_key is changed
+               else 'started' }}"
+  when: not (ansible_check_mode and ldap_client_install is changed)
+
+- name: Run the responder sockets
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: "{{ ldap_client_sockets }}"
+  when: not (ansible_check_mode and ldap_client_install is changed)
+
+# libnss-sss adds sss on install only; a file edited since keeps its lines. files first: a
+# local user decides before the directory, and the host stays usable with it down.
+- name: Look users, groups and shadow entries up in SSSD after the files
+  ansible.builtin.replace:
+    path: /etc/nsswitch.conf
+    regexp: '^(passwd|group|shadow):((?:(?!\bsss\b).)*)$'
+    replace: '\1:\2 sss'
+
+# The PAM stacks stay pam-auth-update's: libpam-sss ships the sss profile, the product
+# adds the local-accounts jump and turns on mkhomedir, then checks what was written.
+- name: Install the profile that lets local accounts' sessions skip pam_sss
+  ansible.builtin.copy:
+    src: fundament-localuser
+    dest: /usr/share/pam-configs/fundament-localuser
+    owner: root
+    group: root
+    mode: "0644"
+  register: ldap_client_localuser_profile
+
+- name: Read the session stack
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: ldap_client_session_before
+
+- name: Say that the real run enables the sss, home creation and local-accounts profiles
+  ansible.builtin.debug:
+    msg: "pam-auth-update --package --enable sss mkhomedir fundament-localuser"
+  when:
+    - ansible_check_mode
+    - &ldap_client_pam_when >-
+      ldap_client_localuser_profile is changed
+      or 'pam_sss.so' not in ldap_client_session_before.content | b64decode
+      or 'pam_mkhomedir.so' not in ldap_client_session_before.content | b64decode
+      or ldap_client_localuser_session not in
+         (ldap_client_session_before.content | b64decode).splitlines() | map('split') | map('join', ' ')
+  changed_when: true
+
+- name: Enable the sss, home creation and local-accounts profiles
+  ansible.builtin.command:
+    argv: [pam-auth-update, --package, --enable, sss, mkhomedir, fundament-localuser]
+  changed_when: true
+  when: *ldap_client_pam_when
+
+- name: Read the session stack again
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: ldap_client_session
+  when: not ansible_check_mode
+
+- name: Refuse a session stack without SSSD, home creation or the local jump
+  ansible.builtin.assert:
+    that:
+      - "'pam_sss.so' in ldap_client_session_text"
+      - "'pam_mkhomedir.so' in ldap_client_session_text"
+      - ldap_client_localuser_session in ldap_client_session_text.splitlines() | map('split') | map('join', ' ')
+    fail_msg: >-
+      /etc/pam.d/common-session lacks pam_sss, pam_mkhomedir or the pam_localuser jump.
+      pam-auth-update leaves a locally modified stack alone: review the local change, run
+      pam-auth-update --force and converge again
+  vars:
+    ldap_client_session_text: "{{ ldap_client_session.content | b64decode }}"
+  when: not ansible_check_mode
+
+- name: Create the sshd drop-in directory
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Root keeps the key file admin_keys writes: a hung responder never holds root's login.
+- name: Write the sshd drop-ins for the directory's keys
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/ssh/sshd_config.d/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  loop: [03-fundament-root-keys.conf, 50-fundament-keys.conf]
+  notify: "ldap_client: check and reload sshd"
+
+- name: Write the grants
+  ansible.builtin.template:
+    src: sudoers.j2
+    dest: /etc/sudoers.d/fundament-grants
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  when: ldap_client_grants | length > 0
+
+- name: Remove the grants file when the host has no grant
+  ansible.builtin.file:
+    path: /etc/sudoers.d/fundament-grants
+    state: absent
+  when: ldap_client_grants | length == 0
+
+# A probe, not a gate: an unreachable directory leaves the host usable from the cache, and
+# the run says so instead of failing.
+- name: Ask SSSD whether the directory is online
+  ansible.builtin.command:
+    argv: [sssctl, domain-status, "{{ ldap_client_domain }}", --online]
+  register: ldap_client_online
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and ldap_client_install is changed)
+
+- name: Report a directory SSSD cannot reach
+  ansible.builtin.debug:
+    msg: >-
+      SSSD reports the hosted directory offline ({{ ldap_client_online.stdout | default('') | trim }});
+      check the client certificate, the provider's access settings for this client and
+      outbound 636 to {{ ldap_client_uri }}
+  when:
+    - ldap_client_online.stdout is defined
+    - "'Online status: Online' not in ldap_client_online.stdout"
+  changed_when: true

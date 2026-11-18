@@ -54,8 +54,8 @@ from .load_storage import backups_of, check_storage, storage_of
 from .load_svc import check_forwards, services_of, validate_dhcp, validate_services
 from .load_virt import check_guests, check_mounts, virt_of
 from .machine import check_kernels
+from .people import backend as backend_of
 from .people import converged
-from .people import directory_services as directory_services_of
 from .profile_table import check_table
 from .resolve import resolve_addresses, resolve_names
 from .secret_slots import derive
@@ -433,8 +433,8 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         check_forwards(c, site, addresses)
     validate_policy(c, site)
     if not c.problems:  # derived flows read the services and groups validated above
-        c.problems += check_identity(site, bool(directory_services_of(site)))
-        c.problems += check_people(site, bool(directory_services_of(site)))
+        c.problems += check_identity(site, backend_of(site))
+        c.problems += check_people(site, backend_of(site))
     if not c.problems:
         c.problems += check_edge(site, addresses)
         c.problems += check_idp(site)

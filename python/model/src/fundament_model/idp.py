@@ -15,6 +15,7 @@ from typing import Any
 from ._check import ref_entity
 from .entities import ACCESS_ALL, MANAGED_MARKER, Service, Site
 from .errors import ModelError
+from .hosted import external_issuer
 from .people import active_accounts, active_grants, directory_services, recovery_group
 from .query import endpoint_segments, name_on, providers, realm_name
 from .resolve import host_addresses, site_addresses
@@ -65,6 +66,11 @@ def idp_service(site: Site) -> Service | None:
     return found[0] if found else None
 
 
+def has_issuer(site: Site) -> bool:
+    """The site signs in at an issuer: its own IdP or an external one (hosted-dir)."""
+    return idp_service(site) is not None or external_issuer(site) is not None
+
+
 def idp_recovery_group(site: Site) -> str | None:
     """The entitlement whose membership is a recovery window (K10)."""
     return recovery_group(site) or None
@@ -80,6 +86,10 @@ def _public(svc: Service):
 
 
 def idp_issuer(site: Site) -> Issuer:
+    """The issuer URL; an external issuer's has no account console and no realm."""
+    external = external_issuer(site)
+    if external is not None:
+        return Issuer(external.issuer.rstrip("/"), "", "")
     svc = idp_service(site)
     if svc is None or _public(svc) is None:
         raise ModelError([f"site {site.info.name}: no idp service with a public publication"])
@@ -147,7 +157,7 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
     """Every client the IdP carries, and the refusals of `clients.md` 3.1."""
     problems: list[str] = []
     out: list[Client] = []
-    has_idp = idp_service(site) is not None
+    has_idp = has_issuer(site)
     cat = site.catalogue
     for gate in gate_services(site):
         pubs = [p for p in site.services[gate].publish if p.auth[0] == "oidc"]
@@ -254,6 +264,10 @@ def check_idp(site: Site) -> list[str]:
     idps = [s for s in site.services.values() if s.type == IDP_TYPE]
     if len(idps) > 1:
         problems.append(f"services {', '.join(s.name for s in idps)}: one idp per site")
+    external = external_issuer(site)
+    if external is not None and idps:
+        problems.append(f"site.yml provider {external.name}: an external issuer beside the "
+                        f"idp service {idps[0].name}; one issuer per site")
     svc = idp_service(site)
     if svc is None:
         return problems

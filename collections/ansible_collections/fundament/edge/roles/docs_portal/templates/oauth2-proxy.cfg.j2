@@ -1,11 +1,20 @@
 ## {{ ansible_managed }} - OIDC gate of {{ docs_portal_server_name }}
 
-provider = "oidc"
-oidc_issuer_url = "{{ docs_portal_oidc_issuer }}"
 client_id = "{{ docs_portal_client_id }}"
 client_secret = "{{ docs_portal_client_secret }}"
 code_challenge_method = "S256"
+{% if docs_portal_oauth2_provider == 'google' %}
 
+# The issuer's ID token carries no groups: the gate reads each user's groups from the
+# directory API, acting as the admin through the service account's delegation.
+provider = "google"
+google_admin_email = "{{ docs_portal_google_admin_email }}"
+google_service_account_json = "/etc/oauth2-proxy/docs-google-sa.json"
+google_groups = {{ docs_portal_allowed_groups | to_json }}
+{% else %}
+
+provider = "oidc"
+oidc_issuer_url = "{{ docs_portal_oidc_issuer }}"
 # Explicit, because oauth2-proxy appends the scope `groups` implicitly when
 # allowed_groups is set on the generic OIDC provider, and the IdP rejects a
 # scope the client does not carry. The group claim comes from the client's own
@@ -13,6 +22,7 @@ code_challenge_method = "S256"
 scope = "openid email profile"
 oidc_groups_claim = "groups"
 allowed_groups = {{ docs_portal_allowed_groups | to_json }}
+{% endif %}
 email_domains = ["*"]
 
 http_address = "127.0.0.1:{{ docs_portal_oauth2_port }}"

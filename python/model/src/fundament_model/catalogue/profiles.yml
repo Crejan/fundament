@@ -21,6 +21,10 @@ profiles:
     - {role: fundament.linux.local_accounts, phase: identity, when: local_accounts,
        bind: local_accounts, after: [fundament.linux.admin_keys],
        why: "the users' key files live in the key source admin_keys makes"}
+    # hosted-dir: on a site whose people live in a hosted directory, sssd over its LDAP.
+    - {role: fundament.linux.ldap_client, phase: identity, when: ldap_client,
+       bind: ldap_client, after: [fundament.linux.admin_keys],
+       why: "sshd's key command joins the key sources admin_keys configures"}
     # A host outside the realm whose service talks TLS to the directory (certificates 3.5).
     - {role: fundament.linux.ca_trust, phase: identity, when: realm_ca_consumer, bind: ca_trust}
     - {role: fundament.linux.unattended_updates, phase: harden, bind: unattended_updates,

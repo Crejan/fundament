@@ -18,6 +18,10 @@ host:
      when: {realm_member: true}}
   # A play target that gains root by sudo with a password: the operator imports it.
   - {ns: host, key: become-password, kind: text, gate: stop, when: {become: sudo-password}}
+  # hosted-dir: the hosted directory's LDAP client certificate and key, issued per client
+  # in the provider's console: a record {certificate, key}, imported.
+  - {ns: host, key: ldap-client, kind: record, gate: stop,
+     when: {backend: hosted-ldap, managed: true}}
   # home-fix-b: a cluster member's root identity toward the other members and the quorum
   # device (fundament.virt.proxmox_cluster installs it as root's id_rsa, the file the
   # tool's join and quorum setup read; admin_keys authorizes every member's on each of
@@ -60,6 +64,11 @@ provider:
        generator: ssh-key}
   mesh:
     - {ns: site, key: "provider/{name}/setup-key", kind: text, gate: stop}
+  oidc-issuer:
+    # hosted-dir: the service account key the gate reads the vendor's group API with,
+    # issued at the vendor (JSON), imported.
+    - {ns: site, key: "provider/{name}/service-account", kind: text, gate: stop,
+       when: {groups_api: google}}
 
 cloud-account:
   # One credential per account of a cloud provider ({provider}: the provider's name).
@@ -98,7 +107,10 @@ bmc:
 client:
   # A confidential OIDC client's secret, held by the consumer (the sso service or the
   # gating proxy); the IdP reads it by pointer (secret-store design 1).
-  - {ns: service, key: oidc-client-secret, kind: text, gate: generate, generator: token}
+  - {ns: service, key: oidc-client-secret, kind: text, gate: generate, generator: token,
+     when: {issuer: engine}}
+  # hosted-dir: an external issuer issues the client and its secret: imported.
+  - {ns: service, key: oidc-client-secret, kind: text, gate: stop, when: {issuer: external}}
 
 gate:
   # An OIDC gate's session cookie, beside its client's secret (edge/docs-portal.md 2).
@@ -107,7 +119,9 @@ gate:
 portal:
   # A guest segment's portal client: no service owns it.
   - {ns: site, key: "portal/{name}/oidc-client-secret", kind: text, gate: generate,
-     generator: token}
+     generator: token, when: {issuer: engine}}
+  - {ns: site, key: "portal/{name}/oidc-client-secret", kind: text, gate: stop,
+     when: {issuer: external}}
 
 relying-party:
   # An external OIDC party issues its client and its secret: the operator imports it.

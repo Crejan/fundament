@@ -1,0 +1,12 @@
+---
+# Options the profile row's binding (bind_ldap_client) alone sets; no level may.
+bound:
+  - ldap_client_uri
+  - ldap_client_search_base
+  - ldap_client_user_base
+  - ldap_client_group_base
+  - ldap_client_min_id
+  - ldap_client_max_id
+  - ldap_client_tls
+  - ldap_client_access_groups
+  - ldap_client_grants

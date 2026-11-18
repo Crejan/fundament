@@ -1,0 +1,4 @@
+groups:
+  admin-sources: {segments: [office]}
+flows:
+  admin-ssh: {from: admin-sources, to: {segment: office}, action: allow}

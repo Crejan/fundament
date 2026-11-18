@@ -10,3 +10,6 @@ bound:
   - docs_portal_client_secret
   - docs_portal_cookie_secret
   - docs_portal_allowed_groups
+  - docs_portal_oauth2_provider
+  - docs_portal_google_admin_email
+  - docs_portal_google_service_account

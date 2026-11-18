@@ -143,7 +143,9 @@ PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map", "record", 
 TYPE_SLOT_NS = frozenset({"host", "service", "site", "person"})
 CLASS_SLOT_NS = frozenset({"host", "site"})
 PROVIDER_TYPES = frozenset({"public-dns", "acme", "web-hosting", "mesh", "offsite-backup",
-                            "cloud"})
+                            "cloud",
+                            # hosted-dir: a hosted directory read over LDAP, an external issuer
+                            "hosted-ldap", "oidc-issuer"})
 MIRROR_FAMILIES = frozenset({"debian", "rhel"})
 # What a cloud provider account is for: service VMs, booked nodes, image bakes.
 CLOUD_PURPOSES = frozenset({"service", "booking", "image"})

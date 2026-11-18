@@ -24,7 +24,8 @@ from .catalogue import PRODUCT
 from .datasets import replicas
 from .entities import PUBLIC_AUTH, Site
 from .errors import ModelError
-from .idp import gate_services, idp_clients, idp_service, sso_services
+from .hosted import external_issuer
+from .idp import gate_services, has_issuer, idp_clients, idp_service, sso_services
 from .people import (
     account_hosts,
     active_accounts,
@@ -51,7 +52,10 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
-             "param", "protocol", "target", "realm_member", "cluster_member")
+             "param", "protocol", "target", "realm_member", "cluster_member",
+             # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
+             # groups_api, a provider entry's field
+             "issuer", "groups_api")
 IFACE_ROWS = ("wireguard", "wireless")  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace", "pinned")
@@ -129,6 +133,8 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
                      for e in site.cloud.estates.values())
         elif key == "param":
             ok = _param_on(site, entity, value)
+        elif key == "issuer":
+            ok = ("external" if external_issuer(site) else "engine") == value
         elif key == "active":
             ok = value in active_types(site) | active_classes(site)
         else:
@@ -300,7 +306,8 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
             add(SITE, None, _keyed(row, repo.name), f"repository {repo.name}")
     for name, spec in site.info.providers.items():
         for row in rows.get("provider", {}).get(spec.get("type"), ()):
-            add(SITE, None, _keyed(row, name), f"provider {name}")
+            if all(spec.get(k) == v for k, v in row.when.items()):  # a provider's own fields
+                add(SITE, None, _keyed(row, name), f"provider {name}")
         if spec.get("type") == "cloud":
             for account in spec.get("accounts") or {}:
                 for row in rows.get("cloud-account", ()):
@@ -309,17 +316,19 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
     for estate in site.cloud.estates.values():
         for row in rows.get("estate", ()):
             add(SITE, None, _keyed(row, estate.name), f"estate {estate.name}")
-    if idp_service(site) is not None:
+    if has_issuer(site):
         for name in (*sso_services(site, confidential=True), *gate_services(site)):
             for row in rows.get("client", ()):
-                add("service", name, _keyed(row, name), f"client {name}")
+                if _applies(site, row, None):
+                    add("service", name, _keyed(row, name), f"client {name}")
         for name in gate_services(site):
             for row in rows.get("gate", ()):
                 add("service", name, _keyed(row, name), f"gate {name}")
         for seg in site.segments.values():
             if (seg.portal or {}).get("sso"):
                 for row in rows.get("portal", ()):
-                    add(SITE, None, _keyed(row, seg.name), f"portal {seg.name}")
+                    if _applies(site, row, None):
+                        add(SITE, None, _keyed(row, seg.name), f"portal {seg.name}")
         for rp in site.identity.relying_parties.values():
             for row in rows.get("relying-party", ()):
                 if _applies(site, row, rp):
@@ -548,6 +557,11 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
                 and entity in site.catalogue.service_types[svc.type].accounts:
             return True
         return ref in {c.secret_ref for c in idp_clients(site) if c.secret_ref}
+    # hosted-dir: a gate asks the external issuer's group API with the provider's key.
+    issuer = external_issuer(site)
+    if issuer is not None and ref.startswith(f"site/provider/{issuer.name}/") and any(
+            host in providers(site, s) for s in gate_services(site)):
+        return True
     # home-fix-b: a mesh peer enrols with its provider's setup key: the provider's slots,
     # and no other provider's.
     if ns == SITE:

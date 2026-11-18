@@ -19,6 +19,7 @@ from .entities import (
     Site,
 )
 from .errors import ModelError
+from .hosted import HOSTED_LDAP, hosted_ldap
 from .query import (
     active_classes,
     active_types,
@@ -95,9 +96,12 @@ def directory_services(site: Site) -> list[str]:
 
 
 def backend(site: Site) -> str:
-    """`directory` where a directory service is active, else `local`: the site's
-    persons become directory users or local users, from the same rows."""
-    return "directory" if directory_services(site) else "local"
+    """`directory` where a directory service is active, `hosted-ldap` where the site names a
+    hosted directory (hosted-dir), else `local`: the site's persons become directory users
+    or local users, from the same rows; a hosted directory holds its own."""
+    if directory_services(site):
+        return "directory"
+    return HOSTED_LDAP if hosted_ldap(site) else "local"
 
 
 def realm_member(site: Site, host: str) -> bool:
@@ -244,7 +248,7 @@ def local_users(site: Site, host: str) -> list[LocalUser]:
     with uid, groups, keys, shell, home and slot refs (`local-accounts.md` 3.1); on a
     directory site, none."""
     _host(site, host)
-    if backend(site) == "directory" or not converged(site, host):
+    if backend(site) != "local" or not converged(site, host):
         return []
     from .secret_slots import slot_refs  # the slots derive from this module's queries
 
@@ -462,7 +466,7 @@ def estate_persons(site: Site, estate: str) -> tuple[ProjectedPerson, ...] | Non
     found = site.cloud.estates.get(estate)
     if found is None:
         raise ModelError([f"no estate {estate} in site {site.info.name}"])
-    if backend(site) == "directory":
+    if backend(site) != "local":
         return None
     gid = site.identity.groups[found.group].gid
     return tuple(ProjectedPerson(p.login, p.uid, gid, p.gecos, p.mail, p.keys)
@@ -476,6 +480,6 @@ def vpn_identities(site: Site, segment: str) -> tuple[str, tuple[str, ...] | Non
     if seg is None or seg.members is None:
         raise ModelError([f"segment {segment}: no vpn segment with members in site "
                           f"{site.info.name}"])
-    if backend(site) == "directory":
+    if backend(site) != "local":
         return seg.members, None
     return seg.members, tuple(p.login for p in persons(site) if seg.members in (p.groups or ()))

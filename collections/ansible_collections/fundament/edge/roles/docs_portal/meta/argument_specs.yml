@@ -55,6 +55,22 @@ argument_specs:
         elements: str
         default: []
         description: The groups the gate admits; empty, no gate. Bound, C(auth oidc groups).
+      docs_portal_oauth2_provider:
+        type: str
+        default: oidc
+        choices: [oidc, google]
+        description: How the gate learns groups; oidc from the token's groups claim, google
+          from the vendor's directory API, where a group is its mail address. Bound.
+      docs_portal_google_admin_email:
+        type: str
+        default: ""
+        description: The admin the group lookup acts as, with the google provider. Bound.
+      docs_portal_google_service_account:
+        type: str
+        default: ""
+        no_log: true
+        description: The service account key (JSON) with domain-wide delegation for the
+          group lookup, slot site/provider/<issuer>/service-account. Bound.
       docs_portal_oauth2_version:
         type: str
         default: "7.15.3"

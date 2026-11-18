@@ -69,6 +69,24 @@
     group: "{{ docs_portal_oauth2_user }}"
     mode: "0750"
 
+# The group API's key, readable by the gate alone.
+- name: Deploy the group API's service account key
+  ansible.builtin.template:
+    src: google-service-account.json.j2
+    dest: /etc/oauth2-proxy/docs-google-sa.json
+    owner: root
+    group: "{{ docs_portal_oauth2_user }}"
+    mode: "0640"
+  no_log: true
+  notify: "docs_portal: restart oauth2-proxy"
+  when: docs_portal_oauth2_provider == 'google'
+
+- name: Remove the group API's key without a group API
+  ansible.builtin.file:
+    path: /etc/oauth2-proxy/docs-google-sa.json
+    state: absent
+  when: docs_portal_oauth2_provider != 'google'
+
 - name: Deploy the oauth2-proxy config
   ansible.builtin.template:
     src: oauth2-proxy.cfg.j2

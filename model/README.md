@@ -275,7 +275,14 @@ ingress?, ssh_key?}`: `ssh_key` the provider's key object new instances authoriz
 each with its credential slot; `regions` the allow-list; `ipv4_only`
 (false) forces IPv4 resolution of the API; `ingress` (false) lets the driver
 render the flows to its cloud VMs into the provider's firewall,
-`provider_ingress(site, provider)`), `secrets` (`{type, routes?}`: the provider type
+`provider_ingress(site, provider)`), `hosted-ldap` `{uri, users, groups,
+id_range: {first, last}}` (a hosted directory: `ldaps://` URI, user and group search
+bases, the provider's uids and gids from 1000 up; it makes the site's backend
+`hosted-ldap`, refused beside a directory service; one per site), `oidc-issuer` `{issuer,
+groups_api?, admin_email?, group_domain?}` (an external issuer in place of an `idp`
+service, refused beside one; `groups_api: google` with the admin the group lookup acts
+as and the groups' mail domain, where the ID token carries no groups;
+`doc/model/idp.md#an-external-issuer`), `secrets` (`{type, routes?}`: the provider type
 of the site's secret store, and `routes`, ref prefix -> the provider type
 that holds the refs under it; `doc/secret-store/providers.md`) and
 `shared_slots` (slot key -> one `site/...` ref every entity's slot of that
@@ -780,8 +787,11 @@ matches `source-interface` on the host. `targets` maps `input` and
   and says `auth: password`. `keytab` needs a directory to mint it.
 
 The backend is derived, never declared: an active service of a type with
-a `directory` block (the product's `identity`) makes a directory site, else
-the site has local users. `backend`, `realm`, `hbac` (one rule per access
+a `directory` block (the product's `identity`) makes a directory site, a
+`hosted-ldap` provider in `site.yml` a hosted-ldap site (persons, groups and
+keys are the provider's: `groups` refused on persons, gids pins inside the
+provider's `id_range`, `realm` optional without `hbac`, `domain` or `id_range`,
+no `keytab`), else the site has local users. `backend`, `realm`, `hbac` (one rule per access
 entry with the class's hosts), `watched_groups`, `grants_on(site, host)`.
 
 Catalogue blocks: `grants` (as above) and `command_accounts`: name ->

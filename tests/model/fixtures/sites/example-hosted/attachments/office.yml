@@ -1,0 +1,2 @@
+10: {owner: docs, interface: lan0, static: true}
+20: {owner: desk1, interface: lan0, static: true}

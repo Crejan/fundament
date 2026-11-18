@@ -1,0 +1,59 @@
+---
+# Every input of ldap_client; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Users, groups, keys and access from a hosted directory over LDAP through SSSD
+    description:
+      - SSSD with the LDAP id, auth and access providers over LDAPS with the host's client
+        certificate, cached credentials for offline login, the user's private group at
+        gid = uid, access by the groups the host's classes admit (none admitted, none in),
+        keys through sss_ssh_authorizedkeys (root keeps its key file), PAM through
+        pam-auth-update with home creation, and the host's sudo grants as one drop-in
+        validated by visudo.
+    options:
+      ldap_client_uri:
+        type: str
+        required: true
+        description: The provider's LDAP URI, ldaps://host[:port]. Bound.
+      ldap_client_search_base:
+        type: str
+        required: true
+        description: The common base of the user and group search bases. Bound.
+      ldap_client_user_base:
+        type: str
+        required: true
+        description: The user search base. Bound.
+      ldap_client_group_base:
+        type: str
+        required: true
+        description: The group search base. Bound.
+      ldap_client_min_id:
+        type: int
+        required: true
+        description: The provider's first uid and gid; SSSD ignores ids outside. Bound.
+      ldap_client_max_id:
+        type: int
+        required: true
+        description: The provider's last uid and gid. Bound.
+      ldap_client_tls:
+        type: dict
+        required: true
+        no_log: true
+        description: The host's client certificate and key in PEM, {certificate, key}, slot
+          host/<host>/ldap-client. Bound.
+      ldap_client_access_groups:
+        type: list
+        elements: str
+        default: []
+        description: The directory groups whose members may log in; empty, nobody. Bound.
+      ldap_client_grants:
+        type: list
+        elements: dict
+        default: []
+        description: The host's sudo grants, {name, group, account, commands, runas,
+          options}; one of group and account is set. Bound.
+      ldap_client_offline_days:
+        type: int
+        default: 30
+        description: Days a cached login works while the directory is unreachable; 0 is
+          forever.

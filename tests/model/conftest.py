@@ -86,3 +86,10 @@ def copy_two(tmp_path: Path) -> SiteCopy:
 def second_copy(copy_two: SiteCopy) -> SiteCopy:
     """The second site's copy under the name the revision 4 tests use."""
     return copy_two
+
+
+@pytest.fixture
+def copy_hosted(tmp_path: Path) -> SiteCopy:
+    """hosted-dir: a copy of the site whose people live in a hosted directory."""
+    shutil.copytree(SITES / "example-hosted", tmp_path / "example-hosted")
+    return SiteCopy(tmp_path / "example-hosted")

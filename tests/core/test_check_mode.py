@@ -70,6 +70,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "hostname ships with the base system",
     ("linux.identity_client", "identity_client: reload sshd"):
         "sshd is ssh_server's, converged before",
+    ("linux.ldap_client", "ldap_client: reload sshd"):
+        "sshd is ssh_server's, converged before",
     ("linux.site_role", "Run the role in check mode"):
         "its block carries the guard over site_role_package",
     ("linux.unattended_updates", "Ask whether update-notifier-common has a candidate"):

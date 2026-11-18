@@ -42,6 +42,7 @@ from .entities import (
     RetiredUid,
     Site,
 )
+from .hosted import HOSTED_LDAP, hosted_ldap
 from .params import parse_specs
 from .people import (
     DEFAULT_SHELL,
@@ -508,9 +509,17 @@ def people_of(c: Check, data: Any) -> People:
         retired_uids=tuple(retired), profiles=profiles)
 
 
-def check_identity(site: Site, directory: bool) -> list[str]:
-    """References, tiers, the backend's rules for persons, catalogue contributions."""
+def check_identity(site: Site, backend: str) -> list[str]:
+    """References, tiers, the backend's rules for persons, catalogue contributions. A
+    hosted directory (hosted-dir) holds persons and groups as a directory does, without a
+    realm: no Kerberos, no HBAC, its id range in its provider entry."""
     problems: list[str] = []
+    directory = backend == "directory"
+    remote = backend != "local"  # the users live in a directory, the site's or a hosted one
+    hosted = hosted_ldap(site)
+    if hosted is not None and directory_services(site):
+        problems.append(f"site.yml provider {hosted.name}: a hosted directory beside the "
+                        f"directory service {directory_services(site)[0]}; one user store")
     ident = site.identity
     cat = site.catalogue
     groups = ident.groups
@@ -539,7 +548,9 @@ def check_identity(site: Site, directory: bool) -> list[str]:
     if not directory and id_range is not None:
         problems.append("identity.yml realm: id_range is a directory's; a site without one "
                         "drops it")
-    if directory and id_range is not None:
+    if backend == HOSTED_LDAP and hosted is not None:
+        id_range = hosted.id_range
+    if remote and id_range is not None:
         first, last = id_range
         pinned = [(f"identity group {g.name}: gid {g.gid}", g.gid) for g in groups.values()]
         pinned += [(f"person {p.login}: uid {p.uid}", p.uid) for p in site.persons.values()]
@@ -588,7 +599,7 @@ def check_identity(site: Site, directory: bool) -> list[str]:
                                       else ()), *((acct.known_by,) if acct.known_by else ())):
             if group not in groups:
                 problems.append(f"{where}: no identity group {group}")
-        if not directory and acct.kind in ("service", "shared"):
+        if not remote and acct.kind in ("service", "shared"):
             # Rendered as a local user on a site without a directory (decision 20).
             if acct.uid is None:
                 problems.append(f"{where}: a local {acct.kind} account needs a uid")
@@ -608,7 +619,7 @@ def check_identity(site: Site, directory: bool) -> list[str]:
         where = f"person {person.login}"
         if person.login in groups:  # its user-private group would be that group
             problems.append(f"{where}: named like a group")
-        if directory:
+        if remote:
             if person.groups is not None:
                 problems.append(f"{where}: groups are the directory's on a site with one; "
                                 "drop them")

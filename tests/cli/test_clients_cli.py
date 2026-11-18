@@ -1,0 +1,20 @@
+"""`fundament clients SITE_DIR`: the registration list of an external issuer's clients."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fundament_cli import clients
+
+HOSTED = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites" / "example-hosted"
+
+
+def test_the_list_names_each_client_with_its_redirects_and_secret_slot(capsys):
+    assert clients.main([str(HOSTED)]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines() == [
+        "client handbook (gate, oidc, confidential)",
+        "  redirect https://handbook.example.org/oauth2/callback",
+        "  origin https://handbook.example.org",
+        "  secret service/handbook/oidc-client-secret"]
+    assert "register at https://accounts.example.org by hand" in err

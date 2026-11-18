@@ -176,6 +176,8 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "sshd_policy": sshd_policy,
     # fix-27: a converged host of a site without a directory renders its accounts itself.
     "local_accounts": lambda site, host: backend(site) == "local" and converged(site, host),
+    # hosted-dir: a converged host of a site whose people live in a hosted directory.
+    "ldap_client": lambda site, host: backend(site) == "hosted-ldap" and converged(site, host),
     "host_firewall": host_firewall,
     "host_jobs": lambda site, host: any(j.host == host for j in site.jobs.values()),
     # fundament.virt

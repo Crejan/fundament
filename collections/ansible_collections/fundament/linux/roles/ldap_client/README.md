@@ -1,0 +1,19 @@
+# ldap_client
+
+On a site whose people live in a hosted directory: SSSD reads users, groups and SSH keys
+live over the provider's LDAPS with the host's client certificate, caches them for offline
+login, synthesises each user's private group (gid = uid), admits the groups the host's
+classes name, serves keys to sshd through `sss_ssh_authorizedkeys`, creates homes through
+`pam-auth-update` (GDM and sshd share the stack), and writes the host's sudo grants as one
+drop-in validated by `visudo -cf`.
+
+Inputs, bound by `bind_ldap_client`: URI, search bases, id range, the slot
+`host/<host>/ldap-client` ({certificate, key}), access groups, grants;
+`ldap_client_offline_days` (default 30).
+
+Traps: the vendor's example sets `ldap_tls_reqcert = never`; here the server is verified.
+An empty access list denies (simple with no rule admits all). Group lookups need the
+client's "read group information" permission, logins "verify user credentials" in every
+unit read access covers, and changes there take up to a day. Groups without a POSIX gid
+are skipped by SSSD, so a grant's group needs one. `sshPublicKey` is set through the
+vendor's admin API. Offline login needs one online login first. Root never asks SSSD.

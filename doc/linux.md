@@ -15,6 +15,7 @@ variables, so no site value replaces them.
 | `boot` | `base`, predicate `own_kernel`, `os` | [boot](#boot) |
 | `admin_keys` | `base`, phase `access` | [admin_keys](#admin_keys) |
 | `local_accounts` | `base`, predicate `local_accounts`, `identity` | [local_accounts](#local_accounts) |
+| `ldap_client` | `base`, predicate `ldap_client`, `identity` | [ldap_client](#ldap_client) |
 | `unattended_updates` | `base`, phase `harden` | [unattended_updates](#unattended_updates) |
 | `fail2ban` | `base`, predicate `ssh_beyond_segment`, `harden` | [fail2ban](#fail2ban) |
 | `auditd` | `base`, predicate `kernel_audit`, `harden` | [auditd](#auditd) |
@@ -474,6 +475,52 @@ Traps: the module `ca_anchors` writes one file per certificate, since `c_rehash`
 bundle. It puts `/var/lib/fundament/ca-trust.pending` down before any change, and the
 store is rebuilt and units restarted inline while the marker exists: an interrupted run
 loses queued handlers, and the next, seeing unchanged anchors, would never rebuild.
+
+## ldap_client
+
+On a hosted-ldap site ([model/people.md#a-hosted-directory](model/people.md#a-hosted-directory)),
+every converged host reads users, groups and keys live from the provider's LDAP through
+SSSD. After `admin_keys`, whose key source sshd still reads first.
+
+Inputs bound by `bind_ldap_client`: `ldap_client_uri`, `ldap_client_search_base` (the
+bases' common suffix), `ldap_client_user_base`, `ldap_client_group_base`,
+`ldap_client_min_id` and `_max_id` (the provider's `id_range`), `ldap_client_tls` (the
+slot `host/<host>/ldap-client`), `ldap_client_access_groups` (`people.admitted`: the
+groups of the host's classes and `all`), `ldap_client_grants` (`grants_on`). Class or
+host: `ldap_client_offline_days` (default 30, 0 forever).
+
+What it renders, in order:
+
+- Refuses another family than Debian, a URI that is not `ldaps://`, an id range below
+  1000 and a slot that is no PEM pair.
+- `sssd`, `sssd-ldap`, `sssd-tools`, `libpam-sss`, `libnss-sss`; the certificate and key
+  under `/etc/sssd/ldap`, readable by the user SSSD runs as.
+- `/etc/sssd/sssd.conf`, checked by `sssctl config-check` before it lands: the LDAP id
+  and auth providers over LDAPS with the client certificate, the server verified against
+  the distribution's CA bundle, `rfc2307bis` with the matching rule in chain, the
+  provider's `sshPublicKey`, `min_id`/`max_id`, `auto_private_groups` (gid = uid),
+  `override_homedir /home/%u`, cached credentials expiring after the offline days. Access
+  is `simple` over the admitted groups, or `deny` without any.
+- The responder sockets and SSSD (restart on a changed configuration or certificate),
+  the unit drop-in that waits for the network and restarts SSSD.
+- `sss` after `files` for passwd, group and shadow in `nsswitch.conf`.
+- `pam-auth-update` with `sss`, `mkhomedir` and the product's local-accounts profile, then
+  a check of `common-session`: GDM and sshd share the stack.
+- sshd: `AuthorizedKeysCommand sss_ssh_authorizedkeys` as `nobody`, and none for root.
+- The grants as `/etc/sudoers.d/fundament-grants`, validated by `visudo -cf`.
+- A probe of SSSD's online state, reported and never fatal: the cache keeps the host usable.
+
+Traps:
+
+- The vendor's sssd example sets `ldap_tls_reqcert = never`; the role verifies the server.
+- `simple` access with no group admits everyone, so an empty list renders `deny`.
+- The provider's client needs "verify user credentials", "read user information" and
+  "read group information" for every unit it serves; a change there takes up to a day.
+- A group without a POSIX gid is skipped by SSSD: a grant's group needs one at the
+  provider. The provider's `homeDirectory` default is no per-user path, hence the override.
+- `sshPublicKey` is set through the vendor's admin API, not the console.
+- Offline login works only for a user who signed in once while the directory answered.
+- Root never asks SSSD: a hung responder would outlast `LoginGraceTime`.
 
 ## identity_client
 

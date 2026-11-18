@@ -34,6 +34,25 @@ The binding's parameters with no product default (`browser_flow`,
 `sessions`, `offline_max`, `webauthn.rp_id`) are safety-relevant and
 declared, never defaulted.
 
+## An external issuer
+
+A site that signs in at a provider's issuer runs no IdP engine: `site.yml` names a
+provider of type `oidc-issuer` with its `issuer` URL, and no `idp` service (both at once
+are refused: one issuer per site). `idp_issuer(site)` is that URL, with no account
+console and no realm. The clients derive as below, but nothing converges them: the
+operator registers them by hand at the provider from `fundament clients SITE_DIR`, which
+prints each client's id, redirect URIs, origins, logout URIs and secret slot. Every client
+secret is then imported (gate `stop`) instead of generated; a gate's cookie secret stays
+the site's own. No `idp-federation` or `oidc-<service>` flow derives: the issuer is
+outside the site.
+
+A provider whose ID token carries no groups states `groups_api: google`, `admin_email`
+(the admin the lookup acts as) and `group_domain`. A gate with `auth: {oidc: {groups}}`
+then asks the vendor's directory API for each user's groups instead of reading a claim,
+naming each group as `<group>@<group_domain>`, with the service account key in the
+imported slot `site/provider/<issuer>/service-account`
+([../edge.md#docs_portal](../edge.md#docs_portal)). The Keycloak path is unchanged.
+
 ## The recovery group
 
 The recovery group has one home, the binding's `recovery_group` (K10):
@@ -152,6 +171,9 @@ which no service owns; an OIDC relying party's imported secret.
   `redirect_uris`, and each OIDC party's secret, imported; ids apart from
   the engine's built-in clients.
 - `sso` on a guest portal that signs in through the IdP.
+- With an external issuer: the `oidc-issuer` provider, each client registered at it by
+  hand, its secret imported; with `groups_api`, the service account key imported and
+  granted domain-wide delegation of the group read scope.
 
 Not built: no IdP converge reads the clients. The gate callback path is the
 edge unit's to confirm.

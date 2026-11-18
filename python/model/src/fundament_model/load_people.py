@@ -147,8 +147,11 @@ def _persons(site: Site, directory: bool) -> list[str]:
     return problems
 
 
-def check_people(site: Site, directory: bool) -> list[str]:
-    problems = _deliveries(site) + _profiles(site) + _persons(site, directory)
+def check_people(site: Site, backend: str) -> list[str]:
+    """The person rows against profiles and deliveries; on a directory site the HBAC rules.
+    A hosted directory (hosted-dir) holds memberships as a directory does, without HBAC."""
+    directory = backend == "directory"
+    problems = _deliveries(site) + _profiles(site) + _persons(site, backend != "local")
     groups = site.identity.groups
     for seg in site.segments.values():
         if seg.members is not None and seg.members not in groups:

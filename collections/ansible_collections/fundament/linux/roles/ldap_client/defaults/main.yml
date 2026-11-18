@@ -1,0 +1,7 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input. The directory's
+# facts are bound and have no default.
+ldap_client_access_groups: []
+ldap_client_grants: []
+# Days a cached password still signs in while the directory is unreachable; 0 is forever.
+ldap_client_offline_days: 30

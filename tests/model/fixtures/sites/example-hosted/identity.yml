@@ -1,0 +1,10 @@
+# The groups as the provider holds them: its gids are pins inside its id range.
+groups:
+  engineers: {tier: role, gid: 20001}
+  admins-it: {tier: role, gid: 20002, watch: true}
+access:
+  all: [admins-it]
+  workstation: [engineers]
+grants:
+  it-admin: {description: The IT group administers every host, group: admins-it,
+             commands: [/usr/bin/apt, /usr/bin/systemctl], runas: any}
