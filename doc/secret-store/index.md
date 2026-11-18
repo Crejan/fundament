@@ -93,7 +93,7 @@ generator is a package, never a patch:
 |---|---|
 | `fundament.secrets.site` | the model's `load(site_dir) -> SiteView`; exactly one |
 | `fundament.secrets.providers` | provider types (`git-crypt`, `keychain`) |
-| `fundament.secrets.generators` | generators (`password`, `token`, `wireguard`, `ssh-key`) |
+| `fundament.secrets.generators` | generators (`password`, `token`, `wireguard`, `ssh-key`, `ssh-ca`, `x509-ca`) |
 | `fundament.commands` | the `secret` command of `fundament` ([cli.md](cli.md)) |
 
 Errors form one hierarchy under `SecretError` (`fundament_secrets.errors`);
@@ -212,6 +212,8 @@ generated and an imported value derive their half the same way.
 | `token` | text | none; random bytes as base64url or hex |
 | `wireguard` | text | the public key |
 | `ssh-key` | blob | the OpenSSH public line, type, bits (rsa), SHA256 fingerprint |
+| `ssh-ca` | blob | as `ssh-key`, ed25519 only; the half is `@cert-authority * <key>` |
+| `x509-ca` | record | a CA's `key` and `certificate` (PEM, EC P-256, `name`, `days`); the half is the certificate |
 
 `ssh-key` writes an unencrypted OpenSSH private key of `type` `ed25519`
 (the default) or `rsa`, without a comment; the slot's `comment` goes on the

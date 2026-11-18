@@ -116,3 +116,20 @@ def test_an_import_weaker_than_or_other_than_the_slot_is_refused(make, params, m
         generator("ssh-key").public_of(_openssh(make()), params)
 
 
+
+
+def test_site_ca_generators_pair_their_halves():
+    """site-ca: the X.509 CA's half is its certificate, checked against its key; the SSH CA's
+    the known_hosts line clients append."""
+    from fundament_secrets import encode
+
+    secret, public = generator("x509-ca").generate()
+    record = decode("record", secret)
+    assert public.public_half.decode() == record["certificate"].rstrip("\n")
+    assert generator("x509-ca").public_of(encode("record", record)) == public
+    other = decode("record", generator("x509-ca").generate()[0])
+    with pytest.raises(GeneratorError, match="not the key's"):
+        generator("x509-ca").public_of(encode("record", {**record, "key": other["key"]}))
+    secret, public = generator("ssh-ca").generate({"comment": "site-ca"})
+    assert public.public_half.startswith(b"@cert-authority * ssh-ed25519 ")
+    assert public.public_half.endswith(b" site-ca")

@@ -9,6 +9,8 @@ adds its own without patching this one.
 from __future__ import annotations
 
 import base64
+import datetime
+import json
 import secrets
 import string
 from collections.abc import Mapping
@@ -16,10 +18,12 @@ from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from typing import Any, ClassVar
 
+from cryptography import x509
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ed25519, padding, rsa, x25519
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa, x25519
 from cryptography.hazmat.primitives.serialization import SSHPublicKeyTypes
+from cryptography.x509.oid import NameOID
 
 from .errors import GeneratorError
 
@@ -308,3 +312,103 @@ class SshKey(Generator):
         line = derived + (f" {p['comment']}" if p["comment"] else "")
         return Public({**fields, "public_key": line,
                        "fingerprint": ssh_fingerprint(key.public_key())}, line.encode())
+
+
+class X509Ca(Generator):
+    """A certificate authority: an EC P-256 key and its self-signed certificate, one record
+    (`key`, `certificate`, PEM). The certificate is the public half, the file a consumer
+    trusts. P-256, not ed25519: the IPsec peers and the TLS stacks that verify the
+    certificates it signs take ECDSA everywhere, ed25519 not."""
+
+    name = "x509-ca"
+    kind = "record"
+    pair = True
+    params = {"name": (str, "fundament site CA", None), "days": (int, 3650, None)}
+
+    def check(self, given):
+        p = super().check(given)
+        _bounded(self.name, "days", p["days"], 365, 36500)
+        if not p["name"] or any(c in p["name"] for c in "\r\n\0"):
+            raise GeneratorError(f"generator {self.name}: name is one non-empty line")
+        return p
+
+    def generate(self, params=None):
+        p = self.check(params)
+        key = ec.generate_private_key(ec.SECP256R1())
+        subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, p["name"])])
+        now = datetime.datetime.now(datetime.UTC)
+        ski = x509.SubjectKeyIdentifier.from_public_key(key.public_key())
+        cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
+                .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(now - datetime.timedelta(minutes=5))
+                .not_valid_after(now + datetime.timedelta(days=p["days"]))
+                .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+                .add_extension(x509.KeyUsage(
+                    digital_signature=True, key_cert_sign=True, crl_sign=True,
+                    content_commitment=False, key_encipherment=False, data_encipherment=False,
+                    key_agreement=False, encipher_only=False, decipher_only=False),
+                    critical=True)
+                .add_extension(ski, critical=False)
+                .sign(key, hashes.SHA256()))
+        record = {
+            "key": key.private_bytes(serialization.Encoding.PEM,
+                                     serialization.PrivateFormat.PKCS8,
+                                     serialization.NoEncryption()).decode("ascii"),
+            "certificate": cert.public_bytes(serialization.Encoding.PEM).decode("ascii")}
+        value = json.dumps(record, sort_keys=True, ensure_ascii=False).encode()
+        return value, self.public_of(value, params)
+
+    def public_of(self, value, params=None):
+        """The CA certificate of a record holding a CA's key and certificate. The pair is
+        checked: the certificate is a CA's and carries the key's public half."""
+        self.check(params)
+        try:
+            record = json.loads(value)
+        except ValueError:
+            record = None
+        if not isinstance(record, dict) or set(record) != {"key", "certificate"}:
+            raise GeneratorError(f"generator {self.name}: a JSON record of key and "
+                                 "certificate, nothing else")
+        try:
+            key = serialization.load_pem_private_key(record["key"].encode("ascii"), None)
+            cert = x509.load_pem_x509_certificate(record["certificate"].encode("ascii"))
+        except TypeError:
+            raise GeneratorError(f"generator {self.name}: the key is passphrase-protected; "
+                                 "import it without a passphrase") from None
+        except (ValueError, KeyError, AttributeError, UnsupportedAlgorithm) as exc:
+            raise GeneratorError(f"generator {self.name}: not a record of a PEM key and "
+                                 f"certificate ({type(exc).__name__})") from None
+        if cert.public_key() != key.public_key():
+            raise GeneratorError(f"generator {self.name}: the certificate is not the key's")
+        try:
+            ca = cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+        except x509.ExtensionNotFound:
+            ca = False
+        if not ca:
+            raise GeneratorError(f"generator {self.name}: the certificate is no CA's")
+        pem = cert.public_bytes(serialization.Encoding.PEM)
+        return Public({"subject": cert.subject.rfc4514_string(),
+                       "not_after": cert.not_valid_after_utc.isoformat(),
+                       "sha256": cert.fingerprint(hashes.SHA256()).hex(":")},
+                      pem.rstrip(b"\n"))
+
+
+class SshCa(SshKey):
+    """An SSH certificate authority: an ed25519 key whose public half is the line clients
+    append to known_hosts, `@cert-authority * <key>`. The principals each certificate
+    carries bound what the CA vouches for; a client that wants a narrower pattern edits
+    its copy of the line."""
+
+    name = "ssh-ca"
+    params = {"comment": (str, "", None)}
+    MARKER = "@cert-authority * "
+
+    def check(self, given):
+        p = Generator.check(self, given)  # comment only: a CA here is ed25519
+        if any(c in p["comment"] for c in "\r\n\0"):
+            raise GeneratorError(f"generator {self.name}: comment is one line")
+        return {**p, "type": "ed25519"}
+
+    def public_of(self, value, params=None):
+        public = super().public_of(value, params)
+        return Public(public.fields, self.MARKER.encode() + public.public_half)

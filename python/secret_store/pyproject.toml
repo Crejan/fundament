@@ -18,6 +18,8 @@ password = "fundament_secrets.generators:Password"
 token = "fundament_secrets.generators:Token"
 wireguard = "fundament_secrets.generators:WireGuard"
 ssh-key = "fundament_secrets.generators:SshKey"
+ssh-ca = "fundament_secrets.generators:SshCa"
+x509-ca = "fundament_secrets.generators:X509Ca"
 
 [project.entry-points."fundament.commands"]
 secret = "fundament_secrets.cli:main"
