@@ -277,17 +277,27 @@ def test_live_site_role_on_a_local_target_with_the_canary(tmp_path):
     params = tmp_path / "params.yml"
     params.write_text(f"canary_out: !unsafe {out}\ncanary_count: 41\n"
                       "canary_text: !unsafe '{{ 7 * 7 }}'\n")
+    # site_params opens the site's store before it reads the refs: a fixture site with a
+    # store type, and a role without secret options.
+    targets.secret_refs_path(params).write_text("{}")
+    site = tmp_path / "example"
+    shutil.copytree(EXAMPLE, site)
+    with (site / "site.yml").open("a") as handle:
+        handle.write("secrets: {type: git-crypt}\n")
     play = tmp_path / "play.yml"
     play.write_text(yaml.safe_dump([{
         "hosts": "all", "connection": "local", "gather_facts": False,
         "vars": {"fundament_run": "outer-canary", "site_role_package": {"changed": False},
+                 "fundament_site_dir": str(site),
                  "site_role_name": "example.site.canary", "site_role_source": str(source),
                  "site_role_params": str(params), "site_role_stage": str(stage),
                  "site_role_log": str(log)},
         "tasks": [{"ansible.builtin.import_role": {"name": "fundament.linux.site_role"}}]}]))
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
            "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections"),
-           "ANSIBLE_PYTHON_INTERPRETER": sys.executable}
+           "ANSIBLE_PYTHON_INTERPRETER": sys.executable,
+           # site_params sends the params through the module's argument, never a file.
+           "ANSIBLE_PIPELINING": "true"}
     done = subprocess.run(
         [str(bin_dir / "ansible-playbook"), "-i", "canary-host,", str(play),
          "--start-at-task", "Remove any old stage"],  # past the install: this is no apt host
