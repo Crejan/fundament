@@ -68,7 +68,9 @@ class Host:
         self.state = tmp_path / "wg0-booking-peers.json"
         self.static = tmp_path / "wg0-static-peers.json"
         self.misbehave()
-        tools = {name: fundament_host.tool(self._stand_in(name), timeout=1) for name in ("wg", "ip")}
+        # The stand-ins are fresh executables: a first exec can wait seconds for the OS to
+        # scan the new file, so the budget is patience, not the contract under test.
+        tools = {name: fundament_host.tool(self._stand_in(name), timeout=10) for name in ("wg", "ip")}
         self.asked = []
         monkeypatch.setattr(peers, "STATE", str(self.state))
         monkeypatch.setattr(peers, "STATIC", str(self.static))
