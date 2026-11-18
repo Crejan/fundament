@@ -104,6 +104,7 @@ from .people import (
     realm_member,
     root_keys,
     vpn_identities,
+    vpn_identity,
     watched_groups,
 )
 from .policy import (
@@ -191,5 +192,6 @@ __all__ = [
     "snapshot_policy",
     "tier_of",
     "time_servers", "unattached", "unreachable_targets", "uplink", "volumes_on", "vpn_identities",
+    "vpn_identity",
     "watched_groups", "wireguard_peers", "zfs_dataset",
 ]

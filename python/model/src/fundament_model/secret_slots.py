@@ -48,7 +48,7 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
              "relying-party": ("site",),
              "receiver": ("site",), "person": ("person",),
              "account": ("account",), "command-account": ("account",),
-             "certificate": ("site",)}
+             "certificate": ("site",), "site-ca": ("site",)}
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
@@ -337,6 +337,9 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
         for cert in site.identity.certificates.values():
             for row in rows.get("certificate", ()):
                 add(SITE, None, _keyed(row, cert.name), f"certificate {cert.name}")
+    if site.info.site_ca:
+        for row in rows.get("site-ca", ()):
+            add(SITE, None, row.slot, "site CA")
     for person in site.persons.values():
         for row in rows.get("person", ()):
             # A departed person is told no first password and gets no new one; their

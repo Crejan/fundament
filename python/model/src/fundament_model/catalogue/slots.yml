@@ -170,3 +170,12 @@ certificate:
 command-account:
   # The caller's half: the account host installs the public key with from= and expiry.
   - {ns: account, key: ssh-key, kind: blob, gate: generate, generator: ssh-key}
+
+site-ca:
+  # site-ca: the site's own CAs, where site.yml switches them on. They never leave the
+  # controller: fundament.core.site_ca_sign signs with them in its own process, and no
+  # host's scope holds them, so no lookup renders them. Their public halves (the CA
+  # certificate, the SSH CA key line) land in public/site/ca/ for the bindings to read.
+  - {ns: site, key: ca/x509, kind: record, gate: generate, generator: x509-ca}
+  - {ns: site, key: ca/ssh, kind: blob, gate: generate, generator: ssh-ca,
+     params: {comment: site-ca}}

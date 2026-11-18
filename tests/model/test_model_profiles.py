@@ -40,7 +40,8 @@ def test_the_product_table(site):
         "base", "host_kit", "boot", "udev_rules", "admin_keys", "local_accounts", "ldap_client",
         "ca_trust",
         "unattended_updates",
-        "monitored_job", "ufw_base", "ssh_server", "fail2ban", "auditd", "disk_encryption")] + [
+        "monitored_job", "ufw_base", "ssh_server", "ssh_host_cert", "fail2ban", "auditd",
+        "disk_encryption")] + [
         f"fundament.edge.{r}" for r in (
             "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")] + [
         "fundament.virt.qnetd", "fundament.network.mesh_peer"] + [
@@ -123,10 +124,13 @@ def test_predicates_select_rows(site, second, copy):
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "fundament.network.network_interfaces", "example.site.journal",
         "fundament.linux.admin_keys", "fundament.linux.local_accounts",
+        # site-ca: the family share is NFS inside mutual TLS.
+        "fundament.storage.nfs_tls", "fundament.storage.nfs_client",
         "fundament.linux.app_updates", "fundament.workstation.developer",
         "fundament.workstation.user_proxy", "fundament.network.workstation_network",
         "fundament.network.ptp", "fundament.network.lldp", "fundament.linux.unattended_updates",
-        "fundament.linux.ufw_base", "fundament.linux.ssh_server", "fundament.linux.auditd"]
+        "fundament.linux.ufw_base", "fundament.linux.ssh_server", "fundament.linux.ssh_host_cert",
+        "fundament.linux.auditd"]
     copy.replace("catalogue/hardware/generic-desktop.yml",
                  "gpu: {vendor: example-gpu, driver: example-proprietary}\n", "")
     copy.replace("catalogue/hardware/generic-server.yml", "sensors: true", "sensors: false")

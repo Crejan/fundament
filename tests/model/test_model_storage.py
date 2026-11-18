@@ -70,7 +70,7 @@ def test_shares_by_protocol(site, second):
     (family,) = shares_on(second, "store", "smb")
     assert export_options(second, family) == {}
     assert family.smb == {"writable": True, "force_group": "family", "create_mode": "0660"}
-    assert shares_on(second, "store", "nfs") == []
+    assert [s.name for s in shares_on(second, "store", "nfs")] == ["family-nfs"]
 
 
 def test_volumes(site):

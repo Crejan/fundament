@@ -483,3 +483,28 @@ def vpn_identities(site: Site, segment: str) -> tuple[str, tuple[str, ...] | Non
     if backend(site) != "local":
         return seg.members, None
     return seg.members, tuple(p.login for p in persons(site) if seg.members in (p.groups or ()))
+
+
+def root_grants(site: Site, host: str) -> list[str]:
+    """site-ca: the grants that give a person root on the host: a group's grant to run as
+    root or as anyone. A command account's grant is no person's; the break-glass keys of
+    `root` persons are the operators', on every host, and not counted."""
+    return [g.name for g in grants_on(site, host)
+            if g.group is not None and g.runas in ("root", "any")]
+
+
+def vpn_identity(site: Site, login: str) -> tuple[str, list[str]]:
+    """site-ca: a VPN client certificate's subject and names for an enabled person: the
+    login, and the mail address the IPsec peer identifies the person by (the person's own,
+    else `<login>@<base domain>`). Refused for anyone else, a departed person included, and
+    on a local site for a person no vpn segment's identity group admits."""
+    found = [p for p in site.persons.values() if p.login == login]
+    if not found or not found[0].enabled:
+        raise ModelError([f"no enabled person {login} in site {site.info.name}"])
+    if not site.info.site_ca:
+        raise ModelError([f"site {site.info.name}: no site CA (site.yml site_ca: true)"])
+    admitted = [s.name for s in site.segments.values() if s.members is not None
+                and (backend(site) == "directory" or login in vpn_identities(site, s.name)[1])]
+    if not admitted:
+        raise ModelError([f"person {login}: no vpn segment admits them (a segment's members)"])
+    return login, [found[0].mail or f"{login}@{site.info.base_domain}"]

@@ -29,6 +29,11 @@ quorum:
   type: qnetd
   provided_by: {host: quorum}
   segments: [admin]
+# site-ca: NFS without Kerberos, sec sys inside mutual TLS.
+nfsfiles:
+  type: nfs
+  provided_by: {host: store}
+  segments: [office]
 smbfiles:
   type: smb
   provided_by: {host: store}

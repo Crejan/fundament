@@ -19,6 +19,7 @@ from .entities import (
     POOL_PROPERTIES,
     SMB_KEYS,
     VDEVS,
+    XPRTSEC,
     BackupEntry,
     Backups,
     Dataset,
@@ -32,6 +33,8 @@ from .entities import (
     ZfsPool,
 )
 from .load_virt import mount_rows
+from .people import backend, root_grants
+from .query import share_clients
 
 _DATASET = re.compile(r"[a-z0-9][a-z0-9_.-]*(/[a-z0-9][a-z0-9_.-]*)*")
 _MODE = re.compile(r"0?[0-7]{3,4}")
@@ -146,7 +149,7 @@ def _share(c: Check, name: str, raw: Any) -> Share | None:
     where = f"share {name}"
     if not c.mapping(raw, where, ("service", "export", "clients"),
                      ("dataset", "binds", "sec", "mount", "options", "owner", "group", "mode",
-                      "smb")):
+                      "smb", "xprtsec")):
         return None
     mount = raw.get("mount")
     if mount is not None and not c.mapping(mount, f"{where} mount", ("path", "classes"),
@@ -180,7 +183,8 @@ def _share(c: Check, name: str, raw: Any) -> Share | None:
         binds=mount_rows(c, raw.get("binds"), f"{where} bind"),
         export_options=options, owner=_owner(c, raw, "owner", where),
         group=_owner(c, raw, "group", where),
-        mode=mode if isinstance(mode, str) else None, smb=dict(smb))
+        mode=mode if isinstance(mode, str) else None, smb=dict(smb),
+        xprtsec=c.text(raw, "xprtsec", where, default="none", choices=XPRTSEC) or "none")
 
 
 def storage_of(c: Check, data: Any) -> Storage:
@@ -410,6 +414,7 @@ def check_storage(c: Check, site: Site) -> None:
             c.add(f"{where}: an smb share has no sec and no binds")
         if stype.exports == "smb" and share.export_options:
             c.add(f"{where}: an smb share takes no nfs options")
+        _check_xprtsec(c, site, share, stype.exports)
         if svc.provider_host is None:
             c.add(f"{where}: service {svc.name} is provided by a class; a share needs one host")
             continue
@@ -431,6 +436,31 @@ def check_storage(c: Check, site: Site) -> None:
                 c.add(f"{where}: dataset {share.dataset} is not mounted at {share.export} "
                       f"on {svc.provider_host}")
     _check_backups(c, site)
+
+
+def _check_xprtsec(c: Check, site: Site, share: Share, protocol: str) -> None:
+    """site-ca: an NFS share's transport security. Without a realm there is no Kerberos, so
+    `sec=sys` is acceptable only inside mutual TLS: the client's certificate is what admits
+    it, and the uid it sends is trusted because no person has root on a client."""
+    where = f"share {share.name}"
+    if share.xprtsec == "none":
+        if protocol == "nfs" and share.sec == "sys" and backend(site) != "directory":
+            c.add(f"{where}: sec sys on a site without Kerberos needs xprtsec mtls: only an "
+                  "enrolled host's certificate may mount")
+        return
+    if protocol != "nfs":
+        c.add(f"{where}: an smb share takes no xprtsec")
+        return
+    if not site.info.site_ca:
+        c.add(f"{where}: xprtsec {share.xprtsec} needs the site CA (site.yml site_ca: true)")
+    if share.sec == "sys" and share.xprtsec != "mtls" and backend(site) != "directory":
+        c.add(f"{where}: sec sys on a site without Kerberos needs xprtsec mtls, not "
+              f"{share.xprtsec}")
+    if share.xprtsec == "mtls":
+        for host in sorted(share_clients(site, share)):
+            if grants := root_grants(site, host):
+                c.add(f"{where}: {host} mounts it, but grant {grants[0]} gives a person root "
+                      "there; a host where a person has root is no AUTH_SYS client")
 
 
 def _check_backups(c: Check, site: Site) -> None:

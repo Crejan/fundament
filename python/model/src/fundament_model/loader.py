@@ -79,7 +79,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm", "release"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller", "search", SITE_ROLES)):
+                      "shared_slots", "controller", "search", SITE_ROLES, "site_ca")):
         return None
     name = c.text(data, "name", where, pattern=NAME)
     if name and name != site_dir.name:
@@ -130,7 +130,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         mirrors=dict(mirrors), providers=providers, shared_slots=shared, secrets=secrets,
         release=release or "",
         controller=controller, search=c.names(data, "search", where, pattern=DOTTED),
-        site_roles=c.text(data, SITE_ROLES, where, default=None))
+        site_roles=c.text(data, SITE_ROLES, where, default=None),
+        site_ca=c.flag(data, "site_ca", where))
 
 
 def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
@@ -231,6 +232,43 @@ def _realm_ca(c: Check, site_dir: Path) -> tuple[str, ...] | None:
             return None
         out.append(canonical)
     return tuple(out)
+
+
+# site-ca: the site CA's public halves, as the store writes them (`<ref>.pub`).
+SITE_CA_X509 = "site/ca/x509"
+SITE_CA_SSH = "site/ca/ssh"
+
+
+def _site_ca_cert(c: Check, site_dir: Path) -> str | None:
+    """The site CA's certificate the store wrote: one certificate block, read whole as the
+    realm CA's file is; absent is None, which the bindings that need it refuse."""
+    rel = f"{PUBLIC_DIR}/{SITE_CA_X509}.pub"
+    text = _public_text(c, site_dir, rel, "site CA certificate")
+    if text is None:
+        return None
+    try:
+        whole = _PEM_WHOLE.fullmatch(text) and len(
+            x509.load_pem_x509_certificates(text.encode("ascii"))) == 1
+    except ValueError:
+        whole = False
+    if not whole:
+        c.add(f"site {site_dir.name}: {rel} is not one certificate block alone")
+        return None
+    return text.strip() + "\n"
+
+
+def _ssh_ca_public(c: Check, site_dir: Path) -> str | None:
+    """The SSH CA's key line out of its public half, the store's `@cert-authority * <key>`
+    known_hosts line; absent is None."""
+    rel = f"{PUBLIC_DIR}/{SITE_CA_SSH}.pub"
+    text = _public_text(c, site_dir, rel, "public half")
+    if text is None:
+        return None
+    marker, _, line = text.rstrip("\n").partition("* ")
+    if marker != "@cert-authority " or not SSH_KEY.fullmatch(line):
+        c.add(f"site {site_dir.name}: {rel} is not one `@cert-authority * <key>` line")
+        return None
+    return line
 
 
 def load_site_info(site_dir: str | Path) -> SiteInfo:
@@ -465,6 +503,8 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
                    account_public=_account_public(c, site_dir),
                    cluster_keys=cluster_keys, host_key_public=host_key_public,
                    realm_ca=_realm_ca(c, site_dir),
+                   site_ca_cert=_site_ca_cert(c, site_dir),
+                   ssh_ca_public=_ssh_ca_public(c, site_dir),
                    node_keys={name: key for name, key in node_keys.items() if key},
                    # network collection: the export receiver authorises the firewall's key.
                    config_push_keys={

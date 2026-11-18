@@ -21,6 +21,7 @@ variables, so no site value replaces them.
 | `auditd` | `base`, predicate `kernel_audit`, `harden` | [auditd](#auditd) |
 | `disk_encryption` | `base`, predicate `encrypted_layout`, last | [disk_encryption](#disk_encryption) |
 | `ca_trust` | `base`, predicate `realm_ca_consumer`, `identity` | [ca_trust](#ca_trust) |
+| `ssh_host_cert` | `base`, predicate `site_ca`, `harden`, after `ssh_server` | [ssh_host_cert](#ssh_host_cert) |
 | `identity_client` | `directory-client`, predicate `realm_member`, `identity` | [identity_client](#identity_client) |
 | `login_gate` | `directory-client`, predicate `realm_member`, `identity` | [login_gate](#login_gate) |
 | `ticket_sync` | `directory-client`, predicate `realm_member`, `service` | [ticket_sync](#ticket_sync) |
@@ -692,6 +693,20 @@ a leftover `pending` marks the canonical share-sourced; a renewal carries the re
 that is a link, not root's or malformed makes the gate refuse every cache of the uid until an
 operator removed it (`KRB-SYNC-RECORD-UNREADABLE`).
 
+## ssh_host_cert
+
+On a site with its own CA (`site.yml` `site_ca: true`), every converged host's ed25519 host key
+signed by the SSH CA on the controller (`fundament.core.site_ca_sign`), installed as
+`/etc/ssh/ssh_host_ed25519_key-cert.pub`, and the drop-in `10-host-certificate.conf` naming it.
+Principals: the model name and every name resolving to the host, no BMC name
+(`bindings.ca_names`). A client appends `public/site/ca/ssh.pub`, the line
+`@cert-authority * <key>`, to its `known_hosts`, narrowing the pattern if it wants; the
+converge's own host key pinning is unchanged.
+
+Traps: renewal only at converge, within `ssh_host_cert_renew_days`; a lapsed certificate, or a
+name the client typed that is no principal, falls back to the plain host key. The drop-in is
+validated with `sshd -t` after the certificate is written.
+
 ## apt_source
 
 One mechanism for every product apt repository (fix-11): a role that adds one includes
@@ -766,7 +781,8 @@ Traps:
 
 - `public/site/automation-key.pub`, committed: `fundament secret init site/automation-key` or
   the import of the key the hosts trust writes it. Without it every target is refused.
-- `site.yml`: `timezone`, `locale`, `mirrors` per family.
+- `site.yml`: `timezone`, `locale`, `mirrors` per family; `site_ca: true` for SSH host
+  certificates, and `public/site/ca/ssh.pub`, committed after the gate wrote it.
 - An `ntp` service the hosts reach, with `upstream` on its providers.
 - `maintenance.yml` windows; `kernel_hold` on a host whose board needs it.
 - The `admin-sources` group in `policy.yml`, including the controller's source.

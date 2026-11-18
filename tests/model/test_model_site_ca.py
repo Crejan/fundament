@@ -1,0 +1,56 @@
+"""site-ca: the CA's slots and public halves, and the transport security of NFS shares."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from fundament_model import ModelError, vpn_identity
+from fundament_model.bindings import bind_nfs_client, bind_nfs_server, bind_nfs_tls
+from fundament_model.secret_slots import derive, host_slots
+
+
+def fails(copy, expected: str) -> None:
+    with pytest.raises(ModelError, match=re.escape(expected)):
+        copy.load()
+
+
+def test_site_ca_slots_and_halves(second):
+    refs = {str(d.ref) for d in derive(second)[0]}
+    assert {"site/ca/x509", "site/ca/ssh"} <= refs
+    assert not any(r.startswith("site/ca/") for h in second.hosts for r in host_slots(second, h))
+    assert second.site_ca_cert.startswith("-----BEGIN CERTIFICATE-----")
+    assert second.ssh_ca_public.startswith("ssh-ed25519 ")
+
+
+def test_mtls_share_binds_both_ends(second):
+    assert bind_nfs_server(second, "store")["nfs_server_exports"]["/srv/family"][
+        "options"].endswith("sec=sys,xprtsec=mtls")
+    opts = bind_nfs_client(second, "desk1")["nfs_client_mounts"]["/srv/family"]["opts"]
+    assert opts.startswith("sec=sys,xprtsec=mtls,x-systemd.requires=tlshd.service")
+    # The client checks the server's certificate against the name it mounts.
+    assert "store.office.example.net" in bind_nfs_tls(second, "store")["nfs_tls_names"]
+
+
+def test_sys_without_kerberos_needs_mtls(copy_two):
+    copy_two.replace("storage.yml", "xprtsec: mtls", "xprtsec: tls")
+    fails(copy_two, "share family-nfs: sec sys on a site without Kerberos needs xprtsec mtls")
+
+
+def test_xprtsec_needs_the_site_ca(copy_two):
+    copy_two.replace("site.yml", "site_ca: true", "site_ca: false")
+    fails(copy_two, "share family-nfs: xprtsec mtls needs the site CA")
+
+
+def test_no_mtls_client_where_a_person_has_root(copy_two):
+    copy_two.append("identity.yml", "grants:\n  desk-root:\n    description: x\n"
+                                    "    group: family\n    commands: [/usr/bin/apt]\n")
+    fails(copy_two, "share family-nfs: desk1 mounts it, but grant desk-root gives a person root")
+
+
+def test_vpn_identity(second):
+    assert vpn_identity(second, "carol") == ("carol", ["carol@example.net"])
+    assert vpn_identity(second, "dave") == ("dave", ["dave@example.net"])
+    with pytest.raises(ModelError, match="no enabled person nobody"):
+        vpn_identity(second, "nobody")

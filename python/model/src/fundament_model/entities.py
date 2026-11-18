@@ -94,6 +94,9 @@ RECORD_TYPES = frozenset({"A", "AAAA", "CNAME", "MX", "TXT", "SRV", "CAA", "NS"}
 SHARE_PROTOCOLS = frozenset({"nfs", "smb"})
 NFS_SEC = frozenset({"sys", "krb5", "krb5i", "krb5p"})
 KERBEROS_SEC = NFS_SEC - {"sys"}
+# site-ca: an NFS export's transport security, RPC-with-TLS through tlshd; `mtls` also
+# authenticates the client by its certificate from the site CA.
+XPRTSEC = frozenset({"none", "tls", "mtls"})
 GROUP_TIERS = frozenset({"role", "entitlement", "builtin"})
 PRESENCE = frozenset({"always", "on-demand", "ephemeral"})
 MAINTENANCE_SCOPES = frozenset({"security", "all"})
@@ -446,6 +449,9 @@ class SiteInfo:
     # fix-3: a collections directory the sites of one repository share, relative to the
     # site (`../collections`); None: the site's own `collections/`.
     site_roles: str | None = None
+    # site-ca: the site's own CA in the secret store, an X.509 and an SSH one, signing on the
+    # controller: hosts' TLS and SSH host certificates, VPN client certificates.
+    site_ca: bool = False
 
 
 @dataclass(frozen=True)
@@ -1006,6 +1012,7 @@ class Share:
     group: str | None
     mode: str | None
     smb: dict[str, Any]  # smb: the share's settings
+    xprtsec: str = "none"  # nfs only: XPRTSEC
 
 
 @dataclass(frozen=True)
@@ -1287,6 +1294,11 @@ class Site:
     # The realm CA (public/realm-ca.pem), each certificate's DER as one base64 string; None
     # where the site holds no such file. The bindings that need it refuse without.
     realm_ca: tuple[str, ...] | None = None
+    # site-ca: the site CA's public halves the store writes, the X.509 certificate (PEM,
+    # public/site/ca/x509.pub) and the SSH CA key line (public/site/ca/ssh.pub); None where
+    # the store has not written them yet.
+    site_ca_cert: str | None = None
+    ssh_ca_public: str | None = None
     foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
     # Derived views, memoised per loaded site; never part of equality.
     cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)

@@ -37,6 +37,10 @@ profiles:
     - {role: fundament.linux.ufw_base, phase: harden, when: host_firewall, bind: ufw_base}
     - {role: fundament.linux.ssh_server, phase: harden, when: sshd_policy, bind: ssh_server,
        after: [fundament.linux.admin_keys], why: "root's key source is final before sshd restarts"}
+    # site-ca: the host certificate beside the policy whose restart picks it up.
+    - {role: fundament.linux.ssh_host_cert, phase: harden, when: site_ca, bind: ssh_host_cert,
+       after: [fundament.linux.ssh_server], why: "sshd -t validates the drop-in against the
+       final policy"}
     # Phase harden: a jail installed before the management path is final bans the
     # operator (baseline trap 17).
     - {role: fundament.linux.fail2ban, phase: harden, when: ssh_beyond_segment, bind: fail2ban}
@@ -104,6 +108,9 @@ profiles:
   storage:
     - {role: fundament.storage.zfs_pool, phase: storage, when: zfs_pools, os: [debian, ubuntu],
        bind: zfs_pool}
+    # site-ca: tlshd and the host's certificate before an export or a mount asks for TLS.
+    - {role: fundament.storage.nfs_tls, phase: storage, when: nfs_tls, os: [debian, ubuntu],
+       bind: nfs_tls}
     - {role: fundament.storage.nfs_server, phase: storage, when: nfs_server, os: [debian, ubuntu],
        bind: nfs_server, after: [fundament.linux.identity_client],
        why: "the Kerberos block needs the host joined"}

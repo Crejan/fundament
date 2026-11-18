@@ -16,6 +16,7 @@ site's file server is a container, another's the pool host.
 | `zfs_pool` | `zfs_pools` (a file-keyed pool, or a `key: none` pool with a layout), `storage` | [zfs_pool](#zfs_pool) |
 | `nfs_server` | `nfs_server` (the host serves an NFS share), `storage` | [nfs_server](#nfs_server) |
 | `nfs_client` | `nfs_client` (a class of the host mounts an NFS share), `storage` | [nfs_client](#nfs_client) |
+| `nfs_tls` | `nfs_tls` (the host serves or mounts an `xprtsec` share), `storage`, before both | [nfs_tls](#nfs_tls) |
 | `backup` | `backups` (an entry names the host), `storage` | [backup](#backup) |
 
 | Playbook | Variables | What |
@@ -102,6 +103,27 @@ Traps:
 - A home with no dataset is on purpose: `root_squash` is on, never `pam_mkhomedir`.
 - A container also needs `/dev/autofs`, the `mount=nfs;autofs` feature and a silent hypervisor
   `id_resolver`: virt's.
+
+## nfs_tls
+
+RPC-with-TLS for an `xprtsec` share, on its server and every client: `tlshd` from ktls-utils, the
+host's P-256 key made on the host (`community.crypto.openssl_privatekey`), a CSR
+(`openssl_csr_pipe`) signed on the controller by `fundament.core.site_ca_sign` with the site CA,
+the certificate, the CA certificate and `/etc/tlshd.conf` under `/etc/fundament/tls/`. One
+certificate per host, server and client usage, both ends of tlshd. The export carries
+`xprtsec=mtls` (`tls:mtls` for a `tls` share), the mount `xprtsec=<mode>` with
+`x-systemd.requires=tlshd.service`; the model's rules are
+[model/storage.md#transport-security](model/storage.md#transport-security).
+
+Traps:
+
+- Linux 6.5 or later on both ends (the handshake upcall), asserted with the kernel named.
+- A client checks the server's certificate against the name it mounts: the server's names carry
+  every `share_server` name, an address where the segment has no names.
+- Renewal is the next converge within `nfs_tls_renew_days`; a lapsed certificate fails every
+  mount. The certificate is kept while it is the CA's, for the same key, names and usage.
+- Only a CSR and a certificate cross: the host key stays on the host, the CA key in the
+  controller process.
 
 ## backup
 
@@ -220,7 +242,8 @@ What the source does and the product does not yet, each by hand or a later step:
 | `storage.yml` `snapshots` | Policies, with a `snapshots:` on the pool or dataset | Required on every zfs backup root |
 | `datasets.<path>.backup` | `true` on what is backed up | Sources; the rest counts as ignored |
 | `datasets.<path>.homes` | `quota` per home | The homes share, the snapshot primer |
-| `shares.<name>` | `service`, `export`, `clients`, `sec`; `dataset`, `options`, `owner`, `group`, `mode` | Every NFS share |
+| `shares.<name>` | `service`, `export`, `clients`, `sec`; `dataset`, `options`, `owner`, `group`, `mode`, `xprtsec` | Every NFS share |
+| `site.yml` `site_ca: true` | The site CA; the gate generates `site/ca/x509`, commit `public/site/ca/` | An `xprtsec` share; `sec: sys` on a site without a directory |
 | `shares.<name>.export` | The dataset's mountpoint where the serving host is the pool's own; no mount row onto it | A share served from the pool host |
 | `entries.<name>.source` | `{tree: [absolute paths]}`, none a dataset's mountpoint | What is no dataset: read live |
 | `shares.<name>.mount` | `path`, `classes`, `options` | A share a class mounts |

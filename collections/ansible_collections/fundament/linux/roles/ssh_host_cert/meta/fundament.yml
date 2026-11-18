@@ -1,0 +1,3 @@
+---
+bound:
+  - ssh_host_cert_principals

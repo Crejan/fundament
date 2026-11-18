@@ -1,0 +1,22 @@
+---
+argument_specs:
+  main:
+    short_description: The host's SSH host certificate from the site CA
+    description:
+      - Has the host's ed25519 host key signed by the site's SSH CA on the controller and
+        points sshd at the certificate, so a client trusting the CA's `@cert-authority`
+        line needs no per-host known_hosts entry.
+    options:
+      ssh_host_cert_principals:
+        type: list
+        elements: str
+        required: true
+        description: The names a client reaches the host by. Bound.
+      ssh_host_cert_days:
+        type: int
+        default: 365
+        description: Validity of a new certificate.
+      ssh_host_cert_renew_days:
+        type: int
+        default: 30
+        description: A certificate with fewer days left is renewed at converge.

@@ -1,0 +1,5 @@
+---
+- name: "ssh_host_cert: reload sshd"
+  ansible.builtin.systemd_service:
+    name: "{{ ssh_host_cert_unit[ansible_facts['os_family']] }}"
+    state: reloaded

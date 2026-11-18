@@ -19,7 +19,7 @@ release missing this collection fails per role, by name.
 |---|---|
 | `base`, `boot`, `admin_keys`, `local_accounts`, `ldap_client`, `auditd`, `disk_encryption`, `fail2ban`, `unattended_updates` | `doc/linux.md` |
 | `host_kit` | `doc/linux.md#host_kit` |
-| `identity_client`, `login_gate`, `ticket_sync`, `ca_trust` | `doc/linux.md` |
+| `identity_client`, `login_gate`, `ticket_sync`, `ca_trust`, `ssh_host_cert` | `doc/linux.md` |
 | `site_role` | `doc/linux.md#site_role` |
 | `apt_source` (include-only) | `doc/linux.md#apt_source` |
 | `resolver_file` (include-only) | `doc/linux.md#resolver_file` |

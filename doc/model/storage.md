@@ -117,6 +117,29 @@ fallback) and the identity client (no `mkhomedir`; a shared ticket where
 `sec` is `krb5*`). SMB credentials are the persons'
 ([people.md](people.md)).
 
+## Transport security
+
+An NFS share states `xprtsec`: `none` (the default), `tls` (the channel is encrypted, the
+server proves its name) or `mtls` (the client proves itself too, by its certificate). Both
+take the site CA (`site.yml` `site_ca: true`), which signs every host's certificate
+([secrets.md#the-site-ca](secrets.md#the-site-ca)); the export carries `xprtsec=tls:mtls` or
+`xprtsec=mtls`, the mount `xprtsec=<mode>` and an ordering on `tlshd`.
+
+On a site without a directory there is no Kerberos, so a `sec: sys` share must be `mtls`:
+the server then trusts the uid a client sends only because the client is an enrolled host,
+and a person on that host cannot become another uid. Two load rules hold that:
+
+- `sec: sys` with `xprtsec` other than `mtls` is refused where `backend(site)` is not
+  `directory`;
+- an `mtls` share is refused while a host that mounts it (`share_clients`) carries a grant
+  that gives a person root (`root_grants`: a group's grant to run as `root` or `any`). The
+  break-glass keys of `root` persons are the operators' on every host and do not count.
+
+`bindings.tls_shares(site, host)` gives the xprtsec shares a host serves and mounts;
+`bind_nfs_tls` the names of its one certificate, a server's with every name its clients mount
+it by (`share_server`), since tlshd on the client checks the server's certificate against that
+name.
+
 ## Backups
 
 `backups.yml` holds the plan: shared `defaults` the host program and the

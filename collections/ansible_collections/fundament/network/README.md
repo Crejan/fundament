@@ -18,5 +18,6 @@ Options of each role: `ansible-doc -t role`; the traps are in each role's README
 | `opnsense_build.yml` | FreeBSD router VM to OPNsense, then the converge | `fundament_firewall` |
 | `opnsense_converge.yml` | policy from the model, `--check` first | `fundament_firewall` |
 | `opnsense_portal.yml` | upload the portal templates | `fundament_firewall` |
+| `vpn_client_cert.yml` | An IKEv2 client certificate from the site CA for a person's CSR | `person`, `csr`, `dest` |
 
 Filters: `opnsense.py` (comparing intended policy with what the API reports, takeover), `ptp.py`. Derivations live in `fundament_model.netconfig` and `fundament_model.opnsense`.

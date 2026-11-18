@@ -213,7 +213,7 @@ when present.
 | File | Holds | Mechanism |
 |---|---|---|
 | `site.yml` | name, base domain, realm, time zone, locale, contact, mirrors, providers, secrets binding, `shared_slots`, `controller`, `search`, `site_roles` | [edge.md#providers](edge.md#providers), [secrets.md](secrets.md), [../secret-store/index.md](../secret-store/index.md), [policy.md#the-controller](policy.md#the-controller), [../base/base.md](../linux.md#base), [site-roles.md#shared-between-the-sites-of-one-repository](site-roles.md#shared-between-the-sites-of-one-repository) |
-| `public/` | the store's public halves, the loader reads the automation key's; the realm CA's file | [The automation key's public half](#the-automation-keys-public-half), [The realm CA's public file](#the-realm-cas-public-file) |
+| `public/` | the store's public halves, the loader reads the automation key's and the site CA's (`site/ca/x509.pub`, `site/ca/ssh.pub`, [secrets.md#the-site-ca](secrets.md#the-site-ca)); the realm CA's file | [The automation key's public half](#the-automation-keys-public-half), [The realm CA's public file](#the-realm-cas-public-file) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
 | `catalogue/profiles.yml`, `cpus.yml` | the site's profiles and class values; CPU rows | [roles.md](roles.md) |
 | `catalogue/os.yml` | the site's own operating systems, optional | [catalogue.md#what-a-site-adds](catalogue.md#what-a-site-adds) |

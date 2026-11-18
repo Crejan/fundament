@@ -237,6 +237,24 @@ Traps:
   IdP's session first, the stock `access/logoff/<zone>` last, with no navigation after it.
 - The live uuids of an appliance converged by other code read as foreign: expect a takeover on the first run.
 
+## VPN client certificates
+
+`fundament.network.vpn_client_cert` (a controller play) issues an IKEv2 client certificate from
+the site CA for one person: `-e person=<login> -e csr=<path> -e dest=<path>`. The key is made on
+the person's device, so only its CSR reaches the controller; the certificate carries the
+person's login as subject, their mail address as the name the IPsec peer identifies them by,
+and client usage only. Only an enabled person whom a vpn segment's `members` group admits gets
+one ([core.md#site_ca_sign](core.md#site_ca_sign)). `site-ca.pem` beside `dest` is the CA
+certificate the device trusts the router by. Re-running with the same `dest` keeps a
+certificate that is still good.
+
+The router's IPsec trusts the site CA's certificate, `public/site/ca/x509.pub`. The appliance
+roles do not manage IPsec or its trust store, so it reaches the router by hand: import it as an
+authority (System, Trust, Authorities, without its key), and point the mobile clients'
+IKEv2 phase 1 at it. Revocation is not built: a departed person's certificate stays valid until
+it expires, so keep `days` short, and the router's own identity list is where a person is
+taken off at once.
+
 ## What a site provides
 
 | What | Where | Type | For |

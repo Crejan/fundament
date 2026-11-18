@@ -1,0 +1,17 @@
+# /etc/tlshd.conf - rendered by fundament.storage.nfs_tls; do not edit.
+# One certificate for both ends: a client presents it to an mtls export, a server to
+# every TLS mount. The trust store is the site CA alone.
+[debug]
+loglevel=0
+tls=0
+nl=0
+
+[authenticate.client]
+x509.truststore=/etc/fundament/tls/ca.pem
+x509.certificate=/etc/fundament/tls/host.pem
+x509.private_key=/etc/fundament/tls/host.key
+
+[authenticate.server]
+x509.truststore=/etc/fundament/tls/ca.pem
+x509.certificate=/etc/fundament/tls/host.pem
+x509.private_key=/etc/fundament/tls/host.key

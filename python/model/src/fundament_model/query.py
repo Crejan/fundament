@@ -359,7 +359,7 @@ def scrape_targets(site: Site) -> list[ScrapeTarget]:
     return sorted(out, key=lambda t: (t.job, t.service, t.host))
 
 
-def _share_server(site: Site, share: Share) -> str:
+def share_server(site: Site, share: Share) -> str:
     """The name clients mount from: the provider's name on the segment of the service's first
     endpoint, or its address there on a segment without names; a Kerberos share's is the
     provider's realm name, since the client asks for the ticket of the name it mounts."""
@@ -379,7 +379,7 @@ def shares_for_class(site: Site, cls: str) -> list[Mount]:
     out = []
     for share in site.storage.shares.values():
         if have & set(share.classes):
-            out.append(Mount(share.name, _share_server(site, share), share.export,
+            out.append(Mount(share.name, share_server(site, share), share.export,
                              share.mount_path, share.sec, share.options))
     return sorted(out, key=lambda m: m.path)
 
@@ -462,3 +462,12 @@ def resolver_owner(site: Site, host: str) -> str:
     `product`. The one function every role that writes a resolver file is bound from."""
     choice = resolver_choice(site, host)
     return "mesh" if choice is not None and choice.kind == "mesh" else "product"
+
+
+def share_clients(site: Site, share: Share) -> list[str]:
+    """site-ca: the hosts a class of which mounts the share, its server never: the hosts
+    an mtls share admits by their certificates."""
+    server = site.services[share.service].provider_host if share.service in site.services \
+        else None
+    return sorted(h for h, host in site.hosts.items() if h != server
+                  and expand_classes(site.catalogue, host.classes) & set(share.classes))

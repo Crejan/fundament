@@ -18,3 +18,12 @@ shares:
     export: /srv/family
     clients: {segment: office}
     smb: {writable: true, force_group: family, create_mode: "0660"}
+  # site-ca: the same tree over NFS to the family's desks, admitted by certificate.
+  family-nfs:
+    service: nfsfiles
+    dataset: tank/family
+    export: /srv/family
+    clients: {segment: office}
+    sec: sys
+    xprtsec: mtls
+    mount: {path: /srv/family, classes: [family-desk]}

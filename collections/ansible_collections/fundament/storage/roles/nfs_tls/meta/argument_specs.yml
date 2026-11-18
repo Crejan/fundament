@@ -1,0 +1,22 @@
+---
+argument_specs:
+  main:
+    short_description: RPC-with-TLS for NFS through tlshd
+    description:
+    - Installs ktls-utils, makes the host's key, has its certificate signed by the site CA on
+      the controller, installs it with the CA certificate and runs tlshd for both ends.
+    options:
+      nfs_tls_names:
+        type: list
+        elements: str
+        required: true
+        description: The certificate's names, first the subject; a server's include what its
+          clients mount it by. Bound.
+      nfs_tls_days:
+        type: int
+        default: 365
+        description: Validity of a new certificate.
+      nfs_tls_renew_days:
+        type: int
+        default: 30
+        description: A certificate with fewer days left is renewed at converge.

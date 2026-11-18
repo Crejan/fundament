@@ -80,12 +80,14 @@ from .query import (
     home_mounts,
     hosts_with_class,
     live_names,
+    names,
     os_like,
     providers,
     realm_name,
     require_host,
     resolver_choice,
     resolver_owner,
+    share_server,
     shares_for_class,
 )
 from .resolve import host_addresses, site_addresses, site_names
@@ -1520,6 +1522,8 @@ def bind_docs_portal(site: Site, host: str) -> dict[str, Any]:
 ROLES_STORAGE = "fundament.storage"
 _GSSD = ("x-systemd.requires=rpc-gssd.service", "x-systemd.after=rpc-gssd.service")
 _IDMAPD = ("x-systemd.requires=nfs-idmapd.service", "x-systemd.after=nfs-idmapd.service")
+# site-ca: the kernel hands the TLS handshake of an xprtsec mount to tlshd.
+_TLSHD = ("x-systemd.requires=tlshd.service", "x-systemd.after=tlshd.service")
 
 
 def managed_pools(site: Site, host: str) -> list[Any]:
@@ -1554,7 +1558,9 @@ def _export_options(site: Site, share: Any) -> str:
              "root_squash" if flags["root_squash"] else "no_root_squash"]
     if flags["crossmnt"]:
         words.append("crossmnt")
-    return ",".join([*words, f"sec={share.sec}"])
+    # site-ca: an mtls export admits only certificate holders; a tls one either kind.
+    xprtsec = {"tls": ["xprtsec=tls:mtls"], "mtls": ["xprtsec=mtls"]}.get(share.xprtsec, [])
+    return ",".join([*words, f"sec={share.sec}", *xprtsec])
 
 
 def share_rows(site: Site, host: str) -> dict[str, dict[str, Any]]:
@@ -1628,7 +1634,9 @@ def bind_nfs_client(site: Site, host: str) -> dict[str, Any]:
         krb = m.sec in KERBEROS_SEC
         krb5 = krb5 or krb
         words = [w for w in base if not ("soft" in own and w == "hard")]
-        words = [f"sec={m.sec}", *words, *(_GSSD if krb else ()),
+        xprtsec = site.storage.shares[m.share].xprtsec
+        tls = (f"xprtsec={xprtsec}", *_TLSHD) if xprtsec != "none" else ()
+        words = [f"sec={m.sec}", *tls, *words, *(_GSSD if krb else ()),
                  *(_IDMAPD if idmapd else ()), *own]
         if "ro" not in own:
             words += extra
@@ -2633,3 +2641,35 @@ def bind_site_publications(site: Site, host: str) -> dict[str, Any]:
                 "rate_limit": pub.routes[0].rate_limit or "" if pub.routes else "",
                 "root_redirect": pub.root_redirect or ""}
     return {"publications": out}
+
+
+# site-ca: certificates from the site CA, signed on the controller (fundament.core.site_ca_sign).
+def ca_names(site: Site, host: str) -> list[str]:
+    """The names a host's certificates carry: its model name, then every name that resolves
+    to it (not its BMC's, none retired), each once."""
+    require_host(site, host)
+    own = [n.fqdn for n in names(site, host)
+           if not n.retired and not n.fqdn.startswith(f"{host}-bmc.")]
+    return list(dict.fromkeys([host, *own]))
+
+
+def bind_ssh_host_cert(site: Site, host: str) -> dict[str, Any]:
+    """The principals of the host's SSH host certificate: every name a client reaches it by."""
+    return {"ssh_host_cert_principals": ca_names(site, host)}
+
+
+def tls_shares(site: Site, host: str) -> tuple[list[Any], list[Any]]:
+    """The xprtsec shares the host serves and the mounts of xprtsec shares it makes."""
+    served = [s for s in shares_on(site, host, "nfs") if s.xprtsec != "none"]
+    mounted = [m for m in nfs_mounts(site, host)
+               if site.storage.shares[m.share].xprtsec != "none"]
+    return served, mounted
+
+
+def bind_nfs_tls(site: Site, host: str) -> dict[str, Any]:
+    """One certificate per host for both ends: its names, and on a server the names its
+    clients mount it by (an address where the segment has no names), which tlshd on the
+    client checks the server's certificate against."""
+    served, _ = tls_shares(site, host)
+    mounted_by = [share_server(site, s) for s in served]
+    return {"nfs_tls_names": list(dict.fromkeys([*ca_names(site, host), *mounted_by]))}

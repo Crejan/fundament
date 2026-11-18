@@ -1,0 +1,108 @@
+---
+# The kernel's TLS handshake upcall for RPC came with 6.5; an older kernel mounts without TLS
+# or not at all, neither visibly.
+- name: Require a kernel with RPC-with-TLS
+  ansible.builtin.assert:
+    that: ansible_facts['kernel'] | regex_search('^[0-9]+[.][0-9]+') is version('6.5', '>=')
+    fail_msg: >-
+      NFS over TLS needs Linux 6.5 or later (the handshake upcall); this host runs
+      {{ ansible_facts['kernel'] }}: upgrade the kernel or take the host off the share
+    quiet: true
+
+- name: Install tlshd and the key tools
+  ansible.builtin.apt:
+    name: [ktls-utils, python3-cryptography]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: nfs_tls_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: ktls-utils is not installed yet; the real run makes the host's key, has it
+      signed and starts tlshd
+  when: ansible_check_mode and nfs_tls_install is changed
+
+- name: Create the TLS directory
+  ansible.builtin.file:
+    path: "/etc/fundament/tls"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# P-256: GnuTLS, which tlshd links, and every NFS peer take it.
+- name: Make the host's key
+  community.crypto.openssl_privatekey:
+    path: "/etc/fundament/tls/host.key"
+    type: ECC
+    curve: secp256r1
+    owner: root
+    group: root
+    mode: '0600'
+  register: nfs_tls_key
+  when: not (ansible_check_mode and nfs_tls_install is changed)
+
+- name: Sign and install the certificate
+  when: not (ansible_check_mode and (nfs_tls_install is changed or nfs_tls_key is changed))
+  block:
+    # The signer sets names and usage itself; the request proves the key.
+    - name: Make the signing request
+      community.crypto.openssl_csr_pipe:
+        privatekey_path: "/etc/fundament/tls/host.key"
+        common_name: "{{ nfs_tls_names[0] }}"
+      register: nfs_tls_csr
+      check_mode: false
+      changed_when: false
+
+    - name: Read the certificate the host holds
+      ansible.builtin.slurp:
+        src: "/etc/fundament/tls/host.pem"
+      register: nfs_tls_held
+      failed_when: false
+
+    - name: Sign with the site CA on the controller
+      fundament.core.site_ca_sign:
+        kind: x509
+        csr: "{{ nfs_tls_csr.csr }}"
+        current: "{{ (nfs_tls_held.content | default('')) | b64decode }}"
+        names: "{{ nfs_tls_names }}"
+        usage: [server, client]
+        days: "{{ nfs_tls_days }}"
+        renew_days: "{{ nfs_tls_renew_days }}"
+      register: nfs_tls_signed
+
+    - name: Install the certificate
+      ansible.builtin.copy:
+        content: "{{ nfs_tls_signed.certificate }}"
+        dest: "/etc/fundament/tls/host.pem"
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart tlshd
+
+    - name: Install the site CA certificate
+      ansible.builtin.copy:
+        content: "{{ nfs_tls_signed.ca }}"
+        dest: "/etc/fundament/tls/ca.pem"
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart tlshd
+
+- name: Configure tlshd
+  ansible.builtin.template:
+    src: tlshd.conf.j2
+    dest: /etc/tlshd.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart tlshd
+
+- name: Enable and start tlshd
+  ansible.builtin.systemd_service:
+    name: tlshd
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and nfs_tls_install is changed)

@@ -166,6 +166,10 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "zfs_pools": lambda site, host: bool(bindings.managed_pools(site, host)),
     "nfs_server": lambda site, host: bool(shares_on(site, host, "nfs")),
     "nfs_client": lambda site, host: bool(bindings.nfs_mounts(site, host)),
+    # site-ca: a converged host of a site with its own CA; a host serving or mounting an
+    # xprtsec share.
+    "site_ca": lambda site, host: site.info.site_ca and converged(site, host),
+    "nfs_tls": lambda site, host: any(bindings.tls_shares(site, host)),
     "diag": lambda site, host: bool(diag_nouns(site, host)),
     "realm_member": realm_member,
     "realm_ca_consumer": realm_ca_consumer,

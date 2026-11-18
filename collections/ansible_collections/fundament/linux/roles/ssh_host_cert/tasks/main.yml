@@ -1,0 +1,45 @@
+---
+# The host key is the enrolled one (host/<host>/ssh-host-key); only its public half is read.
+- name: Read the host's public key
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  register: ssh_host_cert_key
+
+- name: Read the certificate the host holds
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key-cert.pub
+  register: ssh_host_cert_held
+  failed_when: false
+
+- name: Sign the host key with the site's SSH CA on the controller
+  fundament.core.site_ca_sign:
+    kind: ssh
+    public_key: "{{ ssh_host_cert_key.content | b64decode }}"
+    current: "{{ (ssh_host_cert_held.content | default('')) | b64decode }}"
+    names: "{{ ssh_host_cert_principals }}"
+    days: "{{ ssh_host_cert_days }}"
+    renew_days: "{{ ssh_host_cert_renew_days }}"
+  register: ssh_host_cert_signed
+
+- name: Install the host certificate
+  ansible.builtin.copy:
+    content: "{{ ssh_host_cert_signed.certificate }}"
+    dest: /etc/ssh/ssh_host_ed25519_key-cert.pub
+    owner: root
+    group: root
+    mode: '0644'
+  register: ssh_host_cert_file
+  notify: "ssh_host_cert: reload sshd"
+
+# sshd -t loads the certificate the drop-in names, so the file comes first; in a dry run
+# that has not written it the validation is skipped.
+- name: Point sshd at the certificate
+  ansible.builtin.template:
+    src: host-certificate.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-host-certificate.conf
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/sshd -t -f %s
+  when: not (ansible_check_mode and ssh_host_cert_file is changed)
+  notify: "ssh_host_cert: reload sshd"
