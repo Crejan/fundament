@@ -6,5 +6,5 @@ flows:
   clients-resolve: {from: clients, to: {service: resolver}, action: allow}
   clients-time: {from: clients, to: {service: time}, action: allow}
   roam-resolve: {from: roamers, to: {service: resolver}, action: allow}
-  roam-office: {from: roamers, to: {segment: office}, action: allow}
+  roam-files: {from: roamers, to: {service: smbfiles}, action: allow}
   admin-ssh: {from: admin-sources, to: {segment: admin}, action: allow}

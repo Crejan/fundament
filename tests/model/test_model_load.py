@@ -58,7 +58,9 @@ def test_a_second_site_keeps_names_and_indices_and_has_its_own_addresses(site, s
     assert second.info.base_domain == "example.net"
     for host in sorted(set(site.hosts) & set(second.hosts)):
         assert relative(second, host) == relative(site, host)
-        assert ([(a.segment, a.index, a.interface) for a in addresses(second, host)]
+        # The second site's IKEv2 pool is its own segment, absent from the first.
+        assert ([(a.segment, a.index, a.interface) for a in addresses(second, host)
+                 if a.segment in site.segments]
                 == [(a.segment, a.index, a.interface) for a in addresses(site, host)])
     here = {(a.segment, a.index): (a.address, a.address6) for a in addresses(site, "store")}
     there = {(a.segment, a.index): (a.address, a.address6) for a in addresses(second, "store")}

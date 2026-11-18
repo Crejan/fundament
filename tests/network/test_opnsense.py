@@ -12,6 +12,7 @@ from ansible_collections.fundament.network.plugins.filter import opnsense as f
 from fundament_model import opnsense as model
 from fundament_model.bindings import bind_opnsense_captive_portal
 from fundament_model.policy import flows_between_segments
+from fundament_model.query import addresses
 
 UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
@@ -139,7 +140,8 @@ def test_ipsec_names_its_certificates_by_derived_reference(second):
 def test_the_tunnel_carries_what_the_policy_lets_the_pool_reach(second):
     child = model.items(second, "fw", "[t]", "", ["trust", "ipsec"])["ipsec_child"][0]
     selectors = child["fields"]["local_ts"].split(",")
-    assert "198.51.100.64/26" in selectors
+    store = next(a.address for a in addresses(second, "store") if a.segment == "office")
+    assert f"{store}/32" in selectors
     # The box's own row on the pool is no destination of the tunnel.
     assert not [s for s in selectors if s.startswith("192.0.2.1")]
 
