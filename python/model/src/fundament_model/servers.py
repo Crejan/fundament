@@ -176,6 +176,11 @@ def _segment_servers(site: Site, type_name: str, segment: str) -> tuple[str, ...
     return _servers(site, type_name, [segment], [(site.segments[segment].prefix, segment)])
 
 
+def segment_resolvers(site: Site, segment: str) -> tuple[str, ...]:
+    """The addresses of the DNS servers a client on the segment reaches, leasing or not."""
+    return _segment_servers(site, "dns", segment)
+
+
 def dhcp_options(site: Site, segment: str) -> DhcpOptions:
     """The segment's DHCP options: its servers, router and domain, the next
     server and boot files of the boot service with an endpoint there, the

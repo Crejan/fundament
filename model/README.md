@@ -409,7 +409,8 @@ container or VM `placement`, and:
   there. `type` is `ethernet`, `bond`,
   `bridge`, `vlan`, `wireguard`, `ipsec` or `wireless`. A `wireguard` or `ipsec`
   interface is a tunnel the host dials itself: no NIC, no MAC; on an appliance
-  it carries a `key` and is a VPN segment's gateway row, on a guest its node
+  it carries a `key` (an `ipsec` one may take `enc0`, OPNsense's IPsec group) and is a VPN
+  segment's gateway row, on a guest its node
   bridges nothing for it. A bond lists its `members`,
   pins its MAC (member 0's) and may set `mode` (`802.3ad`, `active-backup`,
   `balance-xor`, `balance-rr`, `broadcast`, `balance-tlb`, `balance-alb`)

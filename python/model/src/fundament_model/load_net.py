@@ -246,6 +246,9 @@ def rows_of(c: Check, tables: dict[str, Path]) -> tuple[Row, ...]:
 
 
 _KEY = re.compile(r"(wan|lan|opt[1-9][0-9]*)")
+# OPNsense's IPsec group: policy-based tunnels arrive on it with no assignment, and its rules
+# are written there.
+IPSEC_KEY = "enc0"
 _PCI = re.compile(r"([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 INTERFACE_KEYS = ("name", "type", "mac", "members", "parent", "bridge", "description", "mtu",
                   "dhcp", "coalesce", "match", "mode", "primary", "uplink", "role", "far_end",
@@ -324,8 +327,8 @@ def _interface(c: Check, spec: dict, here: str) -> Interface | None:
         else:
             far_end = None
     key = c.text(spec, "key", here, default=None)
-    if key is not None and not _KEY.fullmatch(key):
-        c.add(f"{here}: key {key!r} is wan, lan or opt<N>")
+    if key is not None and not (_KEY.fullmatch(key) or (key == IPSEC_KEY and kind == "ipsec")):
+        c.add(f"{here}: key {key!r} is wan, lan or opt<N> ({IPSEC_KEY} on an ipsec interface)")
     return Interface(
         name=name, type=kind,
         mac=c.mac(spec["mac"], here) if spec.get("mac") is not None else None,

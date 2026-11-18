@@ -200,9 +200,15 @@ name, and converges area by area. A non-disposable box needs
 | `host` | `site_names`, live names, A records |
 | `subnet4` | the segments it gateways with `dhcp`: `dhcp_pool`, `dhcp_options` |
 | `reservation` | the leasing attachments on those segments, a static row's outside the pool |
-| `unbound_general`, `kea_general` | the served interface keys, wan left out |
+| `unbound_general`, `kea_general` | the served interface keys, wan and `enc0` left out |
+| `ca` (area `trust`) | the site CA's certificate, `public/site/ca/x509.pub`, without its key |
+| `cert` (area `trust`) | the IKEv2 server's request: a key made on the box, the box's public names |
+| `ipsec_pool` | a vpn segment gatewayed on an `ipsec` interface: its prefix, the resolvers it reaches |
+| `ipsec_connection`, `_local`, `_remote`, `_child` | one IKEv2 connection over every such pool: local by the server certificate and the first public name, remote by the site CA, the child's selectors the destinations the pools' flows allow (every address where a flow reaches the internet) |
 
-`opnsense_converge_areas` names what the model owns. Without `subnet4` the subnets are hand-made: found by
+`opnsense_converge_areas` names what the model owns; `trust` and `ipsec` stand for the rows above
+and need OPNsense 25.7 or later, which a read of the IPsec remote's defaults checks before any
+write. Without `subnet4` the subnets are hand-made: found by
 prefix, and only their boot fields patched. Uuids derive from seeds (`<prefix><area>-<what the item is>`):
 a changed seed writes a second item, and nothing is pruned. Rules are written from flows, so a site's
 one-way properties are flows with `deny` in the right order class.
@@ -241,6 +247,22 @@ Traps:
 - A portal's `service/reconfigure` drops every session, so it is never called. Logout has two phases: the
   IdP's session first, the stock `access/logoff/<zone>` last, with no navigation after it.
 - The live uuids of an appliance converged by other code read as foreign: expect a takeover on the first run.
+- The server certificate's key is made on the box (`external`) and never read: a get of the item
+  returns it, so only the request and the certificate are kept from that read. The site CA signs
+  the request on the controller; `import_csr` checks the result against the box's authorities,
+  hence `ca` first. A second `external` write would make a new key, so it is sent only while the
+  item has no request.
+- An IPsec local or remote names a certificate by `refid`, which OPNsense mints unless the caller
+  sends one: the product derives it (13 hex digits, the mask) so nothing is read back to link them.
+- The IPsec settings model's `enabled` links to the legacy flag and ignores a write: the service is
+  switched on through `connections/toggle` and reconfigured once, after the last area.
+- Policy-based IPsec arrives on the IPsec group, `enc0`, which needs no assignment: the `ipsec`
+  interface takes `key: enc0` and the vpn segment's rules land there. An assigned `opt<N>` works
+  too where a site assigned it by hand.
+- Who gets in is who holds a certificate of the site CA: the members group is checked at issuance
+  (`vpn_client_cert`). The connection does not tell persons apart, so two IPsec vpn segments share
+  it and a client takes an address from the pools in order. The pool is IPv4; `prefix6` is not
+  handed out.
 
 ## VPN client certificates
 
@@ -253,12 +275,12 @@ one ([core.md#site_ca_sign](core.md#site_ca_sign)). `site-ca.pem` beside `dest` 
 certificate the device trusts the router by. Re-running with the same `dest` keeps a
 certificate that is still good.
 
-The router's IPsec trusts the site CA's certificate, `public/site/ca/x509.pub`. The appliance
-roles do not manage IPsec or its trust store, so it reaches the router by hand: import it as an
-authority (System, Trust, Authorities, without its key), and point the mobile clients'
-IKEv2 phase 1 at it. Revocation is not built: a departed person's certificate stays valid until
-it expires, so keep `days` short, and the router's own identity list is where a person is
-taken off at once.
+The router's IPsec trusts the site CA's certificate, `public/site/ca/x509.pub`: the converge's
+`trust` area imports it and `ipsec` limits the IKEv2 clients to it
+([The appliance](#the-appliance)). An appliance that keeps hand-made IPsec leaves both out of
+`opnsense_converge_areas` and imports the CA by hand (System, Trust, Authorities, without its
+key). Revocation is not built: a departed person's certificate stays valid until it expires, so
+keep `days` short.
 
 ## What a site provides
 
@@ -294,7 +316,10 @@ taken off at once.
 | `public/host/<fw>/config-push-key.pub` | site, committed | file | written by `fundament secret init host/<fw>/config-push-key` |
 | class `firewall`, `kind: appliance` | `hosts/<fw>.yml` | class | the appliance |
 | `key` on every interface that gateways a segment | interface | `wan`, `lan`, `opt<N>` | a missing one fails the load |
-| a `wireguard` or `ipsec` interface with a `key`, no MAC | `hosts/<fw>.yml` | interface | the gateway row of a VPN segment the appliance terminates |
+| a `wireguard` or `ipsec` interface with a `key`, no MAC | `hosts/<fw>.yml` | interface | the gateway row of a VPN segment the appliance terminates; `enc0` on an `ipsec` one |
+| a `public: true` name of the appliance | `hosts/<fw>.yml` `names` | model | what IKEv2 clients dial and the server certificate's names; the first is its identity |
+| `site_ca: true`, `public/site/ca/x509.pub` | `site.yml`, site | flag, file | the authority `trust` imports and IPsec admits by |
+| `opnsense_converge_cert_days`, `_cert_renew_days` | level | int | the server certificate's validity and renewal |
 | `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway (fix-17) |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |
 | `disposable: true` | host | bool | written without confirmation |

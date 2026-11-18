@@ -59,6 +59,56 @@ opnsense_converge_endpoints:
     search_path: /api/kea/dhcpv4/searchReservation
     del_path: /api/kea/dhcpv4/delReservation
     apply_path: /api/kea/service/reconfigure
+  # trust and ipsec (25.7 or later, tasks/probe.yml). An authority's set reconfigures the
+  # trust store itself, so it has no apply. The server certificate is `cert`: its key and
+  # request are made on the box, signed on the controller (tasks/converge_cert.yml).
+  - name: ca
+    kind: item
+    key: ca
+    descr: descr
+    get_path: /api/trust/ca/get
+    set_path: /api/trust/ca/set
+  - name: cert
+    kind: cert
+    key: cert
+    get_path: /api/trust/cert/get
+    set_path: /api/trust/cert/set
+    service: ipsec
+  # Pool before connection before its locals, remotes and children: each names the one
+  # before it, and a name that does not resolve fails validation. One reconfigure for all
+  # of them, after the last (tasks/ipsec_service.yml). A pool has no description: its
+  # name tells it from an unset one.
+  - name: ipsec_pool
+    kind: item
+    key: pool
+    descr: name
+    get_path: /api/ipsec/pools/get
+    set_path: /api/ipsec/pools/set
+    service: ipsec
+  - name: ipsec_connection
+    kind: item
+    key: connection
+    get_path: /api/ipsec/connections/get_connection
+    set_path: /api/ipsec/connections/set_connection
+    service: ipsec
+  - name: ipsec_local
+    kind: item
+    key: local
+    get_path: /api/ipsec/connections/get_local
+    set_path: /api/ipsec/connections/set_local
+    service: ipsec
+  - name: ipsec_remote
+    kind: item
+    key: remote
+    get_path: /api/ipsec/connections/get_remote
+    set_path: /api/ipsec/connections/set_remote
+    service: ipsec
+  - name: ipsec_child
+    kind: item
+    key: child
+    get_path: /api/ipsec/connections/get_child
+    set_path: /api/ipsec/connections/set_child
+    service: ipsec
   - name: unbound_general
     kind: settings
     key: unbound
@@ -77,3 +127,15 @@ opnsense_converge_endpoints:
 # 404 is the normal state of an item before its first converge, a clean read; anything else
 # is an error, so a missing item and a broken endpoint stay distinguishable.
 opnsense_converge_read_status: [200, 404]
+
+# The IPsec service: switched on through the connections controller (the settings model's
+# `enabled` is a link to the legacy flag and ignores a write), reconfigured once.
+opnsense_converge_ipsec:
+  enabled_path: /api/ipsec/connections/is_enabled
+  enable_path: /api/ipsec/connections/toggle/1
+  apply_path: /api/ipsec/service/reconfigure
+  # The remote authentication's `cacerts`, which limits the clients to the site CA's, came
+  # with 25.7; an older IPsec answers this read without it.
+  probe_path: /api/ipsec/connections/get_remote
+  probe_field: cacerts
+  minimum: "25.7"

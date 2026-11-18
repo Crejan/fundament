@@ -1,16 +1,29 @@
 ---
 # Policy convergence over the MVC API, in catalogue order: the uuid-keyed
-# arrays first, then the fields patched on hand-made items, then the model
-# roots that switch a service on, so nothing is started before the items it
-# serves exist. An area nothing is declared for is skipped rather than emptied.
+# arrays first (an authority before the certificate it signs, the certificate
+# before the IPsec connection that presents it), then the fields patched on
+# hand-made items, then the model roots that switch a service on, so nothing is
+# started before the items it serves exist. An area nothing is declared for is
+# skipped rather than emptied.
+
+- name: Refuse an appliance too old for the trust and IPsec areas
+  ansible.builtin.include_tasks: probe.yml
+  when: opnsense_converge_wanted | list
+        | intersect(['ca', 'cert'] + opnsense_converge_endpoints
+                    | selectattr('service', 'defined') | map(attribute='name') | list)
+        | length > 0
 
 - name: Converge each area this run has items for
-  ansible.builtin.include_tasks: converge_area.yml
-  loop: "{{ opnsense_converge_endpoints | selectattr('kind', 'equalto', 'item')
+  ansible.builtin.include_tasks: converge_endpoint.yml
+  loop: "{{ opnsense_converge_endpoints | selectattr('kind', 'in', ['item', 'cert'])
             | selectattr('name', 'in', opnsense_converge_wanted | list) | list }}"
   loop_control:
     loop_var: area
     label: "{{ area.name }}"
+
+- name: Switch IPsec on and reconfigure it once
+  ansible.builtin.include_tasks: ipsec_service.yml
+  when: "'ipsec_connection' in opnsense_converge_wanted"
 
 - name: Patch each area this run owns fields of
   ansible.builtin.include_tasks: patch_area.yml

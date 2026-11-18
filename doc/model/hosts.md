@@ -18,8 +18,8 @@ Load-bearing rules:
 - `role` (a field port, a test pair) says what the port is for, independent
   of how it is addressed: an attachment, a `static` address or nothing. lldp
   leaves every port with a role out; `unattached` lists the address-less ones.
-- An appliance's `key` (`wan`, `lan`, `opt<N>`) is unique; the appliance's
-  NIC order is the list order.
+- An appliance's `key` (`wan`, `lan`, `opt<N>`; `enc0` on an `ipsec` interface, the IPsec
+  group policy-based tunnels arrive on) is unique; the appliance's NIC order is the list order.
 - A WireGuard interface's `peers` name hosts that have a WireGuard
   interface themselves; `allowed` segments route to the peer, `endpoint` is
   the segment it is dialled on (`wireguard_peers(site, host, iface)`).

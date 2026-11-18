@@ -1,0 +1,170 @@
+---
+# The IKEv2 server's certificate. The key never leaves the appliance: the first
+# write asks the box for a key and a request (`external`), the site CA signs the
+# request on the controller (fundament.core.site_ca_sign, in its own process), and
+# the certificate goes back onto the same item (`import_csr`, which the box checks
+# against the authority the `ca` area imported before). Every later run re-signs
+# the stored request only when the held certificate no longer serves: another
+# authority, other names, or due inside opnsense_converge_cert_renew_days.
+#
+# The read returns the private key (prv_payload): it stays under no_log, and only
+# the request and the certificate are kept from it (opnsense_cert_held).
+
+# Built in the open, as in converge_area.yml: a no_log task that fails while
+# templating its own parameters cannot be diagnosed.
+- name: Build the certificate request
+  ansible.builtin.set_fact:
+    opnsense_converge_cert: "{{ opnsense_converge_wanted[area.name][0] }}"
+    opnsense_converge_cert_request_body: >-
+      {{ (opnsense_converge_wanted[area.name][0]
+          | fundament.network.opnsense_write_body(area.key)).body }}
+
+- name: Read the server certificate
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.get_path }}/{{ opnsense_converge_cert.uuid }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: "{{ opnsense_converge_read_status }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_cert_read
+
+- name: Say why the certificate read did not come back
+  ansible.builtin.fail:
+    msg: "cert read failed: {{ _read_failures | to_json }}"
+  vars:
+    _read_failures: >-
+      {{ [opnsense_converge_cert_read]
+         | fundament.network.opnsense_failures(opnsense_converge_read_status) }}
+  when: _read_failures | length > 0
+
+- name: Keep the request and the certificate the box holds
+  ansible.builtin.set_fact:
+    opnsense_converge_cert_held: >-
+      {{ opnsense_converge_cert_read | fundament.network.opnsense_cert_held(area.key) }}
+
+- name: Report a request the appliance still has to make
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'create ' ~ opnsense_converge_cert.uuid ~ ' ' ~ opnsense_converge_cert.description
+         ~ ': a key and a request on the appliance, then signed by the site CA for '
+         ~ opnsense_converge_cert.names | join(', ') }}
+  when: not opnsense_converge_cert_held.csr
+
+- name: Have the appliance make its key and request
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.set_path }}/{{ opnsense_converge_cert.uuid }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ opnsense_converge_cert_request_body }}"
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: opnsense_converge_cert_request.json.result | default('') == 'saved'
+  register: opnsense_converge_cert_request
+  when: not opnsense_converge_cert_held.csr
+
+- name: Say why the request was not made
+  ansible.builtin.fail:
+    msg: "cert request failed: {{ _write_failures | to_json }}"
+  vars:
+    _write_failures: >-
+      {{ [opnsense_converge_cert_request] | fundament.network.opnsense_failures([200], 'saved') }}
+  when: _write_failures | length > 0
+
+- name: Read the request the appliance made
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.get_path }}/{{ opnsense_converge_cert.uuid }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_cert_reread
+  when: opnsense_converge_cert_request is changed
+
+- name: Keep the new request
+  ansible.builtin.set_fact:
+    opnsense_converge_cert_held: >-
+      {{ opnsense_converge_cert_reread | fundament.network.opnsense_cert_held(area.key) }}
+  when: opnsense_converge_cert_request is changed
+
+# Under --check a box without a request has nothing to sign: the line above is the plan.
+- name: Sign the request with the site CA on the controller
+  fundament.core.site_ca_sign:
+    kind: x509
+    csr: "{{ opnsense_converge_cert_held.csr }}"
+    current: "{{ opnsense_converge_cert_held.crt }}"
+    names: "{{ opnsense_converge_cert.names }}"
+    usage: [server]
+    days: "{{ opnsense_converge_cert_days }}"
+    renew_days: "{{ opnsense_converge_cert_renew_days }}"
+  register: opnsense_converge_cert_signed
+  when: opnsense_converge_cert_held.csr | length > 0
+
+- name: Report what the certificate needs
+  ansible.builtin.debug:
+    msg: >-
+      {{ ('update ' ~ opnsense_converge_cert.uuid ~ ' ' ~ opnsense_converge_cert.description
+          ~ ': a certificate signed by the site CA for ' ~ opnsense_converge_cert.names | join(', '))
+         if opnsense_converge_cert_signed is changed
+         else 'nothing: the server certificate is current' }}
+  when: opnsense_converge_cert_held.csr | length > 0
+
+- name: Build the certificate's install
+  ansible.builtin.set_fact:
+    opnsense_converge_cert_install_body: >-
+      {{ opnsense_converge_cert | fundament.network.opnsense_cert_install(
+           area.key, opnsense_converge_cert_signed.certificate) }}
+  when: opnsense_converge_cert_signed is changed
+
+- name: Install the signed certificate on the appliance
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ area.set_path }}/{{ opnsense_converge_cert.uuid }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ opnsense_converge_cert_install_body }}"
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: opnsense_converge_cert_install.json.result | default('') == 'saved'
+  register: opnsense_converge_cert_install
+  when: opnsense_converge_cert_signed is changed
+
+- name: Say why the certificate did not take
+  ansible.builtin.fail:
+    msg: "cert install failed: {{ _write_failures | to_json }}"
+  vars:
+    _write_failures: >-
+      {{ [opnsense_converge_cert_install] | fundament.network.opnsense_failures([200], 'saved') }}
+  when: _write_failures | length > 0
+
+- name: Leave the new certificate to the IPsec reconfigure
+  ansible.builtin.set_fact:
+    opnsense_converge_service_changes: "{{ opnsense_converge_service_changes + [area.service] }}"
+  when: opnsense_converge_cert_signed is changed

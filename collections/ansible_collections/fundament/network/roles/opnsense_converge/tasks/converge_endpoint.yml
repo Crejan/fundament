@@ -1,0 +1,11 @@
+---
+# One endpoint of the item loop: the server certificate has its own path, every other
+# area the generic upsert.
+
+- name: "Converge the {{ area.name }} certificate"
+  ansible.builtin.include_tasks: converge_cert.yml
+  when: area.kind == 'cert'
+
+- name: "Converge the {{ area.name }} items"
+  ansible.builtin.include_tasks: converge_area.yml
+  when: area.kind == 'item'

@@ -14,18 +14,18 @@
 
 # A miss can answer 200 with the model's defaults rather than nothing, so an
 # item is recognised as absent only by differing from them. Every managed item
-# carries a description and the defaults carry none, which is what guarantees a
-# first run writes it; an item without one could match the defaults exactly and
-# be silently skipped forever.
+# carries a description (`descr` on a trust item, the name on a pool) and the
+# defaults carry none, which is what guarantees a first run writes it; an item
+# without one could match the defaults exactly and be silently skipped forever.
 - name: "Assert every {{ area.name }} item can be told from an unset one"
   ansible.builtin.assert:
     that:
       - opnsense_converge_wanted[area.name]
-        | map(attribute='fields.description', default='')
+        | map(attribute='fields.' ~ area.descr | default('description'), default='')
         | select('equalto', '') | list | length == 0
     fail_msg: >-
-      An item in {{ area.name }} has no fields.description. A first converge
-      could not tell it from an item OPNsense has never heard of.
+      An item in {{ area.name }} has no fields.{{ area.descr | default('description') }}.
+      A first converge could not tell it from an item OPNsense has never heard of.
     quiet: true
 
 - name: "Read the {{ area.name }} items this repo manages"
@@ -149,11 +149,20 @@
   failed_when: false
   changed_when: true  # it only runs when something was written
   register: opnsense_converge_apply
-  when: opnsense_converge_plan.changed or area.name in opnsense_converge_force_apply
+  when:
+    - area.apply_path is defined
+    - opnsense_converge_plan.changed or area.name in opnsense_converge_force_apply
+
+# A service several areas feed is reconfigured once, after the last of them
+# (tasks/ipsec_service.yml).
+- name: "Leave the {{ area.name }} changes to its service's one reconfigure"
+  ansible.builtin.set_fact:
+    opnsense_converge_service_changes: "{{ opnsense_converge_service_changes + [area.service] }}"
+  when: area.service is defined and opnsense_converge_plan.changed
 
 - name: "Say why applying {{ area.name }} did not take"
   ansible.builtin.fail:
     msg: "{{ area.name }} apply failed: {{ _apply_failures | to_json }}"
   vars:
     _apply_failures: "{{ [opnsense_converge_apply] | fundament.network.opnsense_failures([200]) }}"
-  when: _apply_failures | length > 0
+  when: area.apply_path is defined and _apply_failures | length > 0

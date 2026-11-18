@@ -479,6 +479,28 @@ def opnsense_foreign_report(foreign):
     return lines
 
 
+def opnsense_cert_held(result, key):
+    """{csr, crt}: the request and the certificate a get of a trust certificate returned.
+
+    The same read carries the private key (`prv_payload`); this is the one place its
+    result is opened, and nothing else of the node leaves it. A miss is two empty strings.
+    """
+    body = (result or {}).get("json")
+    node = (body.get(key) if isinstance(body, dict) else None) or {}
+    return {"csr": str(node.get("csr_payload") or ""), "crt": str(node.get("crt_payload") or "")}
+
+
+def opnsense_cert_install(entry, key, certificate):
+    """The set body that puts a signed certificate on the item that made the request.
+
+    `import_csr` keeps the item's key and checks the certificate against the authorities
+    the box trusts; the request fields stay out, or the box would make a new key.
+    """
+    fields = entry["fields"]
+    return {key: {"descr": fields["descr"], "refid": fields["refid"], "action": "import_csr",
+                  "crt_payload": certificate}}
+
+
 def zip_b64(text, name):
     """`text` as the one member of a zip, base64: what the portal's save_template takes. A
     fixed date, so the same template is the same upload."""
@@ -509,5 +531,7 @@ class FilterModule:
             "opnsense_foreign": opnsense_foreign,
             "opnsense_takeover_steps": opnsense_takeover_steps,
             "opnsense_foreign_report": opnsense_foreign_report,
+            "opnsense_cert_held": opnsense_cert_held,
+            "opnsense_cert_install": opnsense_cert_install,
             "zip_b64": zip_b64,
         }

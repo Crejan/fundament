@@ -1,0 +1,89 @@
+---
+# IPsec switched on, and reconfigured once after every area that feeds it: a
+# reconfigure per area would load a connection before its children exist.
+
+- name: Read whether IPsec is on
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ opnsense_converge_ipsec.enabled_path }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_ipsec_state
+
+- name: Say why the IPsec state did not come back
+  ansible.builtin.fail:
+    msg: "ipsec state read failed: {{ _read_failures | to_json }}"
+  vars:
+    _read_failures: "{{ [opnsense_converge_ipsec_state] | fundament.network.opnsense_failures([200]) }}"
+  when: _read_failures | length > 0
+
+- name: Report what IPsec needs
+  ansible.builtin.debug:
+    msg: >-
+      {{ ((['switch IPsec on'] if not _on else [])
+          + (['reconfigure IPsec'] if not _on or 'ipsec' in opnsense_converge_service_changes
+             else []))
+         | default(['nothing: IPsec is on and converged'], true) }}
+  vars:
+    _on: "{{ opnsense_converge_ipsec_state.json.enabled | default(false) | bool }}"
+
+- name: Switch IPsec on
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ opnsense_converge_ipsec.enable_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: {}
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: opnsense_converge_ipsec_enable.json.status | default('') == 'ok'
+  register: opnsense_converge_ipsec_enable
+  when: not (opnsense_converge_ipsec_state.json.enabled | default(false) | bool)
+
+- name: Say why IPsec did not switch on
+  ansible.builtin.fail:
+    msg: "ipsec enable failed: {{ _failures | to_json }}"
+  vars:
+    _failures: "{{ [opnsense_converge_ipsec_enable] | fundament.network.opnsense_failures([200]) }}"
+  when: _failures | length > 0
+
+- name: Reconfigure IPsec
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ opnsense_converge_ipsec.apply_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: {}
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: true  # it only runs when something was written
+  register: opnsense_converge_ipsec_apply
+  when: opnsense_converge_ipsec_enable is changed or 'ipsec' in opnsense_converge_service_changes
+
+- name: Say why the IPsec reconfigure did not take
+  ansible.builtin.fail:
+    msg: "ipsec apply failed: {{ _failures | to_json }}"
+  vars:
+    _failures: "{{ [opnsense_converge_ipsec_apply] | fundament.network.opnsense_failures([200]) }}"
+  when: _failures | length > 0

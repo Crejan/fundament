@@ -37,6 +37,13 @@ remote:
   role: vpn
   prefix: 192.0.2.64/26
   gateway: 1
+# The road-warrior pool the appliance terminates over IKEv2 (opnsense_converge trust, ipsec).
+roam:
+  members: family
+  egress: deny
+  role: vpn
+  prefix: 192.0.2.128/27
+  gateway: 1
 uplink:
   role: public
   prefix: 192.0.2.192/28

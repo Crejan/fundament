@@ -21,3 +21,8 @@ from fundament_model import Site, load_site  # noqa: E402
 @pytest.fixture(scope="session")
 def site() -> Site:
     return load_site(ROOT / "tests" / "model" / "fixtures" / "sites" / "example")
+
+
+@pytest.fixture(scope="session")
+def second() -> Site:
+    return load_site(ROOT / "tests" / "model" / "fixtures" / "sites" / "example-two")

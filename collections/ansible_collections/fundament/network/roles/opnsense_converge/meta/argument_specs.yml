@@ -4,14 +4,15 @@ argument_specs:
     short_description: Converges OPNsense policy over its API
     description:
       - Aliases, filter rules, Unbound overrides, Kea subnets and reservations and the two services'
-        roots, upserted by derived uuid, compared first, written only where they differ. Never
+        roots, the site CA and the IKEv2 server certificate, the IKEv2 connection and its pools,
+        upserted by derived uuid, compared first, written only where they differ. Never
         deletes but in a confirmed takeover. Refuses a target that is neither disposable nor named.
     options:
       opnsense_converge_url: {type: str, required: true, description: The API's base URL. Bound.}
       opnsense_converge_api_key: {type: str, required: true, no_log: true, description: Bound to the api-key slot.}
       opnsense_converge_api_secret: {type: str, required: true, no_log: true, description: Bound to the api-secret slot.}
       opnsense_converge_disposable: {type: bool, required: true, description: The host's `disposable`; such a box is written unasked. Bound.}
-      opnsense_converge_items: {type: dict, required: true, description: "area -> [{uuid, description, fields}]. Bound."}
+      opnsense_converge_items: {type: dict, required: true, description: "area -> [{uuid, description, fields}]; the cert area's entry also carries names. Bound."}
       opnsense_converge_settings: {type: dict, required: true, description: area -> the complete model-root node. Bound.}
       opnsense_converge_patches: {type: dict, required: true, description: "subnet4 -> [{cidr, description, fields}]: fields of hand-made items, never a create. Bound."}
       opnsense_converge_subnets: {type: dict, required: true, description: "The derived subnet uuid -> its prefix, for reservations on hand-made subnets. Bound."}
@@ -24,8 +25,13 @@ argument_specs:
       opnsense_converge_areas:
         type: list
         elements: str
-        default: [alias, rule, host, subnet4, reservation, unbound_general, kea_general]
+        default: [alias, rule, host, subnet4, reservation, unbound_general, kea_general, trust, ipsec]
         description: The areas the model owns on this box. An appliance with hand-made policy keeps
           host and reservation; without subnet4 its subnets are hand-made, looked up and patched.
+          trust is the site CA as an authority and the IKEv2 server certificate, ipsec the IKEv2
+          connection, its pools and the service; both need OPNsense 25.7 or later.
+      opnsense_converge_cert_days: {type: int, default: 365, description: Validity of a newly signed server certificate.}
+      opnsense_converge_cert_renew_days: {type: int, default: 30, description: A server certificate with fewer days left is signed again.}
+      opnsense_converge_service_changes: {type: list, elements: str, default: [], description: Set by the run, never by hand.}
       opnsense_converge_force_apply: {type: list, elements: str, default: [], description: Set by the takeover, never by hand.}
       opnsense_converge_takeover: {type: bool, default: false, description: "Delete each hand-made item that holds a row's MAC, address or name, then write the row's own; given with -e only."}

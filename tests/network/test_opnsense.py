@@ -118,3 +118,56 @@ def test_hand_made_subnets_take_patches_and_owned_ones_do_not(site):
 def test_a_portal_is_bound_from_its_segment(site):
     portals = bind_opnsense_captive_portal(site, "fw")["opnsense_captive_portal_portals"]
     assert portals["welcome"]["client_id"] == "portal-guest"
+
+
+# trust and ipsec: the site CA, the IKEv2 server's certificate, one connection
+
+def test_ipsec_names_its_certificates_by_derived_reference(second):
+    items = model.items(second, "fw", "[t]", "", ["trust", "ipsec"])
+    ca, cert = items["ca"][0]["fields"], items["cert"][0]["fields"]
+    assert ca["crt_payload"] == second.site_ca_cert and "prv_payload" not in ca
+    assert items["ipsec_local"][0]["fields"]["certs"] == cert["refid"]
+    assert items["ipsec_remote"][0]["fields"]["cacerts"] == ca["refid"]
+    assert re.fullmatch(r"[0-9a-f]{13}", ca["refid"])
+    # The key is made on the box: the request carries no key and asks for one.
+    assert cert["action"] == "external" and items["cert"][0]["names"] == ["vpn.example.net"]
+    pool = items["ipsec_pool"][0]
+    assert items["ipsec_connection"][0]["fields"]["pools"] == pool["uuid"]
+    assert pool["fields"]["addrs"] == "192.0.2.128/27" and pool["fields"]["dns"]
+
+
+def test_the_tunnel_carries_what_the_policy_lets_the_pool_reach(second):
+    child = model.items(second, "fw", "[t]", "", ["trust", "ipsec"])["ipsec_child"][0]
+    selectors = child["fields"]["local_ts"].split(",")
+    assert "198.51.100.64/26" in selectors
+    # The box's own row on the pool is no destination of the tunnel.
+    assert not [s for s in selectors if s.startswith("192.0.2.1")]
+
+
+def test_no_ipsec_segment_derives_no_ipsec_and_no_server_certificate(site):
+    items = model.items(site, "fw", "[t]", "", ["trust", "ipsec"])
+    assert not {"cert", "ipsec_connection"} & set(items)
+
+
+def test_ipsec_without_trust_is_refused(second):
+    with pytest.raises(model.ModelError, match="needs the trust area"):
+        model.items(second, "fw", "[t]", "", ["ipsec"])
+
+
+def test_the_services_never_bind_the_ipsec_group(second):
+    settings = model.settings(second, "fw", ["unbound_general"])
+    assert "enc0" not in settings["unbound_general"]["active_interface"]
+
+
+def test_only_the_request_and_the_certificate_leave_a_certificate_read():
+    read = {"json": {"cert": {"csr_payload": "CSR", "crt_payload": "CRT", "prv_payload": "KEY"}}}
+    assert f.opnsense_cert_held(read, "cert") == {"csr": "CSR", "crt": "CRT"}
+    assert f.opnsense_cert_held({"status": 404}, "cert") == {"csr": "", "crt": ""}
+
+
+def test_an_install_keeps_the_key_the_box_made():
+    entry = {"fields": {"descr": "d", "refid": "0123456789abc", "action": "external",
+                        "key_type": "prime256v1", "commonname": "vpn.example.org"}}
+    body = f.opnsense_cert_install(entry, "cert", "PEM")["cert"]
+    assert body == {"descr": "d", "refid": "0123456789abc", "action": "import_csr",
+                    "crt_payload": "PEM"}

@@ -1,0 +1,34 @@
+---
+# The trust and IPsec areas name endpoints and fields an older OPNsense lacks: a set
+# there would answer 200 with result `failed`, or keep an unknown field silently.
+# A read of a remote's defaults says which: the field limiting clients to one
+# authority came last (vars/main.yml, opnsense_converge_ipsec).
+
+- name: Read the IPsec remote's defaults
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ opnsense_converge_ipsec.probe_path }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200, 404]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_probe
+
+- name: Refuse an appliance older than the trust and IPsec areas need
+  ansible.builtin.assert:
+    that:
+      - opnsense_converge_probe.status | default(0) == 200
+      - opnsense_converge_ipsec.probe_field in (opnsense_converge_probe.json | default({}, true)).get('remote', {})
+    fail_msg: >-
+      {{ inventory_hostname }} answers {{ opnsense_converge_ipsec.probe_path }} with status
+      {{ opnsense_converge_probe.status | default('none') }} and no `{{ opnsense_converge_ipsec.probe_field }}`:
+      the trust and ipsec areas need OPNsense {{ opnsense_converge_ipsec.minimum }} or later.
+      Update the appliance, or take trust and ipsec out of opnsense_converge_areas.
+    quiet: true

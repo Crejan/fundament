@@ -53,7 +53,8 @@ memory and never leaves the process, and the result is `no_log`.
 It signs with `cryptography`, the store's own dependency, not with community.crypto's signing
 modules: those take the CA key as a file and run in a target's process, and no product role
 delegates ([converge/index.md#no-delegation](converge/index.md#no-delegation)). The host
-side uses community.crypto for its key and CSR.
+side uses community.crypto for its key and CSR. The firewall appliance makes its own: the converge's
+`trust` area signs the IKEv2 server's request the box made ([network.md](network.md#the-appliance)).
 
 - Idempotent: `current`, the target's certificate, is returned unchanged while it is the CA's,
   for the same key, names (and subject and usage), with more than `renew_days` left.
