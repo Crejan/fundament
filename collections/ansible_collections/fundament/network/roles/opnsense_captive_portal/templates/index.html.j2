@@ -40,7 +40,9 @@
   // up), then returns to the portal's deauth phase which drops the network
   // session last. No id_token_hint (OIDC plugin hides it), so Keycloak >=18
   // shows a logout-confirmation prompt.
-  var KEYCLOAK_LOGOUT = {{ (item.value.issuer ~ '/protocol/openid-connect/logout?client_id=' ~ item.value.client_id ~ '&post_logout_redirect_uri=' ~ ((item.value.origin ~ '/?do=deauth') | urlencode)) | to_json }};
+  // The model's logout URL: the IdP's end-session URL, or the deauth phase directly where
+  // the issuer offers none.
+  var KEYCLOAK_LOGOUT = {{ item.value.logout | to_json }};
 
   // Absorb the post-finalize race: the IPFW session may not be committed
   // the instant we return, so poll a few times before concluding failure.

@@ -227,7 +227,9 @@ def _clients(c: Check, raw: Any, where: str) -> dict[str, tuple[str, ...]] | Non
 
 
 SSO_KEYS = ("logout_return", "groups", "group_params", "public", "service_account",
-            "wildcard_redirect", "session_revoke")
+            "wildcard_redirect", "session_revoke",
+            # google-sso: where the type receives the answer through its google provider
+            "google_callback")
 
 
 def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
@@ -239,8 +241,10 @@ def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
         return None
     c.text(raw, "protocol", here, choices={"oidc"})
     callback = c.text(raw, "callback", here) or ""
-    if callback and not callback.startswith("/"):
-        c.add(f"{here}: callback {callback} is a path")
+    google_callback = c.text(raw, "google_callback", here, default=None)
+    for path in (callback, google_callback or "/"):
+        if path and not path.startswith("/"):
+            c.add(f"{here}: callback {path} is a path")
     backchannel = c.flag(raw, "backchannel_logout", here)
     revoke = raw.get("session_revoke")
     if revoke is not None:
@@ -258,7 +262,7 @@ def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
                    if c.mapping(account, f"{here} service_account", ("roles",)) else None)
         if c.flag(raw, "public", here):  # a service account authenticates with a secret
             c.add(f"{here}: a service_account needs a confidential client; drop public")
-    return {"protocol": "oidc", "callback": callback,
+    return {"protocol": "oidc", "callback": callback, "google_callback": google_callback,
             "logout_return": c.text(raw, "logout_return", here, default=None),
             "groups": c.flag(raw, "groups", here),
             "group_params": c.names(raw, "group_params", here),

@@ -33,6 +33,8 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `restore_directory` | `host`, `archive`, `resolv` | restores a full archive already on this server, and repairs it |
 | `recovery_window` | `directory`, `idp`, `person`, `action`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
+| `onboard` | `person` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)) |
+| `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, end each service's sessions |
 
 No role of this collection has run in a play yet: the checks are lexical and the bindings are tested
 against the fixture sites.
@@ -150,6 +152,40 @@ scope, federation, recovery flow and browser flow.
 **Not built:** the catalogue's `restore` programs `fundament-idp-dump`, `fundament-idp-stop` and
 `fundament-idp-load`, whose source is the site role `idp_cloud`, and the fingerprint push of the bind
 credential. The upgrade path is the source's: change `keycloak_version` and `keycloak_sha256`.
+
+## People on a hosted directory
+
+On a hosted-ldap site ([model/people.md#a-hosted-directory](model/people.md#a-hosted-directory))
+the people lifecycle runs against the workspace's Admin SDK, on the controller, through Google's
+own client (`google-api-python-client`, `google-auth`) with the provider's admin key
+`site/provider/<hosted-ldap>/admin-key` (imported, optional) acting as its `admin_email`. The
+plugin `workspace_person` plans every step first; `--check` prints the plan and writes nothing.
+
+- **onboard** (`-e person=<login>`, a `persons.yml` row): creates the user with the primary mail
+  `<login>@<base domain>` (or the row's `mail` in that domain), the name, the one-time password
+  from `person/<login>/initial-password` (generated when absent; the provider asks for a new one
+  at first sign-in; the run prints the route, `fundament secret SITE get <ref> FILE`). It
+  allocates the uid: the user's own if it lies in the provider's `id_range`, else the row's pin
+  (refused when another user holds it), else one above the highest in the range, never a retired
+  uid; a full range is refused. It writes `posixAccounts` (the login, uid, gid = uid,
+  `/home/<login>`, `/bin/bash`, primary) and `sshPublicKeys` exactly as the row lists them: this is
+  the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
+  An existing user is updated, not recreated.
+- **offboard**: suspends the user, removes every group membership, `users.signOut` (web and
+  device sessions, sign-in cookies), then ends each `sso` service's own sessions: the dashboards
+  through Grafana's admin API on its host (logout on every device, then disable); a remote
+  console has no session API and is named for the operator to remove by hand.
+- **The estate's persons**: the lookup `fundament.identity.people estate_persons <estate>` reads
+  the estate group's members with their `posixAccounts` and `sshPublicKeys` and hands them to
+  `estate_persons` as its persons (gid the estate group's; a member without a POSIX account or
+  suspended is left out; a uid outside the range is refused).
+
+The admin key's domain-wide delegation (Admin console, Security, API controls), the scopes:
+`admin.directory.user`, `admin.directory.group.member`, `admin.directory.user.security` for the
+playbooks, `admin.directory.user.readonly` and `admin.directory.group.member.readonly` for the
+lookup (all under `https://www.googleapis.com/auth/`). The gate's key
+(`site/provider/<issuer>/service-account`) is a separate one with only
+`admin.directory.group.readonly`: it reaches a host, the admin key stays on the controller.
 
 ## What a site provides
 

@@ -7,7 +7,26 @@ serve_from_sub_path = true
 [security]
 admin_user = {{ grafana_admin_user }}
 admin_password = {{ grafana_admin_password }}
-{% if grafana_oauth_realm_url %}
+{% if grafana_oauth_provider == 'google' %}
+
+# The workspace's own provider: Grafana reads each user's groups from the Cloud Identity
+# API with the user's token (that API enabled for the project); a group is its mail.
+[auth]
+oauth_allow_insecure_email_lookup = true
+
+[auth.google]
+enabled = true
+allow_sign_up = true
+client_id = {{ grafana_oauth_client_id }}
+client_secret = {{ grafana_oauth_client_secret }}
+scopes = openid email profile https://www.googleapis.com/auth/cloud-identity.groups.readonly
+allowed_domains = {{ grafana_oauth_hosted_domain }}
+hosted_domain = {{ grafana_oauth_hosted_domain }}
+role_attribute_path = {{ grafana_oauth_role_attribute_path }}
+role_attribute_strict = false
+skip_org_role_sync = false
+use_pkce = true
+{% elif grafana_oauth_realm_url %}
 
 # A moved identity provider gives users a new subject, and the login collides on the mail.
 # Safe with a single trusted provider that owns unique, verified addresses.

@@ -158,6 +158,8 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
     problems: list[str] = []
     out: list[Client] = []
     has_idp = has_issuer(site)
+    external = external_issuer(site)
+    google = external is not None and external.groups_api == "google"
     cat = site.catalogue
     for gate in gate_services(site):
         pubs = [p for p in site.services[gate].publish if p.auth[0] == "oidc"]
@@ -187,7 +189,10 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
         pub = svc.publish[0]
         origin = f"https://{_fqdn(site, pub.names[0])}"
         base = f"{origin}{pub.path or ''}"
-        redirect = f"{base}/*" if sso["wildcard_redirect"] else f"{base}{sso['callback']}"
+        callback = sso["callback"]
+        if google and sso.get("google_callback"):
+            callback = sso["google_callback"]  # the type signs in through its google provider
+        redirect = f"{base}/*" if sso["wildcard_redirect"] else f"{base}{callback}"
         account = sso["service_account"]
         out.append(Client(
             id=name, kind="sso", protocol="oidc", confidential=not sso["public"],
@@ -257,6 +262,20 @@ def check_idp(site: Site) -> list[str]:
             problems.append(f"service type {stype.name} sso service_account: {', '.join(bad)} "
                             f"not among the idp's service account roles "
                             f"({', '.join(allowed) or 'none'})")
+    external = external_issuer(site)
+    for seg in site.segments.values():
+        portal_groups = ((seg.portal or {}).get("sso") or {}).get("groups") or ()
+        for group in portal_groups:
+            if group not in groups:
+                problems.append(f"segment {seg.name} portal sso: no identity group {group}")
+        if portal_groups and external is not None and external.groups_api:
+            # google-sso (operator, 2026-11-18): the portal admits the issuer's domain, its
+            # client an internal app at the provider; no check runs between them.
+            problems.append(
+                f"segment {seg.name} portal sso: groups {', '.join(portal_groups)} on an "
+                f"external issuer whose token carries no groups ({external.name}); the portal "
+                "admits every account of the issuer's domain (its client is an internal app). "
+                "A site that needs a group check there puts Dex in front of the provider")
     for rp in site.identity.relying_parties.values():
         for group in rp.groups or ():
             if group not in groups:

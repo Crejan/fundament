@@ -12,3 +12,9 @@ handbook:
       guide: {auth: {oidc: {groups: [engineers]}}}
   publish:
     - {names: [handbook], via: self, auth: {oidc: {groups: [engineers]}}}
+dashboards:
+  type: dashboards
+  provided_by: {host: docs}
+  segments: [office]
+  publish:
+    - {names: [dash], via: self, auth: none}

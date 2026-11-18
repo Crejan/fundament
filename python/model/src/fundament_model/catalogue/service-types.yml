@@ -273,6 +273,11 @@ dashboards:
   # lab-fix-a: it signs its users in itself (OIDC where an idp exists, else its own accounts), so
   # a publication at a path behind the proxy's TLS takes `auth: none`: no second gate.
   own_auth: true
+  # google-sso: an OIDC client of the site's issuer; its role map reads the groups.
+  # Grafana's generic provider answers at /login/generic_oauth, its google one at
+  # /login/google. Its sessions end by its admin API (offboarding).
+  sso: {protocol: oidc, callback: /login/generic_oauth, google_callback: /login/google,
+        groups: true, backchannel_logout: false, session_revoke: {by: login}}
   secrets:  # the server's own admin (observability/dashboards.md 2)
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
 

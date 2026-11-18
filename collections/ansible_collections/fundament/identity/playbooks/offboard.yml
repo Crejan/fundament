@@ -1,0 +1,51 @@
+---
+# Offboard a person at the hosted workspace directory: suspend, drop the groups, sign out, then end each service's sessions.
+# fundament play SITE identity.offboard -e person=<login> [--check]
+# On a hosted-ldap site only. The provider's steps first, so no new session can start while
+# the services' own sessions are ended.
+- name: Suspend the person at the hosted directory
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Refuse a run without a person
+      ansible.builtin.assert:
+        that: person | default('') | length > 0
+        fail_msg: "-e person=<login>, a row of persons.yml"
+
+    - name: Suspend, remove the memberships, sign out
+      fundament.identity.workspace_person:
+        action: offboard
+        person: "{{ person }}"
+      register: offboard_result
+
+    - name: Say what changed
+      ansible.builtin.debug:
+        msg: "{{ offboard_result.steps }}"
+
+    - name: Name the services whose sessions this playbook cannot end
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.service }} on {{ item.host }}: end {{ item.login }}'s sessions by hand (the
+          remote console has no session API: delete the user in its web interface)
+      loop: "{{ offboard_result.revokes | rejectattr('type', 'eq', 'dashboards') | list }}"
+      changed_when: true
+
+    - name: Put the dashboards hosts in a group for the next play
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: offboard_dashboards
+        offboard_revokes: "{{ offboard_result.revokes | selectattr('type', 'eq', 'dashboards')
+                              | selectattr('host', 'eq', item) | list }}"
+      loop: "{{ offboard_result.revokes | selectattr('type', 'eq', 'dashboards')
+                | map(attribute='host') | unique | list }}"
+      changed_when: false
+
+- name: End the person's dashboard sessions
+  hosts: offboard_dashboards
+  gather_facts: false
+  tasks:
+    - name: End and disable the user through the server's admin API
+      ansible.builtin.include_tasks: tasks/grafana_revoke.yml
+      loop: "{{ offboard_revokes }}"
+      loop_control:
+        loop_var: revoke

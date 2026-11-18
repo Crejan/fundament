@@ -99,7 +99,9 @@ login. Further:
   [people.md#a-hosted-directory](people.md#a-hosted-directory)); with an external
   issuer every OIDC client secret is imported instead of generated (WHEN `issuer`), and
   an `oidc-issuer` provider with `groups_api: google` has its service account key
-  `site/provider/<name>/service-account`, imported, read by the gating hosts
+  `site/provider/<name>/service-account`, imported, read by the gating hosts; a
+  `hosted-ldap` provider has the controller's Admin SDK key `site/provider/<name>/admin-key`
+  (imported, optional) and every person `person/<login>/initial-password` (generated)
   ([idp.md#an-external-issuer](idp.md#an-external-issuer));
 - per realm member its one-time join password `host/<h>/join-password`,
   generated (the `slots.yml` WHEN key `realm_member`, a host-row condition:

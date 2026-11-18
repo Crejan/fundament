@@ -15,7 +15,7 @@ import ipaddress
 import re
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from . import backup_plan, opnsense
 from ._check import DOTTED, ref_entity
@@ -1782,12 +1782,18 @@ def bind_bmc_setup(site: Site, host: str) -> dict[str, Any]:
 
 def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
     """The name its certificate carries; OIDC from the site's IdP where it has one."""
-    from .idp import _fqdn, idp_issuer, idp_service
+    from .hosted import group_mail
+    from .idp import _fqdn, has_issuer, idp_issuer
     from .netboot import provided
 
     require_host(site, host)
     svc = provided(site, host, "remote-console")[0]
-    idp = idp_service(site) is not None
+    idp = has_issuer(site)
+    # google-sso: under an external issuer with the google group API, MeshCentral's google
+    # preset reads the user's groups itself, given the workspace's customer id.
+    external = external_issuer(site)
+    google = external is not None and external.groups_api == "google"
+    admins = list(svc.params.get("admin_groups", []))
     public = _fqdn(site, svc.publish[0].names[0]) if svc.publish else None
     return {
         "meshcentral_hostname": public or fqdn(site, host) or Refusal(
@@ -1799,7 +1805,13 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
         "meshcentral_oidc_client_id": svc.name,
         "meshcentral_oidc_secret": (
             Lookup(f"service/{svc.name}/oidc-client-secret") if idp else ""),
-        "meshcentral_oidc_admin_groups": list(svc.params.get("admin_groups", [])),
+        "meshcentral_oidc_admin_groups": (
+            [group_mail(site, g) for g in admins] if google else admins),
+        "meshcentral_oidc_google_customer_id": (
+            (external.customer_id or Refusal(
+                f"service {svc.name}: the google preset reads groups with the workspace's "
+                "customer id; state customer_id on the issuer"))
+            if google and admins else ""),
     }
 # fundament.linux.boot
 BOOT = "fundament.linux.boot"
@@ -2131,10 +2143,17 @@ def _portal_rows(site: Site, host: str) -> dict[str, Any]:
         if portal is None or "sso" not in portal:
             continue
         origin = portal["sso"]["origin"]
+        client = f"portal-{seg}"
+        deauth = f"{origin}/?do=deauth"
+        # google-sso: an external issuer offers no RP-initiated logout; the portal goes
+        # straight to its network teardown.
+        logout = deauth if external_issuer(site) else (
+            f"{idp_issuer(site).url}/protocol/openid-connect/logout?client_id={client}"
+            f"&post_logout_redirect_uri={quote(deauth, safe='/')}")
         out[portal["template"]] = {
             "title": site.info.name, "zone_id": portal.get("zone_id", 0),
             "landing": portal.get("landing", origin), "origin": origin,
-            "issuer": idp_issuer(site).url, "client_id": f"portal-{seg}"}
+            "issuer": idp_issuer(site).url, "client_id": client, "logout": logout}
     return out
 
 
@@ -2356,18 +2375,27 @@ def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
 def bind_grafana(site: Site, host: str) -> dict[str, Any]:
     """The hubs' URLs, the active dashboards, the admin slot, single sign-on where an identity
     provider carries this service's client."""
-    from .idp import clients, idp_issuer, idp_service
+    from .hosted import group_mail
+    from .idp import clients, has_issuer, idp_issuer, idp_service
     from .operations import observability_contributions
 
     require_host(site, host)
     svc = _service_on(site, host, "dashboards")
     client = None
-    if idp_service(site) is not None:
+    if has_issuer(site):
         client = next((c for c in clients(site)[0] if c.id == svc.name and c.kind == "sso"), None)
+    # google-sso: under an external issuer only Grafana's google provider, which reads the
+    # user's groups itself (Cloud Identity API, the user's token); a group is its mail.
+    external = external_issuer(site)
+    google = external is not None and external.groups_api == "google"
     roles = site.observability.dashboard_roles
-    path = "".join(f"contains(groups[*], '{roles[k]}') && '{v}' || "
+    name = (lambda g: group_mail(site, g)) if google else (lambda g: g)
+    path = "".join(f"contains(groups[*], '{name(roles[k])}') && '{v}' || "
                    for k, v in (("admin", "Admin"), ("editor", "Editor")) if k in roles)
     path += "'Viewer'"
+    provider: str | Refusal = "keycloak" if idp_service(site) else "google" if google else (
+        Refusal(f"service {svc.name}: under an external issuer Grafana signs in through its "
+                "google provider; state groups_api: google on the issuer"))
     return {
         "grafana_prometheus_url": _url(site, host, "prometheus", "http", "/prometheus"),
         "grafana_alertmanager_url": _url(site, host, "alerting", "http", "/alertmanager"),
@@ -2375,7 +2403,9 @@ def bind_grafana(site: Site, host: str) -> dict[str, Any]:
         "grafana_topology_exporter_url": _url(site, host, "topology-exporter", "http"),
         "grafana_dashboards": list(observability_contributions(site).dashboards),
         "grafana_admin_password": Lookup(f"service/{svc.name}/admin-password"),
-        "grafana_oauth_realm_url": idp_issuer(site).url if client else "",
+        "grafana_oauth_provider": provider if client else "",
+        "grafana_oauth_hosted_domain": site.info.base_domain if client and google else "",
+        "grafana_oauth_realm_url": idp_issuer(site).url if client and not external else "",
         "grafana_oauth_client_id": client.id if client else "",
         "grafana_oauth_client_secret": Lookup(client.secret_ref)
         if client and client.secret_ref else "",

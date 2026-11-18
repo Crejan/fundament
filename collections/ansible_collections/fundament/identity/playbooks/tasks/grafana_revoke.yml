@@ -1,0 +1,28 @@
+---
+# Grafana's admin API on the server itself: find the user by mail (a google sign-in's
+# login), else by login, then log it out of every device and disable it.
+- name: Find the user
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ revoke.port }}/api/users/lookup?loginOrEmail={{ item | urlencode }}"
+    url_username: admin
+    url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  loop: ["{{ revoke.mail }}", "{{ revoke.login }}"]
+  register: grafana_revoke_lookup
+  no_log: true
+  check_mode: false
+
+- name: Log the user out and disable it
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ revoke.port }}/api/admin/users/{{ grafana_revoke_id }}/{{ item }}"
+    method: POST
+    url_username: admin
+    url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
+    force_basic_auth: true
+  loop: [logout, disable]
+  vars:
+    grafana_revoke_id: "{{ (grafana_revoke_lookup.results | selectattr('status', 'eq', 200) | first).json.id }}"
+  when: grafana_revoke_lookup.results | selectattr('status', 'eq', 200) | list | length > 0
+  changed_when: true
+  no_log: true

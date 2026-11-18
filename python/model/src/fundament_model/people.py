@@ -459,13 +459,27 @@ def person_profile(site: Site, login: str) -> PersonProfile:
     return PersonProfile(login, name, profile.groups, dict(profile.deliveries), params, quotas)
 
 
-def estate_persons(site: Site, estate: str) -> tuple[ProjectedPerson, ...] | None:
+def estate_persons(site: Site, estate: str,
+                   provided: list[dict[str, Any]] | None = None
+                   ) -> tuple[ProjectedPerson, ...] | None:
     """The persons an estate's nodes carry: on a site without a directory every enabled
-    member of the estate's group; None on a directory site, where the directory
-    answers."""
+    member of the estate's group; on a hosted-ldap site the group's members as the
+    controller read them from the provider (`provided`: {login, uid, gecos, mail, keys},
+    google-sso); None on a directory site, where the directory answers."""
     found = site.cloud.estates.get(estate)
     if found is None:
         raise ModelError([f"no estate {estate} in site {site.info.name}"])
+    if backend(site) == HOSTED_LDAP and provided is not None:
+        gid = site.identity.groups[found.group].gid
+        lo, hi = hosted_ldap(site).id_range
+        out = []
+        for p in sorted(provided, key=lambda p: p["login"]):
+            if not LOGIN.fullmatch(p["login"]) or not lo <= int(p["uid"]) <= hi:
+                raise ModelError([f"estate {estate}: provider user {p['login']!r} has no "
+                                  f"login or a uid outside {lo}-{hi}"])
+            out.append(ProjectedPerson(p["login"], int(p["uid"]), gid, p.get("gecos") or "",
+                                       p.get("mail"), tuple(p.get("keys") or ())))
+        return tuple(out)
     if backend(site) != "local":
         return None
     gid = site.identity.groups[found.group].gid

@@ -1,0 +1,24 @@
+---
+# Onboard a person at the hosted workspace directory: the user, its uid, POSIX account, SSH keys and the profile's groups.
+# fundament play SITE identity.onboard -e person=<login> [--check]
+# On a hosted-ldap site only; the person is a persons.yml row. The provider's admin key and
+# admin_email act through the Admin SDK; --check lists the steps and writes nothing.
+- name: Onboard a person at the hosted directory
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Refuse a run without a person
+      ansible.builtin.assert:
+        that: person | default('') | length > 0
+        fail_msg: "-e person=<login>, a row of persons.yml"
+
+    - name: Create or update the user, its POSIX account, keys and groups
+      fundament.identity.workspace_person:
+        action: onboard
+        person: "{{ person }}"
+      register: onboard_result
+
+    - name: Say what changed
+      ansible.builtin.debug:
+        msg: "{{ onboard_result.steps + ([onboard_result.password_route]
+                 if onboard_result.password_route is defined else []) }}"

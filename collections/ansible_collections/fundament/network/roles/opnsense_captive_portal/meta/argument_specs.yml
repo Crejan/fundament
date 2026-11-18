@@ -12,6 +12,6 @@ argument_specs:
       opnsense_captive_portal_portals:
         type: dict
         required: true
-        description: "template name -> {title, zone_id, landing, origin, issuer, client_id}. Bound."
+        description: "template name -> {title, zone_id, landing, origin, issuer, client_id, logout}; logout the IdP end-session URL, or the deauth phase where the issuer has none. Bound."
       opnsense_captive_portal_delegate: {type: str, default: "", description: Empty runs the call on the box; a host name runs it there.}
       opnsense_captive_portal_validate_certs: {type: bool, default: true, description: False only for a self-signed GUI certificate.}

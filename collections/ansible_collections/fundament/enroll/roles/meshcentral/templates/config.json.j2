@@ -19,7 +19,13 @@
         "oidc": {
           "issuer": "{{ meshcentral_oidc_issuer }}",
           "clientid": "{{ meshcentral_oidc_client_id }}",
-          "clientsecret": "{{ meshcentral_oidc_secret }}",
+          "clientsecret": "{{ meshcentral_oidc_secret }}",{% if meshcentral_oidc_google_customer_id %}
+
+          "custom": {
+            "preset": "google",
+            "customer_id": "{{ meshcentral_oidc_google_customer_id }}"
+          },{% endif %}
+
           "newAccounts": true{% if meshcentral_oidc_admin_groups | length > 0 %},
           "groups": {
             "claim": "groups",

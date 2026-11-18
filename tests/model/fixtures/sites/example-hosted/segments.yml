@@ -3,3 +3,10 @@ office:
   prefix: 192.0.2.0/26
   prefix6: 2001:db8:3:10::/64
   gateway: 1
+guest:
+  role: guest
+  prefix: 192.0.2.64/26
+  gateway: 1
+  # google-sso: the portal admits every account of the issuer's domain.
+  portal: {zone: visitors, template: welcome,
+           sso: {origin: "https://portal.example.org", logout_return: "https://portal.example.org/bye"}}

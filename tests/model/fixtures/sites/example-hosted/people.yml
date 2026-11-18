@@ -1,0 +1,10 @@
+default_profile: engineer
+retention_days: 30
+recovery_max_hours: 24
+retired_uids:
+  - {uid: 10001, login: old, retired_on: 2026-01-15}
+profiles:
+  engineer:
+    description: An engineer.
+    groups: [engineers]
+    deliveries: {}

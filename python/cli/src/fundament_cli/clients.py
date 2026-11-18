@@ -47,6 +47,9 @@ def main(argv: list[str] | None = None) -> int:
     for c in clients:
         print(f"client {c.id} ({c.kind}, {c.protocol}, "
               f"{'confidential' if c.confidential else 'public'})")
+        if external and c.kind == "portal":
+            # The provider admits the organisation's accounts only: the portal's one check.
+            print("  user type Internal")
         for label, values in (("redirect", c.redirect_uris), ("origin", c.web_origins),
                               ("logout", c.post_logout_uris)):
             for value in values:

@@ -24,6 +24,11 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `restore_directory` | `host`, `archive`, `resolv` | restore a full archive on this server and repair it |
 | `recovery_window` | `directory`, `idp`, `person`, `action` | open or close a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm |
+| `onboard` | `person` | hosted-ldap: create the user at the workspace, its uid, POSIX account, keys, groups |
+| `offboard` | `person` | hosted-ldap: suspend, drop the groups, sign out, end each service's sessions |
+
+Plugins: `workspace_person` (the onboard and offboard steps through the Admin SDK) and the lookup
+`people` (`estate_persons` from the workspace), both on the controller with Google's own client.
 
 What each role takes, its traps, and what a site provides: `doc/identity.md`. Paths are the product's
 `doc/`.

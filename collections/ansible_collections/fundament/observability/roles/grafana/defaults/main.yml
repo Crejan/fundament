@@ -7,6 +7,8 @@ grafana_loki_url: ''
 grafana_topology_exporter_url: ''
 grafana_dashboards: []
 grafana_admin_user: admin
+grafana_oauth_provider: ''
+grafana_oauth_hosted_domain: ''
 grafana_oauth_realm_url: ''
 grafana_oauth_client_id: ''
 grafana_oauth_client_secret: ''

@@ -31,6 +31,10 @@ dependencies = [
     "PyYAML>=6",
     # The ansible-core version check; already on every controller through ansible-core.
     "packaging>=24",
+    # google-sso: the people actions and the estate projection of a hosted-ldap site talk to
+    # the workspace's Admin SDK through Google's own client and its service-account auth.
+    "google-api-python-client>=2.100",
+    "google-auth>=2.23",
 ]
 
 [project.scripts]

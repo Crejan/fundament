@@ -46,6 +46,33 @@ secret is then imported (gate `stop`) instead of generated; a gate's cookie secr
 the site's own. No `idp-federation` or `oidc-<service>` flow derives: the issuer is
 outside the site.
 
+**Clients stay by hand.** Google offers no supported API to create the OAuth clients of "Sign in
+with Google": the IAP OAuth admin API covered only IAP's own clients and is deprecated, and
+`gcloud iam oauth-clients` belongs to workforce identity federation, not to these. The operator
+creates each one in the Google Cloud console (APIs and Services, Credentials, Create credentials,
+OAuth client ID, type Web application), pastes the redirect URIs and origins `fundament clients`
+prints, and imports the secret into the slot it names.
+
+**Services that sign in themselves.** Under an external issuer with `groups_api: google`:
+
+- the dashboards (type `dashboards`, whose `sso` block this round adds) use Grafana's own
+  `google` provider, which reads the user's groups itself through the Cloud Identity API with
+  the user's token (scope `cloud-identity.groups.readonly`, that API enabled in the client's
+  project); the role map names groups by mail; `hosted_domain` is the base domain. Its
+  callback is the type's `google_callback`, `/login/google`. Under an external issuer without
+  `groups_api` the binding refuses: Grafana's generic provider needs the issuer's endpoints.
+- the remote console uses MeshCentral's `google` preset, which reads groups itself given the
+  workspace's `customer_id` (an `oidc-issuer` field, required once `admin_groups` is set); the
+  admin groups are named by mail.
+
+**The captive portal admits the domain** (operator, 2026-11-18). Under an external issuer whose
+token carries no groups, nothing between the provider and the appliance's OIDC plugin can check
+a group, so the portal admits every account of the issuer's domain, enforced at the provider: its
+OAuth client is an Internal app (`fundament clients` prints `user type Internal`), and a guest gets
+a free account in the domain through onboarding. A portal `sso` with `groups` on such an issuer
+is refused at load; a site that ever needs a group check there puts Dex in front of the provider.
+With the site's own IdP, `groups` names the identity groups the portal's client admits.
+
 A provider whose ID token carries no groups states `groups_api: google`, `admin_email`
 (the admin the lookup acts as) and `group_domain`. A gate with `auth: {oidc: {groups}}`
 then asks the vendor's directory API for each user's groups instead of reading a claim,

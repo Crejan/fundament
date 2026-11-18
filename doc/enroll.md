@@ -124,6 +124,9 @@ Traps:
 
 ## meshcentral
 
+Under an external issuer with `groups_api: google`, the OIDC strategy takes the `google` preset with the
+workspace's `customer_id` and the admin groups by mail ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
+
 The console of machines with AMT, on the provider of a `remote-console` service. Node from NodeSource
 (the key armored, under `signed-by`), MeshCentral from npm under `/opt/meshcentral`, once; an upgrade is by
 hand. It runs as root, for 443 and the ACME key; separating it is largely symbolic for a tool with

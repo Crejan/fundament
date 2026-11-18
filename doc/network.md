@@ -233,6 +233,11 @@ Traps:
 - A seeded gateway that fails validation is deleted by a migration, to syslog only: the default route is
   checked afterwards. A subscription in the seed makes the package set disagree with the repository, so
   `business.yml` runs apart; `firmware update` detaches and reboots, and nothing may follow it.
+- Under an external issuer whose token carries no groups the portal admits every account of the issuer's
+  domain: register its client as an Internal app at the provider, so only the organisation's accounts
+  sign in, and give a guest an account in the domain by onboarding. `groups` on its `sso` is refused at
+  load; Dex in front of the provider is the way if a site needs a group check
+  ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
 - A portal's `service/reconfigure` drops every session, so it is never called. Logout has two phases: the
   IdP's session first, the stock `access/logoff/<zone>` last, with no navigation after it.
 - The live uuids of an appliance converged by other code read as foreign: expect a takeover on the first run.
@@ -305,8 +310,8 @@ taken off at once.
 | `opnsense_converge_seed_prefix` | host | str | keeps two sites on one appliance apart |
 | `opnsense_bootstrap_dns_servers` | host | list | public resolvers for the seed |
 | `opnsense_bootstrap_firmware_type`, `_mirror`, `_convert` | host | str, str, bool | the business flavour |
-| `portal` on a guest segment: `zone`, `template`, `sso`, `zone_id?`, `landing?` | `segments.yml` | model | the portal; a template name has no `-` |
-| an `idp` service with a public publication | `services.yml` | model | the portal's issuer |
+| `portal` on a guest segment: `zone`, `template`, `sso` (`origin`, `logout_return`, `groups?`), `zone_id?`, `landing?` | `segments.yml` | model | the portal; a template name has no `-`; `groups` only with the site's own IdP |
+| an `idp` service with a public publication, or an `oidc-issuer` provider | `services.yml`, `site.yml` | model | the portal's issuer |
 | flows | `policy.yml` | model | every rule on the appliance |
 
 By hand: link a portal template to its zone once in the GUI, and start the portal service off-hours; a

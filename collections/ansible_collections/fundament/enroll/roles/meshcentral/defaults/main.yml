@@ -8,3 +8,4 @@ meshcentral_node_series: node_20.x
 # Where the edge collection's certificate delivery drops the files; MeshCentral hardcodes
 # the names it reads, so the role links them.
 meshcentral_acme_cert_dir: /etc/ssl/acme
+meshcentral_oidc_google_customer_id: ""

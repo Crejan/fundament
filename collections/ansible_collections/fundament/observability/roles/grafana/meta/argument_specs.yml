@@ -36,6 +36,15 @@ argument_specs:
         type: str
         description: The admin password, a store lookup. Bound.
         required: true
+      grafana_oauth_provider:
+        type: str
+        description: How it signs in; keycloak (the realm URL), google (the workspace's
+          provider, groups read by Grafana), empty for none. Bound.
+        default: ''
+      grafana_oauth_hosted_domain:
+        type: str
+        description: The workspace domain a google sign-in must belong to. Bound.
+        default: ''
       grafana_oauth_realm_url:
         type: str
         description: The identity provider's realm URL; empty leaves OIDC off. Bound.

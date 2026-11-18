@@ -277,10 +277,12 @@ each with its credential slot; `regions` the allow-list; `ipv4_only`
 (false) forces IPv4 resolution of the API; `ingress` (false) lets the driver
 render the flows to its cloud VMs into the provider's firewall,
 `provider_ingress(site, provider)`), `hosted-ldap` `{uri, users, groups,
-id_range: {first, last}}` (a hosted directory: `ldaps://` URI, user and group search
+id_range: {first, last}, admin_email?}` (`admin_email`: the admin the people playbooks and the
+estate lookup act as, with the slot `provider/<name>/admin-key`) (a hosted directory: `ldaps://` URI, user and group search
 bases, the provider's uids and gids from 1000 up; it makes the site's backend
 `hosted-ldap`, refused beside a directory service; one per site), `oidc-issuer` `{issuer,
-groups_api?, admin_email?, group_domain?}` (an external issuer in place of an `idp`
+groups_api?, admin_email?, group_domain?, customer_id?}` (`customer_id`: the workspace's, for
+a service's own google provider) (an external issuer in place of an `idp`
 service, refused beside one; `groups_api: google` with the admin the group lookup acts
 as and the groups' mail domain, where the ID token carries no groups;
 `doc/model/idp.md#an-external-issuer`), `secrets` (`{type, routes?}`: the provider type

@@ -16,5 +16,15 @@ def test_the_list_names_each_client_with_its_redirects_and_secret_slot(capsys):
         "client handbook (gate, oidc, confidential)",
         "  redirect https://handbook.example.org/oauth2/callback",
         "  origin https://handbook.example.org",
-        "  secret service/handbook/oidc-client-secret"]
+        "  secret service/handbook/oidc-client-secret",
+        "client dashboards (sso, oidc, confidential)",
+        "  redirect https://dash.example.org/login/google",
+        "  origin https://dash.example.org",
+        "  secret service/dashboards/oidc-client-secret",
+        "client portal-guest (portal, oidc, confidential)",
+        "  user type Internal",
+        "  redirect https://portal.example.org",
+        "  origin https://portal.example.org",
+        "  logout https://portal.example.org/bye",
+        "  secret site/portal/guest/oidc-client-secret"]
     assert "register at https://accounts.example.org by hand" in err

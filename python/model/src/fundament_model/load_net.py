@@ -84,9 +84,14 @@ def _portal(c: Check, spec: dict, where: str) -> dict[str, Any] | None:
         out["landing"] = c.text(raw, "landing", f"{where} portal")
     sso = raw.get("sso")
     # The portal logs a guest in at the IdP: one client per portal (idp 7).
-    if sso is not None and c.mapping(sso, f"{where} portal sso", ("origin", "logout_return")):
+    # google-sso: groups, the identity groups the portal admits; none, every account the
+    # issuer signs in.
+    if sso is not None and c.mapping(sso, f"{where} portal sso", ("origin", "logout_return"),
+                                     ("groups",)):
         out["sso"] = {k: c.text(sso, k, f"{where} portal sso") or ""
                       for k in ("origin", "logout_return")}
+        if "groups" in sso:
+            out["sso"]["groups"] = c.names(sso, "groups", f"{where} portal sso")
     return out
 
 

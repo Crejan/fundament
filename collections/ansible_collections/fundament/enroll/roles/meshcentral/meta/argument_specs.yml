@@ -53,3 +53,8 @@ argument_specs:
         elements: str
         required: true
         description: Groups promoted to site admin at an OIDC login; empty promotes nobody. Bound.
+      meshcentral_oidc_google_customer_id:
+        type: str
+        default: ""
+        description: The workspace's customer id; set, the google preset reads the user's
+          groups itself (admin groups then by mail). Bound.

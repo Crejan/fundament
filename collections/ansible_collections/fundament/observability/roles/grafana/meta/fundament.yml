@@ -10,3 +10,5 @@ bound:
 - grafana_oauth_client_id
 - grafana_oauth_client_secret
 - grafana_oauth_role_attribute_path
+- grafana_oauth_provider
+- grafana_oauth_hosted_domain

@@ -1,0 +1,6 @@
+# One person to onboard: the provider holds the rest.
+ann:
+  given: Ann
+  family: Sample
+  keys:
+    - {key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyAnn ann@example.org"}
