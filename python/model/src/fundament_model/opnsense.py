@@ -47,11 +47,6 @@ def opnsense_uuid(seed: str) -> str:
                      "89ab"[int(digest[15], 16) % 4] + digest[16:19], digest[19:31]))
 
 
-class Unconvergeable(ModelError):
-    """The areas a site names cannot be derived for this box: the binding refuses the run,
-    the site still loads (an appliance that keeps hand-made IPsec names other areas)."""
-
-
 def opnsense_refid(seed: str) -> str:
     """A trust item's reference, what an IPsec local or remote names it by: 13 hex digits,
     the shape OPNsense mints with uniqid() and its mask takes. The caller's value stands, so
@@ -241,11 +236,9 @@ def cert_ref(prefix: str) -> str:
 def trust_authorities(site: Site, tag: str, prefix: str) -> list[dict[str, Any]]:
     """The site CA's certificate as an authority, without its key. `existing` is what the
     appliance reads back for an authority with a certificate, so it compares clean."""
-    if not site.info.site_ca:
+    # The public half is read after the load's checks; the binding refuses a run without it.
+    if not site.info.site_ca or site.site_ca_cert is None:
         return []
-    if site.site_ca_cert is None:
-        raise ModelError([f"site {site.info.name}: site_ca is on and public/site/ca/x509.pub is "
-                          "missing; run the secret gate and commit the public half"])
     description = f"{tag} site CA"
     return [{"uuid": opnsense_uuid(f"{prefix}ca-site"), "description": description,
              "fields": {"descr": description, "refid": ca_ref(prefix), "action": "existing",
@@ -260,17 +253,12 @@ def server_certificates(site: Site, host: str, tag: str, prefix: str) -> list[di
     """The IKEv2 server's certificate, where the box terminates IPsec: its key and request
     are made on the appliance (`external`), the site CA signs the request on the controller
     for the box's public names. `fields` is the request; `names` what the signature carries."""
-    if not ipsec_segments(site, host):
+    if not site.info.site_ca or not ipsec_segments(site, host):
         return []
-    if not site.info.site_ca:
-        pools = ", ".join(ipsec_segments(site, host))
-        raise Unconvergeable([f"host {host}: terminates IPsec for {pools} and the site has no "
-                              "CA (site.yml site_ca: true); or leave trust and ipsec out of "
-                              "opnsense_converge_areas"])
     names = public_names(site, host)
     if not names:
-        raise Unconvergeable([f"host {host}: terminates IPsec and has no public name; a client "
-                              "checks the server's certificate against the name it dials"])
+        raise ModelError([f"host {host}: terminates IPsec and has no public name; a client "
+                          "checks the server's certificate against the name it dials"])
     description = f"{tag} IKEv2 server"
     return [{"uuid": opnsense_uuid(f"{prefix}cert-ipsec"), "description": description,
              "names": names,
@@ -303,7 +291,7 @@ def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[s
     authentication, client certificates of the site CA as remote, one child. Who is admitted
     is who holds a certificate: the issuance (vpn_client_cert) checks the members group."""
     segments = ipsec_segments(site, host)
-    if not segments:
+    if not site.info.site_ca or not segments:
         return {}
     names = public_names(site, host)
     conn = opnsense_uuid(f"{prefix}ipsec-connection")
@@ -340,17 +328,27 @@ AREA_GROUPS = {"trust": ("ca", "cert"), "ipsec": ("ipsec_pool", "ipsec_connectio
                                                    "ipsec_local", "ipsec_remote", "ipsec_child")}
 
 
+def inactive(site: Site, areas: list[str]) -> list[str]:
+    """The grouped areas a site names that derive nothing on it, and why: without a site CA
+    `trust` and `ipsec` stay off, and IPsec made by hand on the appliance stays as it is."""
+    if site.info.site_ca:
+        return []
+    return [f"{area}: inactive: no site CA" for area in areas if area in AREA_GROUPS]
+
+
 def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dict[str, Any]:
     """Area -> its items, of the areas the model owns on this box. `trust` and `ipsec` stand
-    for several endpoints each and are left out where they derive nothing."""
+    for several endpoints each, derive only on a site with a CA and are left out where they
+    derive nothing."""
     rules, aliases = rules_and_aliases(site, host, tag, prefix)
     every = {"alias": aliases, "rule": rules, "host": hosts(site, tag, prefix),
              "subnet4": subnets(site, host, tag, prefix),
              "reservation": reservations(site, host, tag, prefix)}
     out = {area: every[area] for area in areas if area in every}
-    if "ipsec" in areas and ipsec_segments(site, host) and "trust" not in areas:
-        raise Unconvergeable([f"host {host}: the ipsec area needs the trust area (its "
-                              "certificates)"])
+    if site.info.site_ca and "ipsec" in areas and ipsec_segments(site, host) \
+            and "trust" not in areas:
+        raise ModelError([f"host {host}: the ipsec area needs the trust area (its "
+                          "certificates)"])
     if "trust" in areas:
         grouped = {"ca": trust_authorities(site, tag, prefix),
                    "cert": server_certificates(site, host, tag, prefix)

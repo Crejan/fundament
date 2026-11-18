@@ -45,5 +45,11 @@
       {{ opnsense_converge_wanted | fundament.network.opnsense_takeover_steps(opnsense_converge_foreign) }}
   when: opnsense_converge_takeover | bool
 
+# Without a site CA trust and ipsec derive nothing: an appliance's own IPsec stays as it is.
+- name: Report the areas this site names and leaves off
+  ansible.builtin.debug:
+    msg: "{{ opnsense_converge_inactive }}"
+  when: opnsense_converge_inactive | length > 0
+
 - name: Converge what the model declares
   ansible.builtin.import_tasks: apply.yml

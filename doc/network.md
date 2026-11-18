@@ -208,7 +208,9 @@ name, and converges area by area. A non-disposable box needs
 
 `opnsense_converge_areas` names what the model owns; `trust` and `ipsec` stand for the rows above
 and need OPNsense 25.7 or later, which a read of the IPsec remote's defaults checks before any
-write. Without `subnet4` the subnets are hand-made: found by
+write. They derive only on a site with `site_ca`: elsewhere the run reports them `inactive: no site
+CA` and leaves the appliance's own IPsec and trust store as they are. With `site_ca`, an IPsec
+segment on an appliance without a public name does not load. Without `subnet4` the subnets are hand-made: found by
 prefix, and only their boot fields patched. Uuids derive from seeds (`<prefix><area>-<what the item is>`):
 a changed seed writes a second item, and nothing is pruned. Rules are written from flows, so a site's
 one-way properties are flows with `deny` in the right order class.
@@ -217,7 +219,7 @@ Not verified against an appliance: alias naming, the `first:last` port form, `ic
 `IPV6-ICMP`. No play of this collection has run.
 
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
-`_patches`, `_subnets`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`; by level `_tag`,
+`_patches`, `_subnets`, `_inactive`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`; by level `_tag`,
 `_timeout`; with `-e` `_target_confirmed`, `_takeover`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
 `_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
 `_root_password_hash`, `_root_authorized_keys`, `_probe_host`, `_firmware_subscription`; per host the
@@ -277,9 +279,10 @@ certificate that is still good.
 
 The router's IPsec trusts the site CA's certificate, `public/site/ca/x509.pub`: the converge's
 `trust` area imports it and `ipsec` limits the IKEv2 clients to it
-([The appliance](#the-appliance)). An appliance that keeps hand-made IPsec leaves both out of
-`opnsense_converge_areas` and imports the CA by hand (System, Trust, Authorities, without its
-key). Revocation is not built: a departed person's certificate stays valid until it expires, so
+([The appliance](#the-appliance)). On a site without a site CA both areas are inactive and an
+appliance's hand-made IPsec stays; a site with one whose appliance keeps hand-made IPsec leaves
+both out of `opnsense_converge_areas` and imports the CA by hand (System, Trust, Authorities,
+without its key). Revocation is not built: a departed person's certificate stays valid until it expires, so
 keep `days` short.
 
 ## What a site provides

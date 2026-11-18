@@ -2084,16 +2084,13 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         return _level_value(site, host, f"{_CONVERGE}.opnsense_converge_{option}")
 
     tag, prefix, areas = value("tag"), value("seed_prefix"), value("areas")
+    items: Any = opnsense.items(site, host, tag, prefix, areas)
     # The CA's public half is read after the load's checks: a site that has not run the gate
     # loads, and the run is refused.
-    items: Any = Refusal(
-        f"host {host}: the trust area imports the site CA and public/site/ca/x509.pub is "
-        "missing; run the secret gate and commit the public half")
-    if not ("trust" in areas and site.info.site_ca and site.site_ca_cert is None):
-        try:
-            items = opnsense.items(site, host, tag, prefix, areas)
-        except opnsense.Unconvergeable as exc:
-            items = Refusal("; ".join(exc.problems))
+    if "trust" in areas and site.info.site_ca and site.site_ca_cert is None:
+        items = Refusal(f"host {host}: the trust area imports the site CA and "
+                        "public/site/ca/x509.pub is missing; run the secret gate and commit "
+                        "the public half")
     return {
         "opnsense_converge_url": _api_url(site, host, value("delegate")),
         "opnsense_converge_api_key": Lookup(f"host/{host}/api-key"),
@@ -2103,6 +2100,7 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         "opnsense_converge_settings": opnsense.settings(site, host, areas),
         "opnsense_converge_patches": opnsense.patches(site, host, areas),
         "opnsense_converge_subnets": opnsense.subnet_prefixes(site, host, prefix),
+        "opnsense_converge_inactive": opnsense.inactive(site, areas),
     }
 
 

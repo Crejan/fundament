@@ -171,3 +171,11 @@ def test_an_install_keeps_the_key_the_box_made():
     body = f.opnsense_cert_install(entry, "cert", "PEM")["cert"]
     assert body == {"descr": "d", "refid": "0123456789abc", "action": "import_csr",
                     "crt_payload": "PEM"}
+
+
+def test_without_a_site_ca_trust_and_ipsec_are_inactive(site):
+    assert not site.info.site_ca
+    assert model.inactive(site, ["rule", "trust", "ipsec"]) == [
+        "trust: inactive: no site CA", "ipsec: inactive: no site CA"]
+    assert not {"ca", "cert", "ipsec_pool"} & set(model.items(site, "fw", "[t]", "",
+                                                             ["trust", "ipsec"]))

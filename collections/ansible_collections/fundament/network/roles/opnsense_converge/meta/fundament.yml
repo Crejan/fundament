@@ -8,3 +8,4 @@ bound:
   - opnsense_converge_settings
   - opnsense_converge_patches
   - opnsense_converge_subnets
+  - opnsense_converge_inactive

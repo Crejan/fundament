@@ -16,6 +16,7 @@ argument_specs:
       opnsense_converge_settings: {type: dict, required: true, description: area -> the complete model-root node. Bound.}
       opnsense_converge_patches: {type: dict, required: true, description: "subnet4 -> [{cidr, description, fields}]: fields of hand-made items, never a create. Bound."}
       opnsense_converge_subnets: {type: dict, required: true, description: "The derived subnet uuid -> its prefix, for reservations on hand-made subnets. Bound."}
+      opnsense_converge_inactive: {type: list, elements: str, default: [], description: "The grouped areas named but off on this site, with why (trust and ipsec without a site CA). Bound."}
       opnsense_converge_delegate: {type: str, default: "", description: Empty runs the calls on the box over loopback; a host name runs them there. Set per host; the binding then uses the management address.}
       opnsense_converge_validate_certs: {type: bool, default: true, description: False only for the self-signed GUI certificate of a freshly bootstrapped box.}
       opnsense_converge_timeout: {type: int, default: 60, description: Seconds per API call.}

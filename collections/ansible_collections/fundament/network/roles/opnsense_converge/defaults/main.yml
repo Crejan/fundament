@@ -12,3 +12,4 @@ opnsense_converge_takeover: false
 opnsense_converge_cert_days: 365
 opnsense_converge_cert_renew_days: 30
 opnsense_converge_service_changes: []
+opnsense_converge_inactive: []

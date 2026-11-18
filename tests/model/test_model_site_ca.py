@@ -54,3 +54,8 @@ def test_vpn_identity(second):
     assert vpn_identity(second, "dave") == ("dave", ["dave@example.net"])
     with pytest.raises(ModelError, match="no enabled person nobody"):
         vpn_identity(second, "nobody")
+
+
+def test_an_ipsec_appliance_without_a_public_name_does_not_load(copy_two):
+    copy_two.replace("hosts/fw.yml", "  - {name: vpn, at: uplink, public: true}\n", "")
+    fails(copy_two, "host fw: terminates IPsec and has no public name")
