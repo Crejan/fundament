@@ -5,6 +5,10 @@
       "version": "2.2.2"
     },
     {
+      "name": "community.crypto",
+      "version": "3.5.1"
+    },
+    {
       "name": "community.dns",
       "version": "3.5.12"
     },

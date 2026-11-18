@@ -28,3 +28,6 @@ dependencies:
   # home-fix-b: fundament.cloud's Hetzner public-dns driver (hetzner_dns_record_set,
   # hetzner_dns_record, their info module). The next major is unread.
   community.dns: ">=3.0.0,<4.0.0"
+  # The site CA: x509_certificate (ownca), openssh_cert, openssl_privatekey and _csr, run on
+  # the controller to sign hosts' and people's keys. The next major is unread.
+  community.crypto: ">=2.22.0,<4.0.0"
