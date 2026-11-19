@@ -37,6 +37,8 @@
 | fundament.network.network_interfaces | os |
 | fundament.linux.admin_keys | access |
 | fundament.linux.ldap_client | identity |
+| fundament.storage.nfs_tls | storage |
+| fundament.storage.nfs_client | storage |
 | fundament.linux.app_updates | service |
 | fundament.workstation.developer | service |
 | fundament.workstation.user_proxy | service |
@@ -48,11 +50,18 @@
 | fundament.linux.unattended_updates | harden |
 | fundament.linux.ufw_base | harden |
 | fundament.linux.ssh_server | harden |
+| fundament.linux.ssh_host_cert | harden |
 | fundament.linux.auditd | harden |
 
 ## Flows
 
 - In: admin-ssh
+
+## Mounts
+
+| Share | Server | Export | Path | Sec |
+|---|---|---|---|---|
+| shared-nfs | 192.0.2.10 | /data/shared | /srv/shared | sys |
 <!-- hosts/docs.md -->
 # docs
 
@@ -62,7 +71,7 @@
 | Classes | managed |
 | OS | debian-12 |
 | Hardware | generic-desktop: Sample Works SW-D3 |
-| Provides | dashboards, handbook, sshd |
+| Provides | dashboards, handbook, nfsfiles, sshd |
 | Firewall | [rule set](../firewall/docs.md) |
 
 ## Interfaces
@@ -94,6 +103,8 @@
 | fundament.linux.udev_rules | os |
 | fundament.linux.admin_keys | access |
 | fundament.linux.ldap_client | identity |
+| fundament.storage.nfs_tls | storage |
+| fundament.storage.nfs_server | storage |
 | fundament.edge.docs_portal | service |
 | fundament.observability.grafana | service |
 | fundament.network.lldp | observe |
@@ -102,6 +113,7 @@
 | fundament.linux.unattended_updates | harden |
 | fundament.linux.ufw_base | harden |
 | fundament.linux.ssh_server | harden |
+| fundament.linux.ssh_host_cert | harden |
 | fundament.linux.auditd | harden |
 
 ## Flows

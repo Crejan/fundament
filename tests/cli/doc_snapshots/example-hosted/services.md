@@ -19,6 +19,7 @@
 
 | Grant | Who | As | Commands | On | From |
 |---|---|---|---|---|---|
+| infra-root | admins-it | root | ALL | infrastructure | site |
 | it-admin | admins-it | any | /usr/bin/apt, /usr/bin/systemctl | every host | site |
 
 ## Root
@@ -28,7 +29,7 @@ No person logs in as root.
 | Host | Runs commands as root (grant) |
 |---|---|
 | [desk1](hosts/desk1.md) | admins-it (it-admin) |
-| [docs](hosts/docs.md) | admins-it (it-admin) |
+| [docs](hosts/docs.md) | admins-it (infra-root), admins-it (it-admin) |
 
 ## Persons
 
@@ -42,4 +43,5 @@ No person logs in as root.
 |---|---|---|---|---|---|
 | dashboards | dashboards | docs | http tcp/3000 on office | none | dash.example.org via self, auth none |
 | handbook | static-site | docs | http tcp/8445 on office | none | handbook.example.org via self, auth oidc (engineers) |
+| nfsfiles | nfs | docs | nfs tcp/2049 on office | none |  |
 | sshd | ssh | desk1, docs | ssh tcp/22 | none |  |
