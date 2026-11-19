@@ -11,6 +11,11 @@ An install goes into a staging tree under .cache/ and replaces the vendored coll
 when every collection of the lock installed there: a Galaxy failure through a proxy leaves the
 old tree in place, and the converge keeps its collections.
 
+The tarballs come from `ansible-galaxy collection download` into a cache all worktrees of the
+repository share (`.cache/galaxy/<lock digest>` beside the git common directory), once per
+lock; every worktree installs from there with `--offline`. Galaxy through a proxy is slow and
+cuts downloads short, so a fresh worktree should not fetch the same tarballs again.
+
 fundament.core's galaxy.yml is the one home of the ranges, read by ansible-galaxy; the lock
 holds what they resolved to, transitive dependencies included. It is JSON, which
 ansible-galaxy reads as YAML and this program reads without a parser of its own. Runs on
@@ -19,6 +24,7 @@ the dev environment's Python, for `-m ansible`.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -32,6 +38,18 @@ COLLECTIONS = ROOT / "collections"
 BASE = COLLECTIONS / "ansible_collections"
 LOCK = COLLECTIONS / "requirements.lock.json"
 PRODUCT = "fundament"
+
+
+def shared_cache() -> Path:
+    """`.cache/galaxy` of the main checkout: the git common directory is shared by every
+    worktree. Outside a git checkout, this checkout's own `.cache/galaxy`."""
+    done = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute",
+                           "--git-common-dir"], capture_output=True, text=True, check=False)
+    home = Path(done.stdout.strip()).parent if done.returncode == 0 else ROOT
+    return home / ".cache" / "galaxy"
+
+
+SHARED = shared_cache()
 # A proxy may cut a Galaxy response short, which ansible-galaxy does not retry itself.
 ATTEMPTS = 20
 
@@ -55,6 +73,26 @@ def galaxy_retried(*args: str, fresh: Path | None = None) -> None:
     tail = "\n".join(done.stderr.strip().splitlines()[-3:])
     sys.exit(f"ansible-galaxy collection {args[0]} failed {ATTEMPTS} times; it needs "
              f"galaxy.ansible.com and its download host:\n{tail}")
+
+
+def downloaded() -> Path:
+    """The lock's tarballs and the requirements file ansible-galaxy writes beside them, in
+    the shared cache; fetched into a temporary directory there and renamed in when complete,
+    so a concurrent or failed fetch never leaves a partial set under the digest."""
+    digest = hashlib.sha256(LOCK.read_bytes()).hexdigest()[:16]
+    tarballs = SHARED / digest
+    if (tarballs / "requirements.yml").is_file():
+        return tarballs
+    SHARED.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=SHARED) as tmp:
+        fetch = Path(tmp) / "fetch"
+        galaxy_retried("download", "--no-deps", "-r", str(LOCK), "-p", str(fetch), fresh=fetch)
+        try:
+            fetch.rename(tarballs)
+        except OSError:  # a concurrent fetch got there first
+            if not (tarballs / "requirements.yml").is_file():
+                raise
+    return tarballs
 
 
 def installed(path: Path) -> dict[str, str]:
@@ -99,7 +137,11 @@ def install() -> int:
         with tempfile.TemporaryDirectory(dir=ROOT / ".cache") as tmp:
             stage = Path(tmp) / "collections"
             try:
-                galaxy_retried("install", "--no-deps", "-r", str(LOCK), "-p", str(stage),
+                tarballs = downloaded()
+                # The tarballs by path: the requirements file beside them names them
+                # relative to the directory ansible-galaxy runs in.
+                galaxy_retried("install", "--no-deps", "--offline", "-p", str(stage),
+                               *sorted(str(t) for t in tarballs.glob("*.tar.gz")),
                                fresh=stage)
             except SystemExit as failed:
                 sys.exit(f"{failed}\nthe vendored collections are left as they were")

@@ -23,7 +23,8 @@ def vendor(tmp_path, monkeypatch):
     lock = tmp_path / "collections" / "requirements.lock.json"
     lock.write_text(json.dumps({"collections": [{"name": "ns.one", "version": "2.0.0"}]}))
     for name, value in {"ROOT": tmp_path, "COLLECTIONS": tmp_path / "collections",
-                        "BASE": base, "LOCK": lock, "ATTEMPTS": 2}.items():
+                        "BASE": base, "LOCK": lock, "ATTEMPTS": 2,
+                        "SHARED": tmp_path / "shared"}.items():
         monkeypatch.setattr(module, name, value)
 
     def installed(path: Path) -> dict[str, str]:
@@ -36,6 +37,11 @@ def vendor(tmp_path, monkeypatch):
     def galaxy(*args: str) -> subprocess.CompletedProcess:
         if not module.galaxy_works:
             return subprocess.CompletedProcess(args, 1, "", "IncompleteRead")
+        if args[0] == "download":
+            fetched = Path(args[args.index("-p") + 1])
+            fetched.mkdir(parents=True)
+            (fetched / "requirements.yml").write_text("collections: []\n")
+            return subprocess.CompletedProcess(args, 0, "", "")
         target = Path(args[args.index("-p") + 1]) / "ansible_collections"
         (target / "ns" / "one").mkdir(parents=True)
         (target / "ns" / "one" / "VERSION").write_text("2.0.0")
