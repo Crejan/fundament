@@ -25,6 +25,7 @@ from .entities import (
     Dataset,
     PoolClass,
     Repository,
+    Scratch,
     Share,
     Site,
     SnapshotPolicy,
@@ -38,6 +39,10 @@ from .query import share_clients
 
 _DATASET = re.compile(r"[a-z0-9][a-z0-9_.-]*(/[a-z0-9][a-z0-9_.-]*)*")
 _MODE = re.compile(r"0?[0-7]{3,4}")
+# nfs-scratch: a size as ZFS takes it, binary units; and the compression values it knows.
+_SIZE = re.compile(r"(\d+)([KMGTP]?)")
+_COMPRESSION = re.compile(r"on|off|lz4|lzjb|zle|gzip(-[1-9])?|zstd(-([1-9]|1[0-9]))?"
+                          r"|zstd-fast(-\d+)?")
 SNAPSHOT_COUNTS = ("hourly", "daily", "monthly", "yearly")
 PRUNE_KEYS = ("schedule", "keep", "max_repack", "timeout", "stale_after")
 CHECK_KEYS = ("schedule", "read_groups", "timeout", "stale_after")
@@ -118,7 +123,8 @@ def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
         c.add(f"{where}: not a dataset path")
         return None
     if not c.mapping(raw, where, (), ("quota", "backup", "mounts", "parent", "properties",
-                                      "received", "homes", "snapshots", "snapshot_root")):
+                                      "received", "homes", "snapshots", "snapshot_root",
+                                      "scratch")):
         return None
     homes = raw.get("homes")
     if homes is not None:
@@ -132,7 +138,44 @@ def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
         properties=_properties(c, raw.get("properties"), where, DATASET_PROPERTIES),
         received=c.flag(raw, "received", where), homes=homes,
         snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME),
-        snapshot_root=c.flag(raw, "snapshot_root", where))
+        snapshot_root=c.flag(raw, "snapshot_root", where),
+        scratch=_scratch(c, raw.get("scratch"), f"{where} scratch"))
+
+
+def size_bytes(value: Any) -> int | None:
+    """`10G` and the like in bytes, binary units as ZFS reads them; None if not a size."""
+    found = _SIZE.fullmatch(str(value))
+    if not found:
+        return None
+    return int(found[1]) * 1024 ** " KMGTP".index(found[2] or " ")
+
+
+def _scratch(c: Check, raw: Any, where: str) -> Scratch | None:
+    """nfs-scratch: the per-person quota, the dataset's compression and its dedup, which takes
+    the pool's dedup table quota (`auto`, `none` or a size) and nothing without it."""
+    if raw is None or not c.mapping(raw, where, ("quota",), ("compression", "dedup",
+                                                             "dedup_table_quota")):
+        return None
+    quota = size_bytes(raw["quota"])
+    if not quota:
+        c.add(f"{where}: quota {raw['quota']!r} is a size like 50G")
+    compression = c.text(raw, "compression", where, default="zstd") or "zstd"
+    if not _COMPRESSION.fullmatch(compression):
+        c.add(f"{where}: compression {compression!r} is no ZFS compression")
+    dedup = c.flag(raw, "dedup", where)
+    table = raw.get("dedup_table_quota")
+    if table is not None:
+        table = str(table) if str(table) in ("auto", "none") else size_bytes(table)
+        if table is None:
+            c.add(f"{where}: dedup_table_quota is auto, none or a size like 20G")
+        elif not dedup:
+            c.add(f"{where}: dedup_table_quota without dedup: the pool's table is not this "
+                  "dataset's to cap")
+    elif dedup:
+        c.add(f"{where}: dedup needs dedup_table_quota (auto, none or a size): the table "
+              "lives in RAM, and its cap is the pool's")
+    return Scratch(quota or 0, compression, dedup,
+                   None if table is None else str(table))
 
 
 def _owner(c: Check, raw: dict, key: str, where: str) -> str | None:
@@ -367,6 +410,8 @@ def check_storage(c: Check, site: Site) -> None:
                 c.add(f"dataset {ds.name}: snapshot_root without a snapshot policy")
             if pool.host not in sanoid_hosts:
                 c.add(f"dataset {ds.name}: snapshot_root on {pool.host}, which runs no ZFS backup")
+        if ds.scratch is not None:
+            _check_scratch(c, site, ds)
         if ds.homes is not None:
             other = homes_on.setdefault(pool.host, ds.name)
             if other != ds.name:
@@ -436,6 +481,29 @@ def check_storage(c: Check, site: Site) -> None:
                 c.add(f"{where}: dataset {share.dataset} is not mounted at {share.export} "
                       f"on {svc.provider_host}")
     _check_backups(c, site)
+
+
+def _check_scratch(c: Check, site: Site, ds: Dataset) -> None:
+    """nfs-scratch: rebuildable state, never kept: no snapshots, no backup, no home or
+    receive; and no zfs backup root above it, whose every run would read it."""
+    where = f"dataset {ds.name}"
+    for flag, why in ((ds.backup, "backup"), (ds.snapshots, "snapshots"),
+                      (ds.snapshot_root, "snapshot_root"), (ds.homes, "homes"),
+                      (ds.received, "received"), (ds.parent, "parent")):
+        if flag:
+            c.add(f"{where}: a scratch dataset holds rebuildable state only; no {why}")
+    for entry in site.backups.entries.values():
+        if entry.source[0] == "zfs":
+            for root in entry.source[1]:
+                if ds.name.startswith(root + "/"):
+                    c.add(f"{where}: under root {root} of backup {entry.name}, which would read "
+                          "it on every run; place the scratch dataset outside the backup roots")
+    for share in site.storage.shares.values():
+        svc = site.services.get(share.service)
+        stype = site.catalogue.service_types.get(svc.type) if svc else None
+        if share.dataset == ds.name and stype is not None and stype.exports != "nfs":
+            c.add(f"share {share.name}: dataset {ds.name} is a scratch dataset, served over "
+                  "nfs only")
 
 
 def _check_xprtsec(c: Check, site: Site, share: Share, protocol: str) -> None:

@@ -32,7 +32,7 @@ def fails(copy, expected: str) -> None:
 
 
 def test_pools(site, second):
-    (tank, vault) = pools_on(site, "hv1")
+    (tank, vault, _nas) = pools_on(site, "hv1")
     assert tank.layout == {"vdev": "mirror", "drives": (
         "/dev/disk/by-id/ata-EXAMPLE-0001", "/dev/disk/by-id/ata-EXAMPLE-0002")}
     assert (tank.options, tank.properties, tank.key) == (
@@ -43,7 +43,7 @@ def test_pools(site, second):
 
 def test_datasets_and_their_properties(site):
     assert [d.name for d in datasets_on(site, "hv1")] == [
-        "tank/certs", "tank/guests", "tank/homes", "tank/received", "vault/vms"]
+        "nas/scratch", "tank/certs", "tank/guests", "tank/homes", "tank/received", "vault/vms"]
     homes = site.storage.datasets["tank/homes"]
     assert (homes.parent, homes.homes, homes.received) == (True, {"quota": "20G"}, False)
     assert site.storage.datasets["tank/received"].received
@@ -61,7 +61,8 @@ def test_snapshot_policy_inherits(site):
 
 
 def test_shares_by_protocol(site, second):
-    assert [s.name for s in shares_on(site, "store", "nfs")] == ["homes", "scratch"]
+    assert [s.name for s in shares_on(site, "store", "nfs")] == ["homes", "scratch",
+                                                                 "user-scratch"]
     homes = site.storage.shares["homes"]
     assert homes.export_options == {"crossmnt": True}  # what the site declared
     assert export_options(site, homes) == {"rw": True, "sync": True, "root_squash": True,
@@ -70,7 +71,7 @@ def test_shares_by_protocol(site, second):
     (family,) = shares_on(second, "store", "smb")
     assert export_options(second, family) == {}
     assert family.smb == {"writable": True, "force_group": "family", "create_mode": "0660"}
-    assert [s.name for s in shares_on(second, "store", "nfs")] == ["family-nfs"]
+    assert [s.name for s in shares_on(second, "store", "nfs")] == ["family-nfs", "scratch"]
 
 
 def test_volumes(site):
@@ -313,6 +314,7 @@ def test_a_share_served_by_the_pools_host_is_the_native_mount(copy):
     """home-fix-a: no mount row of a host onto itself; the export is the dataset's mountpoint."""
     copy.replace("storage.yml", "dataset: tank/homes\n    export: /srv/homes",
                  "dataset: tank/homes\n    export: /tank/homes")
+    copy.replace("storage.yml", "export: /srv/user-scratch", "export: /nas/scratch")
     copy.replace("services.yml", "files:\n  type: nfs\n  provided_by: {host: store}",
                  "files:\n  type: nfs\n  provided_by: {host: hv1}")
     site = copy.load()
@@ -320,3 +322,46 @@ def test_a_share_served_by_the_pools_host_is_the_native_mount(copy):
     copy.replace("storage.yml", "export: /tank/homes", "export: /srv/homes")
     fails(copy, "share homes: dataset tank/homes is native on hv1 at /tank/homes; the export "
                 "is that path")
+
+
+def test_a_scratch_dataset_binds_per_side(site, second):
+    """nfs-scratch: the pool's host gets the dataset, the server the persons; dedup and its table
+    quota travel in bytes, compression lands in the dataset's properties."""
+    from fundament_model.bindings import bind_nfs_scratch, share_rows
+
+    pool = bind_nfs_scratch(site, "hv1")
+    assert pool["nfs_scratch_datasets"] == {"nas/scratch": {
+        "mountpoint": "/nas/scratch", "pool": "nas", "quota": 50 * 1024 ** 3, "dedup": False,
+        "dedup_table_quota": "auto"}}
+    assert pool["nfs_scratch_exports"] == {}
+    server = bind_nfs_scratch(site, "store")
+    assert server["nfs_scratch_datasets"] == {} and server["nfs_scratch_kit_prefix"] == ""
+    assert server["nfs_scratch_exports"] == {
+        "/srv/user-scratch": {"persons": ["alice"], "retired": ["bob"]}}
+    row = share_rows(site, "store")["user-scratch"]
+    assert (row["owner"], row["group"], row["mode"]) == ("root", "root", "0755")
+    assert dataset_properties(site, "nas/scratch")["compression"] == "zstd"
+    tank = bind_nfs_scratch(second, "hv1")["nfs_scratch_datasets"]["tank/scratch"]
+    assert (tank["dedup"], tank["dedup_table_quota"]) == (True, str(8 * 1024 ** 3))
+    assert dataset_properties(second, "tank/scratch")["compression"] == "zstd-3"
+    assert "xprtsec=mtls" in share_rows(second, "store")["scratch"]["options"]
+
+
+def test_a_scratch_dataset_is_never_snapshotted_nor_backed_up(copy):
+    """nfs-scratch: a tree snapshotted whole leaves it out; a backup root above it is refused."""
+    from fundament_model.backup_plan import sanoid
+
+    copy.replace("storage.yml", "  nas:\n    host: hv1\n    key: none\n",
+                 "  nas:\n    host: hv1\n    key: none\n    snapshots: standard\n"
+                 "    snapshot_root: true\n")
+    assert "nas/scratch" in sanoid(copy.load(), "hv1")["excluded"]
+    copy.replace("storage.yml", "scratch: {quota: 50G}", "scratch: {quota: 50G}\n    backup: true")
+    fails(copy, "dataset nas/scratch: a scratch dataset holds rebuildable state only; no backup")
+    copy.replace("storage.yml", "scratch: {quota: 50G}\n    backup: true", "scratch: {quota: 50G}")
+    copy.replace("storage.yml", "nas/scratch", "tank/scratch")
+    fails(copy, "dataset tank/scratch: under root tank of backup replica")
+
+
+def test_dedup_takes_the_pools_table_quota(copy):
+    copy.replace("storage.yml", "scratch: {quota: 50G}", "scratch: {quota: 50G, dedup: true}")
+    fails(copy, "dataset nas/scratch scratch: dedup needs dedup_table_quota")

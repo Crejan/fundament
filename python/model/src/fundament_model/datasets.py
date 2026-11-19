@@ -91,7 +91,11 @@ def dataset_properties(site: Site, dataset: str) -> dict[str, Any]:
     whose children are capped one by one, `refquota` elsewhere."""
     zfs = zfs_dataset(site, dataset)
     ds = site.storage.datasets[dataset]
-    out: dict[str, Any] = {**DATASET_DEFAULTS, **ds.properties, "mountpoint": zfs.mountpoint}
+    # nfs-scratch: the scratch block's compression; dedup is the scratch role's, after its
+    # version check.
+    scratch = {"compression": ds.scratch.compression} if ds.scratch else {}
+    out: dict[str, Any] = {**DATASET_DEFAULTS, **scratch, **ds.properties,
+                           "mountpoint": zfs.mountpoint}
     if ds.quota is not None:
         out["quota" if ds.parent else "refquota"] = ds.quota
     return out
@@ -115,6 +119,17 @@ def shares_on(site: Site, host: str, protocol: str) -> list[Share]:
     return sorted((s for s in site.storage.shares.values()
                    if site.services[s.service].provider_host == host
                    and share_protocol(site, s) == protocol), key=lambda s: s.name)
+
+
+def scratch_datasets_on(site: Site, host: str) -> list[Dataset]:
+    """nfs-scratch: the scratch datasets on the host's pools."""
+    return [d for d in datasets_on(site, host) if d.scratch is not None]
+
+
+def scratch_shares_on(site: Site, host: str) -> list[Share]:
+    """nfs-scratch: the NFS shares the host serves whose dataset is a scratch dataset."""
+    return [s for s in shares_on(site, host, "nfs")
+            if (ds := site.storage.datasets.get(s.dataset or "")) and ds.scratch is not None]
 
 
 def snapshot_policy(site: Site, dataset: str) -> SnapshotPolicy | None:

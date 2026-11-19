@@ -183,7 +183,9 @@ def test_scrape_targets(site):
 
 def test_shares_for_class(site):
     assert shares_for_class(site, "workstation") == [
-        Mount("homes", "store.example.org", "/srv/homes", "/home", "krb5p", ("hard",))]
+        Mount("homes", "store.example.org", "/srv/homes", "/home", "krb5p", ("hard",)),
+        Mount("user-scratch", "store.example.org", "/srv/user-scratch", "/scratch", "krb5p",
+              ())]
     assert shares_for_class(site, "hypervisor") == [
         Mount("scratch", "store.office.example.org", "/srv/scratch", "/scratch", "sys", ())]
 
@@ -194,5 +196,9 @@ def test_exports_on(site):
         ("192.0.2.0/26", "192.0.2.64/26", "198.51.100.128/26",
          "2001:db8:0:10::/64", "2001:db8:0:20::/64", "2001:db8:0:40::/64"),
         "krb5p", "tank/homes"), Export(
-        "scratch", "/srv/scratch", ("192.0.2.64/26", "2001:db8:0:20::/64"), "sys", None)]
+        "scratch", "/srv/scratch", ("192.0.2.64/26", "2001:db8:0:20::/64"), "sys", None), Export(
+        "user-scratch", "/srv/user-scratch",
+        ("192.0.2.0/26", "192.0.2.64/26", "198.51.100.128/26",
+         "2001:db8:0:10::/64", "2001:db8:0:20::/64", "2001:db8:0:40::/64"),
+        "krb5p", "nas/scratch")]
     assert exports_on(site, "hv1") == []

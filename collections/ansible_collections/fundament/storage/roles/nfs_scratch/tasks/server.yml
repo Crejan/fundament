@@ -1,0 +1,41 @@
+---
+# Only the server makes a person's directory: the export root is root's 0755, so nobody else
+# can plant an entry there, and a client never runs this.
+- name: Read the accounts this host knows
+  ansible.builtin.getent:
+    database: passwd
+
+- name: Make each person's directory
+  ansible.builtin.file:
+    path: "{{ item.0.key }}/{{ item.1 }}"
+    state: directory
+    owner: "{{ item.1 }}"
+    group: "{{ ansible_facts.getent_passwd[item.1][2] }}"
+    mode: "0700"
+  loop: "{{ nfs_scratch_exports | dict2items | subelements('value.persons') }}"
+  loop_control:
+    label: "{{ item.0.key }}/{{ item.1 }}"
+  when: item.1 in ansible_facts.getent_passwd
+
+# A row ahead of its account (a hosted directory's onboard comes later) is said, not failed:
+# the next converge makes it.
+- name: Name the persons this host cannot resolve yet
+  ansible.builtin.debug:
+    msg: >-
+      no account for {{ _unknown | join(', ') }} on this host yet; their scratch directories
+      follow at the first converge after it resolves them
+  vars:
+    _unknown: >-
+      {{ nfs_scratch_exports.values() | map(attribute='persons') | flatten | unique
+         | reject('in', ansible_facts.getent_passwd) | list }}
+  when: _unknown | length > 0
+
+# Offboarding retires the directory: rebuildable state, kept for nobody. Its quota goes with
+# the pool host's next run, which finds no directory for the uid.
+- name: Remove the directories of offboarded persons
+  ansible.builtin.file:
+    path: "{{ item.0.key }}/{{ item.1 }}"
+    state: absent
+  loop: "{{ nfs_scratch_exports | dict2items | subelements('value.retired') }}"
+  loop_control:
+    label: "{{ item.0.key }}/{{ item.1 }}"

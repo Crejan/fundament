@@ -83,6 +83,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("example.site.site_psu", "storage", ()),  # the board's BMC sensors
         RoleEntry("fundament.edge.acme_run_timer", "service", ()),  # the issuer's node
         RoleEntry("fundament.enroll.pxe_server", "service", ()),
+        RoleEntry("fundament.storage.nfs_scratch", "service", ()),  # the scratch pool's host
         RoleEntry("fundament.virt.lxc_container", "service", ()),  # guests on hv1
         RoleEntry("fundament.virt.proxmox_vm", "service", ()),
         RoleEntry("fundament.virt.proxmox_backup_job", "service", ()),  # its weekly dump

@@ -83,6 +83,8 @@ def test_guest_mounts_are_paths_with_a_pinned_slot_kept(site, copy):
     """fix-16: a mount is its guest and its path; only a pinned row carries a number, the rest
     come in the order of their source and the role numbers them from the live config."""
     assert guest_mounts(site, "store") == [
+        GuestMount(None, "dataset nas/scratch", "/nas/scratch", "/srv/user-scratch", False, None,
+                   False),
         GuestMount(2, "dataset tank/homes", "/tank/homes", "/srv/homes", False, None, True)]
     # jump receives its certificate by share: its own directory of the issuer's store, read-only.
     assert guest_mounts(site, "jump") == [
@@ -93,7 +95,8 @@ def test_guest_mounts_are_paths_with_a_pinned_slot_kept(site, copy):
                  "mounts: [{host: store, path: /srv/homes, slot: 0}]")
     copy.replace("storage.yml", "binds:\n      - {host: jump,", "binds:\n      - {host: store,")
     mounts = guest_mounts(copy.load(), "store")
-    assert [(m.slot, m.source) for m in mounts] == [(0, "dataset tank/homes"),
+    assert [(m.slot, m.source) for m in mounts] == [(None, "dataset nas/scratch"),
+                                                    (0, "dataset tank/homes"),
                                                     (None, "share scratch")]
 
 

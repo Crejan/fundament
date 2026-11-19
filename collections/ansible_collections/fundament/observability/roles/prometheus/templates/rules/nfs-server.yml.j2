@@ -285,3 +285,21 @@ groups:
             The ARC is missing often enough that reads are reaching the pool.
             Look for a client walking a large tree on an NFS home; that evicts
             the cache for everyone.
+
+      # nfs-scratch: nothing sweeps the scratch by age, so a person near their quota hears
+      # it here; the answer is the person's own cleanup or storage.empty_scratch.
+      - alert: ScratchQuotaHigh
+        expr: |
+          fundament_scratch_used_bytes
+          / on(instance, dataset, user) fundament_scratch_quota_bytes
+          > {{ item.value.scratch_quota_warn_ratio }}
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/disk-fills.md"
+          summary: "{{ '{{ $labels.user }}' }} is at {{ '{{ $value | humanizePercentage }}' }} of their scratch quota on {{ '{{ $labels.dataset }}' }}"
+          description: >-
+            Writes into the scratch directory fail at 100%. The person removes what they
+            no longer need, or an operator empties the directory with
+            fundament play storage.empty_scratch -e person={{ '{{ $labels.user }}' }}.

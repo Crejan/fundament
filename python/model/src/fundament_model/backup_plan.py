@@ -374,7 +374,8 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
         under = any(ds.name.startswith(r + "/") for r in roots)
         if ds.snapshot_root or (under and ds.snapshots):
             take(ds.name, snapshot_policy(site, ds.name))
-        elif under and ds.received:
+        elif under and (ds.received or ds.scratch):
+            # nfs-scratch: rebuildable state is never snapshotted, even in a tree taken whole.
             excluded.append(zfs_dataset(site, ds.name).name)
     destinations: dict[str, dict[str, int]] = {}
     prefixes: list[str] = []

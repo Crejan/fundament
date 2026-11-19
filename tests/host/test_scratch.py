@@ -33,8 +33,8 @@ def test_a_quota_follows_the_directory_and_leaves_with_it():
 
 def test_dedup_before_fast_dedup_is_refused_before_anything_runs(tmp_path, capsys):
     zfs = fake(tmp_path / "bin", {"*": {"out": ""}})
-    assert scratch.quota_main(["--settings", _settings(tmp_path, zfs, dedup=True,
-                                                       version="2.2.7-1")]) == 2
+    assert scratch.quota_main(["--apply", "--settings", _settings(tmp_path, zfs, dedup=True,
+                                                                  version="2.2.7-1")]) == 2
     assert "OpenZFS 2.3 or later" in capsys.readouterr().err
     assert calls(tmp_path / "bin") == []
 
@@ -42,5 +42,5 @@ def test_dedup_before_fast_dedup_is_refused_before_anything_runs(tmp_path, capsy
 def test_an_unmounted_dataset_clears_no_quota(tmp_path):
     zfs = fake(tmp_path / "bin", {"mounted,mountpoint": {"out": "no\n/tank/scratch\n"},
                                   "*": {"out": "1002\t0\t5\n"}})
-    assert scratch.quota_main(["--settings", _settings(tmp_path, zfs)]) == 2
+    assert scratch.quota_main(["--apply", "--settings", _settings(tmp_path, zfs)]) == 2
     assert not any("set" in argv for argv, _env, _at in calls(tmp_path / "bin"))

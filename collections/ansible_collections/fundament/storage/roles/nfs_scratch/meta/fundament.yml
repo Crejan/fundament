@@ -1,0 +1,6 @@
+---
+bound:
+- nfs_scratch_datasets
+- nfs_scratch_exports
+- nfs_scratch_kit_prefix
+- nfs_scratch_textfile_dir

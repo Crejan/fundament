@@ -40,7 +40,7 @@ def test_the_example_site_loads_every_entity(site):
                                            "ent-recovery", "ent-remote", "files-users",
                                            "team"]
     assert site.identity.access["workstation"] == ("team", "admins")
-    assert sorted(site.storage.shares) == ["homes", "scratch"]
+    assert sorted(site.storage.shares) == ["homes", "scratch", "user-scratch"]
     assert sorted(site.jobs) == ["homes-snapshot", "ipa-backup"]
 
 

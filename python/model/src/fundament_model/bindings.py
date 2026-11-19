@@ -28,6 +28,8 @@ from .datasets import (
     pools_on,
     prompt_guests,
     replicas,
+    scratch_datasets_on,
+    scratch_shares_on,
     share_protocol,
     shares_on,
     zfs_dataset,
@@ -1570,13 +1572,16 @@ def share_rows(site: Site, host: str) -> dict[str, dict[str, Any]]:
     share carries its export options as the exports line's words, an SMB share its `smb`
     block; both the clients' prefixes, the export directory's owner, group and mode."""
     prefixes = {e.share: e.clients for e in exports_on(site, host)}
+    scratch = scratch_shares_on(site, host)
     out: dict[str, dict[str, Any]] = {}
     for protocol in ("nfs", "smb"):
         for s in shares_on(site, host, protocol):
             out[s.name] = {
                 "protocol": protocol, "service": s.service, "export": s.export,
                 "dataset": s.dataset or "", "clients": list(prefixes[s.name]),
-                "owner": s.owner or "nobody", "group": s.group or "nogroup",
+                # nfs-scratch: only root makes entries in a scratch export's root.
+                "owner": s.owner or ("root" if s in scratch else "nobody"),
+                "group": s.group or ("root" if s in scratch else "nogroup"),
                 "mode": s.mode or "0755", "sec": s.sec or "",
                 "options": _export_options(site, s) if protocol == "nfs" else "",
                 "smb": dict(s.smb) if protocol == "smb" else {}}
@@ -1602,6 +1607,33 @@ def bind_nfs_server(site: Site, host: str) -> dict[str, Any]:
         "nfs_server_directory": _fqdn_or_refusal(site, realm(site).servers[0], "the directory")
         if krb5 else "",
         "nfs_server_fqdn": _fqdn_or_refusal(site, host, "the host") if krb5 else "",
+    }
+
+
+# nfs-scratch
+def bind_nfs_scratch(site: Site, host: str) -> dict[str, Any]:
+    """On the pool's host each scratch dataset as the quota program reads it; on the NFS
+    server each scratch export with the persons whose directory it holds and those whose
+    directory goes (offboarded: not enabled)."""
+    require_host(site, host)
+    datasets = {}
+    for ds in scratch_datasets_on(site, host):
+        zfs = zfs_dataset(site, ds.name)
+        pool = site.storage.pools[ds.name.split("/")[0]]
+        datasets[zfs.name] = {"mountpoint": zfs.mountpoint, "pool": pool.zpool,
+                              "quota": ds.scratch.quota, "dedup": ds.scratch.dedup,
+                              "dedup_table_quota": ds.scratch.dedup_table_quota or "auto"}
+    exports = {s.export: {"persons": sorted(p.login for p in persons(site)),
+                          "retired": sorted(p.login for p in persons(site, enabled=False)
+                                            if not p.enabled)}
+               for s in scratch_shares_on(site, host)}
+    return {
+        "nfs_scratch_datasets": datasets,
+        "nfs_scratch_exports": exports,
+        "nfs_scratch_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix")
+        if datasets else "",
+        "nfs_scratch_textfile_dir":
+            _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir") if datasets else "",
     }
 
 

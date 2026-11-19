@@ -89,6 +89,9 @@ def test_contributions_are_the_active_blocks(site, copy):
     assert c.sources["wiki"] == ("service type wiki",)
     assert {"id", "nfs", "sys", "wiki"} <= set(diag_nouns(site))
     copy.replace("services.yml", "files:\n  type: nfs", "files:\n  type: smb")
+    copy.replace("storage.yml", "  user-scratch:\n    service: files\n    dataset: nas/scratch\n"
+                 "    export: /srv/user-scratch\n    clients: staff\n    sec: krb5p\n"
+                 "    mount: {path: /scratch, classes: [workstation]}\n", "")
     copy.replace("storage.yml", "    sec: krb5p\n", "")
     copy.replace("storage.yml", "    options: {crossmnt: true}\n", "")
     copy.replace("storage.yml", "    sec: sys\n", "")

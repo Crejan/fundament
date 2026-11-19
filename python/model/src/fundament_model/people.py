@@ -247,17 +247,19 @@ def admitted(site: Site, host: str) -> set[str]:
 
 
 def _homes_servers(site: Site) -> set[str]:
-    """The providers of the share whose dataset is the homes parent."""
+    """The providers of the share whose dataset is the homes parent, or a scratch dataset
+    (nfs-scratch: the server makes and owns each person's directory there)."""
     out = set()
     for share in site.storage.shares.values():
         ds = site.storage.datasets.get(share.dataset or "")
-        if ds is not None and ds.homes is not None:
+        if ds is not None and (ds.homes is not None or ds.scratch is not None):
             out |= set(providers(site, share.service))
     return out
 
 
 def serves_persons(site: Site, host: str) -> bool:
-    """A provider of a type flagged `persons` (an SMB passdb) or of the homes share:
+    """A provider of a type flagged `persons` (an SMB passdb), of the homes share or of a
+    scratch share:
     every enabled person has an account there."""
     cat = site.catalogue
     return host in _homes_servers(site) or any(

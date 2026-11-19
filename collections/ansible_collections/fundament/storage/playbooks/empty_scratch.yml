@@ -1,0 +1,34 @@
+---
+# Empties one person's scratch directory on every server of a scratch share, keeping the directory.
+# fundament play storage.empty_scratch -e person=<login> [--check]
+# The answer to a full scratch: no sweep by age runs, since a half-deleted cache breaks its tool.
+# --check lists what would go.
+- name: Empty a person's scratch directory
+  hosts: type_nfs
+  gather_facts: false
+  tasks:
+    - name: Refuse a run without a login
+      ansible.builtin.assert:
+        that: person | default('') is match('^[a-z_][a-z0-9_-]{0,31}\\Z')
+        fail_msg: "-e person=<login>, a login of persons.yml"
+        quiet: true
+
+    - name: Find what the directory holds
+      ansible.builtin.find:
+        paths: "{{ (nfs_scratch_exports | default({})).keys()
+                   | map('regex_replace', '$', '/' ~ person) | list }}"
+        file_type: any
+        hidden: true
+        recurse: false
+      register: _scratch_entries
+      check_mode: false
+      when: nfs_scratch_exports | default({}) | length > 0
+
+    # file: absent removes a symlink, never what it points at.
+    - name: Remove every entry
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ _scratch_entries.files | default([]) }}"
+      loop_control:
+        label: "{{ item.path }}"

@@ -1,0 +1,62 @@
+---
+- name: Ensure the settings directory exists
+  ansible.builtin.file:
+    path: /etc/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Put the kit's programs on the path
+  ansible.builtin.file:
+    src: "{{ nfs_scratch_kit_prefix }}/current/venv/bin/{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    state: link
+    force: true
+  loop: [fundament-scratch-quota, fundament-scratch-exporter]
+
+- name: Write the scratch settings
+  ansible.builtin.template:
+    src: scratch.json.j2
+    dest: /etc/fundament/scratch.json
+    owner: root
+    group: root
+    mode: "0644"
+  register: nfs_scratch_settings
+
+# The program refuses dedup before OpenZFS 2.3 and an unmounted dataset before it changes
+# anything (exit 2); --check says what it would set.
+- name: Set dedup, the dedup table quota and each person's quota
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-scratch-quota,
+           "{{ '--check' if ansible_check_mode else '--apply' }}"]
+  register: nfs_scratch_quota
+  changed_when: (nfs_scratch_quota.stdout | from_json).changed | length > 0
+  check_mode: false
+  when: not (ansible_check_mode and nfs_scratch_settings is changed)
+
+- name: Say what the real run does after writing the settings
+  ansible.builtin.debug:
+    msg: "check mode: the settings are new; the real run sets dedup and the quotas from them"
+  when: ansible_check_mode and nfs_scratch_settings is changed
+  changed_when: true
+
+- name: Say what changed
+  ansible.builtin.debug:
+    msg: "{{ (nfs_scratch_quota.stdout | from_json).changed }}"
+  when: nfs_scratch_quota is changed
+
+- name: Ensure the collector registry exists
+  ansible.builtin.file:
+    path: /etc/node_exporter/collectors/slow
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Register the usage collector
+  ansible.builtin.file:
+    src: /usr/local/sbin/fundament-scratch-exporter
+    dest: /etc/node_exporter/collectors/slow/scratch
+    state: link
+    force: true

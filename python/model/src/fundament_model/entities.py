@@ -982,6 +982,16 @@ class Dataset:
     homes: dict[str, Any] | None  # the parent of the per-person homes: {quota} per home
     snapshots: str | None
     snapshot_root: bool = False
+    scratch: Scratch | None = None  # nfs-scratch: the per-user scratch area of the NAS
+
+
+# nfs-scratch: a NAS dataset of per-user directories holding rebuildable tool state.
+@dataclass(frozen=True)
+class Scratch:
+    quota: int  # bytes per person, a ZFS userquota
+    compression: str
+    dedup: bool  # on this dataset only; needs OpenZFS 2.3 (fast dedup)
+    dedup_table_quota: str | None  # the pool's: auto, none or bytes; with dedup only
 
 
 @dataclass(frozen=True)

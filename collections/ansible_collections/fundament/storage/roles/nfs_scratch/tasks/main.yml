@@ -1,0 +1,9 @@
+---
+# The server half first: where one host is both, the quotas then see the new directories.
+- name: Make the persons' scratch directories
+  ansible.builtin.include_tasks: server.yml
+  when: nfs_scratch_exports | length > 0
+
+- name: Converge the scratch datasets
+  ansible.builtin.include_tasks: pool.yml
+  when: nfs_scratch_datasets | length > 0

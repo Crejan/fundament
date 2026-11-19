@@ -11,6 +11,10 @@ pools:
   vault:
     host: hv1
     key: prompt
+  # nfs-scratch: a pool of its own, outside the replicated one.
+  nas:
+    host: hv1
+    key: none
 snapshots:
   standard: {hourly: 24, daily: 30, monthly: 3, yearly: 0}
   frequent: {hourly: 48, daily: 14, monthly: 0, yearly: 0, offset: 15}
@@ -30,6 +34,10 @@ datasets:
     mounts: [{host: acme1, path: /srv/certificates}]
   vault/vms:
     properties: {recordsize: 64K}
+  # nfs-scratch: per-person tool state on the NAS.
+  nas/scratch:
+    scratch: {quota: 50G}
+    mounts: [{host: store, path: /srv/user-scratch}]
 volumes:
   data: {host: spoke1, mount: /srv/data, size: 100, type: ssd}
 shares:
@@ -52,3 +60,10 @@ shares:
     mount: {path: /scratch, classes: [hypervisor]}
     binds:
       - {host: jump, path: /scratch, ro: true, subdir: shared}
+  user-scratch:
+    service: files
+    dataset: nas/scratch
+    export: /srv/user-scratch
+    clients: staff
+    sec: krb5p
+    mount: {path: /scratch, classes: [workstation]}

@@ -12,7 +12,9 @@ what the model says the host holds.
 | `nfs_client` | storage | Share mounts as systemd automounts |
 | `nfs_tls` | storage | RPC-with-TLS: tlshd and the host's certificate from the site CA |
 | `backup` | storage | The `fundament-backup` jobs, restic, sanoid, the collectors, reprovision |
+| `nfs_scratch` | service | A NAS scratch dataset: per-person directories, dedup, quotas, usage |
 
 | Playbook | Variables | What |
 |---|---|---|
 | `setup_zfs_pool.yml` | `host`, `pool` | Create one declared pool, under the guards of `zfs_pool` |
+| `empty_scratch.yml` | `person` | Empty one person's scratch directory, keeping it |

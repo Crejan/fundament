@@ -21,7 +21,7 @@ from . import bindings
 # ROLE and ANSIBLE_TAGS are the runner's too: a role it resolves, a --tags it passes.
 from ._check import ANSIBLE_TAGS, ROLE, Check, ref_entity  # noqa: F401
 from .catalogue import row_key
-from .datasets import backups_on, shares_on
+from .datasets import backups_on, scratch_datasets_on, scratch_shares_on, shares_on
 from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
@@ -177,6 +177,9 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "zfs_pools": lambda site, host: bool(bindings.managed_pools(site, host)),
     "nfs_server": lambda site, host: bool(shares_on(site, host, "nfs")),
     "nfs_client": lambda site, host: bool(bindings.nfs_mounts(site, host)),
+    # nfs-scratch: the pool's host of a scratch dataset, or the server of its share.
+    "nfs_scratch": lambda site, host: bool(scratch_datasets_on(site, host)
+                                           or scratch_shares_on(site, host)),
     # A converged host that mounts its homes from another host: people log in there.
     "network_homes": network_homes,
     # site-ca: a converged host of a site with its own CA; a host serving or mounting an

@@ -1,0 +1,28 @@
+---
+argument_specs:
+  main:
+    short_description: A NAS scratch dataset, its per-person directories, quotas and usage metrics
+    description:
+    - On the NFS server, a directory per person in each scratch export, owner the person, mode
+      0700; an offboarded person's directory is removed. Never on a client.
+    - On the pool's host, dedup on the dataset (OpenZFS 2.3 or later, else refused), the pool's
+      dedup table quota, a userquota per directory owner and the usage collector.
+    options:
+      nfs_scratch_datasets:
+        type: dict
+        required: true
+        description: On-host dataset to mountpoint, pool, quota (bytes), dedup,
+          dedup_table_quota; empty off the pool's host. Bound.
+      nfs_scratch_exports:
+        type: dict
+        required: true
+        description: Export path to persons (logins) and retired (offboarded logins); empty off
+          the server. Bound.
+      nfs_scratch_kit_prefix:
+        type: str
+        required: true
+        description: The host kit's prefix; empty off the pool's host. Bound.
+      nfs_scratch_textfile_dir:
+        type: str
+        required: true
+        description: The node_exporter textfile directory; empty off the pool's host. Bound.

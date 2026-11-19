@@ -15,7 +15,11 @@ nfs:
   exports: nfs
   observability:
     collectors: [{name: nfsd, tier: slow, entry: fundament-nfsd-exporter}]
-    rules: [{id: nfs-server}]
+    rules:
+      - id: nfs-server
+        params:
+          # nfs-scratch: a person's share of their scratch quota that alerts.
+          scratch_quota_warn_ratio: {type: str, default: "0.9"}
     dashboards: [nfs-per-client]
     verbs: [nfs]
     units: [nfs-server.service]

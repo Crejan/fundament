@@ -11,6 +11,10 @@ datasets:
   tank/family:
     backup: true
     mounts: [{host: store, path: /srv/family}]
+  # nfs-scratch: deduplicated, the pool's table capped.
+  tank/scratch:
+    scratch: {quota: 20G, compression: zstd-3, dedup: true, dedup_table_quota: 8G}
+    mounts: [{host: store, path: /srv/scratch}]
 shares:
   family:
     service: smbfiles
@@ -27,3 +31,11 @@ shares:
     sec: sys
     xprtsec: mtls
     mount: {path: /srv/family, classes: [family-desk]}
+  scratch:
+    service: nfsfiles
+    dataset: tank/scratch
+    export: /srv/scratch
+    clients: {segment: office}
+    sec: sys
+    xprtsec: mtls
+    mount: {path: /scratch, classes: [family-desk]}

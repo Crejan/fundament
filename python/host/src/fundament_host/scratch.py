@@ -133,7 +133,9 @@ def converge(cfg: dict[str, Any], check: bool) -> list[str]:
 def quota_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fundament-scratch-quota", description=__doc__)
     parser.add_argument("--settings", default=SETTINGS)
-    parser.add_argument("--check", action="store_true", help="say what would change")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="say what would change")
+    mode.add_argument("--apply", action="store_true", help="change it")
     args = parser.parse_args(argv)
     try:
         changed = converge(load_settings(args.settings, SCHEMA), args.check)
