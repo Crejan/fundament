@@ -135,7 +135,8 @@ Inputs, bound by `bind_cloud_node_image`: `_admin_keys` (the automation key's pu
 `node-key`, from `public/`), `_sudo_group` (the estate's group). The estate is the one whose `node_class` the
 host has.
 
-Bake order in `build_cloud_node_image`: provision; wait for SSH; this role; `playbooks/tasks/user_layer.yml`
+Bake order in `build_cloud_node_image`: provision; wait for SSH; this role; `fundament.linux.user_scratch` with an
+empty environment (the scratch root `/var/tmp/<user>` only, homes are local); `playbooks/tasks/user_layer.yml`
 (the literal role list, a role without a row on the class skipped, each guarded by a seat probe; then the
 assert that GNOME is the only session); de-personalise; power off; API shutdown re-issued until offline;
 `absent_keep_volume` with `teardown=true`. Teardown is opt-in, so an unattended run deletes nothing and leaves

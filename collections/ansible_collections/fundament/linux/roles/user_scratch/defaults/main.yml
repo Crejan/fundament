@@ -1,0 +1,12 @@
+---
+# Mechanism defaults only: what a session's tools cache and build lands on the local disk.
+user_scratch_environment:
+  XDG_CACHE_HOME: cache
+  XDG_STATE_HOME: state
+  CARGO_HOME: cargo
+  GOPATH: go
+  GOCACHE: cache/go-build
+  PYTHONUSERBASE: python
+  npm_config_cache: cache/npm
+  VSCODE_AGENT_FOLDER: vscode-server
+user_scratch_path_variables: [CARGO_HOME, PYTHONUSERBASE]

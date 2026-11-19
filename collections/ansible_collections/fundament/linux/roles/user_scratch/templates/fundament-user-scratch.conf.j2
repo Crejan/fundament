@@ -1,0 +1,8 @@
+# fundament user_scratch: written by the role, edits are overwritten.
+# Cache and build state on the local disk, so a network home carries the user's data only.
+# fundament-user-scratch creates the tree at session open; the stock tmpfiles rule for
+# /var/tmp sweeps it after a month unused. XDG_CONFIG_HOME and XDG_DATA_HOME stay in the
+# home: keyrings, settings and desktop files follow the user between hosts.
+{% for name, path in user_scratch_environment | dictsort %}
+{{ name }}	DEFAULT=/var/tmp/@{PAM_USER}/{{ path }}
+{% endfor %}

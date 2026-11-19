@@ -1,0 +1,8 @@
+# fundament user_scratch: written by the role, edits are overwritten.
+# The session environment moves `cargo install` and `pip install --user` off the default PATH.
+{% for name in user_scratch_path_variables if name in user_scratch_environment %}
+if [ -n "${{ '{' }}{{ name }}:-{{ '}' }}" ] && [ -d "${{ name }}/bin" ]; then
+    PATH="$PATH:${{ name }}/bin"
+fi
+{% endfor %}
+export PATH

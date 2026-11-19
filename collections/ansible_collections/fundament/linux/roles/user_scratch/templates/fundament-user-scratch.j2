@@ -1,0 +1,9 @@
+Name: fundament: a per-user scratch tree on the local disk
+Default: yes
+Priority: 0
+Session-Type: Additional
+Session-Interactive-Only: yes
+Session:
+{% for line in user_scratch_pam_lines %}
+	{{ line | regex_replace('^session ', '') }}
+{% endfor %}

@@ -140,42 +140,6 @@
     path: /etc/pam.d/common-session
     line: "session optional pam_mkhomedir.so skel=/etc/skel umask=0077"
 
-# The per-user scratch path /var/tmp/<user>: /var/tmp is 1777, so the hook's ownership checks are the
-# security part. Directory only: $HOME here is already local disk.
-- name: Install the local scratch hook
-  ansible.builtin.copy:
-    src: fundament-local-state.py
-    dest: /usr/local/sbin/fundament-local-state
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Deploy the quarantine tmpfiles rule
-  ansible.builtin.copy:
-    src: fundament-local-state.tmpfiles.conf
-    dest: /etc/tmpfiles.d/fundament-local-state.conf
-    owner: root
-    group: root
-    mode: '0644'
-  register: cloud_node_image_scratch_tmpfiles
-
-- name: Say that the real run creates the quarantine directory now
-  ansible.builtin.debug:
-    msg: "systemd-tmpfiles --create /etc/tmpfiles.d/fundament-local-state.conf"
-  when: [ansible_check_mode, &node_tmpfiles_when cloud_node_image_scratch_tmpfiles is changed]
-  changed_when: true
-
-- name: Create the quarantine directory now
-  ansible.builtin.command:
-    argv: [systemd-tmpfiles, --create, /etc/tmpfiles.d/fundament-local-state.conf]
-  when: *node_tmpfiles_when
-  changed_when: true
-
-- name: Create /var/tmp/<user> at session setup
-  ansible.builtin.lineinfile:
-    path: /etc/pam.d/common-session
-    line: "session optional pam_exec.so /usr/local/sbin/fundament-local-state --base-only"
-
 # --- 40: self-service (the estate's group gets full sudo; the install wrapper on PATH) --
 # A node is public, disposable and untrusted; the trust boundary is the
 # node's own firewall + the license reach, not the login. Any apt grant is

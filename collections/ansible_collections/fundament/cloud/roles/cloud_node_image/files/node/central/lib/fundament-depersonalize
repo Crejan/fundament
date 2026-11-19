@@ -98,7 +98,7 @@ done < <(findmnt -rn -o SOURCE,TARGET)
 rm -rf /home/* 2>/dev/null || true
 # Per-user scratch and its quarantine, same reason: they would otherwise be
 # baked into the image. find, not a glob: the quarantine names start with a dot.
-find /var/tmp /var/lib/fundament-local-state -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+find /var/tmp /var/lib/fundament-user-scratch -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
 
 # --- machine identity ----------------------------------------------------------
 # Regenerated on next boot by cloud-init (fresh instance-id) or systemd; host keys

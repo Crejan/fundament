@@ -117,6 +117,9 @@ profiles:
     - {role: fundament.storage.nfs_client, phase: storage, when: nfs_client, os: [debian, ubuntu],
        bind: nfs_client, after: [fundament.linux.identity_client],
        why: "a krb5 mount authenticates with the host's keytab"}
+    # A host whose homes are on a share keeps caches and build state on its own disk.
+    - {role: fundament.linux.user_scratch, phase: storage, when: network_homes,
+       os: [debian, ubuntu]}
     - {role: fundament.storage.backup, phase: storage, when: backups, os: [debian, ubuntu],
        bind: backup, after: [fundament.linux.host_kit, fundament.storage.zfs_pool],
        why: "the program is a kit entry point and the pool key file must exist"}

@@ -1,0 +1,135 @@
+---
+# user_scratch: the hook and its quarantine, the session environment, then the profile that
+# puts both into the session stack.
+
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - user_scratch_environment.keys() | reject('match', user_scratch_variable_pattern)
+        | list | length == 0
+      - user_scratch_paths | reject('match', user_scratch_subpath_pattern) | list | length == 0
+      - user_scratch_path_variables | reject('match', user_scratch_variable_pattern)
+        | list | length == 0
+    fail_msg: >-
+      user_scratch takes variable names and relative paths without an empty, `.` or `..`
+      component; got {{ user_scratch_environment }}, {{ user_scratch_path_variables }}
+
+# The distribution's interpreter, never the kit's: the hook is what makes the tree pam_env
+# points at safe, so it may not depend on anything that can be absent at login.
+- name: Install the scratch hook
+  ansible.builtin.copy:
+    src: fundament-user-scratch.py
+    dest: "{{ user_scratch_hook }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the quarantine tmpfiles rule
+  ansible.builtin.copy:
+    src: fundament-user-scratch.tmpfiles.conf
+    dest: "{{ user_scratch_tmpfiles }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: user_scratch_tmpfiles_file
+
+- name: Say that the real run creates the quarantine directory now
+  ansible.builtin.debug:
+    msg: "systemd-tmpfiles --create {{ user_scratch_tmpfiles }}"
+  when: [ansible_check_mode, &user_scratch_tmpfiles_when user_scratch_tmpfiles_file is changed]
+  changed_when: true
+
+# Otherwise the quarantine and its sweep exist only from the next boot.
+- name: Create the quarantine directory now
+  ansible.builtin.command:
+    argv: [systemd-tmpfiles, --create, "{{ user_scratch_tmpfiles }}"]
+  when: *user_scratch_tmpfiles_when
+  changed_when: true
+
+- name: Point the session's cache variables at the scratch tree
+  ansible.builtin.template:
+    src: fundament-user-scratch.conf.j2
+    dest: /etc/security/fundament-user-scratch.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: user_scratch_environment | length > 0
+
+- name: Take out the session environment of an empty list
+  ansible.builtin.file:
+    path: "{{ user_scratch_env_file }}"
+    state: absent
+  when: user_scratch_environment | length == 0
+
+- name: Put the redirected bin directories on a login shell's PATH
+  ansible.builtin.template:
+    src: fundament-user-scratch-path.sh.j2
+    dest: /etc/profile.d/fundament-user-scratch-path.sh
+    owner: root
+    group: root
+    mode: "0644"
+  when: >-
+    user_scratch_path_variables | select('in', user_scratch_environment) | list | length > 0
+
+- name: Take out the PATH snippet with nothing to add
+  ansible.builtin.file:
+    path: /etc/profile.d/fundament-user-scratch-path.sh
+    state: absent
+  when: not (user_scratch_path_variables | select('in', user_scratch_environment) | list
+             | length > 0)
+
+# A pam-auth-update profile, so a libpam upgrade keeps the lines; both optional, so a
+# missing interpreter never refuses a login. The hook runs at open only: as root, before
+# the user's first process can race it.
+- name: Install the session profile
+  ansible.builtin.template:
+    src: fundament-user-scratch.j2
+    dest: /usr/share/pam-configs/fundament-user-scratch
+    owner: root
+    group: root
+    mode: "0644"
+  register: user_scratch_profile
+
+- name: Read the session stack
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: user_scratch_session_before
+
+- name: Say that the real run enables the session profile
+  ansible.builtin.debug:
+    msg:
+      - "pam-auth-update --package --enable fundament-user-scratch"
+      - "{{ 'the profile changed' if user_scratch_profile is changed
+            else '/etc/pam.d/common-session lacks: ' ~ user_scratch_pam_lines | join('; ') }}"
+  when:
+    - ansible_check_mode
+    - &user_scratch_enable_when >-
+      user_scratch_profile is changed
+      or user_scratch_pam_lines | difference((user_scratch_session_before.content | b64decode)
+         .splitlines() | map('split') | map('join', ' ')) | length > 0
+  changed_when: true
+
+- name: Create the scratch tree at every session open
+  ansible.builtin.command:
+    argv: [pam-auth-update, --package, --enable, fundament-user-scratch]
+  changed_when: true
+  when: *user_scratch_enable_when
+
+- name: Read the session stack again
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: user_scratch_session
+  when: not ansible_check_mode
+
+- name: Refuse a session stack without the profile's lines
+  ansible.builtin.assert:
+    that: >-
+      (user_scratch_session.content | b64decode).splitlines() | map('split') | map('join', ' ')
+      | select('search', (user_scratch_hook | regex_escape) ~ '|'
+                 ~ (user_scratch_env_file | regex_escape))
+      | list == user_scratch_pam_lines
+    fail_msg: >-
+      /etc/pam.d/common-session does not hold {{ user_scratch_pam_lines | join('; ') }} as
+      its one scratch hook: pam-auth-update leaves a locally modified stack alone; review the
+      local change, run pam-auth-update --force and converge again
+  when: not ansible_check_mode

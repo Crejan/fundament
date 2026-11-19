@@ -24,6 +24,7 @@ from fundament_model import (
 from fundament_model._check import Check
 from fundament_model.catalogue import _profiles
 from fundament_model.entities import PHASES
+from fundament_model.profile_table import PREDICATES
 
 LAPTOP = "  laptop: {params: {example.site.journal.journal_forward: true}}"
 
@@ -100,7 +101,9 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.admin_keys",
         # A site row on a product predicate sorts after the product rows of its phase.
         "fundament.linux.identity_client", "fundament.linux.login_gate",
-        "example.site.dir_client", "fundament.storage.nfs_client", "fundament.linux.ticket_sync",
+        "example.site.dir_client", "fundament.storage.nfs_client",
+        "fundament.linux.user_scratch",  # /home is a share: caches go to the local disk
+        "fundament.linux.ticket_sync",
         "fundament.linux.app_updates", "fundament.workstation.developer",
         "fundament.workstation.user_proxy", "fundament.network.workstation_network",
         "fundament.network.ptp", "fundament.network.lldp", "fundament.linux.unattended_updates",
@@ -116,6 +119,10 @@ def test_a_host_role_list_in_phase_then_table_order(site):
 def test_predicates_select_rows(site, second, copy):
     assert realm_member(site, "desk1") and not realm_member(site, "hv1")
     assert not realm_member(second, "desk1")  # a local site has no realm to join
+    # Homes on a share another host serves; the second site's share is not at /home.
+    assert PREDICATES["network_homes"](site, "desk1")
+    assert not PREDICATES["network_homes"](site, "hv1")
+    assert not PREDICATES["network_homes"](second, "desk1")
     # The second site's board has no GPU: the kiosk row stays out.
     assert [e.role for e in _without_hubs(role_list(second, "desk1"))] == [
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",

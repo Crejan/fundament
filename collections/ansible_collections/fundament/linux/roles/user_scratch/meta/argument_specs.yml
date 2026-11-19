@@ -1,0 +1,36 @@
+---
+# Every input of user_scratch; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: A per-user scratch tree on the local disk and the session's caches in it
+    description:
+      - A root hook at session open (pam_exec) creates /var/tmp/<user> and the paths the
+        session environment names below it, owner and mode checked on every component
+        through O_NOFOLLOW descriptors; a planted entry, symlink or wrong owner is renamed
+        into a root-only quarantine and logged. /var/tmp is 1777, so the checks are the
+        security part.
+      - pam_env points the listed variables at the tree, so caches and build state stay off
+        a network home. Both lines are a pam-auth-update profile, interactive sessions
+        only. The stock tmpfiles rule for /var/tmp sweeps the tree; the next session makes
+        it again.
+      - An empty environment creates /var/tmp/<user> alone and sets nothing.
+    options:
+      user_scratch_environment:
+        type: dict
+        default:
+          XDG_CACHE_HOME: cache
+          XDG_STATE_HOME: state
+          CARGO_HOME: cargo
+          GOPATH: go
+          GOCACHE: cache/go-build
+          PYTHONUSERBASE: python
+          npm_config_cache: cache/npm
+          VSCODE_AGENT_FOLDER: vscode-server
+        description: Variable name to path below /var/tmp/<user>; each becomes a pam_env
+          DEFAULT and a path the hook creates.
+      user_scratch_path_variables:
+        type: list
+        elements: str
+        default: [CARGO_HOME, PYTHONUSERBASE]
+        description: Variables of the environment whose bin directory a login shell
+          appends to PATH.

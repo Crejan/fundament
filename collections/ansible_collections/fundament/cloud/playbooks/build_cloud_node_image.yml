@@ -115,6 +115,13 @@
           ansible.builtin.include_role:
             name: fundament.cloud.cloud_node_image
 
+        # The scratch root /var/tmp/<user> only: a node's homes are its own disk already.
+        - name: Create the per-user scratch root at every session
+          ansible.builtin.include_role:
+            name: fundament.linux.user_scratch
+          vars:
+            user_scratch_environment: {}
+
         - name: Apply the user-facing layer
           ansible.builtin.include_tasks: tasks/user_layer.yml
 

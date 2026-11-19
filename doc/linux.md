@@ -25,6 +25,7 @@ variables, so no site value replaces them.
 | `identity_client` | `directory-client`, predicate `realm_member`, `identity` | [identity_client](#identity_client) |
 | `login_gate` | `directory-client`, predicate `realm_member`, `identity` | [login_gate](#login_gate) |
 | `ticket_sync` | `directory-client`, predicate `realm_member`, `service` | [ticket_sync](#ticket_sync) |
+| `user_scratch` | `storage`, predicate `network_homes`, `storage` | [user_scratch](#user_scratch) |
 | `site_role` | no row; `converge.yml` includes it for a site role | [site_role](#site_role) |
 | `apt_source` | no row; every role that adds an apt repository includes it | [apt_source](#apt_source) |
 | `resolver_file` | no row; every role that writes the resolver file includes it | [resolver_file](#resolver_file) |
@@ -692,6 +693,46 @@ canonical content a step wrote. A record that cannot be written means the step d
 a leftover `pending` marks the canonical share-sourced; a renewal carries the record. A record
 that is a link, not root's or malformed makes the gate refuse every cache of the uid until an
 operator removed it (`KRB-SYNC-RECORD-UNREADABLE`).
+
+## user_scratch
+
+A per-user scratch tree `/var/tmp/<user>` on the local disk, and the session's cache
+variables pointed into it, so a network home carries the user's data only: the same path on
+every host, unshared, not backed up, swept by the stock tmpfiles rule for `/var/tmp` and made
+again at the next session.
+
+Predicate `network_homes`: a converged host that mounts a share at `/home` or below it
+(`home_mounts`, the same query that turns off `identity_client`'s home creation) which
+another host serves. A host whose homes are its own disk, or a share's own server, gets
+nothing. No binding: the inputs are mechanism. `user_scratch_environment` maps each variable
+to a path below the tree (default `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `CARGO_HOME`, `GOPATH`,
+`GOCACHE`, `PYTHONUSERBASE`, `npm_config_cache`, `VSCODE_AGENT_FOLDER`; `XDG_CONFIG_HOME`
+and `XDG_DATA_HOME` stay in the home, they follow the user); `user_scratch_path_variables`
+whose `bin` a login shell appends to PATH. An empty environment makes the tree's root alone:
+the cloud node bake includes the role so (`doc/cloud.md`).
+
+The hook, `/usr/local/sbin/fundament-user-scratch`, runs as root at session open
+(`pam_exec`, `type=open_session`) with the environment's paths as arguments, so the tree and
+the variables never drift; `pam_env` reads `/etc/security/fundament-user-scratch.conf`
+(`DEFAULT=/var/tmp/@{PAM_USER}/<path>`). Both lines are the pam-auth-update profile
+`fundament-user-scratch`, additional, interactive-only, priority 0; the role refuses a stack
+that does not hold exactly those lines.
+
+Traps:
+
+- `/var/tmp` is 1777: anyone can create `<victim>` before the victim's first login, or plant a
+  symlink, and the month-long sweep reopens that window. The hook opens every component with
+  `O_NOFOLLOW` through a directory descriptor, chowns only what it created, renames anything
+  of the wrong type, owner or a group/other-writable mode into
+  `/var/lib/fundament-user-scratch/stale` (root-only, outside `/var/tmp`, kept a week by its
+  tmpfiles rule) and logs it to the auth facility; an owner's own open directory is tightened
+  to 0700.
+- The hook is on the distribution's python3, never the kit: the variables point at the tree
+  whether or not the hook ran, and an environment under the kit is one more thing that can be
+  absent at login. Both lines are `optional`: a missing interpreter never refuses a login.
+- Not covered: tools that hard-code `~/.cache` or `~/.cargo` and ignore the variables, and a
+  desktop editor's derived state under `~/.config`. No variable reaches those; a site that
+  wants them local links them per user itself, as the user, inside the tree.
 
 ## ssh_host_cert
 

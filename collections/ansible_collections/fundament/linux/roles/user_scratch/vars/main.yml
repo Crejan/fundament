@@ -1,0 +1,17 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+user_scratch_hook: /usr/local/sbin/fundament-user-scratch
+user_scratch_env_file: /etc/security/fundament-user-scratch.conf
+user_scratch_tmpfiles: /etc/tmpfiles.d/fundament-user-scratch.conf
+user_scratch_variable_pattern: '^[A-Za-z_][A-Za-z0-9_]*\Z'
+# A relative path, no empty, `.` or `..` component, nothing pam_env would expand.
+user_scratch_subpath_pattern: '^(?![.]{1,2}(/|\Z))[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._+-]+)*\Z'
+# The hook's arguments: every path the environment names, each once.
+user_scratch_paths: "{{ user_scratch_environment.values() | unique | sort }}"
+# The session lines as pam-auth-update writes the profile, words joined by one space.
+user_scratch_pam_line: >-
+  {{ (['session optional pam_exec.so type=open_session', user_scratch_hook] + user_scratch_paths)
+     | join(' ') }}
+user_scratch_env_line: "session optional pam_env.so conffile={{ user_scratch_env_file }}"
+user_scratch_pam_lines: >-
+  {{ [user_scratch_pam_line] + ([user_scratch_env_line] if user_scratch_environment else []) }}

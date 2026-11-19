@@ -9,15 +9,18 @@ every directory is created and opened through a dir_fd with O_NOFOLLOW so no
 component can be redirected by a symlink. The quarantine is outside /var/tmp
 because a rename target inside it can be blocked by a planted file.
 
-Run from `pam_exec` on every session. `--base-only` creates just /var/tmp/<user>, for hosts
-that do not redirect caches into it.
+Run from `pam_exec` at session open. Each argument is a path below
+/var/tmp/<user> to create, component by component, with the same checks; none
+creates just /var/tmp/<user>, for hosts that do not redirect caches into it.
+The arguments are the ones the session environment points its variables at, so
+the two never drift.
 
 Deliberately NOT on the host kit: the distribution's interpreter, the standard
-library and nothing else. pam_env points PYTHONUSERBASE, CARGO_HOME, the npm
-cache and the VS Code server at this tree whether or not the hook ran, so a
-hook that silently does not run leaves a 1777 directory any user can plant
-for the next one. /usr/bin/python3 is there whenever the host boots; an
-environment under the kit's prefix is one more thing that can be absent.
+library and nothing else. pam_env points the session's cache variables at this
+tree whether or not the hook ran, so a hook that silently does not run leaves
+a 1777 directory any user can plant for the next one. /usr/bin/python3 is there
+whenever the host boots; an environment under the kit's prefix is one more
+thing that can be absent.
 """
 
 import errno
@@ -28,7 +31,7 @@ import sys
 import syslog
 
 BASE_DIR = "/var/tmp"
-QUARANTINE_DIR = "/var/lib/fundament-local-state/stale"
+QUARANTINE_DIR = "/var/lib/fundament-user-scratch/stale"
 MODE = 0o700
 # O_NONBLOCK: a planted FIFO must fail, never park root's open at login.
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -36,33 +39,13 @@ MIN_UID = 1000   # below this the account is the system's, not a person's
 QUARANTINE_UID = 0   # the hook runs as root; a quarantine owned by anyone else is not ours
 ATTEMPTS = 5     # a planted entry can be re-planted between validate and mkdir
 
-# The tree a site's session environment points XDG_CACHE_HOME, CARGO_HOME, GOPATH,
-# GOCACHE, PYTHONUSERBASE, npm_config_cache and VSCODE_AGENT_FOLDER at.
-SUBDIRS = [
-    "cache",
-    "cache/npm",
-    "cache/go-build",
-    "state",
-    "cargo",
-    "go",
-    "python",
-    "vscode-server",
-    "vscode-userdata",
-    "vscode-userdata/Cache",
-    "vscode-userdata/CachedData",
-    "vscode-userdata/CodeCache",
-    "vscode-userdata/GPUCache",
-    "vscode-userdata/logs",
-    "vscode-userdata/workspaceStorage",
-]
-
 
 class Unsafe(OSError):
     """The path could not be made safe within ATTEMPTS."""
 
 
 def log(message, priority=syslog.LOG_WARNING):
-    syslog.syslog(syslog.LOG_AUTH | priority, "fundament-local-state: " + message)
+    syslog.syslog(syslog.LOG_AUTH | priority, "fundament-user-scratch: " + message)
 
 
 def quarantine_fd():
@@ -184,7 +167,14 @@ def main(argv):
     if entry.pw_uid < MIN_UID:
         return 0
 
-    base_only = "--base-only" in argv
+    paths = []
+    for arg in argv:
+        parts = arg.split("/")
+        if any(p in ("", ".", "..") for p in parts):
+            log(f"refusing the path {arg!r}", syslog.LOG_CRIT)
+            return 1
+        paths.append(parts)
+
     fds = []
     try:
         root_fd = os.open(BASE_DIR, DIR_FLAGS)
@@ -192,15 +182,15 @@ def main(argv):
         base_fd = ensure_dir(root_fd, user, user, entry.pw_uid, entry.pw_gid)
         fds.append(base_fd)
 
-        if base_only:
-            return 0
-
-        opened = {"": base_fd}
-        for path in SUBDIRS:
-            parent, _, name = path.rpartition("/")
-            fd = ensure_dir(opened[parent], name, user, entry.pw_uid, entry.pw_gid)
-            opened[path] = fd
-            fds.append(fd)
+        opened = {(): base_fd}
+        for parts in paths:
+            for depth in range(1, len(parts) + 1):
+                key = tuple(parts[:depth])
+                if key not in opened:
+                    fd = ensure_dir(opened[key[:-1]], key[-1], user, entry.pw_uid,
+                                    entry.pw_gid)
+                    opened[key] = fd
+                    fds.append(fd)
     except OSError as exc:
         log(f"{BASE_DIR}/{user} not usable: {exc}")
         return 1

@@ -39,6 +39,7 @@ from .query import (
     classes_of,
     endpoints,
     expand_classes,
+    home_mounts,
     os_like,
     os_of,
     providers,
@@ -151,6 +152,15 @@ def idp_provider(site: Site, host: str) -> bool:
     """The host provides the site's IdP (identity collection)."""
     svc = idp_service(site)
     return svc is not None and host in providers(site, svc.name)
+def network_homes(site: Site, host: str) -> bool:
+    """A converged host mounting /home, or a path below it, from a share another host
+    serves; a home served from the host's own disk is local already."""
+    shares = site.storage.shares
+    return converged(site, host) and any(
+        site.services[shares[m.share].service].provider_host != host
+        for m in home_mounts(site, host))
+
+
 def _provides_type(site: Site, host: str, kind: str) -> bool:
     return any(s.type == kind and host in providers(site, s.name)
                for s in site.services.values())
@@ -167,6 +177,8 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "zfs_pools": lambda site, host: bool(bindings.managed_pools(site, host)),
     "nfs_server": lambda site, host: bool(shares_on(site, host, "nfs")),
     "nfs_client": lambda site, host: bool(bindings.nfs_mounts(site, host)),
+    # A converged host that mounts its homes from another host: people log in there.
+    "network_homes": network_homes,
     # site-ca: a converged host of a site with its own CA; a host serving or mounting an
     # xprtsec share.
     "site_ca": lambda site, host: site.info.site_ca and converged(site, host),
