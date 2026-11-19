@@ -169,6 +169,9 @@ def run(
             if remaining <= 0:
                 timed_out = True
                 break
+            # Sampled before the select: a child that wrote and exited after a select came back
+            # empty would otherwise end the call with its output unread in the pipe.
+            exited = child.poll() is not None
             if sel.get_map():
                 events = sel.select(min(remaining, _POLL_SEC))
             else:
@@ -205,9 +208,10 @@ def run(
                 if echo_decoder is not None and key.data is err:
                     echo.write(echo_decoder.decode(chunk))
                     echo.flush()
-            # The child gone and its pipes quiet ends the call, whatever grandchild still
-            # holds a pipe; the pipes are closed below and a later writer gets EPIPE.
-            if not events and child.poll() is not None:
+            # The child gone before a select that found its pipes quiet ends the call, whatever
+            # grandchild still holds a pipe; the pipes are closed below and a later writer gets
+            # EPIPE.
+            if not events and exited:
                 break
     except BaseException:
         _kill(child, start_new_session)
