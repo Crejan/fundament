@@ -8,8 +8,8 @@ import re
 import pytest
 
 from fundament_model import ModelError, idp_clients, load_site
-from fundament_model.bindings import Lookup, bind_docs_portal, bind_ldap_client
-from fundament_model.people import backend, local_users
+from fundament_model.bindings import Lookup, bind_docs_portal, bind_ldap_client, bind_nfs_client
+from fundament_model.people import backend, grants_on, infrastructure, local_users
 from fundament_model.secret_slots import derive
 
 
@@ -112,4 +112,56 @@ def test_a_portal_admits_the_domain_and_refuses_groups(copy_hosted):
     copy_hosted.replace("segments.yml", 'logout_return: "https://portal.example.org/bye"}',
                         'logout_return: "https://portal.example.org/bye", groups: [engineers]}')
     with pytest.raises(ModelError, match="puts Dex in front of the provider"):
+        copy_hosted.load()
+
+
+# infra-sudo: the operators' root on the infrastructure, and the AUTH_SYS client rule.
+
+def test_the_operators_are_root_on_the_infrastructure_only(hosted):
+    assert infrastructure(hosted) == ["docs"]
+    assert "infra-root" in [g.name for g in grants_on(hosted, "docs")]
+    assert "infra-root" not in [g.name for g in grants_on(hosted, "desk1")]
+    assert bind_ldap_client(hosted, "docs")["ldap_client_grants"][0]["commands"] == ["ALL"]
+    assert "grant infra-root: group admins-it runs every command as root on docs" \
+        in hosted.findings
+
+
+def test_a_root_group_of_the_server_may_mount_on_a_client(hosted):
+    # it-admin gives admins-it root on desk1; they hold root on the server already.
+    assert "it-admin" in [g.name for g in grants_on(hosted, "desk1")]
+    assert "/srv/shared" in bind_nfs_client(hosted, "desk1")["nfs_client_mounts"]
+
+
+_DESK_ROOT = ("  desk-root: {description: x, group: %s, commands: [/usr/bin/apt],\n"
+              "              hosts: [workstation]}\n")
+
+
+@pytest.mark.parametrize("old,new,problem", [
+    ("commands: [ALL]", "commands: [ALL, /usr/bin/apt]", "it stands alone"),
+    ("  admins-it: {tier: role, gid: 20002, watch: true}\n",
+     "  admins-it: {tier: role, gid: 20002, watch: true}\n"
+     "  keyholders: {tier: entitlement, gid: 20003}\n", None),
+])
+def test_bad_grants_are_refused(copy_hosted, old, new, problem):
+    copy_hosted.replace("identity.yml", old, new)
+    if problem is None:
+        # An entitlement with root on the server and the client still refuses the mount.
+        copy_hosted.append("identity.yml", _DESK_ROOT % "keyholders" + (
+            "  keys-root: {description: x, group: keyholders, commands: [ALL],\n"
+            "              hosts: [infrastructure]}\n"))
+        problem = "desk1 mounts it, but grant desk-root gives a person root"
+    with pytest.raises(ModelError, match=re.escape(problem)):
+        copy_hosted.load()
+
+
+def test_a_group_without_root_on_the_server_may_not_mount(copy_hosted):
+    copy_hosted.append("identity.yml", _DESK_ROOT % "engineers")
+    with pytest.raises(ModelError, match="desk1 mounts it, but grant desk-root"):
+        copy_hosted.load()
+
+
+def test_infrastructure_is_no_class_name(copy_hosted):
+    copy_hosted.write("catalogue/classes.yml",
+                      {"infrastructure": {"description": "x", "implies": ["managed"]}})
+    with pytest.raises(ModelError, match="class infrastructure: the name is a grant's"):
         copy_hosted.load()
