@@ -143,6 +143,7 @@
 | fundament.linux.login_gate | identity |
 | example.site.dir_client | identity |
 | fundament.storage.nfs_client | storage |
+| fundament.linux.user_scratch | storage |
 | fundament.linux.ticket_sync | service |
 | fundament.linux.app_updates | service |
 | fundament.workstation.developer | service |
