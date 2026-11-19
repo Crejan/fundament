@@ -51,6 +51,7 @@ from .hosted import external_issuer, hosted_ldap
 from .hostnet import accept_ra, default_of, default_route, routes, uplink_of
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
+from .masquerade import host_rules
 from .netconfig import netplan, pins
 from .operations import install_layout
 from .people import (
@@ -541,11 +542,12 @@ def bind_ssh_server(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_ufw_base(site: Site, host: str) -> dict[str, Any]:
-    """The host's flows as ufw rows. ICMP stays with ufw's own before.rules, which no rule
-    command reaches; a rule holds on every address of the host, as ufw_base's rules do."""
+    """The host's flows as ufw rows, a source an appliance masquerades into a tunnel toward
+    the host as the appliance's tunnel address. ICMP stays with ufw's own before.rules, which
+    no rule command reaches; a rule holds on every address of the host, as ufw_base's do."""
     require_host(site, host)
     rows: list[dict[str, Any]] = []
-    for rule in flows_to(site, host):
+    for rule in host_rules(site, host):
         if rule.proto in _ICMP:
             continue
         row: dict[str, Any] = {"rule": rule.action, "proto": rule.proto,
@@ -898,7 +900,7 @@ def _image(spec: GuestSpec) -> dict[str, Any]:
 def _ufw_rules(site: Site, host: str) -> list[dict[str, Any]]:
     """The guest's inbound rule set, one row per source; ICMP is ufw's own before.rules."""
     out = []
-    for rule in flows_to(site, host):
+    for rule in host_rules(site, host):
         if rule.proto in ("icmp", "icmpv6") or rule.broadcast:
             continue
         port = "" if rule.ports is None else str(rule.ports.first) \
@@ -1061,7 +1063,7 @@ def _members(site: Site, cls: str | None) -> list[str]:
 def _flow_sources(site: Site, host: str, service: str, endpoint: str) -> list[str]:
     """The prefixes the model's flows admit to one endpoint of a service on the host."""
     port = next(e.ports.first for e in site.services[service].endpoints if e.name == endpoint)
-    found = {s for r in flows_to(site, host) if r.action == "allow" and r.service == service
+    found = {s for r in host_rules(site, host) if r.action == "allow" and r.service == service
              and r.ports is not None and r.ports.first <= port <= r.ports.last
              for s in r.sources}
     return sorted(found)
@@ -1293,7 +1295,7 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     estate = _hub_estate(site, host)
     tunnel = node_tunnel(site, estate.name) if estate is not None else None
     port = _level_value(site, host, f"{HUB_FIREWALL}.cloud_hub_firewall_metrics_port")
-    sources = {s for r in flows_to(site, host) if r.action == "allow" and r.ports is not None
+    sources = {s for r in host_rules(site, host) if r.action == "allow" and r.ports is not None
                and r.proto == "tcp" and r.ports.first <= port <= r.ports.last
                for s in r.sources}
     return {

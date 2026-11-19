@@ -10,7 +10,7 @@ from ansible.errors import AnsibleFilterError
 from ansible_collections.fundament.network.plugins.filter import opnsense as f
 
 from fundament_model import opnsense as model
-from fundament_model.bindings import bind_opnsense_captive_portal
+from fundament_model.bindings import bind_opnsense_captive_portal, bind_ufw_base
 from fundament_model.policy import flows_between_segments, flows_to
 from fundament_model.query import addresses
 
@@ -300,6 +300,15 @@ def test_a_pass_into_the_star_its_spoke_does_not_route_back_is_masqueraded(secon
               if r["fields"]["interface"] == "opt4"}
     # The spoke's peer entry allows admin back; the clients' segments it does not know.
     assert tunnel == {("198.51.100.64/26", f"{probe}/32"), ("198.51.100.128/26", f"{probe}/32")}
+
+
+def test_the_spoke_s_own_firewall_admits_the_masquerade_s_tunnel_address(second):
+    tunnel = next(a.address for a in addresses(second, "fw") if a.segment == "remote")
+    rows = bind_ufw_base(second, "probe")["ufw_base_rules"]
+    # The clients arrive as the appliance's tunnel address, on the flow's port alone; the
+    # management segment the spoke routes back keeps its own prefix.
+    assert sorted((r["from"], r["port"]) for r in rows) == [
+        ([f"{tunnel}/32"], "9100"), (["198.51.100.0/26"], "9100")]
 
 
 def test_the_check_plan_shows_both_nat_cases(second):

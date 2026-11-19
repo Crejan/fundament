@@ -277,7 +277,7 @@
 | [hv2](hv2.md) | machine | hypervisor |  | 198.51.100.12 |
 | [jump](jump.md) | container | bastion | hv1 | 198.51.100.67, 192.0.2.3 |
 | [lab1](lab1.md) | machine |  |  | 198.51.100.94, 198.51.100.158 |
-| [probe](probe.md) | device |  |  | 192.0.2.74 |
+| [probe](probe.md) | machine |  |  | 192.0.2.74 |
 | [quorum](quorum.md) | container | managed | hv1 | 198.51.100.50 |
 | [store](store.md) | container | file-server | hv1 | 198.51.100.66, 192.0.2.2 |
 | [ups1](ups1.md) | device |  |  | 198.51.100.40 |
@@ -362,16 +362,18 @@
 
 | | |
 |---|---|
-| Kind | device |
+| Kind | machine |
 | Classes | - |
-| OS | - |
+| OS | debian-12 |
+| Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
 | Provides | spoke-metrics |
 
 ## Interfaces
 
-| Interface | Type |
-|---|---|
-| wg0 | wireguard |
+| Interface | Type | MAC |
+|---|---|---|
+| eth0 | ethernet | 02:00:00:00:09:01 |
+| wg0 | wireguard |  |
 
 ## Addresses
 

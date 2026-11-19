@@ -73,7 +73,9 @@ rules in sequence, first match wins.
 
 | # | Interface | Proto | Source | Address | Port | Target | Target port | Item |
 |---|---|---|---|---|---|---|---|---|
-| 1 | opt3 (guest) | tcp | 198.51.100.128/26 | 198.51.100.129 | 443 | 198.51.100.129 | 9000 | [fundament] portal-login tcp 443 |
+| 1 | opt3 (guest) | tcp | any | 198.51.100.129 | 443 | 198.51.100.129 | 9000 | [fundament] portal-login tcp 443 on guest |
+| 2 | opt2 (office) | tcp | any | 198.51.100.129 | 443 | 198.51.100.129 | 9000 | [fundament] portal-login tcp 443 on office |
+| 3 | enc0 (roam) | tcp | any | 198.51.100.129 | 443 | 198.51.100.129 | 9000 | [fundament] portal-login tcp 443 on roam |
 <!-- firewall/hv1.md -->
 # Firewall: hv1
 
