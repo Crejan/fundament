@@ -887,7 +887,7 @@ directory site, where the converge expands the group.
 directory, on a converged host, the persons and the `service` and `shared`
 accounts whose groups the host's access admits, and every enabled person on
 a host that serves persons (a provider of a type flagged `persons`, the
-product's `smb`, or of the homes share), each as `(name, kind, uid, groups
+product's `smb`, or of the homes or a scratch share), each as `(name, kind, uid, groups
 with gids, keys, shell, home, slots)`: a person's shell is the realm's
 `default_shell`, an account's its own; `slots` are the user's slot refs. On
 a directory site, none.
@@ -933,14 +933,18 @@ override, a site renames.
   `keyformat`, `keylocation`, `casesensitivity`, `normalization`,
   `utf8only`) are the product's and refused.
 - `datasets`: `<pool>/<path>` -> `{quota?, parent?, properties?, received?,
-  homes?, snapshots?, snapshot_root?, backup?, mounts?}`. `parent`: the children are capped
+  homes?, scratch?, snapshots?, snapshot_root?, backup?, mounts?}`. `parent`: the children are capped
   one by one, so `quota` is a ZFS `quota` here and a `refquota` elsewhere.
   `properties`: `recordsize`, `snapdir`, `mountpoint` over the product's
   defaults (`compression` lz4, `atime` off, mountpoint `/<dataset>`;
   `dataset_properties(site, dataset)`). `received`: created by its first
   `zfs receive`, never by the converge. `homes: {quota}`: the parent of the
-  per-person homes, one per pool host. `backup`: an entry of `backups.yml`
-  must hold it.
+  per-person homes, one per pool host. `scratch: {quota, compression?, dedup?,
+  dedup_table_quota?}`: a NAS scratch dataset of per-person directories; `quota` per person
+  (a size, `50G`), `compression` default `zstd`, `dedup` default off and then
+  `dedup_table_quota` (`auto`, `none` or a size, the pool's) required; no `backup`,
+  `snapshots`, `snapshot_root`, `homes`, `received`, `parent`, and under no zfs backup
+  root. `backup`: an entry of `backups.yml` must hold it.
 - `snapshots`: name -> `{hourly, daily, monthly, yearly, offset?}`; a
   dataset takes its own policy, else the nearest ancestor's, else its
   pool's (`snapshot_policy`). sanoid snapshots the roots of the host's ZFS

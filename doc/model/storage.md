@@ -65,6 +65,32 @@ its realm's spelling in the path ([people.md](people.md#logins)). A received
 home's source must exist before the guest starts: `lxc_container` refuses until it
 has arrived ([../virt.md#lxc_container](../virt.md#lxc_container)).
 
+## Scratch
+
+A dataset with a `scratch` block is the users' scratch area on the NAS: large, rebuildable tool
+state (package caches, environments) that follows a person across hosts and is never kept. Its
+share is an NFS share like the homes', with the site's transport security (`sec: krb5*`, or
+`sys` inside `xprtsec: mtls`), and its mount row puts it at `/scratch` on the classes that mount
+the homes. Whether a site has one is the site's: the block is the switch.
+
+- `quota` is per person, a ZFS `userquota@<uid>`, not a child dataset per person: one dataset
+  keeps one export and one mount (a child created later would not reach a running container's
+  bind mount), and `zfs userspace` gives usage per person without a walk.
+- `compression` (default `zstd`) is a dataset property (`dataset_properties`); `dedup` is set
+  by the scratch role after its version check, on this dataset only, never the pool. Dedup
+  takes `dedup_table_quota`, which caps the pool's table and is the pool's.
+- No snapshots, no backup: `backup`, `snapshots` and `snapshot_root` are refused, so is a
+  dataset under a zfs backup root (its restic run would fail on a dataset without a snapshot,
+  a zfs_send replica would copy it). In a tree snapshotted whole (`snapshot_root` above it),
+  the backup derivation lists it in sanoid's `excluded`. Status counts it as ignored.
+- A scratch share is NFS only; its export root defaults to `root:root 0755`, so only the server
+  makes entries there.
+- Its servers serve persons (`people.serves_persons`): on a local site every enabled person has
+  an account there, which the server needs to own their directory.
+
+`datasets.scratch_datasets_on(site, host)` and `scratch_shares_on(site, host)` are the queries,
+`bindings.bind_nfs_scratch` the binding ([../storage.md#nfs_scratch](../storage.md#nfs_scratch)).
+
 ## Snapshots
 
 `snapshot_policy(site, dataset)` is the dataset's own policy, else its

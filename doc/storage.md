@@ -18,10 +18,12 @@ site's file server is a container, another's the pool host.
 | `nfs_client` | `nfs_client` (a class of the host mounts an NFS share), `storage` | [nfs_client](#nfs_client) |
 | `nfs_tls` | `nfs_tls` (the host serves or mounts an `xprtsec` share), `storage`, before both | [nfs_tls](#nfs_tls) |
 | `backup` | `backups` (an entry names the host), `storage` | [backup](#backup) |
+| `nfs_scratch` | `nfs_scratch` (the pool's host of a scratch dataset, or its share's server), `service` | [nfs_scratch](#nfs_scratch) |
 
 | Playbook | Variables | What |
 |---|---|---|
 | `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; [`fundament play`](converge/index.md#fundament-play) |
+| `empty_scratch.yml` | `person` | Empties one person's scratch directory on every scratch server, keeping it; `--check` lists what goes |
 
 These roles use builtin modules only (`nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands):
 they were ported before the release vendored `community.general` and `ansible.posix`, and need neither.
@@ -169,6 +171,73 @@ Traps:
 Not here: the restore tag of the source's reprovision and its mistyped-tag guard; the provider's own
 setup (accounts, chroots, snapshots, authorizing the probe key); guest backups (virt).
 
+## nfs_scratch
+
+The users' scratch area on the NAS, a dataset with a `scratch` block
+([model/storage.md#scratch](model/storage.md#scratch)). Phase `service`, so the export directory
+(`nfs_server`, storage) and the node's dataset (`container_state_datasets`, storage, after this
+table's storage rows) are in place.
+
+On the share's server: `<export>/<login>` for every enabled person the site knows (directory,
+hosted directory or local alike: the model's persons), owner the person, group their primary
+group, mode 0700. Only the server makes them, never a client, and the export root is root's
+0755. A person whose account the host cannot resolve yet (a hosted directory's onboard after the
+row) is named and made at the next converge. An offboarded person (`enabled: false`) has the
+directory removed by the next converge: retirement follows the people lifecycle, never a timer.
+
+On the pool's host: `/etc/fundament/scratch.json` and the kit's `fundament-scratch-quota`
+(`--check` in check mode), which sets `dedup` on the dataset, the pool's `dedup_table_quota` with
+dedup, and `userquota@<uid>` for the on-disk owner of each top-level directory; a uid with a quota
+and no directory left has it cleared. `slow/scratch` links the kit's `fundament-scratch-exporter`,
+which publishes `fundament_scratch_used_bytes` and `fundament_scratch_quota_bytes`
+(`{dataset, user}`, the user the directory's name). The `nfs-server` pack alerts
+`ScratchQuotaHigh` at `scratch_quota_warn_ratio` of a person's quota (default `0.9`,
+`observability.yml` `packs`).
+
+No sweep by age: deleting single files breaks a tool cache (a half-deleted package stays
+"installed"). A full scratch is the person's to clean, or an operator's
+`fundament play storage.empty_scratch -e person=<login>`, which empties the whole directory.
+
+Traps:
+
+- The quota follows the directory's on-disk owner, never a login: a pool host outside the
+  directory resolves no login, and an id-shifted server container writes the id ZFS accounts.
+- An unmounted dataset shows an empty mountpoint, which would read as no directories and clear
+  every quota: the program refuses a dataset not mounted where the model says.
+- `dedup=on` before OpenZFS 2.3 is the legacy table, unbounded and in RAM: refused before
+  anything changes, naming the running version. 2.3's fast dedup is capped by
+  `dedup_table_quota`.
+- A scratch dataset under a zfs backup root is refused at load: restic fails on a dataset with no
+  snapshot, a replica would copy it.
+
+### What the scratch promises users
+
+- Not backed up and never snapshotted: what is lost is lost.
+- Rebuildable state only: caches, environments, build trees, downloaded models. Nothing that is
+  work.
+- A quota per person; an alert reaches the operators near it, and nothing deletes behind the
+  user's back. When it is full, the user cleans up, or asks for the whole directory to be emptied.
+- The same path on every host that mounts the homes: `/scratch/<login>`.
+
+### Pointing tools at it
+
+How a tool uses the scratch is the site's configuration, never the product's: a site ships its
+own system configuration (a site role, or `user_scratch_environment` for the variables
+`fundament.linux.user_scratch` sets, which by default point at the local `/var/tmp/<user>`). An
+example only, not shipped: a package manager whose package cache and environments sit in one
+dataset, so environments hard-link from the cache instead of copying, in its system-wide
+configuration file:
+
+```
+pkgs_dirs:
+  - /scratch/${USER}/pkgs
+envs_dirs:
+  - /scratch/${USER}/envs
+```
+
+Both under one person's directory: a hard link cannot cross datasets or mounts, so a cache on
+local disk and environments on the scratch would copy every file.
+
 ## fundament-nfsd-exporter
 
 No role: a kit program, contributed by the `nfs` service type's collector row
@@ -193,7 +262,8 @@ paths, agreed with that collection and unchanged from the source:
   `node-exporter-collectors-{fast,slow}.timer`.
 
 Registered in `slow` by the role `backup`: `zfs-status` and `restore-test`, each a symlink to a
-script under `/usr/local/bin`. `backup` runs in phase `storage`, before `node_exporter` in `observe`,
+script under `/usr/local/bin`; by `nfs_scratch`: `scratch`, the kit's `fundament-scratch-exporter`
+through `/usr/local/sbin`, in phase `service`. `backup` runs in phase `storage`, before `node_exporter` in `observe`,
 so it creates the directory and asserts nothing about the runner. `slow/nfsd` is `node_exporter`'s,
 from the `nfs` type's collector row; nothing here writes it. The textfile directory is
 `host_kit_textfile_dir`, bound.
@@ -210,7 +280,9 @@ Renamed from the source, and what the `zfs-backup` rule pack and dashboard read:
 | The product-prefixed backup, check and job families | `fundament_backup_*`, `fundament_backup_check_*`, `fundament_job_*` |
 | The product-prefixed restore-test families | `fundament_restore_test_last_success_timestamp`, `_entries`, `_malformed_lines` |
 
-Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. A pair's `target` label is `<kind>:<name>`
+Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. New with `nfs_scratch`:
+`fundament_scratch_used_bytes`, `fundament_scratch_quota_bytes`,
+`fundament_scratch_exporter_run_timestamp_seconds`. A pair's `target` label is `<kind>:<name>`
 (`restic:<repository>`, `zpool_class:<class>`). The quota unit is `fundament-offsite-quota.service`.
 
 ## Gaps
@@ -242,6 +314,8 @@ What the source does and the product does not yet, each by hand or a later step:
 | `storage.yml` `snapshots` | Policies, with a `snapshots:` on the pool or dataset | Required on every zfs backup root |
 | `datasets.<path>.backup` | `true` on what is backed up | Sources; the rest counts as ignored |
 | `datasets.<path>.homes` | `quota` per home | The homes share, the snapshot primer |
+| `datasets.<path>.scratch` | `quota` per person; `compression`, `dedup`, `dedup_table_quota` | A scratch area; a share of it with `mount.path: /scratch` on the homes' classes |
+| `observability.yml` `packs.nfs-server` | `scratch_quota_warn_ratio` | Optional, default `0.9` |
 | `shares.<name>` | `service`, `export`, `clients`, `sec`; `dataset`, `options`, `owner`, `group`, `mode`, `xprtsec` | Every NFS share |
 | `site.yml` `site_ca: true` | The site CA; the gate generates `site/ca/x509`, commit `public/site/ca/` | An `xprtsec` share; `sec: sys` on a site without a directory |
 | `shares.<name>.export` | The dataset's mountpoint where the serving host is the pool's own; no mount row onto it | A share served from the pool host |

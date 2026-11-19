@@ -718,6 +718,10 @@ the variables never drift; `pam_env` reads `/etc/security/fundament-user-scratch
 `fundament-user-scratch`, additional, interactive-only, priority 0; the role refuses a stack
 that does not hold exactly those lines.
 
+A site with a scratch area on the NAS ([storage.md#nfs_scratch](storage.md#nfs_scratch)) keeps
+this local tree for what is per host and sets `user_scratch_environment` to taste; which tool
+state goes to the NAS is the site's configuration.
+
 Traps:
 
 - `/var/tmp` is 1777: anyone can create `<victim>` before the victim's first login, or plant a
