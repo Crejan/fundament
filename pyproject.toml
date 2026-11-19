@@ -33,11 +33,13 @@ dev = [
     # fix-11: the deb822 parser fundament.linux.apt_sources reads with on a host.
     "python-debian>=1.0",
     "ruff>=0.6",
+    "pytest-xdist>=3.6",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-p no:cacheprovider -q"
+# One worker per core; worksteal evens out the files whose tests run plays.
+addopts = "-p no:cacheprovider -q -n auto --dist worksteal"
 
 [tool.ruff]
 line-length = 100
