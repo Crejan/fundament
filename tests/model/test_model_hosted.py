@@ -127,12 +127,12 @@ def test_the_operators_are_root_on_the_infrastructure_only(hosted):
 
 
 def test_a_root_group_of_the_server_may_mount_on_a_client(hosted):
-    # it-admin gives admins-it root on desk1; they hold root on the server already.
+    # it-admin runs fixed commands as anyone on desk1: no full root, no refusal.
     assert "it-admin" in [g.name for g in grants_on(hosted, "desk1")]
     assert "/srv/shared" in bind_nfs_client(hosted, "desk1")["nfs_client_mounts"]
 
 
-_DESK_ROOT = ("  desk-root: {description: x, group: %s, commands: [/usr/bin/apt],\n"
+_DESK_ROOT = ("  desk-root: {description: x, group: %s, commands: [ALL],\n"
               "              hosts: [workstation]}\n")
 
 
@@ -158,6 +158,19 @@ def test_a_group_without_root_on_the_server_may_not_mount(copy_hosted):
     copy_hosted.append("identity.yml", _DESK_ROOT % "engineers")
     with pytest.raises(ModelError, match="desk1 mounts it, but grant desk-root"):
         copy_hosted.load()
+
+
+def test_the_operators_full_root_on_a_client_passes(copy_hosted):
+    copy_hosted.append("identity.yml", _DESK_ROOT % "admins-it")
+    assert "grant desk-root: group admins-it runs every command as root on desk1" \
+        in copy_hosted.load().findings
+
+
+def test_fixed_commands_as_root_are_no_root_for_the_client_rule(copy_hosted):
+    copy_hosted.append("identity.yml", "  seat: {description: x, group: engineers,\n"
+                       "         commands: [/usr/libexec/seat-claim], runas: root,\n"
+                       "         hosts: [workstation]}\n")
+    copy_hosted.load()
 
 
 def test_infrastructure_is_no_class_name(copy_hosted):

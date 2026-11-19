@@ -523,16 +523,19 @@ def vpn_identities(site: Site, segment: str) -> tuple[str, tuple[str, ...] | Non
 
 
 def _gives_root(grant: Grant) -> bool:
-    return grant.group is not None and grant.runas in ("root", "any")
+    """Full root: a group's grant of every command as root or anyone. A grant of fixed
+    absolute commands is not, for the AUTH_SYS rule: it lets nobody act as another uid."""
+    return grant.group is not None and grant.runas in ("root", "any") \
+        and grant.commands == (GRANT_ALL,)
 
 
 def root_grants(site: Site, host: str, server: str | None = None) -> list[str]:
-    """site-ca: the grants that give a person root on the host: a group's grant to run as
-    root or as anyone. A command account's grant is no person's; the break-glass keys of
-    `root` persons are the operators', on every host, and not counted. With `server`, a role
-    group's grant is left out where that group has root on the server too: what it could
-    reach through a client's AUTH_SYS it holds on the export already. An entitlement's stays,
-    since an entitlement is held person by person."""
+    """site-ca: the grants that give a person full root on the host (`_gives_root`). A
+    command account's grant is no person's; the break-glass keys of `root` persons are the
+    operators', on every host, and not counted. With `server`, a role group's grant is left
+    out where that group has full root on the server too: what it could reach through a
+    client's AUTH_SYS it holds on the export already. An entitlement's stays, since an
+    entitlement is held person by person."""
     held = set() if server is None else {
         g.group for g in grants_on(site, server) if _gives_root(g)
         and (grp := site.identity.groups.get(g.group)) is not None and grp.tier == "role"}

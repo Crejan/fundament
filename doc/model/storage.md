@@ -133,12 +133,16 @@ become another uid. Two load rules hold that, on a site with `site_ca: true` onl
 - `sec: sys` with `xprtsec` other than `mtls` is refused where `backend(site)` is not
   `directory`;
 - an `mtls` share is refused while a host that mounts it (`share_clients`) carries a grant
-  that gives a person root (`root_grants`: a group's grant to run as `root` or `any`). The
-  break-glass keys of `root` persons are the operators' on every host and do not count.
-  Nor does the grant of a role group that has root on the share's server too (an
-  operators' `ALL` grant on `infrastructure`, [people.md#grants](people.md#grants)): what
-  it could reach through a client's AUTH_SYS it holds on the export already. An
-  entitlement group's root grant still refuses: an entitlement is held person by person.
+  that gives a person full root (`root_grants`: a group's grant of `commands: [ALL]` as
+  `root` or `any`). A grant of fixed absolute commands (a seat helper, a package manager)
+  does not count: it lets nobody act as another uid on the share, and `fundament check`
+  shows it as it is. The model cannot tell a shell or an editor among fixed commands, so
+  only `ALL` counts. The break-glass keys of `root` persons are the operators' on every host
+  and do not count either. Nor does the `ALL` grant of a role group that has full root on
+  the share's server too (an operators' grant on `infrastructure`,
+  [people.md#grants](people.md#grants)): what it could reach through a client's AUTH_SYS it
+  holds on the export already. An entitlement group's still refuses: an entitlement is held
+  person by person.
 
 A site with neither Kerberos nor the site CA keeps plain `sec: sys` (a home network's media
 clients): it loads, and `fundament check` lists each such share as a finding,

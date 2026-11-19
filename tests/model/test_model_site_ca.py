@@ -57,7 +57,7 @@ def test_xprtsec_needs_the_site_ca(copy_two):
 
 def test_no_mtls_client_where_a_person_has_root(copy_two):
     copy_two.append("identity.yml", "grants:\n  desk-root:\n    description: x\n"
-                                    "    group: family\n    commands: [/usr/bin/apt]\n"
+                                    "    group: family\n    commands: [ALL]\n"
                                     "    hosts: [family-desk]\n")
     fails(copy_two, "share family-nfs: desk1 mounts it, but grant desk-root gives a person root")
 
