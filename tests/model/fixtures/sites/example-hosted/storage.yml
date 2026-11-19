@@ -2,6 +2,8 @@ pools:
   data: {host: docs, key: none}
 datasets:
   data/shared: {}
+  data/scratch:
+    scratch: {quota: 30G}
 shares:
   shared-nfs:
     service: nfsfiles
@@ -11,3 +13,12 @@ shares:
     sec: sys
     xprtsec: mtls
     mount: {path: /srv/shared, classes: [workstation]}
+  # nfs-scratch: served by the pool's own host, admitted by certificate.
+  scratch:
+    service: nfsfiles
+    dataset: data/scratch
+    export: /data/scratch
+    clients: {segment: office}
+    sec: sys
+    xprtsec: mtls
+    mount: {path: /scratch, classes: [workstation]}

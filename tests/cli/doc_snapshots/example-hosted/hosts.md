@@ -61,6 +61,7 @@
 
 | Share | Server | Export | Path | Sec |
 |---|---|---|---|---|
+| scratch | 192.0.2.10 | /data/scratch | /scratch | sys |
 | shared-nfs | 192.0.2.10 | /data/shared | /srv/shared | sys |
 <!-- hosts/docs.md -->
 # docs
@@ -106,6 +107,7 @@
 | fundament.storage.nfs_tls | storage |
 | fundament.storage.nfs_server | storage |
 | fundament.edge.docs_portal | service |
+| fundament.storage.nfs_scratch | service |
 | fundament.observability.grafana | service |
 | fundament.network.lldp | observe |
 | fundament.observability.smart_exporter | observe |

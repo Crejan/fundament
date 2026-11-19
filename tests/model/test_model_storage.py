@@ -365,3 +365,13 @@ def test_a_scratch_dataset_is_never_snapshotted_nor_backed_up(copy):
 def test_dedup_takes_the_pools_table_quota(copy):
     copy.replace("storage.yml", "scratch: {quota: 50G}", "scratch: {quota: 50G, dedup: true}")
     fails(copy, "dataset nas/scratch scratch: dedup needs dedup_table_quota")
+
+
+def test_a_scratch_served_by_its_pools_host_binds_both_sides_there(copy_hosted):
+    """nfs-scratch: on a hosted-directory site the pool's host is the server; one host, both
+    halves, the persons from the site's rows."""
+    from fundament_model.bindings import bind_nfs_scratch
+
+    bound = bind_nfs_scratch(copy_hosted.load(), "docs")
+    assert list(bound["nfs_scratch_datasets"]) == ["data/scratch"]
+    assert bound["nfs_scratch_exports"] == {"/data/scratch": {"persons": ["ann"], "retired": []}}
