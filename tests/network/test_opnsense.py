@@ -277,16 +277,17 @@ def test_a_forward_publishes_a_port_on_the_appliance(site):
     assert body["rule"]["destination"]["port"] == "443"
 
 
-def test_the_appliance_remaps_its_own_listener_on_the_segment_it_serves(second):
-    (login,) = [r for r in model.items(second, "fw", "[t]", "", ["forward"])["forward"]
-                if "portal-login" in r["description"]]
+def test_the_appliance_remaps_its_own_listener_on_every_segment_the_forward_lists(second):
+    rows = [r for r in model.items(second, "fw", "[t]", "", ["forward"])["forward"]
+            if "portal-login" in r["description"]]
     own = next(a.address for a in addresses(second, "fw") if a.segment == "guest")
-    assert {k: login["fields"][k] for k in ("interface", "destination.network",
-                                            "destination.port", "target", "local-port",
-                                            "source.network", "pass")} == {
-        "interface": "opt3", "destination.network": own, "destination.port": "443",
-        "target": own, "local-port": "9000", "source.network": "198.51.100.128/26",
-        "pass": "pass"}
+    # The listener's address on each segment's interface, the IPsec pool's on the IPsec group.
+    assert {r["fields"]["interface"]: {k: r["fields"][k] for k in (
+        "destination.network", "destination.port", "target", "local-port", "source.network",
+        "pass")} for r in rows} == {key: {
+            "destination.network": own, "destination.port": "443", "target": own,
+            "local-port": "9000", "source.network": "any", "pass": "pass"}
+        for key in ("opt3", "opt2", "enc0")}
     # Its reply leaves the box itself: no source NAT follows a remap.
     out = model.items(second, "fw", "[t]", "", ["alias", "outbound"])["outbound"]
     assert not [r for r in out if "portal-login" in r["description"]]

@@ -59,6 +59,7 @@ spoke-metrics:
   endpoints:
     https: {port: 9100, proto: tcp}
 # nat-rest: the appliance's own login listener, remapped to 443 on the segment it serves.
+# net-rest: the office and the IKEv2 pool take the same address on 443, each on its interface.
 portal-login:
   type: http-app
   provided_by: {host: fw}
@@ -66,4 +67,4 @@ portal-login:
   endpoints:
     https: {port: 9000, proto: tcp}
   forwards:
-    - {endpoint: https, via: fw, segment: guest, port: 443, from: {segment: guest}}
+    - {endpoint: https, via: fw, segment: [guest, office, roam], port: 443, from: any}

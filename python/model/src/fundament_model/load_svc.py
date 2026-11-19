@@ -54,14 +54,20 @@ def _forwards(c: Check, raw: Any, endpoints: list[Endpoint], where: str) -> tupl
             c.add(f"{here}: endpoint {entry['endpoint']} is no one-port endpoint of the service")
             continue
         via = c.text(entry, "via", here, pattern=NAME)
-        segment = c.text(entry, "segment", here, pattern=NAME)
+        # net-rest: a list is the address's segment first, then the segments taking it too.
+        listed = entry["segment"] if isinstance(entry["segment"], list) else [entry["segment"]]
+        named = [c.text({"segment": s}, "segment", here, pattern=NAME) for s in listed]
+        segment = named[0] if named and all(named) else None
+        if not listed or (all(named) and len(set(named)) != len(named)):
+            c.add(f"{here}: segment is a segment or a list of distinct segments")
+            segment = None
         port = c.integer(entry, "port", here, default=ep.ports.first, low=1, high=65535)
         source = ref_of(c, entry["from"], f"{here} from", ("group", "segment", "foreign"))
         if source is not None and source.kind == "group" and source.name != ANY:
             c.add(f"{here} from: a segment, a foreign row or {ANY}, not group {source.name}")
             source = None
         if via and segment and port and source:
-            out.append(Forward(ep.name, via, segment, port, source))
+            out.append(Forward(ep.name, via, segment, port, source, tuple(named[1:])))
     return tuple(out)
 
 
@@ -200,6 +206,13 @@ def validate_services(c: Check, site: Site, addresses: list) -> None:
                 # The appliance's own port remap lands on its own address there.
                 c.add(f"{here}: {fwd.via} provides {fwd.endpoint} on no address on "
                       f"{fwd.segment}")
+            if fwd.entries and fwd.via in site.hosts:
+                if site.hosts[fwd.via].kind != "appliance":
+                    c.add(f"{here}: only an appliance takes a forward on several segments, each "
+                          f"on its interface; {fwd.via} is no appliance")
+                for seg in fwd.entries if site.hosts[fwd.via].kind == "appliance" else ():
+                    if not any(a.segment == seg for a in host_addresses(addresses, fwd.via)):
+                        c.add(f"{here}: {fwd.via} holds no address on {seg}")
             check_ref(c, site, fwd.source, f"{here} from")
         mesh = svc.params.get("provider") if svc.type == "mesh-peer" else None
         if mesh is not None and site.info.providers.get(mesh, {}).get("type") != "mesh":
@@ -247,20 +260,21 @@ def check_forwards(c: Check, site: Site, addresses: list) -> None:
             if limited and "incus-host" in site.hosts[fwd.via].classes:
                 c.add(f"{here}: {fwd.via} forwards by a proxy device, which takes no source "
                       f"limit; say from: {ANY}")
-            for other in site.services.values():
-                if fwd.via not in query_providers(site, other.name):
-                    continue
-                for oep in other.endpoints:
-                    if (oep.proto == ep.proto and oep.ports is not None
-                            and oep.ports.first <= fwd.port <= oep.ports.last
-                            and fwd.segment in endpoint_segments(addresses, oep, fwd.via)):
-                        c.add(f"{here}: port {fwd.port}/{ep.proto} on {fwd.via} {fwd.segment} "
-                              f"is {other.name}'s endpoint {oep.name} there")
-            key = (fwd.via, fwd.segment, ep.proto, fwd.port)
-            first = taken.setdefault(key, f"{svc.name} forward {fwd.endpoint}")
-            if first != f"{svc.name} forward {fwd.endpoint}":
-                c.add(f"{here}: port {fwd.port}/{ep.proto} on {fwd.via} {fwd.segment} is taken "
-                      f"by {first}")
+            for segment in (fwd.segment, *fwd.entries):
+                for other in site.services.values():
+                    if fwd.via not in query_providers(site, other.name):
+                        continue
+                    for oep in other.endpoints:
+                        if (oep.proto == ep.proto and oep.ports is not None
+                                and oep.ports.first <= fwd.port <= oep.ports.last
+                                and segment in endpoint_segments(addresses, oep, fwd.via)):
+                            c.add(f"{here}: port {fwd.port}/{ep.proto} on {fwd.via} {segment} "
+                                  f"is {other.name}'s endpoint {oep.name} there")
+                key = (fwd.via, segment, ep.proto, fwd.port)
+                first = taken.setdefault(key, f"{svc.name} forward {fwd.endpoint}")
+                if first != f"{svc.name} forward {fwd.endpoint}":
+                    c.add(f"{here}: port {fwd.port}/{ep.proto} on {fwd.via} {segment} is taken "
+                          f"by {first}")
 
 
 def validate_dhcp(c: Check, site: Site, addresses: list) -> None:

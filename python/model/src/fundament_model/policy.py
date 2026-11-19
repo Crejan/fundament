@@ -82,7 +82,7 @@ class Nat:
     """One NAT a host performs: a backend segment masqueraded out of its default
     route, or an endpoint forwarded from the host's address to its provider."""
     kind: str  # masquerade or dnat
-    segment: str  # the masqueraded segment, or the segment of the forwarded address
+    segment: str  # the masqueraded segment, or the segment a forward is taken on
     source: str | None  # masquerade: the segment's prefix
     out_interface: str | None  # masquerade: the interface the default route leaves by
     address: str | None  # dnat: the host's address that takes the traffic
@@ -311,7 +311,7 @@ def egress(site: Site, segment: str) -> str | None:
 def nat(site: Site, host: str) -> list[Nat]:
     """The NAT the host performs: every backend segment it gateways with
     `masquerade`, out of its default route; every forward that names it, the
-    appliance's own port remap included."""
+    appliance's own port remap included, once per segment it is taken on."""
     if host not in site.hosts:
         raise ModelError([f"no host {host} in site {site.info.name}"])
     addrs = site_addresses(site)
@@ -336,8 +336,11 @@ def nat(site: Site, host: str) -> list[Nat]:
                 a for a in host_addresses(addrs, provider) if a.segment in segs)
             sources = () if fwd.source == Ref("group", ANY) else _sorted(
                 s.network for s in ref_sources(site, fwd.source) if s.network.version == 4)
-            out.append(Nat("dnat", fwd.segment, None, None, own.address, ep.proto, fwd.port,
-                           target.address, ep.ports.first, svc.name, sources))
+            # net-rest: on each further segment the appliance takes the same address, on that
+            # segment's interface, so its clients reach the listener as the first segment's do.
+            out += [Nat("dnat", seg, None, None, own.address, ep.proto, fwd.port,
+                        target.address, ep.ports.first, svc.name, sources)
+                    for seg in (fwd.segment, *fwd.entries)]
     return out
 
 

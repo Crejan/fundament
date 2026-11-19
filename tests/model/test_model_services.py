@@ -75,6 +75,20 @@ def test_the_appliance_remaps_only_a_port_it_serves_to_another(copy, segment, po
     fails(copy, problem)
 
 
+@pytest.mark.parametrize("via, segments, problem", [
+    ("fw", "[guest, backend]", "service signin forward https: fw holds no address on backend"),
+    ("fw", "[guest, guest]", "segment is a segment or a list of distinct segments"),
+    ("fw", "[guest, uplink]", "port 443/tcp on fw uplink is taken by proxy forward https"),
+    ("hv1", "[admin, backend]", "only an appliance takes a forward on several segments"),
+])
+def test_a_forward_on_several_segments(copy, via, segments, problem):
+    copy.append("services.yml", "signin:\n  type: http-app\n  provided_by: {host: store}\n"
+                "  segments: [office]\n  endpoints:\n    https: {port: 9000, proto: tcp}\n"
+                f"  forwards:\n    - {{endpoint: https, via: {via}, segment: {segments}, "
+                "port: 443, from: any}\n")
+    fails(copy, problem)
+
+
 def test_a_mesh_peer_names_a_mesh_provider(copy):
     copy.append("services.yml", "mesh:\n  type: mesh-peer\n  provided_by: {host: hv1}\n"
                 "  params: {provider: dns-host}\n")

@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import re
+from collections import Counter
 from typing import Any
 
 from .entities import TUNNEL_TYPES, Site
@@ -307,18 +308,22 @@ def outbound(site: Site, host: str, tag: str, prefix: str,
 def forwards(site: Site, host: str, tag: str, prefix: str,
              aliases: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """Destination NAT: each forward that names the appliance, its published port on the
-    appliance's address on the forward's segment to the listener. `pass` lets the
-    redirected traffic through, so no filter rule is written beside it."""
+    appliance's address on the forward's segment to the listener, on that segment's interface
+    and on each further segment's it is taken on (an IPsec pool's: the IPsec group). `pass`
+    lets the redirected traffic through, so no filter rule is written beside it."""
     attached = attached_segments(site, host)
+    dnats = [n for n in nat(site, host) if n.kind == "dnat"]
+    # A forward taken on several segments names the segment in each one's description.
+    several = {k for k, v in Counter((n.service, n.proto, n.port) for n in dnats).items()
+               if v > 1}
     out = []
-    for n in nat(site, host):
-        if n.kind != "dnat":
-            continue
+    for n in dnats:
         if n.segment not in attached:
             raise ModelError([f"host {host}: forward of {n.service} on {n.segment}, where no "
                               "interface of the appliance has a key"])
+        on = f" on {n.segment}" if (n.service, n.proto, n.port) in several else ""
         out.append(_item(f"{prefix}dnat-{n.service}-{n.segment}-{n.proto}-{n.port}", tag,
-                         f"{n.service} {n.proto} {n.port}", {
+                         f"{n.service} {n.proto} {n.port}{on}", {
             "disabled": "0", "nordr": "0", "interface": attached[n.segment],
             "ipprotocol": "inet", "protocol": n.proto,
             "source.network": _sources(prefix, tag, f"{n.service}_from", n.sources, aliases),
