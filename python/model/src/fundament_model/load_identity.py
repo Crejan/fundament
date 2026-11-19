@@ -11,8 +11,6 @@ from ._check import LOGIN, LOGIN_RULE, NAME, Check, ref_entity
 from ._parse import named, pointers_of, table
 from .entities import (
     ACCESS_ALL,
-    GRANT_ALL,
-    INFRASTRUCTURE,
     ACCOUNT_AUTH,
     ACCOUNT_KINDS,
     BIND_AUTH,
@@ -21,8 +19,10 @@ from .entities import (
     DELIVERY_EVENTS,
     DELIVERY_KEYS,
     FIRST_ID,
+    GRANT_ALL,
     GROUP_TIERS,
     HBAC,
+    INFRASTRUCTURE,
     KEYTAB_AUTH,
     LOGIN_METHODS,
     RP_PROTOCOLS,
