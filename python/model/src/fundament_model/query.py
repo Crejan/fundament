@@ -24,6 +24,7 @@ from .entities import (
     Site,
 )
 from .errors import ModelError
+from .memo import per_site
 from .resolve import Address, Name, host_addresses, site_addresses, site_names
 from .sources import ref_sources
 
@@ -250,6 +251,7 @@ def containers(site: Site, parent: str) -> list[Host]:
     return sorted(guests, key=lambda h: h.placement.vmid)
 
 
+@per_site
 def providers(site: Site, service: str) -> list[str]:
     svc = require_service(site, service)
     if svc.provider_host is not None:

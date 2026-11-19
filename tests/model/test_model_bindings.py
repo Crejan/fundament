@@ -86,10 +86,10 @@ def test_a_binding_returning_one_key_too_many_or_too_few_fails(site, monkeypatch
     real = bindings_module.bind_fail2ban
     monkeypatch.setattr(bindings_module, "bind_fail2ban",
                         lambda s, h: {**real(s, h), "fail2ban_extra": 1})
-    _, problems = bound_values(site, "hv1")
+    _, problems = bound_values(replace(site, cache={}), "hv1")
     assert any("returns fail2ban_extra, fail2ban_ignore" in p for p in problems)
     monkeypatch.setattr(bindings_module, "bind_fail2ban", lambda s, h: {})
-    _, problems = bound_values(site, "hv1")
+    _, problems = bound_values(replace(site, cache={}), "hv1")
     assert any("returns nothing" in p for p in problems)
 
 
@@ -99,7 +99,7 @@ def test_a_lookup_outside_the_hosts_slots_is_refused(site, monkeypatch):
         "disk_encryption_install_passphrase": "",
         "disk_encryption_tpm": True, "disk_encryption_kit_prefix": "/opt/fundament",
         "disk_encryption_textfile_dir": "/var/lib/node_exporter/textfile"})
-    _, problems = bound_values(site, "desk1")
+    _, problems = bound_values(replace(site, cache={}), "desk1")
     assert any("looks up host/hv1/disk-passphrase, which is no slot of host desk1" in p
                for p in problems)
 

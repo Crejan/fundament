@@ -7,6 +7,7 @@ import ipaddress
 from dataclasses import dataclass
 
 from .entities import FQDN, INTERNET, MULTICAST, Flow, FlowPort, PortRange, Site
+from .memo import per_site
 from .query import endpoint_segments, providers
 from .resolve import host_addresses, site_addresses
 from .sources import Network
@@ -27,6 +28,7 @@ class Dest:
     fqdn: str | None = None  # a host name the appliance resolves; `network` is its family
 
 
+@per_site
 def host_dests(site: Site, host: str, segments: list[str] | None, ports: PortRange | None,
                proto: str, icmp_types: tuple[str, ...] = (),
                interface: str | None = None) -> list[Dest]:
@@ -55,6 +57,7 @@ def segment_dests(site: Site, flow: Flow, host: str) -> list[Dest]:
             for d in host_dests(site, host, [flow.target.name], p.ports, p.proto, p.icmp_types)]
 
 
+@per_site
 def destinations(site: Site, flow: Flow) -> list[Dest]:
     """Every destination of the flow, its narrowing (hosts, endpoints, segments, ports)
     applied: a service's provider addresses per endpoint, a segment's prefixes (a narrowed

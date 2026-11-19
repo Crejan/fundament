@@ -34,6 +34,7 @@ from .entities import (
 )
 from .errors import ModelError
 from .hostnet import default_of
+from .memo import per_site
 from .query import endpoint_segments, providers
 from .resolve import host_addresses, router, site_addresses
 from .sources import Network, Source, ref_sources
@@ -189,6 +190,7 @@ def _ordered(site: Site, rules: list[Rule]) -> list[Rule]:
         r.interface or "", r.family, r.proto, r.ports or PortRange(0, 0), r.icmp_types))
 
 
+@per_site
 def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> list[Rule]:
     """The host's inbound rule set: every flow to a service the host provides
     (narrowed to its endpoints), to a segment it is on (every port, to its

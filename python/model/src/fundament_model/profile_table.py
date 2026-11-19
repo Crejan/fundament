@@ -28,6 +28,7 @@ from .errors import ModelError
 from .guests import cluster_of
 from .idp import idp_service
 from .machine import isolated_flavour
+from .memo import per_site
 from .netboot import bmc_redfish, provided
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .opnsense import served_segments
@@ -261,6 +262,7 @@ def profiles(site: Site, host: str) -> tuple[str, ...]:
     return tuple(p for p in cat.profiles if p in names)
 
 
+@per_site
 def _rows(site: Site, host: str) -> list[ProfileRow]:
     cat = site.catalogue
     rows = [r for p in profiles(site, host) for r in cat.profiles[p]
@@ -295,6 +297,7 @@ def _same(values: list[Any]) -> bool:
     return all(v == values[0] for v in values[1:])
 
 
+@per_site
 def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     """Every option of every role the host runs that no binding sets, with its value and
     level, and the problems: classes disagreeing with nothing above them, a required
@@ -442,6 +445,7 @@ def site_role_refs(site: Site, host: str) -> set[str]:
     return out
 
 
+@per_site
 def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     """The bound options of every role the host runs, from the earliest row's binding,
     and the problems: a binding's keys other than the role's `bound` set, a value that

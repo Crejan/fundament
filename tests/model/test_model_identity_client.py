@@ -5,6 +5,7 @@ fixtures; the second proves a directory is optional for every class."""
 from __future__ import annotations
 
 import base64
+from dataclasses import replace
 
 import pytest
 from cryptography.hazmat.primitives.serialization import Encoding
@@ -153,6 +154,7 @@ def test_a_member_without_an_fqdn_is_refused(site, monkeypatch):
     real = bindings_module.realm_name
     monkeypatch.setattr(bindings_module, "realm_name",
                         lambda s, h: None if h == "jump" else real(s, h))
+    site = replace(site, cache={})  # the patched binding, not the memoised values
     found = binding_refusals(site, "jump")
     assert "has no realm name" in found[
         "fundament.linux.identity_client.identity_client_fqdn"]
