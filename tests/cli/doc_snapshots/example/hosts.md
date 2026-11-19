@@ -171,6 +171,7 @@
 | Share | Server | Export | Path | Sec |
 |---|---|---|---|---|
 | homes | store.example.org | /srv/homes | /home | krb5p |
+| user-scratch | store.example.org | /srv/user-scratch | /scratch | krb5p |
 <!-- hosts/dir1.md -->
 # dir1
 
@@ -345,6 +346,7 @@
 | example.site.site_psu | storage |
 | fundament.edge.acme_run_timer | service |
 | fundament.enroll.pxe_server | service |
+| fundament.storage.nfs_scratch | service |
 | fundament.virt.lxc_container | service |
 | fundament.virt.proxmox_vm | service |
 | fundament.virt.proxmox_backup_job | service |
@@ -484,6 +486,7 @@
 | Share | Server | Export | Path | Sec |
 |---|---|---|---|---|
 | homes | store.example.org | /srv/homes | /home | krb5p |
+| user-scratch | store.example.org | /srv/user-scratch | /scratch | krb5p |
 <!-- hosts/robot1.md -->
 # robot1
 
@@ -603,6 +606,7 @@
 | fundament.storage.nfs_server | storage |
 | fundament.edge.docs_portal | service |
 | fundament.linux.ticket_sync | service |
+| fundament.storage.nfs_scratch | service |
 | fundament.identity.keycloak | service |
 | fundament.observability.prometheus | service |
 | fundament.observability.log_aggregator | service |

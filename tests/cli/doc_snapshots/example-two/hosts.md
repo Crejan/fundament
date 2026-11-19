@@ -73,6 +73,7 @@
 
 | Share | Server | Export | Path | Sec |
 |---|---|---|---|---|
+| scratch | store.office.example.net | /srv/scratch | /scratch | sys |
 | family-nfs | store.office.example.net | /srv/family | /srv/family | sys |
 <!-- hosts/fw.md -->
 # fw
@@ -189,6 +190,7 @@
 | fundament.virt.container_state_datasets | storage |
 | fundament.network.mesh_peer | service |
 | fundament.enroll.pxe_server | service |
+| fundament.storage.nfs_scratch | service |
 | fundament.virt.lxc_container | service |
 | fundament.virt.proxmox_backup_job | service |
 | fundament.observability.log_aggregator | service |
@@ -468,6 +470,7 @@
 | fundament.linux.local_accounts | identity |
 | fundament.storage.nfs_tls | storage |
 | fundament.storage.nfs_server | storage |
+| fundament.storage.nfs_scratch | service |
 | fundament.observability.syslog_client | observe |
 | fundament.observability.diag | observe |
 | fundament.linux.unattended_updates | harden |
