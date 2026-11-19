@@ -20,6 +20,7 @@ from .datasets import pools_on
 from .entities import HOST_KINDS, MANAGED, Site
 from .errors import ModelError
 from .guests import connection, operator_run
+from .load_storage import open_nfs_shares
 from .operations import tier_of
 from .params import SECRET_PLUGIN
 from .people import converged, directory_services, full_root, realm_member
@@ -448,7 +449,8 @@ def refused_inputs(site: Site) -> dict[str, dict[str, str]]:
 
 def check_findings(site: Site) -> tuple[str, ...]:
     """The load's check findings: the text lines of `unreachable_targets` and of
-    `refused_inputs`, and the grants of every command (`people.full_root`)."""
+    `refused_inputs`, the grants of every command (`people.full_root`) and the plain
+    `sec=sys` shares (`load_storage.open_nfs_shares`)."""
     return tuple(f.line for f in unreachable_targets(site).values()) + tuple(
         why for found in refused_inputs(site).values() for why in found.values()) + tuple(
-        full_root(site))
+        full_root(site)) + tuple(open_nfs_shares(site))
