@@ -69,9 +69,10 @@ class Host:
         self.state = tmp_path / "wg0-booking-peers.json"
         self.static = tmp_path / "wg0-static-peers.json"
         self.misbehave()
-        # One second: the stand-ins are scanned once ever (`stand_in`), so a hang is the only
-        # thing that reaches it.
-        tools = {name: fundament_host.tool(self._stand_in(name), timeout=1) for name in ("wg", "ip")}
+        # Five seconds: the stand-ins are scanned once ever (`stand_in`), but a Python start
+        # under a full parallel run takes up to about a second at its tail, so one second
+        # timed out a call that does not hang.
+        tools = {name: fundament_host.tool(self._stand_in(name), timeout=5) for name in ("wg", "ip")}
         self.asked = []
         monkeypatch.setattr(peers, "STATE", str(self.state))
         monkeypatch.setattr(peers, "STATIC", str(self.static))
