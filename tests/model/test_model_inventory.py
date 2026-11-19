@@ -200,8 +200,7 @@ def test_the_projection_is_byte_stable_across_processes(sites_dir, name):
 def test_colliding_group_names_are_refused(site):
     assert group_name("hw", "a-b.c") == "hw_a_b_c"
     cat = site.catalogue
-    clash = replace(site, catalogue=replace(cat, profiles={**cat.profiles, "x-y": (), "x_y": ()}),
-                    cache={})
+    clash = replace(site, catalogue=replace(cat, profiles={**cat.profiles, "x-y": (), "x_y": ()}))
     assert check_inventory(clash) == [
         "inventory group profile_x_y: profile x-y and profile x_y map to it"]
     with pytest.raises(ModelError, match="profile x-y and profile x_y"):

@@ -499,8 +499,8 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
     host_key_public = {h: key for h in sorted(site.hosts)
                        if converged(site, h)
                        and (key := _automation_public(c, site_dir, f"host/{h}/ssh-host-key"))}
-    # A fresh cache: the bindings memoised by the checks above read these public halves.
-    site = replace(site, cache={}, automation_public=_automation_public(c, site_dir),
+    # A replaced site starts a fresh cache: the bindings memoised above read these halves.
+    site = replace(site, automation_public=_automation_public(c, site_dir),
                    account_public=_account_public(c, site_dir),
                    cluster_keys=cluster_keys, host_key_public=host_key_public,
                    realm_ca=_realm_ca(c, site_dir),
@@ -514,4 +514,6 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
                            c, site_dir, f"host/{h}/config-push-key"))})
     if c.problems:
         raise ModelError(c.problems)
-    return replace(site, findings=check_findings(site))
+    loaded = replace(site, findings=check_findings(site))
+    loaded.cache.update(site.cache)  # the findings change no derived value
+    return loaded

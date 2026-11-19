@@ -1307,5 +1307,6 @@ class Site:
     site_ca_cert: str | None = None
     ssh_ca_public: str | None = None
     foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
-    # Derived views, memoised per loaded site; never part of equality.
-    cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    # Derived views, memoised per loaded site; never part of equality, and never carried by
+    # `replace`: a replaced field may change any of them.
+    cache: dict[Any, Any] = field(default_factory=dict, init=False, compare=False, repr=False)

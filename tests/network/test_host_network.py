@@ -17,7 +17,7 @@ WATCHDOG = ROOT / ("collections/ansible_collections/fundament/network/roles/wg_f
 
 def _swap(site, host, *interfaces):
     hosts = {**site.hosts, host: replace(site.hosts[host], interfaces=interfaces)}
-    return replace(site, hosts=hosts, cache={})
+    return replace(site, hosts=hosts)
 
 
 def _iface(name, kind="ethernet", **fields):
