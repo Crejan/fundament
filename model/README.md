@@ -485,8 +485,11 @@ port) published on host `via`'s address on `segment` by DNAT, on `port`
 <name>}` or `any`); `via` is not a provider (an appliance may remap its own
 endpoint to another port on a segment it provides it on), and the port is
 free there: no endpoint `via` provides on `segment` and no other forward
-takes the same protocol and port. This is distinct
-from `exposure`, which is an address on a public segment.
+takes the same protocol and port. `segment` may be a list on an appliance: the
+first holds the published address, every further segment takes the same address
+and port on its own interface (the free-port rule holds on each). A declared flow
+to the service also reaches a non-appliance forward's published address. This is
+distinct from `exposure`, which is an address on a public segment.
 
 Product types and what a binding sets: `dhcp` (`reservations`,
 `owns_subnets`, both true), `pxe`, `dns` (`suffixes`: extra domains a host's FQDN label

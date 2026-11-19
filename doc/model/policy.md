@@ -40,7 +40,12 @@ derives its own: every segment it gateways with a pass out of the site leaves
 masqueraded on its public interfaces (the OPNsense area `outbound`), and a
 pass into its WireGuard star from a prefix the spokes do not route back leaves
 masqueraded on the tunnel: what a spoke routes back is the tunnel segment and
-its peer entry's `allowed`, so no fact beside the peers says it. `nat(site, host)` lists
+its peer entry's `allowed`, so no fact beside the peers says it. The
+destination's own firewall sees such a flow from the appliance's tunnel
+address: `host_rules(site, host)` is `flows_to` with each masqueraded source
+replaced by that address, on that flow's rule alone, and is what the host and
+guest ufw rows, the hub firewall's metrics sources and the allow-lists built
+from flow sources read. `nat(site, host)` lists
 the masquerade segments a host gateways and the forwards that name it as
 `via` ([services.md#forwards](services.md#forwards)).
 

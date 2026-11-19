@@ -26,6 +26,8 @@ forward is `pass`: no filter rule beside it. Its source and destination are cont
 nested from dotted fields. The box's automatic NAT rules show in a search and are never foreign.
 A forward onto the box's own address is its own port remap and takes no source NAT; a pass into
 the WireGuard star from a prefix the spokes do not route back is masqueraded on the tunnel.
+A forward on a list of segments is one port forward per segment, on its interface (an IPsec
+pool's on `enc0`), all to the same address.
 A Kea subnet that stands by a derived one's prefix is adopted under its uuid (Kea refuses a second
 subnet of one prefix), its reservations kept; the first rewrite is a takeover.
 

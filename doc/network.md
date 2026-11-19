@@ -198,7 +198,7 @@ name, and converges area by area. A non-disposable box needs
 |---|---|
 | `rule`, `alias` | `flows_between_segments` with the box's own inbound set (`own`), in order, `sequence` following from `opnsense_converge_sequence_base`; several prefixes become an alias named by their digest, a host name a `host` alias; a portal source is the zone's table `__captiveportal_zone_<zone_id>`; a listener on a segment the box does not gateway (an uplink) renders on its interface there |
 | `outbound` | each served segment with an IPv4 pass out of the site, masqueraded on every interface on a `public` segment; each forward into a tunnel (the listener behind a WireGuard peer or a tunnel gateway), masqueraded on the tunnel; each pass into a WireGuard tunnel from a prefix its spokes do not route back (the tunnel segment and the spoke's peer entry for the box, `allowed`), masqueraded on the tunnel toward the flow's destination; source NAT set to `hybrid` |
-| `forward` | each forward whose `via` is the box: its port on the box's address on the forward's segment to the listener, `pass` so no filter rule follows; a service the box provides itself remapped from its endpoint's port to the forward's, onto its own address there |
+| `forward` | each forward whose `via` is the box: its port on the box's address on the forward's segment to the listener, `pass` so no filter rule follows; a service the box provides itself remapped from its endpoint's port to the forward's, onto its own address there; a forward on a list of segments once per segment, on its interface (an IPsec pool's: `enc0`), to the same address |
 | `host` | `site_names`, live names, A records |
 | `subnet4` | the segments it gateways with `dhcp`: `dhcp_pool`, `dhcp_options` |
 | `reservation` | the leasing attachments on those segments, a static row's outside the pool |
@@ -364,8 +364,8 @@ keep `days` short.
 | an `idp` service with a public publication, or an `oidc-issuer` provider | `services.yml`, `site.yml` | model | the portal's issuer |
 | flows | `policy.yml` | model | every rule on the appliance; `{multicast}`, `{fqdn}` targets and `{portal}` sources are the appliance's alone |
 | an `ikev2` or `wireguard` service `provided_by` the appliance on its uplink, and a flow to it | `services.yml`, `policy.yml` | model | the WAN listeners, on the uplink's interface |
-| a forward with `via: <fw>` | `services.yml` | model | a port forward; into a tunnel also a source NAT on it; on a service `provided_by` the box, its own port remap (another `port` than the endpoint's) |
-| a spoke's wireguard peer entry for the box, `allowed` | `hosts/<spoke>.yml` | model | what the spoke routes back; a pass from any other prefix is masqueraded on the tunnel |
+| a forward with `via: <fw>` | `services.yml` | model | a port forward; into a tunnel also a source NAT on it; on a service `provided_by` the box, its own port remap (another `port` than the endpoint's); `segment` as a list takes it on each segment's interface |
+| a spoke's wireguard peer entry for the box, `allowed` | `hosts/<spoke>.yml` | model | what the spoke routes back; a pass from any other prefix is masqueraded on the tunnel, and the spoke's own firewall admits the box's tunnel address for that flow |
 | a `public` segment the appliance holds an address on | `segments.yml`, `attachments/` | model | where `outbound` masquerades |
 | `portal.zone_id` | `segments.yml` | int | the zone whose table a `{portal}` source names; default 0 |
 

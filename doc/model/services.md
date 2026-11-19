@@ -41,6 +41,20 @@ appliance as `via` it is the appliance's port forward (area `forward`), and a
 listener behind a tunnel of the appliance also gets a source NAT on the tunnel,
 so its reply returns that way ([../network.md#the-appliance](../network.md#the-appliance)).
 
+On an appliance `segment` may be a list: the first segment holds the
+published address, and every further one takes the same address and port on
+its own interface, an IPsec pool on the IPsec group. Clients there reach a
+listener on another segment's address (a portal's login name) on the same
+port; one forward is one address, so a refusal names a segment the appliance
+holds no address on, and only an appliance takes a list.
+
+A declared flow to a service reaches it where a forward through another host
+publishes it too: the via host's address on the forward's segment, on the
+forward's port. So a flow to a licence server on a hub's bridge renders at
+the appliance toward the hub's tunnel address. The via host's own firewall
+takes no rule (the DNAT passes the traffic by it), and an appliance's own
+forward needs none (its `pass`).
+
 `from` is required: a segment, a foreign row or `any`, so nobody publishes a
 port to everyone by leaving a key out. The node writes one DNAT rule per IPv4
 prefix, and retires a rule that left the model or changed its source or port.
@@ -50,7 +64,8 @@ through an Incus host, whose proxy device takes none.
 The forwarded port must be free on the `via` host's address on the
 segment: a forward whose protocol and port fall inside an endpoint (port
 ranges included) of any service `via` provides there is refused, and so
-is a second forward on the same `via`, segment, protocol and port. The
+is a second forward on the same `via`, segment, protocol and port, on each
+segment a list names. The
 collision is per protocol: a udp forward beside a tcp endpoint of the same
 number is fine. The check runs after the service and DHCP checks, whose
 providers it reads.
