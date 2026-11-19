@@ -12,6 +12,7 @@ from .entities import (
     ADMIN_SOURCES,
     ANY,
     AT_HOST,
+    AT_ROUTER,
     FLOW_PLACES,
     ORDERS,
     SITE_CALLERS,
@@ -50,20 +51,23 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
                 raw, where, ("from", "to", "action"),
                 ("log", "order", "description", "category", "at", "ports")):
             continue
-        source = ref_of(c, raw["from"], f"{where} from", ("group", "segment", "host", "foreign"))
+        source = ref_of(c, raw["from"], f"{where} from",
+                        ("group", "segment", "host", "foreign", "portal"))
         target = ref_of(c, raw["to"], f"{where} to",
-                        ("service", "segment", "internet", "interface", "foreign"))
+                        ("service", "segment", "internet", "interface", "foreign", "multicast",
+                         "fqdn"))
         action = c.text(raw, "action", where, choices=ACTIONS)
         order = c.text(raw, "order", where, default="normal", choices=ORDERS)
         if source and target and action and order:
             flows.append(Flow(name, source, target, action, c.flag(raw, "log", where), order,
                               position, c.text(raw, "description", where, default=None),
                               c.text(raw, "category", where, default=None, pattern=NAME),
-                              at=_places(c, raw, where),
+                              at=_places(c, raw, where, source),
                               ports=_flow_ports(c, raw, target, where)))
             if source.kind == "foreign" and target.kind == "foreign":
                 c.add(f"{where}: from a foreign row to a foreign row crosses nothing of the site")
-            if flows[-1].at == (AT_HOST,) and target.kind in ("foreign", "internet"):
+            if flows[-1].at == (AT_HOST,) and target.kind in ("foreign", "internet",
+                                                               "multicast", "fqdn"):
                 c.add(f"{where}: at host, but no host's firewall sees traffic toward "
                       f"{target.name}; it renders nowhere")
     for name, raw in table(c, data, "command_callers", "policy.yml"):
@@ -73,26 +77,31 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
     return groups, tuple(flows), callers
 
 
-def _places(c: Check, raw: dict, where: str) -> tuple[str, ...]:
-    """fix-a: `at`, where the flow renders; by default on both the router and the hosts."""
+def _places(c: Check, raw: dict, where: str, source: Ref | None) -> tuple[str, ...]:
+    """fix-a: `at`, where the flow renders; by default on both the router and the hosts. A
+    portal's signed-in clients are a table of the appliance: router only."""
+    portal = source is not None and source.kind == "portal"
     if "at" not in raw:
-        return FLOW_PLACES
+        return (AT_ROUTER,) if portal else FLOW_PLACES
     places = c.names(raw, "at", where)
     bad = [p for p in places if p not in FLOW_PLACES]
     if bad or not places:
         c.add(f"{where}: at is a list of {' and '.join(FLOW_PLACES)}, not {list(places)}")
         return FLOW_PLACES
+    if portal and AT_HOST in places:
+        c.add(f"{where}: from a portal renders at the router only; no host's firewall knows "
+              "who signed in")
     return tuple(p for p in FLOW_PLACES if p in places)
 
 
 def _flow_ports(c: Check, raw: dict, target: Ref | None, where: str) -> tuple[FlowPort, ...]:
-    """fix-a: `ports`, a flow to a whole segment or foreign row narrowed; a service has its
-    endpoints for that."""
+    """fix-a: `ports`, a flow to a whole segment, a foreign row, a multicast group or a host
+    name narrowed; a service has its endpoints for that."""
     if "ports" not in raw:
         return ()
-    if target is not None and target.kind not in ("segment", "foreign"):
-        c.add(f"{where}: ports narrow a flow to a segment or a foreign row; a {target.kind} "
-              "says its own")
+    if target is not None and target.kind not in ("segment", "foreign", "multicast", "fqdn"):
+        c.add(f"{where}: ports narrow a flow to a segment, a foreign row, a multicast group "
+              f"or a host name; a {target.kind} says its own")
         return ()
     rows = raw["ports"]
     if not isinstance(rows, list) or not rows:

@@ -1,19 +1,30 @@
 ---
 # One appliance's whole run: refuse an unconfirmed target, read what stands, resolve the
-# hand-made subnets the model's reservations point at, say what the repo did not derive, stop
-# at a hand-made item that holds a row (unless this run takes them over), converge.
+# hand-made subnets the model's reservations point at and adopt the ones the model owns, say
+# what the repo did not derive, stop at a hand-made item that holds a row (unless this run
+# takes them over), converge.
 
 - name: Check who this run is allowed to write to
   ansible.builtin.import_tasks: guard.yml
 
-- name: Read the appliance's subnets, reservations and overrides
+- name: Refuse an appliance too old for the NAT areas
+  ansible.builtin.include_tasks: probe_nat.yml
+  when: opnsense_converge_items | dict2items | selectattr('value') | map(attribute='key')
+        | intersect(['outbound', 'forward']) | length > 0
+
+- name: Read what the appliance holds of the areas this run owns
   ansible.builtin.include_tasks: search.yml
 
-- name: Resolve the reservations and patches against the appliance's subnets
+# The derived rules' sequences past the base; a reservation on a hand-made subnet points at
+# it, a subnet the model owns that already stands by prefix is adopted under its own uuid.
+- name: Resolve the items against what stands
   ansible.builtin.set_fact:
     opnsense_converge_wanted: >-
-      {{ opnsense_converge_items | fundament.network.opnsense_resolve_subnets(
-           opnsense_converge_subnets, opnsense_converge_found.subnet4) }}
+      {{ opnsense_converge_items
+         | fundament.network.opnsense_sequence(opnsense_converge_sequence_base)
+         | fundament.network.opnsense_resolve_subnets(
+             opnsense_converge_subnets, opnsense_converge_found.subnet4)
+         | fundament.network.opnsense_adopt_subnets(opnsense_converge_found.subnet4) }}
     opnsense_converge_wanted_patches: >-
       {{ opnsense_converge_patches | fundament.network.opnsense_resolve_patches(
            opnsense_converge_subnets, opnsense_converge_found.subnet4) }}
@@ -33,8 +44,8 @@
   ansible.builtin.assert:
     that: opnsense_converge_foreign.takeover | length == 0 or opnsense_converge_takeover or ansible_check_mode
     fail_msg: >-
-      {{ opnsense_converge_foreign.takeover | length }} hand-made item(s) hold a row's MAC, address
-      or name (the takeover lines above). Run again with -e opnsense_converge_takeover=true, after a
+      {{ opnsense_converge_foreign.takeover | length }} hand-made item(s) hold a row's MAC, address,
+      name, prefix or NAT (the takeover and adopt lines above). Run again with -e opnsense_converge_takeover=true, after a
       --check run has shown the steps.
     quiet: true
 

@@ -34,8 +34,10 @@ site role until the model carries the relation (home-fix-b, deferred).
 
 ## NAT
 
-`masquerade` on a `backend` segment is the one NAT mechanism: the segment's
-gateway host NATs it out of its own default route. `nat(site, host)` lists
+`masquerade` on a `backend` segment is the NAT a gateway host does: the segment's
+gateway host NATs it out of its own default route. The segment appliance
+derives its own: every segment it gateways with a pass out of the site leaves
+masqueraded on its public interfaces (the OPNsense area `outbound`). `nat(site, host)` lists
 the masquerade segments a host gateways and the forwards that name it as
 `via` ([services.md#forwards](services.md#forwards)).
 
@@ -56,11 +58,27 @@ A flow's `to` takes, besides a service and a segment:
   interface stays host-only, since only its host can match it.
 - `{foreign: <name>}`: a row of `foreign`, prefixes that are no segment of the
   site ([Foreign prefixes](#foreign-prefixes)).
+- `{multicast: <group address>}`: a group on the source's own segment (mDNS,
+  `224.0.0.251` udp 5353). It renders on the appliance, on the source segment's
+  interface; nothing crosses.
+- `{fqdn: <name>}`: a host name outside the site, which the appliance resolves
+  (an OPNsense `host` alias), in both families, for a pass or a block. It
+  renders on the appliance only; `Rule.fqdn` names it and `destinations` stays
+  empty, which here never means any address.
 
-A flow to a segment or a foreign row takes `ports`, a list of `{proto, port?,
+A flow to a segment, a foreign row, a multicast group or a host name takes `ports`, a list of `{proto, port?,
 icmp_types?}`: every host's port on that segment, for what lands on whichever
 machine the day decides. A service says its own through its endpoints, and a
 service-less target otherwise means every port.
+
+## Portal clients
+
+`from: {portal: <segment>}` is the clients the segment's captive portal signed
+in: the appliance's table of the zone (`portal.zone_id`), `Rule.portal`. It
+renders at the router only, defaults to `at: [router]` and refuses `host`: no
+host's firewall knows who signed in. A flow from the plain segment stays the
+whole segment. The Aerleon export and `verdict` leave such a rule, and one to
+a host name, out: neither has a rendering there.
 
 ## Where a flow renders
 
@@ -101,6 +119,12 @@ site declares still renders.
 A block also reaches the appliance toward a segment it does not gateway, since
 a client's default route crosses it; an allow toward one does not, since the way
 there is another host's.
+
+A flow to a service the appliance itself provides on a segment it does not
+gateway (an uplink: the IKE, ESP and WireGuard listeners, types `ikev2` and
+`wireguard`) renders on the appliance's interface there, allow or block; a
+source on a segment the appliance gateways keeps its own interface, where it
+enters.
 
 ICMP endpoints narrow to `icmp_types`; a flow may carry a `category` for
 generated diagrams.
@@ -264,7 +288,14 @@ How a flow becomes rules (per family, protocol, ports and ICMP types; the
 host's inbound set and the appliance's forward set; the sort order) is the
 README's, `policy.yml`. Load-bearing: rules sort by order class, then deny
 and reject before allow, then declaration order; derived flows come after
-every declared one in their class.
+every declared one in their class. A `late` block that overlaps a derived
+allow (a packet matches both: family, interface, protocol, ports, a source and
+a destination meet; a host name meets anything outside the site) sorts in the
+derived flows' class, so it precedes the pass rather than lying dead behind
+it: a block of named internet endpoints renders ahead of the egress pass.
+
+`esp` is a protocol without ports, in both families, beside `tcp`, `udp`,
+`icmp` and `icmpv6`.
 
 ## Aerleon
 

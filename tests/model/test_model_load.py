@@ -29,7 +29,7 @@ def test_the_example_site_loads_every_entity(site):
     assert sorted(site.services) == ["anchor", "bastion", "booking", "dhcp", "directory",
                                      "files", "handbook", "issuer", "login", "logs", "metrics",
                                      "netboot", "node-metrics", "pages", "proxy", "resolver",
-                                     "sshd", "time", "wiki"]
+                                     "sshd", "time", "wg-listen", "wiki"]
     assert site.services["bastion"].exposure.segment == "uplink"
     assert sorted(site.groups) == ["admin-sources", "operators", "ssh-forwarding-closed",
                                    "ssh-forwarding-open", "staff", "visitors"]

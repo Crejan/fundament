@@ -10,7 +10,7 @@ from typing import Any
 from fundament_secrets.errors import RefError
 from fundament_secrets.refs import parse_ref
 
-from ._check import NAME, Check
+from ._check import DOTTED, NAME, Check
 from .entities import ANY, INTERNET, KernelBlock, Ref, Site
 from .yamlio import read_yaml
 
@@ -79,6 +79,24 @@ def ref_of(c: Check, value: Any, where: str, kinds: tuple[str, ...]) -> Ref | No
 
 def check_ref(c: Check, site: Site, ref: Ref, where: str) -> None:
     if ref.kind == "internet":
+        return
+    if ref.kind == "multicast":
+        try:
+            group = ipaddress.ip_address(ref.name).is_multicast
+        except ValueError:
+            group = False
+        if not group:
+            c.add(f"{where}: {ref.name} is no multicast group address")
+        return
+    if ref.kind == "fqdn":
+        if "." not in ref.name or not DOTTED.fullmatch(ref.name):
+            c.add(f"{where}: {ref.name} is no host name with a domain")
+        return
+    if ref.kind == "portal":
+        if ref.name not in site.segments:
+            c.add(f"{where}: no such segment {ref.name}")
+        elif site.segments[ref.name].portal is None:
+            c.add(f"{where}: segment {ref.name} has no captive portal")
         return
     if ref.kind == "interface":
         host, _, name = ref.name.partition("/")

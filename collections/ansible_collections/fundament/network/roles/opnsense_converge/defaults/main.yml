@@ -5,8 +5,9 @@ opnsense_converge_timeout: 60
 opnsense_converge_target_confirmed: ""
 opnsense_converge_tag: "[fundament]"
 opnsense_converge_seed_prefix: ""
-opnsense_converge_areas: [alias, rule, host, subnet4, reservation, unbound_general, kea_general, trust,
-                          ipsec]
+opnsense_converge_areas: [alias, rule, outbound, forward, host, subnet4, reservation, unbound_general,
+                          kea_general, trust, ipsec]
+opnsense_converge_sequence_base: 1000
 opnsense_converge_force_apply: []
 opnsense_converge_takeover: false
 opnsense_converge_cert_days: 365

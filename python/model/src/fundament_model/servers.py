@@ -60,6 +60,8 @@ def _first(rules: list[Rule], source: Network, address: str, proto: str,
     for r in rules:
         if r.family != source.version or (r.proto != "any" and r.proto != proto):
             continue
+        if r.fqdn or r.portal:
+            continue  # a name resolves on the appliance, a portal signs in there: unjudged
         if r.ports is not None and not r.ports.first <= port <= r.ports.last:
             continue
         if not any(source.subnet_of(ipaddress.ip_network(n)) for n in r.sources):

@@ -35,7 +35,9 @@ BIOS_KEYS = frozenset({"boot_mode", "secure_boot", "virtualization", "iommu", "s
                        "tpm"})
 PORT_PROTOS = frozenset({"tcp", "udp"})
 ICMP_FAMILY = {"icmp": 4, "icmpv6": 6}  # an ICMP endpoint exists in one family only
-PROTOS = PORT_PROTOS | frozenset(ICMP_FAMILY)
+# An IP protocol with neither ports nor ICMP types, in both families (an IPsec listener's ESP).
+PLAIN_PROTOS = frozenset({"esp"})
+PROTOS = PORT_PROTOS | frozenset(ICMP_FAMILY) | PLAIN_PROTOS
 VDEVS = frozenset({"single", "mirror", "raidz1", "raidz2", "raidz3"})
 POOL_KEYS = frozenset({"file", "prompt", "none"})
 # The pool root properties a site sets; the cipher and the creation-only ones are the
@@ -74,6 +76,10 @@ ICMP_TYPES = frozenset({"echo-request", "echo-reply", "destination-unreachable",
                         "neighbor-solicitation", "neighbor-advertisement"})
 EGRESS = frozenset({"allow", "deny"})
 INTERNET = "internet"  # the reserved flow target: every address outside the site's prefixes
+# Flow targets the segment appliance alone matches: a multicast group on the source's own
+# segment, a host name its firewall resolves.
+MULTICAST = "multicast"
+FQDN = "fqdn"
 # The reserved source group the product reads for trusted admin sources (the jail's ignore
 # list, the connection projection); its members are site data.
 ADMIN_SOURCES = "admin-sources"
@@ -708,8 +714,9 @@ class Service:
 
 @dataclass(frozen=True)
 class Ref:
-    """A reference by kind: group, segment, host, service, internet, foreign, or interface
-    (name `<host>/<interface>`)."""
+    """A reference by kind: group, segment, host, service, internet, foreign, interface
+    (name `<host>/<interface>`), multicast (a group address), fqdn (a host name), or portal
+    (a segment whose captive portal signed the client in)."""
     kind: str
     name: str
 

@@ -1,0 +1,33 @@
+---
+# The NAT areas need source NAT's mode on the API and the port forwards' controller,
+# which came together: a source NAT read without `snat_mode` is an older box, where a
+# port forward set would answer with no such endpoint.
+
+- name: Read the source NAT settings
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ opnsense_converge_nat.probe_path }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200, 404]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_nat_probe
+
+- name: Refuse an appliance older than the NAT areas need
+  ansible.builtin.assert:
+    that:
+      - opnsense_converge_nat_probe.status | default(0) == 200
+      - "'snat_mode' in (opnsense_converge_nat_probe | fundament.network.opnsense_settings_node('filter', 'settings.nat'))"
+    fail_msg: >-
+      {{ inventory_hostname }} answers {{ opnsense_converge_nat.probe_path }} with status
+      {{ opnsense_converge_nat_probe.status | default('none') }} and no `snat_mode`: the outbound and
+      forward areas need OPNsense {{ opnsense_converge_nat.minimum }} or later. Update the
+      appliance, or take outbound and forward out of opnsense_converge_areas.
+    quiet: true

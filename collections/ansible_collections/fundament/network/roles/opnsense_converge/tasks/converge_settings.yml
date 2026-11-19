@@ -49,7 +49,9 @@
 
 - name: "Build the {{ area.name }} request body"
   ansible.builtin.set_fact:
-    opnsense_converge_settings_body: "{{ {area.key: {area.subkey: opnsense_converge_settings[area.name]}} }}"
+    opnsense_converge_settings_body: >-
+      {{ opnsense_converge_settings[area.name]
+         | fundament.network.opnsense_settings_body(area.key, area.subkey) }}
 
 - name: "Write {{ area.name }}"
   ansible.builtin.uri:

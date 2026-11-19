@@ -154,13 +154,20 @@ def _flow_rules(site: Site, flow: Flow) -> list[Rule]:
     return _all_rules(site)[flow.name]
 
 
+def _forward_rules(site: Site) -> list[Rule]:
+    """The appliance's forward set without what only the OPNsense renderer matches: an Aerleon
+    term has no host name, and the segment's whole prefix would admit more than a portal's
+    signed-in clients."""
+    return [r for r in flows_between_segments(site) if not (r.fqdn or r.portal)]
+
+
 def _all_rules(site: Site) -> dict[str, list[Rule]]:
     if "flow-rules" not in site.cache:
         rules: dict[str, list[Rule]] = defaultdict(list)
         for host in sorted(site.hosts):
             for r in flows_to(site, host):
                 rules[r.flow].append(r)
-        for r in flows_between_segments(site):
+        for r in _forward_rules(site):
             rules[r.flow].append(r)
         site.cache["flow-rules"] = rules
     return site.cache["flow-rules"]
@@ -300,7 +307,7 @@ def aerleon_export(site: Site, targets: dict[str, dict[str, str]] | None = None
     for segment in routed_segments(site):
         rec = router(site, addrs, segment)
         routers[rec.owner][segment] = rec.interface
-    rules = flows_between_segments(site)
+    rules = _forward_rules(site)
     for appliance, iface_names in sorted(routers.items()):
         own = [r for r in rules if r.interface is None or r.interface in iface_names]
         policy = _policy(site, token("forward", appliance), own,

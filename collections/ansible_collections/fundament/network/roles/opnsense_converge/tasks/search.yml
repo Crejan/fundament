@@ -1,6 +1,7 @@
 ---
-# Every item of each area with a search path, read whole into
-# opnsense_converge_found ({area: [row]}). Not part of the converge, which reads
+# Every item of each area with a search path that this run owns, and the subnets always
+# (a reservation resolves against them), read whole into opnsense_converge_found
+# ({area: [row]}). Not part of the converge, which reads
 # only the uuids it derived: a consumer searches to resolve a hand-made
 # reference (a subnet's uuid by CIDR) or to find the hand-made items a takeover
 # replaces. Read-only, so check_mode: false and --check still sees the box.
@@ -20,7 +21,9 @@
     validate_certs: "{{ opnsense_converge_validate_certs }}"
     timeout: "{{ opnsense_converge_timeout }}"
     status_code: [200]
-  loop: "{{ opnsense_converge_endpoints | selectattr('search_path', 'defined') | list }}"
+  loop: "{{ opnsense_converge_endpoints | selectattr('search_path', 'defined')
+            | selectattr('name', 'in', (opnsense_converge_items | dict2items | selectattr('value')
+                                         | map(attribute='key') | list) + ['subnet4']) | list }}"
   loop_control:
     label: "{{ item.name }}"
   delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"

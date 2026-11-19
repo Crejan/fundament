@@ -79,3 +79,31 @@ flows:
     ports: [{proto: tcp, port: 8443}]
     action: allow
     description: Whichever office machine shows the demo.
+  # opnsense-rules: what only the appliance matches.
+  mdns-office:
+    from: {segment: office}
+    to: {multicast: 224.0.0.251}
+    ports: [{proto: udp, port: 5353}]
+    action: allow
+    description: Office clients browse and announce services on their own segment.
+  visitors-not-tracker:
+    from: visitors
+    to: {fqdn: tracker.example.net}
+    action: deny
+    order: late
+    description: Late, yet ahead of the guests' egress pass it overlaps.
+  office-mirror:
+    from: {segment: office}
+    to: {fqdn: mirror.example.org}
+    ports: [{proto: tcp, port: 443}]
+    action: allow
+  wg-in:
+    from: any
+    to: {service: wg-listen}
+    action: allow
+    description: Peers dial the appliance's WireGuard listener on the uplink.
+  portal-wiki:
+    from: {portal: guest}
+    to: {service: wiki}
+    action: allow
+    description: Guests the portal signed in reach the wiki; the rest of the segment does not.

@@ -228,6 +228,7 @@ def _atoms(site: Site, flow: Flow) -> list[Atom]:
         if ICMP_FAMILY.get(d.proto, d.network.version) != d.network.version:
             continue  # ICMP and ICMPv6 each exist in one family only
         kind = (f"interface:{flow.target.name}" if d.anywhere
+                else f"fqdn:{d.fqdn}" if d.fqdn
                 else INTERNET if d.segment == INTERNET else "net")
         out += [(net, (kind, d.network), d.proto, d.ports, d.icmp_types)
                 for net in sources if net.version == d.network.version]

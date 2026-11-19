@@ -5,7 +5,12 @@ Writes an OPNsense appliance over its MVC API from the model. Runs in
 
 Inputs: bound items, settings, patches, subnets and the inactive areas (`fundament_model.opnsense`), the URL, the API
 pair, `disposable`; per host `opnsense_converge_areas`, `_delegate`, `_validate_certs`,
-`_seed_prefix`; by level `_cert_days`, `_cert_renew_days`; given with `-e`: `_target_confirmed`, `_takeover`.
+`_seed_prefix`, `_sequence_base`; by level `_cert_days`, `_cert_renew_days`; given with `-e`:
+`_target_confirmed`, `_takeover`.
+
+Order: the derived filter rules, source NAT and port forwards hold sequences `_sequence_base` + 1
+to + N (default 1000) in the model's order, compared like any field. A hand-made rule sits ahead
+of the derived block below the base, after it above the block.
 
 Traps: `setBase` is an upsert that takes a caller's uuid, so identity is derived and `add<Item>` is
 never called; a changed seed writes a second item. The uuid is v4-shaped because `isUUID` rejects
@@ -14,6 +19,13 @@ validation failure is HTTP 200 with result `failed`. Under `no_log` a failure sa
 `opnsense_failures` reports a safe subset, never the arguments or a message that may quote a value.
 A select field reads back as a map, and a multi-valued one in OPNsense's own order and separator, so
 compare as sets. A key named `get` or `update` is dict's method to Jinja. Nothing is pruned.
+
+`outbound` and `forward` need OPNsense 26.1 or later (`tasks/probe_nat.yml`). Source NAT in the
+default `automatic` mode ignores a written rule, so the `source_nat` root goes to `hybrid`. A
+forward is `pass`: no filter rule beside it. Its source and destination are containers, written
+nested from dotted fields. The box's automatic NAT rules show in a search and are never foreign.
+A Kea subnet that stands by a derived one's prefix is adopted under its uuid (Kea refuses a second
+subnet of one prefix), its reservations kept; the first rewrite is a takeover.
 
 `trust` and `ipsec` need OPNsense 25.7 or later (the remote's `cacerts`); an older box is refused
 before any write (`tasks/probe.yml`). Without a site CA both are inactive, reported, and the

@@ -210,7 +210,6 @@ networks:
     values:
     - address: 198.51.100.138/32
     - address: 2001:db8:0:40::138/128
-    - address: 198.51.100.66/32
   service-login:
     values:
     - address: 198.51.100.2/32
@@ -219,6 +218,9 @@ networks:
     - address: 192.0.2.20/32
     - address: 2001:db8:0:10::20/128
     - address: 198.51.100.65/32
+  service-wg-listen:
+    values:
+    - address: 198.51.100.194/32
   foreign-partner:
     values:
     - address: 203.0.113.128/25
@@ -439,6 +441,9 @@ services:
   - port: 9000
     protocol: tcp
   anchor-udp:
+  - port: 51820
+    protocol: udp
+  wg-listen-udp:
   - port: 51820
     protocol: udp
   flow-visitors-demo-tcp:

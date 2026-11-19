@@ -11,7 +11,7 @@ from ansible_collections.fundament.network.plugins.filter import opnsense as f
 
 from fundament_model import opnsense as model
 from fundament_model.bindings import bind_opnsense_captive_portal
-from fundament_model.policy import flows_between_segments
+from fundament_model.policy import flows_between_segments, flows_to
 from fundament_model.query import addresses
 
 UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
@@ -181,3 +181,167 @@ def test_without_a_site_ca_trust_and_ipsec_are_inactive(site):
         "trust: inactive: no site CA", "ipsec: inactive: no site CA"]
     assert not {"ca", "cert", "ipsec_pool"} & set(model.items(site, "fw", "[t]", "",
                                                              ["trust", "ipsec"]))
+
+
+# opnsense-rules: the whole appliance policy from the model
+
+def _rules(site, host="fw"):
+    rules, aliases = model.rules_and_aliases(site, host, "[t]", "")
+    return rules, {a["fields"]["name"]: a["fields"] for a in aliases}
+
+
+def _of(rules, flow):
+    return [r["fields"] for r in rules if r["description"].split()[1] == flow]
+
+
+def test_a_multicast_group_renders_on_the_source_segment(site):
+    rules, _ = _rules(site)
+    (mdns,) = _of(rules, "mdns-office")
+    assert (mdns["interface"], mdns["destination_net"], mdns["protocol"],
+            mdns["destination_port"]) == ("opt2", "224.0.0.251/32", "UDP", "5353")
+
+
+def test_a_host_name_is_a_host_alias_in_both_families(site):
+    rules, aliases = _rules(site)
+    blocks = _of(rules, "visitors-not-tracker")
+    assert {r["ipprotocol"] for r in blocks} == {"inet"}  # the guests have no IPv6 prefix
+    assert all(r["action"] == "block" for r in blocks)
+    alias = aliases[blocks[0]["destination_net"]]
+    assert (alias["type"], alias["content"]) == ("host", ["tracker.example.net"])
+    passes = _of(rules, "office-mirror")
+    assert {r["ipprotocol"] for r in passes} == {"inet", "inet6"}
+    assert aliases[passes[0]["destination_net"]]["content"] == ["mirror.example.org"]
+
+
+def test_a_late_block_precedes_the_derived_pass_it_overlaps(site):
+    rules, _ = _rules(site)
+    order = [r["description"].split()[1] for r in rules]
+    assert order.index("visitors-not-tracker") < order.index("egress-guest")
+
+
+def test_the_sequence_base_moves_the_derived_block():
+    items = {"rule": [{"uuid": "a", "fields": {"sequence": "1"}},
+                      {"uuid": "b", "fields": {"sequence": "2"}}], "host": [{"fields": {}}]}
+    out = f.opnsense_sequence(items, 1000)
+    assert [r["fields"]["sequence"] for r in out["rule"]] == ["1001", "1002"]
+    assert out["host"] == items["host"]
+    with pytest.raises(AnsibleFilterError, match="past 999999"):
+        f.opnsense_sequence(items, 999998)
+
+
+def test_a_listener_renders_where_the_appliance_listens(site, second):
+    rules, _ = _rules(site)
+    (wg,) = [r for r in _of(rules, "wg-in") if r["ipprotocol"] == "inet"]
+    assert (wg["interface"], wg["source_net"], wg["destination_port"]) == (
+        "wan", "0.0.0.0/0", "51820")
+    ike = {(r["protocol"], r["destination_port"]) for r in _of(_rules(second)[0], "ike-in")
+           if r["ipprotocol"] == "inet"}
+    assert ike == {("UDP", "500"), ("UDP", "4500"), ("ESP", "")}
+
+
+def test_a_portal_source_is_the_zone_table_and_the_segment_stays_whole(site):
+    rules, _ = _rules(site)
+    signed = _of(rules, "portal-wiki")
+    assert {(r["interface"], r["source_net"]) for r in signed} == {
+        ("opt3", "__captiveportal_zone_0")}
+    plain = _of(rules, "visitors-to-bastion")
+    assert {r["source_net"] for r in plain} == {"192.0.2.128/26"}
+    # No host's firewall can tell a signed-in client.
+    assert not [r for r in flows_to(site, "jump") if r.flow == "portal-wiki"]
+
+
+def test_outbound_masquerades_leaving_segments_and_a_tunnelled_forward(site):
+    out = model.items(site, "fw", "[t]", "", ["alias", "outbound"])["outbound"]
+    public = {(r["fields"]["interface"], r["fields"]["source_net"]) for r in out
+              if r["fields"]["interface"] == "wan"}
+    assert public == {("wan", "192.0.2.0/26"), ("wan", "192.0.2.64/26"),
+                      ("wan", "192.0.2.128/26")}
+    (tunnel,) = [r["fields"] for r in out if r["fields"]["interface"] != "wan"]
+    pages = next(a.address for a in addresses(site, "spoke1") if a.segment == "remote")
+    assert (tunnel["interface"], tunnel["destination_net"], tunnel["source_net"],
+            tunnel["target"]) == ("opt4", pages, "203.0.113.128/25", "")
+    assert [r["fields"]["sequence"] for r in out] == [str(n) for n in range(1, len(out) + 1)]
+    assert model.settings(site, "fw", ["outbound"]) == {"source_nat": {"snat_mode": "hybrid"}}
+
+
+def test_a_forward_publishes_a_port_on_the_appliance(site):
+    fwd = model.items(site, "fw", "[t]", "", ["forward"])["forward"]
+    proxy = next(r for r in fwd if "proxy" in r["description"])
+    jump = next(a.address for a in addresses(site, "jump") if a.segment == "office")
+    assert {k: proxy["fields"][k] for k in ("interface", "destination.port", "target",
+                                            "local-port", "source.network", "pass")} == {
+        "interface": "wan", "destination.port": "443", "target": jump, "local-port": "443",
+        "source.network": "any", "pass": "pass"}
+    assert proxy["fields"]["descr"] and "description" not in proxy["fields"]
+    body = f.opnsense_write_body({"uuid": "u", "fields": proxy["fields"]}, "rule")["body"]
+    assert body["rule"]["destination"]["port"] == "443"
+
+
+def test_a_hand_made_forward_is_taken_over():
+    item = {"uuid": "mine", "description": "d",
+            "fields": {"interface": "wan", "protocol": "tcp", "destination.port": "443"}}
+    found = f.opnsense_foreign({"forward": [item]}, {"forward": [
+        {"uuid": "hand", "interface": "wan", "protocol": "TCP", "destination.port": "443"},
+        {"uuid": "auto", "is_automatic": True, "interface": "wan", "protocol": "tcp",
+         "destination.port": "443"}]})
+    assert [e["uuid"] for e in found["takeover"]] == ["hand"] and not found["foreign"]
+
+
+def test_an_appliance_bond_pins_no_mac(second):
+    assert second.hosts["fw"].interfaces[-1].mac is None
+
+
+class FakeKea:
+    """searchSubnet, getSubnet and setSubnet as OPNsense answers them: setBase upserts the
+    caller's uuid, and `subnet` carries a UniqueConstraint ("Subnet must be unique")."""
+
+    def __init__(self, subnets):
+        self.subnets = {s["uuid"]: {k: v for k, v in s.items() if k != "uuid"} for s in subnets}
+
+    def search(self):
+        return [dict(node, uuid=uuid) for uuid, node in self.subnets.items()]
+
+    def get(self, uuid):
+        return {"status": 200, "json": {"subnet4": self.subnets.get(uuid, {})}}
+
+    def set(self, uuid, body):
+        node = body["subnet4"]
+        if any(other["subnet"] == node["subnet"] for u, other in self.subnets.items()
+               if u != uuid):
+            return {"result": "failed", "validations": {"subnet4.subnet": "must be unique"}}
+        self.subnets[uuid] = {**self.subnets.get(uuid, {}), **node}
+        return {"result": "saved"}
+
+
+def _converge_subnets(api, items):
+    wanted = f.opnsense_adopt_subnets(f.opnsense_resolve_subnets(items, {}, api.search()),
+                                      api.search())
+    foreign = f.opnsense_foreign(wanted, {"subnet4": api.search()})
+    rows = wanted["subnet4"]
+    plan = f.opnsense_plan(rows, f.opnsense_current_map(rows, [api.get(i["uuid"]) for i in rows],
+                                                        "subnet4"))
+    results = [api.set(e["uuid"], f.opnsense_write_body(e, "subnet4")["body"])
+               for e in plan["to_create"] + plan["to_update"]]
+    return wanted, foreign, results
+
+
+def test_a_hand_made_subnet_of_the_prefix_is_adopted(second):
+    items = model.items(second, "fw", "[t]", "", ["subnet4", "reservation"])
+    office = next(i for i in items["subnet4"] if i["fields"]["subnet"] == "198.51.100.64/26")
+    api = FakeKea([{"uuid": "hand", "subnet": "198.51.100.64/26", "description": "by hand"}])
+    # Today's alternative, the derived uuid beside it, fails validation.
+    assert api.set(office["uuid"], {"subnet4": {"subnet": "198.51.100.64/26"}})["result"] == \
+        "failed"
+    wanted, foreign, results = _converge_subnets(api, items)
+    assert [(e["uuid"], e.get("adopt")) for e in foreign["takeover"]] == [("hand", True)]
+    assert not f.opnsense_takeover_steps(wanted, foreign)
+    assert {r["result"] for r in results} == {"saved"}
+    assert sorted(s["subnet"] for s in api.subnets.values()) == sorted(
+        i["fields"]["subnet"] for i in items["subnet4"])
+    assert api.subnets["hand"]["description"] == office["description"]
+    on_office = [r for r in wanted["reservation"] if r["fields"]["subnet"] == "hand"]
+    assert on_office and len(on_office) == len(
+        [r for r in items["reservation"] if r["fields"]["subnet"] == office["uuid"]])
+    # The next run finds its own subnet: nothing to take over, nothing to write.
+    _, again, results = _converge_subnets(api, items)
+    assert not again["takeover"] and not results

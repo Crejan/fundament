@@ -65,8 +65,7 @@
     opnsense_converge_plan: >-
       {{ opnsense_converge_wanted[area.name]
          | fundament.network.opnsense_plan(opnsense_converge_wanted[area.name]
-           | fundament.network.opnsense_current_map(opnsense_converge_read.results, area.key),
-             area.ignore | default([])) }}
+           | fundament.network.opnsense_current_map(opnsense_converge_read.results, area.key)) }}
 
 # Always, not only when changed: a run that reports nothing is indistinguishable
 # from a run that never looked.

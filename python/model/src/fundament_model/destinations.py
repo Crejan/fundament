@@ -6,7 +6,7 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from .entities import INTERNET, Flow, FlowPort, PortRange, Site
+from .entities import FQDN, INTERNET, MULTICAST, Flow, FlowPort, PortRange, Site
 from .query import endpoint_segments, providers
 from .resolve import host_addresses, site_addresses
 from .sources import Network
@@ -24,6 +24,7 @@ class Dest:
     host: str | None
     icmp_types: tuple[str, ...] = ()
     anywhere: bool = False  # an interface without an address: match on the interface alone
+    fqdn: str | None = None  # a host name the appliance resolves; `network` is its family
 
 
 def host_dests(site: Site, host: str, segments: list[str] | None, ports: PortRange | None,
@@ -41,7 +42,8 @@ def host_dests(site: Site, host: str, segments: list[str] | None, ports: PortRan
 
 
 def flow_ports(flow: Flow) -> tuple[FlowPort, ...]:
-    """What a flow to a segment or a foreign row admits; no narrowing is every port."""
+    """What a flow to a segment, a foreign row, a group or a name admits; no narrowing is
+    every port."""
     return flow.ports or (FlowPort("any", None),)
 
 
@@ -57,7 +59,8 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
     """Every destination of the flow, its narrowing (hosts, endpoints, segments, ports)
     applied: a service's provider addresses per endpoint, a segment's prefixes (a narrowed
     flow's hosts' addresses there), an interface's addresses (or the interface alone), the
-    internet per family, a foreign row's prefixes."""
+    internet per family, a foreign row's prefixes, a multicast group, a host name per family
+    (outside the site, its addresses the appliance's to resolve)."""
     target = flow.target
     if target.kind == "service":
         svc = site.services[target.name]
@@ -80,6 +83,12 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
         found = host_dests(site, host, None, None, "any", interface=name)
         return found or [Dest(None, net, None, "any", host, anywhere=True)
                          for net in (ANY4, ANY6)]
+    if target.kind == FQDN:
+        return [Dest(INTERNET, net, p.ports, p.proto, None, p.icmp_types, fqdn=target.name)
+                for net in (ANY4, ANY6) for p in flow_ports(flow)]
+    if target.kind == MULTICAST:
+        return [Dest(MULTICAST, ipaddress.ip_network(target.name), p.ports, p.proto, None,
+                     p.icmp_types) for p in flow_ports(flow)]
     if target.kind == "foreign":
         return [Dest(INTERNET, net, p.ports, p.proto, None, p.icmp_types)
                 for net in site.foreign[target.name].prefixes for p in flow_ports(flow)]

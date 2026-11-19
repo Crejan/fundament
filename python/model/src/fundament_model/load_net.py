@@ -366,7 +366,10 @@ def _beneath(by_name: dict[str, Interface], bridge: str) -> set[str]:
     return out
 
 
-def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
+def _interfaces(c: Check, raw: Any, where: str, rendered: bool = True
+                ) -> tuple[Interface, ...]:
+    """`rendered`: a renderer writes the host's interfaces. An appliance without a placement
+    keeps its own, so nothing of the model pins a bond's MAC there."""
     if not isinstance(raw, list):
         c.add(f"{where}: interfaces is a list of {{name, type, ...}}")
         return ()
@@ -394,7 +397,7 @@ def _interfaces(c: Check, raw: Any, where: str) -> tuple[Interface, ...]:
             c.add(f"{here}: a vlan has a parent, and only a vlan")
         if (iface.type == "bond") != bool(iface.members):
             c.add(f"{here}: a bond has members, and only a bond")
-        if iface.type == "bond" and not iface.mac:
+        if iface.type == "bond" and not iface.mac and rendered:
             # An unpinned bond takes the MAC of whichever member enslaves first.
             c.add(f"{here}: a bond pins its MAC; give member 0's")
         if iface.type != "bond" and (iface.mode or iface.primary):
@@ -569,7 +572,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
     return Host(
         name=name, kind=kind, classes=c.names(data, "classes", where),
         hardware=c.text(data, "hardware", where, default=None),
-        interfaces=(_interfaces(c, data["interfaces"], where)
+        interfaces=(_interfaces(c, data["interfaces"], where,
+                                rendered=not (kind == "appliance" and placement is None))
                     if "interfaces" in data else None),
         names=tuple(extra), placement=placement,
         routes=_routes(c, data.get("routes"), where),

@@ -54,8 +54,8 @@ names, never redefines one), and a site class may imply product classes.
 tests.
 
 - `service-types.yml` - per type: `description`, `endpoints` (name ->
-  `{proto, port}`: `proto` is `tcp`, `udp`, `icmp` or `icmpv6`; `port` a
-  number or a range `"first-last"`, none for ICMP), `units`, optional
+  `{proto, port}`: `proto` is `tcp`, `udp`, `icmp`, `icmpv6` or `esp`; `port` a
+  number or a range `"first-last"`, none for ICMP and ESP), `units`, optional
   `monitoring` (`{exporter, endpoint, path}`), `exports` (`nfs`: a provider
   serves shares), `leases` (a provider is the DHCP server of the segments its
   endpoints are on), `boot_files` (firmware -> file a boot provider hands out
@@ -412,7 +412,8 @@ container or VM `placement`, and:
   it carries a `key` (an `ipsec` one may take `enc0`, OPNsense's IPsec group) and is a VPN
   segment's gateway row, on a guest its node
   bridges nothing for it. A bond lists its `members`,
-  pins its MAC (member 0's) and may set `mode` (`802.3ad`, `active-backup`,
+  pins its MAC (member 0's; not on an appliance without `placement`, whose interfaces no
+  renderer writes) and may set `mode` (`802.3ad`, `active-backup`,
   `balance-xor`, `balance-rr`, `broadcast`, `balance-tlb`, `balance-alb`)
   and `primary` (a member). A vlan names its `parent` and takes its MAC. An
   interface that is a port of a bridge names the `bridge`; the bridge takes
@@ -502,7 +503,8 @@ true`), `acme-issuer` (no endpoint), `static-site` (`sites`),
 `include`), `mesh-peer` (`provider`, a `mesh` provider of `site.yml`;
 `routing`, false), `firewall-gui` (the appliance's GUI port, set by
 endpoint override), `ssh-bastion`, `node-exporter`, `prometheus`,
-`media-relay`, `http-app`, `cloud-booking` (an estate's booking service),
+`media-relay`, `http-app`, `ikev2` and `wireguard` (the appliance's own listeners,
+on an uplink it may not gateway; `ikev2` carries ESP), `cloud-booking` (an estate's booking service),
 `node-anchor` (endpoint `wireguard`; its command account `anchor-sync`, called
 by the `cloud-booking` providers, runs the reconciler with the grant
 `anchor-apply`).
@@ -642,11 +644,15 @@ connection projection); its members are the site's. `foreign`: name ->
 `{prefix | prefixes, description?}`, IPv4 or IPv6 prefixes that are no segment of the
 site; they may overlap one. `flows`: name ->
 `{from, to, action, log?, order?, description?, category?, at?, ports?}`. `from` is a
-group name, `{segment: <name>}`, `{host: <name>}` or `{foreign: <name>}`; `to` is `{service:
+group name, `{segment: <name>}`, `{host: <name>}`, `{foreign: <name>}` or `{portal: <segment>}`
+(the clients the segment's captive portal signed in; router only); `to` is `{service:
 <name>}`, `{segment: <name>}`, `internet` (every address outside the site's
-prefixes), `{foreign: <name>}` or `{interface: {host, name}}` (a host's port, attached or not);
+prefixes), `{foreign: <name>}`, `{interface: {host, name}}` (a host's port, attached or not),
+`{multicast: <group address>}` (on the source's own segment) or `{fqdn: <name>}` (a host
+name the appliance resolves); the last two render on the appliance only;
 `at` lists where the flow renders, `router` and `host` (default both); `ports`, on a flow to a
-segment or a foreign row, is a list of `{proto, port?, icmp_types?}` (default every port);
+segment, a foreign row, a multicast group or a host name, is a list of `{proto, port?,
+icmp_types?}` (default every port);
 `action` is `allow`, `deny` (drop silently) or `reject` (answer); `order` is
 `early`, `normal` or `late`; `category` labels the flow for generated
 diagrams. `command_callers`: command account -> a group name or `{segment:
@@ -720,7 +726,9 @@ the interface's addresses or, without one, the interface alone); a guest's
 set is the same. `flows_between_segments` gives the appliance's set (only
 traffic that enters one routed segment and leaves into another, or leaves
 for the internet, keyed by the ingress segment). Rules sort by order class,
-then deny and reject before allow, then the order the flows are written in.
+then deny and reject before allow, then the order the flows are written in; a
+`late` deny or reject that overlaps a derived allow sorts in the derived flows'
+class, ahead of it.
 A family without a source address yields no rule; ICMP rules exist in IPv4
 only, ICMPv6 rules in IPv6 only. A rule to the internet carries the site's
 prefixes as `exclude`.

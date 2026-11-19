@@ -59,24 +59,18 @@ def same_value(want, have, from_select_map):
     return multi and _tokens(want) == _tokens(have)
 
 
-def opnsense_diff(desired, current, ignore=None):
+def opnsense_diff(desired, current):
     """Fields of `desired` that `current` does not already carry.
 
     Only the fields the caller names are compared: everything else on the node
-    belongs to whoever set it, and a converge run has no opinion about it.
-    `ignore` names fields that are still SENT but never compared - `sequence`
-    on a rule comes back from getRule via setCopySequence() as a value the
-    model computed, and comparing it would report drift on every run.
+    belongs to whoever set it, and a converge run has no opinion about it. A
+    dotted field (`source.network`) is a field of a container on the node.
     """
-    skip = set(ignore or ())
     if not current:
-        return {field: {"from": None, "to": flatten(value)}
-                for field, value in desired.items() if field not in skip}
+        return {field: {"from": None, "to": flatten(value)} for field, value in desired.items()}
     out = {}
     for field, value in desired.items():
-        if field in skip:
-            continue
-        raw = current.get(field)
+        raw = _at(current, field)
         want = flatten(value)
         have = flatten(raw)
         if not same_value(want, have, isinstance(raw, dict)):
@@ -160,13 +154,20 @@ def opnsense_settings_node(result, key, subkey):
 
     Kea and Unbound keep `enabled` and the interface list on the model root
     rather than in an array item, so there is no uuid to address and the whole
-    node is fetched and compared in one go.
+    node is fetched and compared in one go. `subkey` may be a dotted path
+    (`settings.nat`).
     """
     body = (result or {}).get("json") or {}
-    return ((body.get(key) or {}).get(subkey)) or {}
+    node = _at(body.get(key) or {}, subkey)
+    return node if isinstance(node, dict) else {}
 
 
-def opnsense_plan(items, current, ignore=None):
+def opnsense_settings_body(node, key, subkey):
+    """The set body of a settings area: the node under its key and (dotted) subkey."""
+    return {key: _nest({subkey: node})}
+
+
+def opnsense_plan(items, current):
     """What a converge run would do, per area.
 
     `items` is the intended state - each entry {uuid, description, fields} -
@@ -182,7 +183,7 @@ def opnsense_plan(items, current, ignore=None):
     for item in items:
         uuid = item["uuid"]
         node = (current or {}).get(uuid) or {}
-        changes = opnsense_diff(item["fields"], node, ignore)
+        changes = opnsense_diff(item["fields"], node)
         entry = {
             "uuid": uuid,
             "description": item.get("description", ""),
@@ -209,7 +210,7 @@ def opnsense_write_body(entry, key):
     return {
         "uuid": entry["uuid"],
         "description": entry.get("description", ""),
-        "body": {key: entry["fields"]},
+        "body": {key: _nest(entry["fields"])},
     }
 
 
@@ -324,8 +325,9 @@ TAKEOVER_EXPECT = {"del": "deleted", "set": "saved"}
 
 
 def opnsense_takeover_calls(steps, endpoints, base_url):
-    """Each takeover step as the call that performs it: url, body and the
-    `result` OPNsense answers when it took (`deleted`, `saved`)."""
+    """Each takeover step as the call that performs it: url, body (a set's fields under
+    the area's key, nested) and the `result` OPNsense answers when it took (`deleted`,
+    `saved`)."""
     paths = {area["name"]: area for area in endpoints}
     calls = []
     for step in steps or []:
@@ -337,19 +339,22 @@ def opnsense_takeover_calls(steps, endpoints, base_url):
             "area": step["area"],
             "uuid": step["uuid"],
             "url": "{}{}/{}".format(base_url, path, step["uuid"]),
-            "body": step.get("body") or {},
+            "body": {area["key"]: _nest(step["fields"])} if step["op"] == "set" else {},
             "expect": TAKEOVER_EXPECT[step["op"]],
             "summary": f"{step['op']} {step['area']} {step['uuid']} {step['description']}",
         })
     return calls
 
 
+def _cidr(text):
+    return str(ipaddress.ip_network(str(text).strip(), strict=False))
+
+
 def _subnet_uuids(found):
-    """{cidr: uuid} of the appliance's Kea subnets (searchSubnet rows). Hand-made and not
-    converged: the uuid is only a reference here."""
+    """{cidr: uuid} of the appliance's Kea subnets (searchSubnet rows)."""
     out = {}
     for entry in found or []:
-        cidr = str(ipaddress.ip_network(str(entry["subnet"]).strip(), strict=False))
+        cidr = _cidr(entry["subnet"])
         if cidr in out:
             raise AnsibleFilterError(f"two Kea subnets for {cidr}")
         out[cidr] = entry["uuid"]
@@ -393,15 +398,77 @@ def opnsense_resolve_patches(patches, subnets, found):
                              fields=p["fields"]) for p in patches.get("subnet4", [])]}
 
 
+SEQUENCED = ("rule", "outbound", "forward")
+# The firewall's own bound on a sequence (FilterSequenceField, DNatSequenceField).
+SEQUENCE_MAX = 999999
+
+
+def opnsense_sequence(items, base):
+    """`items` with each rule's `sequence` (1, 2, ... in the model's order) moved past
+    `base`: the derived rules hold base+1 to base+N, so a hand-made rule sits ahead of them
+    below that and after them above it."""
+    base = int(base)
+    out = {}
+    for area, rows in items.items():
+        if area not in SEQUENCED:
+            out[area] = rows
+            continue
+        out[area] = [dict(i, fields=dict(i["fields"],
+                                         sequence=str(base + int(i["fields"]["sequence"]))))
+                     for i in rows]
+        if rows and int(out[area][-1]["fields"]["sequence"]) > SEQUENCE_MAX:
+            raise AnsibleFilterError(
+                f"{area}: sequence base {base} puts the last rule past {SEQUENCE_MAX}")
+    return out
+
+
+def opnsense_adopt_subnets(items, found):
+    """Where the model owns the subnets, a subnet standing on the box with a derived one's
+    prefix IS that subnet: its uuid replaces the derived one and the reservations follow,
+    so a hand-made subnet keeps its uuid and its own reservations. Kea refuses a second
+    subnet of one prefix (a UniqueConstraint on `subnet`), so writing the derived uuid
+    beside it would fail validation. `adopts` marks the item for opnsense_foreign: a
+    subnet no run has written yet (its description another's) is a takeover."""
+    if "subnet4" not in items:
+        return items
+    standing = _subnet_uuids(found)
+    moved, subnets = {}, []
+    for item in items["subnet4"]:
+        uuid = standing.get(_cidr(item["fields"]["subnet"]))
+        if uuid is None or uuid == item["uuid"]:
+            subnets.append(item)
+            continue
+        moved[item["uuid"]] = uuid
+        subnets.append(dict(item, uuid=uuid, adopts=True))
+    out = dict(items, subnet4=subnets)
+    if "reservation" in items:
+        out["reservation"] = [
+            dict(r, fields=dict(r["fields"],
+                                subnet=moved.get(r["fields"]["subnet"], r["fields"]["subnet"])))
+            for r in items["reservation"]]
+    return out
+
+
 def _low(value):
     return str(value or "").strip().lower()
 
 
 def _clashes(area, fields, entry):
-    """Whether a foreign item holds what `fields` claims."""
+    """Whether a foreign item holds what `fields` claims: a reservation's MAC or address,
+    an override's name, a subnet's prefix, a source NAT of one source on one interface, a
+    forward of one port on one interface."""
     if area == "reservation":
         return (_low(entry.get("hw_address")) == fields["hw_address"]
                 or _low(entry.get("ip_address")) == fields["ip_address"])
+    if area == "subnet4":
+        return _cidr(entry.get("subnet")) == _cidr(fields["subnet"])
+    if area == "outbound":
+        return (_low(entry.get("interface")), _low(entry.get("source_net"))) == (
+            fields["interface"].lower(), fields["source_net"].lower())
+    if area == "forward":
+        return (_low(entry.get("interface")), _low(entry.get("protocol")),
+                _low(entry.get("destination.port"))) == (
+            fields["interface"].lower(), fields["protocol"].lower(), fields["destination.port"])
     return (_low(entry.get("hostname")), _low(entry.get("domain"))) == (
         fields["hostname"].lower(), fields["domain"].lower())
 
@@ -409,27 +476,47 @@ def _clashes(area, fields, entry):
 def _label(area, entry):
     if area == "reservation":
         return f"{entry.get('hostname')} {entry.get('ip_address')} {entry.get('hw_address')}"
+    if area == "subnet4":
+        return f"{entry.get('subnet')} {entry.get('description') or ''}".strip()
+    if area == "outbound":
+        return "{} {} -> {}".format(entry.get("interface"), entry.get("source_net"),
+                                    entry.get("target") or "interface address")
+    if area == "forward":
+        return "{} {} {} -> {}:{}".format(entry.get("interface"), entry.get("protocol"),
+                                          entry.get("destination.port"), entry.get("target"),
+                                          entry.get("local-port"))
     return "{}.{} -> {}".format(entry.get("hostname"), entry.get("domain"), entry.get("server"))
 
 
-FOREIGN_AREAS = ("reservation", "host")
+FOREIGN_AREAS = ("reservation", "host", "subnet4", "outbound", "forward")
 
 
 def opnsense_foreign(items, current):
     """{takeover: [...], foreign: [...]} for every item on the box the model did not derive.
 
-    An item whose uuid is not derived is foreign: when it carries a row's MAC or address (a
-    reservation) or a row's name (an override) the row has to take it over, once; any other
-    is reported and never touched. A foreign item clashing with two rows is listed twice.
+    An item whose uuid is not derived is foreign: when it carries what a row claims
+    (_clashes) the row has to take it over, once; any other is reported and never touched.
+    A foreign item clashing with two rows is listed twice. The box's automatic NAT rules are
+    no items. An adopted subnet (opnsense_adopt_subnets) whose description no run has
+    written yet is a takeover too: the run rewrites a subnet somebody made.
     """
     out = {"takeover": [], "foreign": []}
     for area in FOREIGN_AREAS:
         if area not in items:
             continue
         wanted = items[area]
-        derived = {item["uuid"] for item in wanted}
+        derived = {item["uuid"]: item for item in wanted}
         for entry in current.get(area) or []:
-            if entry.get("uuid") in derived:
+            if entry.get("is_automatic"):
+                continue
+            mine = derived.get(entry.get("uuid"))
+            if mine is not None:
+                written = _low(entry.get("description")) == mine["description"].lower()
+                if "adopts" in mine and not written:
+                    out["takeover"].append({"area": area, "uuid": entry.get("uuid"),
+                                            "label": _label(area, entry),
+                                            "for_uuid": mine["uuid"],
+                                            "name": mine["description"], "adopt": True})
                 continue
             hits = [item for item in wanted if _clashes(area, item["fields"], entry)]
             base = {"area": area, "uuid": entry.get("uuid"), "label": _label(area, entry)}
@@ -446,8 +533,8 @@ def opnsense_takeover_steps(items, foreign):
 
     Never the other way round: whether the model refuses a second reservation for one MAC or
     address is not established, and either answer is wrong. A foreign item in the way of two
-    rows is deleted before the first of them. The body is the set<Item> body, keyed by the
-    area name, which is the catalogue key for both areas this runs on.
+    rows is deleted before the first of them. An adopted subnet is neither deleted nor
+    written here: it keeps its uuid, and the converge rewrites it in place.
     """
     blocking = {}
     for entry in foreign.get("takeover") or []:
@@ -455,7 +542,7 @@ def opnsense_takeover_steps(items, foreign):
     steps, deleted = [], set()
     for area in FOREIGN_AREAS:
         for item in items.get(area, []):
-            olds = blocking.get((area, item["uuid"]))
+            olds = [o for o in blocking.get((area, item["uuid"])) or [] if not o.get("adopt")]
             if not olds:
                 continue
             for old in olds:
@@ -463,16 +550,16 @@ def opnsense_takeover_steps(items, foreign):
                     continue
                 deleted.add((area, old["uuid"]))
                 steps.append({"op": "del", "area": area, "uuid": old["uuid"],
-                              "description": f"{old['label']} (for {item['description']})",
-                              "body": {}})
+                              "description": f"{old['label']} (for {item['description']})"})
             steps.append({"op": "set", "area": area, "uuid": item["uuid"],
-                          "description": item["description"], "body": {area: item["fields"]}})
+                          "description": item["description"], "fields": item["fields"]})
     return steps
 
 
 def opnsense_foreign_report(foreign):
     """One line per foreign item, for the report every run leaves."""
-    lines = ["takeover {} {} {} -> {}".format(e["area"], e["uuid"], e["label"], e["name"])
+    lines = ["{} {} {} {} -> {}".format("adopt" if e.get("adopt") else "takeover", e["area"],
+                                        e["uuid"], e["label"], e["name"])
              for e in foreign.get("takeover") or []]
     lines += ["foreign, left alone: {} {} {}".format(e["area"], e["uuid"], e["label"])
               for e in foreign.get("foreign") or []]
@@ -521,6 +608,9 @@ class FilterModule:
             "opnsense_plan": opnsense_plan,
             "opnsense_write_body": opnsense_write_body,
             "opnsense_settings_node": opnsense_settings_node,
+            "opnsense_settings_body": opnsense_settings_body,
+            "opnsense_sequence": opnsense_sequence,
+            "opnsense_adopt_subnets": opnsense_adopt_subnets,
             "opnsense_plan_summary": opnsense_plan_summary,
             "opnsense_patch_plan": opnsense_patch_plan,
             "opnsense_patch_summary": opnsense_patch_summary,

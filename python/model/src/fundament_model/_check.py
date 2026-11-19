@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .entities import ICMP_FAMILY, ICMP_TYPES, PROTOS, PortRange
+from .entities import ICMP_FAMILY, ICMP_TYPES, PLAIN_PROTOS, PROTOS, PortRange
 
 _RANGE = re.compile(r"\d+(-\d+)?")
 _LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
@@ -144,12 +144,12 @@ class Check:
 
     def endpoint(self, spec: dict, where: str) -> tuple[str, PortRange | None] | None:
         """(proto, ports) of an endpoint: a port or an `a-b` range for tcp and
-        udp, none for ICMP."""
+        udp, none for ICMP or a plain IP protocol (esp)."""
         proto = self.text(spec, "proto", where, choices=PROTOS)
         if proto is None:
             return None
         port = spec.get("port")
-        if proto in ICMP_FAMILY:
+        if proto in ICMP_FAMILY or proto in PLAIN_PROTOS:
             if port is not None:
                 self.add(f"{where}: {proto} has no port")
                 return None

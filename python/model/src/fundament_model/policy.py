@@ -12,10 +12,11 @@ in, derived flows after declared ones.
 
 from __future__ import annotations
 
+import ipaddress
 from collections import defaultdict
 from dataclasses import dataclass, replace
 
-from .derived import rendered_flows
+from .derived import DERIVED_ORDER, rendered_flows
 from .destinations import ANY4, ANY6, Dest, destinations, segment_dests
 from .entities import (
     ADMIN_SOURCES,
@@ -24,6 +25,7 @@ from .entities import (
     AT_ROUTER,
     ICMP_FAMILY,
     INTERNET,
+    MULTICAST,
     ORDERS,
     Flow,
     PortRange,
@@ -34,7 +36,7 @@ from .errors import ModelError
 from .hostnet import default_of
 from .query import endpoint_segments, providers
 from .resolve import host_addresses, router, site_addresses
-from .sources import Source, ref_sources
+from .sources import Network, Source, ref_sources
 
 # DHCPDISCOVER and DHCPREQUEST before a lease: RFC 2131 4.1, the client has no address yet.
 UNSPECIFIED = "0.0.0.0/32"
@@ -66,6 +68,12 @@ class Rule:
     # (from the unspecified address); `rebind`, a client whose lease's server is silent
     # (from its leased address in the segment). None: no broadcast rule.
     broadcast: str | None = None
+    # A host name the appliance resolves: `destinations` is empty and means no address of
+    # its own, never any (destinations.Dest.fqdn).
+    fqdn: str | None = None
+    # The segment whose captive portal signed the source in: the appliance matches its
+    # table, never the segment's whole prefix in `sources`.
+    portal: str | None = None
 
 
 @dataclass(frozen=True)
@@ -111,23 +119,74 @@ def _rules(site: Site, flow: Flow, sources: list[Source], dests: list[Dest],
         if not srcs:
             continue  # a family without a source is no rule, never "from anywhere"
         internet = flow.target.kind == "internet"
+        fqdn = next((d.fqdn for d in group if d.fqdn), None)
         out.append(Rule(
             flow=flow.name, action=flow.action, order=flow.order, log=flow.log, family=family,
             proto=proto, ports=ports, sources=_sorted(srcs),
-            destinations=() if any(d.anywhere for d in group) else _sorted(
+            destinations=() if fqdn or any(d.anywhere for d in group) else _sorted(
                 d.network for d in group),
             service=flow.target.name if flow.target.kind == "service" else None,
             interface=interface, icmp_types=icmp_types,
             exclude=_site_prefixes(site, family) if internet else (),
-            category=flow.category, origin=flow.origin))
+            category=flow.category, origin=flow.origin, fqdn=fqdn,
+            portal=flow.source.name if flow.source.kind == "portal" else None))
     return out
+
+
+def _nets(values: tuple[str, ...]) -> list[Network]:
+    return [ipaddress.ip_network(v) for v in values]
+
+
+def _outside(rule: Rule) -> bool:
+    """The rule's destination lies outside the site: the internet, or a host name."""
+    return bool(rule.exclude) or rule.fqdn is not None
+
+
+def _destinations_meet(a: Rule, b: Rule, site: Site) -> bool:
+    anywhere = [r for r in (a, b) if not r.destinations and not _outside(r)]
+    if anywhere:
+        return True
+    if _outside(a) and _outside(b):
+        return True
+    if _outside(a) or _outside(b):
+        inside, named = (b, a) if _outside(a) else (a, b)
+        own = _nets(_site_prefixes(site, named.family))
+        return any(not any(n.subnet_of(p) for p in own if p.version == n.version)
+                   for n in _nets(inside.destinations))
+    return any(x.overlaps(y) for x in _nets(a.destinations) for y in _nets(b.destinations))
+
+
+def _overlaps(block: Rule, allow: Rule, site: Site) -> bool:
+    """Whether some packet matches both rules."""
+    if block.family != allow.family:
+        return False
+    if None not in (block.interface, allow.interface) and block.interface != allow.interface:
+        return False
+    if "any" not in (block.proto, allow.proto) and block.proto != allow.proto:
+        return False
+    if block.ports and allow.ports and (block.ports.last < allow.ports.first
+                                        or allow.ports.last < block.ports.first):
+        return False
+    if not any(x.overlaps(y) for x in _nets(block.sources) for y in _nets(allow.sources)):
+        return False
+    return _destinations_meet(block, allow, site)
+
+
+def _order_class(rule: Rule, passes: list[Rule], site: Site) -> int:
+    """The rule's order class; a late block that overlaps a derived pass is lifted to the
+    derived flows' class, where blocks render first: a block a pass shadows blocks nothing."""
+    if rule.action != "allow" and rule.order == "late" and any(
+            _overlaps(rule, p, site) for p in passes):
+        return ORDERS.index(DERIVED_ORDER)
+    return ORDERS.index(rule.order)
 
 
 def _ordered(site: Site, rules: list[Rule]) -> list[Rule]:
     position = {f.name: f.position for f in rendered_flows(site)}
+    passes = [r for r in rules if r.origin is not None and r.action == "allow"]
     return sorted(rules, key=lambda r: (
-        ORDERS.index(r.order), r.action == "allow", position[r.flow], r.interface or "",
-        r.family, r.proto, r.ports or PortRange(0, 0), r.icmp_types))
+        _order_class(r, passes, site), r.action == "allow", position[r.flow],
+        r.interface or "", r.family, r.proto, r.ports or PortRange(0, 0), r.icmp_types))
 
 
 def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> list[Rule]:
@@ -195,11 +254,17 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     addresses to it on the client's own segment. An allow toward a segment the
     appliance does not gateway is left out, since the way there is another
     host's; a block renders, since a client's default route still crosses here.
+    With `own`, a flow to the appliance's own service on a segment it does not gateway (an
+    uplink's listener) renders on its interface there, or on a client's segment the
+    appliance gateways, where the client enters; a flow to a multicast group renders on
+    the source's own segment.
     A flow to the internet leaves through it toward every address but the site's
     own; to a foreign row toward its prefixes; a flow to an addressed interface
     crosses it like one to the host's address there. `flows`: a subset of
     rendered_flows to read instead."""
     routed = set(routed_segments(site))
+    addrs = site_addresses(site)
+    mine = {s for s in routed if own is not None and router(site, addrs, s).owner == own}
     rules: list[Rule] = []
     for flow in rendered_flows(site) if flows is None else flows:
         if AT_ROUTER not in flow.at:
@@ -207,12 +272,23 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
         found = destinations(site, flow)
         if any(d.anywhere for d in found):
             continue  # a port without an address: only its host's firewall can match it
-        dests = [d for d in found if d.segment in routed or d.segment == INTERNET
-                 or (flow.action != "allow" and d.segment is not None)]
+        # The appliance's own listeners where it gateways nothing (an uplink): matched on its
+        # interface there, or on a client's own segment where the client enters.
+        listening = [d for d in found if own is not None and d.host == own
+                     and d.segment not in mine]
+        dests = [d for d in found if d not in listening and (
+            d.segment in routed or d.segment == INTERNET
+            or (d.segment == MULTICAST and own is not None)
+            or (flow.action != "allow" and d.segment not in (None, MULTICAST)))]
         by_interface: dict[str | None, list[Source]] = defaultdict(list)
         for src in ref_sources(site, flow.source):
             by_interface[src.segment].append(src)
         for interface, sources in by_interface.items():
+            at: dict[str | None, list[Dest]] = defaultdict(list)
+            for d in listening:
+                at[interface if interface in mine else d.segment].append(d)
+            for where, here in at.items():
+                rules += _rules(site, flow, sources, here, where)
             if interface is not None and interface not in routed:
                 continue
             crossing = [d for d in dests if d.segment != interface or (

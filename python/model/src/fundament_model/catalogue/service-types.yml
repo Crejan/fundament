@@ -332,6 +332,22 @@ firewall-gui:
     https: {port: 443, proto: tcp}
   units: []
 
+# The appliance's own listeners on an uplink it does not gateway: a flow to one renders on
+# its interface there (opnsense_converge).
+ikev2:
+  description: The appliance's IKEv2 responder; IKE, NAT traversal and ESP.
+  endpoints:
+    ike: {port: 500, proto: udp}
+    nat-t: {port: 4500, proto: udp}
+    esp: {proto: esp}
+  units: []
+
+wireguard:
+  description: The appliance's WireGuard listener; the site sets the interface's listen port.
+  endpoints:
+    wireguard: {port: 51820, proto: udp}
+  units: []
+
 cloud-booking:
   description: Books ephemeral cloud nodes for persons from a warm pool; one estate's service.
   endpoints: {}

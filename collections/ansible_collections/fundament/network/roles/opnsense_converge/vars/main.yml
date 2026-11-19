@@ -5,8 +5,8 @@
 # point at it. Every `set` here funnels into setBase, which is the upsert the
 # whole strategy rests on.
 #
-# `sequence` is deliberately not managed on rules: getRule returns it through
-# setCopySequence(), so a model-computed value would read as drift on every run.
+# `sequence` on a rule is compared like any field: getRule returns what is stored
+# (setCopySequence bumps it only for a copy), and the order is the policy.
 #
 # The *_path names end in _path on purpose: a key called `get` is read as
 # dict.get, Python's METHOD, because Jinja tries the attribute before the item.
@@ -18,9 +18,10 @@
 # subnets and overrides they serve exist before they are switched on.
 #
 # search_path and del_path serve tasks/search.yml and tasks/takeover.yml only,
-# the one-time takeover of hand-made items; the converge never searches and
-# never deletes. The three search_path calls have answered on a live appliance;
-# delReservation and delHostOverride wait for the first takeover.
+# the one-time takeover of hand-made items (and the adoption of a subnet by prefix);
+# the converge never searches and never deletes. The host, subnet and reservation
+# searches have answered on a live appliance; the NAT searches and every del_path
+# wait for the first takeover.
 
 opnsense_converge_endpoints:
   - name: alias
@@ -32,10 +33,29 @@ opnsense_converge_endpoints:
   - name: rule
     kind: item
     key: rule
-    ignore: [sequence]
     get_path: /api/firewall/filter/getRule
     set_path: /api/firewall/filter/setRule
     apply_path: /api/firewall/filter/apply
+  # Source NAT and port forwards (26.1 or later, tasks/probe_nat.yml). A forward's
+  # description is `descr`; its source and destination are containers, written nested.
+  # A search lists the box's automatic rules too (`is_automatic`), which are never foreign.
+  - name: outbound
+    kind: item
+    key: rule
+    get_path: /api/firewall/source_nat/getRule
+    set_path: /api/firewall/source_nat/setRule
+    search_path: /api/firewall/source_nat/searchRule
+    del_path: /api/firewall/source_nat/delRule
+    apply_path: /api/firewall/source_nat/apply
+  - name: forward
+    kind: item
+    key: rule
+    descr: descr
+    get_path: /api/firewall/d_nat/getRule
+    set_path: /api/firewall/d_nat/setRule
+    search_path: /api/firewall/d_nat/searchRule
+    del_path: /api/firewall/d_nat/delRule
+    apply_path: /api/firewall/d_nat/apply
   - name: host
     kind: item
     key: host
@@ -109,6 +129,14 @@ opnsense_converge_endpoints:
     get_path: /api/ipsec/connections/get_child
     set_path: /api/ipsec/connections/set_child
     service: ipsec
+  # Hybrid mode, so the outbound rules above are applied at all.
+  - name: source_nat
+    kind: settings
+    key: filter
+    subkey: settings.nat
+    get_path: /api/firewall/source_nat/get
+    set_path: /api/firewall/source_nat/set
+    apply_path: /api/firewall/source_nat/apply
   - name: unbound_general
     kind: settings
     key: unbound
@@ -139,3 +167,8 @@ opnsense_converge_ipsec:
   probe_path: /api/ipsec/connections/get_remote
   probe_field: cacerts
   minimum: "25.7"
+
+# Source NAT's mode on the API and the port forwards' controller came together.
+opnsense_converge_nat:
+  probe_path: /api/firewall/source_nat/get
+  minimum: "26.1"

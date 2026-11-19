@@ -70,6 +70,9 @@ proxy:
   tls: acme
   exposure: {segment: uplink, index: 2}
   params: {redirects: {old-wiki: wiki}}
+  # opnsense-rules: the appliance publishes the proxy's port on its uplink address.
+  forwards:
+    - {endpoint: https, via: fw, segment: uplink, port: 443, from: any}
 issuer:
   type: acme-issuer
   provided_by: {host: acme1}
@@ -87,6 +90,10 @@ handbook:
 pages:
   type: static-site
   provided_by: {host: spoke1}
+  segments: [remote]
+  # opnsense-rules: published on the uplink, into the WireGuard tunnel the provider sits behind.
+  forwards:
+    - {endpoint: http, via: fw, segment: uplink, port: 8080, from: {foreign: partner}}
   tls: acme
   params:
     sites:
@@ -114,3 +121,8 @@ booking:
 anchor:
   type: node-anchor
   provided_by: {host: anchor1}
+# opnsense-rules: the appliance's own WireGuard listener on the uplink it does not gateway.
+wg-listen:
+  type: wireguard
+  provided_by: {host: fw}
+  segments: [uplink]

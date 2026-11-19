@@ -8,3 +8,4 @@ flows:
   roam-resolve: {from: roamers, to: {service: resolver}, action: allow}
   roam-files: {from: roamers, to: {service: smbfiles}, action: allow}
   admin-ssh: {from: admin-sources, to: {segment: admin}, action: allow}
+  ike-in: {from: any, to: {service: ike}, action: allow}

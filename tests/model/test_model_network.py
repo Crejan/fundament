@@ -180,8 +180,17 @@ def test_a_foreign_row_is_refused(copy, row, problem):
     ("from: staff, to: {segment: admin}, action: allow, at: [moon]", "at is a list of"),
     ("from: staff, to: {foreign: partner}, action: deny, at: [host]", "it renders nowhere"),
     ("from: staff, to: {service: wiki}, action: allow, ports: [{proto: tcp, port: 1}]",
-     "ports narrow a flow to a segment or a foreign row"),
+     "ports narrow a flow to a segment, a foreign row"),
     ("from: staff, to: {segment: admin}, action: allow, ports: [{proto: tcp}]", "extra ports 0"),
+    # opnsense-rules
+    ("from: staff, to: {multicast: 192.0.2.1}, action: allow", "is no multicast group"),
+    ("from: staff, to: {fqdn: mirror}, action: deny", "is no host name with a domain"),
+    ("from: staff, to: {multicast: 224.0.0.251}, action: allow, at: [host]", "renders nowhere"),
+    ("from: {portal: guest}, to: {service: wiki}, action: allow, at: [host]",
+     "from a portal renders at the router only"),
+    ("from: {portal: office}, to: {service: wiki}, action: allow", "office has no captive portal"),
+    ("from: staff, to: {segment: admin}, action: allow, ports: [{proto: esp, port: 50}]",
+     "esp has no port"),
 ])
 def test_a_flow_is_refused(copy, body, problem):
     copy.append("policy.yml", flow_row(body))

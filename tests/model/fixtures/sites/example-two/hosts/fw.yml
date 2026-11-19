@@ -7,6 +7,10 @@ interfaces:
   - {name: vlan20, type: vlan, parent: lan0, key: opt2}
   - {name: vlan30, type: vlan, parent: lan0, key: opt3}
   - {name: wg0, type: wireguard, key: opt4}
+  # opnsense-rules: the appliance keeps its own interfaces, so a bond pins no MAC here.
+  - {name: lan1, type: ethernet, mac: "02:00:00:00:00:03"}
+  - {name: lan2, type: ethernet, mac: "02:00:00:00:00:04"}
+  - {name: lagg0, type: bond, members: [lan1, lan2]}
   # Policy-based IPsec arrives on the IPsec group, which needs no assignment.
   - {name: ipsec0, type: ipsec, key: enc0}
 names:

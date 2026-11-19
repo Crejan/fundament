@@ -46,7 +46,7 @@ def test_segment_rule_attributes(site, second):
      "  role: management", "segment admin: masquerade is the NAT of a backend segment"),
     ("  portal: {zone: visitors, template: welcome,\n           sso: {origin: "
      "\"https://portal.example.org\", logout_return: \"https://portal.example.org/bye\"}}\n",
-     "", None),
+     "", "flow portal-wiki from: segment guest has no captive portal"),
 ])
 def test_segment_refusals(copy, old, new, problem):
     copy.replace("segments.yml", old, new)
@@ -159,7 +159,8 @@ def test_nat(site, second):
             None),
         Nat("dnat", "admin", None, None, "192.0.2.10", "tcp", 16514, "192.0.2.66", 6514,
             "logs", ("192.0.2.64/26",))]
-    assert nat(site, "fw") == []
+    assert [(n.kind, n.service, n.port) for n in nat(site, "fw")] == [
+        ("dnat", "proxy", 443), ("dnat", "pages", 8080)]
     assert nat(second, "hv1")[0].source == "192.0.2.0/26"
 
 

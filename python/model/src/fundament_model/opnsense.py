@@ -15,17 +15,18 @@ import ipaddress
 import re
 from typing import Any
 
-from .entities import Site
+from .entities import TUNNEL_TYPES, Site
 from .errors import ModelError
 from .load_net import IPSEC_KEY
-from .policy import Rule, flows_between_segments
+from .policy import Rule, flows_between_segments, nat, routed_segments
 from .query import dhcp_pool, live_names
 from .query import names as names_of
 from .resolve import host_addresses, router, site_addresses
 from .servers import dhcp_options, segment_resolvers
 
 _ACTIONS = {"allow": "pass", "deny": "block", "reject": "reject"}
-_PROTOS = {"tcp": "TCP", "udp": "UDP", "icmp": "ICMP", "icmpv6": "IPV6-ICMP", "any": "any"}
+_PROTOS = {"tcp": "TCP", "udp": "UDP", "icmp": "ICMP", "icmpv6": "IPV6-ICMP", "esp": "ESP",
+           "any": "any"}
 _ICMP_TYPES = {"echo-request": "echoreq", "echo-reply": "echorep"}
 _ALIAS = re.compile(r"[^A-Za-z0-9_]")
 # An alias name is at most 32 characters, its digest what keeps two flows' apart.
@@ -34,6 +35,7 @@ _ALIAS_DIGEST = 8
 # would stand with nobody answering. The whole node: an omitted key keeps what the box had.
 UNBOUND_GENERAL = {"enabled": "1", "port": "53", "dnssec": "0", "local_zone_type": "transparent",
                    "regdhcp": "0", "regdhcpstatic": "0"}
+SOURCE_NAT = {"snat_mode": "hybrid"}
 KEA_GENERAL = {"enabled": "1", "valid_lifetime": "4000", "fwrules": "1", "manual_config": "0",
                "dhcp_socket_type": "raw"}
 
@@ -72,10 +74,20 @@ def served_segments(site: Site, host: str) -> dict[str, str]:
     return out
 
 
-def _item(seed: str, tag: str, label: str, fields: dict[str, Any]) -> dict[str, Any]:
+def attached_segments(site: Site, host: str) -> dict[str, str]:
+    """Segment -> the appliance's interface key on it: every segment it holds an address on
+    through a keyed interface, gateway or not (an uplink's listeners)."""
+    keys = {i.name: i.key for i in site.hosts[host].interfaces or () if i.key}
+    out = {r.segment: keys[r.interface] for r in host_addresses(site_addresses(site), host)
+           if r.interface in keys}
+    return {**out, **served_segments(site, host)}
+
+
+def _item(seed: str, tag: str, label: str, fields: dict[str, Any],
+          descr: str = "description") -> dict[str, Any]:
     description = f"{tag} {label}"
     return {"uuid": opnsense_uuid(seed), "description": description,
-            "fields": {**fields, "description": description}}
+            "fields": {**fields, descr: description}}
 
 
 def _alias(prefix: str, tag: str, label: str, kind: str, members: tuple[str, ...],
@@ -97,7 +109,12 @@ def _network(prefix: str, tag: str, flow: str, networks: tuple[str, ...],
     return _alias(prefix, tag, flow, "network", networks, aliases)
 
 
-def _rule_fields(rule: Rule, sequence: int, interface: str, prefix: str, tag: str,
+def portal_table(site: Site, segment: str) -> str:
+    """The captive portal's table of signed-in clients, an alias OPNsense keeps per zone."""
+    return f"__captiveportal_zone_{(site.segments[segment].portal or {}).get('zone_id', 0)}"
+
+
+def _rule_fields(site: Site, rule: Rule, sequence: int, interface: str, prefix: str, tag: str,
                  aliases: dict[str, dict[str, Any]]) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "enabled": "1", "statetype": "keep", "quick": "1", "interfacenot": "0",
@@ -115,31 +132,145 @@ def _rule_fields(rule: Rule, sequence: int, interface: str, prefix: str, tag: st
         fields["destination_net"] = _alias(prefix, tag, f"{rule.flow}_not", "network",
                                            rule.exclude, aliases)
         fields["destination_not"] = "1"
+    if rule.fqdn:
+        # A host alias holds names; the appliance resolves them, both families in one.
+        fields["destination_net"] = _alias(prefix, tag, rule.flow, "host", (rule.fqdn,),
+                                           aliases)
+    if rule.portal:
+        fields["source_net"] = portal_table(site, rule.portal)
     if rule.icmp_types:
         fields["icmptype"] = ",".join(_ICMP_TYPES.get(t, t) for t in rule.icmp_types)
     return fields
 
 
-def rules_and_aliases(site: Site, host: str, tag: str, prefix: str
+def rules_and_aliases(site: Site, host: str, tag: str, prefix: str,
+                      aliases: dict[str, dict[str, Any]] | None = None
                       ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """(the rule items, in `sequence` order; the aliases they name)."""
+    """(the rule items, in `sequence` order from 1; the aliases they name). A rule on an
+    interface the appliance holds an address on without gatewaying it is the box's own
+    listener there."""
     served = served_segments(site, host)
+    # Not where another appliance gateways: the crossing there is that one's.
+    routed = set(routed_segments(site))
+    attached = {s: k for s, k in attached_segments(site, host).items()
+                if s in served or s not in routed}
     every = ",".join(served.values())
-    aliases: dict[str, dict[str, Any]] = {}
+    aliases = {} if aliases is None else aliases
     rules: list[dict[str, Any]] = []
     sequence = 0
     for rule in flows_between_segments(site, own=host):
-        if rule.interface is not None and rule.interface not in served:
+        if rule.interface is not None and rule.interface not in attached:
             continue
         sequence += 1
-        interface = served[rule.interface] if rule.interface else every
+        interface = attached[rule.interface] if rule.interface else every
         where = rule.interface or "any"
         what = f"{rule.proto}-{rule.ports}" if rule.ports else rule.proto
         # By what the rule is, not by its place, so a flow added above keeps the others' items.
         seed = f"{prefix}rule-{rule.flow}-{where}-{rule.family}-{what}"
         rules.append(_item(seed, tag, f"{rule.flow} {where} {what}",
-                           _rule_fields(rule, sequence, interface, prefix, tag, aliases)))
+                           _rule_fields(site, rule, sequence, interface, prefix, tag,
+                                        aliases)))
     return rules, list(aliases.values())
+
+
+def _leaves_site(site: Site, rule: Rule) -> bool:
+    """An IPv4 pass toward an address outside the site: the internet, a name, a foreign
+    row's prefix."""
+    if rule.family != 4 or rule.action != "allow":
+        return False
+    if rule.exclude or rule.fqdn or not rule.destinations:
+        return True
+    own = [s.prefix for s in site.segments.values()]
+    return any(not any(ipaddress.ip_network(d).subnet_of(p) for p in own)
+               and not ipaddress.ip_network(d).is_multicast for d in rule.destinations)
+
+
+def public_interfaces(site: Site, host: str) -> dict[str, str]:
+    """Segment -> key of the appliance's interfaces on a `public` segment: where the site
+    leaves for the internet."""
+    return {s: k for s, k in attached_segments(site, host).items()
+            if site.segments[s].role == "public"}
+
+
+def _tunnel_toward(site: Site, host: str, segment: str) -> str | None:
+    """The key of the appliance's tunnel a segment is reached through: its gateway row on a
+    tunnel interface, or a wireguard peer the segment is routed to."""
+    table = {i.name: i for i in site.hosts[host].interfaces or ()}
+    rec = router(site, site_addresses(site), segment)
+    if rec is not None and rec.owner == host and table[rec.interface or ""].type in TUNNEL_TYPES:
+        return table[rec.interface or ""].key
+    return next((i.key for i in table.values() if i.type == "wireguard" and i.key
+                 and any(segment in p.allowed for p in i.peers)), None)
+
+
+def _sources(prefix: str, tag: str, label: str, sources: tuple[str, ...],
+             aliases: dict[str, dict[str, Any]]) -> str:
+    return _network(prefix, tag, label, sources, aliases) if sources else "any"
+
+
+def outbound(site: Site, host: str, tag: str, prefix: str,
+             aliases: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Source NAT: each served segment with a pass out of the site, masqueraded on every
+    public interface (the interface's address: an empty target); each forward the
+    appliance publishes into a tunnel, masqueraded on the tunnel, so the reply comes back
+    through it rather than by the listener's own default route. IPv4 only."""
+    served = served_segments(site, host)
+    leaving = list(dict.fromkeys(
+        r.interface for r in flows_between_segments(site, own=host)
+        if r.interface in served and _leaves_site(site, r)))
+    out = []
+    for seg in leaving:
+        if site.segments[seg].role == "public":
+            continue
+        for public, key in public_interfaces(site, host).items():
+            out.append(_item(f"{prefix}snat-{seg}-{public}", tag, f"{seg} out {public}", {
+                "enabled": "1", "nonat": "0", "interface": key, "ipprotocol": "inet",
+                "protocol": "any", "source_net": str(site.segments[seg].prefix),
+                "source_not": "0", "destination_net": "any", "destination_not": "0",
+                "target": "", "log": "0"}))
+    for n in nat(site, host):
+        if n.kind != "dnat":
+            continue
+        segment = next(a.segment for a in site_addresses(site) if a.address == n.to_address)
+        tunnel = _tunnel_toward(site, host, segment)
+        if tunnel is None:
+            continue
+        label = f"{n.service} {n.proto} {n.port} into {tunnel}"
+        out.append(_item(f"{prefix}snat-forward-{n.service}-{n.segment}-{n.proto}-{n.port}",
+                         tag, label, {
+            "enabled": "1", "nonat": "0", "interface": tunnel, "ipprotocol": "inet",
+            "protocol": n.proto.upper(),
+            "source_net": _sources(prefix, tag, f"{n.service}_from", n.sources, aliases),
+            "source_not": "0", "destination_net": n.to_address, "destination_not": "0",
+            "destination_port": str(n.to_port), "target": "", "log": "0"}))
+    return [dict(i, fields=dict(i["fields"], sequence=str(n)))
+            for n, i in enumerate(out, start=1)]
+
+
+def forwards(site: Site, host: str, tag: str, prefix: str,
+             aliases: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Destination NAT: each forward that names the appliance, its published port on the
+    appliance's address on the forward's segment to the listener. `pass` lets the
+    redirected traffic through, so no filter rule is written beside it."""
+    attached = attached_segments(site, host)
+    out = []
+    for n in nat(site, host):
+        if n.kind != "dnat":
+            continue
+        if n.segment not in attached:
+            raise ModelError([f"host {host}: forward of {n.service} on {n.segment}, where no "
+                              "interface of the appliance has a key"])
+        out.append(_item(f"{prefix}dnat-{n.service}-{n.segment}-{n.proto}-{n.port}", tag,
+                         f"{n.service} {n.proto} {n.port}", {
+            "disabled": "0", "nordr": "0", "interface": attached[n.segment],
+            "ipprotocol": "inet", "protocol": n.proto,
+            "source.network": _sources(prefix, tag, f"{n.service}_from", n.sources, aliases),
+            "source.not": "0", "destination.network": n.address,
+            "destination.port": str(n.port), "destination.not": "0",
+            "target": n.to_address, "local-port": str(n.to_port), "pass": "pass",
+            "log": "0"}, descr="descr"))
+    return [dict(i, fields=dict(i["fields"], sequence=str(n)))
+            for n, i in enumerate(out, start=1)]
 
 
 def hosts(site: Site, tag: str, prefix: str) -> list[dict[str, Any]]:
@@ -340,10 +471,16 @@ def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dic
     """Area -> its items, of the areas the model owns on this box. `trust` and `ipsec` stand
     for several endpoints each, derive only on a site with a CA and are left out where they
     derive nothing."""
-    rules, aliases = rules_and_aliases(site, host, tag, prefix)
-    every = {"alias": aliases, "rule": rules, "host": hosts(site, tag, prefix),
-             "subnet4": subnets(site, host, tag, prefix),
+    shared: dict[str, dict[str, Any]] = {}
+    rules, _ = rules_and_aliases(site, host, tag, prefix, shared)
+    every = {"rule": rules,
+             "outbound": outbound(site, host, tag, prefix, shared) if "outbound" in areas
+             else [],
+             "forward": forwards(site, host, tag, prefix, shared) if "forward" in areas
+             else [],
+             "host": hosts(site, tag, prefix), "subnet4": subnets(site, host, tag, prefix),
              "reservation": reservations(site, host, tag, prefix)}
+    every["alias"] = list(shared.values())
     out = {area: every[area] for area in areas if area in every}
     if site.info.site_ca and "ipsec" in areas and ipsec_segments(site, host) \
             and "trust" not in areas:
@@ -360,7 +497,8 @@ def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dic
 
 
 def settings(site: Site, host: str, areas: list[str]) -> dict[str, Any]:
-    """The two services' roots over the served interfaces. wan is out on purpose: nothing on it
+    """The two services' roots over the served interfaces, and the source NAT mode where the
+    model owns the outbound rules. wan is out on purpose: nothing on it
     asks this box for an address or a name; so is the IPsec group, which is no assigned
     interface the services could bind."""
     served = {s: k for s, k in served_segments(site, host).items()
@@ -372,7 +510,12 @@ def settings(site: Site, host: str, areas: list[str]) -> dict[str, Any]:
                                     "active_interface": ",".join(served.values())}
     if leasing:
         every["kea_general"] = {**KEA_GENERAL, "interfaces": ",".join(leasing)}
-    return {area: every[area] for area in areas if area in every}
+    out = {area: every[area] for area in areas if area in every}
+    if "outbound" in areas and outbound(site, host, "", "", {}):
+        # Hybrid: the rules written here first, the box's automatic ones after them; in the
+        # default automatic mode a written source NAT rule is not applied at all.
+        out["source_nat"] = dict(SOURCE_NAT)
+    return out
 
 
 def patches(site: Site, host: str, areas: list[str]) -> dict[str, Any]:

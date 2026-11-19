@@ -46,3 +46,8 @@ chat:
   type: chat
   provided_by: {host: store}
   segments: [office]
+# opnsense-rules: the appliance's IKEv2 responder on its uplink.
+ike:
+  type: ikev2
+  provided_by: {host: fw}
+  segments: [uplink]

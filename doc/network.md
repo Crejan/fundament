@@ -196,7 +196,9 @@ name, and converges area by area. A non-disposable box needs
 
 | Area | From |
 |---|---|
-| `rule`, `alias` | `flows_between_segments` with the box's own inbound set (`own`), in order, `sequence` following; several prefixes become an alias named by their digest |
+| `rule`, `alias` | `flows_between_segments` with the box's own inbound set (`own`), in order, `sequence` following from `opnsense_converge_sequence_base`; several prefixes become an alias named by their digest, a host name a `host` alias; a portal source is the zone's table `__captiveportal_zone_<zone_id>`; a listener on a segment the box does not gateway (an uplink) renders on its interface there |
+| `outbound` | each served segment with an IPv4 pass out of the site, masqueraded on every interface on a `public` segment; each forward into a tunnel (the listener behind a WireGuard peer or a tunnel gateway), masqueraded on the tunnel; source NAT set to `hybrid` |
+| `forward` | each forward whose `via` is the box: its port on the box's address on the forward's segment to the listener, `pass` so no filter rule follows |
 | `host` | `site_names`, live names, A records |
 | `subnet4` | the segments it gateways with `dhcp`: `dhcp_pool`, `dhcp_options` |
 | `reservation` | the leasing attachments on those segments, a static row's outside the pool |
@@ -210,16 +212,31 @@ name, and converges area by area. A non-disposable box needs
 and need OPNsense 25.7 or later, which a read of the IPsec remote's defaults checks before any
 write. They derive only on a site with `site_ca`: elsewhere the run reports them `inactive: no site
 CA` and leaves the appliance's own IPsec and trust store as they are. With `site_ca`, an IPsec
-segment on an appliance without a public name does not load. Without `subnet4` the subnets are hand-made: found by
-prefix, and only their boot fields patched. Uuids derive from seeds (`<prefix><area>-<what the item is>`):
+segment on an appliance without a public name does not load. `outbound` and `forward` need OPNsense
+26.1 or later (source NAT's mode on the API, the port forwards' controller), which a read of the source
+NAT settings checks before any search. Without `subnet4` the subnets are hand-made: found by
+prefix, and only their boot fields patched. With it a subnet that stands by a derived one's prefix is
+adopted: its uuid replaces the derived one and the reservations follow; the first run that rewrites it
+is a takeover (`adopt` line). Kea refuses a second subnet of one prefix (`subnet` is unique), so the
+derived uuid beside a hand-made subnet would fail validation, never double. Uuids derive from seeds (`<prefix><area>-<what the item is>`):
 a changed seed writes a second item, and nothing is pruned. Rules are written from flows, so a site's
 one-way properties are flows with `deny` in the right order class.
 
-Not verified against an appliance: alias naming, the `first:last` port form, `icmptype` values and
-`IPV6-ICMP`. No play of this collection has run.
+Order. The derived rules of `rule`, `outbound` and `forward` hold sequences
+`opnsense_converge_sequence_base` + 1 to + N (default 1000) in the model's order; a hand-made rule
+sits ahead of them below the base and after them above the block. A block renders before the passes
+it narrows: within a class blocks come first, and a `late` block that overlaps a derived pass sorts
+in the derived flows' class ([model/policy.md](model/policy.md#rules)). The sequence is compared, so a
+reordered policy rewrites the rules that moved.
+
+Not verified against an appliance: alias naming, the `first:last` port form, `icmptype` values,
+`IPV6-ICMP` and `ESP`, the captive portal table as a rule source, the forward's nested
+source and destination, hybrid source NAT ahead of the automatic rules. No play of this collection
+has run.
 
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
-`_patches`, `_subnets`, `_inactive`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`; by level `_tag`,
+`_patches`, `_subnets`, `_inactive`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
+`_sequence_base`; by level `_tag`,
 `_timeout`; with `-e` `_target_confirmed`, `_takeover`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
 `_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
 `_root_password_hash`, `_root_authorized_keys`, `_probe_host`, `_firmware_subscription`; per host the
@@ -235,7 +252,11 @@ Traps:
 - `no_log` would hide why a call failed; `opnsense_failures` reports a safe subset, never the arguments or a
   message that may quote a value.
 - A select field reads back as a map, a multi-valued one in OPNsense's order and separator: compared as sets.
-  `sequence` is sent, never compared. A key called `get` or `update` is dict's method to Jinja.
+  `sequence` is compared: `getRule` returns what is stored (`setCopySequence` bumps it only for a copy).
+  A key called `get` or `update` is dict's method to Jinja.
+- Source NAT in OPNsense's default `automatic` mode does not apply a written rule; the `source_nat`
+  root is set to `hybrid`, which keeps the automatic rules after the model's. A search lists the
+  automatic rules too (`is_automatic`), never foreign.
 - The image has no Python, and discovery hangs instead of failing: before the reboot everything is `raw`. A
   box that is OPNsense without a config stops the run, never a re-seed.
 - A seeded gateway that fails validation is deleted by a migration, to syslog only: the default route is
@@ -336,11 +357,16 @@ keep `days` short.
 | `opnsense_captive_portal_delegate` | host | str | the same for the upload |
 | `opnsense_converge_validate_certs`, `opnsense_captive_portal_validate_certs` | host | bool | false for a self-signed GUI certificate |
 | `opnsense_converge_seed_prefix` | host | str | keeps two sites on one appliance apart |
+| `opnsense_converge_sequence_base` | host | int | where the derived rules sit among hand-made ones; default 1000 |
 | `opnsense_bootstrap_dns_servers` | host | list | public resolvers for the seed |
 | `opnsense_bootstrap_firmware_type`, `_mirror`, `_convert` | host | str, str, bool | the business flavour |
 | `portal` on a guest segment: `zone`, `template`, `sso` (`origin`, `logout_return`, `groups?`), `zone_id?`, `landing?` | `segments.yml` | model | the portal; a template name has no `-`; `groups` only with the site's own IdP |
 | an `idp` service with a public publication, or an `oidc-issuer` provider | `services.yml`, `site.yml` | model | the portal's issuer |
-| flows | `policy.yml` | model | every rule on the appliance |
+| flows | `policy.yml` | model | every rule on the appliance; `{multicast}`, `{fqdn}` targets and `{portal}` sources are the appliance's alone |
+| an `ikev2` or `wireguard` service `provided_by` the appliance on its uplink, and a flow to it | `services.yml`, `policy.yml` | model | the WAN listeners, on the uplink's interface |
+| a forward with `via: <fw>` | `services.yml` | model | a port forward; into a tunnel also a source NAT on it |
+| a `public` segment the appliance holds an address on | `segments.yml`, `attachments/` | model | where `outbound` masquerades |
+| `portal.zone_id` | `segments.yml` | int | the zone whose table a `{portal}` source names; default 0 |
 
 By hand: link a portal template to its zone once in the GUI, and start the portal service off-hours; a
 start disconnects every session.

@@ -32,7 +32,10 @@ attachment ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)).
 by DNAT. The `via` host is never a provider of the service, and the
 service needs a host provider: DNAT reaches one address, not a class. A
 forward is not `exposure` (an address on a public segment); it feeds
-`nat(site, host)` of the `via` host ([policy.md#nat](policy.md#nat)).
+`nat(site, host)` of the `via` host ([policy.md#nat](policy.md#nat)). With an
+appliance as `via` it is the appliance's port forward (area `forward`), and a
+listener behind a tunnel of the appliance also gets a source NAT on the tunnel,
+so its reply returns that way ([../network.md#the-appliance](../network.md#the-appliance)).
 
 `from` is required: a segment, a foreign row or `any`, so nobody publishes a
 port to everyone by leaving a key out. The node writes one DNAT rule per IPv4
