@@ -129,8 +129,9 @@ gateway (an uplink: the IKE, ESP and WireGuard listeners, types `ikev2` and
 source on a segment the appliance gateways keeps its own interface, where it
 enters.
 
-ICMP endpoints narrow to `icmp_types`; a flow may carry a `category` for
-generated diagrams.
+ICMP endpoints narrow to `icmp_types`; a flow may carry a `category`: `fundament doc` draws one
+diagram per category, a derived flow under its origin, an uncategorised declared one under
+`general` ([../converge/index.md#fundament-doc](../converge/index.md#fundament-doc)).
 
 ## Derived flows
 

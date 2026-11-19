@@ -11,6 +11,7 @@ fundament check [SITE_DIR] [--roles-out FILE]
 fundament secret [SITE_DIR] <op> ...
 fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
 fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
+fundament doc [SITE_DIR] [--out DIR] [--build]
 ```
 
 The site is optional, the same way for every verb and for `fundament iso build --site`
@@ -48,6 +49,57 @@ The last line, on stderr, is `check <site>: ok`, `N finding(s)` or `refused`. Ex
 nothing to report, 1 with findings, 2 refused (the model, usage, no such directory). A
 finding is not a refusal of the check: the site loads, and the converge or the play
 would refuse what the line names.
+
+## fundament doc
+
+The site's documentation from its model, so it cannot drift from what the converge does.
+Code: `fundament_cli.doc`. It loads the site (a model problem is exit 2, as for `check`) and
+writes into `--out` (default `.cache/doc` of the working directory; keep it out of the
+site's tracked files):
+
+```
+DIR/zensical.toml         the navigation, generated
+DIR/docs/index.md         counts, links, the site's own pages
+DIR/docs/network/         segments with prefixes, VLANs and their router; tunnels and cloud
+DIR/docs/flows/           one page and diagram per flow category, the index of every flow
+DIR/docs/hosts/<host>.md  kind, classes, hardware, placement, interfaces, addresses, names,
+                          roles in converge order, services, flows in and out, mounts, backups
+DIR/docs/firewall/        per appliance its converge plan; per host its inbound rule set
+DIR/docs/storage.md       shares (diagram), pools, datasets, backups
+DIR/docs/services.md      endpoints, publications and their auth
+DIR/docs/people.md        identity groups, access, grants, root
+DIR/docs/findings.md      the load's findings, as `fundament check` prints them
+DIR/docs/site/            every Markdown file beside site.yml and the site's doc/, as they are
+DIR/docs/reference/       one page per product role (its argument specs), the playbooks,
+                          and the drift of the product's "What a site provides" tables
+```
+
+- **Derived, not described.** The appliance page renders the items
+  `bind_opnsense_converge` hands the role (rules in sequence, aliases, outbound and port
+  forwards), a host's page the rule set of `policy.flows_to` that its firewall renders. A page
+  differs from the box only where the box differs from the model.
+- **Diagrams** are Mermaid text: one per flow category (a flow's `category`, a derived flow's
+  origin, else `general`), split per source where a category has more than 20 flows. A block
+  is a dotted edge ending in a cross. Output is sorted with stable ids: diff two builds to see
+  what a model change does.
+- **Drift.** Only from a product checkout: a backticked word in a "What a site provides" row
+  that starts with a role's name and is neither an input of a role, a model field nor an
+  alert rule parameter. Reported, never rewritten.
+- `--build` runs `zensical build` over the tree into `DIR/site`; zensical is the `docs` extra
+  (`uv tool install 'fundament-cli[docs]'` from the built wheels). Without it the command
+  says so and exits 2.
+
+**Publishing.** A site with a `static-site` service on a portal host publishes the built tree
+with the edge collection's playbook:
+
+```
+fundament doc --out .cache/doc --build
+fundament play edge.publish_docs -e host=<portal> -e docs_publish_site=<site> \
+    -e docs_publish_tree=$PWD/.cache/doc/site
+```
+
+([../edge.md](../edge.md)). Generated output of a site stays out of the product and out of the
+site's commits; rebuild it, never edit it.
 
 ## The release pin
 
