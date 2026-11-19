@@ -9,6 +9,8 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -195,6 +197,20 @@ def test_the_pin_is_major_minor_and_a_patch_within_it_passes(monkeypatch):
     assert "fundament-cli 0.6.3 (release 0.6)" in refusal and 'set release: "0.6"' in refusal
 
 
+def _index_unreachable(env: dict[str, str]) -> str | None:
+    """Why the package index uv installs from cannot be reached, or None when it answers: the
+    network decides, not uv's wording, which differs between a sandbox's proxy, no route
+    and a retry budget spent."""
+    index = env.get("UV_DEFAULT_INDEX") or env.get("UV_INDEX_URL") or "https://pypi.org/simple/"
+    try:
+        with urllib.request.urlopen(index, timeout=10):
+            return None
+    except urllib.error.HTTPError:
+        return None  # it answered
+    except OSError as exc:
+        return str(exc)
+
+
 def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
     """`make install`'s command: `fundament` on PATH outside any checkout, its collections its
     own package data, and `fundament check` runs from it. The public dependencies come from
@@ -213,9 +229,8 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
     r = subprocess.run([uv, "tool", "install", "--reinstall", "--find-links", str(dist),
                         str(cli_wheel)],
                        capture_output=True, text=True, env=env, cwd=tmp_path)
-    if r.returncode != 0 and ("network" in r.stderr or "connect" in r.stderr
-                              or "proxy" in r.stderr.lower()):
-        pytest.skip(f"the install needs the index: {r.stderr.strip()[-200:]}")
+    if r.returncode != 0 and (why := _index_unreachable(env)):
+        pytest.skip(f"the install needs the index, which this host cannot reach: {why}")
     assert r.returncode == 0, r.stderr
     fundament = tmp_path / "bin" / "fundament"
     v = subprocess.run([str(fundament), "--version"], capture_output=True, text=True, env=env)
