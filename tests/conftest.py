@@ -59,3 +59,14 @@ def repo(tmp_path: Path) -> Path:
     wt = root / ".claude" / "worktrees" / "task"
     _git(root, "worktree", "add", "-q", str(wt), "-b", "agent/task", "develop")
     return root
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A captured section with a lone surrogate (a test feeds one to a program that logs it)
+    cannot cross to the xdist controller, whose channel encodes UTF-8 strictly: the worker
+    died on it. Escaped, the section still says what was logged."""
+    report = yield
+    report.sections = [(title, text.encode("utf-8", "backslashreplace").decode("utf-8"))
+                       for title, text in report.sections]
+    return report
