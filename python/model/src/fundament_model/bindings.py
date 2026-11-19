@@ -79,6 +79,7 @@ from .query import (
     gateway,
     home_mounts,
     hosts_with_class,
+    hypervisor,
     live_names,
     names,
     os_like,
@@ -2286,7 +2287,7 @@ def _pack_host(site: Site, pack: str, sources: tuple[str, ...]) -> str:
 
 def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
     """The derived targets, the active packs, and what the generated packs read."""
-    from .operations import hypervisor, monitored_units, observability_contributions, presence
+    from .operations import monitored_units, observability_contributions, presence
 
     require_host(site, host)
     jobs: dict[str, Any] = {}

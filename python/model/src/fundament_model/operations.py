@@ -12,7 +12,7 @@ from .entities import TIERS, Contribution, ServiceType, Site
 from .errors import ModelError
 from .params import bind
 from .people import converged
-from .query import active_classes, active_types, expand_classes, services_on
+from .query import active_classes, active_types, expand_classes, hypervisor, services_on
 
 # Host kinds that are installed onto a disk layout of their own.
 INSTALLED_KINDS = frozenset({"machine", "vm", "cloud_vm"})
@@ -101,18 +101,6 @@ def install_layout(site: Site, host: str) -> str | None:
     encrypted = any(cat.classes[c].encrypted for c in expand_classes(cat, h.classes)
                     if c in cat.classes)
     return "encrypted" if encrypted else "plain"
-
-
-def _carries_guests(site: Site, host: str) -> bool:
-    return any(h.placement and h.placement.parent == host for h in site.hosts.values())
-
-
-def hypervisor(site: Site, host: str) -> bool:
-    """A host that carries guests or has a class that may: never in a reboot tier."""
-    cat = site.catalogue
-    return _carries_guests(site, host) or any(
-        cat.classes[c].guests for c in expand_classes(cat, site.hosts[host].classes)
-        if c in cat.classes)
 
 
 def type_tier(stype: ServiceType) -> str:

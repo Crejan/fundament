@@ -255,6 +255,26 @@ grant on every converged host, a type's on the type's providers, a class's
 on the class's hosts; `hosts` narrows to classes. `grants_on(site, host)`
 gives a converged host's grants.
 
+A grant's `commands` are absolute paths, or `[ALL]`: sudo's own every command, alone in
+its list and rendered as such. It is allowed and never silent: `fundament check` lists each
+as a finding (`people.full_root`: the grant, its group, as whom and on which hosts). It is
+how a site without a directory server says what a directory's own sudo rules say elsewhere,
+that the operators are root.
+
+### The infrastructure
+
+`hosts` may name `infrastructure` beside classes: `people.infrastructure(site)`, the
+converged, unparked hosts the site runs on rather than works at, derived and never listed:
+
+- the host of a service pinned to it (`provided_by: {host}`);
+- a hypervisor (`query.hypervisor`: it carries guests or has a class that may);
+- a segment's router (the attachment at the segment's gateway index), where converged.
+
+A class-provided service makes no host infrastructure: `provided_by: {class}` is an agent
+on every host of the class (sshd, a node exporter), and counting it would make every host
+infrastructure. A class whose hosts are infrastructure all the same (a bastion) is named
+beside it. `infrastructure` is reserved: a catalogue class of that name is refused.
+
 ## Accounts
 
 `accounts` are non-person accounts of kind `bind`, `service` or `shared`.

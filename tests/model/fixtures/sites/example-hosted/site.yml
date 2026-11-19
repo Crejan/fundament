@@ -21,3 +21,5 @@ providers:
     group_domain: example.org
     customer_id: C0example
 controller: {segment: office}
+# infra-sudo: the site's own CA admits the NFS clients by certificate.
+site_ca: true

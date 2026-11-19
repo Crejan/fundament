@@ -774,10 +774,12 @@ matches `source-interface` on the host. `targets` maps `input` and
 - `access`: class -> the role groups that may log in on its hosts; `all`
   is every joined host.
 - `grants`: name -> `{description, group | account, commands, runas?,
-  options?, hosts?}`: commands as absolute paths, `runas` (default `root`)
-  a user or `any`, `options` sudo options verbatim, `hosts` classes (default
-  every host). The active catalogue entries' `grants` blocks join them; a
-  site grant named like one is refused.
+  options?, hosts?}`: commands as absolute paths, or `[ALL]` alone (sudo's every
+  command, listed by `fundament check` as a finding), `runas` (default `root`)
+  a user or `any`, `options` sudo options verbatim, `hosts` classes or
+  `infrastructure`, the derived hosts the site runs on (default every host). The
+  active catalogue entries' `grants` blocks join them; a site grant named like one
+  is refused.
 - `accounts`: name -> `{kind, description?, display?, auth?, groups?,
   rbac_role?, shell?, pubkey? | pubkeys_from_group?, home?, unattended?, uid?,
   known_by?}`; `kind` is `bind`, `service` or `shared`; `auth` is `password`,
@@ -959,7 +961,7 @@ override, a site renames.
   `krb5`, `krb5i`, `krb5p`, required), `xprtsec` (`none` default, `tls`, `mtls`:
   RPC-with-TLS from the site CA, which it needs; on a site without a directory
   `sec: sys` needs `mtls`, and a host where a person has root by a grant may not
-  mount an `mtls` share; `../doc/model/storage.md#transport-security`) and `options` (`rw`, `sync`,
+  mount an `mtls` share unless the grant's role group has root on the server too; `../doc/model/storage.md#transport-security`) and `options` (`rw`, `sync`,
   `root_squash` true; `crossmnt`, `subtree_check` false; `export_options(site,
 share)` adds the defaults). SMB: `smb`
   (`writable`, `write_list`, `create_mode`, `directory_mask`,

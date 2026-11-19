@@ -12,4 +12,5 @@ Inputs, all bound by `bind_local_accounts`: `local_accounts_users`, `local_accou
 Traps: a model id held live by another name, or a model name at another id, is refused
 before any change (`usermod -u` re-owns files). An existing home or mount is never re-owned;
 a person gets no home from the role. Keys are not in the home: a share may squash root.
-A grant's options apply to its command alias, not its rule. Passwords are not set.
+A grant's options apply to its command alias, not its rule; `commands: [ALL]` is sudo's
+own every command, carried by the alias as such. Passwords are not set.

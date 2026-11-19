@@ -441,7 +441,8 @@ def check_storage(c: Check, site: Site) -> None:
 def _check_xprtsec(c: Check, site: Site, share: Share, protocol: str) -> None:
     """site-ca: an NFS share's transport security. Without a realm there is no Kerberos, so
     `sec=sys` is acceptable only inside mutual TLS: the client's certificate is what admits
-    it, and the uid it sends is trusted because no person has root on a client."""
+    it, and the uid it sends is trusted because no person has root on a client that they
+    lack on the server."""
     where = f"share {share.name}"
     if share.xprtsec == "none":
         if protocol == "nfs" and share.sec == "sys" and backend(site) != "directory":
@@ -457,10 +458,13 @@ def _check_xprtsec(c: Check, site: Site, share: Share, protocol: str) -> None:
         c.add(f"{where}: sec sys on a site without Kerberos needs xprtsec mtls, not "
               f"{share.xprtsec}")
     if share.xprtsec == "mtls":
+        server = site.services[share.service].provider_host if share.service in \
+            site.services else None
         for host in sorted(share_clients(site, share)):
-            if grants := root_grants(site, host):
+            if grants := root_grants(site, host, server=server):
                 c.add(f"{where}: {host} mounts it, but grant {grants[0]} gives a person root "
-                      "there; a host where a person has root is no AUTH_SYS client")
+                      "there that the server does not; a host where a person has root is no "
+                      "AUTH_SYS client")
 
 
 def _check_backups(c: Check, site: Site) -> None:

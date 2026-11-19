@@ -18,3 +18,9 @@ dashboards:
   segments: [office]
   publish:
     - {names: [dash], via: self, auth: none}
+# infra-sudo: NFS without Kerberos, sec sys inside mutual TLS, on a host the IT group
+# administers; its clients are desks they do not.
+nfsfiles:
+  type: nfs
+  provided_by: {host: docs}
+  segments: [office]

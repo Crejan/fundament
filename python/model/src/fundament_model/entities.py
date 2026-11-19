@@ -126,6 +126,10 @@ FIRST_ID = 1000
 # The product class every converged class implies: a host the product configures.
 MANAGED = "managed"
 ACCESS_ALL = "all"  # the access key for every joined host
+# A grant's `commands: [ALL]`: sudo's own, every command; alone in its list.
+GRANT_ALL = "ALL"
+# A grant's `hosts` entry for the derived infrastructure (people.infrastructure), beside classes.
+INFRASTRUCTURE = "infrastructure"
 FIRMWARE = frozenset({"efi", "bios"})
 
 

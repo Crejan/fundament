@@ -1,0 +1,13 @@
+pools:
+  data: {host: docs, key: none}
+datasets:
+  data/shared: {}
+shares:
+  shared-nfs:
+    service: nfsfiles
+    dataset: data/shared
+    export: /data/shared
+    clients: {segment: office}
+    sec: sys
+    xprtsec: mtls
+    mount: {path: /srv/shared, classes: [workstation]}

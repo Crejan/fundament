@@ -134,6 +134,10 @@ and a person on that host cannot become another uid. Two load rules hold that:
 - an `mtls` share is refused while a host that mounts it (`share_clients`) carries a grant
   that gives a person root (`root_grants`: a group's grant to run as `root` or `any`). The
   break-glass keys of `root` persons are the operators' on every host and do not count.
+  Nor does the grant of a role group that has root on the share's server too (an
+  operators' `ALL` grant on `infrastructure`, [people.md#grants](people.md#grants)): what
+  it could reach through a client's AUTH_SYS it holds on the export already. An
+  entitlement group's root grant still refuses: an entitlement is held person by person.
 
 `bindings.tls_shares(site, host)` gives the xprtsec shares a host serves and mounts;
 `bind_nfs_tls` the names of its one certificate, a server's with every name its clients mount

@@ -9,6 +9,8 @@ from ._check import LOGIN, LOGIN_RULE, ref_entity
 from .edge import push_targets
 from .entities import (
     ACCESS_ALL,
+    GRANT_ALL,
+    INFRASTRUCTURE,
     MANAGED,
     Account,
     CommandAccount,
@@ -26,10 +28,12 @@ from .query import (
     classes_of,
     expand_classes,
     hosts_with_class,
+    hypervisor,
     providers,
     require_host,
     ssh_service,
 )
+from .resolve import site_addresses
 from .sources import ref_sources
 
 # Mechanism defaults of a login: the shell a person gets, and one that admits nobody.
@@ -198,9 +202,28 @@ def entry_hosts(site: Site, entry: str) -> list[str]:
     raise ModelError([f"{entry}: not a catalogue entry"])
 
 
+def infrastructure(site: Site) -> list[str]:
+    """The converged hosts the site runs on rather than works at: a service's own host
+    (`provided_by: {host}`), a hypervisor, a segment's router. A class-provided service
+    (an agent on every host of a class) makes no host infrastructure; a parked host is in
+    no derived set."""
+    def compute() -> list[str]:
+        pinned = {s.provider_host for s in site.services.values() if s.provider_host}
+        routers = {a.owner for a in site_addresses(site)
+                   if (seg := site.segments.get(a.segment)) is not None
+                   and seg.gateway is not None and a.index == seg.gateway}
+        return sorted(h.name for h in site.hosts.values()
+                      if not h.parked and converged(site, h.name)
+                      and (h.name in pinned or h.name in routers or hypervisor(site, h.name)))
+    if "infrastructure" not in site.cache:
+        site.cache["infrastructure"] = compute()
+    return site.cache["infrastructure"]
+
+
 def _grant_applies(site: Site, grant: Grant, host: str, have: frozenset[str]) -> bool:
     if grant.hosts is not None:
-        return bool(have & set(grant.hosts))
+        return bool(have & set(grant.hosts)) or (
+            INFRASTRUCTURE in grant.hosts and host in infrastructure(site))
     return grant.origin is None or host in entry_hosts(site, grant.origin)
 
 
@@ -499,12 +522,36 @@ def vpn_identities(site: Site, segment: str) -> tuple[str, tuple[str, ...] | Non
     return seg.members, tuple(p.login for p in persons(site) if seg.members in (p.groups or ()))
 
 
-def root_grants(site: Site, host: str) -> list[str]:
+def _gives_root(grant: Grant) -> bool:
+    return grant.group is not None and grant.runas in ("root", "any")
+
+
+def root_grants(site: Site, host: str, server: str | None = None) -> list[str]:
     """site-ca: the grants that give a person root on the host: a group's grant to run as
     root or as anyone. A command account's grant is no person's; the break-glass keys of
-    `root` persons are the operators', on every host, and not counted."""
-    return [g.name for g in grants_on(site, host)
-            if g.group is not None and g.runas in ("root", "any")]
+    `root` persons are the operators', on every host, and not counted. With `server`, a role
+    group's grant is left out where that group has root on the server too: what it could
+    reach through a client's AUTH_SYS it holds on the export already. An entitlement's stays,
+    since an entitlement is held person by person."""
+    held = set() if server is None else {
+        g.group for g in grants_on(site, server) if _gives_root(g)
+        and (grp := site.identity.groups.get(g.group)) is not None and grp.tier == "role"}
+    return [g.name for g in grants_on(site, host) if _gives_root(g) and g.group not in held]
+
+
+def full_root(site: Site) -> list[str]:
+    """The grants that give every command (`commands: [ALL]`), one line each: who, as whom,
+    on which hosts. Allowed, and listed by `fundament check` as a finding."""
+    hosts = [h for h in sorted(site.hosts) if converged(site, h)]
+    out = []
+    for g in sorted(active_grants(site).values(), key=lambda g: g.name):
+        if g.commands != (GRANT_ALL,):
+            continue
+        who = f"group {g.group}" if g.group else f"account {g.account}"
+        on = [h for h in hosts if g in grants_on(site, h)]
+        out.append(f"grant {g.name}: {who} runs every command as {g.runas} on "
+                   f"{', '.join(on) or 'no host'}")
+    return out
 
 
 def vpn_identity(site: Site, login: str) -> tuple[str, list[str]]:

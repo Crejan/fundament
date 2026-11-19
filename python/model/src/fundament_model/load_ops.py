@@ -22,9 +22,10 @@ from .entities import (
     Site,
 )
 from .load_identity import login_of
-from .operations import active_contributions, hypervisor
+from .operations import active_contributions
 from .params import bind, parse_specs
 from .people import command_blocks
+from .query import hypervisor
 
 WINDOW_KEYS = ("refresh", "install", "apply", "jitter")
 RETENTION_KEYS = ("metrics_days", "metrics_size", "logs_days", "archive_days")

@@ -130,6 +130,18 @@ def hosts_with_class(site: Site, cls: str) -> list[str]:
                   if not h.parked and cls in expand_classes(site.catalogue, h.classes))
 
 
+def carries_guests(site: Site, host: str) -> bool:
+    return any(h.placement and h.placement.parent == host for h in site.hosts.values())
+
+
+def hypervisor(site: Site, host: str) -> bool:
+    """A host that carries guests or has a class that may: never in a reboot tier."""
+    cat = site.catalogue
+    return carries_guests(site, host) or any(
+        cat.classes[c].guests for c in expand_classes(cat, site.hosts[host].classes)
+        if c in cat.classes)
+
+
 def segments_with_role(site: Site, role: str) -> list[str]:
     return [s.name for s in site.segments.values() if s.role == role]
 

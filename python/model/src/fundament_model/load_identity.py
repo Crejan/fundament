@@ -11,6 +11,8 @@ from ._check import LOGIN, LOGIN_RULE, NAME, Check, ref_entity
 from ._parse import named, pointers_of, table
 from .entities import (
     ACCESS_ALL,
+    GRANT_ALL,
+    INFRASTRUCTURE,
     ACCOUNT_AUTH,
     ACCOUNT_KINDS,
     BIND_AUTH,
@@ -104,8 +106,10 @@ def grants_of(c: Check, raw: Any, where: str, origin: str | None = None) -> dict
             c.add(f"{here}: names a group or an account, one of them")
             continue
         commands = c.names(spec, "commands", here)
+        if GRANT_ALL in commands and len(commands) > 1:
+            c.add(f"{here}: commands {GRANT_ALL} is every command; it stands alone")
         for cmd in commands:
-            if not cmd.startswith("/"):
+            if cmd != GRANT_ALL and not cmd.startswith("/"):
                 c.add(f"{here}: command {cmd} is not an absolute path")
         hosts = spec.get("hosts", ACCESS_ALL)
         out[name] = Grant(
@@ -523,6 +527,9 @@ def check_identity(site: Site, backend: str) -> list[str]:
     ident = site.identity
     cat = site.catalogue
     groups = ident.groups
+    if INFRASTRUCTURE in cat.classes:
+        problems.append(f"class {INFRASTRUCTURE}: the name is a grant's derived host set; "
+                        "rename the class")
     for cls, names in ident.access.items():
         if cls != ACCESS_ALL and cls not in cat.classes:
             problems.append(f"identity access {cls}: class {cls} is not in the catalogue")
@@ -575,7 +582,7 @@ def check_identity(site: Site, backend: str) -> list[str]:
                 grant.origin, grant.account) not in own_commands:
             problems.append(f"{where}: no account {grant.account}")
         for cls in grant.hosts or ():
-            if cls not in cat.classes:
+            if cls != INFRASTRUCTURE and cls not in cat.classes:
                 problems.append(f"{where}: class {cls} is not in the catalogue")
     roles = {r for s in directory_services(site)
              for r in (cat.service_types[site.services[s].type].directory or {}).get(

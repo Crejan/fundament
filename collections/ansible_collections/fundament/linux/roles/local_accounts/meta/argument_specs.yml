@@ -26,4 +26,5 @@ argument_specs:
         elements: dict
         default: []
         description: The host's sudo grants, {name, group, account, commands, runas,
-          options}; one of group and account is set. Bound.
+          options}; one of group and account is set; commands are absolute paths or
+          [ALL]. Bound.

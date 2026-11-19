@@ -22,7 +22,7 @@ from .errors import ModelError
 from .guests import connection, operator_run
 from .operations import tier_of
 from .params import SECRET_PLUGIN
-from .people import converged, directory_services, realm_member
+from .people import converged, directory_services, full_root, realm_member
 from .policy import routed_segments
 from .profile_table import binding_refusals, params_for, profiles, role_list
 
@@ -448,6 +448,7 @@ def refused_inputs(site: Site) -> dict[str, dict[str, str]]:
 
 def check_findings(site: Site) -> tuple[str, ...]:
     """The load's check findings: the text lines of `unreachable_targets` and of
-    `refused_inputs`."""
+    `refused_inputs`, and the grants of every command (`people.full_root`)."""
     return tuple(f.line for f in unreachable_targets(site).values()) + tuple(
-        why for found in refused_inputs(site).values() for why in found.values())
+        why for found in refused_inputs(site).values() for why in found.values()) + tuple(
+        full_root(site))
