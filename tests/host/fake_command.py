@@ -7,13 +7,15 @@ the first word found decides, so a path or a dataset can single out one call;
 environment and the time, which is how a test reads what ran and in which order.
 """
 
-import atexit
+import hashlib
 import json
-import shutil
+import os
 import sys
 import tempfile
 from functools import cache
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
 
 PROGRAM = (
     f"#!{sys.executable}\n"
@@ -37,15 +39,18 @@ PROGRAM = (
 
 @cache
 def _program() -> Path:
-    """The stand-in, written once per test process: macOS holds the first run of a freshly
-    written executable for seconds while it scans it, which a per-test copy would race
-    against the timeouts under test. Each test links to it; it reads its answers beside the
-    link."""
-    home = Path(tempfile.mkdtemp(prefix="fake-command-"))
-    atexit.register(shutil.rmtree, home, ignore_errors=True)
-    path = home / "fake"
-    path.write_text(PROGRAM)
-    path.chmod(0o755)
+    """The stand-in, written once per content into the checkout's .cache/ and shared by every
+    test process and run: macOS holds the first run of a freshly written executable for
+    seconds while it scans it, which a per-test or per-worker copy raced against the command
+    timeouts under test. Each test links to it; it reads its answers beside the link."""
+    digest = hashlib.sha256(PROGRAM.encode()).hexdigest()[:16]
+    path = ROOT / ".cache" / "test-programs" / f"fake-command-{digest}"
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as part:
+            part.write(PROGRAM)
+        os.chmod(part.name, 0o755)
+        os.replace(part.name, path)  # a concurrent writer wrote the same bytes
     return path
 
 
