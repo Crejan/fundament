@@ -12,8 +12,12 @@ import yaml
 
 from .errors import ModelError
 
+# libyaml's parser where PyYAML was built with it (a wheel without it lacks CSafeLoader): the
+# pure-Python one was most of a cold product catalogue.
+_SAFE = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
-class _StrictLoader(yaml.CSafeLoader):
+
+class _StrictLoader(_SAFE):
     """SafeLoader that refuses a key written twice: PyYAML keeps the last one
     silently, and two rows on one index is exactly what a table must not hide."""
 
@@ -39,7 +43,7 @@ class UnsafeText(str):
     """A `!unsafe` value of a role's file: Ansible never renders it."""
 
 
-class RoleLoader(yaml.CSafeLoader):
+class RoleLoader(_SAFE):
     """A role's YAML as the role-surface check reads it, Ansible's two tags included."""
 
 
