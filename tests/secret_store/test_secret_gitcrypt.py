@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from stand_in import stand_in
 
 from fundament_secrets import (
     LockBusy,
@@ -309,9 +310,7 @@ def test_user_hooks_and_signing_never_run_on_the_store(world, tmp_path, monkeypa
     hooks = tmp_path / "hooks"
     hooks.mkdir()
     for name in ("pre-commit", "commit-msg", "pre-push"):
-        hook = hooks / name
-        hook.write_text("#!/bin/sh\necho HOOK-RAN >&2\nexit 1\n")
-        hook.chmod(0o755)
+        stand_in(hooks / name, "#!/bin/sh\necho HOOK-RAN >&2\nexit 1\n")
     global_config(world, tmp_path, monkeypatch,
                   f"[core]\n\thooksPath = {hooks}\n[commit]\n\tgpgsign = true\n"
                   "[gpg]\n\tprogram = /usr/bin/false\n")

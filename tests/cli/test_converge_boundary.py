@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from stand_in import stand_in
 
 from fundament_cli.converge import release
 from fundament_cli.converge.boundary import checked_commit, checkout_refusal
@@ -100,10 +101,8 @@ def test_a_directory_outside_git_is_refused(tmp_path):
 def test_the_repository_config_runs_nothing(site, tmp_path):
     """Hermetic git: a checkout's fsmonitor (a program git runs on status) never runs."""
     marker = tmp_path / "ran"
-    hook = tmp_path / "monitor.sh"
-    hook.write_text(f"#!/bin/sh\ntouch {marker}\n")
-    hook.chmod(0o755)
-    git(site, "config", "core.fsmonitor", str(hook))
+    hook = stand_in(tmp_path / "monitor.sh", '#!/bin/sh\ntouch "${0%/*}/ran"\n')
+    git(site, "config", "core.fsmonitor", hook)
     assert checkout_refusal(site, "site") is None
     assert not marker.exists()
 

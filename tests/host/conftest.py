@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import os
 import socket
-import stat
 from pathlib import Path
 
 import pytest
+from stand_in import stand_in
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "python" / "host" / "src" / "fundament_host"
@@ -20,12 +20,10 @@ def package_dir() -> Path:
 
 @pytest.fixture
 def script(tmp_path: Path):
-    """Write an executable shell script and return its absolute path."""
+    """An executable shell script at tmp_path/<name>, its absolute path returned. A body names
+    the test's own files by "${0%/*}/<file>", never by a path (`stand_in`)."""
     def make(name: str, body: str) -> str:
-        path = tmp_path / name
-        path.write_text("#!/bin/sh\n" + body)
-        path.chmod(path.stat().st_mode | stat.S_IXUSR)
-        return str(path)
+        return stand_in(tmp_path / name, "#!/bin/sh\n" + body)
     return make
 
 

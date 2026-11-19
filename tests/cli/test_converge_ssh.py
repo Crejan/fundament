@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from secret_fakes import home_at
+from stand_in import stand_in
 
 from fundament_cli.converge import ssh
 from fundament_cli.converge.settings import socket_dir
@@ -138,7 +139,7 @@ for arg in "$@"; do
   case "$arg" in UserKnownHostsFile=*) file="${arg#UserKnownHostsFile=}";; esac
 done
 file="${file#\\\"}"; file="${file%\\\"}"  # ssh reads an -o value as a config line
-echo "robot1 KEY" > "$file"
+{ printf 'robot1 '; cat "${0%/*}/key"; } > "$file"  # the test's key, beside the link
 echo "$@" > "$(dirname "$file")/../argv"
 exit 255
 """
@@ -146,12 +147,11 @@ exit 255
 
 def test_the_scan_reports_and_deletes_the_key(tmp_path):
     line, blob = key_line()
-    fake = tmp_path / "fake-ssh"
-    fake.write_text(FAKE_SSH.replace("KEY", line))
-    fake.chmod(0o755)
+    (tmp_path / "key").write_text(line + "\n")
+    fake = stand_in(tmp_path / "fake-ssh", FAKE_SSH)
     run = tmp_path / "run"
     run.mkdir()
-    prints = ssh.scan(run, {"ssh": str(fake)}, "robot1", "198.51.100.10")
+    prints = ssh.scan(run, {"ssh": fake}, "robot1", "198.51.100.10")
     assert prints == [ssh.fingerprint(blob)]
     assert list((run / "scan").iterdir()) == []
     argv = (run / "argv").read_text().split()

@@ -24,6 +24,7 @@ import subprocess
 import sys
 
 import pytest
+from stand_in import stand_in
 
 import fundament_host
 
@@ -68,29 +69,27 @@ class Host:
         self.state = tmp_path / "wg0-booking-peers.json"
         self.static = tmp_path / "wg0-static-peers.json"
         self.misbehave()
-        # The stand-ins are fresh executables: a first exec can wait seconds for the OS to
-        # scan the new file, so the budget is patience, not the contract under test.
-        tools = {name: fundament_host.tool(self._stand_in(name), timeout=10) for name in ("wg", "ip")}
+        # One second: the stand-ins are scanned once ever (`stand_in`), so a hang is the only
+        # thing that reaches it.
+        tools = {name: fundament_host.tool(self._stand_in(name), timeout=1) for name in ("wg", "ip")}
         self.asked = []
         monkeypatch.setattr(peers, "STATE", str(self.state))
         monkeypatch.setattr(peers, "STATIC", str(self.static))
         monkeypatch.setattr(peers, "tool", lambda name, timeout: (self.asked.append((name, timeout)), tools[name])[1])
 
     def _stand_in(self, name):
-        path = self.dir / name
-        path.write_text(
+        return stand_in(self.dir / name, (
             f"#!{sys.executable}\n"
-            "import json, sys, time\n"
+            "import json, os, sys, time\n"
+            "here = os.path.dirname(os.path.abspath(sys.argv[0]))\n"
             f"call = [{name!r}] + sys.argv[1:]\n"
-            f"open({str(self.calls)!r}, 'a').write(json.dumps(call) + '\\n')\n"
-            f"rules = json.load(open({str(self.rules)!r}))\n"
+            f"open(os.path.join(here, {self.calls.name!r}), 'a').write(json.dumps(call) + '\\n')\n"
+            f"rules = json.load(open(os.path.join(here, {self.rules.name!r})))\n"
             "text = ' '.join(call)\n"
             "if any(part in text for part in rules['hang']):\n"
             "    time.sleep(30)\n"
             "if any(part in text for part in rules['fail']):\n"
-            "    sys.exit('RTNETLINK answers: no')\n", encoding="utf-8")
-        path.chmod(0o755)
-        return str(path)
+            "    sys.exit('RTNETLINK answers: no')\n"))
 
     def misbehave(self, fail=(), hang=()):
         """Fragments of a command line whose command exits 1, or never returns."""

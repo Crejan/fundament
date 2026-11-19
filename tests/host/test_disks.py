@@ -20,13 +20,13 @@ def fakes(script, tmp_path):
     """Two LUKS devices: /dev/vda3 under / with tpm2 slots 1 (unseals) and 2 (stale, the
     TPM refuses), /dev/vdb1 a data volume with slot 1 whose key opens nothing."""
     calls = tmp_path / "calls"
-    blkid = script("blkid", f'echo "blkid $*" >> {calls}\n'
+    blkid = script("blkid", 'echo "blkid $*" >> "${0%/*}/calls"\n'
                    'case "$*" in\n'
                    '  "-t TYPE=crypto_LUKS -o device") printf "/dev/vda3\\n/dev/vdb1\\n" ;;\n'
                    '  *vda3) echo 11111111-aaaa ;;\n  *vdb1) echo 22222222-bbbb ;;\nesac\n')
     lsblk = script("lsblk", 'case "$*" in *vda3) printf "\\n\\n/\\n/boot/efi\\n" ;;'
                    ' *) printf "\\n/srv\\n" ;; esac\n')
-    clevis = script("clevis", f'echo "clevis $*" >> {calls}\n'
+    clevis = script("clevis", f'echo "clevis $*" >> "${{0%/*}}/calls"\n'
                     'case "$*" in\n'
                     "  \"luks list -d /dev/vda3\") printf \"1: tpm2 '{}'\\n2: tpm2 '{}'\\n"
                     "3: tang '{}'\\n\" ;;\n"
@@ -35,7 +35,7 @@ def fakes(script, tmp_path):
                     '  "luks pass -d /dev/vda3 -s 2") echo "tpm refused" >&2; exit 1 ;;\n'
                     '  "luks pass -d /dev/vdb1 -s 1") printf "wrong" ;;\n'
                     'esac\n')
-    cryptsetup = script("cryptsetup", f'echo "cryptsetup $*" >> {calls}\n'
+    cryptsetup = script("cryptsetup", f'echo "cryptsetup $*" >> "${{0%/*}}/calls"\n'
                         'read -r k || true\n'
                         f'[ "$k" = "{KEY}" ] && exit 0\nexit 2\n')
     pcrs = tmp_path / "tpm0" / "pcr-sha256"
