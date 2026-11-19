@@ -13,7 +13,7 @@ import yaml
 from .errors import ModelError
 
 
-class _StrictLoader(yaml.SafeLoader):
+class _StrictLoader(yaml.CSafeLoader):
     """SafeLoader that refuses a key written twice: PyYAML keeps the last one
     silently, and two rows on one index is exactly what a table must not hide."""
 
@@ -39,7 +39,7 @@ class UnsafeText(str):
     """A `!unsafe` value of a role's file: Ansible never renders it."""
 
 
-class RoleLoader(yaml.SafeLoader):
+class RoleLoader(yaml.CSafeLoader):
     """A role's YAML as the role-surface check reads it, Ansible's two tags included."""
 
 
