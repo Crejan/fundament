@@ -277,8 +277,9 @@
 | [hv2](hv2.md) | machine | hypervisor |  | 198.51.100.12 |
 | [jump](jump.md) | container | bastion | hv1 | 198.51.100.67, 192.0.2.3 |
 | [lab1](lab1.md) | machine |  |  | 198.51.100.94, 198.51.100.158 |
-| [probe](probe.md) | machine |  |  | 192.0.2.74 |
+| [probe](probe.md) | machine |  |  | 192.0.2.74, 192.0.2.161 |
 | [quorum](quorum.md) | container | managed | hv1 | 198.51.100.50 |
+| [rlm](rlm.md) | device |  |  | 192.0.2.170 |
 | [store](store.md) | container | file-server | hv1 | 198.51.100.66, 192.0.2.2 |
 | [ups1](ups1.md) | device |  |  | 198.51.100.40 |
 <!-- hosts/jump.md -->
@@ -290,7 +291,7 @@
 | Classes | bastion (implies directory-client, managed) |
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 202; disk 4, memory 512, vcpus 1 |
-| Provides | sshd |
+| Provides | jump-seat, sshd |
 
 ## Interfaces
 
@@ -370,16 +371,18 @@
 
 ## Interfaces
 
-| Interface | Type | MAC |
-|---|---|---|
-| eth0 | ethernet | 02:00:00:00:09:01 |
-| wg0 | wireguard |  |
+| Interface | Type | MAC | Description |
+|---|---|---|---|
+| eth0 | ethernet | 02:00:00:00:09:01 |  |
+| wg0 | wireguard |  |  |
+| br0 | bridge |  | the licence server's bridge |
 
 ## Addresses
 
 | Segment | Interface | IPv4 | Label |
 |---|---|---|---|
 | remote | wg0 | 192.0.2.74/26 | probe |
+| spoke-net | br0 | 192.0.2.161/28 | probe |
 <!-- hosts/quorum.md -->
 # quorum
 
@@ -428,6 +431,21 @@
 ## Flows
 
 - In: admin-ssh
+<!-- hosts/rlm.md -->
+# rlm
+
+| | |
+|---|---|
+| Kind | device |
+| Classes | - |
+| OS | - |
+| Provides | cloud-license |
+
+## Addresses
+
+| Segment | IPv4 | Label |
+|---|---|---|
+| spoke-net | 192.0.2.170/28 | rlm |
 <!-- hosts/store.md -->
 # store
 

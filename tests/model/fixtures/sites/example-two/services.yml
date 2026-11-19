@@ -68,3 +68,15 @@ portal-login:
     https: {port: 9000, proto: tcp}
   forwards:
     - {endpoint: https, via: fw, segment: [guest, office, roam], port: 443, from: any}
+# net-rest: the licence server reached through the spoke's forwards on its tunnel address; the
+# bastion's seat checks out from it there.
+cloud-license:
+  type: dcv-license
+  provided_by: {host: rlm}
+  forwards:
+    - {endpoint: rlm, via: probe, segment: remote, from: any}
+    - {endpoint: isv, via: probe, segment: remote, from: any}
+jump-seat:
+  type: dcv
+  provided_by: {host: jump}
+  params: {license: cloud-license}

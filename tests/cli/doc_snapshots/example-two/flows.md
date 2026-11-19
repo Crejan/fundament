@@ -88,6 +88,8 @@ flowchart LR
   group_clients["clients<br/>source group"]
   group_roamers["roamers<br/>source group"]
   segment_admin["admin<br/>198.51.100.0/26"]
+  segment_office["office<br/>198.51.100.64/26"]
+  service_cloud_license_cbcf7d["cloud-license<br/>dcv-license on rlm"]
   service_ike["ike<br/>ikev2 on fw"]
   service_resolver["resolver<br/>dns on hv1"]
   service_smbfiles["smbfiles<br/>smb on store"]
@@ -101,12 +103,13 @@ flowchart LR
   group_clients -->|"clients-time: udp/123"| service_time
   group_roamers -->|"roam-resolve: tcp/53 udp/53"| service_resolver
   group_roamers -->|"roam-files: tcp/445"| service_smbfiles
+  segment_office -->|"seat-license: tcp/5053 tcp/5054"| service_cloud_license_cbcf7d
   classDef group fill:#fefce8,stroke:#ca8a04
   classDef segment fill:#eef6ff,stroke:#3b82f6
   classDef service fill:#ecfdf5,stroke:#059669
   class group_admin_sources_3812d0,group_any,group_clients,group_roamers group
-  class segment_admin segment
-  class service_ike,service_resolver,service_smbfiles,service_spoke_metrics_238b81,service_time service
+  class segment_admin,segment_office segment
+  class service_cloud_license_cbcf7d,service_ike,service_resolver,service_smbfiles,service_spoke_metrics_238b81,service_time service
 ```
 
 | Flow | From | To | Action | Ports | At |
@@ -119,13 +122,14 @@ flowchart LR
 | ike-in | group any | service ike | allow | esp udp/4500 udp/500 | router, host |
 | clients-metrics | group clients | service spoke-metrics | allow | tcp/9100 | router, host |
 | admin-metrics | group admin-sources | service spoke-metrics | allow | tcp/9100 | router, host |
+| seat-license | segment office | service cloud-license | allow | tcp/5053 tcp/5054 | router, host |
 <!-- flows/index.md -->
 # Flows
 
 - [dhcp](dhcp.md): 3
 - [egress](egress.md): 3
 - [gateway-echo](gateway-echo.md): 5
-- [general](general.md): 8
+- [general](general.md): 9
 
 ## Every rendered flow
 
@@ -150,6 +154,7 @@ flowchart LR
 | ike-in | general | group any | service ike | allow | esp udp/4500 udp/500 | normal | router, host |
 | clients-metrics | general | group clients | service spoke-metrics | allow | tcp/9100 | normal | router, host |
 | admin-metrics | general | group admin-sources | service spoke-metrics | allow | tcp/9100 | normal | router, host |
+| seat-license | general | segment office | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
 
 ## Covered, rendered nowhere
 

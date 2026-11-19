@@ -33,31 +33,33 @@ rules in sequence, first match wins.
 | 16 | pass | opt3 (guest) | inet | TCP | 198.51.100.128/26 | 192.0.2.74/32 | 9100 |  | [fundament] clients-metrics guest tcp-9100 |
 | 17 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | 9100 |  | [fundament] clients-metrics office tcp-9100 |
 | 18 | pass | opt1 (admin) | inet | TCP | 198.51.100.0/26 | 192.0.2.74/32 | 9100 |  | [fundament] admin-metrics admin tcp-9100 |
-| 19 | pass | opt1 (admin) | inet | UDP | 198.51.100.0/26 | 198.51.100.1/32 | 67 |  | [fundament] dhcp-admin-fw admin udp-67 |
-| 20 | pass | opt2 (office) | inet | UDP | 198.51.100.64/26 | 198.51.100.65/32 | 67 |  | [fundament] dhcp-office-fw office udp-67 |
-| 21 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.129/32 | 67 |  | [fundament] dhcp-guest-fw guest udp-67 |
-| 22 | pass | opt1 (admin) | inet | ICMP | 198.51.100.0/26 | 198.51.100.1/32 |  | echoreq | [fundament] ping-admin-fw admin icmp |
-| 23 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:1:10::/64 | 2001:db8:1:10::1/128 |  | echoreq | [fundament] ping-admin-fw admin icmpv6 |
-| 24 | pass | opt2 (office) | inet | ICMP | 198.51.100.64/26 | 198.51.100.65/32 |  | echoreq | [fundament] ping-office-fw office icmp |
-| 25 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:1:20::/64 | 2001:db8:1:20::65/128 |  | echoreq | [fundament] ping-office-fw office icmpv6 |
-| 26 | pass | opt3 (guest) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [fundament] ping-guest-fw guest icmp |
-| 27 | pass | opt4 (remote) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [fundament] ping-remote-fw remote icmp |
-| 28 | pass | enc0 (roam) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [fundament] ping-roam-fw roam icmp |
-| 29 | pass | opt1 (admin) | inet | any | 198.51.100.0/26 | not egress_admin_not_fd2f12db |  |  | [fundament] egress-admin admin any |
-| 30 | pass | opt1 (admin) | inet6 | any | 2001:db8:1:10::/64 | not egress_admin_not_c0185a92 |  |  | [fundament] egress-admin admin any |
-| 31 | pass | opt2 (office) | inet | any | 198.51.100.64/26 | not egress_office_not_fd2f12db |  |  | [fundament] egress-office office any |
-| 32 | pass | opt2 (office) | inet6 | any | 2001:db8:1:20::/64 | not egress_office_not_c0185a92 |  |  | [fundament] egress-office office any |
-| 33 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_fd2f12db |  |  | [fundament] egress-remote remote any |
+| 19 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | 5053 |  | [fundament] seat-license office tcp-5053 |
+| 20 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | 5054 |  | [fundament] seat-license office tcp-5054 |
+| 21 | pass | opt1 (admin) | inet | UDP | 198.51.100.0/26 | 198.51.100.1/32 | 67 |  | [fundament] dhcp-admin-fw admin udp-67 |
+| 22 | pass | opt2 (office) | inet | UDP | 198.51.100.64/26 | 198.51.100.65/32 | 67 |  | [fundament] dhcp-office-fw office udp-67 |
+| 23 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.129/32 | 67 |  | [fundament] dhcp-guest-fw guest udp-67 |
+| 24 | pass | opt1 (admin) | inet | ICMP | 198.51.100.0/26 | 198.51.100.1/32 |  | echoreq | [fundament] ping-admin-fw admin icmp |
+| 25 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:1:10::/64 | 2001:db8:1:10::1/128 |  | echoreq | [fundament] ping-admin-fw admin icmpv6 |
+| 26 | pass | opt2 (office) | inet | ICMP | 198.51.100.64/26 | 198.51.100.65/32 |  | echoreq | [fundament] ping-office-fw office icmp |
+| 27 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:1:20::/64 | 2001:db8:1:20::65/128 |  | echoreq | [fundament] ping-office-fw office icmpv6 |
+| 28 | pass | opt3 (guest) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [fundament] ping-guest-fw guest icmp |
+| 29 | pass | opt4 (remote) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [fundament] ping-remote-fw remote icmp |
+| 30 | pass | enc0 (roam) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [fundament] ping-roam-fw roam icmp |
+| 31 | pass | opt1 (admin) | inet | any | 198.51.100.0/26 | not egress_admin_not_86ce9a48 |  |  | [fundament] egress-admin admin any |
+| 32 | pass | opt1 (admin) | inet6 | any | 2001:db8:1:10::/64 | not egress_admin_not_c0185a92 |  |  | [fundament] egress-admin admin any |
+| 33 | pass | opt2 (office) | inet | any | 198.51.100.64/26 | not egress_office_not_86ce9a48 |  |  | [fundament] egress-office office any |
+| 34 | pass | opt2 (office) | inet6 | any | 2001:db8:1:20::/64 | not egress_office_not_c0185a92 |  |  | [fundament] egress-office office any |
+| 35 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
 
 ## Aliases
 
 | Alias | Type | Content |
 |---|---|---|
+| egress_admin_not_86ce9a48 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
 | egress_admin_not_c0185a92 | network | 2001:db8:1:10::/64, 2001:db8:1:20::/64 |
-| egress_admin_not_fd2f12db | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
+| egress_office_not_86ce9a48 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
 | egress_office_not_c0185a92 | network | 2001:db8:1:10::/64, 2001:db8:1:20::/64 |
-| egress_office_not_fd2f12db | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
-| egress_remote_not_fd2f12db | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
+| egress_remote_not_86ce9a48 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
 
 ## Outbound NAT
 
@@ -68,6 +70,7 @@ rules in sequence, first match wins.
 | 3 | wan (uplink) | any | 192.0.2.64/26 | any | [fundament] remote out uplink |
 | 4 | opt4 (remote) | any | 198.51.100.128/26 | 192.0.2.74/32 | [fundament] clients-metrics 198.51.100.128/26 into opt4 |
 | 5 | opt4 (remote) | any | 198.51.100.64/26 | 192.0.2.74/32 | [fundament] clients-metrics 198.51.100.64/26 into opt4 |
+| 6 | opt4 (remote) | any | 198.51.100.64/26 | 192.0.2.74/32 | [fundament] seat-license 198.51.100.64/26 into opt4 |
 
 ## Port forwards
 

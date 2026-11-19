@@ -1928,9 +1928,25 @@ def _textfile_dir(site: Site, host: str) -> Any:
     return _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir")
 
 
+def _forwarded_rlm(site: Site, svc: Any) -> tuple[str | None, int | None]:
+    """net-rest: a license service listening where no name reaches it (a hub's bridge) is
+    reached through the forward of its rlm endpoint: the via host's name on the forward's
+    segment where that segment has a zone, else its address there, and the forward's port."""
+    fwd = next((f for f in svc.forwards if f.endpoint == "rlm"), None)
+    if fwd is None:
+        return None, None
+    rec = next((a for a in host_addresses(site_addresses(site), fwd.via)
+                if a.segment == fwd.segment and a.address), None)
+    if rec is None:
+        return None, None
+    zone = site.segments[fwd.segment].zone
+    return (f"{rec.label}.{zone}.{site.info.base_domain}" if zone else rec.address), fwd.port
+
+
 def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
     """The license endpoint of the host's `dcv` service, by name so that moving the license
-    server is a DNS edit; a realm member logs in at the greeter, which mints its home's ticket."""
+    server is a DNS edit, or through the forward that publishes it where its provider has no
+    name; a realm member logs in at the greeter, which mints its home's ticket."""
     require_host(site, host)
     named = [s.params.get("license") for s in site.services.values()
              if s.type == DCV_TYPE and host in providers(site, s.name)]
@@ -1944,8 +1960,11 @@ def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
             serving = providers(site, license_service.name)
             name = fqdn(site, serving[0]) if serving else None
             port = _rlm_port(license_service)
+            if name is None:
+                name, port = _forwarded_rlm(site, license_service)
             endpoint = f"{port}@{name}" if name and port else Refusal(
-                f"host {host}: dcv license {named[0]} has no provider with an FQDN")
+                f"host {host}: dcv license {named[0]} has no provider with an FQDN and no "
+                "forward of its rlm endpoint")
     return {"dcv_server_license_endpoint": endpoint,
             "dcv_server_login_mode": "password_greeter" if realm_member(site, host)
             else "gdm_autologin",

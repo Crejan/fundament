@@ -10,3 +10,4 @@ interfaces:
     type: wireguard
     peers:
       - {host: fw, allowed: [admin]}
+  - {name: br0, type: bridge, description: the licence server's bridge}

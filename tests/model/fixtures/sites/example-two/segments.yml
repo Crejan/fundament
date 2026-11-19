@@ -48,3 +48,8 @@ uplink:
   role: public
   prefix: 192.0.2.192/28
   gateway: 1
+# net-rest: the spoke's own bridge, behind it alone: what sits there has no name the site resolves.
+spoke-net:
+  role: backend
+  prefix: 192.0.2.160/28
+  gateway: 1

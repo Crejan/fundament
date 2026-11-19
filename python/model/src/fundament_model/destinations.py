@@ -57,10 +57,35 @@ def segment_dests(site: Site, flow: Flow, host: str) -> list[Dest]:
             for d in host_dests(site, host, [flow.target.name], p.ports, p.proto, p.icmp_types)]
 
 
+def _forwarded(site: Site, flow: Flow) -> list[Dest]:
+    """net-rest: a declared flow to a service reaches it where a forward publishes it too:
+    the via host's address on the forward's segment, on the forward's port. Not the via
+    host's own firewall (no `host`), since the DNAT takes the traffic past it; not an
+    appliance's forward, whose `pass` lets it through."""
+    if flow.origin is not None:
+        return []
+    svc = site.services[flow.target.name]
+    serving = providers(site, svc.name)
+    out = []
+    for fwd in svc.forwards:
+        if site.hosts[fwd.via].kind == "appliance" or (
+                flow.endpoints is not None and fwd.endpoint not in flow.endpoints) or (
+                flow.segments is not None and fwd.segment not in flow.segments) or (
+                flow.hosts is not None and not set(serving) & set(flow.hosts)):
+            continue
+        ep = next(e for e in svc.endpoints if e.name == fwd.endpoint)
+        out += [Dest(fwd.segment, ipaddress.ip_network(rec.address), PortRange(fwd.port, fwd.port),
+                     ep.proto, None)
+                for rec in host_addresses(site_addresses(site), fwd.via)
+                if rec.segment == fwd.segment and rec.address]
+    return out
+
+
 @per_site
 def destinations(site: Site, flow: Flow) -> list[Dest]:
     """Every destination of the flow, its narrowing (hosts, endpoints, segments, ports)
-    applied: a service's provider addresses per endpoint, a segment's prefixes (a narrowed
+    applied: a service's provider addresses per endpoint and its non-appliance forwards' published
+    addresses, a segment's prefixes (a narrowed
     flow's hosts' addresses there), an interface's addresses (or the interface alone), the
     internet per family, a foreign row's prefixes, a multicast group, a host name per family
     (outside the site, its addresses the appliance's to resolve)."""
@@ -78,7 +103,7 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
                 segs = [s for s in endpoint_segments(addrs, ep, host)
                         if flow.segments is None or s in flow.segments]
                 out += host_dests(site, host, segs, ep.ports, ep.proto, ep.icmp_types)
-        return out
+        return out + _forwarded(site, flow)
     if target.kind == "internet":
         return [Dest(INTERNET, net, None, "any", None) for net in (ANY4, ANY6)]
     if target.kind == "interface":

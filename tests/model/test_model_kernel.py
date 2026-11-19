@@ -7,8 +7,10 @@ import re
 import pytest
 
 from fundament_model import ModelError
-from fundament_model.bindings import bind_dcv_license_server, bind_dcv_server
+from fundament_model.bindings import Refusal, bind_dcv_license_server, bind_dcv_server
 from fundament_model.machine import boot_line, isolated_cpus, kernel_row
+from fundament_model.policy import flows_between_segments
+from fundament_model.query import address
 
 
 def test_the_line_is_consoles_then_isolation_then_the_merge(copy):
@@ -41,6 +43,35 @@ def test_a_bad_block_is_refused(copy, block, problem):
     copy.append("hosts/desk1.yml", block + "\n")
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy.load()
+
+
+def test_a_seat_reaches_a_license_server_without_a_name_through_its_forward(second):
+    # The licence server sits on the spoke's bridge; the spoke publishes it on its tunnel address.
+    tunnel = address(second, "probe", "remote")
+    assert bind_dcv_server(second, "jump")["dcv_server_license_endpoint"] == f"5053@{tunnel}"
+    tunnel = f"{tunnel}/32"
+    # The seat's flow crosses the appliance toward the forward, on both of the forwarded ports.
+    assert sorted((r.destinations, str(r.ports)) for r in flows_between_segments(second)
+                  if r.flow == "seat-license") == [((tunnel,), "5053"), ((tunnel,), "5054")]
+
+
+@pytest.mark.parametrize("forwards, endpoint", [
+    ("", None),
+    ("  forwards:\n    - {endpoint: rlm, via: hv1, segment: admin, port: 15053, from: any}\n",
+     r"15053@hv1\.admin\..*"),
+], ids=["refused", "forwarded"])
+def test_a_license_server_without_a_name_is_reached_through_a_forward_or_refused(
+        copy, forwards, endpoint):
+    copy.append("services.yml", "license:\n  type: dcv-license\n  provided_by: {host: robot1}\n"
+                                f"{forwards}"
+                                "seat:\n  type: dcv\n  provided_by: {host: desk1}\n"
+                                "  segments: [office]\n  params: {license: license}\n")
+    bound = bind_dcv_server(copy.load(), "desk1")["dcv_server_license_endpoint"]
+    if endpoint is None:
+        assert isinstance(bound, Refusal) and bound.why.endswith("no forward of its rlm endpoint")
+    else:
+        # The via host's name on a zoned segment, so moving the forward is a DNS edit.
+        assert re.fullmatch(endpoint, bound)
 
 
 def test_a_higher_level_replaces_only_by_removing(copy):
