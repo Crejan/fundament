@@ -1,0 +1,12 @@
+# Roles
+
+{% for c, rs in collections %}
+## {{ c }}
+
+| Role | What |
+|---|---|
+{% for r in rs %}
+| [{{ r.name }}]({{ c }}/{{ r.name }}.md) | {{ (r.entries[0].short if r.entries else "") | cell }} |
+{% endfor %}
+
+{% endfor %}

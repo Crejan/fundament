@@ -1,0 +1,160 @@
+<!-- flows/dhcp.md -->
+# Flows: dhcp
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  segment_admin["admin<br/>198.51.100.0/26"]
+  segment_guest["guest<br/>198.51.100.128/26"]
+  segment_office["office<br/>198.51.100.64/26"]
+  service_dhcp["dhcp<br/>dhcp on fw"]
+  segment_admin -->|"dhcp-admin-fw: udp/67"| service_dhcp
+  segment_guest -->|"dhcp-guest-fw: udp/67"| service_dhcp
+  segment_office -->|"dhcp-office-fw: udp/67"| service_dhcp
+  classDef segment fill:#eef6ff,stroke:#3b82f6
+  classDef service fill:#ecfdf5,stroke:#059669
+  class segment_admin,segment_guest,segment_office segment
+  class service_dhcp service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| dhcp-admin-fw | segment admin | service dhcp | allow | udp/67 | router, host | dhcp | Clients on admin reach their dhcp provider. |
+| dhcp-office-fw | segment office | service dhcp | allow | udp/67 | router, host | dhcp | Clients on office reach their dhcp provider. |
+| dhcp-guest-fw | segment guest | service dhcp | allow | udp/67 | router, host | dhcp | Clients on guest reach their dhcp provider. |
+<!-- flows/egress.md -->
+# Flows: egress
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  external_internet_internet_05b2e5["internet<br/>internet"]
+  segment_admin["admin<br/>198.51.100.0/26"]
+  segment_office["office<br/>198.51.100.64/26"]
+  segment_remote["remote<br/>192.0.2.64/26"]
+  segment_admin -->|"egress-admin: any"| external_internet_internet_05b2e5
+  segment_office -->|"egress-office: any"| external_internet_internet_05b2e5
+  segment_remote -->|"egress-remote: any"| external_internet_internet_05b2e5
+  classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
+  classDef segment fill:#eef6ff,stroke:#3b82f6
+  class external_internet_internet_05b2e5 external
+  class segment_admin,segment_office,segment_remote segment
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| egress-admin | segment admin | internet | allow | any | router, host | egress | admin reaches the internet; its egress is allow. |
+| egress-office | segment office | internet | allow | any | router, host | egress | office reaches the internet; its egress is allow. |
+| egress-remote | segment remote | internet | allow | any | router, host | egress | remote reaches the internet; its egress is allow. |
+<!-- flows/gateway-echo.md -->
+# Flows: gateway-echo
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  segment_admin["admin<br/>198.51.100.0/26"]
+  segment_guest["guest<br/>198.51.100.128/26"]
+  segment_office["office<br/>198.51.100.64/26"]
+  segment_remote["remote<br/>192.0.2.64/26"]
+  segment_roam["roam<br/>192.0.2.128/27"]
+  segment_admin -->|"ping-admin-fw: icmp echo-request icmpv6 echo-request"| segment_admin
+  segment_guest -->|"ping-guest-fw: icmp echo-request icmpv6 echo-request"| segment_guest
+  segment_office -->|"ping-office-fw: icmp echo-request icmpv6 echo-request"| segment_office
+  segment_remote -->|"ping-remote-fw: icmp echo-request icmpv6 echo-request"| segment_remote
+  segment_roam -->|"ping-roam-fw: icmp echo-request icmpv6 echo-request"| segment_roam
+  classDef segment fill:#eef6ff,stroke:#3b82f6
+  class segment_admin,segment_guest,segment_office,segment_remote,segment_roam segment
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| ping-admin-fw | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on admin ping their gateway. |
+| ping-office-fw | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on office ping their gateway. |
+| ping-guest-fw | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on guest ping their gateway. |
+| ping-remote-fw | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on remote ping their gateway. |
+| ping-roam-fw | segment roam | segment roam | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on roam ping their gateway. |
+<!-- flows/general.md -->
+# Flows: general
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  group_admin_sources_3812d0["admin-sources<br/>source group"]
+  group_any["any<br/>source group"]
+  group_clients["clients<br/>source group"]
+  group_roamers["roamers<br/>source group"]
+  segment_admin["admin<br/>198.51.100.0/26"]
+  service_ike["ike<br/>ikev2 on fw"]
+  service_resolver["resolver<br/>dns on hv1"]
+  service_smbfiles["smbfiles<br/>smb on store"]
+  service_spoke_metrics_238b81["spoke-metrics<br/>http-app on probe"]
+  service_time["time<br/>ntp on hv1"]
+  group_admin_sources_3812d0 -->|"admin-ssh: any"| segment_admin
+  group_admin_sources_3812d0 -->|"admin-metrics: tcp/9100"| service_spoke_metrics_238b81
+  group_any -->|"ike-in: esp udp/4500 udp/500"| service_ike
+  group_clients -->|"clients-resolve: tcp/53 udp/53"| service_resolver
+  group_clients -->|"clients-metrics: tcp/9100"| service_spoke_metrics_238b81
+  group_clients -->|"clients-time: udp/123"| service_time
+  group_roamers -->|"roam-resolve: tcp/53 udp/53"| service_resolver
+  group_roamers -->|"roam-files: tcp/445"| service_smbfiles
+  classDef group fill:#fefce8,stroke:#ca8a04
+  classDef segment fill:#eef6ff,stroke:#3b82f6
+  classDef service fill:#ecfdf5,stroke:#059669
+  class group_admin_sources_3812d0,group_any,group_clients,group_roamers group
+  class segment_admin segment
+  class service_ike,service_resolver,service_smbfiles,service_spoke_metrics_238b81,service_time service
+```
+
+| Flow | From | To | Action | Ports | At |
+|---|---|---|---|---|---|
+| clients-resolve | group clients | service resolver | allow | tcp/53 udp/53 | router, host |
+| clients-time | group clients | service time | allow | udp/123 | router, host |
+| roam-resolve | group roamers | service resolver | allow | tcp/53 udp/53 | router, host |
+| roam-files | group roamers | service smbfiles | allow | tcp/445 | router, host |
+| admin-ssh | group admin-sources | segment admin | allow | any | router, host |
+| ike-in | group any | service ike | allow | esp udp/4500 udp/500 | router, host |
+| clients-metrics | group clients | service spoke-metrics | allow | tcp/9100 | router, host |
+| admin-metrics | group admin-sources | service spoke-metrics | allow | tcp/9100 | router, host |
+<!-- flows/index.md -->
+# Flows
+
+- [dhcp](dhcp.md): 3
+- [egress](egress.md): 3
+- [gateway-echo](gateway-echo.md): 5
+- [general](general.md): 8
+
+## Every rendered flow
+
+| Flow | Category | From | To | Action | Ports | Order | At |
+|---|---|---|---|---|---|---|---|
+| dhcp-admin-fw | dhcp | segment admin | service dhcp | allow | udp/67 | normal | router, host |
+| dhcp-office-fw | dhcp | segment office | service dhcp | allow | udp/67 | normal | router, host |
+| dhcp-guest-fw | dhcp | segment guest | service dhcp | allow | udp/67 | normal | router, host |
+| egress-admin | egress | segment admin | internet | allow | any | normal | router, host |
+| egress-office | egress | segment office | internet | allow | any | normal | router, host |
+| egress-remote | egress | segment remote | internet | allow | any | normal | router, host |
+| ping-admin-fw | gateway-echo | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
+| ping-office-fw | gateway-echo | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
+| ping-guest-fw | gateway-echo | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
+| ping-remote-fw | gateway-echo | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
+| ping-roam-fw | gateway-echo | segment roam | segment roam | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
+| clients-resolve | general | group clients | service resolver | allow | tcp/53 udp/53 | normal | router, host |
+| clients-time | general | group clients | service time | allow | udp/123 | normal | router, host |
+| roam-resolve | general | group roamers | service resolver | allow | tcp/53 udp/53 | normal | router, host |
+| roam-files | general | group roamers | service smbfiles | allow | tcp/445 | normal | router, host |
+| admin-ssh | general | group admin-sources | segment admin | allow | any | normal | router, host |
+| ike-in | general | group any | service ike | allow | esp udp/4500 udp/500 | normal | router, host |
+| clients-metrics | general | group clients | service spoke-metrics | allow | tcp/9100 | normal | router, host |
+| admin-metrics | general | group admin-sources | service spoke-metrics | allow | tcp/9100 | normal | router, host |
+
+## Covered, rendered nowhere
+
+| Flow | From | To | Ports | Derived |
+|---|---|---|---|---|
+| pxe-admin-hv1 | segment admin | service netboot | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | pxe |
+| dns-admin-hv1 | segment admin | service resolver | tcp/53 udp/53 | dns |
+| ntp-admin-hv1 | segment admin | service time | udp/123 | ntp |

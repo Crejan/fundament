@@ -1,0 +1,35 @@
+# Firewall: {{ host }}
+
+The appliance's plan as its converge derives it (`fundament.network.opnsense_converge`):
+rules in sequence, first match wins.
+{% if plan.refusal %}
+
+The converge refuses this appliance: {{ plan.refusal }}
+{% else %}
+{% if plan.inactive %}
+
+Inactive: {{ plan.inactive | join("; ") }}
+{% endif %}
+
+## Rules
+
+{{ plan.rules | table([("sequence", "#"), ("action", "Action"), ("interface", "Interface"), ("ipprotocol", "Family"), ("protocol", "Proto"), ("source_net", "Source"), ("destination_net", "Destination"), ("destination_port", "Port"), ("icmptype", "ICMP"), ("log", "Log"), ("description", "Item")]) }}
+{% if plan.aliases %}
+
+## Aliases
+
+{{ plan.aliases | table([("name", "Alias"), ("type", "Type"), ("content", "Content")]) }}
+{% endif %}
+{% if plan.outbound %}
+
+## Outbound NAT
+
+{{ plan.outbound | table([("sequence", "#"), ("interface", "Interface"), ("protocol", "Proto"), ("source_net", "Source"), ("destination_net", "Destination"), ("destination_port", "Port"), ("description", "Item")]) }}
+{% endif %}
+{% if plan.forward %}
+
+## Port forwards
+
+{{ plan.forward | table([("sequence", "#"), ("interface", "Interface"), ("protocol", "Proto"), ("source.network", "Source"), ("destination.network", "Address"), ("destination.port", "Port"), ("target", "Target"), ("local-port", "Target port"), ("descr", "Item")]) }}
+{% endif %}
+{% endif %}

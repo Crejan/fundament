@@ -1,7 +1,7 @@
 [project]
 name = "fundament-cli"
 version = "0.6.0"
-description = "The fundament command, a site's interface: `fundament check|secret|converge|play SITE_DIR ...`, a dispatcher over the commands packages register."
+description = "The fundament command, a site's interface: `fundament check|secret|converge|play|doc SITE_DIR ...`, a dispatcher over the commands packages register."
 requires-python = ">=3.12"
 dependencies = [
     # The site model: the inventory, the targets, the host keys, the unreachable targets and
@@ -35,7 +35,14 @@ dependencies = [
     # the workspace's Admin SDK through Google's own client and its service-account auth.
     "google-api-python-client>=2.100",
     "google-auth>=2.23",
+    # `fundament doc` renders its pages from templates; already on every controller through
+    # the model.
+    "Jinja2>=3.1",
 ]
+
+[project.optional-dependencies]
+# `fundament doc --build`: the static site from the generated pages.
+docs = ["zensical>=0.1.2"]
 
 [project.scripts]
 fundament = "fundament_cli:main"
@@ -44,6 +51,7 @@ fundament = "fundament_cli:main"
 check = "fundament_cli.check:main"
 clients = "fundament_cli.clients:main"
 converge = "fundament_cli.converge.cli:main"
+doc = "fundament_cli.doc:main"
 play = "fundament_cli.converge.play:main"
 
 [build-system]

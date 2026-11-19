@@ -761,7 +761,7 @@ class Flow:
     order: str
     position: int  # declaration order, the last sort key
     description: str | None
-    category: str | None = None  # a label for generated diagrams
+    category: str | None = None  # `fundament doc` draws a diagram per category
     origin: str | None = None  # None: declared; else what the model derived it from
     # A derived flow narrows its target: to these providers, endpoints and segments.
     hosts: tuple[str, ...] | None = None

@@ -1,0 +1,15 @@
+# Flows
+
+{% for name, count in categories %}
+- [{{ name }}]({{ name | slug }}.md): {{ count }}
+{% endfor %}
+
+## Every rendered flow
+
+{{ rows | table([("name", "Flow"), ("category", "Category"), ("source", "From"), ("target", "To"), ("action", "Action"), ("ports", "Ports"), ("order", "Order"), ("at", "At")]) }}
+{% if covered %}
+
+## Covered, rendered nowhere
+
+{{ covered | table([("name", "Flow"), ("source", "From"), ("target", "To"), ("ports", "Ports"), ("derived", "Derived")]) }}
+{% endif %}

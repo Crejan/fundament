@@ -1,0 +1,19 @@
+# Flows: {{ name }}
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+{% for title, diagram in diagrams %}
+{% if title %}
+## {{ title }}
+
+{% endif %}
+```mermaid
+{{ diagram }}
+```
+
+{% endfor %}
+{% if diagrams | length > 1 %}
+## Every flow
+
+{% endif %}
+{{ rows | table([("name", "Flow"), ("source", "From"), ("target", "To"), ("action", "Action"), ("ports", "Ports"), ("at", "At"), ("derived", "Derived"), ("description", "Why")]) }}

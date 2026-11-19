@@ -1,0 +1,7 @@
+# Hosts
+
+| Host | Kind | Classes | On | Addresses |
+|---|---|---|---|---|
+{% for r in rows %}
+| [{{ r.name }}]({{ r.name }}.md){% if r.parked %} (parked){% endif %} | {{ r.kind }} | {{ r.classes | cell }} | {{ r.parent }} | {{ r.addresses | cell }} |
+{% endfor %}

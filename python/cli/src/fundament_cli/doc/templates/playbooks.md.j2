@@ -1,0 +1,10 @@
+# Playbooks
+
+{% for b in playbooks %}
+## {{ b.fqcn }}
+
+{{ b.summary }}
+
+{{ b.plays | table([("name", "Play"), ("hosts", "Hosts")]) }}
+
+{% endfor %}

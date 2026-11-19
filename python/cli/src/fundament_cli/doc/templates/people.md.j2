@@ -1,0 +1,35 @@
+# People and access
+
+## Identity groups
+
+{{ p.groups | table([("name", "Group"), ("tier", "Tier"), ("gid", "GID"), ("watch", "Watched"), ("description", "What")]) }}
+
+## Who logs in where
+
+{{ p.access | table([("where", "Class"), ("groups", "Groups")]) }}
+
+## Grants
+
+{{ p.grants | table([("name", "Grant"), ("who", "Who"), ("runas", "As"), ("commands", "Commands"), ("hosts", "On"), ("origin", "From")]) }}
+
+## Root
+
+{% if p.root %}
+Break-glass root login: {{ p.root | join(", ") }}.
+{% else %}
+No person logs in as root.
+{% endif %}
+{% if p.root_where %}
+
+| Host | Runs commands as root (grant) |
+|---|---|
+{% for host, holders in p.root_where.items() %}
+| [{{ host }}](hosts/{{ host }}.md) | {{ holders | join(", ") | cell }} |
+{% endfor %}
+{% endif %}
+{% if p.persons %}
+
+## Persons
+
+{{ p.persons | table([("login", "Login"), ("display", "Name"), ("groups", "Groups"), ("login_method", "Method")]) }}
+{% endif %}

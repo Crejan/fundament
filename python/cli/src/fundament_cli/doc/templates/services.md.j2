@@ -1,0 +1,7 @@
+# Services
+
+| Service | Type | Providers | Endpoints | TLS | Published |
+|---|---|---|---|---|---|
+{% for s in rows %}
+| {{ s.name }} | {{ s.type }} | {{ s.providers | cell }} | {{ s.endpoints | cell }} | {{ s.tls }} | {% for p in s.publications %}{{ p.names | cell }} via {{ p.via }}, auth {{ p.auth | cell }}{% if not loop.last %}; {% endif %}{% endfor %} |
+{% endfor %}

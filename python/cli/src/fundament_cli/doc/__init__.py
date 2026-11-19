@@ -1,0 +1,294 @@
+"""`fundament doc [SITE_DIR] [--out DIR] [--build]`: the site's documentation from its model.
+
+Markdown pages with Mermaid diagrams into `DIR/docs`, a `zensical.toml` with the navigation
+beside them, and with `--build` the static site into `DIR/site` (zensical, the `docs` extra
+of fundament-cli). Never into the site's tracked files: the default is `.cache/doc` of the
+working directory. Each generator renders from the loaded site alone, sorted, so a diff of two
+builds is a diff of two models. The site's own pages (every Markdown file beside `site.yml`,
+and `doc/`) are copied as they are and linked from the index. Exit 0, 2 when the site does not
+load or the build fails.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from jinja2 import Environment, PackageLoader, StrictUndefined
+
+from fundament_model import ModelError, load_site
+from fundament_model.entities import Site
+from fundament_secrets.errors import SettingsError
+from fundament_secrets.site import site_directory
+
+from ..check import check
+from ..converge import release
+from ..converge.errors import OK, USAGE
+from . import reference, views
+
+# The site's hand-written pages, copied under site/ as they are: every Markdown file beside
+# site.yml (README, RUNBOOK, PRODUCT-GAPS and what they link) and its doc/ tree.
+HANDWRITTEN_DIR = "doc"
+DEFAULT_OUT = Path(".cache", "doc")
+Pages = dict[str, str]
+
+
+def _cell(value: Any) -> str:
+    if isinstance(value, bool):
+        return "yes" if value else ""
+    text = "" if value is None else str(value)
+    return " ".join(text.split()).replace("|", "\\|")
+
+
+def _table(rows: list[dict[str, Any]], columns: list[tuple[str, str]]) -> str:
+    """Rows as a Markdown table; a column every row leaves empty is left out."""
+    cols = [(k, t) for k, t in columns if any(_cell(r.get(k)) for r in rows)]
+    if not rows or not cols:
+        return "None."
+    out = ["| " + " | ".join(t for _, t in cols) + " |", "|" + "---|" * len(cols)]
+    out += ["| " + " | ".join(_cell(r.get(k)) for k, _ in cols) + " |" for r in rows]
+    return "\n".join(out)
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "page"
+
+
+def environment() -> Environment:
+    env = Environment(loader=PackageLoader("fundament_cli.doc", "templates"),
+                      undefined=StrictUndefined, trim_blocks=True, lstrip_blocks=True,
+                      keep_trailing_newline=True, autoescape=False)
+    env.filters.update(table=_table, cell=_cell, slug=slug)
+    return env
+
+
+def _render(env: Environment, template: str, **context: Any) -> str:
+    return env.get_template(template).render(**context).rstrip("\n") + "\n"
+
+
+# --- generators: site -> {path under docs/: page} -------------------------------------------
+
+def network(env: Environment, site: Site) -> Pages:
+    return {"network/index.md": _render(
+        env, "network.md.j2", segments=views.segments(site),
+        segment_diagram=views.segment_diagram(site),
+        tunnel_diagram=views.tunnel_diagram(site))}
+
+
+def flows(env: Environment, site: Site) -> Pages:
+    cats = views.flow_categories(site)
+    pages = {f"flows/{slug(name)}.md": _render(
+        env, "flows.md.j2", name=name, diagrams=[
+            (title, views.flow_diagram(site, part))
+            for title, part in views.split_flows(members)],
+        rows=views.flow_rows(site, members)) for name, members in cats.items()}
+    pages["flows/index.md"] = _render(
+        env, "flow-index.md.j2", categories=[(n, len(m)) for n, m in cats.items()],
+        rows=views.flow_rows(site, [f for m in cats.values() for f in m]),
+        covered=views.flow_rows(site, views.unrendered(site)))
+    return pages
+
+
+def storage(env: Environment, site: Site) -> Pages:
+    return {"storage.md": _render(env, "storage.md.j2", diagram=views.storage_diagram(site),
+                                  rows=views.storage_rows(site))}
+
+
+def hosts(env: Environment, site: Site) -> Pages:
+    pages = {f"hosts/{name}.md": _render(env, "host.md.j2", h=views.host_page(site, name))
+             for name in sorted(site.hosts)}
+    pages["hosts/index.md"] = _render(env, "hosts.md.j2", rows=views.host_rows(site))
+    return pages
+
+
+def firewall(env: Environment, site: Site) -> Pages:
+    appliances, others = views.firewall_hosts(site)
+    pages = {f"firewall/{h}.md": _render(env, "appliance.md.j2", host=h,
+                                         plan=views.appliance_plan(site, h))
+             for h in appliances}
+    for h in others:
+        roles = {r["role"] for r in views.host_page(site, h)["roles"]}
+        renderer = views.HOST_FIREWALL_ROLE if views.HOST_FIREWALL_ROLE in roles \
+            else "the host's own renderer"
+        pages[f"firewall/{h}.md"] = _render(env, "hostfw.md.j2", host=h, renderer=renderer,
+                                            rules=views.host_rules(site, h))
+    return pages
+
+
+def services(env: Environment, site: Site) -> Pages:
+    return {"services.md": _render(env, "services.md.j2", rows=views.service_rows(site)),
+            "people.md": _render(env, "people.md.j2", p=views.people(site))}
+
+
+GENERATORS: dict[str, Callable[[Environment, Site], Pages]] = {
+    "network": network, "flows": flows, "storage": storage, "hosts": hosts,
+    "firewall": firewall, "services": services}
+
+
+def product_reference(env: Environment, collections: Path, doc: Path | None) -> Pages:
+    roles = reference.roles(collections)
+    pages = {f"reference/roles/{r['collection']}/{r['name']}.md": _render(env, "role.md.j2", r=r)
+             for r in roles}
+    by_collection: dict[str, list[dict[str, Any]]] = {}
+    for r in roles:
+        by_collection.setdefault(r["collection"], []).append(r)
+    pages["reference/roles/index.md"] = _render(env, "roles.md.j2",
+                                                collections=sorted(by_collection.items()))
+    pages["reference/playbooks.md"] = _render(env, "playbooks.md.j2",
+                                              playbooks=reference.playbooks(collections))
+    pages["reference/drift.md"] = _render(
+        env, "drift.md.j2", drift=reference.drift(doc, roles) if doc else None)
+    return pages
+
+
+def _title(text: str, fallback: str) -> str:
+    return next((line[2:].strip() for line in text.splitlines() if line.startswith("# ")),
+                fallback)
+
+
+def handwritten(site_dir: Path) -> dict[str, Path]:
+    """docs path -> the site's own page."""
+    out = {f"site/{p.name}": p for p in sorted(site_dir.glob("*.md")) if p.is_file()}
+    own = site_dir / HANDWRITTEN_DIR
+    if own.is_dir():
+        out.update({f"site/{p.relative_to(site_dir).as_posix()}": p
+                    for p in sorted(own.rglob("*.md"))})
+    return out
+
+
+def pages(site: Site, site_dir: Path, findings: list[str],
+          collections: Path, doc: Path | None) -> Pages:
+    env = environment()
+    out: Pages = {}
+    for generate in GENERATORS.values():
+        out.update(generate(env, site))
+    out.update(product_reference(env, collections, doc))
+    own = {path: src.read_text() for path, src in handwritten(site_dir).items()}
+    out.update(own)
+    out["findings.md"] = _render(env, "findings.md.j2", findings=findings)
+    out["index.md"] = _render(
+        env, "index.md.j2", site=site,
+        counts={"hosts": len(site.hosts), "segments": len(site.segments),
+                "services": len(site.services), "flows": len(views.rendered_flows(site)),
+                "findings": len(findings)},
+        handwritten=[(_title(text, path.rsplit("/", 1)[-1]), path)
+                     for path, text in sorted(own.items())])
+    return out
+
+
+# --- navigation and configuration ------------------------------------------------------------
+
+def _section(paths: list[str], prefix: str, titles: dict[str, str]) -> list[Any]:
+    """The pages under `prefix`, its index first, each by its title."""
+    inside = sorted(p for p in paths if p.startswith(prefix))
+    index = [p for p in inside if p == f"{prefix}index.md"]
+    rest = [p for p in inside if p not in index]
+    return [{titles[p]: p} for p in (*index, *rest)]
+
+
+def navigation(all_pages: Pages) -> list[Any]:
+    titles = {p: _title(t, p.rsplit("/", 1)[-1].removesuffix(".md"))
+              for p, t in all_pages.items()}
+    paths = sorted(all_pages)
+    nav: list[Any] = [{"Overview": "index.md"}]
+    for title, prefix in (("Network", "network/"), ("Flows", "flows/"), ("Hosts", "hosts/"),
+                          ("Firewalls", "firewall/")):
+        if section := _section(paths, prefix, titles):
+            nav.append({title: section})
+    nav += [{t: p} for t, p in (("Storage", "storage.md"), ("Services", "services.md"),
+                                ("People", "people.md"), ("Findings", "findings.md"))]
+    if site_pages := _section(paths, "site/", titles):
+        nav.append({"Site": site_pages})
+    roles = [{c: _section(paths, f"reference/roles/{c}/", titles)} for c in sorted(
+        {p.split("/")[2] for p in paths if p.startswith("reference/roles/") and p.count("/") == 3})]
+    nav.append({"Product reference": [{"Roles": "reference/roles/index.md"}, *roles,
+                                      {"Playbooks": "reference/playbooks.md"},
+                                      {"Drift": "reference/drift.md"}]})
+    return nav
+
+
+def _toml(value: Any) -> str:
+    """A TOML value of strings, lists and inline tables; JSON's string escapes are TOML's."""
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml(v) for v in value) + "]"
+    return "{ " + ", ".join(f"{json.dumps(k)} = {_toml(v)}" for k, v in value.items()) + " }"
+
+
+def configuration(site: Site, nav: list[Any]) -> str:
+    return "\n".join([
+        "# Generated by `fundament doc`; built with `zensical build -f zensical.toml`.",
+        "[project]",
+        f"site_name = {_toml(site.info.name)}",
+        'docs_dir = "docs"',
+        'site_dir = "site"',
+        "use_directory_urls = false",
+        f"nav = {_toml(nav)}",
+        "", "[project.theme]", 'features = ["navigation.sections", "search.highlight"]', ""])
+
+
+def write(out: Path, all_pages: Pages, config: str) -> None:
+    """The tree replaced whole: a page the model no longer derives does not linger."""
+    docs = out / "docs"
+    if docs.exists():
+        shutil.rmtree(docs)
+    for path, text in sorted(all_pages.items()):
+        target = docs / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+    (out / "zensical.toml").write_text(config)
+
+
+def build(out: Path) -> int:
+    """zensical over the tree; it is the `docs` extra, so its absence is said, not hidden."""
+    zensical = shutil.which("zensical") or (
+        str(Path(sys.executable).with_name("zensical"))
+        if Path(sys.executable).with_name("zensical").exists() else None)
+    if zensical is None:
+        print("doc: --build needs zensical: install fundament-cli[docs]", file=sys.stderr)
+        return USAGE
+    done = subprocess.run([zensical, "build", "--clean", "-f", "zensical.toml"], cwd=out,
+                          check=False)
+    return OK if done.returncode == 0 else USAGE
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="fundament doc", description=__doc__.splitlines()[0],
+                                allow_abbrev=False)
+    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
+                   help="the site directory (default: the nearest site.yml at or above .)")
+    p.add_argument("--out", metavar="DIR", type=Path, default=DEFAULT_OUT,
+                   help=f"the build directory (default: {DEFAULT_OUT})")
+    p.add_argument("--build", action="store_true", help="build the static site with zensical")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        args = parser().parse_args(sys.argv[1:] if argv is None else list(argv))
+    except SystemExit as exc:
+        return OK if exc.code == 0 else USAGE
+    try:
+        site_dir = site_directory(args.site_dir).resolve()
+        site = load_site(site_dir)
+    except (SettingsError, ModelError) as exc:
+        for line in getattr(exc, "problems", None) or [str(exc)]:
+            print(f"model: {line}", file=sys.stderr)
+        return USAGE
+    _, findings = check(site_dir, None)
+    collections = release.collection_root()
+    checkout = release.product_checkout()
+    doc = checkout / "doc" if checkout is not None and (checkout / "doc").is_dir() else None
+    all_pages = pages(site, site_dir, findings, collections, doc)
+    out = args.out.resolve()
+    write(out, all_pages, configuration(site, navigation(all_pages)))
+    print(f"doc {site.info.name}: {len(all_pages)} pages in {out}", file=sys.stderr)
+    return build(out) if args.build else OK

@@ -1,0 +1,432 @@
+"""The site as the pages show it: plain rows and Mermaid text, read through the model's
+queries and bindings only, so a page always equals what the converge derives.
+
+Every list is sorted or kept in the model's own order (rules in sequence); nothing here
+reads a file of the site but through `load_site`.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from typing import Any
+
+from fundament_model import (
+    addresses,
+    all_flows,
+    backups_on,
+    classes_of,
+    containers,
+    flows_to,
+    gateway,
+    grants_on,
+    names,
+    nat,
+    persons,
+    providers,
+    rendered_flows,
+    role_list,
+    services_on,
+    shares_for_class,
+    wireguard_peers,
+)
+from fundament_model.bindings import Refusal, bind_opnsense_converge
+from fundament_model.edge import is_proxy, publications
+from fundament_model.entities import AT_HOST, Flow, Ref, Site
+from fundament_model.errors import ModelError
+from fundament_model.opnsense import attached_segments, ipsec_segments
+from fundament_model.people import active_grants
+from fundament_model.policy import routed_segments
+from fundament_model.query import share_clients
+
+from .mermaid import Diagram
+
+APPLIANCE_ROLE = "fundament.network.opnsense_converge"
+HOST_FIREWALL_ROLE = "fundament.linux.ufw_base"
+# A flow without a `category` is drawn under its derivation's origin, a declared one here.
+UNCATEGORISED = "general"
+
+
+def ref_text(ref: Ref | None) -> str:
+    if ref is None:
+        return "-"
+    return ref.name if ref.kind in ("internet",) else f"{ref.kind} {ref.name}"
+
+
+def ports_text(site: Site, flow: Flow) -> str:
+    """What a flow narrows to: its ports, else its target service's endpoints, else all."""
+    def one(proto: str, ports: Any, icmp: tuple[str, ...]) -> str:
+        if ports is not None:
+            return f"{proto}/{ports}"
+        return f"{proto} {','.join(icmp)}" if icmp else proto
+    if flow.ports:
+        return " ".join(one(p.proto, p.ports, p.icmp_types) for p in flow.ports)
+    if flow.target.kind == "service" and flow.target.name in site.services:
+        eps = site.services[flow.target.name].endpoints
+        return " ".join(sorted({one(e.proto, e.ports, e.icmp_types) for e in eps
+                                if flow.endpoints is None or e.name in flow.endpoints}))
+    return "any"
+
+
+def category(flow: Flow) -> str:
+    return flow.category or flow.origin or UNCATEGORISED
+
+
+# --- network -------------------------------------------------------------------------------
+
+def segments(site: Site) -> list[dict[str, Any]]:
+    routed = set(routed_segments(site))
+    out = []
+    for seg in sorted(site.segments.values(), key=lambda s: s.name):
+        gw4, gw6 = gateway(site, seg.name)
+        owner = next((a.owner for a in _site_rows(site) if a.segment == seg.name
+                      and gw4 is not None and a.address == gw4), None)
+        out.append({"name": seg.name, "role": seg.role, "prefix": str(seg.prefix),
+                    "prefix6": str(seg.prefix6) if seg.prefix6 else "", "vlan": seg.vlan,
+                    "zone": seg.zone or "", "dhcp": seg.dhcp, "egress": seg.egress or "",
+                    "gateway": gw4 or "", "gateway6": gw6 or "", "router": owner or "",
+                    "routed": seg.name in routed})
+    return out
+
+
+def _site_rows(site: Site) -> list[Any]:
+    return [a for h in sorted(site.hosts) for a in addresses(site, h)]
+
+
+def segment_diagram(site: Site) -> str:
+    """Segments with their prefixes and VLANs, each tied to the host that gateways it."""
+    d = Diagram("LR")
+    for seg in segments(site):
+        lines = [seg["name"], f"{seg['role']}", seg["prefix"], seg["prefix6"],
+                 f"VLAN {seg['vlan']}" if seg["vlan"] is not None else ""]
+        sid = d.node("segment", seg["name"], *lines)
+        if seg["router"]:
+            kind = site.hosts[seg["router"]].kind
+            rid = d.node("host", seg["router"], seg["router"], kind)
+            d.edge(rid, sid, f".{site.segments[seg['name']].gateway}", "link")
+    return d.render()
+
+
+def _flow_node(d: Diagram, site: Site, ref: Ref) -> str:
+    if ref.kind == "service" and ref.name in site.services:
+        svc = site.services[ref.name]
+        where = ", ".join(providers(site, ref.name)) or "-"
+        return d.node("service", ref.name, ref.name, f"{svc.type} on {where}")
+    if ref.kind == "group":
+        return d.node("group", ref.name, ref.name, "source group")
+    if ref.kind in ("segment", "portal"):
+        seg = site.segments.get(ref.name)
+        return d.node("segment", ref.name, ref.name, str(seg.prefix) if seg else "",
+                      css="segment")
+    if ref.kind in ("host", "interface"):
+        return d.node("host", ref.name, ref.name, ref.kind)
+    return d.node("external", f"{ref.kind}-{ref.name}", ref.name, ref.kind, css="external")
+
+
+def flow_categories(site: Site) -> dict[str, list[Flow]]:
+    out: dict[str, list[Flow]] = defaultdict(list)
+    for flow in rendered_flows(site):
+        out[category(flow)].append(flow)
+    return {k: out[k] for k in sorted(out)}
+
+
+# Edges above this make a diagram nobody reads: a category this large is drawn per source.
+MAX_EDGES = 20
+
+
+def split_flows(flows: list[Flow]) -> list[tuple[str, list[Flow]]]:
+    """The category whole, or one part per source where it is too large to read."""
+    if len(flows) <= MAX_EDGES:
+        return [("", flows)]
+    parts: dict[str, list[Flow]] = defaultdict(list)
+    for flow in flows:
+        parts[f"From {ref_text(flow.source)}"].append(flow)
+    return sorted(parts.items())
+
+
+def flow_diagram(site: Site, flows: list[Flow]) -> str:
+    d = Diagram("LR")
+    for flow in flows:
+        a, b = _flow_node(d, site, flow.source), _flow_node(d, site, flow.target)
+        verb = "" if flow.action == "allow" else f"{flow.action.upper()} "
+        d.edge(a, b, f"{verb}{flow.name}: {ports_text(site, flow)}", flow.action)
+    return d.render()
+
+
+def flow_rows(site: Site, flows: list[Flow] | tuple[Flow, ...]) -> list[dict[str, Any]]:
+    return [{"name": f.name, "source": ref_text(f.source), "target": ref_text(f.target),
+             "action": f.action, "ports": ports_text(site, f), "order": f.order,
+             "at": ", ".join(f.at), "category": category(f), "derived": f.origin or "",
+             "log": f.log, "description": f.description or ""} for f in flows]
+
+
+def unrendered(site: Site) -> list[Flow]:
+    """Declared or derived flows that render nowhere: covered by another flow."""
+    rendered = {f.name for f in rendered_flows(site)}
+    return [f for f in all_flows(site) if f.name not in rendered]
+
+
+def tunnel_diagram(site: Site) -> str | None:
+    """The WireGuard stars and the IKEv2 pools: each hub with its peers, each terminating
+    appliance with the pools it hands out."""
+    d = Diagram("LR")
+    for host in sorted(site.hosts.values(), key=lambda h: h.name):
+        for iface in host.interfaces or ():
+            if iface.type == "wireguard" and iface.peers:
+                hub = d.node("host", host.name, host.name, f"{iface.name} :{iface.listen_port}"
+                             if iface.listen_port else iface.name)
+                for peer in wireguard_peers(site, host.name, iface.name):
+                    pid = d.node("host", peer.host, peer.host, peer.interface)
+                    d.edge(hub, pid, "wireguard " + " ".join(peer.allowed), "link")
+        if host.kind == "appliance":
+            for seg in ipsec_segments(site, host.name):
+                hid = d.node("host", host.name, host.name, host.kind)
+                pool = d.node("segment", seg, seg, str(site.segments[seg].prefix))
+                d.edge(hid, pool, "IKEv2 pool", "link")
+    for estate in sorted(site.cloud.estates.values(), key=lambda e: e.name):
+        eid = d.node("external", f"estate-{estate.name}", estate.name,
+                     f"{estate.provider} estate", css="external")
+        seg = d.node("segment", estate.tunnel, estate.tunnel, "node tunnel")
+        d.edge(eid, seg, "nodes", "link")
+        anchor = site.services.get(estate.anchor)
+        for host in providers(site, estate.anchor) if anchor else ():
+            d.edge(d.node("host", host, host, "anchor"), seg, "anchor", "link")
+    for host in sorted(site.hosts.values(), key=lambda h: h.name):
+        if host.cloud is not None:
+            d.edge(d.node("external", f"cloud-{host.cloud.provider}", host.cloud.provider,
+                          "cloud provider", css="external"),
+                   d.node("host", host.name, host.name, host.kind),
+                   f"{host.cloud.instance_type} {host.cloud.location}", "link")
+    return d.render() if d.nodes else None
+
+
+def storage_diagram(site: Site) -> str | None:
+    """Shares from their server to the clients they admit and the classes that mount them."""
+    if not site.storage.shares:
+        return None
+    d = Diagram("LR")
+    for share in sorted(site.storage.shares.values(), key=lambda s: s.name):
+        svc = site.services[share.service]
+        sid = d.node("share", share.name, share.name, f"{svc.type} {share.export}")
+        for host in providers(site, share.service):
+            d.edge(d.node("host", host, host, "server"), sid, share.dataset or "", "link")
+        d.edge(sid, _flow_node(d, site, share.clients), "admits", "allow")
+        for cls in share.classes:
+            d.edge(sid, d.node("group", f"class-{cls}", cls, "class"),
+                   f"mounts {share.mount_path}" if share.mount_path else "mounts", "allow")
+    return d.render()
+
+
+def storage_rows(site: Site) -> dict[str, list[dict[str, Any]]]:
+    st = site.storage
+    return {
+        "pools": [{"name": p.name, "host": p.host, "vdev": (p.layout or {}).get("vdev", ""),
+                   "key": p.key, "snapshots": p.snapshots or ""}
+                  for p in sorted(st.pools.values(), key=lambda p: p.name)],
+        "datasets": [{"name": ds.name, "quota": ds.quota or "", "backup": ds.backup,
+                      "snapshots": ds.snapshots or "",
+                      "mounts": ", ".join(f"{m.host}:{m.path}" for m in ds.mounts)}
+                     for ds in sorted(st.datasets.values(), key=lambda d: d.name)],
+        "shares": [{"name": s.name, "service": s.service, "export": s.export,
+                    "clients": ref_text(s.clients), "sec": s.sec or "",
+                    "mount": s.mount_path or "", "classes": ", ".join(s.classes),
+                    "hosts": ", ".join(share_clients(site, s))}
+                   for s in sorted(st.shares.values(), key=lambda s: s.name)],
+        "backups": [{"name": b.name, "host": b.host, "source": f"{b.source[0]} {b.source[1]}",
+                     "target": f"{b.target[0]} {b.target[1]}", "schedule": b.schedule}
+                    for b in sorted(site.backups.entries.values(), key=lambda b: b.name)],
+    }
+
+
+# --- hosts ---------------------------------------------------------------------------------
+
+def _sources_host(site: Site, ref: Ref, host: str) -> bool:
+    if ref.kind == "host":
+        return ref.name == host
+    if ref.kind == "group" and ref.name in site.groups:
+        group = site.groups[ref.name]
+        return host in group.hosts or any(
+            _sources_host(site, Ref("group", g), host) for g in group.groups)
+    return False
+
+
+def host_page(site: Site, name: str) -> dict[str, Any]:
+    h = site.hosts[name]
+    hw = site.catalogue.hardware.get(h.hardware or "")
+    roles = role_list(site, name)
+    mounts = {m.share: m for cls in sorted(classes_of(site, name))
+              if cls in site.catalogue.classes for m in shares_for_class(site, cls)}
+    inbound = sorted({r.flow for r in flows_to(site, name)}) if roles else []
+    outbound = sorted({f.name for f in rendered_flows(site) if _sources_host(site, f.source,
+                                                                              name)})
+    placement = None
+    if h.placement is not None:
+        p = h.placement
+        placement = {"parent": p.parent, "vmid": p.vmid, "storage": p.storage or "",
+                     "image": p.image or "",
+                     "chassis": ", ".join(f"{k} {v}" for k, v in sorted(p.chassis.items())
+                                          if v is not None)}
+    return {
+        "name": name, "kind": h.kind, "classes": sorted(h.classes),
+        "implied": sorted(classes_of(site, name) - set(h.classes)), "os": h.os or "",
+        "parked": h.parked, "disposable": h.disposable,
+        "hardware": {"name": h.hardware, "manufacturer": hw.manufacturer, "model": hw.model,
+                     "cpu": hw.cpu or "", "memory": hw.memory, "cores": hw.cores}
+        if hw else None,
+        "placement": placement,
+        "cloud": {"provider": h.cloud.provider, "type": h.cloud.instance_type,
+                  "location": h.cloud.location} if h.cloud else None,
+        "guests": [g.name for g in containers(site, name)],
+        "interfaces": [{"name": i.name, "type": i.type, "mac": i.mac or "", "key": i.key or "",
+                        "parent": i.parent or i.bridge or ", ".join(i.members),
+                        "description": i.description or ""} for i in h.interfaces or ()],
+        "addresses": [{"segment": a.segment, "interface": a.interface or "",
+                       "address": a.cidr, "address6": a.cidr6 or "", "mac": a.mac or "",
+                       "label": a.label, "retired": a.retired}
+                      for a in addresses(site, name)],
+        "names": [{"fqdn": n.fqdn, "address": n.address, "public": n.public,
+                   "retired": n.retired} for n in names(site, name)],
+        "roles": [{"role": r.role, "phase": r.phase} for r in roles],
+        "services": services_on(site, name),
+        "flows_in": inbound, "flows_out": outbound,
+        "mounts": [{"share": m.share, "server": m.server, "export": m.export, "path": m.path,
+                    "sec": m.sec} for m in sorted(mounts.values(), key=lambda m: m.path)],
+        "backups": [{"name": b.name, "target": f"{b.target[0]} {b.target[1]}",
+                     "schedule": b.schedule} for b in backups_on(site, name)],
+        "firewall": any(r.role in (APPLIANCE_ROLE, HOST_FIREWALL_ROLE) for r in roles),
+    }
+
+
+def host_rows(site: Site) -> list[dict[str, Any]]:
+    out = []
+    for name in sorted(site.hosts):
+        h = site.hosts[name]
+        out.append({"name": name, "kind": h.kind, "classes": ", ".join(sorted(h.classes)),
+                    "parent": h.placement.parent if h.placement else "",
+                    "addresses": ", ".join(a.address for a in addresses(site, name)
+                                           if not a.retired),
+                    "parked": h.parked})
+    return out
+
+
+# --- firewalls -----------------------------------------------------------------------------
+
+def appliance_plan(site: Site, host: str) -> dict[str, Any]:
+    """The appliance's items as its converge binding derives them: rules in sequence, the
+    aliases they name, outbound and forward NAT."""
+    try:
+        bound = bind_opnsense_converge(site, host)
+    except ModelError as exc:
+        return {"refusal": "; ".join(exc.problems)}
+    items = bound["opnsense_converge_items"]
+    if isinstance(items, Refusal):
+        return {"refusal": items.why}
+    keys = {k: f"{k} ({s})" for s, k in attached_segments(site, host).items()}
+
+    def readable(fields: dict[str, Any]) -> dict[str, Any]:
+        out = dict(fields, interface=",".join(keys.get(k, k) for k in
+                                              fields.get("interface", "").split(",")))
+        for net, negated in (("source_net", "source_not"),
+                             ("destination_net", "destination_not")):
+            if out.get(negated) == "1":
+                out[net] = f"not {out[net]}"
+        out["log"] = "log" if out.get("log") == "1" else ""
+        return out
+
+    return {"refusal": None, "rules": [readable(i["fields"]) for i in items.get("rule", [])],
+            "aliases": sorted(({"name": a["fields"]["name"], "type": a["fields"]["type"],
+                                "content": ", ".join(a["fields"]["content"])}
+                               for a in items.get("alias", [])), key=lambda a: a["name"]),
+            "outbound": [readable(i["fields"]) for i in items.get("outbound", [])],
+            "forward": [readable(i["fields"]) for i in items.get("forward", [])],
+            "inactive": bound["opnsense_converge_inactive"],
+            "areas": sorted(k for k in items)}
+
+
+def host_rules(site: Site, host: str) -> dict[str, Any]:
+    """The host's inbound rule set as every host firewall renders it, and the NAT it does."""
+    rules = [{"flow": r.flow, "action": r.action, "family": r.family, "proto": r.proto,
+              "ports": str(r.ports) if r.ports else "", "interface": r.interface or "",
+              "sources": ", ".join(r.sources), "destinations": ", ".join(r.destinations),
+              "order": r.order} for r in flows_to(site, host)]
+    nats = [{"kind": n.kind, "segment": n.segment,
+             "match": n.source if n.kind == "masquerade" else f"{n.address} {n.proto}/{n.port}",
+             "to": n.out_interface or "" if n.kind == "masquerade"
+             else f"{n.to_address}:{n.to_port}"} for n in nat(site, host)]
+    return {"rules": rules, "nat": nats}
+
+
+def firewall_hosts(site: Site) -> tuple[list[str], list[str]]:
+    """(appliances the converge configures, hosts with a host firewall of their own)."""
+    appliances, hosts = [], []
+    for name in sorted(site.hosts):
+        roles = {r.role for r in role_list(site, name)}
+        if APPLIANCE_ROLE in roles:
+            appliances.append(name)
+        elif roles and any(AT_HOST in f.at for f in rendered_flows(site)) \
+                and site.hosts[name].kind not in ("appliance", "device"):
+            hosts.append(name)
+    return appliances, hosts
+
+
+# --- services and people -------------------------------------------------------------------
+
+def _auth_text(auth: tuple[str, Any]) -> str:
+    kind, value = auth
+    if kind == "none":
+        return "none"
+    if kind == "oidc":
+        return "oidc" + (f" ({', '.join(value)})" if value else "")
+    if kind == "network":
+        return "network " + ", ".join((*value.segments, *value.foreign))
+    return kind
+
+
+def service_rows(site: Site) -> list[dict[str, Any]]:
+    published: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for proxy in sorted(site.services):
+        if is_proxy(site, site.services[proxy]):
+            for p in publications(site, proxy):
+                published[p.service].append({"names": ", ".join(p.names), "via": proxy,
+                                             "auth": _auth_text(p.auth)})
+    out = []
+    for svc in sorted(site.services.values(), key=lambda s: s.name):
+        for pub in svc.publish:
+            if pub.via == "self":
+                published[svc.name].append({
+                    "names": ", ".join(f"{n}.{site.info.base_domain}" for n in pub.names),
+                    "via": "self", "auth": _auth_text(pub.auth)})
+        out.append({"name": svc.name, "type": svc.type,
+                    "providers": ", ".join(providers(site, svc.name)),
+                    "endpoints": ", ".join(
+                        f"{e.name} {e.proto}" + (f"/{e.ports}" if e.ports else "")
+                        + (f" on {','.join(e.segments)}" if e.segments else "")
+                        for e in svc.endpoints),
+                    "tls": svc.tls, "publications": published.get(svc.name, [])})
+    return out
+
+
+def people(site: Site) -> dict[str, Any]:
+    ident = site.identity
+    root_where: dict[str, list[str]] = {}
+    for name in sorted(site.hosts):
+        if not role_list(site, name):
+            continue
+        holders = [f"{g.group or g.account} ({g.name})" for g in grants_on(site, name)
+                   if g.runas in ("root", "ALL", "any")]
+        if holders:
+            root_where[name] = sorted(set(holders))
+    return {
+        "groups": [{"name": g.name, "tier": g.tier, "gid": g.gid or "", "watch": g.watch,
+                    "description": g.description}
+                   for g in sorted(ident.groups.values(), key=lambda g: g.name)],
+        "access": [{"where": k, "groups": ", ".join(v)} for k, v in sorted(ident.access.items())],
+        "grants": [{"name": g.name, "who": g.group or g.account or "", "runas": g.runas,
+                    "commands": ", ".join(g.commands),
+                    "hosts": ", ".join(g.hosts) if g.hosts is not None else "every host",
+                    "origin": g.origin or "site"}
+                   for g in sorted(active_grants(site).values(), key=lambda g: g.name)],
+        "root": [p.login for p in persons(site) if p.root],
+        "root_where": root_where,
+        "persons": [{"login": p.login, "display": p.display, "groups": ", ".join(p.groups or ()),
+                     "login_method": p.login_method} for p in persons(site)],
+    }

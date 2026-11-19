@@ -1,0 +1,17 @@
+# Network
+
+## Segments
+
+```mermaid
+{{ segment_diagram }}
+```
+
+{{ segments | table([("name", "Segment"), ("role", "Role"), ("prefix", "Prefix"), ("prefix6", "IPv6"), ("vlan", "VLAN"), ("gateway", "Gateway"), ("router", "Router"), ("zone", "Zone"), ("dhcp", "DHCP"), ("egress", "Egress")]) }}
+{% if tunnel_diagram %}
+
+## Tunnels and cloud
+
+```mermaid
+{{ tunnel_diagram }}
+```
+{% endif %}

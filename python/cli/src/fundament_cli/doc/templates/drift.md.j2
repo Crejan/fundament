@@ -1,0 +1,13 @@
+# Documentation drift
+
+Inputs the product's hand-written "What a site provides" tables name and no role declares.
+{% if drift is none %}
+
+Not checked: this installation carries no product `doc/`.
+{% elif drift %}
+
+{{ drift | table([("page", "Page"), ("line", "Line"), ("input", "Input"), ("role", "Role")]) }}
+{% else %}
+
+None.
+{% endif %}

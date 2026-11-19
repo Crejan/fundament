@@ -1,0 +1,13 @@
+# {{ r.fqcn }}
+{% for e in r.entries %}
+{% if r.entries | length > 1 %}
+
+## Entry point `{{ e.name }}`
+{% endif %}
+
+{{ e.short }}
+
+{{ e.description }}
+
+{{ e.options | table([("name", "Input"), ("type", "Type"), ("required", "Required"), ("default", "Default"), ("choices", "Choices"), ("description", "Description")]) }}
+{% endfor %}

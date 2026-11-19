@@ -1,0 +1,72 @@
+# {{ h.name }}
+
+| | |
+|---|---|
+| Kind | {{ h.kind }}{% if h.parked %} (parked){% endif %}{% if h.disposable %}, disposable{% endif %} |
+| Classes | {{ h.classes | join(", ") or "-" }}{% if h.implied %} (implies {{ h.implied | join(", ") }}){% endif %} |
+| OS | {{ h.os or "-" }} |
+{% if h.hardware %}
+| Hardware | {{ h.hardware.name }}: {{ h.hardware.manufacturer }} {{ h.hardware.model }}{% if h.hardware.cpu %}, {{ h.hardware.cpu }}{% endif %}{% if h.hardware.memory %}, {{ h.hardware.memory }} MiB{% endif %} |
+{% endif %}
+{% if h.placement %}
+| Placement | on [{{ h.placement.parent }}]({{ h.placement.parent }}.md), id {{ h.placement.vmid }}; {{ h.placement.chassis }}{% if h.placement.storage %}; storage {{ h.placement.storage }}{% endif %}{% if h.placement.image %}; image {{ h.placement.image }}{% endif %} |
+{% endif %}
+{% if h.cloud %}
+| Cloud | {{ h.cloud.provider }}, {{ h.cloud.type }}, {{ h.cloud.location }} |
+{% endif %}
+{% if h.guests %}
+| Guests | {% for g in h.guests %}[{{ g }}]({{ g }}.md){% if not loop.last %}, {% endif %}{% endfor %} |
+{% endif %}
+{% if h.services %}
+| Provides | {{ h.services | join(", ") }} |
+{% endif %}
+{% if h.firewall %}
+| Firewall | [rule set](../firewall/{{ h.name }}.md) |
+{% endif %}
+{% if h.interfaces %}
+
+## Interfaces
+
+{{ h.interfaces | table([("name", "Interface"), ("type", "Type"), ("mac", "MAC"), ("key", "Key"), ("parent", "On"), ("description", "Description")]) }}
+{% endif %}
+{% if h.addresses %}
+
+## Addresses
+
+{{ h.addresses | table([("segment", "Segment"), ("interface", "Interface"), ("address", "IPv4"), ("address6", "IPv6"), ("label", "Label"), ("retired", "Retired")]) }}
+{% endif %}
+{% if h.names %}
+
+## Names
+
+{{ h.names | table([("fqdn", "Name"), ("address", "Address"), ("public", "Public"), ("retired", "Retired")]) }}
+{% endif %}
+{% if h.roles %}
+
+## Roles, in converge order
+
+{{ h.roles | table([("role", "Role"), ("phase", "Phase")]) }}
+{% endif %}
+{% if h.flows_in or h.flows_out %}
+
+## Flows
+
+{% if h.flows_in %}
+- In: {{ h.flows_in | join(", ") }}
+{% endif %}
+{% if h.flows_out %}
+- Out: {{ h.flows_out | join(", ") }}
+{% endif %}
+{% endif %}
+{% if h.mounts %}
+
+## Mounts
+
+{{ h.mounts | table([("share", "Share"), ("server", "Server"), ("export", "Export"), ("path", "Path"), ("sec", "Sec")]) }}
+{% endif %}
+{% if h.backups %}
+
+## Backups
+
+{{ h.backups | table([("name", "Entry"), ("target", "Target"), ("schedule", "Schedule")]) }}
+{% endif %}
