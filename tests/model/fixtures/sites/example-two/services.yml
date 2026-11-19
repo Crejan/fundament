@@ -51,3 +51,19 @@ ike:
   type: ikev2
   provided_by: {host: fw}
   segments: [uplink]
+# nat-rest: a spoke's metrics, scraped across the tunnel.
+spoke-metrics:
+  type: http-app
+  provided_by: {host: probe}
+  segments: [remote]
+  endpoints:
+    https: {port: 9100, proto: tcp}
+# nat-rest: the appliance's own login listener, remapped to 443 on the segment it serves.
+portal-login:
+  type: http-app
+  provided_by: {host: fw}
+  segments: [guest]
+  endpoints:
+    https: {port: 9000, proto: tcp}
+  forwards:
+    - {endpoint: https, via: fw, segment: guest, port: 443, from: {segment: guest}}

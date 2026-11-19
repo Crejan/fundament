@@ -24,6 +24,8 @@ compare as sets. A key named `get` or `update` is dict's method to Jinja. Nothin
 default `automatic` mode ignores a written rule, so the `source_nat` root goes to `hybrid`. A
 forward is `pass`: no filter rule beside it. Its source and destination are containers, written
 nested from dotted fields. The box's automatic NAT rules show in a search and are never foreign.
+A forward onto the box's own address is its own port remap and takes no source NAT; a pass into
+the WireGuard star from a prefix the spokes do not route back is masqueraded on the tunnel.
 A Kea subnet that stands by a derived one's prefix is adopted under its uuid (Kea refuses a second
 subnet of one prefix), its reservations kept; the first rewrite is a takeover.
 

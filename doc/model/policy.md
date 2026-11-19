@@ -37,7 +37,10 @@ site role until the model carries the relation (home-fix-b, deferred).
 `masquerade` on a `backend` segment is the NAT a gateway host does: the segment's
 gateway host NATs it out of its own default route. The segment appliance
 derives its own: every segment it gateways with a pass out of the site leaves
-masqueraded on its public interfaces (the OPNsense area `outbound`). `nat(site, host)` lists
+masqueraded on its public interfaces (the OPNsense area `outbound`), and a
+pass into its WireGuard star from a prefix the spokes do not route back leaves
+masqueraded on the tunnel: what a spoke routes back is the tunnel segment and
+its peer entry's `allowed`, so no fact beside the peers says it. `nat(site, host)` lists
 the masquerade segments a host gateways and the forwards that name it as
 `via` ([services.md#forwards](services.md#forwards)).
 

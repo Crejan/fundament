@@ -1,0 +1,8 @@
+# nat-rest: a spoke of the appliance's WireGuard star that routes back only the management
+# segment; a pass from elsewhere into the tunnel leaves on the appliance's tunnel address.
+kind: device
+interfaces:
+  - name: wg0
+    type: wireguard
+    peers:
+      - {host: fw, allowed: [admin]}

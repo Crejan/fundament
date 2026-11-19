@@ -29,8 +29,12 @@ attachment ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)).
 ## Forwards
 
 `forwards` publishes one endpoint (a single port) on another host's address
-by DNAT. The `via` host is never a provider of the service, and the
-service needs a host provider: DNAT reaches one address, not a class. A
+by DNAT. The `via` host is not a provider of the service, but for an
+appliance remapping its own listener (a portal's login port to 443 on the
+segments it serves): then `port` differs from the endpoint's, the segment
+is one the endpoint is provided on, and the forward lands on the
+appliance's own address there. The service needs a host provider: DNAT
+reaches one address, not a class. A
 forward is not `exposure` (an address on a public segment); it feeds
 `nat(site, host)` of the `via` host ([policy.md#nat](policy.md#nat)). With an
 appliance as `via` it is the appliance's port forward (area `forward`), and a

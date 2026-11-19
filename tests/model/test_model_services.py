@@ -63,6 +63,18 @@ def test_bad_forwards(copy, old, new, problem):
     fails(copy, problem)
 
 
+@pytest.mark.parametrize("segment, port, problem", [
+    ("office", 443, "service signin forward https: fw provides https on no address on office"),
+    ("guest", 9000, "port 9000/tcp on fw guest is signin's endpoint https there"),
+])
+def test_the_appliance_remaps_only_a_port_it_serves_to_another(copy, segment, port, problem):
+    copy.append("services.yml", "signin:\n  type: http-app\n  provided_by: {host: fw}\n"
+                "  segments: [guest]\n  endpoints:\n    https: {port: 9000, proto: tcp}\n"
+                f"  forwards:\n    - {{endpoint: https, via: fw, segment: {segment}, "
+                f"port: {port}, from: any}}\n")
+    fails(copy, problem)
+
+
 def test_a_mesh_peer_names_a_mesh_provider(copy):
     copy.append("services.yml", "mesh:\n  type: mesh-peer\n  provided_by: {host: hv1}\n"
                 "  params: {provider: dns-host}\n")

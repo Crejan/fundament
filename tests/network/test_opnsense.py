@@ -277,6 +277,38 @@ def test_a_forward_publishes_a_port_on_the_appliance(site):
     assert body["rule"]["destination"]["port"] == "443"
 
 
+def test_the_appliance_remaps_its_own_listener_on_the_segment_it_serves(second):
+    (login,) = [r for r in model.items(second, "fw", "[t]", "", ["forward"])["forward"]
+                if "portal-login" in r["description"]]
+    own = next(a.address for a in addresses(second, "fw") if a.segment == "guest")
+    assert {k: login["fields"][k] for k in ("interface", "destination.network",
+                                            "destination.port", "target", "local-port",
+                                            "source.network", "pass")} == {
+        "interface": "opt3", "destination.network": own, "destination.port": "443",
+        "target": own, "local-port": "9000", "source.network": "198.51.100.128/26",
+        "pass": "pass"}
+    # Its reply leaves the box itself: no source NAT follows a remap.
+    out = model.items(second, "fw", "[t]", "", ["alias", "outbound"])["outbound"]
+    assert not [r for r in out if "portal-login" in r["description"]]
+
+
+def test_a_pass_into_the_star_its_spoke_does_not_route_back_is_masqueraded(second):
+    out = model.items(second, "fw", "[t]", "", ["alias", "outbound"])["outbound"]
+    probe = next(a.address for a in addresses(second, "probe") if a.segment == "remote")
+    tunnel = {(r["fields"]["source_net"], r["fields"]["destination_net"]) for r in out
+              if r["fields"]["interface"] == "opt4"}
+    # The spoke's peer entry allows admin back; the clients' segments it does not know.
+    assert tunnel == {("198.51.100.64/26", f"{probe}/32"), ("198.51.100.128/26", f"{probe}/32")}
+
+
+def test_the_check_plan_shows_both_nat_cases(second):
+    items = model.items(second, "fw", "[t]", "", ["alias", "outbound", "forward"])
+    lines = [line for area in ("outbound", "forward")
+             for line in f.opnsense_plan_summary(f.opnsense_plan(items[area], {}))]
+    assert any("portal-login tcp 443" in line for line in lines)
+    assert any("clients-metrics" in line and "into opt4" in line for line in lines)
+
+
 def test_a_hand_made_forward_is_taken_over():
     item = {"uuid": "mine", "description": "d",
             "fields": {"interface": "wan", "protocol": "tcp", "destination.port": "443"}}

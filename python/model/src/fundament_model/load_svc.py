@@ -192,8 +192,14 @@ def validate_services(c: Check, site: Site, addresses: list) -> None:
                 c.add(f"{here}: via {fwd.via} is no host")
             elif not any(a.segment == fwd.segment for a in host_addresses(addresses, fwd.via)):
                 c.add(f"{here}: {fwd.via} holds no address on {fwd.segment}")
-            elif fwd.via in providers:
+            elif fwd.via in providers and site.hosts[fwd.via].kind != "appliance":
                 c.add(f"{here}: {fwd.via} provides the service itself; a forward crosses hosts")
+            elif fwd.via in providers and fwd.segment not in endpoint_segments(
+                    addresses, next(e for e in svc.endpoints if e.name == fwd.endpoint),
+                    fwd.via):
+                # The appliance's own port remap lands on its own address there.
+                c.add(f"{here}: {fwd.via} provides {fwd.endpoint} on no address on "
+                      f"{fwd.segment}")
             check_ref(c, site, fwd.source, f"{here} from")
         mesh = svc.params.get("provider") if svc.type == "mesh-peer" else None
         if mesh is not None and site.info.providers.get(mesh, {}).get("type") != "mesh":

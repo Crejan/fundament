@@ -203,6 +203,55 @@ def _tunnel_toward(site: Site, host: str, segment: str) -> str | None:
                  and any(segment in p.allowed for p in i.peers)), None)
 
 
+def _routed_back(site: Site, host: str, segment: str, destination: str) -> list[Any] | None:
+    """The prefixes every spoke a destination behind a WireGuard tunnel reaches routes back
+    into it: the tunnel segment it sits on, and what its peer entry for the appliance allows.
+    None where the destination is behind no WireGuard tunnel of the appliance."""
+    table = {i.name: i for i in site.hosts[host].interfaces or ()}
+    tunnel = _tunnel_toward(site, host, segment)
+    wg = next((i for i in table.values() if i.key == tunnel and i.type == "wireguard"), None)
+    if wg is None:
+        return None
+    net = ipaddress.ip_network(destination)
+    spokes = {a.owner for a in site_addresses(site) if a.segment == segment and a.owner != host
+              and ipaddress.ip_address(a.address) in net}
+    spokes |= {p.host for p in wg.peers if segment in p.allowed}
+    if not spokes:
+        return None
+    covered = None
+    for spoke in spokes:
+        mine = {a.segment for a in host_addresses(site_addresses(site), spoke)} & {segment}
+        mine |= {s for i in site.hosts[spoke].interfaces or () if i.type == "wireguard"
+                 for p in i.peers if p.host == host for s in p.allowed}
+        covered = mine if covered is None else covered & mine
+    return [site.segments[s].prefix for s in covered or ()]
+
+
+def _segment_of(site: Site, network: str) -> str | None:
+    net = ipaddress.ip_network(network)
+    return next((s.name for s in site.segments.values()
+                 if net.version == 4 and net.subnet_of(s.prefix)), None)
+
+
+def _tunnel_sources(site: Site, host: str) -> list[tuple[str, str, str, str]]:
+    """(flow, tunnel key, source, destination) of every IPv4 pass into a WireGuard tunnel
+    whose spokes do not route the source back: the far side knows only the tunnel's
+    prefix and its peer's allowed ranges, so the source leaves on the tunnel address."""
+    out = []
+    for rule in flows_between_segments(site, own=host):
+        if rule.family != 4 or rule.action != "allow" or rule.portal or not rule.sources:
+            continue
+        for dest in rule.destinations:
+            segment = _segment_of(site, dest)
+            back = None if segment is None else _routed_back(site, host, segment, dest)
+            if back is None:
+                continue
+            key = _tunnel_toward(site, host, segment) or ""
+            out += [(rule.flow, key, src, dest) for src in rule.sources
+                    if not any(ipaddress.ip_network(src).subnet_of(p) for p in back)]
+    return list(dict.fromkeys(out))
+
+
 def _sources(prefix: str, tag: str, label: str, sources: tuple[str, ...],
              aliases: dict[str, dict[str, Any]]) -> str:
     return _network(prefix, tag, label, sources, aliases) if sources else "any"
@@ -213,7 +262,8 @@ def outbound(site: Site, host: str, tag: str, prefix: str,
     """Source NAT: each served segment with a pass out of the site, masqueraded on every
     public interface (the interface's address: an empty target); each forward the
     appliance publishes into a tunnel, masqueraded on the tunnel, so the reply comes back
-    through it rather than by the listener's own default route. IPv4 only."""
+    through it rather than by the listener's own default route; each pass into a WireGuard
+    tunnel from a source its spokes do not route back, masqueraded on the tunnel. IPv4 only."""
     served = served_segments(site, host)
     leaving = list(dict.fromkeys(
         r.interface for r in flows_between_segments(site, own=host)
@@ -228,8 +278,9 @@ def outbound(site: Site, host: str, tag: str, prefix: str,
                 "protocol": "any", "source_net": str(site.segments[seg].prefix),
                 "source_not": "0", "destination_net": "any", "destination_not": "0",
                 "target": "", "log": "0"}))
+    own = {a.address for a in host_addresses(site_addresses(site), host)}
     for n in nat(site, host):
-        if n.kind != "dnat":
+        if n.kind != "dnat" or n.to_address in own:
             continue
         segment = next(a.segment for a in site_addresses(site) if a.address == n.to_address)
         tunnel = _tunnel_toward(site, host, segment)
@@ -243,6 +294,12 @@ def outbound(site: Site, host: str, tag: str, prefix: str,
             "source_net": _sources(prefix, tag, f"{n.service}_from", n.sources, aliases),
             "source_not": "0", "destination_net": n.to_address, "destination_not": "0",
             "destination_port": str(n.to_port), "target": "", "log": "0"}))
+    for flow, tunnel, source, dest in _tunnel_sources(site, host):
+        out.append(_item(f"{prefix}snat-tunnel-{flow}-{tunnel}-{source}-{dest}", tag,
+                         f"{flow} {source} into {tunnel}", {
+            "enabled": "1", "nonat": "0", "interface": tunnel, "ipprotocol": "inet",
+            "protocol": "any", "source_net": source, "source_not": "0",
+            "destination_net": dest, "destination_not": "0", "target": "", "log": "0"}))
     return [dict(i, fields=dict(i["fields"], sequence=str(n)))
             for n, i in enumerate(out, start=1)]
 

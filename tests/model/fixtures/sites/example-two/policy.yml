@@ -9,3 +9,6 @@ flows:
   roam-files: {from: roamers, to: {service: smbfiles}, action: allow}
   admin-ssh: {from: admin-sources, to: {segment: admin}, action: allow}
   ike-in: {from: any, to: {service: ike}, action: allow}
+  # nat-rest: the spoke routes admin back, not the clients: their pass is masqueraded.
+  clients-metrics: {from: clients, to: {service: spoke-metrics}, action: allow}
+  admin-metrics: {from: admin-sources, to: {service: spoke-metrics}, action: allow}

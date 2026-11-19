@@ -482,7 +482,8 @@ and the resolvers and time servers a client there uses.
 `forwards`: list of `{endpoint, via, segment, from, port?}`: the endpoint (one
 port) published on host `via`'s address on `segment` by DNAT, on `port`
 (the endpoint's own by default), for `from` (`{segment: <name>}`, `{foreign:
-<name>}` or `any`); `via` is not a provider, and the port is
+<name>}` or `any`); `via` is not a provider (an appliance may remap its own
+endpoint to another port on a segment it provides it on), and the port is
 free there: no endpoint `via` provides on `segment` and no other forward
 takes the same protocol and port. This is distinct
 from `exposure`, which is an address on a public segment.

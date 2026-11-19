@@ -308,7 +308,8 @@ def egress(site: Site, segment: str) -> str | None:
 
 def nat(site: Site, host: str) -> list[Nat]:
     """The NAT the host performs: every backend segment it gateways with
-    `masquerade`, out of its default route; every forward that names it."""
+    `masquerade`, out of its default route; every forward that names it, the
+    appliance's own port remap included."""
     if host not in site.hosts:
         raise ModelError([f"no host {host} in site {site.info.name}"])
     addrs = site_addresses(site)
@@ -328,7 +329,9 @@ def nat(site: Site, host: str) -> list[Nat]:
             own = next(a for a in host_addresses(addrs, host) if a.segment == fwd.segment)
             (provider,) = providers(site, svc.name)
             segs = endpoint_segments(addrs, ep, provider)
-            target = next(a for a in host_addresses(addrs, provider) if a.segment in segs)
+            # The appliance remapping a port of its own: to its own address on the segment.
+            target = own if provider == host else next(
+                a for a in host_addresses(addrs, provider) if a.segment in segs)
             sources = () if fwd.source == Ref("group", ANY) else _sorted(
                 s.network for s in ref_sources(site, fwd.source) if s.network.version == 4)
             out.append(Nat("dnat", fwd.segment, None, None, own.address, ep.proto, fwd.port,
