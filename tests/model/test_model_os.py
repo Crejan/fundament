@@ -248,6 +248,6 @@ def test_also_runs_and_like_admit_an_identity_row_leaving_when_and_bind(site, co
 
 def test_also_runs_on_a_product_family_lifts_the_row(copy):
     host_os(copy, "desk1", "rhel-9")
-    also = [*IDENTITY, *WORKSTATION, "fundament.storage.nfs_client"]
+    also = [*IDENTITY, *WORKSTATION, "fundament.storage.nfs_client", "fundament.linux.user_scratch"]
     os_file(copy, {"rhel": {"also_runs": also}})
     assert set(IDENTITY) <= set(roles(copy.load(), "desk1"))
