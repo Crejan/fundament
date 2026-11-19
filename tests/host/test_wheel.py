@@ -51,7 +51,9 @@ def test_pyproject_contract():
         "fundament-krb-sync": "fundament_host.identity.sync:main",
         "fundament-job-metric": "fundament_host.jobmetric:main",
         "fundament-backup": "fundament_host.backup_engines.cli:main",
-        "fundament-nfsd-exporter": "fundament_host.nfsd:main"}
+        "fundament-nfsd-exporter": "fundament_host.nfsd:main",
+        "fundament-scratch-quota": "fundament_host.scratch:quota_main",
+        "fundament-scratch-exporter": "fundament_host.scratch:exporter_main"}
     assert "version" not in project.get("dynamic", [])
 
 
