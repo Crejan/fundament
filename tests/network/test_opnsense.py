@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from pathlib import Path
 
 import pytest
 from ansible.errors import AnsibleFilterError
@@ -14,6 +15,7 @@ from fundament_model.bindings import bind_opnsense_captive_portal, bind_ufw_base
 from fundament_model.policy import flows_between_segments, flows_to
 from fundament_model.query import addresses
 
+ROOT = Path(__file__).resolve().parents[2]
 UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
 
@@ -387,3 +389,33 @@ def test_a_hand_made_subnet_of_the_prefix_is_adopted(second):
     # The next run finds its own subnet: nothing to take over, nothing to write.
     _, again, results = _converge_subnets(api, items)
     assert not again["takeover"] and not results
+
+
+def test_a_nat_row_two_segments_or_flows_derive_alike_is_written_once(tmp_path):
+    import shutil
+
+    from fundament_model import load_site
+
+    root = tmp_path / "example-two"
+    shutil.copytree(ROOT / "tests" / "model" / "fixtures" / "sites" / "example-two", root)
+    # A second IPsec pool on the IPsec group, taking the portal's forward like the first.
+    with (root / "segments.yml").open("a") as out:
+        out.write("roam2:\n  members: family\n  egress: deny\n  role: vpn\n"
+                  "  prefix: 192.0.2.176/28\n  gateway: 1\n")
+    (root / "attachments" / "roam2.yml").write_text(
+        "1: {owner: fw, interface: ipsec0, static: true}\n")
+    services = root / "services.yml"
+    services.write_text(services.read_text().replace(
+        "segment: [guest, office, roam]", "segment: [guest, office, roam, roam2]"))
+    # A second flow from the same sources into the tunnel, to the same listener.
+    policy = root / "policy.yml"
+    policy.write_text(policy.read_text() + "  clients-metrics-too: {from: clients, to: "
+                      "{service: spoke-metrics}, action: allow, log: true}\n")
+    site = load_site(root)
+    items = model.items(site, "fw", "[t]", "", ["alias", "outbound", "forward"])
+    for area, identity in (("outbound", model._OUTBOUND_IDENTITY),
+                           ("forward", model._FORWARD_IDENTITY)):
+        keys = [tuple(r["fields"].get(k) for k in identity) for r in items[area]]
+        assert len(keys) == len(set(keys)), area
+    assert any(r["fields"]["interface"] == "enc0" for r in items["forward"])
+    assert any(r["fields"]["interface"] == "opt4" for r in items["outbound"])

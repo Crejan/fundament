@@ -34,6 +34,11 @@ _ICMP_TYPES = {"echo-request": "echoreq", "echo-reply": "echorep"}
 _ALIAS = re.compile(r"[^A-Za-z0-9_]")
 # An alias name is at most 32 characters, its digest what keeps two flows' apart.
 _ALIAS_DIGEST = 8
+# What makes a NAT row the same row on the appliance: interface, match and translation.
+_OUTBOUND_IDENTITY = ("interface", "ipprotocol", "protocol", "source_net", "destination_net",
+                      "destination_port", "target")
+_FORWARD_IDENTITY = ("interface", "ipprotocol", "protocol", "source.network",
+                     "destination.network", "destination.port", "target", "local-port")
 # Both services default to off and to no interface, so without these the subnets and overrides
 # would stand with nobody answering. The whole node: an omitted key keeps what the box had.
 UNBOUND_GENERAL = {"enabled": "1", "port": "53", "dnssec": "0", "local_zone_type": "transparent",
@@ -247,8 +252,7 @@ def outbound(site: Site, host: str, tag: str, prefix: str,
             "enabled": "1", "nonat": "0", "interface": tunnel, "ipprotocol": "inet",
             "protocol": "any", "source_net": source, "source_not": "0",
             "destination_net": dest, "destination_not": "0", "target": "", "log": "0"}))
-    return [dict(i, fields=dict(i["fields"], sequence=str(n)))
-            for n, i in enumerate(out, start=1)]
+    return _numbered(_unique(out, _OUTBOUND_IDENTITY))
 
 
 def forwards(site: Site, host: str, tag: str, prefix: str,
@@ -277,8 +281,25 @@ def forwards(site: Site, host: str, tag: str, prefix: str,
             "destination.port": str(n.port), "destination.not": "0",
             "target": n.to_address, "local-port": str(n.to_port), "pass": "pass",
             "log": "0"}, descr="descr"))
+    return _numbered(_unique(out, _FORWARD_IDENTITY))
+
+
+def _unique(items: list[dict[str, Any]], identity: tuple[str, ...]) -> list[dict[str, Any]]:
+    """The first item per identity: two segments behind one interface key (two IPsec pools on
+    the IPsec group) derive the same row, which the appliance holds once."""
+    seen: set[tuple[Any, ...]] = set()
+    out = []
+    for item in items:
+        key = tuple(item["fields"].get(k) for k in identity)
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out
+
+
+def _numbered(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [dict(i, fields=dict(i["fields"], sequence=str(n)))
-            for n, i in enumerate(out, start=1)]
+            for n, i in enumerate(items, start=1)]
 
 
 def hosts(site: Site, tag: str, prefix: str) -> list[dict[str, Any]]:
