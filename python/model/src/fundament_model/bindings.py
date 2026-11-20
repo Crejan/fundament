@@ -2014,6 +2014,13 @@ def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
             "dcv_server_kit_prefix": _kit_prefix(site, host)}
 
 
+# site-roles: the camera ports' tuning runs on the kit.
+def bind_gige_camera(site: Site, host: str) -> dict[str, Any]:
+    """The kit's prefix, whose venv carries the tuning program."""
+    require_host(site, host)
+    return {"gige_camera_kit_prefix": _kit_prefix(site, host)}
+
+
 def bind_dcv_exporter(site: Site, host: str) -> dict[str, Any]:
     require_host(site, host)
     return {"dcv_exporter_textfile_dir": _textfile_dir(site, host)}

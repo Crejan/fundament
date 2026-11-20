@@ -123,6 +123,13 @@ realtime:
     flavour: realtime
     cmdline: {add: [nosmt, processor.max_cstate=0, skew_tick=1, tsc=reliable, rcu_nocb_poll]}
 
+# site-roles: a machine a GigE Vision camera streams into.
+camera-host:
+  description: A machine GigE Vision cameras stream into; the vendor SDK and the camera ports' tuning.
+  kinds: [machine]
+  implies: [managed]
+  profiles: [camera-host]
+
 license-server:
   description: Serves DCV's license; the license is bound to its NIC's MAC.
   implies: [managed]

@@ -236,6 +236,11 @@ profiles:
     - {role: fundament.workstation.realtime_tuning, phase: os, os: [debian, ubuntu],
        bind: realtime_tuning, after: [fundament.linux.boot], why: "the set is the kernel's"}
     - {role: fundament.workstation.ethercat_cap, phase: service, os: [debian, ubuntu]}
+  # fundament.workstation, site-roles: a GigE Vision camera rig's SDK and port tuning.
+  camera-host:
+    - {role: fundament.workstation.gige_camera, phase: service, os: [debian, ubuntu],
+       bind: gige_camera, after: [fundament.network.network_interfaces, fundament.linux.host_kit],
+       why: "tunes the ports the network role has named and addressed; the program is the kit's"}
   # fundament.workstation: the license manager DCV checks out from.
   license-server:
     - {role: fundament.workstation.dcv_license_server, phase: service, os: [debian, ubuntu],

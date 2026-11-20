@@ -10,6 +10,7 @@ site provides: `doc/workstation.md`; options of each role: `ansible-doc -t role`
 | `workstation` (linux) | `workstation` | `realtime_limits`, `rt_tools`, `developer`, `user_proxy` |
 | `desktop` | `desktop` | `gnome_desktop`, `kde_desktop`, `nvidia_desktop`, `workstation_tools`, `dcv_server`, `desktop_kiosk`, `dcv_exporter` |
 | `realtime` | `realtime` | `realtime_tuning`, `ethercat_cap` |
+| `camera-host` | `camera-host` | `gige_camera` |
 | `license-server` | `license-server` | `dcv_license_server` |
 | `license-tunnel` | `license-tunnel` | `license_peers` |
 

@@ -1,0 +1,82 @@
+---
+# The ports' addresses and MTU are the host's interfaces, rendered by the network role; the
+# tuning program is the host kit's.
+- name: Install avahi-autoipd for link-local camera addressing
+  ansible.builtin.apt:
+    name: avahi-autoipd
+    state: present
+  when: gige_camera_install_avahi_autoipd
+
+- name: Create the SDK package directory
+  ansible.builtin.file:
+    path: /var/cache/fundament/gige-camera
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: gige_camera_packages | length > 0
+
+# A vendor's package outside apt's signed sources: its digest is the one check; apt installs the
+# checked file and resolves its dependencies.
+- name: Download the SDK packages
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "/var/cache/fundament/gige-camera/{{ item.url | urlsplit('path') | basename }}"
+    checksum: "sha256:{{ item.sha256 }}"
+    mode: "0644"
+  loop: "{{ gige_camera_packages }}"
+  loop_control:
+    label: "{{ item.url | urlsplit('path') | basename }}"
+
+- name: Install the SDK packages
+  ansible.builtin.apt:
+    deb: "/var/cache/fundament/gige-camera/{{ item.url | urlsplit('path') | basename }}"
+  loop: "{{ gige_camera_packages }}"
+  loop_control:
+    label: "{{ item.url | urlsplit('path') | basename }}"
+
+- name: Configure the GigE Vision UDP socket buffers
+  ansible.builtin.template:
+    src: 60-fundament-gige.conf.j2
+    dest: /etc/sysctl.d/60-fundament-gige.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl
+
+- name: Install ethtool
+  ansible.builtin.apt:
+    name: ethtool
+    state: present
+
+- name: Create the settings directory
+  ansible.builtin.file:
+    path: "{{ gige_camera_settings_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Tell the tuning program which ports carry a camera and how
+  ansible.builtin.template:
+    src: nic-tune.json.j2
+    dest: "{{ gige_camera_settings_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fundament-nic-tune
+
+- name: Deploy the tuning service
+  ansible.builtin.template:
+    src: fundament-nic-tune.service.j2
+    dest: /etc/systemd/system/fundament-nic-tune.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fundament-nic-tune
+
+- name: Enable the tuning service
+  ansible.builtin.systemd:
+    name: fundament-nic-tune.service
+    enabled: true
+    daemon_reload: true

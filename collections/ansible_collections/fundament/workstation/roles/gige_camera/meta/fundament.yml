@@ -1,0 +1,4 @@
+---
+# Options the profile row's binding (bind_gige_camera) alone sets; no level may.
+bound:
+  - gige_camera_kit_prefix

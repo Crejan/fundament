@@ -9,10 +9,11 @@ The roles of a person's machine and what serves it. Rows, phases, predicates and
 | `workstation` | `directory-client` | `performance` (stock kernel only), `dkms_signing`, `app_updates` from linux; `realtime_limits`, `rt_tools`, `developer`, `user_proxy` |
 | `desktop` | `workstation` | A seat: `gnome_desktop`, `kde_desktop`, `nvidia_desktop` (predicate `hardware_nvidia`), `workstation_tools`, `dcv_server`, `desktop_kiosk`, `dcv_exporter`. Ubuntu only |
 | `realtime` | `workstation` | Headless, `kernel: {flavour: realtime}` and the shared tokens; `realtime_tuning`, `ethercat_cap` |
+| `camera-host` | `managed` | `gige_camera`: a GigE Vision SDK's packages and the camera ports' tuning |
 | `license-server` | `managed` | `dcv_license_server` |
 | `license-tunnel` | `managed` | `license_peers` |
 
-`workstation` admits `machine` and `vm`. `realtime` admits `machine`.
+`workstation` admits `machine` and `vm`. `realtime` and `camera-host` admit `machine`.
 
 ## Order on a seat
 
@@ -184,3 +185,17 @@ token, the public address, TCP only, the local sudo rule, no XFCE. It is no real
 ## Not run on a host
 
 No role here has run against a real host from the agent sandbox. Verification is the acceptance site.
+
+## gige_camera
+
+On a `camera-host`, after `network_interfaces` and `host_kit`: the vendor SDK's `.deb` files from
+`gige_camera_packages` (`[{url, sha256}]`, checked by digest, installed by apt with their
+dependencies; empty leaves the SDK to the operator), `net.core.rmem_max` and `rmem_default` (25 MB),
+and `fundament-nic-tune.service`, a oneshot after the camera ports' devices that runs the kit's
+`fundament-nic-tune` on `/etc/fundament/nic-tune.json`: `ethtool -C` to the coalescing floor,
+`-G` to the hardware's ring maxima, RPS over every CPU. None of these survives a reboot, hence the unit.
+
+What a site provides: `gige_camera_nics` per host (the ports a camera streams into, only them),
+`gige_camera_packages` on its camera class, the ports' addresses and jumbo MTU in the host's
+interfaces. A port absent at boot is skipped; a setting the driver refuses is logged, not fatal.
+

@@ -22,6 +22,8 @@ fundament-scratch-exporter = "fundament_host.scratch:exporter_main"
 fundament-dns-zone-sync = "fundament_host.dns_zone.sync:main"
 fundament-dns-source-static = "fundament_host.dns_zone.static:main"
 fundament-dns-source-verda = "fundament_host.dns_zone.verda:main"
+# fundament.workstation
+fundament-nic-tune = "fundament_host.nictune:main"
 
 [build-system]
 requires = ["hatchling"]

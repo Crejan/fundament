@@ -1,0 +1,11 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+gige_camera_nics: []
+gige_camera_packages: []
+gige_camera_rmem_max: 26214400
+gige_camera_rmem_default: 26214400
+gige_camera_nic_coalesce_usecs: 1
+gige_camera_nic_ring_max: true
+gige_camera_nic_rps: true
+gige_camera_install_avahi_autoipd: false
+gige_camera_settings_file: /etc/fundament/nic-tune.json

@@ -56,7 +56,8 @@ def test_pyproject_contract():
         "fundament-scratch-exporter": "fundament_host.scratch:exporter_main",
         "fundament-dns-zone-sync": "fundament_host.dns_zone.sync:main",
         "fundament-dns-source-static": "fundament_host.dns_zone.static:main",
-        "fundament-dns-source-verda": "fundament_host.dns_zone.verda:main"}
+        "fundament-dns-source-verda": "fundament_host.dns_zone.verda:main",
+        "fundament-nic-tune": "fundament_host.nictune:main"}
     assert "version" not in project.get("dynamic", [])
 
 

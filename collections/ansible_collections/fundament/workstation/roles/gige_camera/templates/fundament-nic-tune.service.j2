@@ -1,0 +1,16 @@
+# fundament gige_camera: re-apply the camera ports' tuning, which does not survive a reboot.
+[Unit]
+Description=Tune the camera ports for GigE Vision (coalescing, rings, RPS)
+After=network-online.target{% for nic in gige_camera_nics %} sys-subsystem-net-devices-{{ nic }}.device{% endfor %}
+
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart={{ gige_camera_kit_prefix }}/current/venv/bin/fundament-nic-tune --settings {{ gige_camera_settings_file }}
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
