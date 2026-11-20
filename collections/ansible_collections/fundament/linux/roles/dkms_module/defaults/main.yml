@@ -1,0 +1,4 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+dkms_module_modules: []
+dkms_module_packages: {}

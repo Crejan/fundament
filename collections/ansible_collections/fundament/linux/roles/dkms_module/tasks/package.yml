@@ -1,0 +1,30 @@
+---
+# One module's package. The version test is a substring of `dkms status`, which reports the
+# version without its Debian revision.
+- name: "Read the DKMS status of {{ dkms_module_item.key }}"
+  ansible.builtin.command:
+    argv: [dkms, status, "{{ dkms_module_item.value.dkms }}"]
+  register: dkms_module_status
+  changed_when: false
+  failed_when: false
+
+- name: "Decide whether {{ dkms_module_item.key }} is installed at this version"
+  ansible.builtin.set_fact:
+    dkms_module_installed: "{{ (dkms_module_item.value.version | regex_replace('-[0-9]+\\Z', '')) in dkms_module_status.stdout }}"
+
+# A third party's package, outside apt's signed sources: its digest is the one check, so the site
+# pins it with the version.
+- name: "Download the DKMS package of {{ dkms_module_item.key }}"
+  ansible.builtin.get_url:
+    url: "{{ dkms_module_item.value.url }}"
+    dest: "/var/cache/apt/archives/{{ dkms_module_item.value.dkms }}-dkms.deb"
+    checksum: "sha256:{{ dkms_module_item.value.sha256 }}"
+    mode: "0644"
+  when: not dkms_module_installed
+
+- name: "Install the DKMS package of {{ dkms_module_item.key }}"
+  ansible.builtin.command:
+    argv: [dpkg, --install, "/var/cache/apt/archives/{{ dkms_module_item.value.dkms }}-dkms.deb"]
+  when: not dkms_module_installed
+  changed_when: true
+  notify: Update initramfs

@@ -104,6 +104,10 @@ profiles:
     - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu], when: stock_kernel}
     # Before the driver roles of phase os, whose modules DKMS signs on build.
     - {role: fundament.linux.dkms_signing, phase: os, os: [debian, ubuntu], bind: dkms_signing}
+    # site-roles: the board's out-of-tree modules, signed on build.
+    - {role: fundament.linux.dkms_module, phase: os, os: [debian, ubuntu], when: hardware_module,
+       bind: dkms_module, after: [fundament.linux.dkms_signing, fundament.linux.boot],
+       why: "DKMS signs on build, for the kernel boot installed"}
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
        after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
     # fundament.workstation: every machine people build on; RT rights on the plain kernel too.

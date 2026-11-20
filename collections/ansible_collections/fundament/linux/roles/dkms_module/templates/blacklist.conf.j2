@@ -1,0 +1,4 @@
+# Blacklisted so {{ item.key }} drives the device. Managed by fundament.linux.dkms_module.
+{% for module in item.value.blacklist | default([]) %}
+blacklist {{ module }}
+{% endfor %}

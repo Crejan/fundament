@@ -1,0 +1,50 @@
+---
+# The modules are signed by the MOK dkms_signing enrols; the headers of every installed generic
+# kernel, so a DKMS build never waits for a reboot.
+- name: Refuse a module without a package row
+  ansible.builtin.assert:
+    that: dkms_module_modules | difference(dkms_module_packages.keys() | list) | length == 0
+    fail_msg: >-
+      the hardware row lists {{ dkms_module_modules | difference(dkms_module_packages.keys() | list) | join(', ') }}
+      but dkms_module_packages has no row for it
+    quiet: true
+
+- name: Install build dependencies and the headers of the running kernel
+  ansible.builtin.apt:
+    name: [build-essential, linux-headers-generic, "linux-headers-{{ ansible_facts['kernel'] }}"]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: List the installed generic kernels
+  ansible.builtin.command:
+    argv: [dpkg-query, --showformat, "${Package}\n", --show, "linux-image-*-generic"]
+  register: dkms_module_images
+  changed_when: false
+  failed_when: false
+
+- name: Install the headers of every installed kernel
+  ansible.builtin.apt:
+    name: "{{ dkms_module_images.stdout_lines | map('replace', 'linux-image-', 'linux-headers-') | list }}"
+    state: present
+  when: dkms_module_images.stdout_lines | length > 0
+
+- name: Install each module's package
+  ansible.builtin.include_tasks: package.yml
+  loop: "{{ dkms_module_packages | dict2items | selectattr('key', 'in', dkms_module_modules) | list }}"
+  loop_control:
+    loop_var: dkms_module_item
+    label: "{{ dkms_module_item.key }}"
+
+- name: Blacklist the in-tree drivers that claim the device first
+  ansible.builtin.template:
+    src: blacklist.conf.j2
+    dest: "/etc/modprobe.d/fundament-dkms-{{ item.key }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ dkms_module_packages | dict2items | selectattr('key', 'in', dkms_module_modules)
+            | selectattr('value.blacklist', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  notify: Update initramfs

@@ -23,7 +23,7 @@ release missing this collection fails per role, by name.
 | `site_role` | `doc/linux.md#site_role` |
 | `apt_source` (include-only) | `doc/linux.md#apt_source` |
 | `resolver_file` (include-only) | `doc/linux.md#resolver_file` |
-| `ssh_server`, `ufw_base`, `monitored_job`, `app_updates`, `udev_rules`, `performance`, `dkms_signing` | the role's `README.md` |
+| `ssh_server`, `ufw_base`, `monitored_job`, `app_updates`, `udev_rules`, `performance`, `dkms_signing`, `dkms_module` | the role's `README.md` |
 
 | Playbook | What it does |
 |---|---|

@@ -1,0 +1,4 @@
+---
+# Options the profile row's binding (bind_dkms_module) alone sets; no level may.
+bound:
+  - dkms_module_modules

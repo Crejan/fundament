@@ -10,3 +10,12 @@ cores: 8
 bios: {secure_boot: true}
 gpu: {vendor: example-gpu, driver: example-proprietary}
 modules: [example-nic-oot]
+# site-roles: the module's DKMS package follows the board.
+params:
+  fundament.linux.dkms_module.dkms_module_packages:
+    example-nic-oot:
+      dkms: example-nic-oot
+      version: 1.0.0-1
+      url: https://example.org/example-nic-oot-dkms_1.0.0-1_all.deb
+      sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      blacklist: [example-nic]

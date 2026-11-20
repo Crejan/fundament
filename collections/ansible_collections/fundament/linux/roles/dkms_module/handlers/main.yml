@@ -1,0 +1,5 @@
+---
+- name: Update initramfs
+  ansible.builtin.command:
+    argv: [update-initramfs, -u, -k, all]
+  changed_when: true

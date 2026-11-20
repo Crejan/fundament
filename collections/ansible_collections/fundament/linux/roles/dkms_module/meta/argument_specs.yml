@@ -1,0 +1,23 @@
+---
+# Every input of dkms_module; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Out-of-tree kernel modules as DKMS packages, signed by the enrolled MOK
+    description:
+      - Per module the board needs, a third party's DKMS package fetched by URL and checked by its
+        digest, built for every installed kernel and signed on build by dkms_signing; the in-tree
+        driver that claims the device first is blacklisted.
+    options:
+      dkms_module_modules:
+        type: list
+        elements: str
+        default: []
+        description: The modules the host's hardware row lists. Bound.
+      dkms_module_packages:
+        type: dict
+        default: {}
+        description: >-
+          Per module name, its package {dkms, version, url, sha256, blacklist}: the DKMS module
+          name `dkms status` reports, the package version with its Debian revision, the .deb's
+          URL, its sha256 (a package outside apt's signed sources is checked by its digest alone),
+          the in-tree modules to blacklist. A listed module without a row fails the run.
