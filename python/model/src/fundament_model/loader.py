@@ -46,6 +46,7 @@ from .inventory import check_findings, check_inventory
 from .load_cloud import check_cloud, cloud_of
 from .load_edge import check_edge, records_of
 from .load_identity import SSH_KEY, check_identity, identity_of, people_of, persons_of
+from .load_names import names_of
 from .load_net import host_of, rows_of, segments_of, validate_consoles, validate_hosts
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of
 from .load_people import check_people
@@ -287,7 +288,7 @@ def load_site_info(site_dir: str | Path) -> SiteInfo:
 SITE_FILES = ("site.yml", "segments.yml", "services.yml", "policy.yml", "identity.yml",
               "storage.yml", "jobs.yml", "virt.yml", "backups.yml", "persons.yml",
               "maintenance.yml", "observability.yml", "dns-records.yml", "cloud.yml",
-              "people.yml")
+              "people.yml", "names.yml")
 # The directories of one file per entity.
 TABLE_DIRS = ("hosts", "attachments")
 CATALOGUE_DIR = "catalogue"
@@ -455,7 +456,8 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         observability=observability_of(c, data_of(site_dir, "observability.yml")),
         dns_records=records[0], dns_remove=records[1],
         cloud=cloud_of(c, data_of(site_dir, "cloud.yml")),
-        people=people_of(c, data_of(site_dir, "people.yml")))
+        people=people_of(c, data_of(site_dir, "people.yml")),
+        names=names_of(c, data_of(site_dir, "names.yml")))
     validate_hosts(c, site)
     validate_consoles(c, site)
     addresses, problems = resolve_addresses(site)

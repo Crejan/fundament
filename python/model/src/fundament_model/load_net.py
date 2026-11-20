@@ -518,7 +518,7 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
-             "os", "kernel", "console", "resolver", "realm")
+             "os", "kernel", "console", "resolver", "realm", "serial", "board_serial")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -593,7 +593,20 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         parked=c.flag(data, "parked", where), cloud=cloud,
         os=c.text(data, "os", where, default=None, pattern=OS_KEY), console_via=console_via,
         resolver=c.text(data, "resolver", where, default=None, pattern=NAME),
-        realm_name=realm_name, reenrol=reenrol)
+        realm_name=realm_name, reenrol=reenrol,
+        serial=_serial(c, data, "serial", where),
+        board_serial=_serial(c, data, "board_serial", where))
+
+
+def _serial(c: Check, data: dict, key: str, where: str) -> str | None:
+    """intake: a serial is text, quoted where YAML would read a number."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        c.add(f"{where}: {key} is a non-empty string; quote it")
+        return None
+    return value
 
 
 def validate_consoles(c: Check, site: Site) -> None:

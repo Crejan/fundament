@@ -339,6 +339,21 @@ def reservations(site: Site, host: str, tag: str, prefix: str) -> list[dict[str,
         "ip_address": r.address, "hostname": r.label}) for r in rows]
 
 
+def owned(site: Site, host: str, prefix: str) -> dict[str, list[str]]:
+    """intake: owner -> the uuids of its reservations and DNS overrides, seeded as
+    `reservations` and `hosts` seed them, so a run narrowed to one owner writes that host's
+    items and nothing else."""
+    served = served_segments(site, host)
+    out: dict[str, list[str]] = {}
+    for r in site_addresses(site):
+        if r.lease and r.segment in served and not r.retired:
+            out.setdefault(r.owner, []).append(
+                opnsense_uuid(f"{prefix}reservation-{r.segment}-{r.label}"))
+    for name in live_names(site):
+        out.setdefault(name.owner, []).append(opnsense_uuid(f"{prefix}host-{name.fqdn}"))
+    return {owner: sorted(set(uuids)) for owner, uuids in sorted(out.items())}
+
+
 def ipsec_segments(site: Site, host: str) -> list[str]:
     """The vpn segments the appliance terminates over IPsec: their gateway row is on an
     `ipsec` interface of the box."""

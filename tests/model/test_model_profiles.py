@@ -290,7 +290,8 @@ def test_hardware_rows_carry_selection_facts(site, second):
     cpu = site.catalogue.cpus["example-cpu16"]
     assert (cpu.model, cpu.cores, cpu.base_mhz) == ("Example CPU 16", 16, 2400)
     assert second.catalogue.hardware["generic-server"].bmc == {"protocol": "ipmi",
-                                                               "sensors": False}
+                                                               "sensors": False,
+                                                               "serial_field": None}
 
 
 def test_tiers(site, second):

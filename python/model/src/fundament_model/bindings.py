@@ -2155,6 +2155,7 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         "opnsense_converge_patches": opnsense.patches(site, host, areas),
         "opnsense_converge_subnets": opnsense.subnet_prefixes(site, host, prefix),
         "opnsense_converge_inactive": opnsense.inactive(site, areas),
+        "opnsense_converge_owned": opnsense.owned(site, host, prefix),
     }
 
 

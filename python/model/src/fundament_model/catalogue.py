@@ -47,6 +47,7 @@ from .entities import (
     EndpointSpec,
     HardwareProfile,
     HostClass,
+    OnboardNic,
     OsDefinition,
     OsFamily,
     ProfileRow,
@@ -334,7 +335,38 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
 
 
 HARDWARE_KEYS = ("bmc", "memory", "memory_reserve", "cores", "wol", "consoles", "bios",
-                 "params", "cpu", "gpu", "modules", "kernel")
+                 "params", "cpu", "gpu", "modules", "kernel", "onboard_nics")
+
+
+def _onboard_nics(c: Check, raw: Any, where: str) -> tuple[OnboardNic, ...]:
+    """intake: `onboard_nics: [{offset, name, description?, uplink?}]`, each offset and name
+    once, at most one uplink."""
+    if raw is None:
+        return ()
+    here = f"{where} onboard_nics"
+    if not isinstance(raw, list):
+        c.add(f"{here}: a list of {{offset, name, description?, uplink?}}")
+        return ()
+    out: list[OnboardNic] = []
+    for entry in raw:
+        if not c.mapping(entry, here, ("offset", "name"), ("description", "uplink")):
+            continue
+        offset = entry["offset"]
+        if not isinstance(offset, int) or isinstance(offset, bool) or offset == 0:
+            c.add(f"{here}: offset {offset!r} is a non-zero integer, the port's MAC minus "
+                  "the BMC's")
+            continue
+        name = c.text(entry, "name", here, pattern=NAME)
+        if name is None:
+            continue
+        description = c.text(entry, "description", here, default=None)
+        out.append(OnboardNic(offset, name, description, c.flag(entry, "uplink", here)))
+    for what, values in (("offset", [n.offset for n in out]), ("name", [n.name for n in out])):
+        if len(set(values)) != len(values):
+            c.add(f"{here}: an {what} appears twice")
+    if sum(n.uplink for n in out) > 1:
+        c.add(f"{here}: more than one uplink")
+    return tuple(out)
 
 
 def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
@@ -347,10 +379,13 @@ def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
         return None
     bmc = data.get("bmc")
     if bmc is not None:
-        if c.mapping(bmc, f"{where} bmc", ("protocol",), ("sensors",)):
+        if c.mapping(bmc, f"{where} bmc", ("protocol",), ("sensors", "serial_field")):
             # PSU telemetry worth loading the BMC's sensor modules for; off by default.
+            # intake: serial_field, the path under a Chassis's Oem block where the vendor
+            # reports the board's serial (`<key>/<field>`).
             bmc = {"protocol": str(bmc["protocol"]),
-                   "sensors": c.flag(bmc, "sensors", f"{where} bmc")}
+                   "sensors": c.flag(bmc, "sensors", f"{where} bmc"),
+                   "serial_field": c.text(bmc, "serial_field", f"{where} bmc", default=None)}
         else:
             bmc = None
     gpu = data.get("gpu")
@@ -379,7 +414,8 @@ def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
         bios=dict(bios or {}), params=data.get("params") or {},
         cpu=c.text(data, "cpu", where, default=None, pattern=NAME), gpu=gpu,
         modules=c.names(data, "modules", where),
-        kernel=kernel_block(c, data.get("kernel"), where, ("cmdline",)))
+        kernel=kernel_block(c, data.get("kernel"), where, ("cmdline",)),
+        onboard_nics=_onboard_nics(c, data.get("onboard_nics"), where))
 
 
 def _cpus(c: Check, data: Any) -> dict[str, Cpu]:

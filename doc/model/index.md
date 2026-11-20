@@ -229,4 +229,5 @@ when present.
 | `cloud.yml` | the template registry, booking estates | [cloud.md](cloud.md) |
 | `jobs.yml`, `maintenance.yml`, `observability.yml` | jobs, update policy, alert routing and pack parameters | [operations.md](operations.md) |
 | `dns-records.yml` | declared and withdrawn public records | [edge.md#public-records](edge.md#public-records) |
+| `names.yml` | the name pools, the default pool, retired names with where each went | [../enroll.md#names](../enroll.md#names) |
 

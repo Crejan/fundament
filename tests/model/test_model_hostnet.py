@@ -73,7 +73,8 @@ def test_hardware_profiles_carry_board_facts(site, second):
     assert (server.memory, server.cores, server.wol) == (65536, 16, True)
     assert server.consoles == ("ttyS1", "tty0")
     assert server.bios == {"virtualization": True, "iommu": True}
-    assert server.bmc == {"protocol": "redfish", "sensors": True}
+    assert server.bmc == {"protocol": "redfish", "sensors": True,
+                          "serial_field": "ExampleOem/BoardSerial"}
     assert second.catalogue.hardware["generic-server"].consoles == ("ttyS0",)
 
 

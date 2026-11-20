@@ -5,7 +5,11 @@ model: ES-1100
 description: Rack server with a Redfish BMC.
 firmware: efi
 tpm: true
-bmc: {protocol: redfish, sensors: true}
+bmc: {protocol: redfish, sensors: true, serial_field: ExampleOem/BoardSerial}
+# intake: the onboard ports by their MAC's offset from the BMC's; the uplink leases the OS.
+onboard_nics:
+  - {offset: -2, name: lan0, description: onboard port 1, uplink: true}
+  - {offset: -1, name: lan1, description: onboard port 2}
 cpu: example-cpu16
 memory: 65536
 # The node keeps this much for its OS and the ZFS ARC.

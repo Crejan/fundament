@@ -109,8 +109,13 @@ tests.
   the facts that select roles: `cpu` (a `cpus.yml` row), `gpu` (`{vendor,
   driver}`), `modules` (out-of-tree NIC driver modules the board needs),
   `bmc.sensors` (false; PSU telemetry worth loading the BMC's sensor modules
-  for). A host's BIOS policy never contradicts its profile's `bios`. Profiles
-  are site rows; the product ships none.
+  for). For `fundament adopt`: `bmc.serial_field` (`<key>/<field>` under a
+  Chassis's `Oem` block, where the vendor reports the board's serial) and
+  `onboard_nics` (`[{offset, name, description?, uplink?}]`: each onboard port
+  by its MAC minus the BMC's, the one NIC fact a BMC does not report; at most
+  one `uplink`, the port the OS leases on, else the first). A host's BIOS policy
+  never contradicts its profile's `bios`. Profiles are site rows; the product
+  ships none.
 - `cpus.yml` - per CPU: `model`, `cores`, `base_mhz`, `params?`: one row the
   boards that carry it share, for values that follow the CPU, not the board.
   Site rows; the product ships none.
@@ -238,6 +243,7 @@ jobs.yml                   scheduled jobs
 maintenance.yml            update windows, scope, reboot tiers
 observability.yml          alert routing, retention, dashboard roles, rule pack parameters
 dns-records.yml            declared public records and the withdrawn ones
+names.yml                  the name pools new machines draw from, retired names
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
 
@@ -399,6 +405,9 @@ container or VM `placement`, and:
   flows: the target is a check finding, unreachable and
   projected without a jump, and the site loads.
   `sudo-password` derives the host slot `become-password` (gate `stop`).
+- `serial`, `board_serial`: the vendor's carton serial (the factory login's
+  key; a carton with a host is adopted) and the board's, quoted; written by
+  `fundament adopt`.
 - `parked` (false): kept in the model, reached by no converge. A parked host
   is in the inventory group `parked` only, has no tier, role list or hubs,
   is no provider of a class-provided service and in no derived host set, and
@@ -456,6 +465,15 @@ container or VM `placement`, and:
   A container takes `unprivileged` (true), `features`, `devices` (`tun`,
   `autofs`, `fuse`, `kvm`) and `idmap` (`[{type: uid|gid, inside, outside,
   count}]`). A key of the other kind is refused.
+
+### names.yml
+
+`pools` (pool -> the ordered names a new machine draws from), `default` (the
+pool `fundament names next` and `adopt` draw from; else the first) and
+`retired` (`[{name, went_to}]`). A name in two pools, a name retired twice and
+a default that is no pool are refused. In use and parked derive from
+`hosts/`: a host file is in use, one with `parked: true` parked; neither is
+free, nor is a retired name ([../doc/enroll.md#names](../doc/enroll.md#names)).
 
 ### services.yml
 

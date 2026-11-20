@@ -347,6 +347,16 @@ class HostClass:
 
 
 @dataclass(frozen=True)
+class OnboardNic:
+    """intake: an onboard port by its MAC's offset from the BMC's, the one NIC fact a BMC
+    does not report; `uplink` marks the port the OS leases on."""
+    offset: int
+    name: str
+    description: str | None
+    uplink: bool
+
+
+@dataclass(frozen=True)
 class HardwareProfile:
     name: str
     manufacturer: str
@@ -354,7 +364,7 @@ class HardwareProfile:
     description: str
     firmware: str
     tpm: bool
-    bmc: dict[str, Any] | None  # {protocol}
+    bmc: dict[str, Any] | None  # {protocol, sensors, serial_field}
     memory: int | None  # MiB
     # MiB the host keeps for itself (OS, ARC): the row's, else MEMORY_RESERVE_DEFAULT of its memory
     memory_reserve: int | None
@@ -367,6 +377,7 @@ class HardwareProfile:
     gpu: dict[str, str] | None = None  # {vendor, driver}
     modules: tuple[str, ...] = ()  # out-of-tree NIC driver modules the board needs
     kernel: KernelBlock | None = None  # fundament.linux.boot: cmdline
+    onboard_nics: tuple[OnboardNic, ...] = ()  # intake: the board's ports by MAC offset
 
 
 @dataclass(frozen=True)
@@ -634,6 +645,9 @@ class Host:
     # model's name is unenrolled and joined again, not refused.
     realm_name: str | None = None
     reenrol: bool = False
+    # intake: the vendor's carton serial (the factory login's key) and the board's own.
+    serial: str | None = None
+    board_serial: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1272,6 +1286,15 @@ class Observability:
 
 
 @dataclass(frozen=True)
+class NamePools:
+    """intake: names.yml, the ordered pools a new machine's name is drawn from and the
+    retired names with where each went. In use and parked derive from the hosts."""
+    pools: dict[str, tuple[str, ...]]
+    retired: dict[str, str]  # name -> where it went
+    default: str | None  # the pool `names next` draws from; None: the first
+
+
+@dataclass(frozen=True)
 class Site:
     info: SiteInfo
     catalogue: Catalogue
@@ -1324,6 +1347,7 @@ class Site:
     site_ca_cert: str | None = None
     ssh_ca_public: str | None = None
     foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
+    names: NamePools = field(default_factory=lambda: NamePools({}, {}, None))  # intake
     # Derived views, memoised per loaded site; never part of equality, and never carried by
     # `replace`: a replaced field may change any of them.
     cache: dict[Any, Any] = field(default_factory=dict, init=False, compare=False, repr=False)

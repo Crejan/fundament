@@ -7,6 +7,16 @@
 - name: Check who this run is allowed to write to
   ansible.builtin.import_tasks: guard.yml
 
+# intake: one new host's items alone, so its reservations land without a full run's writes.
+- name: Narrow the run to one host's reservations and names
+  ansible.builtin.set_fact:
+    opnsense_converge_items: >-
+      {{ opnsense_converge_items | fundament.network.opnsense_owner_items(
+           opnsense_converge_owned, opnsense_converge_owner) }}
+    opnsense_converge_settings: {}
+    opnsense_converge_patches: {}
+  when: opnsense_converge_owner | length > 0
+
 - name: Refuse an appliance too old for the NAT areas
   ansible.builtin.include_tasks: probe_nat.yml
   when: opnsense_converge_items | dict2items | selectattr('value') | map(attribute='key')

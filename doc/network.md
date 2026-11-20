@@ -190,7 +190,9 @@ the tunnel itself ([model/hosts.md](model/hosts.md#interfaces)).
 subnets, reports what the model did not derive, stops at a hand-made item holding a row's MAC, address or
 name, and converges area by area. A non-disposable box needs
 `-e opnsense_converge_target_confirmed=<host>`; a first run past hand-made items
-`-e opnsense_converge_takeover=true`.
+`-e opnsense_converge_takeover=true`. `-e opnsense_converge_owner=<host>` narrows a run to one host's
+reservations and DNS overrides (bound `_owned`, `opnsense.owned`), settings and patches untouched:
+the DHCP step of an intake ([enroll.md#the-chain](enroll.md#the-chain)).
 
 `fundament_model.opnsense` derives:
 
@@ -235,9 +237,9 @@ source and destination, hybrid source NAT ahead of the automatic rules. No play 
 has run.
 
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
-`_patches`, `_subnets`, `_inactive`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
+`_patches`, `_subnets`, `_inactive`, `_owned`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
 `_sequence_base`; by level `_tag`,
-`_timeout`; with `-e` `_target_confirmed`, `_takeover`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
+`_timeout`; with `-e` `_target_confirmed`, `_takeover`, `_owner`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
 `_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
 `_root_password_hash`, `_root_authorized_keys`, `_probe_host`, `_firmware_subscription`; per host the
 firmware switches and `_dns_servers`. `opnsense_captive_portal`: bound `_url`, `_api_key`, `_api_secret`,

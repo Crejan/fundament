@@ -1,0 +1,8 @@
+# intake: the pools a new machine's name is drawn from, in order; functional names (the
+# firewall, the containers) come from no pool.
+default: stars
+pools:
+  stars: [hv1, vega, altair, deneb, rigel]
+  peaks: [desk1, old1, everest]
+retired:
+  - {name: altair, went_to: returned to the vendor}

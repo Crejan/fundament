@@ -556,6 +556,16 @@ def opnsense_takeover_steps(items, foreign):
     return steps
 
 
+def opnsense_owner_items(items, owned, owner):
+    """`items` narrowed to one owner's reservations and DNS overrides (`owned`: owner ->
+    uuids); an owner with no item fails, naming it."""
+    uuids = set(owned.get(owner) or ())
+    if not uuids:
+        raise AnsibleFilterError(f"{owner}: no reservation or DNS override derives for it")
+    return {area: [i for i in items.get(area, []) if i["uuid"] in uuids]
+            for area in ("reservation", "host") if area in items}
+
+
 def opnsense_foreign_report(foreign):
     """One line per foreign item, for the report every run leaves."""
     lines = ["{} {} {} {} -> {}".format("adopt" if e.get("adopt") else "takeover", e["area"],
@@ -621,6 +631,7 @@ class FilterModule:
             "opnsense_foreign": opnsense_foreign,
             "opnsense_takeover_steps": opnsense_takeover_steps,
             "opnsense_foreign_report": opnsense_foreign_report,
+            "opnsense_owner_items": opnsense_owner_items,
             "opnsense_cert_held": opnsense_cert_held,
             "opnsense_cert_install": opnsense_cert_install,
             "zip_b64": zip_b64,
