@@ -61,6 +61,13 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
 - `person` (x509 only): the model gives the subject (the login) and the name (the person's mail,
   else `<login>@<base domain>`), and refuses anyone but an enabled person a vpn segment admits
   (`vpn_identity`).
+- `kind: intermediate` (a `ca` service): mints or renews the online signer in
+  `site/ca/intermediate` (a mint slot), path length 0, signed by the root, its key made once and
+  re-signed on renewal (`days`, `renew_days`); writes `public/site/ca/intermediate.pub`;
+  `with_key: true` also returns the key, for `step_ca` alone. Refused while the root has path
+  length 0 ([identity.md](identity.md#the-online-signer-step_ca)).
+- `kind: root`: re-issues a root made with path length 0 with its key, subject and expiry and
+  path length 1 (`identity.ca_root`); a root that already allows an intermediate is left alone.
 - Refused on a site without `site_ca`: no slot derives the CA's ref. No host scope holds the
   CA refs, so the lookup never renders them; any task may ask for a signature, which is the
   product's and the site roles' own code on the controller.

@@ -156,6 +156,24 @@ one; the sudoers file and the entrance are derived on every run. The key line ex
 December of the year after the converge, so a converge within a year changes nothing. The
 sudo rule for people (step 9) is the site's. The catalogue's `verbs` are the package's nouns.
 
+## Certificate expiry
+
+Every managed host runs the slow-tier collector `fundament-cert-expiry` (class `managed`). It reads
+`/etc/fundament/certs.d/*.paths`, one path per line, which the roles that install a site-CA leaf drop
+(`ssh_host_cert`, `nfs_tls`, `step_ca`), and writes `fundament_cert_not_after_seconds{path, kind,
+source}` (kind `x509` or `ssh`), `fundament_crl_next_update_seconds{path, source}` and
+`fundament_cert_unreadable` for a listed file it cannot read. The dates are openssl's and
+ssh-keygen's. The rule pack `certificates` alerts `CertificateExpiring` (warning, under 21 days),
+`CertificateExpiringSoon` (critical, under 7), `CrlStale` (a relying party past its CRL's
+nextUpdate) and `CertificateUnreadable`.
+
+Why a kit collector and not an established exporter: the leaves are X.509 files, OpenSSH
+certificates and CRLs. `x509-certificate-exporter` reads only the first, the blackbox exporter's TLS
+probe only listeners (NFS-over-TLS and SSH are none); the collector runs in the node_exporter's
+existing tiers and adds no binary per host. What it does not see: the appliance's IKEv2 server
+certificate (renewed at its converge) and its CRL (imported at converge; no host-side timer), and the
+people's certificates on their devices.
+
 ## What a site provides
 
 A service left out leaves its role out. "Default" is what applies when the row is left unset; the
@@ -205,6 +223,7 @@ last column says what the source did, in words.
 | `node` | `disk_free_percent` | 10 | the disk alert's threshold |
 | `node` | `home_mount_regex` | empty: no home rules | a site path at the source |
 | `updates` | `overdue_seconds` | 2592000 | 30 days |
+| `certificates` | `cert_warn_days`, `cert_critical_days` | 21, 7 | a converge-time leaf renews 30 days out, a short-lived one at two thirds: 21 left is a renewal that did not run, 7 an outage within the week |
 | `smart` | `smart_selftest_max_power_on_hours` | 336 | several weekly tests, in power-on hours |
 | `psu` | `psu_redundancy_for`, `psu_multiple_feeds_for`, `psu_failure_for`, `psu_collector_failing_for` | 5m, 2m, 5m, 1h | rides out a reseat; several feeds are a circuit |
 | `ups` | `ups_onbattery_for`, `ups_onbattery_critical_for` | 2m, 5m | a missed sample; past that a cut |

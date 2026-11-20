@@ -1349,6 +1349,9 @@ class Site:
     # the store has not written them yet.
     site_ca_cert: str | None = None
     ssh_ca_public: str | None = None
+    # step-ca: the online signer's certificate (public/site/ca/intermediate.pub), written by
+    # fundament.core.site_ca_sign when it mints the signer; None until then.
+    site_ca_intermediate: str | None = None
     foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
     names: NamePools = field(default_factory=lambda: NamePools({}, {}, None))  # intake
     # Derived views, memoised per loaded site; never part of equality, and never carried by

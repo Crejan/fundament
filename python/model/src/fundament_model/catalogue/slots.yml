@@ -188,3 +188,10 @@ site-ca:
   - {ns: site, key: ca/x509, kind: record, gate: generate, generator: x509-ca}
   - {ns: site, key: ca/ssh, kind: blob, gate: generate, generator: ssh-ca,
      params: {comment: site-ca}}
+
+ca:
+  # step-ca: the online signer's key and certificate, signed by the root in the controller's
+  # process (fundament.core.site_ca_sign kind intermediate) and written back; its certificate
+  # lands in public/site/ca/intermediate.pub. No host's scope holds it: the action hands the
+  # key to the signer's role alone.
+  - {ns: site, key: ca/intermediate, kind: record, gate: mint, replace: true}

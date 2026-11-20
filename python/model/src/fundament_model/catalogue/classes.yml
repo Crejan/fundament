@@ -20,11 +20,19 @@ managed:
   # The pending-update collector runs in the slow tier; the unseal gauge is written at
   # converge by disk_encryption. The rule packs are observability's (decision 23 (4)).
   observability:
-    collectors: [{name: updates, tier: slow, entry: fundament-updates-collect}]
+    # step-ca: every certificate and CRL a role drops into the watch directory, its expiry.
+    collectors: [{name: updates, tier: slow, entry: fundament-updates-collect},
+                 {name: certificates, tier: slow, entry: fundament-cert-expiry}]
     rules:
       - id: updates
         params:
           overdue_seconds: {type: int, default: 2592000}  # 30 days
+      # A site-CA leaf renews at converge 30 days out, a short-lived one at two thirds:
+      # 21 days left is a renewal that did not happen, 7 an outage within the week.
+      - id: certificates
+        params:
+          cert_warn_days: {type: int, default: 21}
+          cert_critical_days: {type: int, default: 7}
       - {id: disk-unseal}
       - {id: network}
       - {id: fallback-ssh}

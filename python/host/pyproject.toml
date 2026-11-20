@@ -24,6 +24,10 @@ fundament-dns-source-static = "fundament_host.dns_zone.static:main"
 fundament-dns-source-verda = "fundament_host.dns_zone.verda:main"
 # fundament.edge: the push delivery's receiver
 fundament-cert-receive = "fundament_host.cert_receive:main"
+# step-ca: certificate expiry, the signer's CRL, revocation on the signer's host
+fundament-cert-expiry = "fundament_host.certs:expiry_main"
+fundament-crl-fetch = "fundament_host.certs:crl_main"
+fundament-ca-revoke = "fundament_host.certs:revoke_main"
 # fundament.workstation
 fundament-nic-tune = "fundament_host.nictune:main"
 

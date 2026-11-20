@@ -2,7 +2,7 @@
 
 The host's ed25519 host key signed by the site's SSH CA on the controller
 (`fundament.core.site_ca_sign`), installed beside the key, and a drop-in naming it
-(`HostCertificate`). A client with the CA's `@cert-authority` line
+(`HostCertificate`), listed in `/etc/fundament/certs.d` for the expiry alerts. A client with the CA's `@cert-authority` line
 (`public/site/ca/ssh.pub`) trusts every host whose name is a principal.
 
 Inputs: bound `ssh_host_cert_principals` (the model name and every name resolving to the host);

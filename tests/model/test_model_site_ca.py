@@ -46,6 +46,8 @@ def test_sys_without_tls_is_refused_where_the_site_ca_is(copy_two):
 def test_sys_without_kerberos_or_site_ca_is_a_finding(copy_two):
     copy_two.replace("storage.yml", "    xprtsec: mtls\n", "")
     copy_two.replace("site.yml", "site_ca: true", "site_ca: false")
+    copy_two.replace("services.yml", "  type: ca\n", "  type: http-app\n")
+    copy_two.replace("services.yml", "  params: {oidc: false}\n", "")
     assert "share family-nfs: unauthenticated, unencrypted NFS: any host on the client set " \
         "may mount as any uid" in copy_two.load().findings
 

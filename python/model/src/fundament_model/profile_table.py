@@ -187,6 +187,8 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     # xprtsec share.
     "site_ca": lambda site, host: site.info.site_ca and converged(site, host),
     "nfs_tls": lambda site, host: any(bindings.tls_shares(site, host)),
+    # step-ca: the host of the site's one ca service.
+    "ca_provider": lambda site, host: _provides_type(site, host, "ca"),
     "diag": lambda site, host: bool(diag_nouns(site, host)),
     "realm_member": realm_member,
     "realm_ca_consumer": realm_ca_consumer,

@@ -505,6 +505,38 @@ idp:
     verbs: [id]
     units: [fundament-idp.service]
 
+# step-ca: the site's online signer under the site CA (doc/identity.md, the site CA chain).
+# Its key and certificate are an intermediate the root signs on the controller
+# (site/ca/intermediate); the root never leaves the controller. A person's device signs in at
+# the site's issuer for a first certificate (provisioner `login`) and renews by mTLS; `acme`
+# is on for device management and hosts. Its CRL reaches every relying party the model knows.
+ca:
+  description: The site's online certificate signer (step-ca), an intermediate under the site CA.
+  tier: identity
+  endpoints:
+    https: {port: 443, proto: tcp}
+  units: [step-ca.service]
+  # The person's step CLI is the OIDC client: it answers on its own loopback, and the signer
+  # hands it the client's id and secret. The offboarding revokes the person's certificates.
+  sso: {protocol: oidc, callback: /, loopback: "127.0.0.1:10000", backchannel_logout: false,
+        session_revoke: {by: login}}
+  params:
+    # The login provisioner; false on a site without an issuer (certificates by ACME only).
+    oidc: {type: bool, default: true}
+    # Validity per profile: a person's VPN certificate, a host's (ACME, self-renewal).
+    vpn_days: {type: int, default: 30}
+    host_days: {type: int, default: 30}
+    # The online signer's own validity, renewed at converge inside intermediate_renew_days.
+    intermediate_days: {type: int, default: 1825}
+    intermediate_renew_days: {type: int, default: 180}
+    # ACME challenges the acme provisioner answers; device-attest-01 where device management
+    # attests its devices (doc/identity.md).
+    acme_challenges: {type: list, default: [http-01, dns-01, tls-alpn-01]}
+    # How long a CRL is valid; the signer renews it at two thirds, a relying party alerts past it.
+    crl_hours: {type: int, default: 24}
+  observability:
+    units: [step-ca.service]
+
 # fundament.enroll
 remote-console:
   description: Out-of-band console of machines without a BMC; a management web application.

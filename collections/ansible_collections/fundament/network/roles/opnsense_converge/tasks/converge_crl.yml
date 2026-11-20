@@ -1,0 +1,94 @@
+---
+# step-ca: the online signer's CRL onto its authority. Fetched from the signer where the API
+# calls run, checked against the site CA's root, and imported (`existing`) only when it
+# differs from the one the box holds; the trust store reconfigures itself on a set, and the
+# IPsec responder reads it from there.
+- name: Make a file for the site CA's root
+  ansible.builtin.tempfile:
+    state: file
+    suffix: .pem
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  register: opnsense_converge_crl_root
+
+- name: Write the site CA's root the fetch checks the signer by
+  ansible.builtin.copy:
+    content: "{{ opnsense_converge_crl.root }}"
+    dest: "{{ opnsense_converge_crl_root.path }}"
+    mode: '0600'
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+
+- name: Fetch the CRL from the online signer
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_crl.url }}"
+    ca_path: "{{ opnsense_converge_crl_root.path }}"
+    return_content: true
+    timeout: "{{ opnsense_converge_timeout }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  register: opnsense_converge_crl_fetched
+
+- name: Remove the root's file
+  ansible.builtin.file:
+    path: "{{ opnsense_converge_crl_root.path }}"
+    state: absent
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+
+- name: Refuse an answer that is no CRL
+  ansible.builtin.assert:
+    that: "'-----BEGIN X509 CRL-----' in opnsense_converge_crl_fetched.content"
+    fail_msg: "{{ opnsense_converge_crl.url }} answered no PEM CRL"
+    quiet: true
+
+- name: Read the CRL the box holds
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}/api/trust/crl/get/{{ opnsense_converge_crl.caref }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  no_log: true
+  register: opnsense_converge_crl_held
+
+- name: Say what the CRL needs
+  ansible.builtin.debug:
+    msg: "{{ ('update ' ~ opnsense_converge_crl.descr ~ ' from ' ~ opnsense_converge_crl.url)
+             if _crl_stale else 'nothing: the CRL is current' }}"
+  vars:
+    _crl_stale: "{{ (opnsense_converge_crl_held.json.crl.text | default('')) | trim
+                    != opnsense_converge_crl_fetched.content | trim }}"
+
+- name: Import the CRL onto the signer's authority
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}/api/trust/crl/set/{{ opnsense_converge_crl.caref }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      crl:
+        descr: "{{ opnsense_converge_crl.descr }}"
+        crlmethod: existing
+        text: "{{ opnsense_converge_crl_fetched.content | trim }}"
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: opnsense_converge_crl_set.json.result | default('') != 'saved'
+  changed_when: true
+  register: opnsense_converge_crl_set
+  when: >-
+    (opnsense_converge_crl_held.json.crl.text | default('')) | trim
+    != opnsense_converge_crl_fetched.content | trim

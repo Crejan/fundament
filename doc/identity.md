@@ -13,6 +13,7 @@ role: `meta/argument_specs.yml`; bound options: `meta/fundament.yml`.
 | `ipa_cert` | `directory-server`, predicate `directory_provider`, `identity` | [ipa_cert](#ipa_cert) |
 | `ipa_access_exporter` | `directory-server`, predicate `directory_provider`, `observe` | [ipa_access_exporter](#ipa_access_exporter) |
 | `keycloak` | `idp-server`, predicate `idp_provider`, `service` | [keycloak](#keycloak) |
+| `step_ca` | `base`, predicate `ca_provider`, `service` | [The online signer](#the-online-signer-step_ca) |
 
 Classes: `directory-server` and `idp-server` both imply `managed`. The class joins a host to the rows;
 the predicate holds only where the host provides the service, so a class without its service runs no
@@ -34,7 +35,10 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `recovery_window` | `directory`, `idp`, `person`, `action`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
 | `onboard` | `person` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)) |
-| `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, end each service's sessions |
+| `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, end each service's sessions, revoke the person's certificates at the online signer |
+| `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
+| `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
+| `ca_revoke` | `serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
 
 No role of this collection has run in a play yet: the checks are lexical and the bindings are tested
 against the fixture sites.
@@ -152,6 +156,71 @@ scope, federation, recovery flow and browser flow.
 **Not built:** the catalogue's `restore` programs `fundament-idp-dump`, `fundament-idp-stop` and
 `fundament-idp-load`, whose source is the site role `idp_cloud`, and the fingerprint push of the bind
 credential. The upgrade path is the source's: change `keycloak_version` and `keycloak_sha256`.
+
+## The online signer (step_ca)
+
+A site with `site_ca: true` signs its leaves on the controller at converge
+([core.md#site_ca_sign](core.md#site_ca_sign)). A `ca` service adds an online signer: smallstep
+`step-ca` on the service's host, so a person's device can get and renew a short-lived certificate
+on its own and the site can revoke. One `ca` service per site, on one host; the load refuses a
+second one, a `ca` without `site_ca`, and `oidc: true` (the default) on a site without an issuer
+(neither an `idp` service nor an `oidc-issuer` provider).
+
+**The chain.** The root is the site CA, `site/ca/x509`, and never leaves the controller. The
+signer's key and certificate are an intermediate (path length 0, key usage certificate and CRL
+signing) the root signs in the controller's process: `site_ca_sign` kind `intermediate`, its own
+mint slot `site/ca/intermediate`, its certificate in `public/site/ca/intermediate.pub`. The key is
+made once and kept: a renewal (inside `intermediate_renew_days`, default 180 of
+`intermediate_days`, default 1825) re-signs it, so a CRL the signer issued verifies against
+either certificate. `step_ca` mints it at converge and receives the key from the action alone; no
+host's lookup scope holds the slot. A root made before this unit has path length 0 and signs no
+intermediate a relying party accepts: `fundament play SITE identity.ca_root` re-issues it with
+its key, subject and expiry and path length 1; commit `public/site/ca/x509.pub` and converge
+everything that trusts it (the people's VPN profiles too) before the signer issues.
+
+**Provisioners**, derived from the model, no site rule:
+
+| Name | Type | What |
+|---|---|---|
+| `login` | OIDC | a person's first VPN certificate: signed in at the site's issuer (own IdP or external), client id the service's name, redirect `http://127.0.0.1:10000` (the person's step CLI). The template (`files/vpn-client.tpl`) admits a mail the model maps to a login (every enabled person a vpn segment's `members` admits, as `vpn_client_cert`), subject the login, SAN the mail, client usage only; anyone else gets no certificate. Off with `oidc: false`. |
+| `acme` | ACME | on, unused until a client points at it; `acme_challenges` (default `http-01`, `dns-01`, `tls-alpn-01`). A site whose device management attests devices adds `device-attest-01` to the list and gives the provisioner its attestation roots by hand. |
+| `revoke` | JWK | a key made on the signer's host that signs revocation tokens; its template makes no certificate. |
+
+Renewal is step-ca's own: `step ca renew` with the certificate itself (mTLS) while it is valid,
+no login. Validity per profile, service params: `vpn_days` (default 30) for the login
+provisioner, `host_days` (default 30) for ACME and a host's self-renewal; the client renews at two
+thirds.
+
+**Revocation.** step-ca's CRL is on (`crl_hours`, default 24, regenerated at two thirds and on
+every revocation), served at `<url>/1.0/crl`. It reaches every relying party the model knows: the
+appliance's `trust` area imports it at converge onto the signer's authority, which the IPsec
+responder checks client certificates by ([network.md](network.md#the-appliance)); the
+NFS-over-TLS servers fetch it at converge and by a timer ([storage.md](storage.md)). A relying
+party past the CRL's nextUpdate alerts (`CrlStale`, [observability.md](observability.md)).
+`fundament ca revoke SITE <serial|login>` runs `identity.ca_revoke` on the signer's host; the
+offboarding (`identity.offboard`) revokes every certificate still valid issued to the person.
+A person's certificates are found in the signer's journal (one JSON line per issued
+certificate): journald on that host must keep at least the longest validity it issues.
+
+**Expiry.** Every site-CA leaf on a host (SSH host certificate, NFS TLS certificate, the
+signer's own) is watched by `fundament-cert-expiry` and alerts at 21 and 7 days
+([observability.md](observability.md)).
+
+**A host's self-renewal**, optional: `fundament.storage.nfs_tls_renewal: daemon` (a role option,
+set per class or host) issues the first certificate at converge and leaves it to
+`step ca renew --daemon` at the signer, which restarts tlshd. SSH host certificates renew at
+converge only.
+
+**What a person's device does** (built outside the product): `step ca bootstrap` with the CA URL
+and the root's fingerprint, `step ca certificate --provisioner login` once, then `step ca renew`
+from a timer; the VPN profile references the keychain identity. The contract it relies on is one
+command: `fundament ca client-config SITE` prints JSON with `ca_url`, `root_fingerprint`,
+`provisioners` (`person`, `acme`), `vpn_days`, `renew_after` and `crl_url`.
+
+**Order of the first run**: `fundament play SITE identity.ca_root` where the root predates this
+unit, `fundament play SITE identity.ca_intermediate`, commit `public/site/ca/`, register the
+client at an external issuer by hand (`fundament clients`), converge. The controller path
+(`site_ca_sign`, `vpn_client_cert`) stays for sites without a `ca` service and for bootstrap.
 
 ## People on a hosted directory
 

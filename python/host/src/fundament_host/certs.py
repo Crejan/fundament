@@ -1,0 +1,228 @@
+"""Certificates on a host: their expiry as textfile metrics, the signer's CRL fetched, and a
+person's certificates revoked at the signer.
+
+The parsing is openssl's and ssh-keygen's: these programs only run them and shape the answer.
+
+- `fundament-cert-expiry` (a slow-tier collector) reads every `*.paths` under the watch
+  directory, one path per line, which the roles that install a certificate drop: an X.509
+  certificate's notAfter, an OpenSSH certificate's end of validity, a CRL's nextUpdate.
+  A path it cannot read is a sample of its own, never a missing one.
+- `fundament-crl-fetch` fetches the CRL over TLS checked against the site CA, replaces the
+  file only when it changed and restarts the units that read it. A failed fetch keeps the
+  old file and fails the job.
+- `fundament-ca-revoke` (the signer's host) revokes a serial, or every certificate still
+  valid that the signer issued to a login. The signer logs each issued certificate as one
+  JSON line (serial, subject, valid-to); the journal is the ledger, so it must keep at
+  least the longest validity the signer issues.
+"""
+
+from __future__ import annotations
+
+import argparse
+import calendar
+import datetime
+import json
+import ssl
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from .files import atomic_write
+from .http import http_request
+from .metrics import Metric, metric, render_metrics
+from .process import Result, run
+
+WATCH_DIR = "/etc/fundament/certs.d"
+NOT_AFTER = "fundament_cert_not_after_seconds"
+NEXT_UPDATE = "fundament_crl_next_update_seconds"
+UNREADABLE = "fundament_cert_unreadable"
+TIMEOUT_SEC = 30.0
+_OPENSSL_TIME = "%b %d %H:%M:%S %Y GMT"
+
+Runner = Callable[[list[str]], Result]
+
+
+def _run(argv: list[str]) -> Result:
+    return run(argv, timeout=TIMEOUT_SEC)
+
+
+def _openssl_time(line: str, key: str) -> float | None:
+    """`notAfter=Nov 20 10:00:00 2027 GMT` -> Unix time; None for another shape."""
+    name, _, value = line.strip().partition("=")
+    if name != key:
+        return None
+    try:
+        # Day of month is space-padded by openssl; strptime takes either.
+        return calendar.timegm(time.strptime(" ".join(value.split()), _OPENSSL_TIME))
+    except ValueError:
+        return None
+
+
+def _ssh_valid_to(text: str) -> float | None:
+    """ssh-keygen -L's `Valid: from <local> to <local>` -> Unix time of the end."""
+    for line in text.splitlines():
+        head, _, rest = line.strip().partition(":")
+        if head == "Valid" and " to " in rest:
+            end = rest.rsplit(" to ", 1)[1].strip()
+            try:
+                return time.mktime(time.strptime(end, "%Y-%m-%dT%H:%M:%S"))
+            except ValueError:
+                return None
+    return None
+
+
+def read_one(path: str, runner: Runner = _run) -> tuple[str, float] | None:
+    """(kind, time) of one file: x509 notAfter, ssh end of validity, crl nextUpdate."""
+    try:
+        head = Path(path).read_text(encoding="ascii", errors="replace")[:4096]
+    except OSError:
+        return None
+    if "BEGIN X509 CRL" in head:
+        result = runner(["openssl", "crl", "-noout", "-nextupdate", "-in", path])
+        when = _openssl_time(result.stdout, "nextUpdate") if result.ok else None
+        return ("crl", when) if when is not None else None
+    if "BEGIN CERTIFICATE" in head:
+        result = runner(["openssl", "x509", "-noout", "-enddate", "-in", path])
+        when = _openssl_time(result.stdout, "notAfter") if result.ok else None
+        return ("x509", when) if when is not None else None
+    result = runner(["ssh-keygen", "-L", "-f", path])
+    when = _ssh_valid_to(result.stdout) if result.ok else None
+    return ("ssh", when) if when is not None else None
+
+
+def watched(directory: str) -> list[tuple[str, str]]:
+    """(source, path) of every line of every `*.paths` in the watch directory."""
+    out: list[tuple[str, str]] = []
+    for listing in sorted(Path(directory).glob("*.paths")):
+        for line in listing.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                out.append((listing.stem, line))
+    return out
+
+
+_HELP = {NOT_AFTER: "Unix time a certificate on the host stops being valid",
+         NEXT_UPDATE: "Unix time a CRL on the host is due for its next update",
+         UNREADABLE: "A watched certificate or CRL that cannot be read (1)"}
+
+
+def expiry_metrics(directory: str, runner: Runner = _run) -> list[Metric]:
+    out = [metric(name, text, None) for name, text in _HELP.items()]
+    for source, path in watched(directory):
+        labels = {"path": path, "source": source}
+        found = read_one(path, runner)
+        if found is None:
+            out.append(metric(UNREADABLE, _HELP[UNREADABLE], 1, labels))
+        elif found[0] == "crl":
+            out.append(metric(NEXT_UPDATE, _HELP[NEXT_UPDATE], found[1], labels))
+        else:
+            out.append(metric(NOT_AFTER, _HELP[NOT_AFTER], found[1],
+                              {**labels, "kind": found[0]}))
+    return out
+
+
+def expiry_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fundament-cert-expiry", description=__doc__)
+    parser.add_argument("--out", required=True, help="the textfile to write")
+    parser.add_argument("--dir", default=WATCH_DIR, help="the watch directory")
+    args = parser.parse_args(argv)
+    found = expiry_metrics(args.dir)
+    atomic_write(args.out, render_metrics(found))
+    print(f"wrote {sum(1 for m in found if m.value is not None)} samples", flush=True)
+    return 0
+
+
+def crl_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fundament-crl-fetch", description=__doc__)
+    parser.add_argument("--url", required=True, help="the signer's CRL, PEM")
+    parser.add_argument("--root", required=True, help="the site CA's certificate")
+    parser.add_argument("--dest", required=True, help="the CRL file the relying party reads")
+    parser.add_argument("--restart", action="append", default=[],
+                        help="a unit that reads the file; repeatable")
+    args = parser.parse_args(argv)
+    context = ssl.create_default_context(cafile=args.root)
+    answer = http_request(args.url, timeout=TIMEOUT_SEC, context=context, max_bytes=16 << 20)
+    body = answer.body.decode("ascii", errors="replace") if answer.ok else ""
+    if not answer.ok or "-----BEGIN X509 CRL-----" not in body:
+        print(f"no CRL from {args.url}: {answer.error or answer.status}; "
+              f"{args.dest} kept", file=sys.stderr)
+        return 1
+    try:
+        held = Path(args.dest).read_text(encoding="ascii")
+    except OSError:
+        held = ""
+    if held.strip() == body.strip():
+        print("unchanged", flush=True)
+        return 0
+    atomic_write(args.dest, body.strip() + "\n")
+    for unit in args.restart:
+        result = run(["systemctl", "try-restart", unit], timeout=TIMEOUT_SEC)
+        if not result.ok:
+            print(f"cannot restart {unit}: {result.stderr.strip()}", file=sys.stderr)
+            return 1
+    print(f"wrote {args.dest}", flush=True)
+    return 0
+
+
+def issued(lines: list[str], login: str, now: float) -> list[str]:
+    """The serials still valid that the signer's log names for `login` as the subject."""
+    out: list[str] = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict) or entry.get("subject") != login:
+            continue
+        serial, valid_to = entry.get("serial"), entry.get("valid-to")
+        try:
+            end = datetime.datetime.fromisoformat(str(valid_to)).timestamp()
+        except ValueError:
+            continue
+        if serial and end > now and serial not in out:
+            out.append(str(serial))
+    return out
+
+
+def revoke_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fundament-ca-revoke", description=__doc__)
+    who = parser.add_mutually_exclusive_group(required=True)
+    who.add_argument("--serial", help="one certificate's serial, decimal")
+    who.add_argument("--person", help="a login: every certificate still valid issued to it")
+    parser.add_argument("--ca-url", required=True)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--provisioner", required=True, help="the revoke provisioner")
+    parser.add_argument("--key", required=True, help="its private JWK")
+    parser.add_argument("--days", type=int, required=True,
+                        help="the longest validity the signer issues: the journal looked back")
+    parser.add_argument("--unit", default="step-ca.service")
+    args = parser.parse_args(argv)
+    if args.serial:
+        serials = [args.serial]
+    else:
+        log = run(["journalctl", "-u", args.unit, "-o", "cat", "--no-pager",
+                   "--since", f"-{args.days}d"], timeout=120.0, limit=256 << 20)
+        if not log.ok:
+            print(f"cannot read the signer's journal: {log.stderr.strip()}", file=sys.stderr)
+            return 1
+        serials = issued(log.stdout.splitlines(), args.person, time.time())
+    common = ["--ca-url", args.ca_url, "--root", args.root]
+    failed = 0
+    for serial in serials:
+        token = run(["step", "ca", "token", serial, "--revoke", "--provisioner",
+                     args.provisioner, "--key", args.key, *common], timeout=TIMEOUT_SEC)
+        done = run(["step", "ca", "revoke", serial, "--token", token.stdout.strip(), *common],
+                   timeout=TIMEOUT_SEC) if token.ok else token
+        if done.ok or "already revoked" in done.stderr:
+            print(f"revoked {serial}", flush=True)
+        else:
+            failed += 1
+            print(f"cannot revoke {serial}: {done.stderr.strip()}", file=sys.stderr)
+    if not serials:
+        print("nothing to revoke", flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(expiry_main())

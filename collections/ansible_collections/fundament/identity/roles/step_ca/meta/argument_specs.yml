@@ -1,0 +1,78 @@
+---
+argument_specs:
+  main:
+    short_description: step-ca, the site's online signer under the site CA
+    description:
+    - Installs step-ca and step-cli from smallstep's repository, mints or renews the online
+      signer (an intermediate the site CA's root signs on the controller,
+      fundament.core.site_ca_sign kind intermediate), renders ca.json with the login, acme
+      and revoke provisioners and the CRL, and runs step-ca under systemd as its own user.
+    options:
+      step_ca_dns_names:
+        type: list
+        elements: str
+        required: true
+        description: The names the signer's TLS certificate carries, first the one clients
+          dial. Bound.
+      step_ca_port:
+        type: int
+        required: true
+        description: The https port. Bound.
+      step_ca_root:
+        type: str
+        required: true
+        description: The site CA's certificate, PEM. Bound.
+      step_ca_login:
+        type: dict
+        default: {}
+        description: The OIDC provisioner, {name, client_id, configuration_endpoint,
+          listen_address, admitted (mail -> login)}; empty for none. Bound.
+      step_ca_login_secret:
+        type: str
+        default: ""
+        no_log: true
+        description: Its client's secret at the issuer; empty for a public client. Bound.
+      step_ca_acme:
+        type: dict
+        required: true
+        description: The ACME provisioner, {name, challenges}. Bound.
+      step_ca_revoke_provisioner:
+        type: str
+        required: true
+        description: The name of the JWK provisioner that signs revocation tokens only. Bound.
+      step_ca_vpn_days:
+        type: int
+        required: true
+        description: Validity of a person's VPN certificate. Bound.
+      step_ca_host_days:
+        type: int
+        required: true
+        description: Validity of a host's certificate (ACME, self-renewal). Bound.
+      step_ca_crl_hours:
+        type: int
+        required: true
+        description: How long a CRL is valid; regenerated at two thirds. Bound.
+      step_ca_intermediate_days:
+        type: int
+        required: true
+        description: Validity of the online signer's certificate. Bound.
+      step_ca_intermediate_renew_days:
+        type: int
+        required: true
+        description: The signer's certificate is re-signed with fewer days left. Bound.
+      step_ca_kit_prefix:
+        type: str
+        required: true
+        description: The host kit's prefix; the revoke program is its entry point. Bound.
+      step_ca_apt_uri:
+        type: str
+        default: https://packages.smallstep.com/stable/debian
+        description: smallstep's apt repository.
+      step_ca_apt_key_url:
+        type: str
+        default: https://packages.smallstep.com/keys/apt/repo-signing-key.gpg
+        description: Its signing key.
+      step_ca_version:
+        type: str
+        default: ""
+        description: A package version that pins step-ca and step-cli; empty is the current.

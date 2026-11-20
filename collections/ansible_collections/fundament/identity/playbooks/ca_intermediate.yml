@@ -1,0 +1,20 @@
+---
+# Mint or renew the online signer on the controller and write its certificate's public half.
+# fundament play SITE identity.ca_intermediate [-e days=1825] [-e renew_days=180]
+# A site with a ca service runs it once before the first converge and commits
+# public/site/ca/intermediate.pub: the appliance's trust area imports it from the model.
+- name: Mint the online signer
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Sign the signer with the site CA's root
+      fundament.core.site_ca_sign:
+        kind: intermediate
+        days: "{{ days | default(1825) }}"
+        renew_days: "{{ renew_days | default(180) }}"
+      register: ca_intermediate
+
+    - name: Say what changed
+      ansible.builtin.debug:
+        msg: "{{ 'minted or renewed: commit public/site/ca/intermediate.pub'
+                 if ca_intermediate is changed else 'the signer is current' }}"

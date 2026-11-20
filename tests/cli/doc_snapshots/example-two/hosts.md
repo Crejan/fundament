@@ -69,6 +69,10 @@
 | fundament.linux.ssh_host_cert | harden |
 | fundament.linux.auditd | harden |
 
+## Flows
+
+- Out: ca-signer-desk1
+
 ## Mounts
 
 | Share | Server | Export | Path | Sec |
@@ -221,7 +225,7 @@
 | Classes | hypervisor (implies managed) |
 | OS | debian-12 |
 | Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
-| Provides | cloud-names, lab-names, sshd |
+| Provides | cloud-names, lab-names, signer, sshd |
 
 ## Interfaces
 
@@ -257,6 +261,7 @@
 | fundament.virt.proxmox_cluster | storage |
 | fundament.virt.container_state_datasets | storage |
 | fundament.network.dns_zone | service |
+| fundament.identity.step_ca | service |
 | fundament.linux.monitored_job | observe |
 | fundament.network.lldp | observe |
 | fundament.observability.syslog_client | observe |
@@ -268,7 +273,7 @@
 
 ## Flows
 
-- In: admin-ssh, dns-zone-cloud-names-hv1, dns-zone-lab-names-hv1
+- In: admin-ssh, ca-signer-desk1, ca-signer-remote, ca-signer-roam, ca-signer-store, dns-zone-cloud-names-hv1, dns-zone-lab-names-hv1
 <!-- hosts/index.md -->
 # Hosts
 
@@ -504,6 +509,7 @@
 ## Flows
 
 - In: roam-files
+- Out: ca-signer-store
 <!-- hosts/ups1.md -->
 # ups1
 

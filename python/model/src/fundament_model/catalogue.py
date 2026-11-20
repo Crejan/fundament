@@ -244,7 +244,9 @@ def _clients(c: Check, raw: Any, where: str) -> dict[str, tuple[str, ...]] | Non
 SSO_KEYS = ("logout_return", "groups", "group_params", "public", "service_account",
             "wildcard_redirect", "session_revoke",
             # google-sso: where the type receives the answer through its google provider
-            "google_callback")
+            "google_callback",
+            # step-ca: a native client answers on the person's own loopback, no publication
+            "loopback")
 
 
 def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
@@ -283,6 +285,7 @@ def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
             "group_params": c.names(raw, "group_params", here),
             "public": c.flag(raw, "public", here), "service_account": account,
             "wildcard_redirect": c.flag(raw, "wildcard_redirect", here),
+            "loopback": c.text(raw, "loopback", here, default=None),
             "backchannel_logout": backchannel, "session_revoke": revoke}
 
 

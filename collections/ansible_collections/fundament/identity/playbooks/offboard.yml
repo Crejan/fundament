@@ -1,5 +1,5 @@
 ---
-# Offboard a person at the hosted workspace directory: suspend, drop the groups, sign out, then end each service's sessions.
+# Offboard a person at the hosted workspace directory: suspend, drop the groups, sign out, then end each service's sessions and revoke their certificates.
 # fundament play SITE identity.offboard -e person=<login> [--check]
 # On a hosted-ldap site only. The provider's steps first, so no new session can start while
 # the services' own sessions are ended.
@@ -27,7 +27,7 @@
         msg: >-
           {{ item.service }} on {{ item.host }}: end {{ item.login }}'s sessions by hand (the
           remote console has no session API: delete the user in its web interface)
-      loop: "{{ offboard_result.revokes | rejectattr('type', 'eq', 'dashboards') | list }}"
+      loop: "{{ offboard_result.revokes | rejectattr('type', 'in', ['dashboards', 'ca']) | list }}"
       changed_when: true
 
     - name: Put the dashboards hosts in a group for the next play
@@ -49,3 +49,20 @@
       loop: "{{ offboard_revokes }}"
       loop_control:
         loop_var: revoke
+
+# step-ca: the person's certificates at the online signer, after the login is suspended, so
+# no new one can be issued meanwhile; the renewal of an issued one ends with its revocation.
+- name: Revoke the person's certificates at the online signer
+  hosts: type_ca
+  gather_facts: false
+  tasks:
+    - name: Revoke every certificate still valid issued to the person
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ person }}"]
+      register: offboard_ca_revoke
+      changed_when: "'revoked ' in offboard_ca_revoke.stdout"
+      when: not ansible_check_mode
+
+    - name: Say what was revoked
+      ansible.builtin.debug:
+        msg: "{{ offboard_ca_revoke.stdout_lines | default(['check mode: nothing revoked']) }}"

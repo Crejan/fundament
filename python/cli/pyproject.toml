@@ -48,6 +48,7 @@ docs = ["zensical>=0.1.2"]
 fundament = "fundament_cli:main"
 
 [project.entry-points."fundament.commands"]
+ca = "fundament_cli.ca:main"
 check = "fundament_cli.check:main"
 clients = "fundament_cli.clients:main"
 converge = "fundament_cli.converge.cli:main"

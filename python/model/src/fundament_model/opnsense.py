@@ -537,16 +537,44 @@ def cert_ref(prefix: str) -> str:
     return opnsense_refid(f"{prefix}cert-ipsec")
 
 
+def intermediate_ref(prefix: str) -> str:
+    return opnsense_refid(f"{prefix}ca-intermediate")
+
+
+def signer_crl(site: Site, tag: str, prefix: str, areas: list[str]) -> dict[str, Any]:
+    """step-ca: the online signer's CRL, fetched from it on the controller at converge and
+    imported onto its authority, which the IPsec responder checks client certificates by.
+    Empty without a ca service or a trust area."""
+    from .ca import crl_url, signer
+
+    if "trust" not in areas or not site.info.site_ca or signer(site) is None:
+        return {}
+    return {"caref": intermediate_ref(prefix), "url": crl_url(site),
+            "root": site.site_ca_cert or "", "descr": f"{tag} online signer CRL"}
+
+
 def trust_authorities(site: Site, tag: str, prefix: str) -> list[dict[str, Any]]:
     """The site CA's certificate as an authority, without its key. `existing` is what the
     appliance reads back for an authority with a certificate, so it compares clean."""
     # The public half is read after the load's checks; the binding refuses a run without it.
     if not site.info.site_ca or site.site_ca_cert is None:
         return []
+    from .ca import signer
+
     description = f"{tag} site CA"
-    return [{"uuid": opnsense_uuid(f"{prefix}ca-site"), "description": description,
-             "fields": {"descr": description, "refid": ca_ref(prefix), "action": "existing",
-                        "crt_payload": site.site_ca_cert}}]
+    out = [{"uuid": opnsense_uuid(f"{prefix}ca-site"), "description": description,
+            "fields": {"descr": description, "refid": ca_ref(prefix), "action": "existing",
+                       "crt_payload": site.site_ca_cert}}]
+    # step-ca: the online signer under it, which issues the people's VPN certificates and
+    # signs the CRL; the binding refuses a run before its certificate exists.
+    if signer(site) is not None and site.site_ca_intermediate is not None:
+        description = f"{tag} online signer"
+        out.append({"uuid": opnsense_uuid(f"{prefix}ca-intermediate"),
+                    "description": description,
+                    "fields": {"descr": description, "refid": intermediate_ref(prefix),
+                               "action": "existing",
+                               "crt_payload": site.site_ca_intermediate}})
+    return out
 
 
 # A key the appliance makes for itself and every IKEv2 client takes.

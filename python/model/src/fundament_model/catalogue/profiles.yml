@@ -73,6 +73,10 @@ profiles:
        why: "the sync is a kit program"}
     - {role: fundament.network.unbound_stub_zones, phase: service, when: zone_resolver,
        os: [debian, ubuntu], bind: unbound_stub_zones}
+    # step-ca: the online signer on the ca service's host; the revoke program is a kit one.
+    - {role: fundament.identity.step_ca, phase: service, when: ca_provider,
+       os: [debian, ubuntu], bind: step_ca, after: [fundament.linux.host_kit],
+       why: "the revoke program is a kit program"}
     # fundament.enroll: each row's predicate selects it.
     - {role: fundament.enroll.pxe_server, phase: service, when: pxe_provider,
        os: [debian, ubuntu], bind: pxe_server}

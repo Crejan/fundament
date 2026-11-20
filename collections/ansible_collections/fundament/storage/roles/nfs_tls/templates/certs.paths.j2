@@ -1,0 +1,5 @@
+# {{ ansible_managed }}: watched by fundament-cert-expiry.
+/etc/fundament/tls/host.pem
+{% if nfs_tls_crl_url %}
+/etc/fundament/tls/crl.pem
+{% endif %}

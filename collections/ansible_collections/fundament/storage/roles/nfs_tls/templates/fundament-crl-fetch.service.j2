@@ -1,0 +1,9 @@
+# {{ ansible_managed }}: the online signer's CRL for tlshd.
+[Unit]
+Description=Fetch the online signer's CRL
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fundament-crl-fetch

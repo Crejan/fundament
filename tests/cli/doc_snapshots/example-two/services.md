@@ -49,6 +49,7 @@ Break-glass root login: carol.
 | portal-login | http-app | fw | https tcp/9000 on guest | none |  |
 | quorum | qnetd | quorum | qnetd tcp/5403 on admin | none |  |
 | resolver | dns | hv1 | dns-udp udp/53 on admin, dns-tcp tcp/53 on admin | none |  |
+| signer | ca | hv2 | https tcp/443 on admin | none |  |
 | smbfiles | smb | store | smb tcp/445 on office | none |  |
 | spoke-metrics | http-app | probe | https tcp/9100 on remote | none |  |
 | sshd | ssh | desk1, hv1, hv2, jump, quorum, store | ssh tcp/22 | none |  |

@@ -2264,6 +2264,13 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         items = Refusal(f"host {host}: the trust area imports the site CA and "
                         "public/site/ca/x509.pub is missing; run the secret gate and commit "
                         "the public half")
+    from .ca import signer
+
+    if "trust" in areas and site.info.site_ca and signer(site) is not None \
+            and site.site_ca_intermediate is None:
+        items = Refusal(f"host {host}: the trust area imports the online signer and "
+                        "public/site/ca/intermediate.pub is missing; run `fundament play SITE "
+                        "identity.ca_intermediate` and commit the public half")
     return {
         "opnsense_converge_url": _api_url(site, host, value("delegate")),
         "opnsense_converge_api_key": Lookup(f"host/{host}/api-key"),
@@ -2275,6 +2282,7 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         "opnsense_converge_subnets": opnsense.subnet_prefixes(site, host, prefix),
         "opnsense_converge_inactive": opnsense.inactive(site, areas),
         "opnsense_converge_owned": opnsense.owned(site, host, prefix),
+        "opnsense_converge_crl": opnsense.signer_crl(site, tag, prefix, areas),
     }
 
 
@@ -2883,9 +2891,19 @@ def bind_nfs_tls(site: Site, host: str) -> dict[str, Any]:
     """One certificate per host for both ends: its names, and on a server the names its
     clients mount it by (an address where the segment has no names), which tlshd on the
     client checks the server's certificate against."""
+    from .ca import crl_parties, crl_url, signer
+
     served, _ = tls_shares(site, host)
     mounted_by = [share_server(site, s) for s in served]
-    return {"nfs_tls_names": list(dict.fromkeys([*ca_names(site, host), *mounted_by]))}
+    found = signer(site)
+    return {"nfs_tls_names": list(dict.fromkeys([*ca_names(site, host), *mounted_by])),
+            # step-ca: a server checks its clients against the signer's CRL; a host under
+            # daemon renewal renews there.
+            "nfs_tls_crl_url": crl_url(site) if host in crl_parties(site) else "",
+            "nfs_tls_ca_url": found.url if found else "",
+            "nfs_tls_ca_days": site.services[found.service].params["host_days"]
+            if found else 30,
+            "nfs_tls_kit_prefix": _level_value(site, host, KIT_PREFIX)}
 
 
 # --- dns-zone: names a source fills, served by the zone's host, forwarded by the resolvers ---
@@ -2919,3 +2937,50 @@ def bind_unbound_stub_zones(site: Site, host: str) -> dict[str, Any]:
     return {"unbound_stub_zones_zones": [
         {"zone": z.fqdn, "addresses": list(z.addresses), "private": z.private}
         for z in zone_forwards(site, host)]}
+
+
+# --- step-ca: the online signer under the site CA (fundament.identity.step_ca) ---
+
+
+def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
+    """The signer's names and port, the root it chains to, its provisioners (the login one
+    with the issuer's client and the persons it may name), validity and CRL, the kit."""
+    from .ca import ACME_PROVISIONER, LOGIN_PROVISIONER, REVOKE_PROVISIONER, admitted, signer
+    from .idp import clients, has_issuer, idp_issuer
+
+    require_host(site, host)
+    found = signer(site)
+    if found is None or found.host != host:
+        raise ModelError([f"host {host}: provides no ca service"])
+    params = site.services[found.service].params
+    login: dict[str, Any] = {}
+    secret: Lookup | str = ""
+    if params["oidc"] and has_issuer(site):
+        client = next(c for c in clients(site)[0] if c.id == found.service)
+        secret = Lookup(client.secret_ref) if client.secret_ref else ""
+        login = {
+            "name": LOGIN_PROVISIONER, "client_id": client.id,
+            "configuration_endpoint":
+                f"{idp_issuer(site).url}/.well-known/openid-configuration",
+            "listen_address": site.catalogue.service_types["ca"].sso["loopback"],
+            "admitted": admitted(site),
+        }
+    return {
+        "step_ca_dns_names": list(dict.fromkeys([found.name, *ca_names(site, host)])),
+        "step_ca_port": found.port,
+        "step_ca_root": site.site_ca_cert or Refusal(
+            f"host {host}: the signer chains to the site CA and public/site/ca/x509.pub is "
+            "missing; run the secret gate and commit the public half"),
+        "step_ca_login": login,
+        # A secret input stands alone: a map holds no lookup.
+        "step_ca_login_secret": secret,
+        "step_ca_acme": {"name": ACME_PROVISIONER,
+                         "challenges": list(params["acme_challenges"])},
+        "step_ca_revoke_provisioner": REVOKE_PROVISIONER,
+        "step_ca_vpn_days": params["vpn_days"],
+        "step_ca_host_days": params["host_days"],
+        "step_ca_crl_hours": params["crl_hours"],
+        "step_ca_intermediate_days": params["intermediate_days"],
+        "step_ca_intermediate_renew_days": params["intermediate_renew_days"],
+        "step_ca_kit_prefix": _level_value(site, host, KIT_PREFIX),
+    }

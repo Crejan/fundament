@@ -182,6 +182,16 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
     for name in sso_services(site):
         svc = site.services[name]
         sso = cat.service_types[svc.type].sso
+        if sso.get("loopback"):
+            # step-ca: the person's step CLI receives the answer on its own loopback; the
+            # signer hands the client's id and secret to it (an installed app's client).
+            loop = f"http://{sso['loopback']}"
+            out.append(Client(
+                id=name, kind="sso", protocol="oidc", confidential=not sso["public"],
+                secret_ref=None if sso["public"] else f"service/{name}/oidc-client-secret",
+                redirect_uris=(loop, f"{loop}/*"), web_origins=(), post_logout_uris=(),
+                root_url=None, groups_claim=sso["groups"], service_account_roles=()))
+            continue
         if not svc.publish:
             problems.append(f"service {name}: its type declares sso, but it has no "
                             "publication to derive the client's URLs from")

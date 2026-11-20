@@ -1,0 +1,42 @@
+{#- fundament.identity.step_ca: the signer's whole configuration. -#}
+{%- set provisioners = [] -%}
+{%- if step_ca_login | length > 0 -%}
+{%- set _ = provisioners.append({
+      "type": "OIDC", "name": step_ca_login.name,
+      "clientID": step_ca_login.client_id, "clientSecret": step_ca_login_secret,
+      "configurationEndpoint": step_ca_login.configuration_endpoint,
+      "listenAddress": step_ca_login.listen_address,
+      "claims": {"defaultTLSCertDuration": (step_ca_vpn_days * 24) ~ "h",
+                 "maxTLSCertDuration": (step_ca_vpn_days * 24) ~ "h",
+                 "enableSSHCA": false},
+      "options": {"x509": {"templateFile": "/etc/step-ca/templates/vpn-client.tpl",
+                           "templateData": {"admitted": step_ca_login.admitted}}}}) -%}
+{%- endif -%}
+{%- set _ = provisioners.append({
+      "type": "ACME", "name": step_ca_acme.name, "challenges": step_ca_acme.challenges,
+      "claims": {"defaultTLSCertDuration": (step_ca_host_days * 24) ~ "h",
+                 "maxTLSCertDuration": (step_ca_host_days * 24) ~ "h",
+                 "enableSSHCA": false}}) -%}
+{%- set _ = provisioners.append({
+      "type": "JWK", "name": step_ca_revoke_provisioner, "key": step_ca_revoke_key,
+      "claims": {"disableRenewal": true, "enableSSHCA": false},
+      "options": {"x509": {"templateFile": "/etc/step-ca/templates/refuse.tpl"}}}) -%}
+{%- set longest = ([step_ca_vpn_days, step_ca_host_days] | max) * 24 -%}
+{{ {
+  "root": "/etc/step-ca/certs/root_ca.crt",
+  "crt": "/etc/step-ca/certs/intermediate_ca.crt",
+  "key": "/etc/step-ca/secrets/intermediate_ca_key",
+  "address": ":" ~ step_ca_port,
+  "dnsNames": step_ca_dns_names,
+  "logger": step_ca_logger,
+  "db": {"type": "badgerv2", "dataSource": "/var/lib/step-ca/db"},
+  "crl": {"enabled": true, "generateOnRevoke": true,
+          "cacheDuration": step_ca_crl_hours ~ "h",
+          "renewPeriod": ((step_ca_crl_hours * 2) // 3) ~ "h"},
+  "authority": {
+    "claims": {"minTLSCertDuration": "5m", "maxTLSCertDuration": longest ~ "h",
+               "defaultTLSCertDuration": (step_ca_host_days * 24) ~ "h",
+               "disableRenewal": false, "allowRenewalAfterExpiry": false},
+    "provisioners": provisioners},
+  "tls": {"minVersion": 1.2, "maxVersion": 1.3, "renegotiation": false}
+} | to_nice_json(indent=2) }}

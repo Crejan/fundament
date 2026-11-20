@@ -43,3 +43,20 @@
     validate: /usr/sbin/sshd -t -f %s
   when: not (ansible_check_mode and ssh_host_cert_file is changed)
   notify: "ssh_host_cert: reload sshd"
+
+# step-ca: watched by fundament-cert-expiry.
+- name: Create the watch directory
+  ansible.builtin.file:
+    path: /etc/fundament/certs.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Watch the host certificate for expiry
+  ansible.builtin.template:
+    src: certs.paths.j2
+    dest: /etc/fundament/certs.d/ssh-host-cert.paths
+    owner: root
+    group: root
+    mode: '0644'

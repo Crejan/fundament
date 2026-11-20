@@ -1,0 +1,33 @@
+---
+# Revoke at the online signer: one serial, or every certificate still valid of a person.
+# fundament play SITE identity.ca_revoke -e serial=<decimal> | -e person=<login> [--check]
+# The CRL the signer regenerates reaches the appliance at its next converge and the NFS
+# servers by their timer.
+- name: Revoke at the online signer
+  hosts: type_ca
+  gather_facts: false
+  tasks:
+    - name: Refuse a run without exactly one of serial and person
+      ansible.builtin.assert:
+        that: (serial | default('') | length > 0) != (person | default('') | length > 0)
+        fail_msg: "-e serial=<decimal> or -e person=<login>, one of them"
+        quiet: true
+
+    - name: Revoke one serial
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/fundament-ca-revoke, --serial, "{{ serial }}"]
+      register: ca_revoke_serial
+      changed_when: "'revoked ' in ca_revoke_serial.stdout"
+      when: not ansible_check_mode and serial | default('') | length > 0
+
+    - name: Revoke a person's certificates
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ person }}"]
+      register: ca_revoke_person
+      changed_when: "'revoked ' in ca_revoke_person.stdout"
+      when: not ansible_check_mode and person | default('') | length > 0
+
+    - name: Say what was revoked
+      ansible.builtin.debug:
+        msg: "{{ (ca_revoke_serial.stdout_lines | default([]))
+                 + (ca_revoke_person.stdout_lines | default([])) or ['nothing revoked'] }}"

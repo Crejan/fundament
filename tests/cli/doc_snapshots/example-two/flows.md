@@ -1,3 +1,33 @@
+<!-- flows/ca.md -->
+# Flows: ca
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  host_desk1["desk1<br/>host"]
+  host_store["store<br/>host"]
+  segment_remote["remote<br/>192.0.2.64/26"]
+  segment_roam["roam<br/>192.0.2.128/27"]
+  service_signer["signer<br/>ca on hv2"]
+  host_desk1 -->|"ca-signer-desk1: tcp/443"| service_signer
+  host_store -->|"ca-signer-store: tcp/443"| service_signer
+  segment_remote -->|"ca-signer-remote: tcp/443"| service_signer
+  segment_roam -->|"ca-signer-roam: tcp/443"| service_signer
+  classDef host fill:#f5f5f4,stroke:#57534e
+  classDef segment fill:#eef6ff,stroke:#3b82f6
+  classDef service fill:#ecfdf5,stroke:#059669
+  class host_desk1,host_store host
+  class segment_remote,segment_roam segment
+  class service_signer service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| ca-signer-remote | segment remote | service signer | allow | tcp/443 | router, host | ca | remote reaches the signer signer. |
+| ca-signer-roam | segment roam | service signer | allow | tcp/443 | router, host | ca | roam reaches the signer signer. |
+| ca-signer-desk1 | host desk1 | service signer | allow | tcp/443 | router, host | ca | desk1 reaches the signer signer. |
+| ca-signer-store | host store | service signer | allow | tcp/443 | router, host | ca | store reaches the signer signer. |
 <!-- flows/dhcp.md -->
 # Flows: dhcp
 
@@ -148,6 +178,7 @@ flowchart LR
 <!-- flows/index.md -->
 # Flows
 
+- [ca](ca.md): 4
 - [dhcp](dhcp.md): 3
 - [dns-zone](dns-zone.md): 2
 - [egress](egress.md): 3
@@ -158,6 +189,10 @@ flowchart LR
 
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
+| ca-signer-remote | ca | segment remote | service signer | allow | tcp/443 | normal | router, host |
+| ca-signer-roam | ca | segment roam | service signer | allow | tcp/443 | normal | router, host |
+| ca-signer-desk1 | ca | host desk1 | service signer | allow | tcp/443 | normal | router, host |
+| ca-signer-store | ca | host store | service signer | allow | tcp/443 | normal | router, host |
 | dhcp-admin-fw | dhcp | segment admin | service dhcp | allow | udp/67 | normal | router, host |
 | dhcp-office-fw | dhcp | segment office | service dhcp | allow | udp/67 | normal | router, host |
 | dhcp-guest-fw | dhcp | segment guest | service dhcp | allow | udp/67 | normal | router, host |

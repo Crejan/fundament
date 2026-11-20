@@ -1,0 +1,15 @@
+---
+bound:
+- step_ca_dns_names
+- step_ca_port
+- step_ca_root
+- step_ca_login
+- step_ca_login_secret
+- step_ca_acme
+- step_ca_revoke_provisioner
+- step_ca_vpn_days
+- step_ca_host_days
+- step_ca_crl_hours
+- step_ca_intermediate_days
+- step_ca_intermediate_renew_days
+- step_ca_kit_prefix

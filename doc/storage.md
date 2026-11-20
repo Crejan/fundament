@@ -117,6 +117,15 @@ certificate per host, server and client usage, both ends of tlshd. The export ca
 `x-systemd.requires=tlshd.service`; the model's rules are
 [model/storage.md#transport-security](model/storage.md#transport-security).
 
+With a `ca` service (step-ca, [identity.md](identity.md#the-online-signer-step_ca)) a server
+checks its clients against the online signer's CRL: `x509.crl` in tlshd's server section, the
+file fetched at converge and by `fundament-crl-fetch.timer` (`nfs_tls_crl_interval`, default
+hourly) with the kit's `fundament-crl-fetch`, which keeps the old file on a failed fetch and
+restarts tlshd on a new one. `nfs_tls_renewal: daemon` (a role option, per class or host) issues
+the first certificate at converge for the signer's `host_days` and leaves the renewal to
+`step ca renew --daemon` at the signer (step-cli from smallstep's repository), which restarts
+tlshd; the converge re-issues only a certificate that lapsed.
+
 Traps:
 
 - Linux 6.5 or later on both ends (the handshake upcall), asserted with the kernel named.
@@ -126,6 +135,9 @@ Traps:
   mount. The certificate is kept while it is the CA's, for the same key, names and usage.
 - Only a CSR and a certificate cross: the host key stays on the host, the CA key in the
   controller process.
+- The CRL covers what the online signer issued; a certificate the controller signed has no CRL.
+  tlshd must know `x509.crl` (ktls-utils' current man page has it): check the distribution's
+  ktls-utils before relying on revocation.
 
 ## backup
 

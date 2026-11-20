@@ -17,6 +17,7 @@ argument_specs:
       opnsense_converge_patches: {type: dict, required: true, description: "subnet4 -> [{cidr, description, fields}]: fields of hand-made items, never a create. Bound."}
       opnsense_converge_subnets: {type: dict, required: true, description: "The derived subnet uuid -> its prefix, for reservations on hand-made subnets. Bound."}
       opnsense_converge_owned: {type: dict, required: true, description: "owner -> the uuids of its reservations and DNS overrides, for a run narrowed to one host. Bound."}
+      opnsense_converge_crl: {type: dict, default: {}, description: "step-ca: the online signer's CRL to import onto its authority, {caref, url, root, descr}; empty for none. Fetched where the API calls run. Bound."}
       opnsense_converge_owner: {type: str, default: "", description: "A host's name narrows the run to that host's reservations and DNS overrides (the intake's DHCP step); given with -e only."}
       opnsense_converge_inactive: {type: list, elements: str, default: [], description: "The grouped areas named but off on this site, with why (trust and ipsec without a site CA). Bound."}
       opnsense_converge_delegate: {type: str, default: "", description: Empty runs the calls on the box over loopback; a host name runs them there. Set per host; the binding then uses the management address.}

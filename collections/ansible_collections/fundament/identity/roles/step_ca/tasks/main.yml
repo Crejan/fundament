@@ -1,0 +1,175 @@
+---
+- name: Add smallstep's repository
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: smallstep
+    apt_source_uris: ["{{ step_ca_apt_uri }}"]
+    apt_source_suites: [debs]
+    apt_source_components: [main]
+    apt_source_key_url: "{{ step_ca_apt_key_url }}"
+
+- name: Install step-ca and step-cli
+  ansible.builtin.apt:
+    name: "{{ ['step-ca', 'step-cli'] | map('regex_replace', '$', ('=' ~ step_ca_version)
+              if step_ca_version else '') | list }}"
+    state: present
+    update_cache: "{{ apt_source_changed | default(false) }}"
+  register: step_ca_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: step-ca is not installed yet; the real run mints the signer, makes the
+      revoke key, writes ca.json and starts step-ca
+  when: ansible_check_mode and step_ca_install is changed
+
+- name: Create the signer's user
+  ansible.builtin.user:
+    name: step
+    system: true
+    home: /var/lib/step-ca
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Create the signer's directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: step
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "/etc/step-ca", owner: root, mode: '0750'}
+    - {path: "/etc/step-ca/certs", owner: root, mode: '0750'}
+    - {path: "/etc/step-ca/config", owner: root, mode: '0750'}
+    - {path: "/etc/step-ca/templates", owner: root, mode: '0750'}
+    - {path: "/etc/step-ca/secrets", owner: root, mode: '0750'}
+    - {path: /var/lib/step-ca, owner: step, mode: '0750'}
+    - {path: /var/lib/step-ca/db, owner: step, mode: '0700'}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Install the site CA's certificate
+  ansible.builtin.copy:
+    content: "{{ step_ca_root }}"
+    dest: "/etc/step-ca/certs/root_ca.crt"
+    owner: root
+    group: step
+    mode: '0644'
+  notify: Restart step-ca
+
+# The root signs on the controller, in its own process; only the signer's key comes back.
+- name: Mint or renew the online signer on the controller
+  fundament.core.site_ca_sign:
+    kind: intermediate
+    with_key: true
+    days: "{{ step_ca_intermediate_days }}"
+    renew_days: "{{ step_ca_intermediate_renew_days }}"
+  register: step_ca_signer
+
+- name: Install the signer's key
+  ansible.builtin.copy:
+    content: "{{ step_ca_signer.key }}"
+    dest: "/etc/step-ca/secrets/intermediate_ca_key"
+    owner: step
+    group: step
+    mode: '0600'
+  no_log: true
+  notify: Restart step-ca
+
+- name: Install the signer's certificate
+  ansible.builtin.copy:
+    content: "{{ step_ca_signer.certificate }}"
+    dest: "/etc/step-ca/certs/intermediate_ca.crt"
+    owner: root
+    group: step
+    mode: '0644'
+  notify: Restart step-ca
+
+- name: Install the certificate templates
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/step-ca/templates/{{ item }}"
+    owner: root
+    group: step
+    mode: '0640'
+  loop: [vpn-client.tpl, refuse.tpl]
+  notify: Restart step-ca
+
+# Made here and never leaves: the key signs revocation tokens for fundament-ca-revoke.
+- name: Make the revoke provisioner's key
+  ansible.builtin.command:
+    argv: [step, crypto, jwk, create, "/etc/step-ca/secrets/revoke.pub.json",
+           "/etc/step-ca/secrets/revoke.json", --kty, EC, --crv, P-256, --use, sig,
+           --no-password, --insecure]
+    creates: "/etc/step-ca/secrets/revoke.json"
+  when: not (ansible_check_mode and step_ca_install is changed)
+
+- name: Keep the revoke key root's alone
+  ansible.builtin.file:
+    path: "/etc/step-ca/secrets/revoke.json"
+    owner: root
+    group: root
+    mode: '0600'
+  when: not (ansible_check_mode and step_ca_install is changed)
+
+- name: Read the revoke provisioner's public key
+  ansible.builtin.slurp:
+    src: "/etc/step-ca/secrets/revoke.pub.json"
+  register: step_ca_revoke_pub
+  failed_when: false
+
+- name: Write the signer's configuration
+  ansible.builtin.template:
+    src: ca.json.j2
+    dest: "/etc/step-ca/config/ca.json"
+    owner: root
+    group: step
+    mode: '0640'
+  vars:
+    step_ca_revoke_key: "{{ step_ca_revoke_pub.content | b64decode | from_json }}"
+  no_log: true
+  notify: Restart step-ca
+  when: step_ca_revoke_pub.content is defined
+
+- name: Install the unit
+  ansible.builtin.copy:
+    src: step-ca.service
+    dest: /etc/systemd/system/step-ca.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart step-ca
+
+- name: Install the revoke command
+  ansible.builtin.template:
+    src: fundament-ca-revoke.j2
+    dest: /usr/local/sbin/fundament-ca-revoke
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Create the watch directory
+  ansible.builtin.file:
+    path: /etc/fundament/certs.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Watch the signer's certificate for expiry
+  ansible.builtin.template:
+    src: certs.paths.j2
+    dest: /etc/fundament/certs.d/step-ca.paths
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable and start step-ca
+  ansible.builtin.systemd_service:
+    name: step-ca
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and step_ca_install is changed)

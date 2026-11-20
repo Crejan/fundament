@@ -1,0 +1,6 @@
+---
+# smallstep's apt repository: the signing key pins the source, the version the package.
+step_ca_apt_uri: https://packages.smallstep.com/stable/debian
+step_ca_apt_key_url: https://packages.smallstep.com/keys/apt/repo-signing-key.gpg
+# Empty takes the repository's current release; a version pins both packages.
+step_ca_version: ""

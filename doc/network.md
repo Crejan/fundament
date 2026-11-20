@@ -253,7 +253,8 @@ the DHCP step of an intake ([enroll.md#the-chain](enroll.md#the-chain)).
 | `subnet4` | the segments it gateways with `dhcp`: `dhcp_pool`, `dhcp_options` |
 | `reservation` | the leasing attachments on those segments, a static row's outside the pool |
 | `unbound_general`, `kea_general` | the served interface keys, wan and `enc0` left out |
-| `ca` (area `trust`) | the site CA's certificate, `public/site/ca/x509.pub`, without its key |
+| `ca` (area `trust`) | the site CA's certificate, `public/site/ca/x509.pub`, without its key; with a `ca` service also the online signer's, `public/site/ca/intermediate.pub` (a run before it exists is refused) |
+| CRL (area `trust`, with a `ca` service) | the online signer's CRL, fetched from it where the API calls run (checked against the root) and imported (`existing`) onto its authority when it changed |
 | `cert` (area `trust`) | the IKEv2 server's request: a key made on the box, the box's public names |
 | `ipsec_pool` | a vpn segment gatewayed on an `ipsec` interface: its prefix, the resolvers it reaches |
 | `ipsec_connection`, `_local`, `_remote`, `_child` | one IKEv2 connection over every such pool: local by the server certificate and the first public name, remote by the site CA, the child's selectors the destinations the pools' flows allow (every address where a flow reaches the internet) |
@@ -367,8 +368,13 @@ The router's IPsec trusts the site CA's certificate, `public/site/ca/x509.pub`: 
 ([The appliance](#the-appliance)). On a site without a site CA both areas are inactive and an
 appliance's hand-made IPsec stays; a site with one whose appliance keeps hand-made IPsec leaves
 both out of `opnsense_converge_areas` and imports the CA by hand (System, Trust, Authorities,
-without its key). Revocation is not built: a departed person's certificate stays valid until it expires, so
-keep `days` short.
+without its key). The controller path has no revocation: a departed person's certificate stays
+valid until it expires, so keep `days` short. A site with a `ca` service issues short-lived
+certificates from the online signer instead ([identity.md](identity.md#the-online-signer-step_ca)):
+the `trust` area imports the signer's certificate and its CRL, which the IPsec responder checks
+client certificates by. The CRL reaches the box at each converge only: converge at least once
+within `crl_hours` (default 24), or a revocation waits for the next one; no timer on the box
+refreshes it, and nothing alerts on the box's copy.
 
 ## What a site provides
 

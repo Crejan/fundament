@@ -14,13 +14,24 @@ description:
     new one is signed and C(changed) is true.
   - The site CA must be on (site.yml C(site_ca)); a site without it derives no CA slot and
     the action is refused.
+  - C(intermediate) (a C(ca) service, step-ca) keeps the online signer's key and certificate
+    in C(site/ca/intermediate), path length 0, signed by the root; its key is made once and a
+    renewal re-signs it. Its certificate lands in C(public/site/ca/intermediate.pub).
+  - C(root) re-issues a root made with path length 0 with its own key, subject and expiry and
+    path length 1, so it can sign the intermediate; a root that can already is left alone.
   - An action plugin; this module only documents it.
 options:
   kind:
-    description: C(x509) signs C(csr), C(ssh) signs C(public_key) as a host certificate.
+    description: C(x509) signs C(csr), C(ssh) signs C(public_key) as a host certificate,
+      C(intermediate) mints or renews the online signer, C(root) re-issues the root.
     required: true
     type: str
-    choices: [x509, ssh]
+    choices: [x509, ssh, intermediate, root]
+  with_key:
+    description: intermediate only, also return the signer's private key (the CA host's
+      role installs it).
+    type: bool
+    default: false
   csr:
     description: The PEM certificate signing request (x509).
     type: str
@@ -47,7 +58,8 @@ options:
     type: str
     default: ""
   common_name:
-    description: The x509 subject's common name; empty is the first of C(names).
+    description: The x509 subject's common name; empty is the first of C(names), for an
+      intermediate the root's name with C(online).
     type: str
     default: ""
   usage:
@@ -85,6 +97,10 @@ ca:
   description: The CA's public half, the PEM certificate or the SSH CA key line.
   type: str
   returned: success
+key:
+  description: The intermediate's private key, PEM.
+  type: str
+  returned: kind intermediate with with_key
 """
 
 from ansible.module_utils.basic import AnsibleModule  # noqa: E402

@@ -335,10 +335,18 @@ class Store:
                                "create-only")
         return slot
 
-    def put_minted(self, ref: str, data: bytes, *, replace: bool = False) -> bool:
-        """A value a target minted, written back from a play under `mintable`'s rule."""
+    def put_minted(self, ref: str, data: bytes, *, replace: bool = False,
+                   half: bytes | None = None) -> bool:
+        """A value a target minted, written back from a play under `mintable`'s rule;
+        `half`, a public half the minter derived (a mint slot has no generator to)."""
         slot = self.mintable(ref, replace=replace)
-        return self.put(ref, data, slot.kind, replace=replace)
+        if half is None:
+            return self.put(ref, data, slot.kind, replace=replace)
+        ref = self._ref(ref)
+        data = normalise(slot.kind, data, ref=ref)
+        self._limits(ref, slot.kind, len(data))
+        self._collision(ref)
+        return self._put_with_public(ref, data, half, replace=replace)
 
     def list(self, prefix: str = "") -> list[Ref]:
         if prefix:

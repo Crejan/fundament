@@ -21,6 +21,11 @@
     loop_var: area
     label: "{{ area.name }}"
 
+# After the authorities: the CRL hangs off the online signer's.
+- name: Import the online signer's CRL
+  ansible.builtin.include_tasks: converge_crl.yml
+  when: opnsense_converge_crl | length > 0
+
 - name: Switch IPsec on and reconfigure it once
   ansible.builtin.include_tasks: ipsec_service.yml
   when: "'ipsec_connection' in opnsense_converge_wanted"

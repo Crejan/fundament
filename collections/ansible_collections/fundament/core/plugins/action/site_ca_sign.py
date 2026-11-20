@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import ipaddress
+import json
 import secrets
 
 from ansible_collections.fundament.core.plugins.modules.site_ca_sign import DOCUMENTATION
@@ -18,11 +19,14 @@ from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 X509_REF = "site/ca/x509"
 SSH_REF = "site/ca/ssh"
+# step-ca: the online signer's key and certificate, signed by the root; a mint slot, since
+# only this process holds the root that signs it.
+INTERMEDIATE_REF = "site/ca/intermediate"
 _USAGE = {"server": ExtendedKeyUsageOID.SERVER_AUTH, "client": ExtendedKeyUsageOID.CLIENT_AUTH}
 # A clock a little behind the controller's still accepts a fresh certificate.
 _SKEW = datetime.timedelta(minutes=5)
@@ -34,6 +38,13 @@ class ActionModule(SecretAction):
     NO_LOG = True
 
     def act(self, store, args, task_vars):
+        now = datetime.datetime.now(datetime.UTC)
+        if args["kind"] in ("intermediate", "root"):
+            store.derived(X509_REF)
+            ca = store.get(X509_REF, "record")
+            if args["kind"] == "root":
+                return _root(store, ca, self._task.check_mode)
+            return _intermediate(store, ca, args, now, self._task.check_mode)
         names = [str(n) for n in args["names"]]
         if args["person"]:
             if args["kind"] != "x509" or names or args["common_name"]:
@@ -45,7 +56,6 @@ class ActionModule(SecretAction):
             args = {**args, "common_name": cn}
         if not names:
             return {"failed": True, "msg": "site_ca_sign: names is empty"}
-        now = datetime.datetime.now(datetime.UTC)
         if args["kind"] == "x509":
             store.derived(X509_REF)  # no slot: the site CA is off, refused here
             ca = store.get(X509_REF, "record")
@@ -154,3 +164,103 @@ def _ssh_current(text, ca_key, public, names, renew_days, now) -> bool:
             and cert.type == serialization.SSHCertificateType.HOST
             and [p.decode() for p in cert.valid_principals] == names
             and left > renew_days * 86400)
+
+
+def _pem_key(key) -> str:
+    return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                             serialization.NoEncryption()).decode("ascii")
+
+
+def _pem(cert) -> str:
+    return cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
+
+
+def _path_length(cert) -> int | None:
+    return cert.extensions.get_extension_for_class(x509.BasicConstraints).value.path_length
+
+
+def _root(store, ca: dict, check_mode: bool) -> dict:
+    """The root re-issued with its own key, subject and expiry and path length 1: a root
+    made with path length 0 signs no intermediate a relying party accepts. Every relying
+    party takes the new certificate at its next converge; the old one still verifies every
+    leaf, since key and subject are the same."""
+    cert = x509.load_pem_x509_certificate(ca["certificate"].encode("ascii"))
+    if _path_length(cert) != 0:
+        return {"changed": False, "certificate": ca["certificate"], "ca": ca["certificate"]}
+    key = serialization.load_pem_private_key(ca["key"].encode("ascii"), None)
+    builder = (x509.CertificateBuilder().subject_name(cert.subject).issuer_name(cert.subject)
+               .public_key(cert.public_key()).serial_number(x509.random_serial_number())
+               .not_valid_before(cert.not_valid_before_utc)
+               .not_valid_after(cert.not_valid_after_utc))
+    for ext in cert.extensions:
+        value = ext.value
+        if isinstance(value, x509.BasicConstraints):
+            value = x509.BasicConstraints(ca=True, path_length=1)
+        builder = builder.add_extension(value, critical=ext.critical)
+    pem = _pem(builder.sign(key, hashes.SHA256()))
+    if not check_mode:
+        store.put(X509_REF, json.dumps({"key": ca["key"], "certificate": pem}).encode(),
+                  "record", replace=True)
+    return {"changed": True, "certificate": pem, "ca": pem}
+
+
+def _intermediate(store, ca: dict, args: dict, now, check_mode: bool) -> dict:
+    """step-ca: the online signer's certificate, path length 0, signed by the root and kept
+    in its own slot with its public half. Its key is made once and kept: a renewal re-signs
+    it, so a CRL the signer issued still verifies against either certificate."""
+    root = x509.load_pem_x509_certificate(ca["certificate"].encode("ascii"))
+    if _path_length(root) == 0:
+        raise ValueError("the site CA root has path length 0 and signs no intermediate; "
+                         "re-issue it first (fundament play SITE identity.ca_root)")
+    store.derived(INTERMEDIATE_REF)  # no slot: no ca service, refused here
+    held = store.get(INTERMEDIATE_REF, "record") if store.exists(INTERMEDIATE_REF) else None
+    root_cn = root.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    cn = args["common_name"] or f"{root_cn[0].value if root_cn else 'site CA'} online"
+    if held is not None:
+        key = serialization.load_pem_private_key(held["key"].encode("ascii"), None)
+        if _intermediate_current(held["certificate"], root, key, cn, args["renew_days"], now):
+            return _held(held, ca, args, changed=False)
+    else:
+        key = ec.generate_private_key(ec.SECP256R1())
+    cert = (x509.CertificateBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)]))
+            .issuer_name(root.subject).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - _SKEW)
+            .not_valid_after(min(now + datetime.timedelta(days=args["days"]),
+                                 root.not_valid_after_utc))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(x509.KeyUsage(
+                digital_signature=True, key_cert_sign=True, crl_sign=True,
+                content_commitment=False, key_encipherment=False, data_encipherment=False,
+                key_agreement=False, encipher_only=False, decipher_only=False), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()),
+                           critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                root.public_key()), critical=False)
+            .sign(serialization.load_pem_private_key(ca["key"].encode("ascii"), None),
+                  hashes.SHA256()))
+    record = {"key": _pem_key(key), "certificate": _pem(cert)}
+    if not check_mode:
+        store.put_minted(INTERMEDIATE_REF, json.dumps(record).encode(), replace=True,
+                         half=record["certificate"].encode("ascii"))
+    return _held(record, ca, args, changed=True)
+
+
+def _held(record: dict, ca: dict, args: dict, *, changed: bool) -> dict:
+    out = {"changed": changed, "certificate": record["certificate"], "ca": ca["certificate"]}
+    if args["with_key"]:
+        out["key"] = record["key"]
+    return out
+
+
+def _intermediate_current(text, root, key, cn, renew_days, now) -> bool:
+    try:
+        cert = x509.load_pem_x509_certificate(text.encode("ascii"))
+        cert.verify_directly_issued_by(root)
+    except (ValueError, TypeError, InvalidSignature):
+        return False
+    held_cn = [a.value for a in cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)]
+    return (cert.public_key() == key.public_key() and held_cn == [cn]
+            and _path_length(cert) == 0
+            and cert.not_valid_after_utc - now > datetime.timedelta(days=renew_days))

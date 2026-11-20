@@ -38,14 +38,22 @@ rules in sequence, first match wins.
 | 21 | pass | enc0 (roam) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [fundament] ping-roam-fw roam icmp |
 | 22 | pass | opt2 (office) | inet46 | TCP/UDP | dns_zone_cloud_names_hv_7be715be | dns_zone_cloud_names_hv_8d26866a | 53 |  | [fundament] dns-zone-cloud-names-hv1 office tcp/udp-53 |
 | 23 | pass | opt2 (office) | inet46 | TCP/UDP | dns_zone_lab_names_hv1_7be715be | dns_zone_lab_names_hv1_8d26866a | 53 |  | [fundament] dns-zone-lab-names-hv1 office tcp/udp-53 |
-| 24 | pass | opt1 (admin) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | [fundament] egress-admin admin any |
-| 25 | pass | opt2 (office) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | [fundament] egress-office office any |
-| 26 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
+| 24 | pass | opt4 (remote) | inet | TCP | 192.0.2.64/26 | 198.51.100.12/32 | 443 |  | [fundament] ca-signer-remote remote tcp-443 |
+| 25 | pass | enc0 (roam) | inet | TCP | 192.0.2.128/27 | 198.51.100.12/32 | 443 |  | [fundament] ca-signer-roam roam tcp-443 |
+| 26 | pass | opt2 (office) | inet46 | TCP | ca_signer_desk1_d9e645c8 | ca_signer_desk1_8d26866a | 443 |  | [fundament] ca-signer-desk1 office tcp-443 |
+| 27 | pass | opt2 (office) | inet46 | TCP | ca_signer_store_7bf68bc5 | ca_signer_store_8d26866a | 443 |  | [fundament] ca-signer-store office tcp-443 |
+| 28 | pass | opt1 (admin) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | [fundament] egress-admin admin any |
+| 29 | pass | opt2 (office) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | [fundament] egress-office office any |
+| 30 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
 
 ## Aliases
 
 | Alias | Type | Content |
 |---|---|---|
+| ca_signer_desk1_8d26866a | network | 198.51.100.12/32, 2001:db8:1:10::12/128 |
+| ca_signer_desk1_d9e645c8 | network | 198.51.100.84/32, 2001:db8:1:20::84/128 |
+| ca_signer_store_7bf68bc5 | network | 198.51.100.66/32, 2001:db8:1:20::66/128 |
+| ca_signer_store_8d26866a | network | 198.51.100.12/32, 2001:db8:1:10::12/128 |
 | clients_metrics_355a4319 | network | 198.51.100.128/26, 198.51.100.64/26 |
 | clients_resolve_7358064a | network | 198.51.100.10/32, 2001:db8:1:10::10/128 |
 | clients_resolve_d3294162 | network | 198.51.100.64/26, 2001:db8:1:20::/64 |
@@ -124,6 +132,12 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | dns-zone-lab-names-hv1 | allow | 4 | udp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
 | dns-zone-lab-names-hv1 | allow | 6 | tcp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
 | dns-zone-lab-names-hv1 | allow | 6 | udp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
+| ca-signer-remote | allow | 4 | tcp | 443 | 192.0.2.64/26 | 198.51.100.12/32 | normal |
+| ca-signer-roam | allow | 4 | tcp | 443 | 192.0.2.128/27 | 198.51.100.12/32 | normal |
+| ca-signer-desk1 | allow | 4 | tcp | 443 | 198.51.100.84/32 | 198.51.100.12/32 | normal |
+| ca-signer-desk1 | allow | 6 | tcp | 443 | 2001:db8:1:20::84/128 | 2001:db8:1:10::12/128 | normal |
+| ca-signer-store | allow | 4 | tcp | 443 | 192.0.2.2/32, 198.51.100.66/32 | 198.51.100.12/32 | normal |
+| ca-signer-store | allow | 6 | tcp | 443 | 2001:db8:1:20::66/128 | 2001:db8:1:10::12/128 | normal |
 <!-- firewall/jump.md -->
 # Firewall: jump
 

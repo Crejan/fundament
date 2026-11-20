@@ -98,3 +98,10 @@ lab-names:
     records:
       - {name: probe-a, type: A, value: 192.0.2.70}
       - {name: www, type: CNAME, value: probe-a.devices.example.net}
+# step-ca: the online signer under the site CA, on the second node; the site has no issuer,
+# so certificates come by ACME and renewal only (a person's first one is the controller's).
+signer:
+  type: ca
+  provided_by: {host: hv2}
+  segments: [admin]
+  params: {oidc: false}

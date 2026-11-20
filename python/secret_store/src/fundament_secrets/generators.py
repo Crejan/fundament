@@ -342,7 +342,8 @@ class X509Ca(Generator):
                 .public_key(key.public_key()).serial_number(x509.random_serial_number())
                 .not_valid_before(now - datetime.timedelta(minutes=5))
                 .not_valid_after(now + datetime.timedelta(days=p["days"]))
-                .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+                # step-ca: one intermediate below the root, none below that.
+                .add_extension(x509.BasicConstraints(ca=True, path_length=1), critical=True)
                 .add_extension(x509.KeyUsage(
                     digital_signature=True, key_cert_sign=True, crl_sign=True,
                     content_commitment=False, key_encipherment=False, data_encipherment=False,

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 
+from .ca import flows as ca_flows
 from .destinations import destinations
 from .dns_zone import ZONE_TYPE, resolver_hosts
 from .entities import (
@@ -207,9 +208,14 @@ def _zones(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
                 description=f"The resolver on {host} asks {svc.name} for its zone.")
 
 
+def _signer(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """step-ca: the signer's clients to its https endpoint (ca.flows)."""
+    yield from ca_flows(site)
+
+
 # The egress flows last, so they follow every declared and derived flow.
 CONTRIBUTORS: list[Contributor] = [_clients, _gateway_echo, _scrapes, _callers, _proxies, _idp,
-                                   _zones, _egress]
+                                   _zones, _signer, _egress]
 
 
 def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:

@@ -1,0 +1,5 @@
+#!/bin/sh
+# {{ ansible_managed }}: the online signer's CRL for tlshd, at converge and by the timer.
+exec {{ nfs_tls_kit_prefix }}/current/venv/bin/fundament-crl-fetch \
+  --url '{{ nfs_tls_crl_url }}' --root /etc/fundament/tls/ca.pem \
+  --dest /etc/fundament/tls/crl.pem --restart tlshd.service

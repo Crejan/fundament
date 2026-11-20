@@ -1,0 +1,38 @@
+# Rule pack certificates. Producer: fundament-cert-expiry (every managed host), over the
+# certificates and CRLs the roles list in its watch directory.
+groups:
+  - name: certificates
+    rules:
+      - alert: CertificateExpiring
+        expr: fundament_cert_not_after_seconds - time() < {{ item.value.cert_warn_days | int * 86400 }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $labels.kind }}' }} certificate {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} expires in {{ '{{ $value | humanizeDuration }}' }}; its renewal did not run"
+      - alert: CertificateExpiringSoon
+        expr: fundament_cert_not_after_seconds - time() < {{ item.value.cert_critical_days | int * 86400 }}
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $labels.kind }}' }} certificate {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} expires in {{ '{{ $value | humanizeDuration }}' }}"
+      # A relying party past its CRL's nextUpdate: the fetch timer stopped, or the signer is down.
+      - alert: CrlStale
+        expr: time() > fundament_crl_next_update_seconds
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "CRL {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} is past its nextUpdate; revocations no longer reach it"
+      - alert: CertificateUnreadable
+        expr: fundament_cert_unreadable == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} is watched and cannot be read"

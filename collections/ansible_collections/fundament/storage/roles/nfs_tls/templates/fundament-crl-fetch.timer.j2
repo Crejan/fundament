@@ -1,0 +1,11 @@
+# {{ ansible_managed }}: a CRL fetch well inside the CRL's validity.
+[Unit]
+Description=Fetch the online signer's CRL regularly
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec={{ nfs_tls_crl_interval }}
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

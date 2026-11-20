@@ -25,6 +25,7 @@ from fundament_secrets.store import PUBLIC_DIR
 from ._check import DOTTED, NAME, Check
 from ._parse import data_of, named, ref_of, table, tables_of
 from .bindings import REALM_CA
+from .ca import check_ca
 from .catalogue import (
     CATALOGUE_FILES,
     HARDWARE_DIR,
@@ -239,13 +240,16 @@ def _realm_ca(c: Check, site_dir: Path) -> tuple[str, ...] | None:
 # site-ca: the site CA's public halves, as the store writes them (`<ref>.pub`).
 SITE_CA_X509 = "site/ca/x509"
 SITE_CA_SSH = "site/ca/ssh"
+SITE_CA_INTERMEDIATE = "site/ca/intermediate"
 
 
-def _site_ca_cert(c: Check, site_dir: Path) -> str | None:
+def _site_ca_cert(c: Check, site_dir: Path, ref: str = SITE_CA_X509,
+                  label: str = "site CA certificate") -> str | None:
     """The site CA's certificate the store wrote: one certificate block, read whole as the
-    realm CA's file is; absent is None, which the bindings that need it refuse."""
-    rel = f"{PUBLIC_DIR}/{SITE_CA_X509}.pub"
-    text = _public_text(c, site_dir, rel, "site CA certificate")
+    realm CA's file is; absent is None, which the bindings that need it refuse. step-ca:
+    the online signer's certificate the same way."""
+    rel = f"{PUBLIC_DIR}/{ref}.pub"
+    text = _public_text(c, site_dir, rel, label)
     if text is None:
         return None
     try:
@@ -489,6 +493,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         c.problems += check_servers(site)
         c.problems += check_resolvers(site)  # fix-11
         c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone
+        c.problems += check_ca(site)  # step-ca
         c.problems += derive(site)[2]
         c.problems += check_table(site)
         c.problems += check_kernels(site)
@@ -512,6 +517,8 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
                    cluster_keys=cluster_keys, host_key_public=host_key_public,
                    realm_ca=_realm_ca(c, site_dir),
                    site_ca_cert=_site_ca_cert(c, site_dir),
+                   site_ca_intermediate=_site_ca_cert(c, site_dir, SITE_CA_INTERMEDIATE,
+                                                      "online signer certificate"),
                    ssh_ca_public=_ssh_ca_public(c, site_dir),
                    node_keys={name: key for name, key in node_keys.items() if key},
                    # network collection: the export receiver authorises the firewall's key.

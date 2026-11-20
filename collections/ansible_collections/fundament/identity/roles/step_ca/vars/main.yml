@@ -1,0 +1,4 @@
+---
+# One JSON line per request: fundament-ca-revoke reads the issued certificates from it.
+step_ca_logger:
+  format: json

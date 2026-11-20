@@ -176,6 +176,11 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
            ("Stop {{ inventory_hostname }} on its Incus host", "e57333fcb111802b"),
            ("Start {{ inventory_hostname }} on its Proxmox node", "e76cb3d2a3f9fe88"),
            ("Stop {{ inventory_hostname }} on its Proxmox node", "b9a7a718986b6c79"))},
+    # step-ca: the site CA's certificate into a temp file the CRL fetch checks the signer by.
+    ("fundament.network.opnsense_converge", "tasks/converge_crl.yml", "apt-insecure",
+     "Write the site CA's root the fetch checks the signer by", "f0d9b36ffa6f24f1",
+     "templated key: {{ opnsense_converge_crl.root }}"):
+        "a CA certificate in a temp file, removed after the fetch; no apt text",
     # fundament.storage
     ("fundament.storage.nfs_server", "files/24-nfs-server.conf", "apt-insecure", "", "",
      "trusted = yes"):
