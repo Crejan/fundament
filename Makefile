@@ -77,12 +77,13 @@ kit: ## Build the host wheel into the host_kit role
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
 
 .PHONY: wheels
-wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the host_kit role, then the model, store, CLI (with every collection) and iso wheels into dist/ (no build isolation: the lock pins the backend)
+wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the host_kit role, then the model, store, CLI (with every collection), iso and intake wheels into dist/ (no build isolation: the lock pins the backend)
 	rm -rf $(DIST)
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/model
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/secret_store
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/cli
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/iso
+	uv build --wheel --no-build-isolation --out-dir $(DIST) python/intake
 
 # The operator's controller: the CLI wheel as a uv tool, the model and store wheels from the
 # same dist/, so `fundament` is on PATH outside any checkout and the release root is the
@@ -90,7 +91,8 @@ wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the 
 # under the checkout would go with the worktree. The one make target a site needs.
 .PHONY: install
 install: wheels ## Install the CLI from the built wheels as a uv tool: `fundament` on PATH, outside any checkout
-	env -u UV_TOOL_DIR uv tool install --reinstall --find-links $(DIST) $(DIST)/fundament_cli-*.whl
+	env -u UV_TOOL_DIR uv tool install --reinstall --find-links $(DIST) \
+		--with $(DIST)/fundament_intake-*.whl $(DIST)/fundament_cli-*.whl
 
 .PHONY: check
 check: wheels lint test ## Everything a branch must pass before it integrates

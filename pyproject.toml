@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fundament-cli",
     "fundament-host",
+    "fundament-intake",
     "fundament-iso",
     "fundament-model",
     "fundament-secrets[import]",
@@ -18,6 +19,7 @@ members = ["python/*"]
 [tool.uv.sources]
 fundament-cli = { workspace = true }
 fundament-host = { workspace = true }
+fundament-intake = { workspace = true }
 fundament-iso = { workspace = true }
 fundament-model = { workspace = true }
 fundament-secrets = { workspace = true }
@@ -50,7 +52,7 @@ extend-exclude = [".cache", ".claude"]
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["fundament_cli", "fundament_host", "fundament_iso", "fundament_model", "fundament_secrets"]
+known-first-party = ["fundament_cli", "fundament_host", "fundament_intake", "fundament_iso", "fundament_model", "fundament_secrets"]
 
 [tool.ruff.lint.per-file-ignores]
 # fundament.observability: programs moved from the source as they are.
