@@ -43,3 +43,14 @@ def test_a_zone_needs_a_resolver(copy_two):
     copy_two.replace("services.yml", "  params: {upstreams: [203.0.113.53]}\n", "")
     with pytest.raises(ModelError, match="the site has no dns service to forward"):
         copy_two.load()
+
+
+def test_a_zone_job_carries_durations_the_scrape_binding_reads(copy_two):
+    from fundament_model.bindings import _seconds
+    site = copy_two.load()
+    jobs = [job for name, job in site.jobs.items() if name.startswith("dns-zone-")]
+    assert jobs
+    for job in jobs:
+        for schedule in job.schedules:
+            _seconds(schedule.stale_after, job.name)
+            _seconds(schedule.timeout, job.name)

@@ -69,7 +69,7 @@ def zone_jobs(services: dict[str, Service]) -> dict[str, Job]:
             name=name, host=svc.provider_host,
             description=f"Refresh the zone of {svc.name} from its source.",
             command=f"{SYNC_COMMAND} {svc.name}",
-            schedules=(Schedule(calendar, f"{3 * minutes}min", f"{minutes}min", None),),
+            schedules=(Schedule(calendar, f"{3 * minutes}m", f"{minutes}m", None),),
             runbook=None, after=("nsd.service",), idle=False, stop_timeout=None)
     return out
 
