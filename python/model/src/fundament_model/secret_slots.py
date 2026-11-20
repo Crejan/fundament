@@ -22,6 +22,7 @@ from fundament_secrets.slots import DerivedSlot, Slot, parse_slot, slot_ref
 from ._check import Check, ref_entity
 from .catalogue import PRODUCT
 from .datasets import replicas
+from .dns_zone import token_ref, zones
 from .entities import PUBLIC_AUTH, Site
 from .errors import ModelError
 from .hosted import external_issuer
@@ -564,6 +565,9 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
     issuer = external_issuer(site)
     if issuer is not None and ref.startswith(f"site/provider/{issuer.name}/") and any(
             host in providers(site, s) for s in gate_services(site)):
+        return True
+    # dns-zone: a zone's host reads its cloud source's one account token, no other slot.
+    if ns == SITE and ref in {token_ref(z) for z in zones(site) if z.host == host}:
         return True
     # home-fix-b: a mesh peer enrols with its provider's setup key: the provider's slots,
     # and no other provider's.

@@ -64,6 +64,18 @@ opnsense_converge_endpoints:
     search_path: /api/unbound/settings/searchHostOverride
     del_path: /api/unbound/settings/delHostOverride
     apply_path: /api/unbound/service/reconfigure
+  # dns-zone: Unbound's query forwarding, one item per zone and server. The API names the
+  # model `dot` (forwarding and DNS over TLS share it, told apart by `type`); setForward
+  # stamps type forward itself. A forwarded domain gets domain-insecure and private-domain
+  # from the box's own template.
+  - name: unbound_forward
+    kind: item
+    key: dot
+    get_path: /api/unbound/settings/getForward
+    set_path: /api/unbound/settings/setForward
+    search_path: /api/unbound/settings/searchForward
+    del_path: /api/unbound/settings/delForward
+    apply_path: /api/unbound/service/reconfigure
   - name: subnet4
     kind: item
     key: subnet4

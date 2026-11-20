@@ -53,7 +53,10 @@ def test_pyproject_contract():
         "fundament-backup": "fundament_host.backup_engines.cli:main",
         "fundament-nfsd-exporter": "fundament_host.nfsd:main",
         "fundament-scratch-quota": "fundament_host.scratch:quota_main",
-        "fundament-scratch-exporter": "fundament_host.scratch:exporter_main"}
+        "fundament-scratch-exporter": "fundament_host.scratch:exporter_main",
+        "fundament-dns-zone-sync": "fundament_host.dns_zone.sync:main",
+        "fundament-dns-source-static": "fundament_host.dns_zone.static:main",
+        "fundament-dns-source-verda": "fundament_host.dns_zone.verda:main"}
     assert "version" not in project.get("dynamic", [])
 
 

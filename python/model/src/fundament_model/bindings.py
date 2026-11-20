@@ -34,6 +34,9 @@ from .datasets import (
     shares_on,
     zfs_dataset,
 )
+from .dns_zone import forwards as zone_forwards
+from .dns_zone import token_ref as zone_token_ref
+from .dns_zone import zones as dns_zones
 from .edge import CERT_MOUNT, certificates, is_proxy, network_allow, publications
 from .entities import (
     ACCESS_ALL,
@@ -2766,3 +2769,36 @@ def bind_nfs_tls(site: Site, host: str) -> dict[str, Any]:
     served, _ = tls_shares(site, host)
     mounted_by = [share_server(site, s) for s in served]
     return {"nfs_tls_names": list(dict.fromkeys([*ca_names(site, host), *mounted_by]))}
+
+
+# --- dns-zone: names a source fills, served by the zone's host, forwarded by the resolvers ---
+
+
+def bind_dns_zone(site: Site, host: str) -> dict[str, Any]:
+    """The zones the host serves, each with its source; the addresses NSD listens on; the
+    token of the cloud account its sources read; the name in the zones' SOA and NS."""
+    require_host(site, host)
+    served = [z for z in dns_zones(site) if z.host == host]
+    provider = {z.service: site.info.providers.get(z.source) or {} for z in served}
+    return {
+        "dns_zone_zones": [
+            {"service": z.service, "zone": z.fqdn, "ttl": z.ttl, "driver": z.driver,
+             "records": [dict(r) for r in z.records],
+             "api_base": str(provider[z.service].get("api_base") or "")}
+            for z in served],
+        "dns_zone_listen": list(dict.fromkeys(a for z in served for a in z.addresses)),
+        # One cloud account per zone host (check_zones): the one token its sources read.
+        "dns_zone_token": next((Lookup(ref) for z in served
+                                if (ref := zone_token_ref(z)) is not None), ""),
+        "dns_zone_nameserver": fqdn(site, host) or f"{host}.{site.info.base_domain}",
+        "dns_zone_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+    }
+
+
+def bind_unbound_stub_zones(site: Site, host: str) -> dict[str, Any]:
+    """Every zone the resolver on this host forwards to its server, and whether its answers
+    may be private addresses."""
+    require_host(site, host)
+    return {"unbound_stub_zones_zones": [
+        {"zone": z.fqdn, "addresses": list(z.addresses), "private": z.private}
+        for z in zone_forwards(site, host)]}

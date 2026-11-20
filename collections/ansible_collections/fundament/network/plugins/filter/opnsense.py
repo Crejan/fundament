@@ -455,8 +455,8 @@ def _low(value):
 
 def _clashes(area, fields, entry):
     """Whether a foreign item holds what `fields` claims: a reservation's MAC or address,
-    an override's name, a subnet's prefix, a source NAT of one source on one interface, a
-    forward of one port on one interface."""
+    an override's name, a forwarded domain, a subnet's prefix, a source NAT of one source on
+    one interface, a forward of one port on one interface."""
     if area == "reservation":
         return (_low(entry.get("hw_address")) == fields["hw_address"]
                 or _low(entry.get("ip_address")) == fields["ip_address"])
@@ -469,6 +469,9 @@ def _clashes(area, fields, entry):
         return (_low(entry.get("interface")), _low(entry.get("protocol")),
                 _low(entry.get("destination.port"))) == (
             fields["interface"].lower(), fields["protocol"].lower(), fields["destination.port"])
+    if area == "unbound_forward":
+        # A second forward of one domain joins the first's server set: the domain is the claim.
+        return _low(entry.get("domain")).rstrip(".") == fields["domain"].lower()
     return (_low(entry.get("hostname")), _low(entry.get("domain"))) == (
         fields["hostname"].lower(), fields["domain"].lower())
 
@@ -485,10 +488,13 @@ def _label(area, entry):
         return "{} {} {} -> {}:{}".format(entry.get("interface"), entry.get("protocol"),
                                           entry.get("destination.port"), entry.get("target"),
                                           entry.get("local-port"))
+    if area == "unbound_forward":
+        return "{} -> {}@{}".format(entry.get("domain"), entry.get("server"),
+                                    entry.get("port") or 53)
     return "{}.{} -> {}".format(entry.get("hostname"), entry.get("domain"), entry.get("server"))
 
 
-FOREIGN_AREAS = ("reservation", "host", "subnet4", "outbound", "forward")
+FOREIGN_AREAS = ("reservation", "host", "unbound_forward", "subnet4", "outbound", "forward")
 
 
 def opnsense_foreign(items, current):

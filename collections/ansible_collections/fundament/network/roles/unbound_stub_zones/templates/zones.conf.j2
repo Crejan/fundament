@@ -1,0 +1,19 @@
+# Managed by fundament (unbound_stub_zones): the dns-zone services and their servers.
+server:
+{% for zone in unbound_stub_zones_zones %}
+  # Unsigned, so no DNSSEC chain is asked for; transparent, so a local zone of a parent
+  # domain does not answer for it before the stub is asked.
+  domain-insecure: "{{ zone.zone }}"
+  local-zone: "{{ zone.zone }}." transparent
+{% if zone.private %}
+  private-domain: "{{ zone.zone }}"
+{% endif %}
+{% endfor %}
+
+{% for zone in unbound_stub_zones_zones %}
+stub-zone:
+  name: "{{ zone.zone }}"
+{% for address in zone.addresses %}
+  stub-addr: {{ address }}
+{% endfor %}
+{% endfor %}

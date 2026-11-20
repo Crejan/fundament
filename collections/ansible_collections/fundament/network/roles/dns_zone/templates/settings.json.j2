@@ -1,0 +1,11 @@
+{{ {
+  "zone": item.zone,
+  "ttl": item.ttl,
+  "nameserver": dns_zone_nameserver,
+  "driver": item.driver,
+  "zone_file": dns_zone_zones_dir ~ "/" ~ item.zone ~ ".zone",
+  "state_file": dns_zone_state_dir ~ "/" ~ item.service ~ ".json",
+  "nsd_conf": dns_zone_nsd_conf,
+  "source": ({"records": item.records} if item.driver == "static" else
+             {"api_base": item.api_base, "token_file": dns_zone_config_dir ~ "/" ~ item.service ~ ".token"}),
+} | to_nice_json }}

@@ -28,11 +28,12 @@ argument_specs:
       opnsense_converge_areas:
         type: list
         elements: str
-        default: [alias, rule, outbound, forward, host, subnet4, reservation, unbound_general, kea_general,
-                  trust, ipsec]
+        default: [alias, rule, outbound, forward, host, unbound_forward, subnet4, reservation,
+                  unbound_general, kea_general, trust, ipsec]
         description: The areas the model owns on this box. An appliance with hand-made policy keeps
           host and reservation; without subnet4 its subnets are hand-made, looked up and patched.
           outbound (source NAT, hybrid mode) and forward (port forwards) need OPNsense 26.1 or later.
+          unbound_forward forwards each dns-zone to its server.
           trust is the site CA as an authority and the IKEv2 server certificate, ipsec the IKEv2
           connection, its pools and the service; both need OPNsense 25.7 or later.
       opnsense_converge_sequence_base: {type: int, default: 1000, description: "The derived rules (filter, source NAT, forwards) hold sequences base+1 to base+N in the model's order; a hand-made rule sits ahead of them below that, after them above it."}

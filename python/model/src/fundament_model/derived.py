@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 
 from .destinations import destinations
+from .dns_zone import ZONE_TYPE, resolver_hosts
 from .entities import (
     FLOW_PLACES,
     ICMP_FAMILY,
@@ -191,9 +192,24 @@ def _idp(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
                 description=f"{consumer} reaches the IdP's public front.")
 
 
+def _zones(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """dns-zone: every resolver host to every zone's host on the zone's DNS endpoints."""
+    resolvers = resolver_hosts(site)
+    for svc in site.services.values():
+        if svc.type != ZONE_TYPE or svc.provider_host is None:
+            continue
+        for host in resolvers:
+            if host == svc.provider_host:
+                continue  # refused by the zone check
+            yield f"{ZONE_TYPE}-{svc.name}-{host}", dict(
+                source=Ref("host", host), target=Ref("service", svc.name), origin=ZONE_TYPE,
+                hosts=(svc.provider_host,), endpoints=("dns-udp", "dns-tcp"),
+                description=f"The resolver on {host} asks {svc.name} for its zone.")
+
+
 # The egress flows last, so they follow every declared and derived flow.
 CONTRIBUTORS: list[Contributor] = [_clients, _gateway_echo, _scrapes, _callers, _proxies, _idp,
-                                   _egress]
+                                   _zones, _egress]
 
 
 def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:

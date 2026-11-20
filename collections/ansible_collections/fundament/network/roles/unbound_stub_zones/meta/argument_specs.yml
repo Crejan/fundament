@@ -1,0 +1,20 @@
+---
+# Every input of unbound_stub_zones; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: Forward each dns-zone from the host's Unbound to its server
+    description:
+      - Writes one drop-in into the Unbound the site runs on this host (its resolver role
+        installs it) with a stub zone per dns-zone, unsigned and transparent, and reloads it.
+        Every other name stays the resolver's own and is recursed for as before.
+    options:
+      unbound_stub_zones_zones:
+        type: list
+        elements: dict
+        required: true
+        description: One per zone - zone (the FQDN), addresses (its server's), private (its
+          answers may be private addresses). Bound.
+      unbound_stub_zones_path:
+        type: str
+        default: /etc/unbound/unbound.conf.d/fundament-zones.conf
+        description: The drop-in, in the directory Debian's unbound.conf includes.

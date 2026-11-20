@@ -193,6 +193,8 @@ ROLE_EXCEPTIONS: dict[tuple[str, str], str] = {
         "a JSON settings file at a canonical path option; no apt key in it",
     ("fundament.network.wireguard_spoke", "apt-insecure"):
         "the wg-quick file under /etc/wireguard, mode 0600",
+    ("fundament.network.dns_zone", "apt-insecure"):
+        "each zone's JSON settings and token under the config dir, named by a service name",
     # the module `user` has an argument called shell, and the rule reads keys
     ("fundament.network.opnsense_config_repo", "shell"):
         "ansible.builtin.user's shell argument, not a shell task",

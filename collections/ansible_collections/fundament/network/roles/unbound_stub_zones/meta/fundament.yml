@@ -1,0 +1,4 @@
+---
+# Options the profile row's binding (bind_unbound_stub_zones) alone sets; no level may.
+bound:
+  - unbound_stub_zones_zones

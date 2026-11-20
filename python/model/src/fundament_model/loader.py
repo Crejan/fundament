@@ -31,6 +31,7 @@ from .catalogue import (
     extend,
     product_catalogue,
 )
+from .dns_zone import check_jobs, check_zones, zone_jobs
 from .entities import (
     MIRROR_FAMILIES,
     PROVIDER_TYPES,
@@ -440,15 +441,18 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
     groups, flows, callers = policy_of(c, data_of(site_dir, "policy.yml"))
     if info is None:
         raise ModelError(c.problems)
+    services = services_of(c, data_of(site_dir, "services.yml"), catalogue)
+    declared_jobs = jobs_of(c, data_of(site_dir, "jobs.yml"))
     site = Site(
         info=info, catalogue=catalogue, segments=segments,
         rows=rows_of(c, tables_of(site_dir, "attachments")), hosts=hosts,
-        services=services_of(c, data_of(site_dir, "services.yml"), catalogue),
+        services=services,
         groups=groups, flows=flows, command_callers=callers,
         foreign=foreign_of(c, data_of(site_dir, "policy.yml")),
         identity=identity_of(c, data_of(site_dir, "identity.yml")),
         storage=storage_of(c, data_of(site_dir, "storage.yml")),
-        jobs=jobs_of(c, data_of(site_dir, "jobs.yml")),
+        # dns-zone: a zone's sync job beside the declared ones.
+        jobs={**zone_jobs(services), **declared_jobs},
         virt=virt_of(c, data_of(site_dir, "virt.yml")),
         backups=backups_of(c, data_of(site_dir, "backups.yml")),
         persons=persons_of(c, data_of(site_dir, "persons.yml")),
@@ -484,6 +488,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
     if not c.problems:
         c.problems += check_servers(site)
         c.problems += check_resolvers(site)  # fix-11
+        c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone
         c.problems += derive(site)[2]
         c.problems += check_table(site)
         c.problems += check_kernels(site)

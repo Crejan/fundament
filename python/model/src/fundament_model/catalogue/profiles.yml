@@ -66,6 +66,13 @@ profiles:
     - {role: fundament.virt.qnetd, phase: service, when: qnetd_provider, os: [debian, ubuntu]}
     - {role: fundament.network.mesh_peer, phase: service, when: mesh_peer, os: [debian, ubuntu],
        bind: mesh_peer}
+    # dns-zone: a zone's server and its sync, on the zone's host; the stub zones on a Linux
+    # resolver (the appliance forwards through opnsense_converge).
+    - {role: fundament.network.dns_zone, phase: service, when: dns_zone_provider,
+       os: [debian, ubuntu], bind: dns_zone, after: [fundament.linux.host_kit],
+       why: "the sync is a kit program"}
+    - {role: fundament.network.unbound_stub_zones, phase: service, when: zone_resolver,
+       os: [debian, ubuntu], bind: unbound_stub_zones}
     # fundament.enroll: each row's predicate selects it.
     - {role: fundament.enroll.pxe_server, phase: service, when: pxe_provider,
        os: [debian, ubuntu], bind: pxe_server}

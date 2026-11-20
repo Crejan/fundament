@@ -569,3 +569,24 @@ topology-exporter:
   units: [topology-exporter.service]
   observability:
     dashboards: [network-topology-live]
+
+# dns-zone: names a source fills between two converges (hosts a cloud provider runs).
+dns-zone:
+  description: A zone a source fills, served authoritatively by its host; the site's resolvers forward it there.
+  endpoints:
+    dns-udp: {port: 53, proto: udp}
+    dns-tcp: {port: 53, proto: tcp}
+  units: [nsd.service]
+  params:
+    # A name under the base domain, or absolute with a trailing dot (under the base domain or
+    # a resolver's suffix).
+    zone: {type: str}
+    # `static` (the records below) or a cloud provider of site.yml whose instances fill it.
+    source: {type: str}
+    # The cloud provider's account whose token the source reads; empty: its one service account.
+    account: {type: str, default: ""}
+    # Minutes between two syncs, 1 to 60.
+    interval: {type: int, default: 5}
+    ttl: {type: int, default: 60}
+    # A static source's records: {name, type, value}, name relative to the zone.
+    records: {type: rows, default: []}

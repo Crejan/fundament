@@ -1,0 +1,22 @@
+# Managed by fundament (dns_zone); every converge replaces it.
+server:
+{% for address in dns_zone_listen %}
+  ip-address: {{ address }}
+{% endfor %}
+  # Bind before the address is up: a boot that brings NSD up first still serves.
+  ip-transparent: yes
+  hide-version: yes
+  refuse-any: yes
+  zonesdir: "{{ dns_zone_zones_dir }}"
+
+remote-control:
+  control-enable: yes
+  control-interface: 127.0.0.1
+
+{% for zone in dns_zone_zones %}
+zone:
+  name: "{{ zone.zone }}"
+  zonefile: "{{ zone.zone }}.zone"
+
+{% endfor %}
+include: "/etc/nsd/nsd.conf.d/*.conf"

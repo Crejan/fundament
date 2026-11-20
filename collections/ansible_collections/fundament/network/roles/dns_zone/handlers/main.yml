@@ -1,0 +1,6 @@
+---
+- name: Restart nsd
+  ansible.builtin.systemd:
+    name: nsd
+    state: restarted
+  when: not (ansible_check_mode and (dns_zone_install | default({})) is changed)

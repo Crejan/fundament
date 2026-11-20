@@ -80,3 +80,21 @@ jump-seat:
   type: dcv
   provided_by: {host: jump}
   params: {license: cloud-license}
+# dns-zone: the cloud's running instances by name, and a static list; hv2 serves both, the
+# resolver on hv1 forwards them there.
+cloud-names:
+  type: dns-zone
+  provided_by: {host: hv2}
+  segments: [admin]
+  params: {zone: nodes, source: nimbus}
+lab-names:
+  type: dns-zone
+  provided_by: {host: hv2}
+  segments: [admin]
+  params:
+    zone: devices.example.net.
+    source: static
+    interval: 15
+    records:
+      - {name: probe-a, type: A, value: 192.0.2.70}
+      - {name: www, type: CNAME, value: probe-a.devices.example.net}

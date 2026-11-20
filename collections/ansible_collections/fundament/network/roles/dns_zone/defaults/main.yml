@@ -1,0 +1,7 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+dns_zone_token: ""
+dns_zone_config_dir: /etc/fundament/dns-zone
+dns_zone_state_dir: /var/lib/fundament/dns-zone
+dns_zone_zones_dir: /var/lib/nsd/fundament
+dns_zone_nsd_conf: /etc/nsd/nsd.conf

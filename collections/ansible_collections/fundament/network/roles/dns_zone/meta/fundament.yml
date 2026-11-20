@@ -1,0 +1,8 @@
+---
+# Options the profile row's binding (bind_dns_zone) alone sets; no level may.
+bound:
+  - dns_zone_zones
+  - dns_zone_listen
+  - dns_zone_token
+  - dns_zone_nameserver
+  - dns_zone_kit_prefix

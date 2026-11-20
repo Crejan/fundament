@@ -1,0 +1,104 @@
+---
+# dns_zone: NSD serves the host's zones on their addresses; each zone's sync job (a kit
+# program, scheduled by monitored_job) fills it from its source.
+- name: Refuse a cloud source without its token
+  ansible.builtin.assert:
+    that: item.driver == 'static' or dns_zone_token | length > 0
+    fail_msg: "dns-zone {{ item.service }}: source {{ item.driver }} has no token; bind dns_zone_token"
+    quiet: true
+  loop: "{{ dns_zone_zones }}"
+  loop_control:
+    label: "{{ item.service }}"
+
+- name: Install NSD
+  ansible.builtin.apt:
+    name: nsd
+    state: present
+    cache_valid_time: 3600
+  register: dns_zone_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: NSD is not installed yet; the real run makes its control keys, configures, enables and starts it"
+  when: ansible_check_mode and dns_zone_install is changed
+
+- name: Make the settings, state and zone directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ dns_zone_config_dir }}", group: root, mode: "0750"}
+    - {path: "{{ dns_zone_state_dir }}", group: root, mode: "0750"}
+    # NSD reads the zones as its own user; only the sync writes them.
+    - {path: "{{ dns_zone_zones_dir }}", group: root, mode: "0755"}
+
+- name: Put the sync program on the path
+  ansible.builtin.file:
+    src: "{{ dns_zone_kit_prefix }}/current/venv/bin/fundament-dns-zone-sync"
+    dest: /usr/local/sbin/fundament-dns-zone-sync
+    state: link
+    force: true
+
+# nsd-control talks TLS to the server even on loopback; the keys are made once.
+- name: Make the control keys
+  ansible.builtin.command:
+    argv: [/usr/sbin/nsd-control-setup]
+    creates: /etc/nsd/nsd_control.pem
+  when: not (ansible_check_mode and dns_zone_install is changed)
+
+- name: Write each zone's settings
+  ansible.builtin.template:
+    src: settings.json.j2
+    dest: "{{ dns_zone_config_dir }}/{{ item.service }}.json"
+    owner: root
+    group: root
+    mode: "0640"
+  loop: "{{ dns_zone_zones }}"
+  loop_control:
+    label: "{{ item.service }}"
+
+- name: Write each cloud source's token
+  ansible.builtin.template:
+    src: token.j2
+    dest: "{{ dns_zone_config_dir }}/{{ item.service }}.token"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ dns_zone_zones | selectattr('driver', 'ne', 'static') | list }}"
+  loop_control:
+    label: "{{ item.service }}"
+  no_log: true
+
+# NSD does not load a zone without a file; the first sync replaces this one.
+- name: Start a zone that has no file yet
+  ansible.builtin.template:
+    src: empty.zone.j2
+    dest: "{{ dns_zone_zones_dir }}/{{ item.zone }}.zone"
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+  loop: "{{ dns_zone_zones }}"
+  loop_control:
+    label: "{{ item.zone }}"
+
+- name: Configure NSD
+  ansible.builtin.template:
+    src: nsd.conf.j2
+    dest: "{{ dns_zone_nsd_conf }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/nsd-checkconf %s
+  notify: Restart nsd
+  when: not (ansible_check_mode and dns_zone_install is changed)
+
+- name: Run NSD
+  ansible.builtin.systemd:
+    name: nsd
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and dns_zone_install is changed)

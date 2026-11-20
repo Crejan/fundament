@@ -1,0 +1,5 @@
+; Managed by fundament (dns_zone): the zone before its first sync, which replaces it.
+$ORIGIN {{ item.zone }}.
+$TTL {{ item.ttl }}
+@ IN SOA {{ dns_zone_nameserver }}. hostmaster.{{ item.zone }}. (1 3600 600 86400 {{ item.ttl }})
+@ IN NS {{ dns_zone_nameserver }}.

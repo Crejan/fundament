@@ -22,6 +22,7 @@ from . import bindings
 from ._check import ANSIBLE_TAGS, ROLE, Check, ref_entity  # noqa: F401
 from .catalogue import row_key
 from .datasets import backups_on, scratch_datasets_on, scratch_shares_on, shares_on
+from .dns_zone import forwards as zone_forwards
 from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
@@ -209,6 +210,11 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "qnetd_provider": lambda site, host: _provides_type(site, host, "qnetd"),
     "guest_backup_jobs": lambda site, host: any(
         j.host == host for j in site.virt.guest_backups.values()),
+    # dns-zone: the host of a zone; a converged resolver host of a site with zones (the
+    # appliance forwards through opnsense_converge).
+    "dns_zone_provider": lambda site, host: _provides_type(site, host, "dns-zone"),
+    "zone_resolver": lambda site, host: converged(site, host) and site.hosts[
+        host].kind != "appliance" and bool(zone_forwards(site, host)),
     "mesh_peer": lambda site, host: any(
         s.type == "mesh-peer" and host in providers(site, s.name)
         and site.info.providers.get(s.params.get("provider", ""), {}).get("driver")

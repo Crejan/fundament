@@ -38,6 +38,8 @@ def test_the_projection_records_its_own_lookups(second):
                                # home-fix-b: the mesh provider's key
                                "mesh_peer_setup_key": "site/provider/overlay/setup-key"},
                            "lab1": {"ansible_become_password": "host/lab1/become-password"},
+                           # dns-zone: the cloud source's account token on the zone host
+                           "hv2": {"dns_zone_token": "site/provider/nimbus/lookup/token"},
                            "fw": {"opnsense_converge_api_key": "host/fw/api-key",
                                   "opnsense_converge_api_secret": "host/fw/api-secret"}}
     assert inv.hosts["lab1"]["ansible_become_password"] == lookup_expression(

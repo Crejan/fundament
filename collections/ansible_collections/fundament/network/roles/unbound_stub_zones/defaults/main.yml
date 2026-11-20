@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+unbound_stub_zones_path: /etc/unbound/unbound.conf.d/fundament-zones.conf

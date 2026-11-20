@@ -1,0 +1,12 @@
+---
+# unbound_stub_zones: one drop-in, validated on its own, then a reload; the resolver keeps its
+# cache and recurses for everything else.
+- name: Forward the zones to their servers
+  ansible.builtin.template:
+    src: zones.conf.j2
+    dest: "{{ unbound_stub_zones_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/unbound-checkconf %s
+  notify: Reload unbound

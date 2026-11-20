@@ -18,6 +18,8 @@ providers:
     snapshot_ttl: 30d
     accounts:
       site: {uid: 2001, quota: 500G, init: true}
+  # dns-zone: a cloud whose running instances one zone names.
+  nimbus: {type: cloud, driver: verda, accounts: {lookup: {purpose: service}}, image_prefix: _nb_}
 # site-ca: the site's own CA signs the hosts' TLS and SSH certificates.
 site_ca: true
 # The controller runs on the management segment, the one admin source.

@@ -45,7 +45,8 @@ def test_the_product_table(site):
         "disk_encryption")] + [
         f"fundament.edge.{r}" for r in (
             "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")] + [
-        "fundament.virt.qnetd", "fundament.network.mesh_peer"] + [
+        "fundament.virt.qnetd", "fundament.network.mesh_peer",
+        "fundament.network.dns_zone", "fundament.network.unbound_stub_zones"] + [
         f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral", "bmc_setup")]
     assert [r.role for r in cat.profiles["directory-client"]] == [
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]

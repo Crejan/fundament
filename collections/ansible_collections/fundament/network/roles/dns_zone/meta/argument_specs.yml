@@ -1,0 +1,52 @@
+---
+# Every input of dns_zone; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: Serve the host's dns-zone services with NSD, refreshed by their sync job
+    description:
+      - Installs NSD listening on the zones' addresses only, one zone per dns-zone service, and
+        the settings and credential each zone's sync job (a kit program, scheduled by
+        monitored_job) reads. A zone that has no file yet starts empty; the job fills it.
+    options:
+      dns_zone_zones:
+        type: list
+        elements: dict
+        required: true
+        description: One per service - service, zone (the FQDN), ttl, driver (the source
+          adapter), records (a static source's), api_base (a cloud source's, empty for the
+          adapter's default). Bound.
+      dns_zone_listen:
+        type: list
+        elements: str
+        required: true
+        description: The addresses NSD answers on, the host's on the services' segments. Bound.
+      dns_zone_token:
+        type: str
+        default: ""
+        no_log: true
+        description: The cloud account token the host's cloud sources read,
+          C(<client id>:<client secret>); empty where every source is static. Bound.
+      dns_zone_nameserver:
+        type: str
+        required: true
+        description: The name in each zone's SOA and NS, the host's. Bound.
+      dns_zone_kit_prefix:
+        type: str
+        required: true
+        description: The host kit's prefix; the sync job runs its program. Bound.
+      dns_zone_config_dir:
+        type: str
+        default: /etc/fundament/dns-zone
+        description: The zones' settings and tokens, one pair per service; the program's own default.
+      dns_zone_state_dir:
+        type: str
+        default: /var/lib/fundament/dns-zone
+        description: The last good record set per service, what keeps a zone through an empty answer.
+      dns_zone_zones_dir:
+        type: str
+        default: /var/lib/nsd/fundament
+        description: The zone files, under NSD's own directory, which its AppArmor profile reads.
+      dns_zone_nsd_conf:
+        type: str
+        default: /etc/nsd/nsd.conf
+        description: NSD's configuration, which this role owns whole.

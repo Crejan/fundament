@@ -16,6 +16,7 @@ import re
 from collections import Counter
 from typing import Any
 
+from . import dns_zone
 from .entities import Site
 from .errors import ModelError
 from .load_net import IPSEC_KEY
@@ -287,6 +288,20 @@ def hosts(site: Site, tag: str, prefix: str) -> list[dict[str, Any]]:
     return out
 
 
+def zone_forwards(site: Site, host: str, tag: str, prefix: str) -> list[dict[str, Any]]:
+    """dns-zone: a query forward per zone and server address, where the box is a resolver.
+    The appliance's Unbound marks a forwarded domain insecure and private by itself."""
+    out = []
+    for zone in dns_zone.forwards(site, host):
+        for address in zone.addresses:
+            out.append(_item(f"{prefix}zone-{zone.fqdn}-{address}", tag,
+                             f"{zone.fqdn} {address}", {
+                "enabled": "1", "type": "forward", "domain": zone.fqdn, "server": address,
+                "port": "53", "verify": "", "forward_tcp_upstream": "0",
+                "forward_first": "0"}))
+    return out
+
+
 def subnet_uuid(segment: str, prefix: str) -> str:
     return opnsense_uuid(f"{prefix}subnet-{segment}")
 
@@ -496,7 +511,9 @@ def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dic
              else [],
              "forward": forwards(site, host, tag, prefix, shared) if "forward" in areas
              else [],
-             "host": hosts(site, tag, prefix), "subnet4": subnets(site, host, tag, prefix),
+             "host": hosts(site, tag, prefix),
+             "unbound_forward": zone_forwards(site, host, tag, prefix),
+             "subnet4": subnets(site, host, tag, prefix),
              "reservation": reservations(site, host, tag, prefix)}
     every["alias"] = list(shared.values())
     out = {area: every[area] for area in areas if area in every}
