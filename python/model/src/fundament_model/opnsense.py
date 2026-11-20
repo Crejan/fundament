@@ -121,7 +121,8 @@ def _rule_fields(site: Site, rule: Rule, sequence: int, interface: str, prefix: 
                  aliases: dict[str, dict[str, Any]]) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "enabled": "1", "statetype": "keep", "quick": "1", "interfacenot": "0",
-        "direction": "in", "sequence": str(sequence), "action": _ACTIONS[rule.action],
+        "direction": "out" if rule.outbound else "in", "sequence": str(sequence),
+        "action": _ACTIONS[rule.action],
         "interface": interface, "ipprotocol": "inet" if rule.family == 4 else "inet6",
         "protocol": _PROTOS[rule.proto], "source_net": _network(prefix, tag, rule.flow,
                                                                 rule.sources, aliases),
@@ -158,6 +159,8 @@ def rules_and_aliases(site: Site, host: str, tag: str, prefix: str,
     attached = {s: k for s, k in attached_segments(site, host).items()
                 if s in served or s not in routed}
     every = ",".join(served.values())
+    # The box's own traffic leaves by whichever interface routes to the destination.
+    leaving = ",".join(dict.fromkeys(attached.values()))
     aliases = {} if aliases is None else aliases
     rules: list[dict[str, Any]] = []
     sequence = 0
@@ -165,8 +168,9 @@ def rules_and_aliases(site: Site, host: str, tag: str, prefix: str,
         if rule.interface is not None and rule.interface not in attached:
             continue
         sequence += 1
-        interface = attached[rule.interface] if rule.interface else every
-        where = rule.interface or "any"
+        interface = (leaving if rule.outbound else attached[rule.interface] if rule.interface
+                     else every)
+        where = "out" if rule.outbound else rule.interface or "any"
         what = f"{rule.proto}-{rule.ports}" if rule.ports else rule.proto
         # By what the rule is, not by its place, so a flow added above keeps the others' items.
         seed = f"{prefix}rule-{rule.flow}-{where}-{rule.family}-{what}"

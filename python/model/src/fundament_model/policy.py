@@ -75,6 +75,9 @@ class Rule:
     # The segment whose captive portal signed the source in: the appliance matches its
     # table, never the segment's whole prefix in `sources`.
     portal: str | None = None
+    # Traffic the appliance originates itself: it enters none of its interfaces, so it is one
+    # rule matched leaving the box (`interface` None), never one per ingress interface.
+    outbound: bool = False
 
 
 @dataclass(frozen=True)
@@ -260,6 +263,9 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     uplink's listener) renders on its interface there, or on a client's segment the
     appliance gateways, where the client enters; a flow to a multicast group renders on
     the source's own segment.
+    A source that is an appliance's own address on a segment it gateways is the box's own
+    traffic: with `own` that appliance, one `outbound` rule per family and port, no ingress
+    interface; in any other rule set none, since it crosses no interface there.
     A flow to the internet leaves through it toward every address but the site's
     own; to a foreign row toward its prefixes; a flow to an addressed interface
     crosses it like one to the host's address there. `flows`: a subset of
@@ -267,6 +273,7 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     routed = set(routed_segments(site))
     addrs = site_addresses(site)
     mine = {s for s in routed if own is not None and router(site, addrs, s).owner == own}
+    selves = _originated(site, addrs)
     rules: list[Rule] = []
     for flow in rendered_flows(site) if flows is None else flows:
         if AT_ROUTER not in flow.at:
@@ -283,8 +290,16 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
             or (d.segment == MULTICAST and own is not None)
             or (flow.action != "allow" and d.segment not in (None, MULTICAST)))]
         by_interface: dict[str | None, list[Source]] = defaultdict(list)
+        outgoing: list[Source] = []
         for src in ref_sources(site, flow.source):
-            by_interface[src.segment].append(src)
+            box = selves.get((src.segment, src.network))
+            if box is None:
+                by_interface[src.segment].append(src)
+            elif box == own:
+                outgoing.append(src)
+        if outgoing:
+            rules += [replace(r, outbound=True) for r in _rules(
+                site, flow, outgoing, [d for d in found if d.host != own], None)]
         for interface, sources in by_interface.items():
             at: dict[str | None, list[Dest]] = defaultdict(list)
             for d in listening:
@@ -298,6 +313,20 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
                     flow.origin != DHCP_ORIGIN or d.network.version == 4))]
             rules += _rules(site, flow, sources, crossing, interface)
     return _ordered(site, rules)
+
+
+def _originated(site: Site, addrs) -> dict[tuple[str, Network], str]:
+    """(segment, address) -> the appliance whose own address it is on a segment it gateways."""
+    out = {}
+    for rec in addrs:
+        gate = router(site, addrs, rec.segment)
+        if (rec.kind != "appliance" or rec.label != rec.owner  # its BMC is another box
+                or gate is None or gate.owner != rec.owner):
+            continue
+        for value in (rec.address, rec.address6):
+            if value:
+                out[(rec.segment, ipaddress.ip_network(value))] = rec.owner
+    return out
 
 
 def egress(site: Site, segment: str) -> str | None:

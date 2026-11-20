@@ -303,6 +303,11 @@ a destination meet; a host name meets anything outside the site) sorts in the
 derived flows' class, so it precedes the pass rather than lying dead behind
 it: a block of named internet endpoints renders ahead of the egress pass.
 
+A flow from an appliance's own address on a segment it gateways (its resolver
+asking a zone host) enters none of its interfaces: in that appliance's set it
+is one `outbound` rule per family and port without an ingress interface, and
+no other set (the Aerleon forward policy included) renders it.
+
 `esp` is a protocol without ports, in both families, beside `tcp`, `udp`,
 `icmp` and `icmpv6`.
 
