@@ -4,7 +4,7 @@
 | | |
 |---|---|
 | Kind | machine |
-| Classes | workstation (implies directory-client, managed) |
+| Classes | camera-host, workstation (implies directory-client, managed) |
 | OS | debian-12 |
 | Hardware | generic-desktop: Sample Works SW-D3 |
 | Provides | sshd |
@@ -42,6 +42,7 @@
 | fundament.linux.app_updates | service |
 | fundament.workstation.developer | service |
 | fundament.workstation.user_proxy | service |
+| fundament.workstation.gige_camera | service |
 | fundament.network.workstation_network | service |
 | fundament.network.ptp | service |
 | fundament.network.lldp | observe |
@@ -72,7 +73,7 @@
 | Classes | managed |
 | OS | debian-12 |
 | Hardware | generic-desktop: Sample Works SW-D3 |
-| Provides | dashboards, handbook, nfsfiles, sshd |
+| Provides | chat, dashboards, handbook, nfsfiles, sshd |
 | Firewall | [rule set](../firewall/docs.md) |
 
 ## Interfaces
@@ -91,6 +92,7 @@
 
 | Name | Address |
 |---|---|
+| chat.example.org | 192.0.2.10 |
 | dash.example.org | 192.0.2.10 |
 | handbook.example.org | 192.0.2.10 |
 
@@ -107,6 +109,7 @@
 | fundament.storage.nfs_tls | storage |
 | fundament.storage.nfs_server | storage |
 | fundament.edge.docs_portal | service |
+| fundament.edge.zulip | service |
 | fundament.storage.nfs_scratch | service |
 | fundament.observability.grafana | service |
 | fundament.network.lldp | observe |
@@ -126,5 +129,5 @@
 
 | Host | Kind | Classes | On | Addresses |
 |---|---|---|---|---|
-| [desk1](desk1.md) | machine | workstation |  | 192.0.2.20 |
+| [desk1](desk1.md) | machine | camera-host, workstation |  | 192.0.2.20 |
 | [docs](docs.md) | machine | managed |  | 192.0.2.10 |

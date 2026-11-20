@@ -132,6 +132,7 @@
 | fundament.linux.udev_rules | os |
 | fundament.linux.performance | os |
 | fundament.linux.dkms_signing | os |
+| fundament.linux.dkms_module | os |
 | fundament.workstation.realtime_limits | os |
 | fundament.workstation.rt_tools | os |
 | fundament.network.network_interfaces | os |

@@ -41,6 +41,7 @@ No person logs in as root.
 
 | Service | Type | Providers | Endpoints | TLS | Published |
 |---|---|---|---|---|---|
+| chat | zulip | docs | https tcp/443 on office | none | chat.example.org via self, auth none |
 | dashboards | dashboards | docs | http tcp/3000 on office | none | dash.example.org via self, auth none |
 | handbook | static-site | docs | http tcp/8445 on office | none | handbook.example.org via self, auth oidc (engineers) |
 | nfsfiles | nfs | docs | nfs tcp/2049 on office | none |  |
