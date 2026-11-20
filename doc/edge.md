@@ -58,7 +58,8 @@ Inputs bound by `bind_nginx_reverse_proxy` from `edge.publications` and the prox
   unmatched Host answer 302 to the canonical name instead of the landing page.
 - Port 80 listens where a flow admits it on the proxy's host, and the redirect file is removed
   otherwise. Certificate directory and key name follow the delivery: `/etc/ssl/acme`, `server.key`
-  for `share`; `/etc/nginx/ssl/<primary>`, `key.pem` for `push`. Any other: a refusal.
+  for `share`; `/etc/nginx/ssl`, `key.pem` for `push` and `tls: internal-ca`, where `cert_receive`
+  writes them (the `reverse-proxy` type's `certificate` block). Any other: a refusal.
 - More than one provider behind one publication is refused: the proxy renders one upstream.
 
 Traps:
@@ -191,17 +192,39 @@ it provides. Both modes install through the kit program `fundament-cert-receive`
 - `push`: the account `cert-push` with the issuer's key line in `/etc/ssh/admin_keys/cert-push`,
   `restrict`, its expiry and `from=` the issuer's addresses, forced to `/usr/bin/sudo -n
   fundament-cert-receive`; the grant `cert-install` (`!authenticate`) is rendered by
-  `local_accounts` or `ldap_client`. The issuer sends the pair ([above](#acme_issuer-acme_run_timer-acme_cert)).
+  `local_accounts` or `ldap_client`, and on a directory site always by `admin_keys` (a command
+  account is no directory user). Until the first push, a place with no pair gets a self-signed stand-in valid a day,
+  so a server that needs one (nginx) starts; the push replaces it. The issuer sends the pair
+  ([above](#acme_issuer-acme_run_timer-acme_cert)).
 - `site-ca`: a P-256 key kept at `/etc/fundament/cert/site-ca.key`, its request signed by
   `fundament.core.site_ca_sign` with the current certificate, renewed `cert_receive_renew_days`
   (30) before expiry, valid `cert_receive_days` (365); the pair goes through the same program.
+
+Which types take a received certificate (`certificate` block):
+
+| Type | Server | Places |
+|---|---|---|
+| `reverse-proxy` | nginx (`nginx_reverse_proxy`), also every `tls_front` type behind it, such as `idp` | `/etc/nginx/ssl/{key.pem,fullchain.pem}` |
+| `zulip` | Zulip's nginx | the installer's pair |
+| `remote-console` | MeshCentral | its `webserver-cert-*` files |
+
+Not: `identity` (IPA's web certificate goes through its own install program and a path unit over
+the share mount: only a `share` delivery reaches it), `firewall-gui`
+(the appliance, no Linux receiver), `http-app` (the site's own role reads the delivery; its type
+names no server), `dcv` (a seat publishes no name, so it has no certificate; DCV keeps its own
+pair). The plain-HTTP types (`idp`, `static-site`, `dashboards`, ...) terminate no TLS: published
+`via` a proxy, the proxy's certificate covers them; a `via: self` publication with `tls: acme` on
+one derives a certificate no server reads.
 
 Traps:
 
 - A refused pair leaves the one in place; the issuer's or this run fails with the reason.
 - The account needs admin_keys' sshd path; the role refuses otherwise.
 - The issuer's caller key is the slot `account/cert-push/ssh-key`, its public half
-  `public/account/cert-push/ssh-key.pub`: `fundament secret init` makes both.
+  `public/account/cert-push/ssh-key.pub`: `fundament secret init` makes both. Without the
+  public half a push consumer's `cert_receive_key` is refused, and `fundament check` lists it.
+- The `cert-install` grant lands wherever the account is: through `local_accounts` or
+  `ldap_client`, or, on a directory site, `admin_keys` (`people.unrendered_grants`).
 
 ## What a site provides
 

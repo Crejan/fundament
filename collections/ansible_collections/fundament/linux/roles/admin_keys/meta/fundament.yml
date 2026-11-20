@@ -5,3 +5,4 @@ bound:
   - admin_keys_root_persons
   - admin_keys_cluster_keys
   - admin_keys_home_fallback
+  - admin_keys_grants

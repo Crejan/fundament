@@ -233,6 +233,10 @@ reverse-proxy:
   # proxy role answers this type; a site's own proxy type sets the flag and its role reads the
   # same publications through the site_publications binding.
   proxy: true
+  # A pushed or site-CA certificate, where the proxy role's nginx reads it (bind
+  # nginx_reverse_proxy: PUSH_DIR); a share is read from the mount instead.
+  certificate: {key: /etc/nginx/ssl/key.pem, chain: /etc/nginx/ssl/fullchain.pem,
+                reload: [nginx.service]}
   params:
     # Retired or short names -> the name they redirect to; each joins the certificate.
     redirects: {type: map, default: {}}
@@ -507,6 +511,11 @@ remote-console:
   endpoints:
     https: {port: 443, proto: tcp}
   units: [meshcentral.service]
+  # A pushed or site-CA certificate, in place of the pair MeshCentral makes itself; a share is
+  # linked in by the role instead.
+  certificate: {key: /opt/meshcentral/meshcentral-data/webserver-cert-private.key,
+                chain: /opt/meshcentral/meshcentral-data/webserver-cert-public.crt,
+                reload: [meshcentral.service]}
   # Local accounts beside OIDC: it signs its users in itself.
   own_auth: true
   params:

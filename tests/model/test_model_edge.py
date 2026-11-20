@@ -252,3 +252,74 @@ def test_a_pushed_certificate_reaches_where_the_chat_server_reads_it(copy):
     # The receiver's sudo grant follows the account onto the consumer, not the issuer.
     assert [g.name for g in grants_on(site, "spoke1") if g.name == "cert-install"]
     assert not [g.name for g in grants_on(site, "acme1") if g.name == "cert-install"]
+    # No identity role renders grants on spoke1 (outside the realm): admin_keys writes the
+    # drop-in there, and nowhere an identity role does.
+    from fundament_model.bindings import bind_admin_keys
+
+    assert "cert-install" in [g["name"] for g in bind_admin_keys(site, "spoke1")
+                              ["admin_keys_grants"]]
+    assert bind_admin_keys(site, "desk1")["admin_keys_grants"] == []  # a realm member
+    assert bind_admin_keys(site, "dir1")["admin_keys_grants"] == []  # the directory server
+
+
+def test_a_push_consumer_without_the_caller_key_is_a_finding(copy):
+    copy.append("services.yml", "chat:\n  type: zulip\n  provided_by: {host: spoke1}\n"
+                "  segments: [remote]\n  tls: acme\n"
+                "  publish:\n    - {names: [chat], via: self, endpoint: https, auth: none, "
+                "listen: remote}\n")
+    copy.replace("people.yml", "wiki-account: true}", "wiki-account: true, chat: false}")
+    copy.replace("people.yml", "wiki-account: false}", "wiki-account: false, chat: false}")
+    copy.append("hosts/spoke1.yml", "params:\n  fundament.edge.zulip.zulip_admin_email: "
+                "chat-admin@example.org\n")
+    found = [f for f in copy.load().findings if "cert-push/ssh-key.pub is missing" in f]
+    assert found and "fundament secret init account/cert-push/ssh-key" in found[0]
+
+
+def test_a_proxy_on_the_site_ca_reads_what_the_receiver_writes(copy):
+    from fundament_model.bindings import bind_cert_receive, bind_nginx_reverse_proxy
+
+    copy.replace("services.yml", "  segments: [office]\n  tls: acme\n",
+                 "  segments: [office]\n  tls: internal-ca\n")
+    site = copy.load()
+    places = bind_cert_receive(site, "jump")["cert_receive_places"]
+    proxy = bind_nginx_reverse_proxy(site, "jump")
+    key = f"{proxy['nginx_reverse_proxy_cert_dir']}/{proxy['nginx_reverse_proxy_cert_key_file']}"
+    assert places == [{"key": key,
+                       "chain": f"{proxy['nginx_reverse_proxy_cert_dir']}/fullchain.pem"}]
+
+
+def test_the_idp_front_outside_the_realm_takes_a_pushed_certificate(copy):
+    from fundament_model.bindings import bind_acme_issuer, bind_admin_keys, bind_cert_receive
+    from fundament_model.people import realm_member
+
+    copy.replace("services.yml", "  provided_by: {host: store}\n  segments: [backend]\n"
+                 "  params:\n    realm: example\n",
+                 "  provided_by: {host: spoke1}\n  segments: [remote]\n"
+                 "  params:\n    realm: example\n")
+    copy.replace("services.yml", "{names: [id], via: proxy,", "{names: [id], via: front,")
+    copy.append("services.yml", "front:\n  type: reverse-proxy\n  provided_by: {host: spoke1}\n"
+                "  segments: [remote]\n  tls: acme\n")
+    site = copy.load()
+    assert not realm_member(site, "spoke1")
+    bound = bind_cert_receive(site, "spoke1")
+    assert bound["cert_receive_mode"] == "push"
+    assert "id.example.org" in bound["cert_receive_names"]
+    assert {"key": "/etc/nginx/ssl/key.pem",
+            "chain": "/etc/nginx/ssl/fullchain.pem"} in bound["cert_receive_places"]
+    # The issuer pushes it at its converge: nothing by hand.
+    assert bound["cert_receive_names"][0] in [
+        p["primary"] for p in bind_acme_issuer(site, "acme1")["acme_issuer_push"]]
+    assert "cert-install" in [g["name"] for g in bind_admin_keys(site, "spoke1")
+                              ["admin_keys_grants"]]
+
+
+def test_a_command_accounts_grant_is_never_a_directory_rule(copy):
+    from fundament_model.bindings import bind_admin_keys, bind_freeipa_server
+
+    site = copy.load()
+    rules = bind_freeipa_server(site, "dir1")["freeipa_server_grants"]
+    # IPA holds neither account: a rule naming one fails to bind. admin_keys writes them,
+    # inside the realm too.
+    assert not {"cert-install", "anchor-apply"} & set(rules) and "journal" in rules
+    assert [g["name"] for g in bind_admin_keys(site, "anchor1")["admin_keys_grants"]] == [
+        "anchor-apply", "journal"]

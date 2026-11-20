@@ -289,7 +289,17 @@ Inputs bound by `bind_admin_keys`: `admin_keys_automation_key`
 (`Site.automation_public`; a `Refusal` without it), `admin_keys_root_persons`,
 `admin_keys_cluster_keys` (`Site.cluster_keys` of the host's cluster; a half the store has
 not written is left out, the cluster role refuses the member), `admin_keys_home_fallback`
-(false when `/home` is a share: a login cannot read its keys while the share is down).
+(false when `/home` is a share: a login cannot read its keys while the share is down),
+`admin_keys_grants` (`people.unrendered_grants`).
+
+Grants: every grant the model places on a host is rendered there. `local_accounts` and
+`ldap_client` write them on every host of their backend, the directory's sudo rules reach a
+realm member and the directory's servers. A grant to an account the directory does not hold
+(a command account such as `cert-push`, `people.local_grant`) is never a directory rule: IPA
+cannot bind a user it lacks. That one, and every grant on a directory site's host outside the
+realm (such as a cloud VM), this role writes, each as
+`/etc/sudoers.d/fundament-grant-<name>`, checked by `visudo -cf`, and removes a file whose
+grant went. A host that joins the realm gets an empty list, and its files go.
 
 Traps:
 

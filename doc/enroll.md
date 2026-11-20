@@ -134,13 +134,14 @@ hand. It runs as root, for 443 and the ACME key; separating it is largely symbol
 root-equivalent control over the hardware.
 
 Inputs bound by `bind_meshcentral`: `meshcentral_hostname` (the publication's canonical name, else the
-host's), `meshcentral_acme`, `meshcentral_oidc_*`.
+host's), `meshcentral_acme` (true for a `share` delivery only), `meshcentral_oidc_*`.
 
 Traps:
 
 - **Local accounts stay on beside OIDC:** the break-glass while the IdP is down.
-- **The certificate files arrive from the edge collection's delivery;** the role only links them under
-  the names MeshCentral hardcodes, so `tls: acme` needs that delivery on the host.
+- **The certificate files arrive from the edge collection's delivery;** a `share` is linked under the
+  names MeshCentral hardcodes; a `push` or `tls: internal-ca` is written there by `cert_receive`, from
+  the `remote-console` type's `certificate` block, and restarts `meshcentral.service`.
 - **The type's `sso` block needs a publication where the site has an IdP:** the derived client's redirect
   comes from it.
 

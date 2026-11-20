@@ -247,6 +247,25 @@ def grants_on(site: Site, host: str) -> list[Grant]:
                    if _grant_applies(site, g, host, have)), key=lambda g: g.name)
 
 
+def local_grant(site: Site, grant: Grant) -> bool:
+    """A grant to an account the directory does not hold: a command account, a local user
+    its role makes on the host. A directory's sudo rule cannot name it."""
+    return bool(grant.account) and grant.account not in active_accounts(site)
+
+
+def unrendered_grants(site: Site, host: str) -> list[Grant]:
+    """The host's grants no identity role renders: local_accounts and ldap_client write them
+    on every converged host of their backend, the directory's sudo rules reach a realm member
+    and the directory's own servers, except a `local_grant`. The rest (every grant on a
+    directory site's host outside the realm, a local grant anywhere on one) admin_keys writes,
+    so a grant the model places is never a grant nobody wrote."""
+    if backend(site) != "directory":
+        return []
+    inside = realm_member(site, host) or any(
+        host in providers(site, s) for s in directory_services(site))
+    return [g for g in grants_on(site, host) if not inside or local_grant(site, g)]
+
+
 def admitted(site: Site, host: str) -> set[str]:
     """The groups whose members may log in on the host."""
     have = expand_classes(site.catalogue, site.hosts[host].classes)

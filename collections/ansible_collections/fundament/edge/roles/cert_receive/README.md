@@ -11,5 +11,7 @@ before expiry.
 Inputs: bound by `bind_cert_receive`; `cert_receive_days`, `cert_receive_renew_days`.
 
 Traps: a push lands only where admin_keys runs and the sudo grant `cert-install` is rendered
-(local_accounts or ldap_client); the account key's slot `account/cert-push/ssh-key` is the
-issuer's. A refused push leaves the pair in place and fails the issuer's run.
+(local_accounts, ldap_client, or admin_keys on a directory site); the account key's
+slot `account/cert-push/ssh-key` is the issuer's, its public half missing is a load finding.
+Before the first push a place with no pair gets a day's self-signed stand-in, so nginx starts.
+A refused push leaves the pair in place and fails the issuer's run.

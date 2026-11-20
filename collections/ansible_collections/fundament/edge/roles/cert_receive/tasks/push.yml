@@ -39,3 +39,52 @@
     owner: root
     group: root
     mode: "0644"
+
+# Until the issuer's first push a server with no pair of its own (nginx) would not start, and
+# its config check would fail this converge: a self-signed stand-in, valid a day, which the
+# push replaces. A place that holds a pair (an installer's, an earlier push) is left alone.
+- name: Look for a pair at each place
+  ansible.builtin.stat:
+    path: "{{ item.chain }}"
+  loop: "{{ cert_receive_places }}"
+  register: cert_receive_present
+
+- name: Say what the real run puts in place
+  ansible.builtin.debug:
+    msg: "{{ item.item.chain }}: a self-signed stand-in until the issuer's push"
+  loop: "{{ cert_receive_present.results }}"
+  loop_control:
+    label: "{{ item.item.chain }}"
+  when: ansible_check_mode and not item.stat.exists
+  changed_when: true
+
+- name: Put a stand-in where no pair is
+  when: not ansible_check_mode
+  block:
+    - name: Make the stand-in's key
+      community.crypto.openssl_privatekey:
+        path: "{{ item.item.key }}"
+        type: ECC
+        curve: secp256r1
+        regenerate: never
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ cert_receive_present.results }}"
+      loop_control:
+        label: "{{ item.item.key }}"
+      when: not item.stat.exists
+
+    - name: Make the stand-in's certificate
+      community.crypto.x509_certificate:
+        path: "{{ item.item.chain }}"
+        privatekey_path: "{{ item.item.key }}"
+        provider: selfsigned
+        selfsigned_not_after: "+1d"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: "{{ cert_receive_present.results }}"
+      loop_control:
+        label: "{{ item.item.chain }}"
+      when: not item.stat.exists

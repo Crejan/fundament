@@ -233,7 +233,7 @@ lookup (all under `https://www.googleapis.com/auth/`). The gate's key
 | `groups.<name>.watch` | bool | no | the exporter reports membership |
 | `groups.<name>.gid` | int | no | inside `id_range` |
 | `access.<class or all>` | groups | no | role groups that may log in there |
-| `grants.<name>` | `{description, group or account, commands, runas, options, hosts}` | no | a sudo rule; `hosts` are classes, default every host |
+| `grants.<name>` | `{description, group or account, commands, runas, options, hosts}` | no | a sudo rule; `hosts` are classes, default every host; a grant to an account the directory does not hold (a command account) is a local drop-in by `admin_keys` instead |
 | `accounts.<name>.kind` | `bind`, `service`, `shared` | yes | |
 | `accounts.<name>.auth` | `password`, `keytab`, `pubkey` | no | one or a list; decides the slots |
 | `accounts.<name>.display` | str | no | gives the first and last name a directory user needs |

@@ -1,0 +1,7 @@
+# fundament.linux.admin_keys: the model's grant {{ item.name }} for this host; do not edit here.
+{% set alias = 'FUNDAMENT_' ~ (item.name | upper | regex_replace('[^A-Z0-9]', '_')) %}
+Cmnd_Alias {{ alias }} = {{ item.commands | join(', ') }}
+{% if item.options %}
+Defaults!{{ alias }} {{ item.options | join(', ') }}
+{% endif %}
+{{ ('%' ~ item.group) if item.group else item.account }} ALL=({{ 'ALL' if item.runas == 'any' else item.runas }}) {{ alias }}

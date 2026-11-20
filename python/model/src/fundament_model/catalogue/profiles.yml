@@ -86,7 +86,8 @@ profiles:
     # site CA at this converge.
     - {role: fundament.edge.cert_receive, phase: service, when: cert_receiver,
        os: [debian, ubuntu], bind: cert_receive, after: [fundament.linux.host_kit,
-       fundament.edge.zulip], why: "the receiver is a kit program; it replaces the installer's pair"}
+       fundament.edge.zulip, fundament.edge.nginx_reverse_proxy, fundament.enroll.meshcentral],
+       why: "the receiver is a kit program; it replaces the pair the server's role or installer left"}
     # Run by its playbook from the controller, before the host has an OS.
     - {role: fundament.enroll.bmc_setup, phase: service, when: bmc_redfish, bind: bmc_setup,
        action: true}

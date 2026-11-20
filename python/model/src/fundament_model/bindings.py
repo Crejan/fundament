@@ -72,6 +72,7 @@ from .people import (
     grants_on,
     hbac,
     infopipe_readers,
+    local_grant,
     local_users,
     persons,
     pubkey_only,
@@ -79,6 +80,7 @@ from .people import (
     realm_ca,
     realm_member,
     root_keys,
+    unrendered_grants,
     watched_groups,
 )
 from .policy import admin_sources, flows_to, group_prefixes, nat
@@ -279,7 +281,8 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
-    """Root's key file: the automation key's public half, then the break-glass persons."""
+    """Root's key file: the automation key's public half, then the break-glass persons; and
+    the host's sudo grants where no identity role renders them (`unrendered_grants`)."""
     require_host(site, host)
     shared_home = bool(home_mounts(site, host))
     # Never an authorized_keys file without the key the runner logs in with (decision 51).
@@ -294,6 +297,10 @@ def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
         "admin_keys_cluster_keys": cluster_keys(site, host),
         # A login whose home is a share cannot read its keys when the share is down.
         "admin_keys_home_fallback": not shared_home,
+        "admin_keys_grants": [
+            {"name": g.name, "group": g.group or "", "account": g.account or "",
+             "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}
+            for g in unrendered_grants(site, host)],
     }
 
 
@@ -1144,7 +1151,9 @@ def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
     cat = site.catalogue
     where = f"host {host} freeipa_server"
     classes = [c for c in site.identity.access if c != ACCESS_ALL]
-    grants = active_grants(site)
+    # A grant to a local command account is admin_keys' (unrendered_grants): IPA holds no
+    # such user, and a rule naming one fails to bind.
+    grants = {n: g for n, g in active_grants(site).items() if not local_grant(site, g)}
     for grant in grants.values():
         classes += [c for c in grant.hosts or () if c not in classes]
     return {
@@ -1389,10 +1398,11 @@ def bind_cloud_node_image(site: Site, host: str) -> dict[str, Any]:
 ISSUER_TYPE = "acme-issuer"
 PROXY_TYPE = "reverse-proxy"
 STATIC_TYPE = "static-site"
-# Where a pushed certificate lands and how the client names its key; the share's names are the
-# issuer's install step.
+# Where a received certificate lands (the reverse-proxy type's `certificate` block, which
+# cert_receive writes) and how each delivery names its key; the share's names are the issuer's
+# install step.
 PUSH_DIR = "/etc/nginx/ssl"
-KEY_FILE = {"share": "server.key", "push": "key.pem"}
+KEY_FILE = {"share": "server.key", "push": "key.pem", SITE_CA: "key.pem"}
 HTTP_PORT = 80
 
 
@@ -1450,8 +1460,8 @@ def bind_nginx_reverse_proxy(site: Site, host: str) -> dict[str, Any]:
     proxy = _service_of(site, host, PROXY_TYPE)
     cert = _certificate(site, host)
     delivery = cert.delivery if cert else None
-    no_cert = Refusal(f"service {proxy.name}: the proxy serves a certificate by share or push; "
-                      f"it has {delivery or 'none'} (tls {proxy.tls})")
+    no_cert = Refusal(f"service {proxy.name}: the proxy serves a certificate by share, push "
+                      f"or the site CA; it has {delivery or 'none'} (tls {proxy.tls})")
     subpaths: list[dict[str, Any]] = []
     vhosts: list[dict[str, Any]] | Refusal = []
     default = ""
@@ -1479,8 +1489,8 @@ def bind_nginx_reverse_proxy(site: Site, host: str) -> dict[str, Any]:
     public = idp is not None and any(p.listen is None for p in idp.publish)
     return {
         "nginx_reverse_proxy_cert_dir": (
-            CERT_MOUNT if delivery == "share" else f"{PUSH_DIR}/{cert.primary}"
-            if delivery == "push" else no_cert),
+            CERT_MOUNT if delivery == "share" else PUSH_DIR
+            if delivery in ("push", SITE_CA) else no_cert),
         "nginx_reverse_proxy_cert_key_file": KEY_FILE.get(delivery or "", no_cert),
         "nginx_reverse_proxy_server_name": fqdn(site, host) or host,
         "nginx_reverse_proxy_proxies": subpaths,
@@ -1559,7 +1569,10 @@ def bind_cert_receive(site: Site, host: str) -> dict[str, Any]:
         "cert_receive_places": [{"key": p["key"], "chain": p["chain"]} for p in places],
         "cert_receive_reload": list(dict.fromkeys(u for p in places for u in p["reload"])),
         "cert_receive_kit_prefix": _level_value(site, host, KIT_PREFIX),
-        "cert_receive_key": site.account_public.get(CERT_PUSH_ACCOUNT, "") if push else "",
+        "cert_receive_key": (site.account_public.get(CERT_PUSH_ACCOUNT) or Refusal(
+            f"host {host}: public/account/{CERT_PUSH_ACCOUNT}/ssh-key.pub is missing, so the "
+            "issuer's push cannot log in; `fundament secret init "
+            f"account/{CERT_PUSH_ACCOUNT}/ssh-key` writes it; commit the file")) if push else "",
         "cert_receive_from": ",".join(acct.sources) if acct and push else "",
         "cert_receive_expiry_days": acct.expiry_days if acct else 365,
     }
@@ -1930,7 +1943,10 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
         "meshcentral_hostname": public or fqdn(site, host) or Refusal(
             f"service {svc.name}: host {host} has no name on a zoned segment; the certificate "
             "and the login redirect carry it"),
-        "meshcentral_acme": svc.tls == "acme",
+        # Only a share is linked in; a push or the site CA lands through cert_receive, at the
+        # remote-console type's `certificate` paths.
+        "meshcentral_acme": svc.tls == "acme" and getattr(
+            _certificate(site, host), "delivery", None) == "share",
         "meshcentral_oidc_enabled": idp,
         "meshcentral_oidc_issuer": idp_issuer(site).url if idp else "",
         "meshcentral_oidc_client_id": svc.name,

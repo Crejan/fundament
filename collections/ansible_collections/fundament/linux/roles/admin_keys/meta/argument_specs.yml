@@ -7,7 +7,8 @@ argument_specs:
       - Writes /etc/ssh/admin_keys/root exactly (the automation key's public half, then
         the break-glass persons' keys), then the sshd drop-in that sorts before every
         other writer and names /etc/ssh/admin_keys/%u as the key source, validated, then
-        removes superseded drop-ins. sshd reloads after an explicit sshd -t.
+        removes superseded drop-ins. sshd reloads after an explicit sshd -t. Writes the
+        host's sudo grants no identity role renders, one drop-in each, visudo-checked.
     options:
       admin_keys_automation_key:
         type: str
@@ -30,3 +31,10 @@ argument_specs:
         default: true
         description: Keep .ssh/authorized_keys as a second source; false where /home is a
           share a publickey attempt must not stat. Bound.
+      admin_keys_grants:
+        type: list
+        elements: dict
+        default: []
+        description: The host's sudo grants no identity role renders, {name, group, account,
+          commands, runas, options}, one sudoers drop-in each; empty where local_accounts,
+          ldap_client or the directory's sudo rules carry them. Bound.

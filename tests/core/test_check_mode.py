@@ -72,6 +72,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "sshd is ssh_server's, converged before",
     ("linux.ldap_client", "ldap_client: reload sshd"):
         "sshd is ssh_server's, converged before",
+    ("linux.admin_keys", "admin_keys: reload sshd"):
+        "sshd is the base system's; the role installs sudo for the grants, not sshd",
     ("linux.site_role", "Run the role in check mode"):
         "its block carries the guard over site_role_package",
     ("linux.unattended_updates", "Ask whether update-notifier-common has a candidate"):
