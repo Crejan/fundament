@@ -61,12 +61,12 @@ def test_a_site_class_implying_nothing_known_is_refused(copy):
         copy.load()
 
 
-def test_hardware_is_unique_by_manufacturer_and_model(copy):
+def test_hardware_is_unique_by_manufacturer_model_and_cpu(copy):
     copy.write("catalogue/hardware/twin.yml", {
         "manufacturer": "Example Systems", "model": "ES-1100", "description": "x",
-        "firmware": "efi", "tpm": True})
-    with pytest.raises(ModelError, match="hardware twin: Example Systems ES-1100 is hardware "
-                                         "generic-server's already"):
+        "firmware": "efi", "tpm": True, "cpu": "example-cpu16"})
+    with pytest.raises(ModelError, match="hardware twin: Example Systems ES-1100 with cpu "
+                                         "example-cpu16 is hardware generic-server's already"):
         copy.load()
 
 
