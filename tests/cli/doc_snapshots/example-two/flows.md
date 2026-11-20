@@ -23,6 +23,28 @@ flowchart LR
 | dhcp-admin-fw | segment admin | service dhcp | allow | udp/67 | router, host | dhcp | Clients on admin reach their dhcp provider. |
 | dhcp-office-fw | segment office | service dhcp | allow | udp/67 | router, host | dhcp | Clients on office reach their dhcp provider. |
 | dhcp-guest-fw | segment guest | service dhcp | allow | udp/67 | router, host | dhcp | Clients on guest reach their dhcp provider. |
+<!-- flows/dns-zone.md -->
+# Flows: dns-zone
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  host_hv1["hv1<br/>host"]
+  service_cloud_names_a294d4["cloud-names<br/>dns-zone on hv2"]
+  service_lab_names_01bb71["lab-names<br/>dns-zone on hv2"]
+  host_hv1 -->|"dns-zone-cloud-names-hv1: tcp/53 udp/53"| service_cloud_names_a294d4
+  host_hv1 -->|"dns-zone-lab-names-hv1: tcp/53 udp/53"| service_lab_names_01bb71
+  classDef host fill:#f5f5f4,stroke:#57534e
+  classDef service fill:#ecfdf5,stroke:#059669
+  class host_hv1 host
+  class service_cloud_names_a294d4,service_lab_names_01bb71 service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| dns-zone-cloud-names-hv1 | host hv1 | service cloud-names | allow | tcp/53 udp/53 | router, host | dns-zone | The resolver on hv1 asks cloud-names for its zone. |
+| dns-zone-lab-names-hv1 | host hv1 | service lab-names | allow | tcp/53 udp/53 | router, host | dns-zone | The resolver on hv1 asks lab-names for its zone. |
 <!-- flows/egress.md -->
 # Flows: egress
 
@@ -127,6 +149,7 @@ flowchart LR
 # Flows
 
 - [dhcp](dhcp.md): 3
+- [dns-zone](dns-zone.md): 2
 - [egress](egress.md): 3
 - [gateway-echo](gateway-echo.md): 5
 - [general](general.md): 9
@@ -138,6 +161,8 @@ flowchart LR
 | dhcp-admin-fw | dhcp | segment admin | service dhcp | allow | udp/67 | normal | router, host |
 | dhcp-office-fw | dhcp | segment office | service dhcp | allow | udp/67 | normal | router, host |
 | dhcp-guest-fw | dhcp | segment guest | service dhcp | allow | udp/67 | normal | router, host |
+| dns-zone-cloud-names-hv1 | dns-zone | host hv1 | service cloud-names | allow | tcp/53 udp/53 | normal | router, host |
+| dns-zone-lab-names-hv1 | dns-zone | host hv1 | service lab-names | allow | tcp/53 udp/53 | normal | router, host |
 | egress-admin | egress | segment admin | internet | allow | any | normal | router, host |
 | egress-office | egress | segment office | internet | allow | any | normal | router, host |
 | egress-remote | egress | segment remote | internet | allow | any | normal | router, host |

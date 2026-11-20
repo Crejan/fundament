@@ -189,6 +189,7 @@
 | fundament.virt.proxmox_cluster | storage |
 | fundament.virt.container_state_datasets | storage |
 | fundament.network.mesh_peer | service |
+| fundament.network.unbound_stub_zones | service |
 | fundament.enroll.pxe_server | service |
 | fundament.storage.nfs_scratch | service |
 | fundament.virt.lxc_container | service |
@@ -204,6 +205,7 @@
 ## Flows
 
 - In: admin-ssh, clients-resolve, clients-time, roam-resolve
+- Out: dns-zone-cloud-names-hv1, dns-zone-lab-names-hv1
 
 ## Backups
 
@@ -219,7 +221,7 @@
 | Classes | hypervisor (implies managed) |
 | OS | debian-12 |
 | Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
-| Provides | sshd |
+| Provides | cloud-names, lab-names, sshd |
 
 ## Interfaces
 
@@ -254,6 +256,8 @@
 | fundament.linux.local_accounts | identity |
 | fundament.virt.proxmox_cluster | storage |
 | fundament.virt.container_state_datasets | storage |
+| fundament.network.dns_zone | service |
+| fundament.linux.monitored_job | observe |
 | fundament.network.lldp | observe |
 | fundament.observability.syslog_client | observe |
 | fundament.observability.smart_exporter | observe |
@@ -264,7 +268,7 @@
 
 ## Flows
 
-- In: admin-ssh
+- In: admin-ssh, dns-zone-cloud-names-hv1, dns-zone-lab-names-hv1
 <!-- hosts/index.md -->
 # Hosts
 

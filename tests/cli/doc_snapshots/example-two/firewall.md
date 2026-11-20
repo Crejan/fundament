@@ -45,11 +45,19 @@ rules in sequence, first match wins.
 | 28 | pass | opt3 (guest) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [fundament] ping-guest-fw guest icmp |
 | 29 | pass | opt4 (remote) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [fundament] ping-remote-fw remote icmp |
 | 30 | pass | enc0 (roam) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [fundament] ping-roam-fw roam icmp |
-| 31 | pass | opt1 (admin) | inet | any | 198.51.100.0/26 | not egress_admin_not_86ce9a48 |  |  | [fundament] egress-admin admin any |
-| 32 | pass | opt1 (admin) | inet6 | any | 2001:db8:1:10::/64 | not egress_admin_not_c0185a92 |  |  | [fundament] egress-admin admin any |
-| 33 | pass | opt2 (office) | inet | any | 198.51.100.64/26 | not egress_office_not_86ce9a48 |  |  | [fundament] egress-office office any |
-| 34 | pass | opt2 (office) | inet6 | any | 2001:db8:1:20::/64 | not egress_office_not_c0185a92 |  |  | [fundament] egress-office office any |
-| 35 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
+| 31 | pass | opt2 (office) | inet | TCP | 198.51.100.69/32 | 198.51.100.12/32 | 53 |  | [fundament] dns-zone-cloud-names-hv1 office tcp-53 |
+| 32 | pass | opt2 (office) | inet | UDP | 198.51.100.69/32 | 198.51.100.12/32 | 53 |  | [fundament] dns-zone-cloud-names-hv1 office udp-53 |
+| 33 | pass | opt2 (office) | inet6 | TCP | 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | 53 |  | [fundament] dns-zone-cloud-names-hv1 office tcp-53 |
+| 34 | pass | opt2 (office) | inet6 | UDP | 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | 53 |  | [fundament] dns-zone-cloud-names-hv1 office udp-53 |
+| 35 | pass | opt2 (office) | inet | TCP | 198.51.100.69/32 | 198.51.100.12/32 | 53 |  | [fundament] dns-zone-lab-names-hv1 office tcp-53 |
+| 36 | pass | opt2 (office) | inet | UDP | 198.51.100.69/32 | 198.51.100.12/32 | 53 |  | [fundament] dns-zone-lab-names-hv1 office udp-53 |
+| 37 | pass | opt2 (office) | inet6 | TCP | 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | 53 |  | [fundament] dns-zone-lab-names-hv1 office tcp-53 |
+| 38 | pass | opt2 (office) | inet6 | UDP | 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | 53 |  | [fundament] dns-zone-lab-names-hv1 office udp-53 |
+| 39 | pass | opt1 (admin) | inet | any | 198.51.100.0/26 | not egress_admin_not_86ce9a48 |  |  | [fundament] egress-admin admin any |
+| 40 | pass | opt1 (admin) | inet6 | any | 2001:db8:1:10::/64 | not egress_admin_not_c0185a92 |  |  | [fundament] egress-admin admin any |
+| 41 | pass | opt2 (office) | inet | any | 198.51.100.64/26 | not egress_office_not_86ce9a48 |  |  | [fundament] egress-office office any |
+| 42 | pass | opt2 (office) | inet6 | any | 2001:db8:1:20::/64 | not egress_office_not_c0185a92 |  |  | [fundament] egress-office office any |
+| 43 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
 
 ## Aliases
 
@@ -109,10 +117,18 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 The host's inbound rule set as `policy.flows_to` derives it for every host firewall
 (the host's own renderer); ICMP stays with the firewall's own defaults where the renderer has them.
 
-| Flow | Action | Family | Proto | From | To | Order |
-|---|---|---|---|---|---|---|
-| admin-ssh | allow | 4 | any | 198.51.100.0/26 | 198.51.100.12/32 | normal |
-| admin-ssh | allow | 6 | any | 2001:db8:1:10::/64 | 2001:db8:1:10::12/128 | normal |
+| Flow | Action | Family | Proto | Ports | From | To | Order |
+|---|---|---|---|---|---|---|---|
+| admin-ssh | allow | 4 | any |  | 198.51.100.0/26 | 198.51.100.12/32 | normal |
+| admin-ssh | allow | 6 | any |  | 2001:db8:1:10::/64 | 2001:db8:1:10::12/128 | normal |
+| dns-zone-cloud-names-hv1 | allow | 4 | tcp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
+| dns-zone-cloud-names-hv1 | allow | 4 | udp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
+| dns-zone-cloud-names-hv1 | allow | 6 | tcp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
+| dns-zone-cloud-names-hv1 | allow | 6 | udp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
+| dns-zone-lab-names-hv1 | allow | 4 | tcp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
+| dns-zone-lab-names-hv1 | allow | 4 | udp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
+| dns-zone-lab-names-hv1 | allow | 6 | tcp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
+| dns-zone-lab-names-hv1 | allow | 6 | udp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
 <!-- firewall/jump.md -->
 # Firewall: jump
 

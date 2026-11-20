@@ -524,7 +524,8 @@ true`), `acme-issuer` (no endpoint), `static-site` (`sites`),
 `alerting`, `dashboards`, `log-store`, `log-source` (`directory`,
 `include`), `mesh-peer` (`provider`, a `mesh` provider of `site.yml`;
 `routing`, false), `firewall-gui` (the appliance's GUI port, set by
-endpoint override), `ssh-bastion`, `node-exporter`, `prometheus`,
+endpoint override), `ssh-bastion`, `node-exporter`, `prometheus`, `dns-zone` (`zone`, `source`,
+`account`, `interval`, `ttl`, `records`; [../doc/network.md#dynamic-zones](../doc/network.md#dynamic-zones)),
 `media-relay`, `http-app`, `ikev2` and `wireguard` (the appliance's own listeners,
 on an uplink it may not gateway; `ikev2` carries ESP), `cloud-booking` (an estate's booking service),
 `node-anchor` (endpoint `wireguard`; its command account `anchor-sync`, called

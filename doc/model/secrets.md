@@ -296,7 +296,9 @@ decision then, not a widening of the lookup.
 The relations so far: the directory server's, the IdP's, the alerting
 provider's receivers, and (home-fix-b) a mesh peer's provider: a host that
 provides a `mesh-peer` service reads `site/provider/<its provider>/` refs,
-the setup key it enrols with, and no other provider's.
+the setup key it enrols with, and no other provider's; and (dns-zone) a
+zone's host: the one account token
+`site/provider/<source>/<account>/token` its cloud source reads.
 
 ## The slots of a run
 

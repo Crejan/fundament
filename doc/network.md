@@ -20,6 +20,8 @@ phases, predicates and `after` reasons live in
 | `opnsense_converge` | `firewall`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_captive_portal` | `firewall`, predicate `captive_portal`; playbook only | [The appliance](#the-appliance) |
 | `mesh_peer` | `base`, predicate `mesh_peer`, `service` | [The mesh peer](#the-mesh-peer) |
+| `dns_zone` | `base`, predicate `dns_zone_provider`, `service` | [Dynamic zones](#dynamic-zones) |
+| `unbound_stub_zones` | `base`, predicate `zone_resolver`, `service` | [Dynamic zones](#dynamic-zones) |
 
 Classes: `workstation` carries `network-endpoint`; `managed` carries `network-machine` on debian and
 ubuntu; `hypervisor` carries the pins alone, its `/etc/network/interfaces` is `fundament.virt.proxmox`'s
@@ -149,6 +151,51 @@ Inputs, bound by `bind_mesh_peer`: `mesh_peer_management_url`, `_setup_key` (a l
 Traps: a client switched off restores its saved file on `down`; the product's writer rewrites it on
 its next run. A changed setup key re-enrols nothing: `netbird down`, then a converge.
 
+## Dynamic zones
+
+Names that change between two converges (a cloud provider's running instances) live in a zone of
+their own, a `dns-zone` service: `zone` (a name under the base domain, or absolute with a trailing dot
+under the base domain or a `dns` service's `suffixes`), `source` (`static` or a cloud provider of
+`site.yml`), `account` (the provider account whose token the source reads; empty: its one account of
+purpose `service`), `interval` (minutes, 1 to 60, default 5), `ttl` (seconds, default 60) and, for a
+static source, `records` (`{name, type, value}`, A, AAAA or CNAME, name relative to the zone).
+`fundament_model.dns_zone` derives the rest:
+
+- **The server.** `dns_zone` on the zone's host installs NSD, authoritative only, listening on the
+  host's addresses on the service's segments alone (`ip-transparent`, so a boot that brings NSD up
+  before the address still serves). The role owns `nsd.conf`; each zone has a settings file and, for
+  a cloud source, its token under `/etc/fundament/dns-zone/`.
+- **The sync.** One job per zone, `dns-zone-<service>`, joins the host's jobs (`monitored_job`):
+  every `interval` minutes, stale after three, `fundament-dns-zone-sync <service>` (a kit program)
+  runs the source's adapter, writes the zone whole only when its records changed, checks it with
+  `nsd-checkzone` and reloads it with `nsd-control`, whose literal `ok` is the proof. An adapter that
+  fails or answers no list, or an empty answer after records, keeps the last good zone and fails
+  the job: the stale-job alert is the stale-zone alert. The job writes
+  `fundament_dns_zone_records` and `fundament_dns_zone_last_success`, label `service`.
+- **The forward.** Every host that provides a `dns` service forwards every zone to its server and
+  recurses for the rest. On the appliance, `opnsense_converge`'s area `unbound_forward` writes one
+  query forward per zone and server address (the API's `dot` model, type `forward`); the box's own
+  template adds `domain-insecure` and `private-domain` for a forwarded domain. On a Linux resolver,
+  `unbound_stub_zones` writes one drop-in into the site's Unbound: `stub-zone` per zone,
+  `domain-insecure`, `local-zone ... transparent`, and `private-domain` where a static zone answers a
+  private address. A derived flow `dns-zone-<service>-<resolver host>` lets each resolver host reach
+  the zone's host on 53, UDP and TCP.
+
+The load refuses a zone with no `dns` service to forward it, outside every domain the resolvers
+answer for, equal to a segment's zone or over one of the site's names; two services of one zone; a
+zone served by a class or by a host that provides a `dns` service itself (both on port 53); a source
+that is neither `static` nor a cloud provider whose driver has an adapter
+([cloud.md](cloud.md#zone-sources)); a cloud source without its one service account; static records
+that are not A, AAAA or CNAME rows; a declared job named like a zone's job.
+
+Inputs, bound by `bind_dns_zone`: `dns_zone_zones`, `_listen`, `_token` (a lookup of the cloud
+account's token, in the zone host's slot scope; a zone host reads one account), `_nameserver` (the host's FQDN, the SOA and NS
+name), `_kit_prefix`; by `bind_unbound_stub_zones`: `unbound_stub_zones_zones`.
+
+Traps: a host override of the appliance or a local-data line under the zone shadows the forward;
+names the site answers itself never go into a zone. A zone removed from the model leaves its files
+and its forward behind (nothing is pruned).
+
 ## The export receiver
 
 `opnsense_config_repo` keeps a bare repository for the appliance's os-git-backup push, behind one key, one
@@ -202,6 +249,7 @@ the DHCP step of an intake ([enroll.md#the-chain](enroll.md#the-chain)).
 | `outbound` | each served segment with an IPv4 pass out of the site, masqueraded on every interface on a `public` segment; each forward into a tunnel (the listener behind a WireGuard peer or a tunnel gateway), masqueraded on the tunnel; each pass into a WireGuard tunnel from a prefix its spokes do not route back (the tunnel segment and the spoke's peer entry for the box, `allowed`), masqueraded on the tunnel toward the flow's destination; source NAT set to `hybrid` |
 | `forward` | each forward whose `via` is the box: its port on the box's address on the forward's segment to the listener, `pass` so no filter rule follows; a service the box provides itself remapped from its endpoint's port to the forward's, onto its own address there; a forward on a list of segments once per segment, on its interface (an IPsec pool's: `enc0`), to the same address |
 | `host` | `site_names`, live names, A records |
+| `unbound_forward` | where the box provides a `dns` service: a query forward per `dns-zone` and server address ([Dynamic zones](#dynamic-zones)); a hand-made forward of the same domain is taken over |
 | `subnet4` | the segments it gateways with `dhcp`: `dhcp_pool`, `dhcp_options` |
 | `reservation` | the leasing attachments on those segments, a static row's outside the pool |
 | `unbound_general`, `kea_general` | the served interface keys, wan and `enc0` left out |
@@ -330,6 +378,7 @@ keep `days` short.
 | `foreign` row of the mesh's prefix | `policy.yml` | prefix | the mesh as a flow source; the product derives none yet |
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |
+| `dns-zone` service: `provided_by: {host}`, `segments`, `params.zone`, `source`, `account`, `interval`, `ttl`, `records` | `services.yml` | model | a zone a source fills, its server and its refresh |
 | `ptp_ports` | host | map | port -> `{role, time_stamping?}` |
 | `ptp_domain`, `ptp_priority1`, `ptp_priority2` | host | int | BMCA |
 | class `wireguard-spoke` | host | class | the spoke, a VM or a container (its `wireguard` interface holds the attachment) |

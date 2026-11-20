@@ -288,6 +288,9 @@ directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
   (home-fix-b): a member of a `virt.yml` cluster; a provider of a `qnetd`
   service; the host that holds a `guest_backups` job; a provider of a
   `mesh-peer` service whose provider names a `driver`.
+- `dns_zone_provider`, `zone_resolver` (dns-zone): a provider of a
+  `dns-zone` service; a converged host, no appliance, that provides a
+  `dns` service on a site with zones.
 - `network_homes`: a converged host whose classes mount a share at `/home`
   or below it (`home_mounts`) that another host serves; the homes there
   are not local disk ([../linux.md#user_scratch](../linux.md#user_scratch)).

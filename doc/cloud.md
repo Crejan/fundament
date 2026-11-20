@@ -175,6 +175,23 @@ carry the thin role that installs its released package.
 ([converge/index.md#what-the-release-carries](converge/index.md#what-the-release-carries)); `lftp`
 or `rsync` and `git` and `make` on the controller for `web_deploy`.
 
+## Zone sources
+
+A `dns-zone` service names its instances ([network.md](network.md#dynamic-zones)). Its sync runs
+the adapter `fundament-dns-source-<driver> <settings>`, a kit program on the zone's host: it prints a
+JSON list of `{name, type, value}` on stdout and exits 0, or exits nonzero, and reads its
+credential from the token file the settings name. A new source is one adapter and its driver in
+`fundament_model.dns_zone.SOURCE_DRIVERS`; nothing else changes.
+
+- `static`: the service's `records`, as they are.
+- `verda`: the provider's running instances, an A record per instance with an address, named by
+  its hostname as a DNS label; a name two instances share gets an id suffix each. The two calls
+  (the client-credentials token, `GET /instances?status=running`) are the ones the controller's
+  client in `plugins/module_utils/verda.py` makes, on the same slot
+  `site/provider/<provider>/<account>/token` and `api_base`; that client is an Ansible module_util
+  and a host carries no Ansible, so the adapter makes them through the kit's HTTP primitive.
+  Read-only credentials suffice.
+
 ## What a site provides
 
 | Input | Type | What it is |
@@ -183,6 +200,7 @@ or `rsync` and `git` and `make` on the controller for `web_deploy`.
 | `accounts`, `image_prefix`, `ssh_key` | map, string | Accounts by purpose; the template name prefix, whose leading `_` hides a volume from users; the provider's key object for the automation key, which the operator uploads to the provider |
 | `api_base` | url, optional | Another API base |
 | `site/provider/<provider>/<account>/token` | secret, imported | `<client id>:<client secret>` |
+| `dns-zone` service with `source: <provider>` | `services.yml` | A zone of the provider's running instances; its host reads the account's token |
 | `site.yml` `providers.<name>` `type: public-dns`, `driver: ionos` or `hetzner`, `zone`, `deletes` | string, bool | The zone; whether `remove` deletes |
 | `site/provider/<name>/token` | secret, imported | IONOS: `<prefix>.<secret>`, the API key; Hetzner: the project's Cloud API token |
 | `site.yml` `providers.<name>` `type: web-hosting`: `host`, `account`, `docroot` (relative, plain segments), `transport` (`sftp`, `rsync`), `keep` (plain names), `known_hosts` (the host's key lines, `ssh-keyscan`) | strings, lists | Where a static site is mirrored, as what, what stays; the host key the deploy pins to, a site fact |

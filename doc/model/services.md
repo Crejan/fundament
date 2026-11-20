@@ -26,6 +26,11 @@ families) and whether it is the mesh's `exit_node`; the routes are assigned
 in the mesh's management, the peer's mesh address is the client's and no
 attachment ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)).
 
+`dns-zone` names a zone a source fills between two converges, the host that
+serves it and the source (`static`, or a cloud provider with an adapter);
+every `dns` provider forwards the zone there
+([../network.md#dynamic-zones](../network.md#dynamic-zones)).
+
 ## Forwards
 
 `forwards` publishes one endpoint (a single port) on another host's address

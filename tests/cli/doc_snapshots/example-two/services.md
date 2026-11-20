@@ -37,9 +37,11 @@ Break-glass root login: carol.
 |---|---|---|---|---|---|
 | chat | chat | store | https tcp/8448 on office | none |  |
 | cloud-license | dcv-license | rlm | rlm tcp/5053, isv tcp/5054 | none |  |
+| cloud-names | dns-zone | hv2 | dns-udp udp/53 on admin, dns-tcp tcp/53 on admin | none |  |
 | dhcp | dhcp | fw | dhcp udp/67 on admin,office,guest | none |  |
 | ike | ikev2 | fw | ike udp/500 on uplink, nat-t udp/4500 on uplink, esp esp on uplink | none |  |
 | jump-seat | dcv | jump | https tcp/8443, quic udp/8443 | none |  |
+| lab-names | dns-zone | hv2 | dns-udp udp/53 on admin, dns-tcp tcp/53 on admin | none |  |
 | logs | syslog | hv1 | plain tcp/514 on admin, tls tcp/6514 on admin | none |  |
 | mesh | mesh-peer | hv1 | mesh udp/51820 | none |  |
 | netboot | pxe | hv1 | dhcp-proxy udp/67 on admin, pxe-alt udp/4011 on admin, tftp udp/69 on admin, tftp-data udp/50000-50100 on admin, http tcp/8080 on admin | none |  |

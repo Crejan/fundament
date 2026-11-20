@@ -95,4 +95,5 @@ Which hosts a host's change must refresh, the scraper among them:
 
 A job is a host's scheduled command (`jobs.yml`). Each schedule becomes one
 unit `<job>[-<mode>]`, so two schedules need a mode each. The job's units
-join `monitored_units`.
+join `monitored_units`. Each `dns-zone` service adds its sync job,
+`dns-zone-<service>`, on its host; a declared job of that name does not load.
