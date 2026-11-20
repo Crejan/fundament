@@ -245,7 +245,7 @@ the DHCP step of an intake ([enroll.md#the-chain](enroll.md#the-chain)).
 
 | Area | From |
 |---|---|
-| `rule`, `alias` | `flows_between_segments` with the box's own inbound set (`own`), in order, `sequence` following from `opnsense_converge_sequence_base`; several prefixes become an alias named by their digest, a host name a `host` alias; a portal source is the zone's table `__captiveportal_zone_<zone_id>`; a listener on a segment the box does not gateway (an uplink) renders on its interface there; a flow from the box's own address (its resolver asking a zone host, its scrape) is one rule per family and port, `direction: out` on every interface it holds, never one per ingress interface |
+| `rule`, `alias` | `flows_between_segments` with the box's own inbound set (`own`), in order, `sequence` following from `opnsense_converge_sequence_base`; several prefixes become an alias named by their digest, a host name a `host` alias; a portal source is the zone's table `__captiveportal_zone_<zone_id>`; a listener on a segment the box does not gateway (an uplink) renders on its interface there; a flow from the box's own address (its resolver asking a zone host, its scrape) is `direction: out` on every interface it holds, never one per ingress interface; one flow's rules join (below) |
 | `outbound` | each served segment with an IPv4 pass out of the site, masqueraded on every interface on a `public` segment; each forward into a tunnel (the listener behind a WireGuard peer or a tunnel gateway), masqueraded on the tunnel; each pass into a WireGuard tunnel from a prefix its spokes do not route back (the tunnel segment and the spoke's peer entry for the box, `allowed`), masqueraded on the tunnel toward the flow's destination; a row two flows or two segments derive alike (interface, match, translation) written once; source NAT set to `hybrid` |
 | `forward` | each forward whose `via` is the box: its port on the box's address on the forward's segment to the listener, `pass` so no filter rule follows; a service the box provides itself remapped from its endpoint's port to the forward's, onto its own address there; a forward on a list of segments once per segment, on its interface (an IPsec pool's: `enc0`), to the same address; two pools on `enc0` take it once |
 | `host` | `site_names`, live names, A records |
@@ -272,6 +272,19 @@ derived uuid beside a hand-made subnet would fail validation, never double. Uuid
 a changed seed writes a second item, and nothing is pruned. Rules are written from flows, so a site's
 one-way properties are flows with `deny` in the right order class.
 
+A flow on the appliance. The policy gives one rule per ingress segment, family, protocol and port;
+the appliance gets one per flow where its fields express it: the ports of a protocol as a `port`
+alias, TCP and UDP with the same ports as `TCP/UDP`, IPv4 and IPv6 as `inet46` with source and
+destination aliases holding both families (a single address of one family would fail the box's
+family check), the interfaces in the rule's interface list with a source alias of every segment's
+network. What stays apart: another action, `log`, portal, ICMP types, host name, outbound rule or
+destination; the box's own listeners from passes through it; ICMP from ICMPv6 and from TCP (one
+protocol field); two rules of one family with different destinations. The merged rule matches the
+union of its rules, but for one widening: a source of one segment entering on another's interface.
+A rule's seed is its flow, direction, family set and protocol (`rule-<flow>-in-46-tcpudp`), a
+digest of the rest only where two derive alike; the first converge after the merge writes the new
+rules beside the old per-port ones, which nothing prunes: delete those once by hand.
+
 Order. The derived rules of `rule`, `outbound` and `forward` hold sequences
 `opnsense_converge_sequence_base` + 1 to + N (default 1000) in the model's order; a hand-made rule
 sits ahead of them below the base and after them above the block. A block renders before the passes
@@ -279,7 +292,8 @@ it narrows: within a class blocks come first, and a `late` block that overlaps a
 in the derived flows' class ([model/policy.md](model/policy.md#rules)). The sequence is compared, so a
 reordered policy rewrites the rules that moved.
 
-Not verified against an appliance: alias naming, the `first:last` port form, `icmptype` values,
+Not verified against an appliance: alias naming, the `first:last` port form, a `port` alias,
+`TCP/UDP`, `inet46` and an interface list on a filter rule (the 25.1 model takes each), `icmptype` values,
 `IPV6-ICMP` and `ESP`, the captive portal table as a rule source, the forward's nested
 source and destination, hybrid source NAT ahead of the automatic rules. No play of this collection
 has run.

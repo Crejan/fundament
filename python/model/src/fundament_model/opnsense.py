@@ -14,10 +14,11 @@ import hashlib
 import ipaddress
 import re
 from collections import Counter
+from dataclasses import dataclass, replace
 from typing import Any
 
 from . import dns_zone
-from .entities import Site
+from .entities import PortRange, Site
 from .errors import ModelError
 from .load_net import IPSEC_KEY
 from .masquerade import tunnel_sources, tunnel_toward
@@ -28,8 +29,9 @@ from .resolve import host_addresses, router, site_addresses
 from .servers import dhcp_options, segment_resolvers
 
 _ACTIONS = {"allow": "pass", "deny": "block", "reject": "reject"}
-_PROTOS = {"tcp": "TCP", "udp": "UDP", "icmp": "ICMP", "icmpv6": "IPV6-ICMP", "esp": "ESP",
-           "any": "any"}
+_PROTOS = {"tcp": "TCP", "udp": "UDP", "tcp/udp": "TCP/UDP", "icmp": "ICMP",
+           "icmpv6": "IPV6-ICMP", "esp": "ESP", "any": "any"}
+_FAMILIES = {(4,): "inet", (6,): "inet6", (4, 6): "inet46"}
 _ICMP_TYPES = {"echo-request": "echoreq", "echo-reply": "echorep"}
 _ALIAS = re.compile(r"[^A-Za-z0-9_]")
 # An alias name is at most 32 characters, its digest what keeps two flows' apart.
@@ -122,24 +124,110 @@ def portal_table(site: Site, segment: str) -> str:
     return f"__captiveportal_zone_{(site.segments[segment].portal or {}).get('zone_id', 0)}"
 
 
-def _rule_fields(site: Site, rule: Rule, sequence: int, interface: str, prefix: str, tag: str,
+@dataclass(frozen=True)
+class _Cell:
+    """One appliance rule in the making: the policy rule it started from (its flags), where it
+    sits, and the match the merges widen. A merge only joins cells whose cross product is the
+    union of what they matched: ports, protocols and families never meet a wrong partner, and the
+    one widening by design is a source alias over several interfaces."""
+    at: int  # the first policy rule's place: blocks stay before the passes
+    run: int  # the run of one flow's rules, contiguous in the policy order
+    rule: Rule
+    kind: str  # out, any, listen or pass: the box's own traffic and listeners stay apart
+    segments: tuple[str | None, ...]
+    families: tuple[int, ...]
+    proto: str
+    ports: tuple[PortRange, ...]
+    sources: tuple[str, ...]
+    destinations: tuple[str, ...]
+    exclude: tuple[str, ...]
+
+
+def _flags(c: _Cell) -> tuple[Any, ...]:
+    """What never merges: one flow run, its kind, action, log, portal, ICMP types, name."""
+    r = c.rule
+    return (c.run, c.kind, r.flow, r.action, r.outbound, r.log, r.portal, r.icmp_types, r.fqdn)
+
+
+def _union(*parts: tuple[Any, ...]) -> tuple[Any, ...]:
+    return tuple(dict.fromkeys(x for p in parts for x in p))
+
+
+def _fold(cells: list[_Cell], key, merge) -> list[_Cell]:
+    """Cells grouped by `key` (None: alone) and each group joined by `merge`, in policy order."""
+    groups: dict[Any, list[_Cell]] = {}
+    for c in cells:
+        k = key(c)
+        groups.setdefault(("alone", c.at) if k is None else (_flags(c), k), []).append(c)
+    out = [merge(g) if len(g) > 1 else g[0] for g in groups.values()]
+    return sorted(out, key=lambda c: c.at)
+
+
+def _merge_ports(g: list[_Cell]) -> _Cell:
+    return replace(g[0], ports=tuple(sorted(_union(*(c.ports for c in g)),
+                                            key=lambda p: (p.first, p.last))))
+
+
+def _merge_protos(g: list[_Cell]) -> _Cell:
+    return replace(g[0], proto="tcp/udp")
+
+
+def _merge_families(g: list[_Cell]) -> _Cell:
+    return replace(g[0], families=(4, 6), sources=_union(*(c.sources for c in g)),
+                   destinations=_union(*(c.destinations for c in g)),
+                   exclude=_union(*(c.exclude for c in g)))
+
+
+def _merge_segments(g: list[_Cell]) -> _Cell:
+    return replace(g[0], segments=_union(*(c.segments for c in g)),
+                   sources=_union(*(c.sources for c in g)))
+
+
+def _merged(cells: list[_Cell]) -> list[_Cell]:
+    """Ports, then TCP with UDP, then IPv4 with IPv6, then interfaces."""
+    cells = _fold(cells, lambda c: (c.segments, c.families, c.proto, c.sources, c.destinations,
+                                    c.exclude) if c.proto in ("tcp", "udp") and c.ports else None,
+                  _merge_ports)
+    cells = _fold(cells, lambda c: (c.segments, c.families, c.ports, c.sources, c.destinations,
+                                    c.exclude) if c.proto in ("tcp", "udp") else None,
+                  _merge_protos)
+    # Each family's own sources and destinations in one alias: a packet of one family never
+    # matches the other's networks, so the union is exact. Both sides any, or both addressed;
+    # one cell per family, or two destinations of one family would meet the other's sources.
+    by_family = Counter((_flags(c), c.segments, c.proto, c.ports, c.families) for c in cells)
+    cells = _fold(cells, lambda c: (c.segments, c.proto, c.ports, bool(c.sources),
+                                    bool(c.destinations), bool(c.exclude))
+                  if by_family[(_flags(c), c.segments, c.proto, c.ports, c.families)] == 1
+                  else None, _merge_families)
+    return _fold(cells, lambda c: (c.families, c.proto, c.ports, c.destinations, c.exclude,
+                                   bool(c.sources)) if c.kind in ("pass", "listen") else None,
+                 _merge_segments)
+
+
+def _port(p: PortRange) -> str:
+    return str(p).replace("-", ":")
+
+
+def _rule_fields(site: Site, c: _Cell, sequence: int, interface: str, prefix: str, tag: str,
                  aliases: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    rule = c.rule
+    ports = (_port(c.ports[0]) if len(c.ports) == 1 else
+             _alias(prefix, tag, f"{rule.flow}_ports", "port", tuple(map(_port, c.ports)),
+                    aliases) if c.ports else "")
     fields: dict[str, Any] = {
         "enabled": "1", "statetype": "keep", "quick": "1", "interfacenot": "0",
         "direction": "out" if rule.outbound else "in", "sequence": str(sequence),
         "action": _ACTIONS[rule.action],
-        "interface": interface, "ipprotocol": "inet" if rule.family == 4 else "inet6",
-        "protocol": _PROTOS[rule.proto], "source_net": _network(prefix, tag, rule.flow,
-                                                                rule.sources, aliases),
-        "source_not": "0", "destination_net": _network(prefix, tag, rule.flow, rule.destinations,
+        "interface": interface, "ipprotocol": _FAMILIES[c.families],
+        "protocol": _PROTOS[c.proto], "source_net": _network(prefix, tag, rule.flow,
+                                                             c.sources, aliases),
+        "source_not": "0", "destination_net": _network(prefix, tag, rule.flow, c.destinations,
                                                        aliases),
-        "destination_not": "0",
-        "destination_port": str(rule.ports).replace("-", ":") if rule.ports else "",
-        "log": "1" if rule.log else "0"}
-    if rule.exclude:
+        "destination_not": "0", "destination_port": ports, "log": "1" if rule.log else "0"}
+    if c.exclude:
         # Every address but these: the internet is what the site's own prefixes are not.
         fields["destination_net"] = _alias(prefix, tag, f"{rule.flow}_not", "network",
-                                           rule.exclude, aliases)
+                                           c.exclude, aliases)
         fields["destination_not"] = "1"
     if rule.fqdn:
         # A host alias holds names; the appliance resolves them, both families in one.
@@ -157,7 +245,8 @@ def rules_and_aliases(site: Site, host: str, tag: str, prefix: str,
                       ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(the rule items, in `sequence` order from 1; the aliases they name). A rule on an
     interface the appliance holds an address on without gatewaying it is the box's own
-    listener there."""
+    listener there. One flow's rules join into as few items as the appliance expresses
+    (_merged); the order between flows stays the policy's."""
     served = served_segments(site, host)
     # Not where another appliance gateways: the crossing there is that one's.
     routed = set(routed_segments(site))
@@ -166,23 +255,49 @@ def rules_and_aliases(site: Site, host: str, tag: str, prefix: str,
     every = ",".join(served.values())
     # The box's own traffic leaves by whichever interface routes to the destination.
     leaving = ",".join(dict.fromkeys(attached.values()))
+    own = {str(ipaddress.ip_interface(v).ip) for a in host_addresses(site_addresses(site), host)
+           for v in (a.address, a.address6) if v}
     aliases = {} if aliases is None else aliases
-    rules: list[dict[str, Any]] = []
-    sequence = 0
-    for rule in flows_between_segments(site, own=host):
+    cells: list[_Cell] = []
+    run, last = 0, None
+    for at, rule in enumerate(flows_between_segments(site, own=host)):
         if rule.interface is not None and rule.interface not in attached:
             continue
-        sequence += 1
-        interface = (leaving if rule.outbound else attached[rule.interface] if rule.interface
-                     else every)
-        where = "out" if rule.outbound else rule.interface or "any"
-        what = f"{rule.proto}-{rule.ports}" if rule.ports else rule.proto
-        # By what the rule is, not by its place, so a flow added above keeps the others' items.
-        seed = f"{prefix}rule-{rule.flow}-{where}-{rule.family}-{what}"
-        rules.append(_item(seed, tag, f"{rule.flow} {where} {what}",
-                           _rule_fields(site, rule, sequence, interface, prefix, tag,
-                                        aliases)))
+        if rule.flow != last:
+            run, last = run + 1, rule.flow
+        listens = rule.destinations and all(
+            str(ipaddress.ip_network(d).network_address) in own for d in rule.destinations)
+        kind = ("out" if rule.outbound else "any" if rule.interface is None
+                else "listen" if listens or rule.interface not in served else "pass")
+        cells.append(_Cell(at, run, rule, kind, (rule.interface,), (rule.family,), rule.proto,
+                           (rule.ports,) if rule.ports else (), rule.sources, rule.destinations,
+                           rule.exclude))
+    cells = _merged(cells)
+    seeds = [_seed(c) for c in cells]
+    twice = {s for s, n in Counter(seeds).items() if n > 1}
+    rules: list[dict[str, Any]] = []
+    for sequence, (c, seed) in enumerate(zip(cells, seeds, strict=True), start=1):
+        if seed in twice:
+            # One flow, kind, family set and protocol twice: what tells them apart is where
+            # they apply and what they match.
+            seed += "-" + hashlib.sha256(repr((c.segments, c.ports, c.destinations,
+                                               c.exclude)).encode()).hexdigest()[:8]
+        interface = (leaving if c.rule.outbound else every if c.kind == "any" else
+                     ",".join(dict.fromkeys(attached[s] for s in c.segments)))
+        where = ("out" if c.rule.outbound else "any" if c.kind == "any"
+                 else ",".join(c.segments))
+        what = c.proto + (f"-{','.join(map(str, c.ports))}" if c.ports else "")
+        rules.append(_item(f"{prefix}{seed}", tag, f"{c.rule.flow} {where} {what}",
+                           _rule_fields(site, c, sequence, interface, prefix, tag, aliases)))
     return rules, list(aliases.values())
+
+
+def _seed(c: _Cell) -> str:
+    """By what the rule is, not by its place or its ports, so a flow added above keeps the
+    others' items and a port added to a flow rewrites its item in place."""
+    direction = "out" if c.rule.outbound else "in"
+    return (f"rule-{c.rule.flow}-{direction}-{''.join(map(str, c.families))}-"
+            f"{c.proto.replace('/', '')}")
 
 
 def _leaves_site(site: Site, rule: Rule) -> bool:

@@ -211,7 +211,7 @@ def test_a_host_name_is_a_host_alias_in_both_families(site):
     alias = aliases[blocks[0]["destination_net"]]
     assert (alias["type"], alias["content"]) == ("host", ["tracker.example.net"])
     passes = _of(rules, "office-mirror")
-    assert {r["ipprotocol"] for r in passes} == {"inet", "inet6"}
+    assert {r["ipprotocol"] for r in passes} == {"inet46"}
     assert aliases[passes[0]["destination_net"]]["content"] == ["mirror.example.org"]
 
 
@@ -236,9 +236,11 @@ def test_a_listener_renders_where_the_appliance_listens(site, second):
     (wg,) = [r for r in _of(rules, "wg-in") if r["ipprotocol"] == "inet"]
     assert (wg["interface"], wg["source_net"], wg["destination_port"]) == (
         "wan", "0.0.0.0/0", "51820")
-    ike = {(r["protocol"], r["destination_port"]) for r in _of(_rules(second)[0], "ike-in")
-           if r["ipprotocol"] == "inet"}
-    assert ike == {("UDP", "500"), ("UDP", "4500"), ("ESP", "")}
+    rules, aliases = _rules(second)
+    ike = {(r["protocol"], tuple(aliases[r["destination_port"]]["content"])
+            if r["destination_port"] in aliases else r["destination_port"])
+           for r in _of(rules, "ike-in") if r["ipprotocol"] == "inet"}
+    assert ike == {("UDP", ("500", "4500")), ("ESP", "")}
 
 
 def test_a_portal_source_is_the_zone_table_and_the_segment_stays_whole(site):
@@ -419,3 +421,54 @@ def test_a_nat_row_two_segments_or_flows_derive_alike_is_written_once(tmp_path):
         assert len(keys) == len(set(keys)), area
     assert any(r["fields"]["interface"] == "enc0" for r in items["forward"])
     assert any(r["fields"]["interface"] == "opt4" for r in items["outbound"])
+
+
+# fw-merge: one appliance rule per flow, not per port, family and interface
+
+def _web(**over):
+    from dataclasses import replace
+
+    from fundament_model.entities import PortRange
+    from fundament_model.policy import Rule
+
+    base = Rule(flow="web", action="allow", order="normal", log=False, family=4, proto="tcp",
+                ports=PortRange(80, 80), sources=(), destinations=("192.0.2.67/32",),
+                service="web", interface="admin")
+    nets = {"admin": ("192.0.2.0/26", "2001:db8:0:10::/64"),
+            "office": ("192.0.2.64/26", "2001:db8:0:20::/64"),
+            "remote": ("198.51.100.128/26", "2001:db8:0:40::/64")}
+    return [replace(base, interface=seg, family=fam, proto=proto, ports=PortRange(port, port),
+                    sources=(nets[seg][fam // 6],),
+                    destinations=("192.0.2.67/32" if fam == 4 else "2001:db8:0:20::a/128",),
+                    **over)
+            for seg in nets for fam in (4, 6) for proto in ("tcp", "udp") for port in (80, 443)]
+
+
+def test_ports_protocols_families_and_interfaces_of_a_flow_are_one_rule(site, monkeypatch):
+    monkeypatch.setattr(model, "flows_between_segments", lambda *a, **k: _web())
+    rules, aliases = _rules(site)
+    (rule,) = [r["fields"] for r in rules]
+    assert (set(rule["interface"].split(",")), rule["ipprotocol"], rule["protocol"]) == (
+        {"opt1", "opt2", "opt4"}, "inet46", "TCP/UDP")
+    ports = aliases[rule["destination_port"]]
+    assert (ports["type"], ports["content"]) == ("port", ["80", "443"])
+    assert len(aliases[rule["source_net"]]["content"]) == 6
+    assert len(aliases[rule["destination_net"]]["content"]) == 2
+
+
+def test_a_rule_that_differs_in_action_or_log_stays_apart(site, monkeypatch):
+    from dataclasses import replace
+
+    rules = [replace(r, log=r.interface == "office") for r in _web()]
+    rules += [replace(r, action="deny") for r in _web()]
+    monkeypatch.setattr(model, "flows_between_segments", lambda *a, **k: rules)
+    out, _ = _rules(site)
+    assert [(r["fields"]["action"], r["fields"]["log"], r["fields"]["interface"]) for r in out] == [
+        ("pass", "0", "opt1,opt4"), ("pass", "1", "opt2"), ("block", "0", "opt1,opt2,opt4")]
+
+
+def test_a_merged_rule_keeps_its_identity_across_renderings(site):
+    first, _ = _rules(site)
+    again, _ = _rules(site)
+    assert [r["uuid"] for r in first] == [r["uuid"] for r in again]
+    assert len({r["uuid"] for r in first}) == len(first)

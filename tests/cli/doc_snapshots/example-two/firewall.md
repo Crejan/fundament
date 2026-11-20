@@ -15,59 +15,55 @@ rules in sequence, first match wins.
 
 | # | Action | Interface | Family | Proto | Source | Destination | Port | ICMP | Item |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | pass | opt3 (guest) | inet | TCP | 198.51.100.128/26 | 198.51.100.10/32 | 53 |  | [fundament] clients-resolve guest tcp-53 |
-| 2 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.10/32 | 53 |  | [fundament] clients-resolve guest udp-53 |
-| 3 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 198.51.100.10/32 | 53 |  | [fundament] clients-resolve office tcp-53 |
-| 4 | pass | opt2 (office) | inet | UDP | 198.51.100.64/26 | 198.51.100.10/32 | 53 |  | [fundament] clients-resolve office udp-53 |
-| 5 | pass | opt2 (office) | inet6 | TCP | 2001:db8:1:20::/64 | 2001:db8:1:10::10/128 | 53 |  | [fundament] clients-resolve office tcp-53 |
-| 6 | pass | opt2 (office) | inet6 | UDP | 2001:db8:1:20::/64 | 2001:db8:1:10::10/128 | 53 |  | [fundament] clients-resolve office udp-53 |
-| 7 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.10/32 | 123 |  | [fundament] clients-time guest udp-123 |
-| 8 | pass | opt2 (office) | inet | UDP | 198.51.100.64/26 | 198.51.100.10/32 | 123 |  | [fundament] clients-time office udp-123 |
-| 9 | pass | opt2 (office) | inet6 | UDP | 2001:db8:1:20::/64 | 2001:db8:1:10::10/128 | 123 |  | [fundament] clients-time office udp-123 |
-| 10 | pass | enc0 (roam) | inet | TCP | 192.0.2.128/27 | 198.51.100.10/32 | 53 |  | [fundament] roam-resolve roam tcp-53 |
-| 11 | pass | enc0 (roam) | inet | UDP | 192.0.2.128/27 | 198.51.100.10/32 | 53 |  | [fundament] roam-resolve roam udp-53 |
-| 12 | pass | enc0 (roam) | inet | TCP | 192.0.2.128/27 | 198.51.100.66/32 | 445 |  | [fundament] roam-files roam tcp-445 |
-| 13 | pass | wan (uplink) | inet | ESP | 0.0.0.0/0 | 192.0.2.194/32 |  |  | [fundament] ike-in uplink esp |
-| 14 | pass | wan (uplink) | inet | UDP | 0.0.0.0/0 | 192.0.2.194/32 | 500 |  | [fundament] ike-in uplink udp-500 |
-| 15 | pass | wan (uplink) | inet | UDP | 0.0.0.0/0 | 192.0.2.194/32 | 4500 |  | [fundament] ike-in uplink udp-4500 |
-| 16 | pass | opt3 (guest) | inet | TCP | 198.51.100.128/26 | 192.0.2.74/32 | 9100 |  | [fundament] clients-metrics guest tcp-9100 |
-| 17 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | 9100 |  | [fundament] clients-metrics office tcp-9100 |
-| 18 | pass | opt1 (admin) | inet | TCP | 198.51.100.0/26 | 192.0.2.74/32 | 9100 |  | [fundament] admin-metrics admin tcp-9100 |
-| 19 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | 5053 |  | [fundament] seat-license office tcp-5053 |
-| 20 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | 5054 |  | [fundament] seat-license office tcp-5054 |
-| 21 | pass | opt1 (admin) | inet | UDP | 198.51.100.0/26 | 198.51.100.1/32 | 67 |  | [fundament] dhcp-admin-fw admin udp-67 |
-| 22 | pass | opt2 (office) | inet | UDP | 198.51.100.64/26 | 198.51.100.65/32 | 67 |  | [fundament] dhcp-office-fw office udp-67 |
-| 23 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.129/32 | 67 |  | [fundament] dhcp-guest-fw guest udp-67 |
-| 24 | pass | opt1 (admin) | inet | ICMP | 198.51.100.0/26 | 198.51.100.1/32 |  | echoreq | [fundament] ping-admin-fw admin icmp |
-| 25 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:1:10::/64 | 2001:db8:1:10::1/128 |  | echoreq | [fundament] ping-admin-fw admin icmpv6 |
-| 26 | pass | opt2 (office) | inet | ICMP | 198.51.100.64/26 | 198.51.100.65/32 |  | echoreq | [fundament] ping-office-fw office icmp |
-| 27 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:1:20::/64 | 2001:db8:1:20::65/128 |  | echoreq | [fundament] ping-office-fw office icmpv6 |
-| 28 | pass | opt3 (guest) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [fundament] ping-guest-fw guest icmp |
-| 29 | pass | opt4 (remote) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [fundament] ping-remote-fw remote icmp |
-| 30 | pass | enc0 (roam) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [fundament] ping-roam-fw roam icmp |
-| 31 | pass | opt2 (office) | inet | TCP | 198.51.100.69/32 | 198.51.100.12/32 | 53 |  | [fundament] dns-zone-cloud-names-hv1 office tcp-53 |
-| 32 | pass | opt2 (office) | inet | UDP | 198.51.100.69/32 | 198.51.100.12/32 | 53 |  | [fundament] dns-zone-cloud-names-hv1 office udp-53 |
-| 33 | pass | opt2 (office) | inet6 | TCP | 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | 53 |  | [fundament] dns-zone-cloud-names-hv1 office tcp-53 |
-| 34 | pass | opt2 (office) | inet6 | UDP | 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | 53 |  | [fundament] dns-zone-cloud-names-hv1 office udp-53 |
-| 35 | pass | opt2 (office) | inet | TCP | 198.51.100.69/32 | 198.51.100.12/32 | 53 |  | [fundament] dns-zone-lab-names-hv1 office tcp-53 |
-| 36 | pass | opt2 (office) | inet | UDP | 198.51.100.69/32 | 198.51.100.12/32 | 53 |  | [fundament] dns-zone-lab-names-hv1 office udp-53 |
-| 37 | pass | opt2 (office) | inet6 | TCP | 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | 53 |  | [fundament] dns-zone-lab-names-hv1 office tcp-53 |
-| 38 | pass | opt2 (office) | inet6 | UDP | 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | 53 |  | [fundament] dns-zone-lab-names-hv1 office udp-53 |
-| 39 | pass | opt1 (admin) | inet | any | 198.51.100.0/26 | not egress_admin_not_86ce9a48 |  |  | [fundament] egress-admin admin any |
-| 40 | pass | opt1 (admin) | inet6 | any | 2001:db8:1:10::/64 | not egress_admin_not_c0185a92 |  |  | [fundament] egress-admin admin any |
-| 41 | pass | opt2 (office) | inet | any | 198.51.100.64/26 | not egress_office_not_86ce9a48 |  |  | [fundament] egress-office office any |
-| 42 | pass | opt2 (office) | inet6 | any | 2001:db8:1:20::/64 | not egress_office_not_c0185a92 |  |  | [fundament] egress-office office any |
-| 43 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
+| 1 | pass | opt3 (guest) | inet | TCP/UDP | 198.51.100.128/26 | 198.51.100.10/32 | 53 |  | [fundament] clients-resolve guest tcp/udp-53 |
+| 2 | pass | opt2 (office) | inet46 | TCP/UDP | clients_resolve_d3294162 | clients_resolve_7358064a | 53 |  | [fundament] clients-resolve office tcp/udp-53 |
+| 3 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.10/32 | 123 |  | [fundament] clients-time guest udp-123 |
+| 4 | pass | opt2 (office) | inet46 | UDP | clients_time_d3294162 | clients_time_7358064a | 123 |  | [fundament] clients-time office udp-123 |
+| 5 | pass | enc0 (roam) | inet | TCP/UDP | 192.0.2.128/27 | 198.51.100.10/32 | 53 |  | [fundament] roam-resolve roam tcp/udp-53 |
+| 6 | pass | enc0 (roam) | inet | TCP | 192.0.2.128/27 | 198.51.100.66/32 | 445 |  | [fundament] roam-files roam tcp-445 |
+| 7 | pass | wan (uplink) | inet | ESP | 0.0.0.0/0 | 192.0.2.194/32 |  |  | [fundament] ike-in uplink esp |
+| 8 | pass | wan (uplink) | inet | UDP | 0.0.0.0/0 | 192.0.2.194/32 | ike_in_ports_3793056c |  | [fundament] ike-in uplink udp-500,4500 |
+| 9 | pass | opt3 (guest),opt2 (office) | inet | TCP | clients_metrics_355a4319 | 192.0.2.74/32 | 9100 |  | [fundament] clients-metrics guest,office tcp-9100 |
+| 10 | pass | opt1 (admin) | inet | TCP | 198.51.100.0/26 | 192.0.2.74/32 | 9100 |  | [fundament] admin-metrics admin tcp-9100 |
+| 11 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | seat_license_ports_2be2a2bb |  | [fundament] seat-license office tcp-5053,5054 |
+| 12 | pass | opt1 (admin) | inet | UDP | 198.51.100.0/26 | 198.51.100.1/32 | 67 |  | [fundament] dhcp-admin-fw admin udp-67 |
+| 13 | pass | opt2 (office) | inet | UDP | 198.51.100.64/26 | 198.51.100.65/32 | 67 |  | [fundament] dhcp-office-fw office udp-67 |
+| 14 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.129/32 | 67 |  | [fundament] dhcp-guest-fw guest udp-67 |
+| 15 | pass | opt1 (admin) | inet | ICMP | 198.51.100.0/26 | 198.51.100.1/32 |  | echoreq | [fundament] ping-admin-fw admin icmp |
+| 16 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:1:10::/64 | 2001:db8:1:10::1/128 |  | echoreq | [fundament] ping-admin-fw admin icmpv6 |
+| 17 | pass | opt2 (office) | inet | ICMP | 198.51.100.64/26 | 198.51.100.65/32 |  | echoreq | [fundament] ping-office-fw office icmp |
+| 18 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:1:20::/64 | 2001:db8:1:20::65/128 |  | echoreq | [fundament] ping-office-fw office icmpv6 |
+| 19 | pass | opt3 (guest) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [fundament] ping-guest-fw guest icmp |
+| 20 | pass | opt4 (remote) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [fundament] ping-remote-fw remote icmp |
+| 21 | pass | enc0 (roam) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [fundament] ping-roam-fw roam icmp |
+| 22 | pass | opt2 (office) | inet46 | TCP/UDP | dns_zone_cloud_names_hv_7be715be | dns_zone_cloud_names_hv_8d26866a | 53 |  | [fundament] dns-zone-cloud-names-hv1 office tcp/udp-53 |
+| 23 | pass | opt2 (office) | inet46 | TCP/UDP | dns_zone_lab_names_hv1_7be715be | dns_zone_lab_names_hv1_8d26866a | 53 |  | [fundament] dns-zone-lab-names-hv1 office tcp/udp-53 |
+| 24 | pass | opt1 (admin) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | [fundament] egress-admin admin any |
+| 25 | pass | opt2 (office) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | [fundament] egress-office office any |
+| 26 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
 
 ## Aliases
 
 | Alias | Type | Content |
 |---|---|---|
-| egress_admin_not_86ce9a48 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
-| egress_admin_not_c0185a92 | network | 2001:db8:1:10::/64, 2001:db8:1:20::/64 |
-| egress_office_not_86ce9a48 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
-| egress_office_not_c0185a92 | network | 2001:db8:1:10::/64, 2001:db8:1:20::/64 |
+| clients_metrics_355a4319 | network | 198.51.100.128/26, 198.51.100.64/26 |
+| clients_resolve_7358064a | network | 198.51.100.10/32, 2001:db8:1:10::10/128 |
+| clients_resolve_d3294162 | network | 198.51.100.64/26, 2001:db8:1:20::/64 |
+| clients_time_7358064a | network | 198.51.100.10/32, 2001:db8:1:10::10/128 |
+| clients_time_d3294162 | network | 198.51.100.64/26, 2001:db8:1:20::/64 |
+| dns_zone_cloud_names_hv_7be715be | network | 198.51.100.69/32, 2001:db8:1:20::69/128 |
+| dns_zone_cloud_names_hv_8d26866a | network | 198.51.100.12/32, 2001:db8:1:10::12/128 |
+| dns_zone_lab_names_hv1_7be715be | network | 198.51.100.69/32, 2001:db8:1:20::69/128 |
+| dns_zone_lab_names_hv1_8d26866a | network | 198.51.100.12/32, 2001:db8:1:10::12/128 |
+| egress_admin_d59b2664 | network | 198.51.100.0/26, 2001:db8:1:10::/64 |
+| egress_admin_f3c44c60 | network | 0.0.0.0/0, ::/0 |
+| egress_admin_not_1d6eb5c2 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26, 2001:db8:1:10::/64, 2001:db8:1:20::/64 |
+| egress_office_d3294162 | network | 198.51.100.64/26, 2001:db8:1:20::/64 |
+| egress_office_f3c44c60 | network | 0.0.0.0/0, ::/0 |
+| egress_office_not_1d6eb5c2 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26, 2001:db8:1:10::/64, 2001:db8:1:20::/64 |
 | egress_remote_not_86ce9a48 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
+| ike_in_ports_3793056c | port | 500, 4500 |
+| seat_license_ports_2be2a2bb | port | 5053, 5054 |
 
 ## Outbound NAT
 
