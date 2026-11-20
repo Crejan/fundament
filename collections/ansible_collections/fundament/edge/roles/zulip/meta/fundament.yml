@@ -1,0 +1,11 @@
+---
+# Options the profile row's binding (bind_zulip) alone sets; no level may.
+bound:
+  - zulip_hostname
+  - zulip_oidc_issuer
+  - zulip_oidc_client_id
+  - zulip_oidc_secret
+  - zulip_data_device
+  - zulip_data_mount
+  - zulip_luks_mapper_name
+  - zulip_luks_key

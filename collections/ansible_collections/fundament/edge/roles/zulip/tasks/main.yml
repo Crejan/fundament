@@ -1,0 +1,107 @@
+---
+# Order: the data volume, the installer (first run only), the uploads bind, the restore programs
+# the product's backup role calls, then the IdP login, last so the current issuer wins over whatever
+# a restored /etc/zulip carried. Without an issuer Zulip keeps its own login.
+- name: Install helpers
+  ansible.builtin.apt:
+    name: [ca-certificates, cryptsetup]
+    state: present
+    update_cache: true
+
+- name: Deploy the data volume's key
+  ansible.builtin.copy:
+    content: "{{ zulip_luks_key }}"
+    dest: /root/.zulip-data-luks.key
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: true
+
+- name: Deploy the volume and restore programs
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [fundament-zulip-data-volume, fundament-zulip-uploads, fundament-zulip-dump, fundament-zulip-guard, fundament-zulip-load]
+
+- name: Open the encrypted data volume and bind Postgres onto it
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-zulip-data-volume, "{{ zulip_data_device }}", "{{ zulip_luks_mapper_name }}", "{{ zulip_data_mount }}", /root/.zulip-data-luks.key]
+  register: zulip_volume
+  changed_when: false
+
+- name: Check for an existing deployment
+  ansible.builtin.stat:
+    path: /home/zulip/deployments/current
+  register: zulip_deployment
+
+- name: Download the pinned installer
+  ansible.builtin.get_url:
+    url: "{{ zulip_installer_url }}zulip-server-{{ zulip_version }}.tar.gz"
+    dest: "/root/zulip-server-{{ zulip_version }}.tar.gz"
+    mode: "0644"
+  when: not zulip_deployment.stat.exists
+
+- name: Create the installer's directory
+  ansible.builtin.file:
+    path: /root/zulip-server
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: not zulip_deployment.stat.exists
+
+- name: Unpack the installer
+  ansible.builtin.unarchive:
+    src: "/root/zulip-server-{{ zulip_version }}.tar.gz"
+    dest: /root/zulip-server
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    creates: /root/zulip-server/scripts/setup/install
+  when: not zulip_deployment.stat.exists
+
+# A self-signed certificate: the trusted one is the issuer's, pushed in by the product; certbot
+# would prompt for the ToS and die on EOF.
+- name: Run the installer
+  ansible.builtin.command:
+    argv: [/root/zulip-server/scripts/setup/install, --self-signed-cert,
+           "--email={{ zulip_admin_email }}", "--hostname={{ zulip_hostname }}",
+           --push-notifications, --agree-to-terms-of-service]
+    creates: /home/zulip/deployments/current
+  when: not zulip_deployment.stat.exists
+
+- name: Bind the uploads onto the data volume
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-zulip-uploads, "{{ zulip_data_mount }}"]
+  changed_when: false
+
+- name: Create the dump staging directory
+  ansible.builtin.file:
+    path: /var/lib/zulip-dump
+    state: directory
+    owner: zulip
+    group: zulip
+    mode: "0700"
+
+- name: Configure the IdP login
+  ansible.builtin.blockinfile:
+    path: /etc/zulip/settings.py
+    marker: "# {mark} MANAGED BLOCK: the IdP login (fundament.edge.zulip)"
+    block: "{{ lookup('template', 'zulip-oidc.py.j2') }}"
+  when: zulip_oidc_issuer | length > 0
+  notify: Restart Zulip
+
+- name: Set the IdP client secret
+  ansible.builtin.lineinfile:
+    path: /etc/zulip/zulip-secrets.conf
+    regexp: '^social_auth_oidc_secret\s*='
+    line: "social_auth_oidc_secret = {{ zulip_oidc_secret }}"
+    insertafter: '^\[secrets\]'
+    owner: root
+    group: zulip
+    mode: "0640"
+  no_log: true
+  when: zulip_oidc_issuer | length > 0
+  notify: Restart Zulip

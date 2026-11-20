@@ -1,0 +1,8 @@
+#!/bin/sh
+# The whole instance (database, /etc/zulip secrets, local uploads) to stdout: Zulip's own backup
+# writes a file as the zulip user, so it goes through a staging file first.
+set -eu
+staging=/var/lib/zulip-dump/zulip-backup.tar.gz
+su zulip -c "/home/zulip/deployments/current/manage.py backup --output $staging"
+cat "$staging"
+rm -f "$staging"

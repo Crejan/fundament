@@ -1,0 +1,14 @@
+#!/bin/sh
+# After the installer: bind the uploads onto the data volume, migrating what is there once.
+set -eu
+mount="$1"
+mkdir -p "$mount/uploads" /home/zulip/uploads
+chown zulip:zulip "$mount/uploads" /home/zulip/uploads
+chown postgres:postgres /var/lib/postgresql
+if ! mountpoint -q /home/zulip/uploads; then
+  if [ -n "$(ls -A /home/zulip/uploads)" ] && [ -z "$(ls -A "$mount/uploads")" ]; then
+    cp -a /home/zulip/uploads/. "$mount/uploads/"
+  fi
+  grep -q " /home/zulip/uploads " /etc/fstab || echo "$mount/uploads /home/zulip/uploads none bind,nofail 0 0" >> /etc/fstab
+  mount /home/zulip/uploads
+fi

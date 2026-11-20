@@ -39,7 +39,7 @@ datasets:
     scratch: {quota: 50G}
     mounts: [{host: store, path: /srv/user-scratch}]
 volumes:
-  data: {host: spoke1, mount: /srv/data, size: 100, type: ssd}
+  data: {host: spoke1, mount: /srv/data, size: 100, type: ssd, device: /dev/vdb}
 shares:
   homes:
     service: files

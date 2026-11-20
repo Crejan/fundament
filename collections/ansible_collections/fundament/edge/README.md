@@ -11,6 +11,7 @@ DNS records are `fundament.cloud`'s; the mechanism and what a site provides: `do
 | `acme_run_timer` | The daily timer on the node that carries the issuer's container |
 | `acme_cert` | The consumer of a `share` delivery: mount check, path watcher, reload |
 | `docs_portal` | A `static-site` service: nginx, the promote program, the OIDC gate |
+| `zulip` | A `zulip` service: the chat server on its encrypted volume, its dump and load programs |
 
 | Playbook | What it does |
 |---|---|

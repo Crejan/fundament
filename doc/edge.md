@@ -13,6 +13,7 @@ reasons live in `python/model/src/fundament_model/catalogue/profiles.yml`; optio
 | `acme_cert` | `base`, predicate `acme_share_consumer`, `service` | A host whose certificate arrives by `share` |
 | `nginx_reverse_proxy` | `base`, predicate `reverse_proxy`, `service`, after `acme_cert` | The provider of a `reverse-proxy` service |
 | `docs_portal` | `base`, predicate `static_site`, `service` | The provider of a `static-site` service with a site of its own |
+| `zulip` | `base`, predicate `zulip_provider`, `service`, after `backup` | The provider of a `zulip` service |
 
 The rows follow the service rows: a host gets no edge class, only a service. Their host needs
 `managed` for its `base` profile, and an apt family: another family is refused by name.
@@ -148,6 +149,27 @@ Traps:
   inherited one.
 - The CSP is the control against injected script: no CDN host ever. Vendor a diagram library.
 - The endpoint admits the proxy's segment and nothing wider: it has no TLS and no perimeter.
+
+## zulip
+
+The provider of a `zulip` service, a type with its own nginx on 443 (`trusts_proxy: false`), an `sso`
+client (callback `/complete/oidc/`), a `restore` block and a `chat` delivery. In order: the host's one
+LUKS2 volume opened (formatted only when blank, a foreign signature aborts) and Postgres bound onto it;
+the pinned installer on the first run only, with a self-signed certificate (certbot would prompt for
+the terms and die on EOF); the uploads bound onto the volume, migrated once; `fundament-zulip-dump`,
+`-guard`, `-load` under `/usr/local/sbin` for `fundament.storage.backup`, which a backup entry with
+`source: {service: <chat>}` drives; last the OIDC block, so the current issuer wins over a restored
+`/etc/zulip`.
+
+Bound by `bind_zulip`: the name (the first `via: self` publication, else the host's), the volume's
+device, mount, name and slot `host/<host>/luks-<volume>`, and the issuer, client id (the service
+name) and secret `service/<service>/oidc-client-secret` where the site has an IdP or an external
+issuer; without one Zulip keeps its own login. A host with no volume, more than one, or one without
+`device` is refused: the role does not probe for the disk. Site values: `zulip_admin_email`,
+`zulip_version` (in lockstep with the live server: a restore installs it), `zulip_oidc_display_name`.
+
+Not built: in-place upgrades, the first organisation's creation link (by hand), the trusted
+certificate (the `push` delivery's issuer half, above).
 
 ## What a site provides
 

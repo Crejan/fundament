@@ -78,6 +78,10 @@ profiles:
        os: [debian, ubuntu], bind: pxe_server}
     - {role: fundament.enroll.meshcentral, phase: service, when: remote_console_provider,
        os: [debian, ubuntu], bind: meshcentral}
+    # site-roles: the chat server, where a zulip service row says.
+    - {role: fundament.edge.zulip, phase: service, when: zulip_provider, os: [debian, ubuntu],
+       bind: zulip, after: [fundament.storage.backup],
+       why: "the first run restores through the backup role's units"}
     # Run by its playbook from the controller, before the host has an OS.
     - {role: fundament.enroll.bmc_setup, phase: service, when: bmc_redfish, bind: bmc_setup,
        action: true}

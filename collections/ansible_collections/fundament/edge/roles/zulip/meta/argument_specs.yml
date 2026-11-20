@@ -1,0 +1,58 @@
+---
+# Every input of zulip; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: A Zulip chat server with its encrypted data volume and its dump and load programs
+    description:
+      - The pinned installer with a self-signed certificate, Postgres and uploads bound onto a LUKS2
+        data volume the role opens (formatting it only when blank), the sign-in at the site's issuer,
+        and the three programs the zulip type's restore block names for the backup role.
+    options:
+      zulip_hostname:
+        type: str
+        required: true
+        description: The server's name, the service's publication. Bound.
+      zulip_version:
+        type: str
+        default: "12.1"
+        description: The pinned release; a restore installs this, so it must match the backup's.
+      zulip_installer_url:
+        type: str
+        default: "https://download.zulip.com/server/"
+        description: The release directory; the tarball name is appended.
+      zulip_admin_email:
+        type: str
+        required: true
+        description: The server administrator the installer registers.
+      zulip_oidc_issuer:
+        type: str
+        default: ""
+        description: The site's issuer URL; empty leaves Zulip's own login. Bound.
+      zulip_oidc_client_id:
+        type: str
+        default: ""
+        description: The client the IdP derives for this service, its service name. Bound.
+      zulip_oidc_secret:
+        type: str
+        default: ""
+        description: The derived client's secret, slot service/<service>/oidc-client-secret. Bound.
+      zulip_oidc_display_name:
+        type: str
+        default: Single sign-on
+        description: The login button's label.
+      zulip_data_device:
+        type: str
+        required: true
+        description: The data volume's block device, the volume's device. Bound.
+      zulip_data_mount:
+        type: path
+        default: /opt/zulip-data
+        description: Where the opened volume mounts, the volume's mount; Postgres and uploads are bound onto it. Bound.
+      zulip_luks_mapper_name:
+        type: str
+        default: zulip-data
+        description: The dm-crypt name, the volume's name. Bound.
+      zulip_luks_key:
+        type: str
+        default: ""
+        description: The data volume's passphrase, slot host/<host>/luks-<volume>. Bound.

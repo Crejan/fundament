@@ -126,3 +126,10 @@ wg-listen:
   type: wireguard
   provided_by: {host: fw}
   segments: [uplink]
+# site-roles: the chat server on the cloud VM, its data on the VM's volume, backed up by its dump.
+chat:
+  type: zulip
+  provided_by: {host: spoke1}
+  backup: chat-state
+  publish:
+    - {names: [chat], via: self, endpoint: https, auth: none}

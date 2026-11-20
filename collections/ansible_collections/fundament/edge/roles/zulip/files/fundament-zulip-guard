@@ -1,0 +1,4 @@
+#!/bin/sh
+# Before a load: the restored tarball is applied by Zulip's own restore onto a stopped server.
+set -eu
+/home/zulip/deployments/current/scripts/stop-server

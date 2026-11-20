@@ -1,0 +1,11 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+zulip_version: "12.1"
+zulip_installer_url: "https://download.zulip.com/server/"
+zulip_oidc_issuer: ""
+zulip_oidc_client_id: ""
+zulip_oidc_secret: ""
+zulip_oidc_display_name: Single sign-on
+zulip_data_mount: /opt/zulip-data
+zulip_luks_mapper_name: zulip-data
+zulip_luks_key: ""

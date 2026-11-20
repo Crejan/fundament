@@ -1,0 +1,13 @@
+from zproject.config import get_secret
+
+AUTHENTICATION_BACKENDS = (
+    "zproject.backends.GenericOpenIdConnectBackend",
+)
+SOCIAL_AUTH_OIDC_ENABLED_IDPS = {
+    "idp": {
+        "oidc_url": "{{ zulip_oidc_issuer }}",
+        "display_name": "{{ zulip_oidc_display_name }}",
+        "client_id": "{{ zulip_oidc_client_id }}",
+        "secret": get_secret("social_auth_oidc_secret"),
+    }
+}

@@ -28,3 +28,10 @@ entries:
     timeout: 8h
     stale_after: 2d
     verify: {schedule: weekly, list_command: wiki-list, timeout: 1h, stale_after: 8d}
+  chat-state:
+    host: spoke1
+    source: {service: chat}
+    target: {restic: offsite}
+    schedule: daily
+    timeout: 8h
+    stale_after: 2d

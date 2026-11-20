@@ -1,0 +1,5 @@
+---
+- name: Restart Zulip
+  ansible.builtin.command:
+    argv: [/home/zulip/deployments/current/scripts/restart-server]
+  changed_when: true

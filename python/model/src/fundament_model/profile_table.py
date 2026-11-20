@@ -235,6 +235,8 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "bmc_redfish": bmc_redfish,
     "pxe_provider": lambda site, host: bool(provided(site, host, "pxe")),
     "remote_console_provider": lambda site, host: bool(provided(site, host, "remote-console")),
+    # site-roles: the chat server.
+    "zulip_provider": lambda site, host: _provides_type(site, host, "zulip"),
     # fundament.linux.boot and fundament.workstation
     "own_kernel": kernel_audit,
     "stock_kernel": lambda site, host: not isolated_flavour(site, host),

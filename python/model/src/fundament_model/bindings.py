@@ -606,6 +606,46 @@ def bind_dkms_signing(site: Site, host: str) -> dict[str, Any]:
             "dkms_signing_certificate_ref": f"host/{host}/{DKMS_CERT}"}
 
 
+# site-roles: the chat server.
+def bind_zulip(site: Site, host: str) -> dict[str, Any]:
+    """The server's name (its first `via: self` publication, else the host's), the host's one
+    LUKS volume with its slot, and the sign-in at the site's issuer where it has one."""
+    from .datasets import volumes_on
+    from .idp import _fqdn, has_issuer
+
+    require_host(site, host)
+    svc = _service_on(site, host, "zulip")
+    own = [p for p in svc.publish if p.via == "self"]
+    name = _fqdn(site, own[0].names[0]) if own else fqdn(site, host)
+    vols = volumes_on(site, host)
+    vol = vols[0] if len(vols) == 1 else None
+    no_vol = Refusal(f"service {svc.name}: host {host} keeps the chat's data on exactly one "
+                     f"volume (storage.yml volumes), it has {len(vols)}")
+    idp = has_issuer(site)
+    return {
+        "zulip_hostname": name or Refusal(
+            f"service {svc.name}: host {host} has no name on a zoned segment and the service no "
+            "publication via self; the installer registers the name"),
+        "zulip_data_device": (vol.device or Refusal(
+            f"volume {vol.name}: state its device; the chat server does not probe for it"))
+        if vol else no_vol,
+        "zulip_data_mount": vol.mount if vol else no_vol,
+        "zulip_luks_mapper_name": vol.name if vol else no_vol,
+        "zulip_luks_key": Lookup(f"host/{host}/luks-{vol.name}") if vol else no_vol,
+        "zulip_oidc_issuer": idp_issuer(site).url if idp else "",
+        "zulip_oidc_client_id": svc.name if idp else "",
+        "zulip_oidc_secret": Lookup(f"service/{svc.name}/oidc-client-secret") if idp else "",
+    }
+
+
+# site-roles: the out-of-tree modules the board needs.
+def bind_dkms_module(site: Site, host: str) -> dict[str, Any]:
+    """The hardware row's `modules`; their packages are the row's params."""
+    require_host(site, host)
+    hw = _hardware(site, host)
+    return {"dkms_module_modules": list(hw.modules) if hw else []}
+
+
 # --- fundament.virt ---------------------------------------------------------------------
 
 

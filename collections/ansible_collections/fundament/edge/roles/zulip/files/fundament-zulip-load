@@ -1,0 +1,8 @@
+#!/bin/sh
+# Zulip's supported restore, non-interactive. Argument: the staging directory the backup role
+# restored into; the newest tarball in it is loaded.
+set -eu
+staging="$1"
+tarball=$(find "$staging" -name 'zulip-backup*.tar.gz' -print | head -n 1)
+[ -n "$tarball" ] || { echo "fundament-zulip-load: no zulip-backup*.tar.gz under $staging" >&2; exit 1; }
+printf 'y\n' | /home/zulip/deployments/current/scripts/setup/restore-backup "$tarball"

@@ -590,3 +590,19 @@ dns-zone:
     ttl: {type: int, default: 60}
     # A static source's records: {name, type, value}, name relative to the zone.
     records: {type: rows, default: []}
+
+# fundament.edge, site-roles: the chat server; its own installer and nginx answer 443, it signs
+# its users in at the site's issuer, and its backup is its own dump (the restore block).
+zulip:
+  description: A Zulip chat server; its nginx answers 443 itself.
+  endpoints:
+    https: {port: 443, proto: tcp}
+  units: [zulip.service]
+  own_auth: true
+  trusts_proxy: false
+  sso: {protocol: oidc, callback: /complete/oidc/, backchannel_logout: false, session_revoke: {by: mail}}
+  restore: {dump: fundament-zulip-dump, guard: fundament-zulip-guard, load: fundament-zulip-load}
+  deliveries:
+    chat: {order: 110, keyed_by: mail, on: [onboard, offboard]}
+  observability:
+    units: [zulip.service]
