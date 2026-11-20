@@ -72,3 +72,16 @@ def test_a_cpu_no_row_carries_stops(site_dir):
 
 def test_a_refused_login_is_an_http_error_of_the_enroll_client():
     assert redfish.http_error() is urllib.error.HTTPError
+
+
+def test_a_board_in_two_cpu_variants_loads_and_adopt_picks_by_the_cpu(site_dir):
+    catalogue = site_dir / "catalogue"
+    with (catalogue / "cpus.yml").open("a") as out:
+        out.write("example-cpu32:\n  model: Example CPU 32\n  cores: 32\n  base_mhz: 2000\n")
+    server = (catalogue / "hardware" / "generic-server.yml").read_text()
+    (catalogue / "hardware" / "generic-server-32.yml").write_text(
+        server.replace("cpu: example-cpu16", "cpu: example-cpu32"))
+    site = load_site(site_dir)
+    assert adopt.match_hardware(site, facts(bmc_tree(BMC, NICS, cpu="Example CPU 32"))
+                                ).name == "generic-server-32"
+    assert adopt.match_hardware(site, facts(bmc_tree(BMC, NICS))).name == "generic-server"

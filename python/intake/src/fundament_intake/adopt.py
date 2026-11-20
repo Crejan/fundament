@@ -156,15 +156,27 @@ def find_bmc(site: Site, snap: Snapshot, deps: Deps, bmc_ip: str | None, emit: E
 
 # --- the catalogue ----------------------------------------------------------------------
 
+def _plain(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
 def match_hardware(site: Site, facts: redfish.Facts) -> HardwareProfile:
-    """The one hardware row for the machine: its `model` text in the system's or a chassis's
-    model, then the row whose CPU the BMC reports; a CPU-less row only where no row's CPU
-    matches. Anything else stops: a host converged on the wrong row runs green on defaults."""
+    """The one hardware row for the machine: its manufacturer the system's (where the BMC
+    reports one; spacing and case aside, either within the other), its `model` text in the
+    system's or a chassis's model, then the row whose CPU the BMC reports; a CPU-less row only
+    where no row's CPU matches. Anything else stops: a host converged on the wrong row runs
+    green on defaults."""
     texts = [facts.model.lower()] + [str(c.get("model") or "").lower() for c in facts.chassis]
+    maker = _plain(facts.manufacturer)
     rows = [p for p in site.catalogue.hardware.values()
-            if p.bmc and p.model and any(p.model.lower() in t for t in texts if t)]
+            if p.bmc and p.model and any(p.model.lower() in t for t in texts if t)
+            and (not maker or not _plain(p.manufacturer) or _plain(p.manufacturer) in maker
+                 or maker in _plain(p.manufacturer))]
     if not rows:
-        raise IntakeError(UNKNOWN_BOARD, f"model {facts.model!r} is no hardware row with a BMC")
+        boards = [p.name for p in site.catalogue.hardware.values() if p.bmc]
+        raise IntakeError(UNKNOWN_BOARD, f"{facts.manufacturer or 'unknown maker'} model "
+                          f"{facts.model!r} is no hardware row with a BMC "
+                          f"(candidates: {', '.join(boards) or 'none'})")
     cpus = [c.lower() for c in facts.cpus]
 
     def cpu_matches(p: HardwareProfile) -> bool:

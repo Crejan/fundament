@@ -669,13 +669,16 @@ def _validate(c: Check, cat: Catalogue) -> None:
         for implied in cls.implies:
             if implied not in cat.classes:
                 c.add(f"class {cls.name}: implies {implied}, which is no class")
-    models: dict[tuple[str, str], str] = {}
+    models: dict[tuple[str, str, str | None], str] = {}
     for profile in cat.hardware.values():
-        # manufacturer + model is the natural key an inventory export uses.
-        other = models.setdefault((profile.manufacturer, profile.model), profile.name)
+        # manufacturer + model + CPU is what a BMC reports and adopt matches on: a board ships
+        # in CPU variants, and the CPU row is what tells them apart.
+        other = models.setdefault((profile.manufacturer, profile.model, profile.cpu),
+                                  profile.name)
         if other != profile.name:
-            c.add(f"hardware {profile.name}: {profile.manufacturer} {profile.model} is "
-                  f"hardware {other}'s already")
+            with_cpu = f" with cpu {profile.cpu}" if profile.cpu else " without a cpu"
+            c.add(f"hardware {profile.name}: {profile.manufacturer} {profile.model}{with_cpu} "
+                  f"is hardware {other}'s already")
         role_values(c, cat.roles, profile.params, f"hardware {profile.name}")
     owners: dict[str, str] = {}
     for role in cat.roles.values():

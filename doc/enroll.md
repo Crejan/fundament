@@ -219,9 +219,11 @@ reserved at another address.
    three 401s in a row stop before the BMC locks the account; two working logins stop.
 3. A facts record (every Redfish answer, the lockout policy, `ipmitool fru print`, where the carton
    serial appears) goes to a 0600 file in the temp directory whatever happens.
-4. The hardware row: its `model` text in the system's or a chassis's model; among those, the one
-   whose CPU row's `model` the BMC reports, else the one row without a CPU. Anything else stops: a
-   host on the wrong row converges green on defaults.
+4. The hardware row: its `manufacturer` the system's (case and spacing aside, where the BMC reports
+   one), its `model` text in the system's or a chassis's model; among those, the one whose CPU
+   row's `model` the BMC reports, else the one row without a CPU. Anything else stops,
+   `unknown-board` or `cpu-variant` with the candidate rows: a host on the wrong row converges
+   green on defaults.
 5. Interfaces: each `onboard_nics` port at the BMC's MAC plus its offset, placed where an
    `Onboard_*` interface reports it, else a commented TODO with the expected MAC; an `Onboard_*`
    port the row does not name stops. Every other reported port is `<--addin-prefix><n>` (default

@@ -97,7 +97,7 @@ tests.
   `fundament_site_dir`), and two roles sharing one are refused, at the build
   and at load.
 - `hardware/<profile>.yml` - per profile: `manufacturer`, `model` (unique
-  together), `description`, `firmware` (`efi` or `bios`), `tpm`, optional
+  together with `cpu`: a board's CPU variants are rows of their own), `description`, `firmware` (`efi` or `bios`), `tpm`, optional
   `bmc` (`{protocol}`), `memory` (MiB) with `memory_reserve` (MiB the host
   keeps for its OS and the ZFS ARC: below `memory`, refused without it;
   absent, the product's default of 2 GiB plus a tenth of the memory),
