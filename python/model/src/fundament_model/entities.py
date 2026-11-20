@@ -311,6 +311,9 @@ class ServiceType:
     tls_front: bool = False
     # lab-fix-d: endpoints never published and never opened to a foreign source.
     private_endpoints: tuple[str, ...] = ()
+    # Where a provider's server reads its certificate: {key, chain, reload}; None: the type
+    # takes no delivered certificate (cert_receive).
+    certificate: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,7 @@
 # zulip
 
-A `zulip` service: the pinned installer with a self-signed certificate (the trusted one is the
-issuer's `push` delivery), Postgres and uploads bound onto a LUKS2 data volume the role opens
+A `zulip` service: the pinned installer with a self-signed certificate (the trusted one replaces it
+through `cert_receive`, by the type's `certificate` block), Postgres and uploads bound onto a LUKS2 data volume the role opens
 (formatting it only when blank), the sign-in at the site's issuer, and the three programs the
 type's `restore` block names for `fundament.storage.backup` (dump, guard, load).
 

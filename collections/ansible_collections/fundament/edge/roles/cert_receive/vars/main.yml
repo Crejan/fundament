@@ -1,0 +1,4 @@
+---
+# The model's command account (service type acme-issuer).
+cert_receive_user: cert-push
+cert_receive_home: /var/lib/cert-push

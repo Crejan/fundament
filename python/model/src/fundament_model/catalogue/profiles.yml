@@ -82,6 +82,11 @@ profiles:
     - {role: fundament.edge.zulip, phase: service, when: zulip_provider, os: [debian, ubuntu],
        bind: zulip, after: [fundament.storage.backup],
        why: "the first run restores through the backup role's units"}
+    # A delivered certificate where its server reads it: pushed by the issuer, or signed by the
+    # site CA at this converge.
+    - {role: fundament.edge.cert_receive, phase: service, when: cert_receiver,
+       os: [debian, ubuntu], bind: cert_receive, after: [fundament.linux.host_kit,
+       fundament.edge.zulip], why: "the receiver is a kit program; it replaces the installer's pair"}
     # Run by its playbook from the controller, before the host has an OS.
     - {role: fundament.enroll.bmc_setup, phase: service, when: bmc_redfish, bind: bmc_setup,
        action: true}

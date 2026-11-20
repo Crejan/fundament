@@ -1,0 +1,101 @@
+---
+# The push delivery: key and chain to each consumer's cert-push account, whose forced command
+# checks and installs them. At every converge, after the renewal sweep above, so a renewed
+# certificate reaches its consumer the same run.
+- name: Ensure the ssh directory exists
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Deploy the push key
+  ansible.builtin.copy:
+    content: "{{ acme_issuer_push_key }}\n"
+    dest: /root/.ssh/id_cert_push
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: true
+
+# Read from THIS host: it is the one that dials, so an empty keyscan is the first proof the
+# path is not open yet.
+- name: Read each consumer's SSH host key
+  ansible.builtin.command:
+    argv: [ssh-keyscan, -T, "{{ acme_issuer_connect_timeout }}", -t, ed25519, -p, "{{ item.port }}", "{{ item.host }}"]
+  register: acme_issuer_keyscan
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  loop: "{{ acme_issuer_push }}"
+  loop_control:
+    label: "{{ item.host }}"
+
+- name: Require every consumer to have answered the keyscan
+  ansible.builtin.assert:
+    that: item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | list | length > 0
+    fail_msg: >-
+      {{ item.item.host }} did not answer an ssh-keyscan from the issuer: the derived flow from
+      the issuer to its ssh endpoint is not rendered yet, or its sshd is down.
+    quiet: true
+  loop: "{{ acme_issuer_keyscan.results }}"
+  loop_control:
+    label: "{{ item.item.host }}"
+
+- name: Pin each consumer's host key
+  ansible.builtin.known_hosts:
+    name: "{{ item.item.host }}"
+    key: "{{ item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | first }}"
+    path: "{{ acme_issuer_push_known_hosts }}"
+    state: present
+  loop: "{{ acme_issuer_keyscan.results }}"
+  loop_control:
+    label: "{{ item.item.host }}"
+
+- name: Read each pushed certificate
+  ansible.builtin.slurp:
+    src: "{{ acme_issuer_share_dir }}/{{ item.0.primary }}/{{ item.1 }}"
+  register: acme_issuer_pushed
+  no_log: true
+  loop: "{{ acme_issuer_push | product(['server.key', 'fullchain.pem']) | list }}"
+  when: not ansible_check_mode
+
+- name: Say what the real run pushes
+  ansible.builtin.debug:
+    msg: "{{ item.primary }}: key and chain to {{ item.user }}@{{ item.host }}, installed where they differ"
+  loop: "{{ acme_issuer_push }}"
+  loop_control:
+    label: "{{ item.primary }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Push each certificate
+  ansible.builtin.command:
+    argv: [ssh, -i, /root/.ssh/id_cert_push, -o, BatchMode=yes, -o, IdentitiesOnly=yes,
+           -o, "UserKnownHostsFile={{ acme_issuer_push_known_hosts }}", -o, StrictHostKeyChecking=yes,
+           -o, "ConnectTimeout={{ acme_issuer_connect_timeout }}", -p, "{{ item.port }}",
+           "{{ item.user }}@{{ item.host }}"]
+    stdin: "{{ {'key': _files[0].content | b64decode, 'fullchain': _files[1].content | b64decode} | to_json }}"
+  vars:
+    _files: "{{ acme_issuer_pushed.results | selectattr('item.0.primary', 'equalto', item.primary) | list }}"
+  register: acme_issuer_push_result
+  changed_when: acme_issuer_push_result.stdout == 'installed'
+  failed_when: false
+  no_log: true  # stdin carries the key
+  loop: "{{ acme_issuer_push }}"
+  loop_control:
+    label: "{{ item.primary }}"
+  when: not ansible_check_mode
+
+# The receiver's refusal names what was wrong and never the key: shown here, where no_log
+# above would hide it.
+- name: Require every consumer to have taken its certificate
+  ansible.builtin.assert:
+    that: item.rc == 0
+    fail_msg: "{{ item.item.user }}@{{ item.item.host }}: {{ item.stderr | default('') | trim or 'exit ' ~ item.rc }}"
+    quiet: true
+  loop: "{{ acme_issuer_push_result.results }}"
+  loop_control:
+    label: "{{ item.item.primary }}"
+  when: not ansible_check_mode

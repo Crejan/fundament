@@ -1,0 +1,7 @@
+---
+cert_receive_reload: []
+cert_receive_key: ""
+cert_receive_from: ""
+cert_receive_expiry_days: 365
+cert_receive_days: 365
+cert_receive_renew_days: 30

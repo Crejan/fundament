@@ -27,8 +27,8 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| command-anchor-sync-anchor1-spoke1 | host spoke1 | service sshd | allow | tcp/22 | router, host | command-account | Callers of anchor-sync reach anchor1. |
 | command-cert-push-spoke1-acme1 | host acme1 | service sshd | allow | tcp/22 | router, host | command-account | Callers of cert-push reach spoke1. |
+| command-anchor-sync-anchor1-spoke1 | host spoke1 | service sshd | allow | tcp/22 | router, host | command-account | Callers of anchor-sync reach anchor1. |
 | command-diag-agent-anchor1 | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach anchor1. |
 | command-diag-agent-desk1 | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach desk1. |
 | command-diag-agent-dir1 | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach dir1. |
@@ -262,8 +262,8 @@ flowchart LR
 
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| command-anchor-sync-anchor1-spoke1 | command-account | host spoke1 | service sshd | allow | tcp/22 | normal | router, host |
 | command-cert-push-spoke1-acme1 | command-account | host acme1 | service sshd | allow | tcp/22 | normal | router, host |
+| command-anchor-sync-anchor1-spoke1 | command-account | host spoke1 | service sshd | allow | tcp/22 | normal | router, host |
 | command-diag-agent-anchor1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |
 | command-diag-agent-desk1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |
 | command-diag-agent-dir1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |

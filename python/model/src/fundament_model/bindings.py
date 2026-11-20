@@ -37,7 +37,14 @@ from .datasets import (
 from .dns_zone import forwards as zone_forwards
 from .dns_zone import token_ref as zone_token_ref
 from .dns_zone import zones as dns_zones
-from .edge import CERT_MOUNT, certificates, is_proxy, network_allow, publications
+from .edge import (
+    CERT_MOUNT,
+    SITE_CA,
+    certificates,
+    is_proxy,
+    network_allow,
+    publications,
+)
 from .entities import (
     ACCESS_ALL,
     BACKUP_KEEP,
@@ -1497,6 +1504,8 @@ def bind_acme_issuer(site: Site, host: str) -> dict[str, Any]:
     provider = _acme_provider(site)
     challenge = provider.get("challenge", "dns-01")
     placed = site.hosts[host].kind == "container" and site.hosts[host].placement is not None
+    pushed = [c for c in certificates(site) if c.issuer == host and c.delivery == "push"
+              and received_certificate(site, c.host) is not None]
     server: str | Refusal = str(provider["directory"]) if placed else Refusal(
         f"service {issuer.name}: the issuer runs in a container its node's timer starts")
     return {
@@ -1509,6 +1518,50 @@ def bind_acme_issuer(site: Site, host: str) -> dict[str, Any]:
         "acme_issuer_dns_env": Lookup(f"service/{issuer.name}/dns-env"),
         "acme_issuer_key_length": str(provider.get("key_type", "ec-256")),
         "acme_issuer_contact": str(provider.get("contact") or site.info.contact or ""),
+        "acme_issuer_push": [{"primary": c.primary, "host": _reach(site, c.host),
+                              "user": CERT_PUSH_ACCOUNT, "port": _SSH_PORT} for c in pushed],
+        "acme_issuer_push_key": (Lookup(f"account/{CERT_PUSH_ACCOUNT}/ssh-key") if pushed
+                                 else ""),
+    }
+
+
+def cert_places(site: Site, host: str) -> list[dict[str, Any]]:
+    """Where the servers of the host's services read a delivered certificate: each type's
+    `certificate` block, once."""
+    out: list[dict[str, Any]] = []
+    for svc in site.services.values():
+        stype = site.catalogue.service_types.get(svc.type)
+        if stype and stype.certificate and host in providers(site, svc.name) \
+                and stype.certificate not in out:
+            out.append(stype.certificate)
+    return out
+
+
+def received_certificate(site: Site, host: str) -> Any:
+    """The host's certificate a receiver installs: pushed by the issuer or signed by the site
+    CA, where a type the host provides says where its server reads one; None otherwise."""
+    if not cert_places(site, host):
+        return None
+    return next((c for c in certificates(site) if c.host == host
+                 and c.delivery in ("push", SITE_CA)), None)
+
+
+def bind_cert_receive(site: Site, host: str) -> dict[str, Any]:
+    """The certificate's names and how it arrives, where its servers read it and what
+    reloads, and for a push the issuer's key line on the receiving account."""
+    cert = received_certificate(site, host)
+    places = cert_places(site, host)
+    acct = _account_on(site, host, CERT_PUSH_ACCOUNT)
+    push = cert.delivery == "push"
+    return {
+        "cert_receive_mode": cert.delivery,
+        "cert_receive_names": [cert.primary, *cert.sans],
+        "cert_receive_places": [{"key": p["key"], "chain": p["chain"]} for p in places],
+        "cert_receive_reload": list(dict.fromkeys(u for p in places for u in p["reload"])),
+        "cert_receive_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "cert_receive_key": site.account_public.get(CERT_PUSH_ACCOUNT, "") if push else "",
+        "cert_receive_from": ",".join(acct.sources) if acct and push else "",
+        "cert_receive_expiry_days": acct.expiry_days if acct else 365,
     }
 
 
@@ -2307,6 +2360,7 @@ KIT_PREFIX = f"{HOST_KIT}.host_kit_prefix"
 # The ssh port a mirror dials: the ssh service type's own.
 _SSH_PORT = 22
 LOG_PULL_ACCOUNT = "log-pull"
+CERT_PUSH_ACCOUNT = "cert-push"  # the acme-issuer type's push receiver
 # A log-source pack's freshness series are the puller's, not the source's: the sink's host.
 _PACK_HOST_TYPE = {"log-pull": "syslog"}
 

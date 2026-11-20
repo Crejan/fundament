@@ -222,3 +222,33 @@ def test_a_publication_at_a_path_under_the_proxys_own_name(copy):
 def test_an_idp_without_its_tls_front_is_refused(copy, rel, old, new, problem):
     copy.replace(rel, old, new)
     fails(copy, problem)
+
+
+def test_a_pushed_certificate_reaches_where_the_chat_server_reads_it(copy):
+    from fundament_model.bindings import bind_acme_issuer, bind_cert_receive
+    from fundament_model.people import grants_on
+
+    copy.append("services.yml", "chat:\n  type: zulip\n  provided_by: {host: spoke1}\n"
+                "  segments: [remote]\n  tls: acme\n"
+                "  publish:\n    - {names: [chat], via: self, endpoint: https, auth: none, "
+                "listen: remote}\n")
+    copy.replace("people.yml", "wiki-account: true}", "wiki-account: true, chat: false}")
+    copy.replace("people.yml", "wiki-account: false}", "wiki-account: false, chat: false}")
+    copy.append("hosts/spoke1.yml", "params:\n  fundament.edge.zulip.zulip_admin_email: "
+                "chat-admin@example.org\n")
+    key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdl2FUmF7jzWqd3GpD4c0hWk1Q4b3s0NMNgYlFvC3Lc issuer"
+    (copy.root / "public" / "account" / "cert-push").mkdir(parents=True)
+    (copy.root / "public" / "account" / "cert-push" / "ssh-key.pub").write_text(key + "\n")
+    site = copy.load()
+    bound = bind_cert_receive(site, "spoke1")
+    assert (bound["cert_receive_mode"], bound["cert_receive_reload"]) == ("push",
+                                                                          ["nginx.service"])
+    assert "chat.example.org" in bound["cert_receive_names"]
+    assert bound["cert_receive_places"] == [{"key": "/etc/ssl/private/zulip.key",
+                                             "chain": "/etc/ssl/certs/zulip.combined-chain.crt"}]
+    assert bound["cert_receive_key"] == key
+    push = bind_acme_issuer(site, "acme1")["acme_issuer_push"]
+    assert [(p["primary"], p["user"]) for p in push] == [("pages.example.org", "cert-push")]
+    # The receiver's sudo grant follows the account onto the consumer, not the issuer.
+    assert [g.name for g in grants_on(site, "spoke1") if g.name == "cert-install"]
+    assert not [g.name for g in grants_on(site, "acme1") if g.name == "cert-install"]

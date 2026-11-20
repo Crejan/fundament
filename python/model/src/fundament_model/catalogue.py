@@ -69,7 +69,7 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy",
-             "tls_front", "private_endpoints")
+             "tls_front", "private_endpoints", "certificate")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts", "kernel",
               "resolver")
@@ -178,7 +178,8 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             infopipe_readers=c.names(spec, "infopipe_readers", here, pattern=LOGIN),
             proxy=c.flag(spec, "proxy", here),
             tls_front=c.flag(spec, "tls_front", here),
-            private_endpoints=c.names(spec, "private_endpoints", here))
+            private_endpoints=c.names(spec, "private_endpoints", here),
+            certificate=_certificate(c, spec.get("certificate"), here))
     return out
 
 
@@ -205,6 +206,19 @@ def _realm_ca(c: Check, raw: Any, where: str, units: tuple[str, ...]
               f"({', '.join(units) or 'none'})")
         return None
     return restart
+
+
+def _certificate(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
+    """`certificate: {key, chain, reload}`: where a provider's server reads its key and its
+    certificate chain, and the units reloaded when they change (cert_receive)."""
+    here = f"{where} certificate"
+    if raw is None or not c.mapping(raw, here, ("key", "chain", "reload")):
+        return None
+    paths = {k: c.text(raw, k, here) or "" for k in ("key", "chain")}
+    for key, path in paths.items():
+        if not path.startswith("/") or any(ch < " " for ch in path):
+            c.add(f"{here}: {key} {path!r} is not an absolute path")
+    return {**paths, "reload": c.names(raw, "reload", here, pattern=UNIT)}
 
 
 def _directory(c: Check, raw: Any, where: str) -> dict[str, Any] | None:

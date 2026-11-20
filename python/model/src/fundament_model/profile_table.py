@@ -228,6 +228,7 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "acme_issuer_node": lambda site, host: bool(bindings.issuer_guests(site, host)),
     "acme_share_consumer": lambda site, host: any(
         c.host == host and c.delivery == "share" for c in certificates(site)),
+    "cert_receiver": lambda site, host: bindings.received_certificate(site, host) is not None,
     "static_site": lambda site, host: any(
         host in providers(site, s.name) and bindings.local_sites(s)
         for s in site.services.values() if s.type == "static-site"),

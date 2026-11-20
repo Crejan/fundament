@@ -57,6 +57,7 @@ def test_pyproject_contract():
         "fundament-dns-zone-sync": "fundament_host.dns_zone.sync:main",
         "fundament-dns-source-static": "fundament_host.dns_zone.static:main",
         "fundament-dns-source-verda": "fundament_host.dns_zone.verda:main",
+        "fundament-cert-receive": "fundament_host.cert_receive:main",
         "fundament-nic-tune": "fundament_host.nictune:main"}
     assert "version" not in project.get("dynamic", [])
 

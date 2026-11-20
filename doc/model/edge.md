@@ -81,9 +81,17 @@ consumer by a derived delivery:
   path) is mounted read-only into the consumer, its own directory only, at `/etc/ssl/acme`, by a derived mount row
   ([virt.md#mount-rows](virt.md#mount-rows)); a share delivery without such a
   dataset is refused;
-- `push` everywhere else: the receiving half is a command account `at:
-  push-consumers` on each consumer host
-  ([people.md#command-accounts](people.md#command-accounts)).
+- `push` everywhere else: the receiving half is the `acme-issuer` type's
+  command account `cert-push`, `at: push-consumers` on each consumer host
+  ([people.md#command-accounts](people.md#command-accounts)), with its
+  grant `cert-install`; the issuer sends key and chain at its converge
+  ([../edge.md#cert_receive](../edge.md#cert_receive)).
+
+`tls: internal-ca` gives the provider a certificate for the same names,
+delivery `site-ca`: signed by the site CA on the controller at the
+provider's converge. Either delivery is installed where the provider's
+type says (`certificate: {key, chain, reload}`); a type without that block
+takes none and its certificate stays in the store.
 
 `certificates(site)` gives, per consumer host, the primary name, the SANs
 (every alias and every redirect name the proxy answers), the delivery, the

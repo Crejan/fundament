@@ -10,6 +10,7 @@ DNS records are `fundament.cloud`'s; the mechanism and what a site provides: `do
 | `acme_issuer` | The one ACME client, on the `acme-issuer` service's host |
 | `acme_run_timer` | The daily timer on the node that carries the issuer's container |
 | `acme_cert` | The consumer of a `share` delivery: mount check, path watcher, reload |
+| `cert_receive` | The receiver of a `push` or `site-ca` delivery, where the type's server reads it |
 | `docs_portal` | A `static-site` service: nginx, the promote program, the OIDC gate |
 | `zulip` | A `zulip` service: the chat server on its encrypted volume, its dump and load programs |
 

@@ -1,0 +1,56 @@
+---
+# Every input of cert_receive; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: A delivered certificate where the host's servers read it
+    description:
+      - The receiving half of a certificate delivery. `push`, an ACME certificate the issuer
+        sends over the cert-push account, installed by the kit program the account's forced
+        command runs; `site-ca`, a key made here and signed by the site CA on the controller
+        at this converge. Either way the key and chain land where the service type's
+        `certificate` block says and its units reload.
+    options:
+      cert_receive_mode:
+        type: str
+        required: true
+        choices: [push, site-ca]
+        description: How the certificate arrives, the certificate's delivery. Bound.
+      cert_receive_names:
+        type: list
+        elements: str
+        required: true
+        description: The names the certificate carries, the primary first. Bound.
+      cert_receive_places:
+        type: list
+        elements: dict
+        required: true
+        description: "Each {key, chain}: where a server of the host reads them, the service types' certificate blocks. Bound."
+      cert_receive_reload:
+        type: list
+        elements: str
+        default: []
+        description: The units reloaded when the pair changes. Bound.
+      cert_receive_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, the receiver's home. Bound.
+      cert_receive_key:
+        type: str
+        default: ""
+        description: The issuer's public key line on the cert-push account; empty leaves no key. Bound.
+      cert_receive_from:
+        type: str
+        default: ""
+        description: from= of the key line, comma-separated. Bound.
+      cert_receive_expiry_days:
+        type: int
+        default: 365
+        description: Lifetime of the key line. Bound.
+      cert_receive_days:
+        type: int
+        default: 365
+        description: Validity of a site-CA certificate.
+      cert_receive_renew_days:
+        type: int
+        default: 30
+        description: A site-CA certificate with fewer days left is signed again at converge.

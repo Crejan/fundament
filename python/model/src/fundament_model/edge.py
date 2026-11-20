@@ -13,6 +13,8 @@ from .resolve import extra_fqdn, host_addresses, site_addresses
 
 # Where a share consumer finds its certificate: the guest's mount and acme_cert's input.
 CERT_MOUNT = "/etc/ssl/acme"
+SITE_CA_TLS = "internal-ca"  # a service's tls whose certificate the site CA signs
+SITE_CA = "site-ca"  # its delivery: signed on the controller at the consumer's converge
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,7 @@ class Certificate:
     host: str  # the consumer
     primary: str
     sans: tuple[str, ...]  # every name but the primary, redirect names included
-    delivery: str  # share, push, self
+    delivery: str  # share, push, self, site-ca
     issuer: str | None  # the issuing host; None for self
     units: tuple[str, ...]  # what reloads on a new certificate
 
@@ -178,10 +180,12 @@ def delivery(site: Site, host: str, declared: str | None) -> str:
 
 def certificates(site: Site) -> list[Certificate]:
     """Per consumer host, one ACME certificate: a proxy's for every name and alias it
-    publishes and every redirect it answers, a self-publishing service's for its own."""
-    by_host: dict[str, dict[str, Any]] = {}
+    publishes and every redirect it answers, a self-publishing service's for its own. A
+    service with `tls: internal-ca` adds one the site CA signs at the host's converge
+    (delivery `site-ca`, no issuer host), after the host's ACME one."""
+    by_host: dict[tuple[str, str], dict[str, Any]] = {}
     for svc in site.services.values():
-        if svc.tls != "acme":
+        if svc.tls not in ("acme", SITE_CA_TLS):
             continue
         names: list[str] = []
         if is_proxy(site, svc):
@@ -193,18 +197,20 @@ def certificates(site: Site) -> list[Certificate]:
         names += [n for pub in svc.publish if pub.via == "self"
                   for n in (*pub.names, *pub.aliases)]
         for host in providers(site, svc.name):
-            entry = by_host.setdefault(host, {"names": [], "units": [], "declared": None})
+            entry = by_host.setdefault((host, svc.tls),
+                                       {"names": [], "units": [], "declared": None})
             entry["names"] += [n for n in names if n not in entry["names"]]
             entry["units"] += [u for u in svc.units if u not in entry["units"]]
             entry["declared"] = entry["declared"] or svc.delivery
     out = []
-    for host, entry in sorted(by_host.items()):
+    for (host, tls), entry in sorted(by_host.items(),
+                                     key=lambda kv: (kv[0][0], kv[0][1] != "acme")):
         if not entry["names"]:
             continue
         fqdns = [_fqdn(site, n) for n in entry["names"]]
-        how = delivery(site, host, entry["declared"])
+        how = SITE_CA if tls == SITE_CA_TLS else delivery(site, host, entry["declared"])
         out.append(Certificate(host, fqdns[0], tuple(fqdns[1:]), how,
-                               None if how == "self" else _issuer(site),
+                               None if how in ("self", SITE_CA) else _issuer(site),
                                tuple(entry["units"])))
     return out
 

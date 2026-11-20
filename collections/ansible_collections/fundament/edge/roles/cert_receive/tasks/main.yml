@@ -1,0 +1,32 @@
+---
+# A delivered certificate where the host's servers read it, installed by the kit's receiver in
+# both modes. push: the issuer sends it at its own converge, through the cert-push account;
+# site-ca: a key kept here, signed by the site CA on the controller at this converge.
+- name: Install openssl and sudo
+  ansible.builtin.apt:
+    name: [openssl, sudo]
+    state: present
+    cache_valid_time: 3600
+
+- name: Put the receiver on the path
+  ansible.builtin.file:
+    src: "{{ cert_receive_kit_prefix }}/current/venv/bin/fundament-cert-receive"
+    dest: /usr/local/sbin/fundament-cert-receive
+    state: link
+    force: true
+
+- name: Write the receiver's settings
+  ansible.builtin.template:
+    src: cert-receive.json.j2
+    dest: /etc/fundament/cert-receive.json
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Receive by push
+  ansible.builtin.include_tasks: push.yml
+  when: cert_receive_mode == 'push'
+
+- name: Sign with the site CA
+  ansible.builtin.include_tasks: site_ca.yml
+  when: cert_receive_mode == 'site-ca'

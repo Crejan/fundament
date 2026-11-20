@@ -178,6 +178,10 @@
   loop_control:
     label: "{{ item.primary }}"
 
+- name: Push each certificate to its consumer
+  ansible.builtin.include_tasks: push.yml
+  when: acme_issuer_push | length > 0
+
 - name: Deploy acme-run oneshot service
   ansible.builtin.template:
     src: acme-run.service.j2

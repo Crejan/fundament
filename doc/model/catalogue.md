@@ -181,6 +181,10 @@ when the trust changes; unit names checked at load, since a site
 catalogue may declare types, and each must be one of the type's own
 `units`, since `ca_trust` restarts by name;
 [../identity/ca_trust.md](../linux.md#ca_trust)) and
+`certificate: {key, chain, reload}` (where a provider's server reads a
+delivered certificate and the units reloaded when it changes, unit names
+checked at load; `fundament.edge.cert_receive`,
+[../edge.md#cert_receive](../edge.md#cert_receive)),
 `infopipe_readers: [login]` (the service's logins that read user
 attributes over SSSD's InfoPipe;
 [../identity/identity_client.md#what-the-binding-emits](../linux.md#identity_client))

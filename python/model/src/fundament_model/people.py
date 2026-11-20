@@ -224,7 +224,15 @@ def _grant_applies(site: Site, grant: Grant, host: str, have: frozenset[str]) ->
     if grant.hosts is not None:
         return bool(have & set(grant.hosts)) or (
             INFRASTRUCTURE in grant.hosts and host in infrastructure(site))
-    return grant.origin is None or host in entry_hosts(site, grant.origin)
+    if grant.origin is None:
+        return True
+    # A grant for its block's command account is where the account is: on the push consumers
+    # for one `at: push-consumers`, never on the type's own providers.
+    if any(acct.origin == grant.origin and acct.name == grant.account
+           for _, block in catalogue_command_blocks(site) for acct in block.values()):
+        return any(a.origin == grant.origin and a.name == grant.account
+                   for a in command_accounts(site, host))
+    return host in entry_hosts(site, grant.origin)
 
 
 def grants_on(site: Site, host: str) -> list[Grant]:

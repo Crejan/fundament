@@ -22,12 +22,6 @@ edge-node:
   kinds: [cloud_vm]
   implies: [managed]
   profiles: [edge]
-  command_accounts:
-    cert-push:
-      command: /usr/local/sbin/cert-receive
-      from: {type: acme-issuer}
-      expiry_days: 365
-      at: push-consumers
 rack-server:
   description: A rack machine with the site's tuning and its hardware's exporters.
   kinds: [machine]

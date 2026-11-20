@@ -1,0 +1,11 @@
+---
+# Options the profile row's binding (bind_cert_receive) alone sets; no level may.
+bound:
+  - cert_receive_mode
+  - cert_receive_names
+  - cert_receive_places
+  - cert_receive_reload
+  - cert_receive_kit_prefix
+  - cert_receive_key
+  - cert_receive_from
+  - cert_receive_expiry_days

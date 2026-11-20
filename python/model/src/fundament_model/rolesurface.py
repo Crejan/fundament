@@ -83,6 +83,17 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
      "templated key: {{ _apt_source_key_text.content }}"):
         "the signing key fetched from apt_source_key_url, written into the keyring Signed-By "
         "names; apt still verifies every index against it",
+    # The push delivery's caller: ssh with no remote command, so no argument reaches a shell
+    # on the far side; the consumer's key line forces the receiver whatever is asked.
+    ("fundament.edge.acme_issuer", "tasks/push.yml", "shell", "Push each certificate",
+     "813bb6358e6f06ad",
+     '["ssh", "-i", "/root/.ssh/id_cert_push", "-o", "BatchMode=yes", "-o", '
+     '"IdentitiesOnly=yes", "-o", "UserKnownHostsFile={{ acme_issuer_push_known_hosts }}", '
+     '"-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout={{ '
+     'acme_issuer_connect_timeout }}", "-p", "{{ item.port }}", "{{ item.user }}@{{ '
+     'item.host }}"]'):
+        "an ssh client with options only and no command: the receiver's authorized_keys line "
+        "(cert_receive) forces sudo -n fundament-cert-receive, which reads stdin alone",
     ("fundament.observability.grafana", "templates/grafana.ini.j2", "apt-insecure", "", "",
      "allow_insecure"):
         "the dashboard server's ini option oauth_allow_insecure_email_lookup, no apt switch",

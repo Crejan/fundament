@@ -565,7 +565,8 @@ such a type, the product's `reverse-proxy` or a site's own), `own_auth`
 at load, naming the publication to write), `private_endpoints` (endpoints never
 published and never opened to a foreign source; the `idp` type's `management`),
 `oidc_gate` (gates an `auth: oidc` publication on its serving host; the
-proxy adds no authentication). A type's `publish_defaults:
+proxy adds no authentication), `certificate: {key, chain, reload}` (where a
+provider's server reads a pushed or site-CA certificate, and what reloads). A type's `publish_defaults:
 {locations?, rate_limit?: {paths, class}, root_redirect?, listen_only?:
 [path]}` applies to every publication of it unless the publication says
 otherwise: its locations where the publication names no such path, each

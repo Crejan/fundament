@@ -14,6 +14,7 @@ reasons live in `python/model/src/fundament_model/catalogue/profiles.yml`; optio
 | `nginx_reverse_proxy` | `base`, predicate `reverse_proxy`, `service`, after `acme_cert` | The provider of a `reverse-proxy` service |
 | `docs_portal` | `base`, predicate `static_site`, `service` | The provider of a `static-site` service with a site of its own |
 | `zulip` | `base`, predicate `zulip_provider`, `service`, after `backup` | The provider of a `zulip` service |
+| `cert_receive` | `base`, predicate `cert_receiver`, `service`, after `host_kit`, `zulip` | A host whose certificate arrives by `push` or `site-ca`, where its type says where it is read |
 
 The rows follow the service rows: a host gets no edge class, only a service. Their host needs
 `managed` for its `base` profile, and an apt family: another family is refused by name.
@@ -105,8 +106,13 @@ Traps:
 - A rebuild reissues, it does not restore; a rebuild loop runs into the CA's duplicate limit.
 - `3.1.1` of acme.sh is pinned by tag, and was not verified against a CA in the sandbox.
 
-Not built: the `push` delivery's issuer half (a certificate is issued and stays in the store; the
-receiver is a site role until the driver exists), the `wildcard` field of the provider, `http-01`
+A converge of the issuer also pushes each `push` certificate whose consumer has a receiver
+([cert_receive](#cert_receive)): the consumer's ed25519 host key pinned by a keyscan from the issuer,
+then `ssh` to `cert-push@<consumer>` with `{key, fullchain}` on stdin and no command; a refusal fails
+the run with the receiver's reason. A renewal reaches its consumer at the issuer's next converge, not
+at the daily sweep.
+
+Not built: the `wildcard` field of the provider, `http-01`
 (refused by the binding), an issuer outside a container (refused).
 
 ## docs_portal
@@ -168,8 +174,34 @@ issuer; without one Zulip keeps its own login. A host with no volume, more than 
 `device` is refused: the role does not probe for the disk. Site values: `zulip_admin_email`,
 `zulip_version` (in lockstep with the live server: a restore installs it), `zulip_oidc_display_name`.
 
-Not built: in-place upgrades, the first organisation's creation link (by hand), the trusted
-certificate (the `push` delivery's issuer half, above).
+The trusted certificate replaces the installer's pair through `cert_receive`: the `zulip` type's
+`certificate` block names `/etc/ssl/private/zulip.key`, `/etc/ssl/certs/zulip.combined-chain.crt` and
+reloads `nginx.service`.
+
+Not built: in-place upgrades, the first organisation's creation link (by hand).
+
+## cert_receive
+
+A delivered certificate where the host's servers read it, from the `certificate` blocks of the types
+it provides. Both modes install through the kit program `fundament-cert-receive`
+(`/etc/fundament/cert-receive.json`: names, places, reload units): it checks the pair with `openssl`
+(the key is the leaf's, the leaf valid now and naming every name), writes each file that differs
+(key `0600`) and reloads the units, printing `installed` or `unchanged`.
+
+- `push`: the account `cert-push` with the issuer's key line in `/etc/ssh/admin_keys/cert-push`,
+  `restrict`, its expiry and `from=` the issuer's addresses, forced to `/usr/bin/sudo -n
+  fundament-cert-receive`; the grant `cert-install` (`!authenticate`) is rendered by
+  `local_accounts` or `ldap_client`. The issuer sends the pair ([above](#acme_issuer-acme_run_timer-acme_cert)).
+- `site-ca`: a P-256 key kept at `/etc/fundament/cert/site-ca.key`, its request signed by
+  `fundament.core.site_ca_sign` with the current certificate, renewed `cert_receive_renew_days`
+  (30) before expiry, valid `cert_receive_days` (365); the pair goes through the same program.
+
+Traps:
+
+- A refused pair leaves the one in place; the issuer's or this run fails with the reason.
+- The account needs admin_keys' sshd path; the role refuses otherwise.
+- The issuer's caller key is the slot `account/cert-push/ssh-key`, its public half
+  `public/account/cert-push/ssh-key.pub`: `fundament secret init` makes both.
 
 ## What a site provides
 

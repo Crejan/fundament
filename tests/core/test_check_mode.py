@@ -118,6 +118,10 @@ EXEMPT: dict[tuple[str, str], str] = {
         "sshd is the base system's, set up by the ssh_server role",
     ("observability.diag", "Read sshd's view of the account"):
         "sshd is the base system's, set up by the ssh_server role",
+    ("edge.cert_receive", "Read the effective sshd configuration"):
+        "sshd is the base system's, set up by the ssh_server role",
+    ("edge.acme_issuer", "Read each consumer's SSH host key"):
+        "failed_when false: ssh-keyscan is the base system's openssh client",
     ("observability.log_pull_source", "Read the effective sshd configuration"):
         "sshd is the base system's, set up by the ssh_server role",
     ("observability.psu_exporter", "Look for an SMBus bridge to the supplies"):
@@ -383,6 +387,9 @@ SILENT: dict[tuple[str, str], str] = {
     ("network.mesh_peer", "Bring it up with the host's DNS choice"):
         "announced with the down before it, on the same condition",
     ("network.network_interfaces", "Apply netplan (async, survives SSH drop)"):
+        "its block runs outside check mode only; the debug before the block announces it on the "
+        "block's condition",
+    ("edge.cert_receive", "Install the pair and reload where it differs"):
         "its block runs outside check mode only; the debug before the block announces it on the "
         "block's condition",
     ("observability.diag", "Install the wheel"):

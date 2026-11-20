@@ -27,6 +27,7 @@
 | Grant | Who | As | Commands | On | From |
 |---|---|---|---|---|---|
 | anchor-apply | anchor-sync | root | /usr/local/sbin/fundament-anchor-apply | every host | service type node-anchor |
+| cert-install | cert-push | root | /usr/local/sbin/fundament-cert-receive | every host | service type acme-issuer |
 | journal | admins | root | /usr/bin/journalctl | every host | site |
 | restart-wiki | team | root | /usr/bin/systemctl restart wiki.service | bastion | site |
 | wiki-admin | admins | root | /usr/local/bin/wiki-admin | every host | service type wiki |
@@ -42,7 +43,7 @@ Break-glass root login: alice.
 | [dir1](hosts/dir1.md) | admins (journal) |
 | [hv1](hosts/hv1.md) | admins (journal) |
 | [jump](hosts/jump.md) | admins (journal), admins (wiki-admin), team (restart-wiki) |
-| [spoke1](hosts/spoke1.md) | admins (journal) |
+| [spoke1](hosts/spoke1.md) | admins (journal), cert-push (cert-install) |
 | [store](hosts/store.md) | admins (journal) |
 
 ## Persons

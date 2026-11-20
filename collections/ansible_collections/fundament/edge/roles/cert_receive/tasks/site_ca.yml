@@ -1,0 +1,75 @@
+---
+# The key stays here under its own name; the receiver copies it with the signed certificate to
+# every place, as it would a pushed pair.
+- name: Create the key's directory
+  ansible.builtin.file:
+    path: /etc/fundament/cert
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Make the key
+  community.crypto.openssl_privatekey:
+    path: /etc/fundament/cert/site-ca.key
+    type: ECC
+    curve: secp256r1
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Say what the real run signs
+  ansible.builtin.debug:
+    msg: "{{ cert_receive_names | join(', ') }}: signed by the site CA and installed where it differs"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Sign and install the certificate
+  when: not ansible_check_mode
+  block:
+    # The signer sets names and usage itself; the request proves the key.
+    - name: Make the signing request
+      community.crypto.openssl_csr_pipe:
+        privatekey_path: /etc/fundament/cert/site-ca.key
+        common_name: "{{ cert_receive_names[0] }}"
+      register: cert_receive_csr
+      changed_when: false
+
+    - name: Read the certificate the first place holds
+      ansible.builtin.slurp:
+        src: "{{ cert_receive_places[0].chain }}"
+      register: cert_receive_held
+      failed_when: false
+
+    - name: Sign with the site CA on the controller
+      fundament.core.site_ca_sign:
+        kind: x509
+        csr: "{{ cert_receive_csr.csr }}"
+        current: "{{ (cert_receive_held.content | default('')) | b64decode }}"
+        names: "{{ cert_receive_names }}"
+        usage: [server]
+        days: "{{ cert_receive_days }}"
+        renew_days: "{{ cert_receive_renew_days }}"
+      register: cert_receive_signed
+
+    - name: Read the key
+      ansible.builtin.slurp:
+        src: /etc/fundament/cert/site-ca.key
+      register: cert_receive_keyfile
+      no_log: true
+
+    - name: Install the pair and reload where it differs
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/fundament-cert-receive]
+        stdin: "{{ {'key': cert_receive_keyfile.content | b64decode, 'fullchain': cert_receive_signed.certificate} | to_json }}"
+      register: cert_receive_install
+      changed_when: cert_receive_install.stdout == 'installed'
+      failed_when: false
+      no_log: true  # stdin carries the key
+
+    # The receiver's refusal names what was wrong and never the key.
+    - name: Require the receiver to have taken it
+      ansible.builtin.assert:
+        that: cert_receive_install.rc == 0
+        fail_msg: "{{ cert_receive_install.stderr | default('') | trim or 'exit ' ~ cert_receive_install.rc }}"
+        quiet: true

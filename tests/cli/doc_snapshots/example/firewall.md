@@ -133,10 +133,10 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | 64 | pass | opt4 (remote) | inet6 | IPV6-ICMP | 2001:db8:0:40::/64 | 2001:db8:0:40::129/128 |  | echoreq |  | [fundament] ping-remote-fw remote icmpv6 |
 | 65 | pass | opt2 (office) | inet | TCP | 192.0.2.66/32 | scrape_store_node_metri_1c3e14d6 | 9100 |  |  | [fundament] scrape-store-node-metrics office tcp-9100 |
 | 66 | pass | opt2 (office) | inet6 | TCP | 2001:db8:0:20::66/128 | scrape_store_node_metri_b585e231 | 9100 |  |  | [fundament] scrape-store-node-metrics office tcp-9100 |
-| 67 | pass | opt4 (remote) | inet | TCP | 198.51.100.138/32 | 192.0.2.20/32 | 22 |  |  | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
-| 68 | pass | opt4 (remote) | inet6 | TCP | 2001:db8:0:40::138/128 | 2001:db8:0:10::20/128 | 22 |  |  | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
-| 69 | pass | opt1 (admin) | inet | TCP | 192.0.2.42/32 | 198.51.100.138/32 | 22 |  |  | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
-| 70 | pass | opt1 (admin) | inet6 | TCP | 2001:db8:0:10::42/128 | 2001:db8:0:40::138/128 | 22 |  |  | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
+| 67 | pass | opt1 (admin) | inet | TCP | 192.0.2.42/32 | 198.51.100.138/32 | 22 |  |  | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
+| 68 | pass | opt1 (admin) | inet6 | TCP | 2001:db8:0:10::42/128 | 2001:db8:0:40::138/128 | 22 |  |  | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
+| 69 | pass | opt4 (remote) | inet | TCP | 198.51.100.138/32 | 192.0.2.20/32 | 22 |  |  | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
+| 70 | pass | opt4 (remote) | inet6 | TCP | 2001:db8:0:40::138/128 | 2001:db8:0:10::20/128 | 22 |  |  | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
 | 71 | pass | opt1 (admin) | inet | TCP | 192.0.2.0/26 | 192.0.2.84/32 | 22 |  |  | [fundament] command-diag-agent-desk1 admin tcp-22 |
 | 72 | pass | opt1 (admin) | inet6 | TCP | 2001:db8:0:10::/64 | 2001:db8:0:20::84/128 | 22 |  |  | [fundament] command-diag-agent-desk1 admin tcp-22 |
 | 73 | pass | opt1 (admin) | inet | TCP | 192.0.2.0/26 | 192.0.2.68/32 | 22 |  |  | [fundament] command-diag-agent-dir1 admin tcp-22 |

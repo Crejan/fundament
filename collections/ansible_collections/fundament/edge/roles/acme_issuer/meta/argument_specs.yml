@@ -41,6 +41,26 @@ argument_specs:
         type: str
         default: ""
         description: The CA account's contact address, a role address. Bound.
+      acme_issuer_push:
+        type: list
+        elements: dict
+        default: []
+        description: "Each certificate delivered by push: {primary, host, user, port}, the
+          consumer as this host reaches it and the receiving account. Bound."
+      acme_issuer_push_key:
+        type: str
+        default: ""
+        no_log: true
+        description: The private key of the cert-push account's caller, slot
+          account/cert-push/ssh-key; empty where nothing is pushed. Bound.
+      acme_issuer_push_known_hosts:
+        type: path
+        default: /root/.ssh/known_hosts_cert_push
+        description: Where the consumers' host keys are pinned.
+      acme_issuer_connect_timeout:
+        type: int
+        default: 10
+        description: Seconds a keyscan or a push waits for a consumer.
       acme_issuer_power_off:
         type: bool
         default: true

@@ -249,6 +249,23 @@ acme-issuer:
     # Where the issuer keeps the certificates; a share delivery mounts it from the
     # dataset mounted here into each consumer at the same path.
     store: {type: str, default: /srv/certificates}
+  command_accounts:
+    # The receiving half of the `push` delivery: the issuer sends key and chain on stdin,
+    # the forced command installs them where the consumer's type reads them and reloads it.
+    cert-push:
+      command: /usr/bin/sudo -n /usr/local/sbin/fundament-cert-receive
+      from: {type: acme-issuer}
+      # A year: the key rotates with the yearly maintenance, and a leaked one dies on its own.
+      expiry_days: 365
+      at: push-consumers
+      grant: cert-install
+  grants:
+    cert-install:
+      description: The push receiver installs a certificate as root and reloads its server.
+      account: cert-push
+      commands: [/usr/local/sbin/fundament-cert-receive]
+      # The account has no password: sudo -n would refuse the one command it exists for.
+      options: ["!authenticate"]
 
 static-site:
   description: Serves static sites from released trees.
@@ -598,6 +615,9 @@ zulip:
   endpoints:
     https: {port: 443, proto: tcp}
   units: [zulip.service]
+  # Where the installer put its self-signed pair; Zulip's nginx serves what lies there.
+  certificate: {key: /etc/ssl/private/zulip.key, chain: /etc/ssl/certs/zulip.combined-chain.crt,
+                reload: [nginx.service]}
   own_auth: true
   trusts_proxy: false
   sso: {protocol: oidc, callback: /complete/oidc/, backchannel_logout: false, session_revoke: {by: mail}}

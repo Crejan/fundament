@@ -277,6 +277,9 @@ A predicate is a model fact, never a probe of the host: `hardware_gpu`,
 diag verbs (`diag_nouns(site, host)`), `realm_member` whether it joins the
 directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
 
+- `cert_receiver`: a host whose certificate arrives by `push` or is
+  signed by the site CA (`tls: internal-ca`), where a type it provides
+  declares `certificate`.
 - `realm_ca_consumer`: on a directory site, a host that is no realm
   member and provides a service whose type declares `realm_ca`
   ([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)):
