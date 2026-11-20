@@ -19,8 +19,9 @@ bound options: `meta/fundament.yml`. The image builder is the package `python/is
 | `enroll` | `host` | `type_pxe`, then the host | Disarms, names interfaces, replaces the install passphrase, binds the TPM, queues the MOK |
 | `bmc_setup` | `host` | the host, every task delegated to the controller | First Redfish setup; the host needs no OS |
 
-The order of a machine's life: `bmc_setup`, `pxe_install`, a one-time network boot, the unattended
-install, `enroll`, a reboot through MokManager where it applies, the converge.
+The order of a machine's life: `fundament discover`, `names`, `adopt`, the DHCP step,
+`bmc_setup`, `pxe_install`, `fundament boot --to pxe`, the unattended install, `enroll`, a reboot
+through MokManager where it applies, the converge ([The chain](#the-chain)).
 
 The group `type_<service type>` holds a type's providers, so an action reaches the boot service
 without naming it. An action row ([model/roles.md](model/roles.md#action-rows)) gives a role its
@@ -155,6 +156,120 @@ follows.
 A machine may read `service/<pxe>/install-passphrase`, the one slot of another entity in its scope: it
 was handed that passphrase at install (`secret_slots._host_slots`).
 
+## Intake
+
+A new machine on the wire becomes a host in the model without typing a MAC. The package is
+`python/intake` (`fundament_intake`); its commands are `fundament names|discover|adopt|boot`.
+
+### The chain
+
+1. Cable the uplink and the BMC to a segment of role `internal` or `management` (a BMC may sit on
+   either), power on. The BMC draws a pool lease by itself.
+2. `fundament discover`: the unreserved leases on those segments, each probed from the DHCP
+   provider: `bmc` (Redfish answers), `bmc?` (only SSH on a lease younger than three minutes: a
+   BMC starts SSH first), `os`, `unknown`.
+3. `fundament names` shows the pools; `adopt` takes the default pool's first free name unless
+   given `--name` or `--pool`.
+4. `fundament adopt --class <class>` plans; `--apply` writes the host file, its two attachment
+   rows, the BMC login record, and the factory list without the carton. Commit the site and the
+   store.
+5. The DHCP step: `fundament play SITE network.opnsense_converge -e fundament_firewall=<provider>
+   -e opnsense_converge_owner=<host>`, `--check` first: the converge narrowed to the host's own
+   reservations and names, by the same uuids the full run derives, so the full run later finds
+   them as its own. Done when `discover` no longer lists the machine.
+6. `fundament play SITE enroll.bmc_setup -e host=<host>`, then `enroll.pxe_install`.
+7. `fundament boot <host> --to pxe`: one network boot; the BIOS settings apply at this reboot.
+8. The unattended install; `fundament play SITE enroll.enroll -e host=<host>`.
+9. `fundament converge SITE --limit <host>`; a limited run does not reach the monitoring hub, so
+   the hub converges after.
+
+A board without Redfish adoption (no BMC, no `onboard_nics`): network-boot it, the empty disk
+falls through to the menu or rescue, read `ip -br link` and the board serial there, write the host
+file and the rows by hand, and continue at step 5. `tests/intake/test_chain.py` walks steps 2 to 7
+against the fixture with stand-ins.
+
+### Names
+
+`names.yml`: `pools` (ordered), `default`, `retired` with where each machine went
+([../model/README.md#namesyml](../model/README.md#namesyml)). A host file is in use, `parked: true`
+parked, an entry of `retired` retired; none of them is free. `fundament names` reports per pool;
+`names next [--pool]`, `names check NAME` (exit 1 with the reason), `names park HOST` (sets
+`parked`), `names retire NAME --went-to TEXT` (a name whose host file is gone). Park and retire
+are plans, written with `--apply`. The retired table has one home, this file.
+
+### Discover
+
+The lease source is the searched segments' one DHCP provider, chosen by its class
+(`fundament_intake.leases.DRIVERS`: `firewall` is OPNsense's Kea), reached over SSH at `--via`, else
+at the provider's name in the model, through the operator's own SSH configuration. One multiplexed
+session prints the lease action's JSON, the lease CSVs and Kea's `<dhcp4>` block only. Leases come
+from the JSON where it yields any, else from the CSV, through one liveness filter (the last record
+per address, state 0, a lifetime, not expired, a MAC); the source is reported. A lease is located by
+the model's segments and pools; `reserved` against the provider's reservations and the model's
+leasing rows, `known` when the MAC is a model interface, `reserved-elsewhere` when the MAC is
+reserved at another address.
+
+### Adopt
+
+1. `--class` before any BMC is touched. The BMC: `--bmc`, else the one unreserved candidate whose
+   Redfish root answers, waiting while the lease is younger than the BMC's boot time; several stop.
+   A MAC that is a host's `bmc` interface is adopted already: nothing is planned.
+2. The carton: the factory login of `--serial` first and alone, else every entry of
+   `site/bmc/factory` whose serial no host carries, sorted, two seconds apart. A non-401 stops;
+   three 401s in a row stop before the BMC locks the account; two working logins stop.
+3. A facts record (every Redfish answer, the lockout policy, `ipmitool fru print`, where the carton
+   serial appears) goes to a 0600 file in the temp directory whatever happens.
+4. The hardware row: its `model` text in the system's or a chassis's model; among those, the one
+   whose CPU row's `model` the BMC reports, else the one row without a CPU. Anything else stops: a
+   host on the wrong row converges green on defaults.
+5. Interfaces: each `onboard_nics` port at the BMC's MAC plus its offset, placed where an
+   `Onboard_*` interface reports it, else a commented TODO with the expected MAC; an `Onboard_*`
+   port the row does not name stops. Every other reported port is `<--addin-prefix><n>` (default
+   `port`), numbered after the onboard ones, in (card, port) order, described by card, port and
+   PCI address. The BMC's port is the interface `bmc`, last.
+6. The rows: the uplink (`uplink: true` in `onboard_nics`, else the first) on the OS segment
+   (`--segment`, else the one searched segment a boot service serves, else the one internal) at
+   the lowest index no row, reservation or lease holds, outside a device's pool; the BMC at its
+   lease's index. Without the uplink's MAC its row is a comment: a leased row needs a MAC.
+7. The plan loads the site with the change in a scratch copy, and derives the host's DHCP items
+   through the network binding; `--apply` writes the files first, then `host/<host>/bmc-login`
+   (`user`, `password`, `serial`) and the factory list without the carton (comments kept).
+
+### Boot
+
+`fundament boot HOST --to pxe|bios|shell [--list]`: Redfish through the enroll collection's client,
+the administrator password first, then the login record. `pxe` sets BootNext on the IPv4 PXE entry
+whose device path carries the host's first boot MAC (`netboot.boot_set`), else the generic one-time
+override; then `On` when off, `ForceRestart` when on. When Redfish fails, `ipmitool` with the
+password in `IPMI_PASSWORD`; IPMI has no UEFI shell. An AMT host has no BMC row and is refused.
+
+### For a front end
+
+All logic is the library: typed results, `IntakeError` with a stable `code`
+(`fundament_intake.errors`), progress as `Event`s through an `emit` callable, no prompt, print or
+exit. A model write is a `Plan` (the files' old and new text, the secret moves without values, the
+derived data, the next steps), applied by `apply_plan`, which refuses a file changed since the plan.
+Entry points: `names.report`, `names.next_name`, `names.check`, `names.plan_park`,
+`names.plan_retire`, `discover.lease_source`, `discover.discover`, `adopt.adopt` (its `Deps` take
+the lease source, the factory reader, the store check and the Redfish connector), `apply_plan`,
+`boot.boot`. Every command has `--json`: events and the result as JSON lines on stdout, an error as
+`{"error": code, "message", "notes"}`; exit 0, 1 refused, 2 usage or a site that does not load.
+
+Traps:
+
+- **The appliance's full config export carries private keys**: discovery extracts the `<dhcp4>`
+  block on the box and copies nothing else.
+- **A BMC answers SSH about three minutes before Redfish**, and Redfish on 443 wins over SSH: a BMC
+  with SSH would read as an OS. Lease age counts from the last renewal.
+- **Lease hostnames are client-chosen**: control characters are replaced; an address is re-parsed as
+  IPv4 before it enters the probe script.
+- **SSH's ControlPath fails over about 104 bytes**: the control directory sits under `/tmp`.
+- **The carton serial need not be anywhere in the BMC**: identification is by the working login.
+  `$expand` is ignored, and an interface does not link back to its PCIe device.
+- **The add-in card differs per unit of one board**: no host is a template for another.
+- **Removing a host leaves its items on the appliance**: the converge never deletes what it no
+  longer derives.
+
 ## What a site provides
 
 | What | Where | For |
@@ -171,7 +286,11 @@ was handed that passphrase at install (`secret_slots._host_slots`).
 | `service/<pxe>/install-passphrase` | the store, generated | The install's disk key |
 | `host/<host>/disk-passphrase`, `host/<host>/mok-enroll-password` | the store | What `enroll` puts in place |
 | `bmc: {protocol: redfish}` on the hardware row; an attachment on the interface `bmc` | catalogue, `attachments/` | `bmc_setup` |
-| `host/<host>/bmc-login` (record `user`, `password`, imported) | the store | The factory login |
+| `host/<host>/bmc-login` (record `user`, `password`, imported; `adopt` adds `serial`) | the store | The factory login |
+| `site/bmc/factory` (text: `<carton serial>: {user, password}` per carton, imported) | the store | `adopt`'s identification |
+| `names.yml` | the site | Name pools, retired names |
+| `onboard_nics`, `bmc.serial_field` on the hardware row; `model` as the BMC reports it; a CPU row whose `model` the BMC reports | catalogue | `adopt` |
+| A DHCP provider of a known kind (class `firewall`) on the `internal` and `management` segments, reachable over SSH | `services.yml`, the operator's SSH configuration | `discover`, `adopt` |
 | `host/<host>/bmc-admin-password`, or `shared_slots: {bmc-admin-password: site/...}` | the store, `site.yml` | One administrator password per host or per site |
 | `bmc_setup_attributes*`, `bmc_setup_power_restore_policy`, `bmc_setup_admin_password_name` | hardware row, class params, host params | The BIOS, in the vendor's registry names |
 | A service of type `remote-console`, `tls`, `admin_groups`; a publication where the site has an IdP | `services.yml` | `meshcentral` |
