@@ -48,7 +48,3 @@ argument_specs:
         type: bool
         default: false
         description: Link-local addressing for a camera subnet without DHCP; off, the ports carry static addresses.
-      gige_camera_settings_file:
-        type: path
-        default: /etc/fundament/nic-tune.json
-        description: The tuning program's settings file.

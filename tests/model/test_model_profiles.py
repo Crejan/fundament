@@ -47,7 +47,8 @@ def test_the_product_table(site):
             "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")] + [
         "fundament.virt.qnetd", "fundament.network.mesh_peer",
         "fundament.network.dns_zone", "fundament.network.unbound_stub_zones"] + [
-        f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral", "bmc_setup")]
+        f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral")] + [
+        "fundament.edge.zulip", "fundament.enroll.bmc_setup"]
     assert [r.role for r in cat.profiles["directory-client"]] == [
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
     assert {r.when for r in cat.profiles["directory-client"]} == {"realm_member"}
@@ -98,6 +99,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",
         "fundament.linux.udev_rules",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
+        "fundament.linux.dkms_module",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "fundament.network.network_interfaces", "example.site.journal",
         "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.admin_keys",
@@ -112,7 +114,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.linux.ufw_base",
         "fundament.linux.ssh_server", "fundament.linux.fail2ban", "fundament.linux.auditd",
         "fundament.linux.disk_encryption"]
-    assert role_list(site, "desk1")[10].tags == ("drivers",)
+    assert role_list(site, "desk1")[11].tags == ("drivers",)
     assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "storage",
                                        "network-machine", "network-endpoint", "observability",
                                        "laptop")

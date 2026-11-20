@@ -16,8 +16,8 @@
     mode: "0755"
   when: gige_camera_packages | length > 0
 
-# A vendor's package outside apt's signed sources: its digest is the one check; apt installs the
-# checked file and resolves its dependencies.
+# A vendor's package outside apt's signed sources: its digest is the one check. apt-get installs
+# the checked file when it is new, resolving its dependencies from the signed sources.
 - name: Download the SDK packages
   ansible.builtin.get_url:
     url: "{{ item.url }}"
@@ -27,13 +27,33 @@
   loop: "{{ gige_camera_packages }}"
   loop_control:
     label: "{{ item.url | urlsplit('path') | basename }}"
+  register: gige_camera_downloads
 
+# A failed install drops its file, so the next run downloads and installs it again instead of
+# taking the cached file for an installed package.
 - name: Install the SDK packages
-  ansible.builtin.apt:
-    deb: "/var/cache/fundament/gige-camera/{{ item.url | urlsplit('path') | basename }}"
-  loop: "{{ gige_camera_packages }}"
-  loop_control:
-    label: "{{ item.url | urlsplit('path') | basename }}"
+  block:
+    - name: Install the new SDK packages
+      ansible.builtin.command:
+        argv: [apt-get, install, --yes, "{{ item.dest }}"]
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      loop: "{{ gige_camera_downloads.results | selectattr('changed') | list }}"
+      loop_control:
+        label: "{{ item.dest | basename }}"
+      changed_when: true
+  rescue:
+    - name: Drop the downloads whose install failed
+      ansible.builtin.file:
+        path: "{{ item.dest }}"
+        state: absent
+      loop: "{{ gige_camera_downloads.results | selectattr('changed') | list }}"
+      loop_control:
+        label: "{{ item.dest | basename }}"
+
+    - name: Fail the run on the failed install
+      ansible.builtin.fail:
+        msg: "the SDK package install failed: {{ ansible_failed_result.msg | default('see above') }}"
 
 - name: Configure the GigE Vision UDP socket buffers
   ansible.builtin.template:
@@ -51,7 +71,7 @@
 
 - name: Create the settings directory
   ansible.builtin.file:
-    path: "{{ gige_camera_settings_file | dirname }}"
+    path: /etc/fundament
     state: directory
     owner: root
     group: root
@@ -60,7 +80,7 @@
 - name: Tell the tuning program which ports carry a camera and how
   ansible.builtin.template:
     src: nic-tune.json.j2
-    dest: "{{ gige_camera_settings_file }}"
+    dest: /etc/fundament/nic-tune.json
     owner: root
     group: root
     mode: "0644"

@@ -24,3 +24,10 @@ nfsfiles:
   type: nfs
   provided_by: {host: docs}
   segments: [office]
+# site-roles: the chat server, signed in at the external issuer, its data on the host's volume.
+chat:
+  type: zulip
+  provided_by: {host: docs}
+  segments: [office]
+  publish:
+    - {names: [chat], via: self, endpoint: https, auth: none}

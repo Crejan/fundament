@@ -1,6 +1,6 @@
 kind: machine
 os: debian-12
-classes: [laptop, camera-host]
+classes: [laptop]
 hardware: generic-desktop
 interfaces:
   - {name: lan0, type: ethernet, mac: "02:00:00:00:03:01"}
@@ -12,5 +12,3 @@ names:
   - {name: old-desk, retired: true}
 params:
   example.site.journal.journal_cap: 4G
-  # site-roles: the one port a camera streams into.
-  fundament.workstation.gige_camera.gige_camera_nics: [cam0]

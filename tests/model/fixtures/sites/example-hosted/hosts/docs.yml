@@ -5,3 +5,6 @@ classes: [managed]
 hardware: generic-desktop
 interfaces:
   - {name: lan0, type: ethernet, mac: "02:00:00:00:07:02", uplink: true}
+params:
+  # site-roles: the chat server's administrator.
+  fundament.edge.zulip.zulip_admin_email: admin@example.org

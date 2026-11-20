@@ -40,7 +40,7 @@ def test_the_external_issuer_imports_secrets_and_gates_by_the_group_api(hosted):
     assert slots["host/desk1/ldap-client"] == "stop"
     assert slots["service/handbook/oidc-client-secret"] == "stop"
     assert slots["site/provider/workspace-sso/service-account"] == "stop"
-    assert [c.id for c in idp_clients(hosted)] == ["handbook", "dashboards",
+    assert [c.id for c in idp_clients(hosted)] == ["handbook", "chat", "dashboards",
                                                      "portal-guest"]
     bound = bind_docs_portal(hosted, "docs")
     assert bound["docs_portal_oauth2_provider"] == "google"
@@ -105,7 +105,7 @@ def test_onboard_and_offboard_inputs(hosted):
     assert on["key_ref"] == "site/provider/workspace-ldap/admin-key"
     revokes = offboard_inputs(hosted, "ann")["revokes"]
     assert [(r["service"], r["host"], r["by"]) for r in revokes] == [
-        ("dashboards", "docs", "login")]
+        ("chat", "docs", "mail"), ("dashboards", "docs", "login")]
 
 
 def test_a_portal_admits_the_domain_and_refuses_groups(copy_hosted):

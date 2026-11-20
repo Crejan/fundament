@@ -8,7 +8,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart={{ gige_camera_kit_prefix }}/current/venv/bin/fundament-nic-tune --settings {{ gige_camera_settings_file }}
+ExecStart={{ gige_camera_kit_prefix }}/current/venv/bin/fundament-nic-tune --settings /etc/fundament/nic-tune.json
 StandardOutput=journal
 StandardError=journal
 

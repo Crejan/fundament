@@ -7,7 +7,8 @@ families:
     distributions: [DuskOS]
     also_runs: [fundament.linux.identity_client, fundament.linux.login_gate,
                 fundament.linux.ticket_sync, fundament.linux.performance,
-                fundament.linux.dkms_signing, fundament.linux.app_updates,
+                fundament.linux.dkms_signing, fundament.linux.dkms_module,
+                fundament.linux.app_updates,
                 fundament.storage.nfs_client, fundament.linux.user_scratch,
                 fundament.workstation.realtime_limits,
                 fundament.workstation.rt_tools, fundament.workstation.developer,

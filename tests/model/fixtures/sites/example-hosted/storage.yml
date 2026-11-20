@@ -1,3 +1,6 @@
+# site-roles: the chat server's encrypted data volume.
+volumes:
+  chat-data: {host: docs, mount: /srv/chat-data, size: 50, device: /dev/sdb}
 pools:
   data: {host: docs, key: none}
 datasets:
