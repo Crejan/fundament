@@ -67,7 +67,8 @@ def main() -> int:
     for name, data in fetched.items():
         old = (ROLE / "files" / name).read_text().splitlines(keepends=True)
         new = data.decode().splitlines(keepends=True)
-        sys.stdout.writelines(difflib.unified_diff(old, new, f"a/{name}", f"b/{name}@{commit[:12]}"))
+        diff = difflib.unified_diff(old, new, f"a/{name}", f"b/{name}@{commit[:12]}")
+        sys.stdout.writelines(diff)
     for name, data in fetched.items():
         (ROLE / "files" / name).write_bytes(data)
     pin = {"repository": repository, "commit": commit,
