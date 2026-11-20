@@ -102,6 +102,7 @@ def test_the_appliances_own_zone_query_is_one_outbound_rule(appliance_resolver):
     from fundament_model.opnsense import rules_and_aliases
 
     rules, _ = rules_and_aliases(appliance_resolver, "fw", "[t]", "")
-    mine = [r["fields"] for r in rules if r["description"].startswith("[t] dns-zone-cloud-names-fw ")]
+    mine = [r["fields"] for r in rules
+            if r["description"].startswith("[t] dns-zone-cloud-names-fw ")]
     assert mine and {r["direction"] for r in mine} == {"out"}
     assert len(mine) == len({(r["ipprotocol"], r["protocol"]) for r in mine})
