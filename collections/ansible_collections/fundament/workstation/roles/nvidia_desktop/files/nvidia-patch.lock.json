@@ -1,0 +1,8 @@
+{
+  "repository": "keylase/nvidia-patch",
+  "commit": "9b487a584ab02fd87ee1955ff9ae09522e452fd0",
+  "files": {
+    "patch.sh": "dba35f34c45539346091a3cda39316f911dbf4c6adc6f6f818b5fc151ea2aec8",
+    "patch-fbc.sh": "8ad5d0c2d3c31505c0de1f5b512881a5118c2a9fde9a6a2cccf76e2c666cd3f3"
+  }
+}

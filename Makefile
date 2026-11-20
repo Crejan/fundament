@@ -35,6 +35,12 @@ collections/lock: ## Resolve fundament.core's galaxy.yml ranges into collections
 	uv sync --locked
 	uv run --locked python tools/vendor_collections.py lock
 
+# The session limit patch scripts nvidia_desktop ships, pinned in its files/nvidia-patch.lock.json;
+# a test holds the scripts to the pin. Network: api.github.com, raw.githubusercontent.com.
+.PHONY: vendor/nvidia-patch
+vendor/nvidia-patch: ## Without COMMIT report the newest upstream nvidia-patch commit; with COMMIT=<sha> fetch both scripts there, show the diff, write them and the pin
+	$(PYTHON) tools/vendor_nvidia_patch.py $(if $(COMMIT),--commit $(COMMIT))
+
 # The role parameter catalogue the model package ships; untracked, built from argument specs
 # before any reader.
 ROLES := python/model/src/fundament_model/catalogue/roles.yml
