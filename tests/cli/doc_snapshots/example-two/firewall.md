@@ -78,7 +78,6 @@ rules in sequence, first match wins.
 | 3 | wan (uplink) | any | 192.0.2.64/26 | any | [fundament] remote out uplink |
 | 4 | opt4 (remote) | any | 198.51.100.128/26 | 192.0.2.74/32 | [fundament] clients-metrics 198.51.100.128/26 into opt4 |
 | 5 | opt4 (remote) | any | 198.51.100.64/26 | 192.0.2.74/32 | [fundament] clients-metrics 198.51.100.64/26 into opt4 |
-| 6 | opt4 (remote) | any | 198.51.100.64/26 | 192.0.2.74/32 | [fundament] seat-license 198.51.100.64/26 into opt4 |
 
 ## Port forwards
 
