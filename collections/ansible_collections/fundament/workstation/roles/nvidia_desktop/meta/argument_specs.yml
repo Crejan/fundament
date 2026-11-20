@@ -10,8 +10,8 @@ argument_specs:
       nvidia_desktop_driver_version:
         type: str
         default: 580.178.04
-        description: The full driver version; only one both patch scripts list. A release pin; refresh
-          the scripts from upstream together.
+        description: The full driver version. The role's first task refuses one that a pinned patch
+          script does not list, naming the versions both list; make vendor/nvidia-patch moves the pin.
       nvidia_desktop_driver_url:
         type: str
         default: ""

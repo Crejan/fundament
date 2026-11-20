@@ -3,3 +3,33 @@ nvidia_desktop_edid: /etc/X11/dcv-dummyplug-edid.bin
 nvidia_desktop_url: >-
   {{ nvidia_desktop_driver_url or ('https://download.nvidia.com/XFree86/Linux-x86_64/'
      ~ nvidia_desktop_driver_version ~ '/NVIDIA-Linux-x86_64-' ~ nvidia_desktop_driver_version ~ '.run') }}
+
+# The pin of the shipped scripts (make vendor/nvidia-patch writes it; a test holds them to it).
+nvidia_desktop_upstream: "{{ lookup('ansible.builtin.file', 'nvidia-patch.lock.json') | from_json }}"
+nvidia_desktop_patch_scripts: {nvenc: patch.sh, fbc: patch-fbc.sh}
+nvidia_desktop_patch_sources:
+  nvenc: "{{ lookup('ansible.builtin.file', 'patch.sh') }}"
+  fbc: "{{ lookup('ansible.builtin.file', 'patch-fbc.sh') }}"
+# Per patch, driver version -> its sed expression: the entries of the script's patch_list, so the
+# versions the role accepts are the ones the pinned scripts list.
+nvidia_desktop_patch_entry: '^    \["([0-9.]+)"\]=''([^'']*)'''
+nvidia_desktop_patch_lists:
+  nvenc: "{{ dict(nvidia_desktop_patch_sources.nvenc | regex_findall(nvidia_desktop_patch_entry, multiline=True)) }}"
+  fbc: "{{ dict(nvidia_desktop_patch_sources.fbc | regex_findall(nvidia_desktop_patch_entry, multiline=True)) }}"
+nvidia_desktop_supported: >-
+  {{ nvidia_desktop_patch_lists.nvenc | list | select('in', nvidia_desktop_patch_lists.fbc) | list }}
+# The scripts that do not list the wanted driver, for the refusal.
+nvidia_desktop_unlisting: >-
+  {{ nvidia_desktop_patch_lists | dict2items | rejectattr('value', 'contains', nvidia_desktop_driver_version)
+     | map(attribute='key') | map('extract', nvidia_desktop_patch_scripts) | list }}
+# The marker of one patch on this driver: the digest of the version's sed expression decides
+# whether a pin update re-patches; the commit records where the applied patch came from.
+nvidia_desktop_patch_marker: >-
+  {{ nvidia_desktop_patch }} patched {{ nvidia_desktop_driver_version }}
+  sed={{ nvidia_desktop_patch_sed }}
+  upstream={{ nvidia_desktop_upstream.commit }}
+nvidia_desktop_patch_sed: >-
+  {{ (nvidia_desktop_patch_lists[nvidia_desktop_patch][nvidia_desktop_driver_version] | hash('sha256'))[:16] }}
+# The line grep found carries this version's current patch; its commit does not count.
+nvidia_desktop_patch_current: >-
+  {{ nvidia_desktop_patched.stdout_lines | select('search', ' sed=' ~ nvidia_desktop_patch_sed ~ '( |$)') | list | length > 0 }}

@@ -1,52 +1,74 @@
 ---
+# One marker line per patch and driver version. A new driver has no line: the installer replaced the
+# libraries, so the patch runs. A line with another sed digest is the same driver under a patch
+# upstream changed: the script skips a library that differs from its backup, so it restores the
+# backup first (-r), then patches. A pin update that left this version's patch alone runs nothing.
+# One task per script: the surface check wants a literal program. -d: the version the role
+# installed, not nvidia-smi's answer before the reboot.
 - name: Ask whether the {{ nvidia_desktop_patch }} patch is applied
   ansible.builtin.command:
     argv:
       - grep
-      - -qx
-      - "{{ nvidia_desktop_patch }} patched {{ nvidia_desktop_driver_version }}"
+      - -E
+      - "^{{ nvidia_desktop_patch }} patched {{ nvidia_desktop_driver_version | regex_escape }}( |$)"
       - /var/log/nvidia-patch.log
   register: nvidia_desktop_patched
   changed_when: false
   failed_when: false
   check_mode: false
 
+- name: Restore the library the NVENC patch changed
+  ansible.builtin.command:
+    argv: [/opt/nvidia/patch.sh, -d, "{{ nvidia_desktop_driver_version }}", -r]
+  changed_when: true
+  when:
+    - &nvidia_nvenc_when nvidia_desktop_patch == 'nvenc'
+    - &nvidia_unpatched_when not nvidia_desktop_patch_current
+    - &nvidia_stale_when nvidia_desktop_stale
+
+- name: Restore the library the FBC patch changed
+  ansible.builtin.command:
+    argv: [/opt/nvidia/patch-fbc.sh, -d, "{{ nvidia_desktop_driver_version }}", -r]
+  changed_when: true
+  when:
+    - &nvidia_fbc_when nvidia_desktop_patch == 'fbc'
+    - *nvidia_unpatched_when
+    - *nvidia_stale_when
+
 - name: Say that the real run applies the NVENC patch
   ansible.builtin.debug:
-    msg: "/opt/nvidia/patch.sh: no 'nvenc patched {{ nvidia_desktop_driver_version }}' in /var/log/nvidia-patch.log"
-  when:
-    - ansible_check_mode
-    - &nvidia_nvenc_when nvidia_desktop_patch == 'nvenc'
-    - &nvidia_unpatched_when nvidia_desktop_patched.rc != 0
+    msg: &nvidia_patch_say
+      - "{{ nvidia_desktop_script }}{{ ' -r, then the patch' if nvidia_desktop_stale else '' }}"
+      - "before: {{ nvidia_desktop_patched.stdout_lines | first | default('(no marker)') }}"
+      - "after:  {{ nvidia_desktop_patch_marker }}"
+  when: [ansible_check_mode, *nvidia_nvenc_when, *nvidia_unpatched_when]
   changed_when: true
 
 - name: Apply the NVENC patch
   ansible.builtin.command:
-    argv: [/opt/nvidia/patch.sh]
+    argv: [/opt/nvidia/patch.sh, -d, "{{ nvidia_desktop_driver_version }}"]
   changed_when: true
   when: [*nvidia_nvenc_when, *nvidia_unpatched_when]
 
 - name: Say that the real run applies the FBC patch
   ansible.builtin.debug:
-    msg: "/opt/nvidia/patch-fbc.sh: no 'fbc patched {{ nvidia_desktop_driver_version }}' in /var/log/nvidia-patch.log"
-  when:
-    - ansible_check_mode
-    - &nvidia_fbc_when nvidia_desktop_patch == 'fbc'
-    - *nvidia_unpatched_when
+    msg: *nvidia_patch_say
+  when: [ansible_check_mode, *nvidia_fbc_when, *nvidia_unpatched_when]
   changed_when: true
 
 - name: Apply the FBC patch
   ansible.builtin.command:
-    argv: [/opt/nvidia/patch-fbc.sh]
+    argv: [/opt/nvidia/patch-fbc.sh, -d, "{{ nvidia_desktop_driver_version }}"]
   changed_when: true
   when: [*nvidia_fbc_when, *nvidia_unpatched_when]
 
 - name: Record the {{ nvidia_desktop_patch }} patch
   ansible.builtin.lineinfile:
     path: /var/log/nvidia-patch.log
-    line: "{{ nvidia_desktop_patch }} patched {{ nvidia_desktop_driver_version }}"
+    regexp: "^{{ nvidia_desktop_patch }} patched {{ nvidia_desktop_driver_version | regex_escape }}( |$)"
+    line: "{{ nvidia_desktop_patch_marker }}"
     create: true
     owner: root
     group: root
     mode: "0644"
-  when: nvidia_desktop_patched.rc != 0
+  when: *nvidia_unpatched_when

@@ -1,6 +1,16 @@
 ---
 # The vendor's .run file, signed with the MOK dkms_signing places. A driver change ends the console
 # session; no gate stands before it on a full converge.
+# Before any change: a driver a patch does not list would install and then fail the patch.
+- name: Refuse a driver version a session limit patch does not list
+  ansible.builtin.assert:
+    that: nvidia_desktop_driver_version in nvidia_desktop_supported
+    fail_msg: >-
+      nvidia_desktop_driver_version {{ nvidia_desktop_driver_version }} is not listed by
+      {{ nvidia_desktop_unlisting | join(' and ') }} at {{ nvidia_desktop_upstream.repository }}@{{ nvidia_desktop_upstream.commit[:12] }}.
+      Both list: {{ nvidia_desktop_supported | join(', ') }}
+    quiet: true
+
 - name: Blacklist nouveau
   ansible.builtin.copy:
     src: blacklist-nouveau.conf
@@ -74,15 +84,18 @@
     owner: root
     group: root
     mode: "0755"
-  loop: [patch.sh, patch-fbc.sh]
+  loop: "{{ nvidia_desktop_patch_scripts.values() | list }}"
 
-# The marker carries the driver version: the installer replaces the libraries, so a patch applied to
-# the previous driver does not count.
+# The marker carries the driver version and the digest of its patch: a new driver or a changed
+# patch for this one re-patches, nothing else does.
 - name: Apply the session limit patches
   ansible.builtin.include_tasks: patch.yml
-  loop: [nvenc, fbc]
+  loop: "{{ nvidia_desktop_patch_scripts | list }}"
   loop_control:
     loop_var: nvidia_desktop_patch
+  vars:
+    nvidia_desktop_script: "/opt/nvidia/{{ nvidia_desktop_patch_scripts[nvidia_desktop_patch] }}"
+    nvidia_desktop_stale: "{{ nvidia_desktop_patched.stdout_lines | length > 0 }}"
 
 - name: Install nvidia-prime
   ansible.builtin.apt:

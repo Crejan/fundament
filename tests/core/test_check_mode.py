@@ -389,6 +389,10 @@ SILENT: dict[tuple[str, str], str] = {
         "announced with the venv before it, under the include's condition",
     ("observability.node_exporter", "Admit the scrape source at boot (firewalld)"):
         "announced per source with the runtime rule before it, on the same loop and condition",
+    ("workstation.nvidia_desktop", "Restore the library the NVENC patch changed"):
+        "announced with the NVENC patch after it, whose debug names the -r",
+    ("workstation.nvidia_desktop", "Restore the library the FBC patch changed"):
+        "announced with the FBC patch after it, whose debug names the -r",
     ("workstation.nvidia_desktop", "Run the installer"):
         "announced with the block's first step, the debug before it",
     ("workstation.nvidia_desktop", "Return to the graphical target"):

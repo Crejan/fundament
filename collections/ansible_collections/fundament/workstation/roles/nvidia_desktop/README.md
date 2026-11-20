@@ -7,6 +7,15 @@ Inputs: `nvidia_desktop_driver_version`, `_driver_url`, `_prime`, `_customedid`,
 `_customedid_targets`; hardware values.
 
 Traps: the source rebooted here. The product never does: while nouveau holds the GPU the role raises
-the reboot flag and ends, and the converge after the reboot installs. Pick a driver version both
-patch scripts list, and refresh them from upstream together. CustomEDID only where every output is a
+the reboot flag and ends, and the converge after the reboot installs. CustomEDID only where every output is a
 dummy plug. `/root/dkms-mok` is `dkms_signing`'s, which runs first.
+
+The patch scripts are upstream's, pinned in `files/nvidia-patch.lock.json` (repository, commit,
+sha256 of each); a test fails `make check` when a script differs from its digest, so never edit
+them by hand. `make vendor/nvidia-patch` reports the newest upstream commit; `make
+vendor/nvidia-patch COMMIT=<sha>` fetches both scripts there, shows the diff, writes them and the
+pin. The accepted driver versions are the ones both pinned scripts list, read from them at run
+time; any other is refused before the first change. The marker in `/var/log/nvidia-patch.log`
+holds the driver version, a digest of that version's patch and the commit: a new driver patches, a
+pin whose patch for this driver changed restores the backup and patches again, any other pin
+update runs nothing.

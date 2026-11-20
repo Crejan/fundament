@@ -32,7 +32,16 @@ the reboot flag and ends, and the converge after the reboot installs. A new driv
 role returns to `graphical.target` itself. A driver change ends the console session, and nothing gates it on
 a live seat until the seat satellite exists.
 
-Pick a version both patch scripts list; refresh them from upstream together. CustomEDID only where every
+The patch scripts are the upstream nvidia-patch project's, pinned in the role's
+`files/nvidia-patch.lock.json`: repository, commit and the sha256 of each script, which a test holds
+them to. `make vendor/nvidia-patch` names the newest upstream commit; `make vendor/nvidia-patch
+COMMIT=<sha>` fetches both there, prints the diff and writes them with the pin (offline it changes
+nothing). The driver versions the role accepts are the ones both pinned scripts list: its first task
+refuses any other with that list. Each patch's marker carries the driver version, a digest of the
+version's patch and the commit, so a new driver patches, a pin that changed this version's patch
+rolls the library back and patches again, and any other pin update leaves the host alone.
+
+CustomEDID only where every
 output is a dummy plug: a bad plug advertises no 1080p, DCV's mode requests fail with BadMatch and the head
 collapses to 1280x800.
 
@@ -131,7 +140,7 @@ converge. It only touches peers its own file has listed. Runs after `wg0` exists
 | `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum | The same URL |
 | `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome` (bool) | class | Desktop size, Chrome | Minimal without Chrome on cloud nodes |
 | `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords | 2 h, 0 on cloud nodes |
-| `nvidia_desktop_driver_version` (str) | class | Only a version both patch scripts list | A pin |
+| `nvidia_desktop_driver_version` (str) | class | Only a version both pinned patch scripts list; refused otherwise | A pin |
 | `nvidia_desktop_prime`, `nvidia_desktop_customedid`, `_customedid_targets` | hardware row | A hybrid laptop; a bad dummy plug | Per host |
 | `realtime_tuning_port_glob` (str, default empty) | class | The low-latency ports under `/sys/class/net`, such as `fb*` | The site's port prefix |
 | `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports | 4096 |
