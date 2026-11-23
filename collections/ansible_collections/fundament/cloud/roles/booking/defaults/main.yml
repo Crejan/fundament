@@ -1,0 +1,44 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+booking_uv_extra_args: []
+booking_python_mirror: ""
+booking_api_base: ""
+booking_force_ipv4: false
+booking_poll_interval: 60
+booking_max_concurrent_instances: 20
+booking_job_retention_days: 30
+booking_warm_cache: true
+booking_warm_clones_per_pair: 1
+booking_max_warm_clones: 12
+booking_users: []
+booking_users_group: ""
+booking_dns_zone: ""
+booking_notifier_ref: ""
+booking_tunnel_endpoint: ""
+booking_tunnel_address: ""
+booking_tunnel_management_host: ""
+booking_tunnel_user: "root"
+booking_tunnel_key_ref: ""
+booking_tunnel_pool: ""
+booking_tunnel_allowed: []
+booking_tunnel_public_key: ""
+booking_login_ssh_tag: ""
+booking_users_uid_floor: 0
+booking_user: "fundament-booking"
+booking_node_user: "root"
+booking_ssh_connect_timeout: 15
+booking_ssh_wait_seconds: 600
+booking_install_timeout: 120
+booking_startup_timeout: 1800
+booking_connect_timeout: 10
+booking_read_timeout: 30
+booking_zulip_mode: "channel"
+booking_zulip_channel_template: "bookings/{user}"
+booking_zulip_email_templates: []
+booking_zulip_email_map: {}
+booking_zulip_commands: true
+booking_notify_states: ["ready", "failed", "stranded", "expired", "removed"]
+booking_notify_heartbeat: 0
+booking_notify_digest: 1440
+booking_notify_expiry_percent: 80
+booking_notify_stall: 20

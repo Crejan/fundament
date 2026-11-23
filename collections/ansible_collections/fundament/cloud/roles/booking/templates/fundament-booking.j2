@@ -1,0 +1,6 @@
+#!/bin/sh
+{{ ansible_managed | comment }}
+# Unprivileged: no setuid, no credentials. Everything it does is one round trip over the
+# booking socket, which authenticates the caller with SO_PEERCRED.
+FUNDAMENT_BOOKING_SOCKET="{{ booking_socket_path }}" \
+    exec "{{ booking_env_bin }}/fundament-booking" "$@"

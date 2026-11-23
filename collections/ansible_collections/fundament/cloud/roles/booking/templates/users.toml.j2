@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+# The account table: one table per person of the estate's group.
+{% for user in booking_users | sort(attribute='login') %}
+
+[{{ user.login | to_json }}]
+uid = {{ user.uid | int }}
+gid = {{ user.gid | int }}
+email = {{ (user.mail | default('', true)) | to_json }}
+gecos = {{ (user.gecos | default('', true)) | to_json }}
+pubkeys = {{ (user.get('keys') or []) | list | to_json }}
+{% endfor %}

@@ -1,0 +1,18 @@
+[project]
+name = "fundament-booking-env"
+version = "0"
+description = "The booking service's environment on its host: these pins, then the booking wheel without resolving."
+requires-python = ">=3.12"
+# The dependencies of python/booking/pyproject.toml, pin for pin; the lock pins the
+# transitive set too, which client.py's patches of requests and urllib3 depend on.
+dependencies = [
+    "pydantic==2.12.5",
+    "verda==1.24.0",
+    "typer==0.27.1",
+    "rich==15.0.0",
+    "pyyaml==6.0.3",
+]
+
+[tool.uv]
+# Not a package: the wheel is installed into the environment after the sync.
+package = false

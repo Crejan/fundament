@@ -1,0 +1,32 @@
+---
+# Options the profile row's binding (bind_booking) alone sets; no level may.
+bound:
+  - booking_kit_prefix
+  - booking_uv_bin
+  - booking_uv_extra_args
+  - booking_python_mirror
+  - booking_token
+  - booking_api_base
+  - booking_force_ipv4
+  - booking_node_key_ref
+  - booking_service_id
+  - booking_node_group
+  - booking_node_group_gid
+  - booking_templates
+  - booking_poll_interval
+  - booking_max_concurrent_instances
+  - booking_job_retention_days
+  - booking_warm_cache
+  - booking_warm_clones_per_pair
+  - booking_max_warm_clones
+  - booking_users
+  - booking_users_group
+  - booking_dns_zone
+  - booking_notifier_ref
+  - booking_tunnel_endpoint
+  - booking_tunnel_address
+  - booking_tunnel_management_host
+  - booking_tunnel_user
+  - booking_tunnel_key_ref
+  - booking_tunnel_pool
+  - booking_tunnel_allowed

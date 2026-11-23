@@ -1,0 +1,69 @@
+{{ ansible_managed | comment }}
+# World-readable on purpose: it carries no secret. The credentials are separate 0600 files.
+
+poll_interval = {{ booking_poll_interval | int }}
+max_concurrent_instances = {{ booking_max_concurrent_instances | int }}
+warm_cache = {{ booking_warm_cache | bool | lower }}
+warm_clones_per_pair = {{ booking_warm_clones_per_pair | int }}
+max_warm_clones = {{ booking_max_warm_clones | int }}
+job_retention_days = {{ booking_job_retention_days | int }}
+{% if booking_api_base %}
+api_base = {{ booking_api_base | to_json }}
+{% endif %}
+force_ipv4 = {{ booking_force_ipv4 | bool | lower }}
+connect_timeout = {{ booking_connect_timeout | int }}
+read_timeout = {{ booking_read_timeout | int }}
+credentials_file = {{ (booking_config_dir ~ '/credentials') | to_json }}
+state_file = {{ (booking_state_dir ~ '/state.yaml') | to_json }}
+socket_path = {{ booking_socket_path | to_json }}
+dns_zone = {{ booking_dns_zone | to_json }}
+login_ssh_tag = {{ booking_login_ssh_tag | to_json }}
+users_file = {{ (booking_config_dir ~ '/users.toml') | to_json }}
+users_group = {{ booking_users_group | to_json }}
+users_uid_floor = {{ booking_users_uid_floor | int }}
+service_id = {{ booking_service_id | to_json }}
+{% if booking_tunnel_endpoint and booking_tunnel_public_key %}
+license_wg_endpoint = {{ booking_tunnel_endpoint | to_json }}
+license_wg_pubkey = {{ booking_tunnel_public_key | to_json }}
+license_wg_ip = {{ booking_tunnel_address | to_json }}
+license_mgmt_host = {{ booking_tunnel_management_host | to_json }}
+license_mgmt_user = {{ booking_tunnel_user | to_json }}
+license_mgmt_key = {{ (booking_config_dir ~ ('/tunnel.key' if booking_tunnel_keyed else '/node.key')) | to_json }}
+node_wg_pool = {{ booking_tunnel_pool | to_json }}
+node_wg_allowed = {{ booking_tunnel_allowed | to_json }}
+{% endif %}
+{% if booking_notify_on %}
+zulip_mode = {{ booking_zulip_mode | to_json }}
+zulip_channel_template = {{ booking_zulip_channel_template | to_json }}
+zulip_email_templates = {{ booking_zulip_email_templates | to_json }}
+zulip_rc = {{ (booking_config_dir ~ '/zuliprc') | to_json }}
+zulip_commands = {{ booking_zulip_commands | bool | lower }}
+notify_states = {{ booking_notify_states | to_json }}
+notify_heartbeat_minutes = {{ booking_notify_heartbeat | int }}
+notify_digest_minutes = {{ booking_notify_digest | int }}
+notify_expiry_percent = {{ booking_notify_expiry_percent | int }}
+notify_stall_minutes = {{ booking_notify_stall | int }}
+{% endif %}
+node_user = {{ booking_node_user | to_json }}
+node_key = {{ (booking_config_dir ~ '/node.key') | to_json }}
+node_group = {{ booking_node_group | to_json }}
+node_group_gid = {{ booking_node_group_gid | int }}
+ssh_connect_timeout = {{ booking_ssh_connect_timeout | int }}
+ssh_wait_seconds = {{ booking_ssh_wait_seconds | int }}
+install_timeout = {{ booking_install_timeout | int }}
+startup_timeout = {{ booking_startup_timeout | int }}
+
+{% if booking_notify_on and booking_zulip_email_map %}
+[zulip_email_map]
+{% for user, email in booking_zulip_email_map | dictsort %}
+{{ user | to_json }} = {{ email | to_json }}
+{% endfor %}
+
+{% endif %}
+{% for entry in booking_templates %}
+[[template]]
+prefix = {{ (entry.prefix | default('')) | to_json }}
+region = {{ (entry.region | default('')) | to_json }}
+name = {{ entry.name | to_json }}
+
+{% endfor %}

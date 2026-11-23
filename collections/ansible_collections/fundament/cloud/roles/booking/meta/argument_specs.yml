@@ -1,0 +1,224 @@
+---
+# Every input of booking; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The cloud booking service
+    description:
+      - The estate's booking service on its booking host. Builds the service's environment beside
+        the host kit's from the shipped wheel, writes its settings, credentials and account table,
+        ships the node runtime it pushes, and runs the unit.
+    options:
+      booking_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix; the environment lives under its envs/booking. Bound.
+      booking_uv_bin:
+        type: path
+        required: true
+        description: The kit's uv, which builds the environment. Bound.
+      booking_uv_extra_args:
+        type: list
+        elements: str
+        default: []
+        description: The kit's extra uv arguments, an index mirror for one. Bound.
+      booking_python_mirror:
+        type: str
+        default: ""
+        description: The kit's interpreter mirror, empty for upstream. Bound.
+      booking_token:
+        type: str
+        required: true
+        no_log: true
+        description: The booking account's credential, `<client id>:<client secret>`. Bound.
+      booking_api_base:
+        type: str
+        default: ""
+        description: The provider's API base; empty for the SDK's own. Bound.
+      booking_force_ipv4:
+        type: bool
+        default: false
+        description: Resolve the provider API to IPv4 only (the provider's `ipv4_only`). Bound.
+      booking_node_key_ref:
+        type: str
+        required: true
+        description: The slot of the estate's node login key, a blob placed by
+          fundament.core.secret_file; booked nodes bake its public half for root. Bound.
+      booking_service_id:
+        type: str
+        required: true
+        description: The estate's service id, written into every instance it creates. Bound.
+      booking_node_group:
+        type: str
+        required: true
+        description: The estate's group, the booked nodes' shared primary group. Bound.
+      booking_node_group_gid:
+        type: int
+        required: true
+        description: That group's gid. Bound.
+      booking_templates:
+        type: list
+        elements: dict
+        required: true
+        description: "`{prefix, region, name}` per family and region: the instance-type family a
+          booking asks for, the region (empty: any) and the registry image name it clones. Bound."
+      booking_poll_interval:
+        type: int
+        default: 60
+        description: Seconds between provider polls. Bound.
+      booking_max_concurrent_instances:
+        type: int
+        default: 20
+        description: Instances held at once across every user, a runaway backstop. Bound.
+      booking_job_retention_days:
+        type: int
+        default: 30
+        description: Days a finished job stays listed. Bound.
+      booking_warm_cache:
+        type: bool
+        default: true
+        description: Keep warm clones of each template ready. Bound.
+      booking_warm_clones_per_pair:
+        type: int
+        default: 1
+        description: Warm clones per template and region. Bound.
+      booking_max_warm_clones:
+        type: int
+        default: 12
+        description: Ceiling on warm clones held at once. Bound.
+      booking_users:
+        type: list
+        elements: dict
+        default: []
+        description: "The account table, `{login, uid, gid, gecos, mail, keys}` per person of the
+          estate's group; empty on a directory site, which the service reads live. Bound."
+      booking_users_group:
+        type: str
+        default: ""
+        description: The group read live through SSSD on a realm member; empty otherwise. Bound.
+      booking_dns_zone:
+        type: str
+        default: ""
+        description: The zone booked nodes' names live under, for the login line. Bound.
+      booking_notifier_ref:
+        type: str
+        default: ""
+        description: The slot of the notifier bot's zuliprc, a blob; empty turns notifications off.
+          Bound.
+      booking_tunnel_endpoint:
+        type: str
+        default: ""
+        description: "`<name>:<port>` the nodes' WireGuard peer listens on. Bound."
+      booking_tunnel_address:
+        type: str
+        default: ""
+        description: That peer's address inside the tunnel, which a node's check pings. Bound.
+      booking_tunnel_management_host:
+        type: str
+        default: ""
+        description: Where the service applies the peer set over SSH. Bound.
+      booking_tunnel_user:
+        type: str
+        default: root
+        description: The forced-command account the peer set is applied as. Bound.
+      booking_tunnel_key_ref:
+        type: str
+        default: ""
+        description: The slot of that account's caller key, a blob; empty uses the node key. Bound.
+      booking_tunnel_pool:
+        type: str
+        default: ""
+        description: The prefix node /32s are allocated from. Bound.
+      booking_tunnel_allowed:
+        type: list
+        elements: str
+        default: []
+        description: The /32s a node routes into the tunnel. Bound.
+      booking_tunnel_public_key:
+        type: str
+        default: ""
+        description: The tunnel peer's WireGuard public key; empty leaves the tunnel off. A site
+          value until the model carries it.
+      booking_login_ssh_tag:
+        type: str
+        default: ""
+        description: The ssh tag (`ssh -P`) the ready message's login line names; empty for none.
+      booking_users_uid_floor:
+        type: int
+        default: 0
+        description: The lowest uid the live group read admits.
+      booking_user:
+        type: str
+        default: fundament-booking
+        description: The service's system account.
+      booking_node_user:
+        type: str
+        default: root
+        description: The login on a booked node; the node key is baked for it.
+      booking_ssh_connect_timeout:
+        type: int
+        default: 15
+        description: Seconds an SSH connect to a node or the tunnel peer may take.
+      booking_ssh_wait_seconds:
+        type: int
+        default: 600
+        description: Seconds a fresh instance may refuse SSH before its job is stranded.
+      booking_install_timeout:
+        type: int
+        default: 120
+        description: Seconds for a push to a node and for a peer update.
+      booking_startup_timeout:
+        type: int
+        default: 1800
+        description: Seconds for the first, synchronous run of a user's startup script.
+      booking_connect_timeout:
+        type: int
+        default: 10
+        description: Seconds a provider API connect may take; requests has no default.
+      booking_read_timeout:
+        type: int
+        default: 30
+        description: Seconds a provider API read may take.
+      booking_zulip_mode:
+        type: str
+        default: channel
+        choices: [channel, dm]
+        description: A private channel per user with a topic per booking, or direct messages.
+      booking_zulip_channel_template:
+        type: str
+        default: "bookings/{user}"
+        description: The per-user channel's name; `{user}` is the login.
+      booking_zulip_email_templates:
+        type: list
+        elements: str
+        default: []
+        description: Candidates for a user's chat address where the table has none, in order;
+          `{user}`, `{first}`, `{last}`.
+      booking_zulip_email_map:
+        type: dict
+        default: {}
+        description: Login to chat address, over the table's mail.
+      booking_zulip_commands:
+        type: bool
+        default: true
+        description: Read commands in each user's command topic; false is notify-only.
+      booking_notify_states:
+        type: list
+        elements: str
+        default: [ready, failed, stranded, expired, removed]
+        description: The default notification states of a user who set none.
+      booking_notify_heartbeat:
+        type: int
+        default: 0
+        description: Minutes between still-queued reminders; 0 is off.
+      booking_notify_digest:
+        type: int
+        default: 1440
+        description: Minutes between digests of a user's open bookings; 0 is off.
+      booking_notify_expiry_percent:
+        type: int
+        default: 80
+        description: Warn a queued booking this far into its wait; 0 is off.
+      booking_notify_stall:
+        type: int
+        default: 20
+        description: Minutes in preparing before one stall warning; 0 is off.

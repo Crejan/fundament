@@ -1,0 +1,15 @@
+---
+# Product constants, not inputs: the service's own paths (fundament_booking.settings, cli and
+# shell name the same ones) and the unit name the cloud-booking type declares.
+booking_unit: cloud-booking.service
+booking_config_dir: /etc/fundament-booking
+booking_state_dir: /var/lib/fundament-booking
+booking_socket_path: /run/fundament-booking/booking.sock
+booking_asset_dir: /usr/share/fundament-booking/node
+# The node runtime the service pushes at prepare and `job update`: cloud_node_image's own tree,
+# so the image and the push read one copy (shell.NODE_RUNTIME names the same files).
+booking_node_runtime:
+  - {src: lib/fundament-booking-startup, mode: "0755"}
+  - {src: lib/fundament-nvidia-xorg, mode: "0755"}
+  - {src: units/fundament-booking-startup.service, mode: "0644"}
+  - {src: units/fundament-nvidia-xorg.service, mode: "0644"}

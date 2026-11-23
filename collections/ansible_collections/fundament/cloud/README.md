@@ -13,6 +13,7 @@ IONOS public zone, the tunnel hub's firewall and the golden image of a booked no
 | `hetzner_dns_record` | Sets one dynamic record set at Hetzner, from `provision` (home-fix-b) |
 | `cloud_hub_firewall` | The hub's own firewall in raw iptables; profile `cloud-hub` |
 | `cloud_node_image` | The substrate of a node's image; profile `cloud-node` |
+| `booking` | The estate's booking service (`python/booking`) on its `cloud-booking` host |
 
 | Playbook | Variables | What it does |
 |---|---|---|

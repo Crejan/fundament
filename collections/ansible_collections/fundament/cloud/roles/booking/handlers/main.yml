@@ -1,0 +1,15 @@
+---
+- name: "booking: restart the service"
+  ansible.builtin.systemd_service:
+    name: "{{ booking_unit }}"
+    state: restarted
+    daemon_reload: true
+  when: not (ansible_check_mode and booking_unit_file is changed)
+
+# The account table alone reloads in place (SIGHUP), so an onboard or offboard does not strand
+# a booking mid-preparation the way a restart would.
+- name: "booking: reload the account table"
+  ansible.builtin.systemd_service:
+    name: "{{ booking_unit }}"
+    state: reloaded
+  when: not (ansible_check_mode and booking_unit_file is changed)

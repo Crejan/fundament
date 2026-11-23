@@ -1,0 +1,36 @@
+{{ ansible_managed | comment }}
+# Environment build {{ booking_build }}.
+[Unit]
+Description=fundament: cloud booking queue
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ booking_user }}
+Group={{ booking_user }}
+RuntimeDirectory={{ booking_socket_path | dirname | basename }}
+RuntimeDirectoryMode=0755
+Environment=FUNDAMENT_BOOKING_CONFIG={{ booking_config_dir }}/config.toml
+SyslogIdentifier=cloud-booking
+ExecStart={{ booking_env_bin }}/fundament-booking-service
+# SIGHUP re-reads the account table in place, so an onboard or offboard does not
+# restart the service and strand a booking mid-preparation.
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=30s
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+# The SSSD client socket must be connectable, or a peercred uid cannot be turned
+# into an account name. Optional: a host without SSSD still starts.
+ReadWritePaths={{ booking_state_dir }} -/var/lib/sss/pipes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

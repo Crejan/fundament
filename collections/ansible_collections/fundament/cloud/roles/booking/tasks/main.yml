@@ -1,0 +1,199 @@
+---
+# The booking service on its estate's booking host. The only surface an unprivileged user
+# touches is the Unix socket; the service reads the caller's uid from SO_PEERCRED.
+
+- name: Refuse inputs the service cannot run on
+  ansible.builtin.assert:
+    that:
+      - booking_token is match('^[^:\\s]+:\\S+\\Z')
+      - booking_node_group is match('^[a-z_][a-z0-9_-]*\\Z')
+      - booking_node_group_gid | int > 0
+      - booking_templates | length > 0
+      - booking_tunnel_public_key == '' or booking_tunnel_public_key is match('^[A-Za-z0-9+/]{43}=\\Z')
+    fail_msg: >-
+      booking needs the account credential as <client id>:<client secret>, the estate's group
+      and gid, at least one template row, and a tunnel public key that is empty or one
+      WireGuard key
+    quiet: true
+  no_log: true
+
+- name: Name the service's environment and what the templates branch on
+  ansible.builtin.set_fact:
+    booking_kit_root: "{{ booking_kit_prefix | regex_replace('/+$', '') }}"
+    booking_env_bin: "{{ booking_kit_prefix | regex_replace('/+$', '') }}/envs/booking/current/venv/bin"
+    booking_env_inputs: "{{ role_path }}/files"
+    booking_notify_on: "{{ booking_notifier_ref | length > 0 }}"
+    booking_tunnel_keyed: "{{ booking_tunnel_key_ref | length > 0 }}"
+
+- name: Install the SSH client the service shells out to and the completion loader
+  ansible.builtin.apt:
+    name:
+      - openssh-client
+      - bash-completion
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the service account
+  ansible.builtin.user:
+    name: "{{ booking_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ booking_state_dir }}"
+    create_home: false
+
+- name: Create the config and node runtime directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ booking_config_dir }}"
+    - "{{ booking_asset_dir }}/lib"
+    - "{{ booking_asset_dir }}/units"
+
+- name: Create the service-owned state directory
+  ansible.builtin.file:
+    path: "{{ booking_state_dir }}"
+    state: directory
+    owner: "{{ booking_user }}"
+    group: "{{ booking_user }}"
+    mode: "0750"
+
+# The kit's own build: beside the live environment, proved, switched; a new build only when
+# the lock or the wheel changed. Under the kit's prefix, with the kit's uv and interpreter.
+- name: Build the service environment from its lock and the shipped wheel
+  ansible.builtin.include_role:
+    name: fundament.linux.host_kit
+    tasks_from: env.yml
+  vars:
+    host_kit_root: "{{ booking_kit_root }}"
+    host_kit_uv_bin: "{{ booking_uv_bin }}"
+    host_kit_uv_extra_args: "{{ booking_uv_extra_args }}"
+    host_kit_python_mirror: "{{ booking_python_mirror }}"
+    host_kit_env_name: booking
+    host_kit_env_manifest: "{{ booking_env_inputs }}/env"
+    host_kit_env_wheels: "{{ booking_env_inputs }}/wheels"
+    host_kit_env_check: [fundament-booking, --version]
+
+# The unit names the build, so a new build changes the unit file and restarts the service: the
+# switched `current` link alone would leave the old process running.
+- name: Record the build the unit runs
+  ansible.builtin.set_fact:
+    booking_build: "{{ host_kit_env_build_id }}"
+
+- name: Write the service configuration
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: /etc/fundament-booking/config.toml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "booking: restart the service"
+
+- name: Write the account table
+  ansible.builtin.template:
+    src: users.toml.j2
+    dest: /etc/fundament-booking/users.toml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "booking: reload the account table"
+
+- name: Write the provider credential
+  ansible.builtin.template:
+    src: credentials.j2
+    dest: /etc/fundament-booking/credentials
+    owner: "{{ booking_user }}"
+    group: "{{ booking_user }}"
+    mode: "0600"
+  no_log: true
+  notify: "booking: restart the service"
+
+# Blobs, placed without the bytes passing through a variable. The service logs into booked
+# nodes with the node key; their image bakes its public half for root.
+- name: Place the node login key
+  fundament.core.secret_file:
+    ref: "{{ booking_node_key_ref }}"
+    dest: /etc/fundament-booking/node.key
+    owner: "{{ booking_user }}"
+    group: "{{ booking_user }}"
+    mode: "0600"
+    on_differ: replace
+  notify: "booking: restart the service"
+
+- name: Place the tunnel peer's caller key
+  fundament.core.secret_file:
+    ref: "{{ booking_tunnel_key_ref }}"
+    dest: /etc/fundament-booking/tunnel.key
+    owner: "{{ booking_user }}"
+    group: "{{ booking_user }}"
+    mode: "0600"
+    on_differ: replace
+  when: booking_tunnel_keyed | bool
+  notify: "booking: restart the service"
+
+- name: Place the notifier's credential
+  fundament.core.secret_file:
+    ref: "{{ booking_notifier_ref }}"
+    dest: /etc/fundament-booking/zuliprc
+    owner: "{{ booking_user }}"
+    group: "{{ booking_user }}"
+    mode: "0600"
+    on_differ: replace
+  when: booking_notify_on | bool
+  notify: "booking: restart the service"
+
+# Read at every push, so a converge here reaches running nodes at their next `job update`.
+- name: Ship the node runtime the service pushes, from the image's own tree
+  ansible.builtin.copy:
+    src: "../../cloud_node_image/files/node/central/{{ item.src }}"
+    dest: "{{ booking_asset_dir }}/{{ item.src }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop: "{{ booking_node_runtime }}"
+  loop_control:
+    label: "{{ item.src }}"
+
+- name: Install the CLI's bash completion
+  ansible.builtin.copy:
+    src: fundament-booking.completion.bash
+    dest: /etc/bash_completion.d/fundament-booking
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the CLI
+  ansible.builtin.template:
+    src: fundament-booking.j2
+    dest: /usr/local/bin/fundament-booking
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the unit
+  ansible.builtin.template:
+    src: cloud-booking.service.j2
+    dest: /etc/systemd/system/cloud-booking.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: booking_unit_file
+  notify: "booking: restart the service"
+
+- name: Say that the real run enables and starts the service
+  ansible.builtin.debug:
+    msg: "{{ booking_unit }} is new: the real run enables and starts it"
+  when: ansible_check_mode and booking_unit_file is changed
+  changed_when: true
+
+- name: Enable and start the service
+  ansible.builtin.systemd_service:
+    name: "{{ booking_unit }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and booking_unit_file is changed)
