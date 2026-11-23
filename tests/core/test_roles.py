@@ -80,16 +80,21 @@ def test_the_roles_load_as_ansible_tasks(tmp_path, monkeypatch):
 
 def test_the_converge_playbook_passes_the_syntax_check(can_bind):
     """Live: ansible-playbook itself; the roles load in test_the_roles_load_as_ansible_tasks."""
+    import json
     import os
     import subprocess
     import sys
+
+    from fundament_model.entities import TIERS
 
     if not can_bind:
         pytest.skip("ansible-playbook's RPC manager binds a local port, which this sandbox "
                     "refuses (can_bind); run unsandboxed: make test")
     env = {**os.environ, "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections")}
     playbook = Path(sys.executable).parent / "ansible-playbook"
-    done = subprocess.run([str(playbook), "--syntax-check", "-i", "localhost,",
+    # The tier plays' hosts read fundament_run, which the runner always writes.
+    run = json.dumps({"fundament_run": {"tiers": dict.fromkeys(TIERS, "localhost")}})
+    done = subprocess.run([str(playbook), "--syntax-check", "-i", "localhost,", "-e", run,
                            str(CORE / "playbooks" / "converge.yml")],
                           capture_output=True, text=True, env=env, cwd=ROOT, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
