@@ -271,11 +271,6 @@ profiles:
   license-server:
     - {role: fundament.workstation.dcv_license_server, phase: service, os: [debian, ubuntu],
        bind: dcv_license_server}
-  # fundament.workstation: the booking-managed peers, on the host that owns the licensing tunnel.
-  license-tunnel:
-    - {role: fundament.workstation.license_peers, phase: service, os: [debian, ubuntu],
-       bind: license_peers, after: [fundament.linux.host_kit],
-       why: "the helper runs on the kit's interpreter"}
   # network collection
   # What every physical host gets: a neighbour report on its switch-facing ports.
   network-machine:

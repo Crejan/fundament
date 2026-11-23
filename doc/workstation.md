@@ -11,7 +11,6 @@ The roles of a person's machine and what serves it. Rows, phases, predicates and
 | `realtime` | `workstation` | Headless, `kernel: {flavour: realtime}` and the shared tokens; `realtime_tuning`, `ethercat_cap` |
 | `camera-host` | `managed` | `gige_camera`: a GigE Vision SDK's packages and the camera ports' tuning |
 | `license-server` | `managed` | `dcv_license_server` |
-| `license-tunnel` | `managed` | `license_peers` |
 
 `seat_manager` runs where a `seat-manager` service row says, by no class of its own.
 
@@ -148,18 +147,11 @@ them, governor and cap, PL1 through RAPL, irqbalance off, low-latency ports. Hou
 isolated set, never declared. `ethercat_cap` gives one group CAP_NET_RAW through wrappers that work on a network mount,
 where `setcap` cannot, and the port tuning by sudo with the setters spelled out.
 
-## license_peers
-
-The booking-managed peers on the host owning the licensing `wg0`. `wg set` peers are runtime-only, a wg-quick restart
-drops them and running sessions lose their license; so the replay unit is `PartOf` wg-quick and the role replays on every
-converge. It only touches peers its own file has listed. Runs after `wg0` exists: the tunnel's owner is
-`fundament.network`.
-
 ## What a site provides
 
 | Input | Set in | What it is | In the source |
 |---|---|---|---|
-| Class `desktop`, `realtime`, `license-server`, `license-tunnel` | `hosts/<name>.yml` | What the host is for | Inventory groups |
+| Class `desktop`, `realtime`, `license-server` | `hosts/<name>.yml` | What the host is for | Inventory groups |
 | Hardware row `gpu: {vendor: nvidia, driver: ...}` | `catalogue/hardware/` | Selects `nvidia_desktop` | A group of GPU hosts |
 | `kernel.isolated_cpus` | CPU row or host | The set to isolate; follows the core count | Per CPU group, in one whole cmdline string |
 | `kernel.cmdline.add` | hardware, CPU, class, host | The site's own tokens, such as a `pstate` driver on a CPU row and `nomodeset` on a headless board | Same strings |
@@ -194,9 +186,6 @@ converge. It only touches peers its own file has listed. Runs after `wg0` exists
 | `realtime_tuning_power_limit_w` (int, default 0) | hardware row | PL1 where the firmware exposes none | Per board |
 | `ethercat_cap_group` (str, required) | class | The fieldbus group, curated in the directory | A directory group |
 | `ethercat_cap_port_glob` (str, required) | class | A sudoers glob of the ports, such as `fb[0-9]` | The site's port prefix |
-| `license_peers_booking_key` (str, required) | host | The booking service's SSH public key | A public file |
-| `license_peers_management_public_key` (str, required) | host | Its WireGuard public key | A public file |
-| `license_peers_management_address` (str, required) | host | Its address inside the tunnel | A scalar |
 
 ## Cloud nodes
 

@@ -12,7 +12,6 @@ site provides: `doc/workstation.md`; options of each role: `ansible-doc -t role`
 | `realtime` | `realtime` | `realtime_tuning`, `ethercat_cap` |
 | `camera-host` | `camera-host` | `gige_camera` |
 | `license-server` | `license-server` | `dcv_license_server` |
-| `license-tunnel` | `license-tunnel` | `license_peers` |
 | a `seat-manager` service | `base` | `seat_manager` |
 
 No playbook: the source's driver refresh is the converge of `nvidia_desktop` by tag.

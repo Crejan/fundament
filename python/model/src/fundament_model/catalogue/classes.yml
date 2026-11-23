@@ -143,11 +143,6 @@ license-server:
   implies: [managed]
   profiles: [license-server]
 
-license-tunnel:
-  description: Owns the tunnel the booked nodes reach their license through.
-  implies: [managed]
-  profiles: [license-tunnel]
-
 bastion:
   description: The SSH jump host.
   implies: [directory-client]

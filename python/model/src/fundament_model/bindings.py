@@ -2290,11 +2290,6 @@ def bind_user_proxy(site: Site, host: str) -> dict[str, Any]:
     return {"user_proxy_textfile_dir": _textfile_dir(site, host)}
 
 
-def bind_license_peers(site: Site, host: str) -> dict[str, Any]:
-    require_host(site, host)
-    return {"license_peers_kit_prefix": _kit_prefix(site, host)}
-
-
 def bind_realtime_tuning(site: Site, host: str) -> dict[str, Any]:
     return {"realtime_tuning_isolated_cpus": [str(c) for c in isolated_cpus(site, host)]}
 
