@@ -211,7 +211,7 @@ replays the persisted set after wg-quick, `PartOf` it, and the role replays at e
 Inputs, bound by `bind_node_anchor` from the estate whose `node-anchor` service the host provides: the
 interface of the anchor's row on the tunnel segment, the tunnel's prefix, the rows' addresses (refused as
 node peers), the command account with its `from=` and expiry, and the caller key
-`public/account/anchor-sync/ssh-key.pub` (missing: no key line, so no push lands).
+`public/account/anchor-sync/ssh-key.pub` (missing: a finding of the check, and no key line, so no push lands).
 
 Traps: the interface is not this role's; its wg-quick configuration (`wireguard_spoke` with the operator's
 configuration) must exist first, else the role stops. The grant is rendered by the identity roles. The

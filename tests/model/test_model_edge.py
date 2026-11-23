@@ -324,3 +324,9 @@ def test_a_command_accounts_grant_is_never_a_directory_rule(copy):
     assert not {"cert-install", "anchor-apply"} & set(rules) and "journal" in rules
     assert [g["name"] for g in bind_admin_keys(site, "anchor1")["admin_keys_grants"]] == [
         "anchor-apply", "journal"]
+
+
+def test_an_anchor_without_the_caller_key_is_a_finding(copy):
+    (copy.root / "public" / "account" / "anchor-sync" / "ssh-key.pub").unlink()
+    found = [f for f in copy.load().findings if "anchor-sync/ssh-key.pub is missing" in f]
+    assert found and "fundament secret init account/anchor-sync/ssh-key" in found[0]

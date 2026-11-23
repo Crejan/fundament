@@ -1481,6 +1481,13 @@ def bind_booking(site: Site, host: str) -> dict[str, Any]:
     }
 
 
+def _caller_key(site: Site, host: str, account: str, caller: str) -> str | Refusal:
+    """A command account's caller key line; its missing public half is a finding."""
+    return site.account_public.get(account) or Refusal(
+        f"host {host}: public/account/{account}/ssh-key.pub is missing, so {caller} cannot "
+        f"log in; `fundament secret init account/{account}/ssh-key` writes it; commit the file")
+
+
 def anchor_estate(site: Site, host: str) -> Any:
     """The estate whose node-anchor service the host provides, or None."""
     return next((e for e in site.cloud.estates.values()
@@ -1490,8 +1497,7 @@ def anchor_estate(site: Site, host: str) -> Any:
 def bind_node_anchor(site: Site, host: str) -> dict[str, Any]:
     """The anchor's side of the booking peer push: its interface on the estate's tunnel, the
     pool node /32s come from, the tunnel's own rows no node may take, and the command account
-    the booking host calls with its key line; an account without a public half has no key line
-    yet, as every command account."""
+    the booking host calls with its key line, whose missing public half is a finding."""
     require_host(site, host)
     estate = anchor_estate(site, host)
     if estate is None:
@@ -1503,7 +1509,6 @@ def bind_node_anchor(site: Site, host: str) -> dict[str, Any]:
     own = next((a for a in rows if a.owner == host and a.interface), None)
     name = _tunnel_account(site)
     acct = _account_on(site, host, name) if name else None
-    key = site.account_public.get(name or "", "")
     return {
         "node_anchor_kit_prefix": _kit_prefix(site, host),
         "node_anchor_interface": own.interface if own is not None else Refusal(
@@ -1513,7 +1518,8 @@ def bind_node_anchor(site: Site, host: str) -> dict[str, Any]:
         "node_anchor_reserved": _tunnel_reserved(site, estate.tunnel),
         "node_anchor_account": acct.name if acct is not None else Refusal(
             f"host {host}: no command account for the cloud-booking callers lives here"),
-        "node_anchor_key": key if acct is not None else "",
+        "node_anchor_key": _caller_key(site, host, name, "the booking host's push")
+                           if acct is not None else "",
         "node_anchor_from": ",".join(acct.sources) if acct is not None else "",
         "node_anchor_expiry_days": acct.expiry_days if acct is not None else 365,
     }
@@ -1694,10 +1700,8 @@ def bind_cert_receive(site: Site, host: str) -> dict[str, Any]:
         "cert_receive_places": [{"key": p["key"], "chain": p["chain"]} for p in places],
         "cert_receive_reload": list(dict.fromkeys(u for p in places for u in p["reload"])),
         "cert_receive_kit_prefix": _level_value(site, host, KIT_PREFIX),
-        "cert_receive_key": (site.account_public.get(CERT_PUSH_ACCOUNT) or Refusal(
-            f"host {host}: public/account/{CERT_PUSH_ACCOUNT}/ssh-key.pub is missing, so the "
-            "issuer's push cannot log in; `fundament secret init "
-            f"account/{CERT_PUSH_ACCOUNT}/ssh-key` writes it; commit the file")) if push else "",
+        "cert_receive_key": _caller_key(site, host, CERT_PUSH_ACCOUNT,
+                                        "the issuer's push") if push else "",
         "cert_receive_from": ",".join(acct.sources) if acct and push else "",
         "cert_receive_expiry_days": acct.expiry_days if acct else 365,
     }
