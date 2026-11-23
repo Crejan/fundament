@@ -133,6 +133,11 @@ argument_specs:
         elements: str
         default: []
         description: The /32s a node routes into the tunnel. Bound.
+      booking_tunnel_reserved:
+        type: list
+        elements: str
+        default: []
+        description: The tunnel segment's own row addresses, which no node is given. Bound.
       booking_tunnel_public_key:
         type: str
         default: ""

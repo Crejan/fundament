@@ -183,7 +183,7 @@ booking asks for: the provider's instance family written as a model name, compar
 types without regard to case); warm pool, poll, concurrency and retention; the account table (`estate_persons` on a
 local site; on a directory site empty, and the group is read live through SSSD); the zone
 `<zone>.<base domain>` of the login line; the node tunnel (`node_tunnel`: endpoint, the anchor's
-address, pool, destinations) with the forced-command account `cloud-booking` callers have on the anchor
+address, pool, destinations, and `booking_tunnel_reserved`, the segment's own row addresses no booking is given) with the forced-command account `cloud-booking` callers have on the anchor
 and its caller key ([node_anchor](#node_anchor) is the anchor's side). The site sets the tunnel peer's WireGuard public key (`booking_tunnel_public_key`;
 empty leaves the tunnel off), the login line's ssh tag and the chat options. The chat topic names are
 inputs too (`booking_zulip_command_topic`, `booking_zulip_general_topic`,

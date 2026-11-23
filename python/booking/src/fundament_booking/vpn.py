@@ -52,6 +52,7 @@ class Tunnel:
         jobs free their address simply by not counting."""
         pool = ipaddress.ip_network(self.svc.config.node_wg_pool)
         used = {j.wg_ip for j in self.svc.state.jobs if j.is_open and j.wg_ip}
+        used |= set(self.svc.config.node_wg_reserved)
         for host in pool.hosts():
             if str(host) not in used and host != pool.network_address + 1:
                 return str(host)

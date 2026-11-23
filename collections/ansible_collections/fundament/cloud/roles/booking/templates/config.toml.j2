@@ -31,6 +31,7 @@ license_mgmt_user = {{ booking_tunnel_user | to_json }}
 license_mgmt_key = {{ (booking_config_dir ~ ('/tunnel.key' if booking_tunnel_keyed else '/node.key')) | to_json }}
 node_wg_pool = {{ booking_tunnel_pool | to_json }}
 node_wg_allowed = {{ booking_tunnel_allowed | to_json }}
+node_wg_reserved = {{ booking_tunnel_reserved | to_json }}
 {% endif %}
 {% if booking_notify_on %}
 zulip_mode = {{ booking_zulip_mode | to_json }}

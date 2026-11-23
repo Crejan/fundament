@@ -215,6 +215,7 @@ class BookingConfig(BaseModel):
     license_mgmt_key: str = "/etc/fundament-booking/node.key"
     node_wg_pool: str = ""            # per-booking /32s; .1 stays reserved
     node_wg_allowed: list[str] = Field(default_factory=list)
+    node_wg_reserved: list[str] = Field(default_factory=list)  # rows the model gave away
     # Names this deployment's own instances in their Verda description, so a
     # second service (a standby while the booking host is up) reaps only what it created.
     # Empty = single-deployment behaviour (reap any of ours). Set it per host.

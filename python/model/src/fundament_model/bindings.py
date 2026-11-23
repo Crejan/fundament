@@ -1417,6 +1417,12 @@ def _tunnel_account(site: Site) -> str | None:
                  and acct.source.name == BOOKING_TYPE), None)
 
 
+def _tunnel_reserved(site: Site, segment: str) -> list[str]:
+    """Every row address on the tunnel segment: what no node may be given."""
+    return sorted((a.address for a in site_addresses(site) if a.segment == segment),
+                  key=ipaddress.ip_address)
+
+
 def bind_booking(site: Site, host: str) -> dict[str, Any]:
     """The estate's booking service: its account's credential and API switches, the node key
     and the notifier, the group, the registry map, the pool and timing, the account table
@@ -1471,6 +1477,7 @@ def bind_booking(site: Site, host: str) -> dict[str, Any]:
         "booking_tunnel_key_ref": f"account/{ref_entity(account)}/ssh-key" if account else "",
         "booking_tunnel_pool": tunnel.prefix,
         "booking_tunnel_allowed": list(tunnel.destinations),
+        "booking_tunnel_reserved": _tunnel_reserved(site, estate.tunnel),
     }
 
 
@@ -1503,7 +1510,7 @@ def bind_node_anchor(site: Site, host: str) -> dict[str, Any]:
             f"host {host}: no interface on the tunnel segment {estate.tunnel}; the peers "
             "have nowhere to go"),
         "node_anchor_pool": tunnel.prefix,
-        "node_anchor_reserved": sorted((a.address for a in rows), key=ipaddress.ip_address),
+        "node_anchor_reserved": _tunnel_reserved(site, estate.tunnel),
         "node_anchor_account": acct.name if acct is not None else Refusal(
             f"host {host}: no command account for the cloud-booking callers lives here"),
         "node_anchor_key": key if acct is not None else "",

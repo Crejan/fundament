@@ -19,7 +19,8 @@ from fundament_booking.service import BookingService
 from fundament_host import anchor
 
 POOL = ipaddress.IPv4Network("198.51.100.64/27")
-ANCHOR = frozenset({"198.51.100.65"})
+MANAGEMENT = "198.51.100.66"
+ANCHOR = frozenset({"198.51.100.65", MANAGEMENT})
 KEY = "B" * 43 + "="
 
 
@@ -45,7 +46,7 @@ class Anchor(FakeHost):
         return subprocess.CompletedProcess([], 0, "applied\n", "")
 
 
-def test_the_set_the_booking_service_pushes_is_one_the_anchor_takes(tmp_path, monkeypatch):
+def test_a_booking_never_gets_an_address_the_tunnel_segment_already_gave_away(tmp_path, monkeypatch):
     monkeypatch.setattr(clonepool, "CLONE_POLL_SECONDS", 0)
     accounts.USERS.clear()
     accounts.USERS["alice"] = UserRecord(uid=UID, gid=9000, gecos="Alice Example",
@@ -59,7 +60,8 @@ def test_the_set_the_booking_service_pushes_is_one_the_anchor_takes(tmp_path, mo
         template=[{"prefix": "1V100", "region": r, "name": "cuda13"} for r in ("FIN-01", "FIN-02")],
         license_wg_endpoint="nodes-gw.example.org:51820", license_wg_pubkey=KEY,
         license_wg_ip="198.51.100.65", license_mgmt_host="198.51.100.65",
-        license_mgmt_user="anchor-sync", node_wg_pool=str(POOL))
+        license_mgmt_user="anchor-sync", node_wg_pool=str(POOL),
+        node_wg_reserved=sorted(ANCHOR))
     svc = BookingService(config, verda)
     svc.sh = host = Anchor()
     svc.tick()
@@ -74,6 +76,7 @@ def test_the_set_the_booking_service_pushes_is_one_the_anchor_takes(tmp_path, mo
         ({"pubkey": j.wg_pubkey, "ip": j.wg_ip} for j in svc.state.jobs),
         key=lambda p: (p["pubkey"], p["ip"]))
     assert len(host.taken[-1]) == 2
+    assert not ANCHOR & {j.wg_ip for j in svc.state.jobs}
 
 
 @pytest.mark.parametrize("raw", [

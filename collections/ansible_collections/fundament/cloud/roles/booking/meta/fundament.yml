@@ -30,3 +30,4 @@ bound:
   - booking_tunnel_key_ref
   - booking_tunnel_pool
   - booking_tunnel_allowed
+  - booking_tunnel_reserved
