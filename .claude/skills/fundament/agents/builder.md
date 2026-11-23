@@ -35,7 +35,7 @@ the role or a site's inventory needs it, never ahead.
 - Read what exists first and reuse the primitive that is there.
 - `make check` in your worktree before you report, and the token check when the brief names it.
 - Commits on your branch only: `<kind>(<area>): <what>`, with a body saying why. Commit finished
-  work without asking. Never amend what is on `develop`.
+  work without asking. Never amend what is on `agent/main`.
 - You never create a worktree, touch `main`, push or pass `--no-verify`; the guard refuses these,
   and a refusal is not a thing to work around.
 - Files you read back go under `<worktree>/.cache/`.
