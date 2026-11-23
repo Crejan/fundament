@@ -5,6 +5,7 @@ description = "Development environment of the fundament repository; the products
 requires-python = ">=3.12"
 # The workspace depends on its own packages so `uv run pytest` imports them.
 dependencies = [
+    "fundament-booking",
     "fundament-cli",
     "fundament-host",
     "fundament-intake",
@@ -17,6 +18,7 @@ dependencies = [
 members = ["python/*"]
 
 [tool.uv.sources]
+fundament-booking = { workspace = true }
 fundament-cli = { workspace = true }
 fundament-host = { workspace = true }
 fundament-intake = { workspace = true }
@@ -52,7 +54,7 @@ extend-exclude = [".cache", ".claude"]
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["fundament_cli", "fundament_host", "fundament_intake", "fundament_iso", "fundament_model", "fundament_secrets"]
+known-first-party = ["fundament_booking", "fundament_cli", "fundament_host", "fundament_intake", "fundament_iso", "fundament_model", "fundament_secrets"]
 
 [tool.ruff.lint.per-file-ignores]
 # fundament.observability: programs moved from the source as they are.
@@ -67,3 +69,8 @@ known-first-party = ["fundament_cli", "fundament_host", "fundament_intake", "fun
 # fundament.workstation: a program moved from the source as it is.
 "python/host/src/fundament_host/server.py" = ["E501"]
 "tests/workstation/*.py" = ["E501", "UP031"]
+# fundament.cloud: the booking service moved as it is. Typer's parameters are calls in
+# defaults; the completer registers before the rich imports; a test module re-imports the
+# lifecycle fixture.
+"python/booking/src/fundament_booking/cli.py" = ["B008", "E402"]
+"tests/booking/*.py" = ["E501", "E741", "F811"]
