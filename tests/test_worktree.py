@@ -23,11 +23,6 @@ def commit_file(git, wt: Path, name: str, text: str = "x\n", msg: str = "work") 
     git(wt, "commit", "-q", "-m", msg)
 
 
-def with_makefile(git, wt: Path, check_body: str) -> None:
-    """A fixture Makefile whose check target runs the given recipe, committed."""
-    commit_file(git, wt, "Makefile", f"check:\n\t{check_body}\n", "makefile")
-
-
 def test_add_creates_branch_and_path(run_in, git, repo: Path):
     r = run_in(repo, "add", "feature-x")
     assert r.returncode == 0, r.stderr
@@ -82,25 +77,14 @@ def test_rm_refuses_dirty_without_discard(run_in, repo: Path):
 
 def test_integrate_refuses_a_dirty_worktree(run_in, git, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
-    with_makefile(git, wt, "@echo ok")
     (wt / "dirty.txt").write_text("x\n")
     r = run_in(repo, "integrate", "task")
     assert r.returncode != 0 and "dirty" in r.stderr
 
 
-def test_integrate_refuses_when_check_fails(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    with_makefile(git, wt, "@echo lint-broke; exit 1")
-    tip = git(wt, "rev-parse", "HEAD")
-    r = run_in(repo, "integrate", "task")
-    assert r.returncode != 0 and "lint-broke" in r.stderr and "stays rebased" in r.stderr
-    assert git(repo, "rev-parse", "develop") == git(repo, "rev-parse", "main")
-    assert git(wt, "rev-parse", "HEAD") == tip
-
-
 def test_integrate_fast_forwards_develop_and_prints_the_tip(run_in, git, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
-    with_makefile(git, wt, "@echo ok")
+    commit_file(git, wt, "t.txt", msg="task theme")
     other = run_in(repo, "add", "other")
     assert other.returncode == 0
     owt = repo / ".claude" / "worktrees" / "other"
@@ -108,18 +92,17 @@ def test_integrate_fast_forwards_develop_and_prints_the_tip(run_in, git, repo: P
     assert run_in(repo, "integrate", "other").returncode == 0
     r = run_in(repo, "integrate", "task")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.strip().endswith("makefile")
+    assert r.stdout.strip().endswith("task theme")
     assert git(repo, "rev-parse", "develop") == git(wt, "rev-parse", "HEAD")
     dev = repo / ".claude" / "worktrees" / "develop"
     assert git(dev, "branch", "--show-current") == "develop"
-    assert git(dev, "log", "--format=%s", "-3") == "makefile\nother theme\nfixture"
+    assert git(dev, "log", "--format=%s", "-3") == "task theme\nother theme\nfixture"
     assert git(repo, "branch", "--show-current") == "main"
     assert git(repo, "rev-parse", "main") == git(dev, "rev-parse", "HEAD~2")
 
 
 def test_integrate_conflict_aborts_and_restores_the_branch(run_in, git, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
-    with_makefile(git, wt, "@echo ok")
     commit_file(git, wt, "same.txt", "mine\n", "mine")
     assert run_in(repo, "add", "other").returncode == 0
     owt = repo / ".claude" / "worktrees" / "other"
@@ -136,19 +119,3 @@ def test_integrate_conflict_aborts_and_restores_the_branch(run_in, git, repo: Pa
                         "rebase-merge")).exists()
     assert git(repo, "rev-parse", "develop") == develop
     assert "hint" not in r.stderr
-
-
-def test_integrate_checks_the_rebased_tree(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    with_makefile(git, wt, "@test ! -f forbidden.txt")
-    assert run_in(repo, "add", "other").returncode == 0
-    owt = repo / ".claude" / "worktrees" / "other"
-    commit_file(git, owt, "forbidden.txt", msg="forbidden")
-    assert run_in(repo, "integrate", "other").returncode == 0
-    develop = git(repo, "rev-parse", "develop")
-    r = run_in(repo, "integrate", "task")
-    assert r.returncode != 0 and "after the rebase" in r.stderr
-    assert git(repo, "rev-parse", "develop") == develop
-    assert git(wt, "merge-base", "--is-ancestor", "develop", "HEAD") == ""
-
-

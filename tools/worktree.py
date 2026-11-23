@@ -12,8 +12,7 @@ unless --discard.
 
 `integrate` lands a finished branch on develop: the agent worktree must be
 clean; the branch is rebased onto develop (a conflict aborts the rebase and
-leaves the branch where it was), `make check` must be green on the rebased
-tree (the branch stays rebased when it is not), and the branch is
+leaves the branch where it was) and
 fast-forwarded into the long-lived worktree .claude/worktrees/develop,
 never the root checkout, which is pinned to main. That worktree is created
 by `integrate` on first use; the slug `develop` is reserved for it.
@@ -126,14 +125,6 @@ def integrate(slug: str) -> None:
         git("reset", "-q", "--hard", tip, cwd=path)
         sys.exit(f"rebase conflict of {branch} onto {DEVELOP} in {', '.join(files)}; "
                  f"rebase aborted, branch restored to {tip[:12]}")
-    check = subprocess.run(["make", "-C", str(path), "check"], text=True,
-                           capture_output=True, check=False)
-    if check.returncode != 0:
-        sys.exit(f"make check failed in {path} after the rebase onto {DEVELOP}; "
-                 f"the branch stays rebased:\n{check.stdout}{check.stderr}")
-    if dirty(path):
-        sys.exit(f"make check left {path} dirty (a tracked file changed); "
-                 "commit or fix it, then integrate again")
     try:
         git("merge", "--ff-only", "-q", branch, cwd=dev, capture=True)
     except subprocess.CalledProcessError:

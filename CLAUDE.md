@@ -53,8 +53,9 @@ site's inventory needs it, never designed ahead.
 
 - One integration branch, `develop`; `main` follows when the operator says. Builders
   work in parallel worktrees, one per theme, and integrate through
-  `make integrate/<slug>` (rebase, `make check`, fast-forward).
-- The gates are `make check` and the token check. No design note, no numbered
+  `make integrate/<slug>` (rebase, fast-forward; no check per branch).
+- The gates are `make check` and the token check. `make check` runs in the `develop`
+  worktree once several branches have landed, and before `main` follows. No design note, no numbered
   decision, no review per unit. Review, hardening and the first release happen once,
   before the cutover.
 - Versions stay 0.x and are not bumped per change.

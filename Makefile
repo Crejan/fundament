@@ -95,7 +95,7 @@ install: wheels ## Install the CLI from the built wheels as a uv tool: `fundamen
 		--with $(DIST)/fundament_intake-*.whl $(DIST)/fundament_cli-*.whl
 
 .PHONY: check
-check: wheels lint test ## Everything a branch must pass before it integrates
+check: wheels lint test ## Everything develop must pass once branches have landed, and before main follows
 
 .PHONY: worktree/%/add
 worktree/%/add: ## Create .claude/worktrees/<slug> on branch agent/<slug> (from develop; BASE=<branch> to stack)
@@ -106,5 +106,5 @@ worktree/%/rm: ## Remove the worktree and delete its branch once on develop (FOR
 	$(PYTHON) tools/worktree.py rm $* $(if $(FORCE),--force) $(if $(DISCARD),--discard)
 
 .PHONY: integrate/%
-integrate/%: ## Rebase agent/<slug> onto develop and fast-forward develop (clean tree, make check green)
+integrate/%: ## Rebase agent/<slug> onto develop and fast-forward develop (clean tree, no check)
 	$(PYTHON) tools/worktree.py integrate $*
