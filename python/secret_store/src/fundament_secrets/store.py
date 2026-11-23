@@ -194,7 +194,7 @@ class Store:
         try:
             if half is not None:
                 want = half.rstrip(b"\n") + b"\n"
-                present = None if fresh else self._read_public(public_file)
+                present = None if fresh else self.read_public(public_file)
                 if present == want:
                     half = None  # in place already: nothing written, nothing to undo
                 elif present is not None and not replace:
@@ -203,17 +203,17 @@ class Store:
                 else:
                     if present is not None:
                         old = present
-                        self._unlink_public(public_file)
+                        self.unlink_public(public_file)
                         removed = True
-                    self._write_public(public_file, half)
+                    self.write_public(public_file, half)
                     wrote = True
             return provider.put(ref, secret, replace=replace)
         except BaseException:
             if (removed or wrote) and not self._stored(provider, ref, secret):
                 if wrote:
-                    self._unlink_public(public_file)
+                    self.unlink_public(public_file)
                 if old is not None:
-                    self._write_public(public_file, old)
+                    self.write_public(public_file, old)
             raise
 
     @staticmethod
@@ -226,7 +226,7 @@ class Store:
         except Exception:
             return True
 
-    def _read_public(self, path: Path) -> bytes | None:
+    def read_public(self, path: Path) -> bytes | None:
         """The public half's bytes, read below a descriptor-walked parent with O_NOFOLLOW;
         None when absent."""
         try:
@@ -252,7 +252,7 @@ class Store:
                 raise StoreDenied(f"{path}: not a regular file; nothing read or removed")
             return handle.read()
 
-    def _unlink_public(self, path: Path) -> None:
+    def unlink_public(self, path: Path) -> None:
         """Remove the public half below a descriptor-walked parent; a link is refused."""
         try:
             fd = open_dir(path.parent)
@@ -361,10 +361,9 @@ class Store:
         ref = self._ref(ref)
         self.provider(ref).delete(ref)
         public_file = self.public_path(ref)
-        if public_file.exists():
-            public_file.unlink()
-            return True
-        return False
+        present = self.read_public(public_file) is not None
+        self.unlink_public(public_file)
+        return present
 
     def status(self, *, remote: bool = False) -> dict[str, Status]:
         return {t: p.status(remote=remote) for t, p in self.providers.items()}
@@ -490,7 +489,7 @@ class Store:
                     out.append((path, False))
         return out
 
-    def _write_public(self, path: Path, data: bytes) -> None:
+    def write_public(self, path: Path, data: bytes) -> None:
         """Descend from `/` by descriptor, never following a link, creating what is
         missing, and create the leaf exclusively: a link at any component is refused, with
         no window between a check and the write (decision 48 ruling 5, review L3)."""

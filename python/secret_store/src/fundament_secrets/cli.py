@@ -302,16 +302,14 @@ def cmd_import(store: Store, args) -> str:
 def _import_public(store: Store, ref, path: Path, apply: bool) -> str:
     target = store.public_path(ref)
     data = path.read_bytes().rstrip(b"\n") + b"\n"
-    if target.exists():
-        if target.read_bytes() == data:
+    present = store.read_public(target)
+    if present is not None:
+        if present == data:
             return f"{ref}: public file present, skipped"
         raise SecretExists(f"{ref}: {target} exists and differs")
     if not apply:
         return f"{ref}: would write public file {target}"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(data)
+    store.write_public(target, data)
     return f"{ref}: public file written {target}"
 
 

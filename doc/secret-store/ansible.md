@@ -64,8 +64,8 @@ every host's variables, and a host whose tasks never use it never causes a
 read. For the same reason there is no vars plugin. The binding is the
 model's, never a param's: a lookup-shaped param is refused at load
 ([../model/roles.md#lookup-shaped-values](../model/roles.md#lookup-shaped-values)),
-and the example renders only on a host that provides the service. The profile layer
-that writes these bindings is not built yet.
+and the example renders only on a host that provides the service. The model's
+bindings layer writes these lookups.
 
 ## secret_file
 

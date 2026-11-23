@@ -33,3 +33,16 @@ def test_a_public_root_that_is_a_link_is_refused_at_open(tmp_path):
         build_store(site, SLOTS, (), None, None)
 
 
+
+
+def test_a_delete_does_not_unlink_through_a_linked_public_directory(store, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    leaf = store.public_path(REF)
+    (outside / leaf.name).write_text("kept\n")
+    leaf.parent.parent.mkdir(parents=True)
+    os.symlink(outside, leaf.parent)
+    store.providers["memory"].data[REF] = b"invented"
+    with pytest.raises(StoreDenied):
+        store.delete(REF)
+    assert (outside / leaf.name).read_text() == "kept\n"

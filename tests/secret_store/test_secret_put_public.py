@@ -1,5 +1,5 @@
 """An imported value of a pair slot gets the public file a generated one gets: `put`
-derives it through the generator's own `public_of`, writes it through `_write_public` and
+derives it through the generator's own `public_of`, writes it through `write_public` and
 the CLI names it for the commit (the operator's first live run, C2)."""
 
 from __future__ import annotations

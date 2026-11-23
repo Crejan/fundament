@@ -176,6 +176,19 @@ def test_import_apply_imports_create_only(run, store, tmp_path, old_store):
     assert "public file present, skipped" in out
 
 
+def test_import_does_not_write_through_a_linked_public_directory(run, store, tmp_path, old_store):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = store.public_path("host/h1/ssh-host-key")
+    target.parent.parent.mkdir(parents=True)
+    os.symlink(outside, target.parent)
+    path = tmp_path / "public-map.yml"
+    path.write_text("- {from: h1_ed25519.pub, public: host/h1/ssh-host-key}\n")
+    code, out, _ = run("import", "--map", str(path), "--from", str(old_store), "--apply")
+    assert code == 1 and "failed" in out
+    assert list(outside.iterdir()) == []
+
+
 # -- the path rule --------------------------------------------------------
 
 
