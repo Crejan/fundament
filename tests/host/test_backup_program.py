@@ -22,7 +22,7 @@ import pytest
 from fake_command import calls, fake
 
 import fundament_host
-from fundament_host import backup, parse_metrics
+from fundament_host import backup, parse_metrics, query
 from fundament_host.backup_engines import cli as program
 from fundament_host.backup_engines import reprovision
 from fundament_host.backup_engines import restic_engine as engine
@@ -150,6 +150,18 @@ def site(tmp_path, monkeypatch):
     return Site(tmp_path, monkeypatch)
 
 
+def short_deadline(monkeypatch, binary, word, seconds=0.5):
+    """Only the call of `binary` carrying `word` gets the short deadline: every
+    other stand-in pays an interpreter start, which under load outlasts it."""
+    real = query.run
+
+    def run(argv, *, timeout, **rest):
+        hung = os.path.basename(argv[0]) == binary and word in argv[1:]
+        return real(argv, timeout=seconds if hung else timeout, **rest)
+
+    monkeypatch.setattr(query, "run", run)
+
+
 # --- run -------------------------------------------------------------------------
 
 
@@ -245,13 +257,13 @@ def test_a_dataset_that_fails_keeps_its_series_and_fails_the_run(site, caplog):
 @pytest.mark.parametrize(
     "broken", ["zfs-hangs", "no-source", "no-entry", "no-repository", "no-snapshot"]
 )
-def test_a_run_that_backs_up_nothing_is_never_green(site, broken):
+def test_a_run_that_backs_up_nothing_is_never_green(site, broken, monkeypatch):
     old = backup.ledger(str(site.ledger))
     old.succeeded("tank/data/a", TARGET, 1000, 0)
     old.write()
     if broken == "zfs-hangs":
         site.answers["zfs"]["-r"] = {"sleep": 30}
-        site.entry["command_timeout_sec"] = 0.5
+        short_deadline(monkeypatch, "zfs", "-r")
     elif broken == "no-source":
         site.entry["source"] = {"zfs": []}
     elif broken == "no-repository":
@@ -575,7 +587,7 @@ def test_a_mount_ends_by_itself_and_gives_the_target_back(site):
     ],
 )
 def test_verify_takes_a_file_out_of_the_target_and_never_claims_a_test_it_did_not_make(
-    site, case, line, code
+    site, case, line, code, monkeypatch
 ):
     """A line in the log disarms RestoreTestOverdue for a quarter, so a run
     that could attempt nothing writes none."""
@@ -596,7 +608,7 @@ def test_verify_takes_a_file_out_of_the_target_and_never_claims_a_test_it_did_no
     }
     if case == "zfs-hangs":
         site.answers["zfs"]["-r"] = {"sleep": 30}
-        site.entry["command_timeout_sec"] = 0.5
+        short_deadline(monkeypatch, "zfs", "-r")
     assert site.run("verify") == code
     log = pathlib.Path(site.entry["verify"]["log_file"])
     if line is None:
@@ -866,7 +878,7 @@ def test_a_usb_run_that_is_stopped_exports_its_pool_and_keeps_what_reached_a_dri
     ],
 )
 def test_a_pool_that_cannot_be_asked_or_exported_is_said_and_not_guessed(
-    drives, caplog, broken, said
+    drives, caplog, broken, said, monkeypatch
 ):
     """An export of a suspended pool blocks in the kernel; and a listing that
     hung is not "no drive attached"."""
@@ -874,7 +886,7 @@ def test_a_pool_that_cannot_be_asked_or_exported_is_said_and_not_guessed(
         drives.answers["zpool"]["health"] = {"out": "SUSPENDED\n"}
     else:
         drives.answers["zpool"]["*"] = {"sleep": 30}
-        drives.entry["command_timeout_sec"] = 0.5
+        short_deadline(monkeypatch, "zpool", "import")
     assert drives.run("run") == 1
     assert said in caplog.text and drives.ran("syncoid") == []
     assert bool(drives.ran("zpool", "export")) == (
