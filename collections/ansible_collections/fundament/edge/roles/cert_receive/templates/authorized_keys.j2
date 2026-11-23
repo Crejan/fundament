@@ -1,0 +1,3 @@
+{% if cert_receive_key %}
+command="/usr/bin/sudo -n /usr/local/sbin/fundament-cert-receive",restrict,expiry-time="{{ now(utc=true, fmt='%Y') | int + (cert_receive_expiry_days | int // 365) }}1231"{% if cert_receive_from %},from="{{ cert_receive_from }}"{% endif %} {{ cert_receive_key }}
+{% endif %}
