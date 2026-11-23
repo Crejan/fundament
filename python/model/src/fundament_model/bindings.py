@@ -19,7 +19,7 @@ from urllib.parse import quote, urlsplit
 
 from . import backup_plan, opnsense
 from ._check import DOTTED, ref_entity
-from .cloud import node_tunnel
+from .cloud import estate_templates, node_tunnel, provider_credential
 from .datasets import (
     backups_on,
     dataset_properties,
@@ -69,6 +69,7 @@ from .people import (
     active_grants,
     admitted,
     directory_services,
+    estate_persons,
     grants_on,
     hbac,
     infopipe_readers,
@@ -1391,6 +1392,84 @@ def bind_cloud_node_image(site: Site, host: str) -> dict[str, Any]:
             f"{estate.name}'s node key is missing; `fundament secret init` writes them, commit "
             "the files to the site"),
         "cloud_node_image_sudo_group": estate.group,
+    }
+
+
+BOOKING_TYPE = "cloud-booking"
+# The one notifier the booking service speaks.
+BOOKING_NOTIFIER = ("chat", "zulip")
+
+
+def booking_estate(site: Site, host: str) -> Any:
+    """The estate whose cloud-booking service the host provides, or None."""
+    return next((e for e in site.cloud.estates.values()
+                 if host in providers(site, e.booking)), None)
+
+
+def _tunnel_account(site: Site) -> str | None:
+    """The forced-command account the booking host applies the node peer set as: the one a
+    catalogue entry declares for callers of the cloud-booking type."""
+    from .people import command_blocks
+
+    return next((acct.name for _, block in command_blocks(site) for acct in block.values()
+                 if acct.source is not None and acct.source.kind == "type"
+                 and acct.source.name == BOOKING_TYPE), None)
+
+
+def bind_booking(site: Site, host: str) -> dict[str, Any]:
+    """The estate's booking service: its account's credential and API switches, the node key
+    and the notifier, the group, the registry map, the pool and timing, the account table
+    (the group's persons on a local site; the group itself, read live, on a directory site),
+    the instances' zone and the node tunnel with the account its peer set is applied as."""
+    require_host(site, host)
+    estate = booking_estate(site, host)
+    if estate is None:
+        refusal = Refusal(f"host {host}: no estate names its cloud-booking service")
+        return {k: refusal for k in ("booking_token", "booking_node_key_ref", "booking_service_id",
+                                     "booking_node_group", "booking_node_group_gid",
+                                     "booking_templates")}
+    credential = provider_credential(site, estate.provider, estate.account)
+    spec = site.info.providers[estate.provider]
+    receiver = site.observability.receivers.get(estate.notify)
+    # The node key, the notifier and the caller key are blobs: refs secret_file places.
+    notifier: Any = f"site/estate/{estate.name}/notifier"
+    if receiver is None or (receiver.kind, receiver.driver) != BOOKING_NOTIFIER:
+        notifier = Refusal(f"estate {estate.name}: the booking service notifies over a "
+                           f"{'/'.join(BOOKING_NOTIFIER)} receiver; {estate.notify} is not one")
+    people = estate_persons(site, estate.name)
+    tunnel = node_tunnel(site, estate.name)
+    account = _tunnel_account(site)
+    return {
+        "booking_kit_prefix": _kit_prefix(site, host),
+        "booking_uv_bin": _level_value(site, host, f"{HOST_KIT}.host_kit_uv_bin"),
+        "booking_uv_extra_args": _level_value(site, host, f"{HOST_KIT}.host_kit_uv_extra_args"),
+        "booking_python_mirror": _level_value(site, host, f"{HOST_KIT}.host_kit_python_mirror"),
+        "booking_token": Lookup(credential["token_ref"]),
+        "booking_api_base": credential["api_base"],
+        "booking_force_ipv4": bool(spec.get("ipv4_only", False)),
+        "booking_node_key_ref": f"site/estate/{estate.name}/node-key",
+        "booking_service_id": estate.service_id,
+        "booking_node_group": estate.group,
+        "booking_node_group_gid": site.identity.groups[estate.group].gid,
+        "booking_templates": estate_templates(site, estate.name),
+        "booking_poll_interval": estate.poll_seconds,
+        "booking_max_concurrent_instances": estate.concurrency,
+        "booking_job_retention_days": estate.retention_days,
+        "booking_warm_cache": estate.warm["warm"] > 0,
+        "booking_warm_clones_per_pair": estate.warm["per_pair"],
+        "booking_max_warm_clones": estate.warm["max"],
+        "booking_users": [{"login": p.login, "uid": p.uid, "gid": p.gid, "gecos": p.gecos,
+                           "mail": p.mail or "", "keys": list(p.keys)} for p in people or ()],
+        "booking_users_group": estate.group if people is None else "",
+        "booking_dns_zone": f"{estate.zone}.{site.info.base_domain}",
+        "booking_notifier_ref": notifier,
+        "booking_tunnel_endpoint": f"{tunnel.endpoint}:{tunnel.port}",
+        "booking_tunnel_address": tunnel.anchor_address,
+        "booking_tunnel_management_host": tunnel.anchor_address,
+        "booking_tunnel_user": account or "root",
+        "booking_tunnel_key_ref": f"account/{ref_entity(account)}/ssh-key" if account else "",
+        "booking_tunnel_pool": tunnel.prefix,
+        "booking_tunnel_allowed": list(tunnel.destinations),
     }
 
 

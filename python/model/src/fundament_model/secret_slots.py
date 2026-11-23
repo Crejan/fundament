@@ -551,6 +551,14 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
     mints the certificates; the IdP reads its clients' secrets and its federation bind."""
     parsed = parse_ref(ref)
     ns, entity = parsed.namespace, parsed.entity
+    # fundament.cloud: the booking host reads its estate's node key and notifier and the one
+    # account token the estate books on. First: the IdP's branch below answers for its host.
+    if ns == SITE and ref in {r for e in site.cloud.estates.values()
+                              if host in providers(site, e.booking)
+                              for r in (f"site/estate/{e.name}/node-key",
+                                        f"site/estate/{e.name}/notifier",
+                                        f"site/provider/{e.provider}/{e.account}/token")}:
+        return True
     if any(host in providers(site, s) for s in directory_services(site)):
         if ns == "account" and entity in map(ref_entity, active_accounts(site)):
             return True

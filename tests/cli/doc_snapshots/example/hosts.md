@@ -545,6 +545,7 @@
 | fundament.linux.boot | os |
 | fundament.linux.udev_rules | os |
 | fundament.linux.admin_keys | access |
+| fundament.cloud.booking | service |
 | example.site.edge_agent | service |
 | fundament.observability.syslog_client | observe |
 | fundament.observability.node_exporter | observe |

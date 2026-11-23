@@ -86,6 +86,10 @@ profiles:
     - {role: fundament.edge.zulip, phase: service, when: zulip_provider, os: [debian, ubuntu],
        bind: zulip, after: [fundament.storage.backup],
        why: "the first run restores through the backup role's units"}
+    # fundament.cloud: an estate's booking service, in its own environment under the kit's prefix.
+    - {role: fundament.cloud.booking, phase: service, when: cloud_booking_provider,
+       os: [debian, ubuntu], bind: booking, after: [fundament.linux.host_kit],
+       why: "the kit's uv and interpreter build the service's environment"}
     # A delivered certificate where its server reads it: pushed by the issuer, or signed by the
     # site CA at this converge.
     - {role: fundament.edge.cert_receive, phase: service, when: cert_receiver,

@@ -15,6 +15,7 @@ estates, public records) is [model/cloud.md](model/cloud.md) and
 | `hetzner_dns_record` | a controller play: `provision` | [hetzner_dns_zone, hetzner_dns_record](#hetzner_dns_zone-hetzner_dns_record) |
 | `cloud_hub_firewall` | profile `cloud-hub`, phase `access` | [cloud_hub_firewall](#cloud_hub_firewall) |
 | `cloud_node_image` | profile `cloud-node`, phase `os`; `build_cloud_node_image` | [cloud_node_image](#cloud_node_image) |
+| `booking` | profile `base`, phase `service`, where a `cloud-booking` service is | [booking](#booking) |
 
 Classes: `cloud-hub` (a machine or cloud VM terminating the node tunnel; `host_firewall` is false on
 it, so no `ufw_base`), `cloud-node` (a cloud VM, the builder; booked nodes are no model hosts and take
@@ -47,7 +48,7 @@ A provider whose `driver` this collection does not ship fails by name before any
 | `update_cloud_node` | `host` (the class's model host), the extra variable `ansible_host` (the node), optional `force` | The user layer on a running node, seat-gated per role; never reboots. |
 
 The source's other playbooks: `provision_booking` is `provision` plus the booking host's rows, its users
-table is the booking service's ([What the booking service needs](#what-the-booking-service-needs));
+table is the booking service's ([booking](#booking));
 `cloud` (a dropped vendor's workstations over a dynamic inventory) has no successor.
 
 All run by [`fundament play`](converge/index.md#fundament-play).
@@ -159,14 +160,36 @@ Traps:
   unmount rather than wipe through a mounted disk, keeps root's key file.
 - A clone keeps the baked booking key: withdrawing it is a re-bake and new bookings.
 
-## What the booking service needs
+## booking
 
-The booking service (`verda_booking` in the source) is a satellite with its own repository and is not here.
-From the product it takes: the estate (`node_tunnel`, the registry, the group and its gid, warm pool, poll
-and retention fields), the account token, the node key and the notifier slot, the account table from persons
-or the directory, the runtime files of `cloud_node_image/files/node` under these names (it pushes them at
-prepare and `job update`) and the state layout `/var/lib/fundament-booking`. The product does not yet
-carry the thin role that installs its released package.
+The booking service is the package `python/booking` (`fundament-booking`); `make wheels` builds its wheel
+into the role's `files/wheels`, which ships in the release like the host kit's. The role builds the
+service's environment under the kit's prefix (`envs/booking`) with the kit's own build-beside-and-switch
+(`host_kit` `tasks/env.yml`): `files/env` pins what `python/booking` pins, then the wheel goes in without
+resolving and `fundament-booking --version` proves the build. It writes `/etc/fundament-booking`
+(`config.toml`, world-readable and without a secret; `users.toml`; `credentials`, `node.key`, `zuliprc`,
+`tunnel.key`, 0600 to the service account), keeps its state in `/var/lib/fundament-booking`, ships the node
+runtime from `cloud_node_image/files/node/central` to `/usr/share/fundament-booking/node` (pushed at prepare
+and `job update`; nodes keep the per-booking data under the same `/var/lib/fundament-booking`), and runs
+`cloud-booking.service` and the CLI `fundament-booking`.
+
+Inputs, bound by `bind_booking` from the estate whose `booking` service the host provides: the account's
+token (`site/provider/<provider>/<account>/token`), `api_base` and `ipv4_only`; the node key
+(`site/estate/<estate>/node-key`); the notifier (`site/estate/<estate>/notifier`, a zuliprc: the receiver
+must be a `chat` one with driver `zulip`, else a refusal); `service_id`, the group and its gid; the
+template map (per family and region the newest registry row; the family is the instance-type prefix a
+booking asks for); warm pool, poll, concurrency and retention; the account table (`estate_persons` on a
+local site; on a directory site empty, and the group is read live through SSSD); the zone
+`<zone>.<base domain>` of the login line; the node tunnel (`node_tunnel`: endpoint, the anchor's
+address, pool, destinations) with the forced-command account `cloud-booking` callers have on the anchor
+and its caller key. The site sets the tunnel peer's WireGuard public key (`booking_tunnel_public_key`;
+empty leaves the tunnel off), the login line's ssh tag and the chat options.
+
+Traps: the socket is the only user surface, open by mode, the caller is its peercred uid; the CLI holds no
+credential. The service deletes only an instance whose description carries its marker and service id; the
+marker's words are what live instances carry. The unit names the environment build, so a new build
+restarts it; the account table alone reloads in place (SIGHUP). `max_wait_ceiling` is not bound: the
+service keeps its own 14 days.
 
 ## What a controller needs
 
@@ -217,3 +240,5 @@ credential from the token file the settings name. A new source is one adapter an
 | A host of class `cloud-node`, the builder: `placement` with `location: auto`, `spot: true`, an `image` by name, a large OS volume; an attachment on a tunnel segment | host | Bake target; instance type is ignored under autoselect; class values for its roles |
 | `public/site/automation-key.pub`, `public/site/estate/<estate>/node-key.pub`, committed | file | Root's keys on every clone: `fundament secret init` writes them |
 | An estate with `node_class: cloud-node` | field | Whose group and node key the image takes |
+| `booking_tunnel_public_key` on the booking host | string | The tunnel peer's WireGuard public key; until set, booked nodes get no tunnel |
+| An estate's `families` | names | The instance-type prefixes bookings ask for, as the provider spells its types |

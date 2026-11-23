@@ -81,15 +81,34 @@ def node_tunnel(site: Site, estate: str) -> NodeTunnel:
         keepalive=NODE_KEEPALIVE)
 
 
+def _version(row: CloudTemplate) -> tuple[int, ...]:
+    return tuple(int(p) for p in (row.version or "").split(".") if p.isdigit())
+
+
 def newest_template(site: Site, family: str, provider: str, region: str | None
                     ) -> CloudTemplate | None:
     """The family's newest registry row of the provider in a region or any: by version, numeric
     parts compared as numbers; a row without one is the oldest, a later row wins a tie."""
-    def version(row: CloudTemplate) -> tuple[int, ...]:
-        return tuple(int(p) for p in (row.version or "").split(".") if p.isdigit())
-
     rows = [r for r in cloud_templates(site, family, region) if r.provider == provider]
-    return max(reversed(rows), key=version) if rows else None
+    return max(reversed(rows), key=_version) if rows else None
+
+
+def estate_templates(site: Site, estate: str) -> list[dict[str, str]]:
+    """The booking service's template map: per family of the estate and per region its rows
+    name (none: any region), the newest row's image name. The family is the instance-type
+    prefix a booking asks for; the service prefers a region's row over the any-region one."""
+    found = site.cloud.estates.get(estate)
+    if found is None:
+        raise ModelError([f"no estate {estate} in site {site.info.name}"])
+    out = []
+    for family in found.families:
+        rows = [r for r in site.cloud.templates
+                if family in r.families and r.provider == found.provider]
+        for region in sorted({r.region or "" for r in rows}):
+            same = [r for r in rows if (r.region or "") == region]
+            out.append({"prefix": family, "region": region,
+                        "name": max(reversed(same), key=_version).name})
+    return out
 
 
 def provider_credential(site: Site, provider: str, account: str) -> dict[str, str]:

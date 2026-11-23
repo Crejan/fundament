@@ -64,9 +64,10 @@ An estate is one booking deployment: the `cloud-booking` service that books
 nodes, the provider account it books on, the node class booked nodes take
 their values from (nodes are no model hosts), the families,
 the warm pool, the receiver it notifies, the node group, the tunnel, the
-`node-anchor` service and its public endpoint. The booking program lives in
-its own repository; the estate is what the product's
-deploy role, anchor reconciler and node-push contract read.
+`node-anchor` service and its public endpoint. The booking program is the
+package `python/booking`; the estate is what its role (`bind_booking`,
+[../cloud.md#booking](../cloud.md#booking)), the anchor reconciler and the
+node-push contract read.
 
 Load-bearing rules:
 
@@ -74,7 +75,7 @@ Load-bearing rules:
   the booking host is refused, and so is
   one that is no host of a machine kind (`load_cloud.STANDBY_KINDS`: no
   device, no appliance), since the booking service moves onto it. Exactly one
-  booking service active per account is the booking repository's lease, not
+  booking service active per account is the booking service's lease, not
   a model check.
 - **The management peer is its own fact** (`management_peer`): the host that
   holds the node tunnel's second row, the WireGuard peer the anchor keeps for
@@ -152,6 +153,6 @@ automation key for booked nodes:
   `public-dns` zone holding the endpoint, the notifier credential.
 - The flows from the tunnel segment to whatever nodes must reach.
 
-Not built: no driver reads `provider_ingress`; no booking service consumes
-`node_tunnel`. The driver that fills the dynamic record:
+Not built: no driver reads `provider_ingress`; the anchor's reconciler the
+booking service applies the node peer set to. The driver that fills the dynamic record:
 [../cloud.md](../cloud.md).
