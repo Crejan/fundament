@@ -216,7 +216,9 @@ profiles:
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
        after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
     # fundament.workstation: the seat of the user layer. No nvidia_desktop: the driver comes with
-    # the provider's base image; no dcv_exporter or user_proxy: a node runs neither.
+    # the provider's base image; no dcv_exporter or user_proxy: a node runs neither. The probe
+    # first, so a converge says a seat is busy before any role of it.
+    - {role: fundament.workstation.seat_probe, phase: os, os: [ubuntu]}
     - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu],
        after: [fundament.cloud.cloud_node_image], why: "the netplan pin precedes NetworkManager"}
     - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
@@ -228,6 +230,7 @@ profiles:
     - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
   # fundament.workstation: a machine with a seat: the desktop, the GPU, DCV.
   desktop:
+    - {role: fundament.workstation.seat_probe, phase: os, os: [ubuntu]}
     - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu]}
     - {role: fundament.workstation.kde_desktop, phase: os, os: [ubuntu]}
     - {role: fundament.workstation.nvidia_desktop, phase: os, os: [ubuntu], when: hardware_nvidia,
@@ -359,6 +362,7 @@ classes:
   # no password, so no lock they could not open and a local sudo rule.
   cloud-node:
     params:
+      fundament.workstation.seat_probe.seat_probe_variant: cloud-node
       fundament.workstation.gnome_desktop.gnome_desktop_profile: minimal
       fundament.workstation.desktop_kiosk.desktop_kiosk_lock_idle_seconds: 0
       fundament.workstation.dcv_server.dcv_server_token_ttl: 86400

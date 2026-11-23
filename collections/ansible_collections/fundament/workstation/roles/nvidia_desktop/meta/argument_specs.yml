@@ -16,6 +16,11 @@ argument_specs:
         type: str
         default: ""
         description: The installer's URL; empty takes the vendor's for the version.
+      nvidia_desktop_seat_force:
+        type: bool
+        default: false
+        description: Change the driver on a busy seat too. Without it a reservation or a live DCV
+          session of a real user defers the change and the rest of the role to a later converge.
       nvidia_desktop_prime:
         type: bool
         default: false

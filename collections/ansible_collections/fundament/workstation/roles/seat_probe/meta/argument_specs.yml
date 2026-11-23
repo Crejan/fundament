@@ -1,0 +1,20 @@
+---
+# Every input of seat_probe; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Whether the DCV seat of a host is in use
+    description:
+      - Asks the host whether its seat is busy and sets seat_probe_seat (the reason, empty when
+        idle) and seat_probe_blocks (busy and not forced). Never changes the host; absent or
+        unreadable seat machinery reads as idle.
+    options:
+      seat_probe_variant:
+        type: str
+        choices: [workstation, cloud-node]
+        default: workstation
+        description: A workstation counts a reservation and a live session of a real user; a
+          cloud node only the live session, and only once personalised. A class value.
+      seat_probe_force:
+        type: bool
+        default: false
+        description: Act on a busy seat anyway; the caller's switch for one run.

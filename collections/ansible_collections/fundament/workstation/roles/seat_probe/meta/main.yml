@@ -1,0 +1,13 @@
+---
+# No dependencies: plays include the probe on its own, and include_role runs a role's
+# dependencies even there. Ordering lives in the profile table.
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: Whether the DCV seat of a host is in use
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - all

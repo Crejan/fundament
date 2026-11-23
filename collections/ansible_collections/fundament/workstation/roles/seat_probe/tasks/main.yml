@@ -1,0 +1,17 @@
+---
+# The answer is the caller's: a play about to end a console session skips or stops on
+# seat_probe_blocks. A converge row only reports it.
+- name: Ask whether the seat is busy
+  fundament.workstation.seat_probe:
+    variant: "{{ seat_probe_variant }}"
+  register: seat_probe_answer
+
+- name: Record the seat
+  ansible.builtin.set_fact:
+    seat_probe_seat: "{{ seat_probe_answer.seat }}"
+    seat_probe_blocks: "{{ seat_probe_answer.seat | length > 0 and not seat_probe_force }}"
+
+- name: Report a busy seat
+  ansible.builtin.debug:
+    msg: "the seat is in use ({{ seat_probe_seat }}){{ ', forced' if seat_probe_force else '' }}"
+  when: seat_probe_seat | length > 0

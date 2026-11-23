@@ -1,6 +1,6 @@
 ---
 # The vendor's .run file, signed with the MOK dkms_signing places. A driver change ends the console
-# session; no gate stands before it on a full converge.
+# session, so a busy seat defers it.
 # Before any change: a driver a patch does not list would install and then fail the patch.
 - name: Refuse a driver version a session limit patch does not list
   ansible.builtin.assert:
@@ -68,9 +68,31 @@
   failed_when: false
   check_mode: false
 
+# A driver change ends the console session. Deferred on a busy seat, the rest of the role waits
+# too: the patches name the new version's libraries.
+- name: Ask whether the seat is busy before the driver change
+  fundament.workstation.seat_probe:
+    variant: workstation
+  register: nvidia_desktop_seat
+  when: &nvidia_driver_when nvidia_desktop_installed.stdout_lines | default([''], true) | first | trim != nvidia_desktop_driver_version
+
+- name: Report the driver change deferred for a busy seat
+  ansible.builtin.debug:
+    msg: >-
+      {{ ansible_facts['hostname'] }}: the driver change to {{ nvidia_desktop_driver_version }} waits,
+      the seat is in use ({{ nvidia_desktop_seat.seat }}); nvidia_desktop_seat_force=true changes it anyway
+  when: &nvidia_deferred_when
+    - *nvidia_driver_when
+    - nvidia_desktop_seat.seat | length > 0
+    - not nvidia_desktop_seat_force
+
+- name: End the role while the seat is busy
+  ansible.builtin.meta: end_role
+  when: *nvidia_deferred_when
+
 - name: Install the driver
   ansible.builtin.include_tasks: driver.yml
-  when: nvidia_desktop_installed.stdout_lines | default([''], true) | first | trim != nvidia_desktop_driver_version
+  when: *nvidia_driver_when
 
 - name: Install nvtop
   ansible.builtin.apt:

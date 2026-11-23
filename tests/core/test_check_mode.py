@@ -132,10 +132,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         "it runs only when the stat found smartd's unit on the host",
     ("cloud.cloud_node_image", "Mask avahi (a public node needs no mDNS)"):
         "failed_when false: a host without avahi has nothing to mask",
-    ("cloud.cloud_node_image", "List the DCV sessions"):
-        "failed_when false, and only on a personalised node, which carries the DCV server",
-    ("cloud.cloud_node_image", "Read the session owner's account"):
-        "getent is the base system's",
     ("workstation.dcv_server", "Ask whether DCV is installed"):
         "dpkg-query ships with the base system",
     ("workstation.dcv_server", "Resolve the license endpoint"):

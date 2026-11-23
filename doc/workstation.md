@@ -7,7 +7,7 @@ The roles of a person's machine and what serves it. Rows, phases, predicates and
 | Class | Implies | What it adds |
 |---|---|---|
 | `workstation` | `directory-client` | `performance` (stock kernel only), `dkms_signing`, `app_updates` from linux; `realtime_limits`, `rt_tools`, `developer`, `user_proxy` |
-| `desktop` | `workstation` | A seat: `gnome_desktop`, `kde_desktop`, `nvidia_desktop` (predicate `hardware_nvidia`), `workstation_tools`, `dcv_server`, `desktop_kiosk`, `dcv_exporter`. Ubuntu only |
+| `desktop` | `workstation` | A seat: `seat_probe`, `gnome_desktop`, `kde_desktop`, `nvidia_desktop` (predicate `hardware_nvidia`), `workstation_tools`, `dcv_server`, `desktop_kiosk`, `dcv_exporter`. Ubuntu only |
 | `realtime` | `workstation` | Headless, `kernel: {flavour: realtime}` and the shared tokens; `realtime_tuning`, `ethercat_cap` |
 | `camera-host` | `managed` | `gige_camera`: a GigE Vision SDK's packages and the camera ports' tuning |
 | `license-server` | `managed` | `dcv_license_server` |
@@ -17,7 +17,7 @@ The roles of a person's machine and what serves it. Rows, phases, predicates and
 
 ## Order on a seat
 
-`boot` (kernel) -> `dkms_signing` -> the desktops -> `nvidia_desktop` (phase `os`) -> `identity_client`
+`boot` (kernel) -> `seat_probe` -> `dkms_signing` -> the desktops -> `nvidia_desktop` (phase `os`) -> `identity_client`
 (phase `identity`) -> `dcv_server` and `desktop_kiosk` (phase `service`) -> `dcv_exporter` (phase
 `observe`). DCV before the home mount would also work, since nothing here needs the directory at install
 time; the seat helpers need it at claim time.
@@ -30,8 +30,9 @@ into a temporary file copied over `xorg.conf` only on a difference.
 
 The source rebooted in this role; no role of the product does. While nouveau holds the GPU the role raises
 the reboot flag and ends, and the converge after the reboot installs. A new driver raises the flag too; the
-role returns to `graphical.target` itself. A driver change ends the console session, and nothing gates it on
-a live seat until the seat satellite exists.
+role returns to `graphical.target` itself. A driver change ends the console session: on a busy seat
+([seat_probe](#seat_probe)) the role reports and ends before it, and the converge after the seat is free
+changes it; `nvidia_desktop_seat_force` changes it anyway.
 
 The patch scripts are the upstream nvidia-patch project's, pinned in the role's
 `files/nvidia-patch.lock.json`: repository, commit and the sha256 of each script, which a test holds
@@ -75,7 +76,20 @@ them). Shared: `/usr/local/lib/fundament/seat-lib.sh`, `/etc/fundament/seat.conf
 
 `fundament-token-verifier` listens on loopback and is what DCV asks: it accepts a token matching the reservation
 while unexpired, and names the session's user. A seat is held until released; `expires` is the connect token's.
-The seat manager and the probe that gates updates are a later satellite.
+The seat manager is a later satellite.
+
+## seat_probe
+
+Whether the seat is in use, asked before something ends the console session: the module
+`fundament.workstation.seat_probe` answers with a reason or nothing, and the role sets `seat_probe_seat` and
+`seat_probe_blocks` (busy and not `seat_probe_force`) for the play that includes it. A desktop counts the
+reservation in `/run/fundament/reservation.json` and a live DCV session of a real user (uid >= 1000). A cloud
+node (`seat_probe_variant: cloud-node`, its class value) counts only the live session, since a reservation
+never expires, and only once `/etc/cloud-node/personalized` exists, so a bake's own session never stops it.
+Absent or unreadable machinery reads as idle; the probe never fails closed. It runs on Ansible's
+interpreter, not the kit's: a baked node has no kit. Asked by `nvidia_desktop` before a driver change and by
+`fundament.cloud.update_cloud_node` before and after the user layer and before each of its roles; as a row
+first on a seat, it only reports.
 
 ## dcv_license_server
 
@@ -141,6 +155,7 @@ converge. It only touches peers its own file has listed. Runs after `wg0` exists
 | `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum | The same URL |
 | `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome` (bool) | class | Desktop size, Chrome | Minimal without Chrome on cloud nodes |
 | `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords | 2 h, 0 on cloud nodes |
+| `nvidia_desktop_seat_force` (bool, default false) | host, for one converge | Change the driver on a busy seat | `FORCE_BUSY=1` on a driver refresh |
 | `nvidia_desktop_driver_version` (str) | class | Only a version both pinned patch scripts list; refused otherwise | A pin |
 | `nvidia_desktop_prime`, `nvidia_desktop_customedid`, `_customedid_targets` | hardware row | A hybrid laptop; a bad dummy plug | Per host |
 | `realtime_tuning_port_glob` (str, default empty) | class | The low-latency ports under `/sys/class/net`, such as `fb*` | The site's port prefix |
@@ -155,7 +170,7 @@ converge. It only touches peers its own file has listed. Runs after `wg0` exists
 
 ## Cloud nodes
 
-The class `cloud-node` (`fundament.cloud`) runs `gnome_desktop`, `dcv_server`, `desktop_kiosk`, `developer` and
+The class `cloud-node` (`fundament.cloud`) runs `seat_probe`, `gnome_desktop`, `dcv_server`, `desktop_kiosk`, `developer` and
 `workstation_tools`, the source image's list, with product class values: the minimal desktop, no idle lock, a day's
 token, the public address, TCP only, the local sudo rule, no XFCE. It is no realm member, so the login mode derives as
 `gdm_autologin`. A site sets `dcv_server_seat_group`. No `nvidia_desktop` (the driver comes with the provider's image),
@@ -174,11 +189,11 @@ token, the public address, TCP only, the local sudo rule, no XFCE. It is no real
   host fails naming it until someone purges it by hand. Expect this on a fresh machine.
 - **`dcv.conf` written whole** rests on the vendor's file holding only comments for what this leaves unset, not checked
   against an installed package. Compare on the first host.
-- **A `dcv.conf` change drops sessions,** and no seat gate stands before it or before a driver change.
+- **A `dcv.conf` change drops sessions,** and no seat gate stands before it.
 - **The verifier is not restarted on a new host kit build:** it stays on the old environment until its next restart.
 - **A cloud node's license endpoint** is the provider's FQDN. The source named an address inside the tunnel, which the
   binding cannot yet produce.
-- **Satellite, later:** `dcv_manager`, `seat_probe`, the manager's account, keys and sudoers (the source's
+- **Satellite, later:** `dcv_manager`, the manager's account, keys and sudoers (the source's
   `dcv_exporter` carried them), and, if the protocol moves with them, `files/seat/`, the verifier and its tests. Until
   then `dcv_server_manager_account` is empty and the server helpers refuse.
 

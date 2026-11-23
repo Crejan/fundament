@@ -1,0 +1,4 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+seat_probe_variant: workstation
+seat_probe_force: false

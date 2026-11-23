@@ -39,17 +39,17 @@
 
     - name: Check whether the seat is busy
       ansible.builtin.include_role:
-        name: fundament.cloud.cloud_node_image
-        tasks_from: seat_probe
+        name: fundament.workstation.seat_probe
+      vars: &cloud_node_probe
+        seat_probe_variant: cloud-node
+        seat_probe_force: "{{ force | default(false) | bool }}"
 
     - name: Refuse to converge a busy node
       ansible.builtin.fail:
         msg: >-
-          The node is in use ({{ cloud_node_image_seat }}). Converging upgrades packages and restarts
+          The node is in use ({{ seat_probe_seat }}). Converging upgrades packages and restarts
           the DCV server and the display manager, which drops that session. Wait, or force=true.
-      when:
-        - cloud_node_image_seat | length > 0
-        - not (force | default(false) | bool)
+      when: seat_probe_blocks | bool
 
   tasks:
     - name: Apply the user-facing layer, the same task file as the bake
@@ -59,18 +59,16 @@
     # restarted from under it, so abort before the flush: a failed host runs no handlers.
     - name: Re-check the seat before any pending service restarts
       ansible.builtin.include_role:
-        name: fundament.cloud.cloud_node_image
-        tasks_from: seat_probe
+        name: fundament.workstation.seat_probe
+      vars: *cloud_node_probe
 
     - name: Abort before restarts, a session started during the run
       ansible.builtin.fail:
         msg: >-
-          A seat was claimed during the run ({{ cloud_node_image_seat }}). Configuration is applied and the
+          A seat was claimed during the run ({{ seat_probe_seat }}). Configuration is applied and the
           pending handler restarts were skipped. That does not guarantee the session survived: package
           maintainer scripts restart services on their own. Re-run once the node is idle.
-      when:
-        - cloud_node_image_seat | length > 0
-        - not (force | default(false) | bool)
+      when: seat_probe_blocks | bool
 
   post_tasks:
     - name: Check whether the node needs a reboot

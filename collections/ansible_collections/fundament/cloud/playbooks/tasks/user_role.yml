@@ -3,19 +3,19 @@
 # services on their own, so a seat claimed mid-run is caught between roles.
 - name: Probe the seat before applying {{ cloud_node_role }}
   ansible.builtin.include_role:
-    name: fundament.cloud.cloud_node_image
-    tasks_from: seat_probe
+    name: fundament.workstation.seat_probe
+  vars:
+    seat_probe_variant: cloud-node
+    seat_probe_force: "{{ force | default(false) | bool }}"
 
 - name: Abort, a seat was claimed before applying {{ cloud_node_role }}
   ansible.builtin.fail:
     msg: >-
-      A seat was claimed while converging {{ inventory_hostname }} ({{ cloud_node_image_seat }}). Stopping
+      A seat was claimed while converging {{ inventory_hostname }} ({{ seat_probe_seat }}). Stopping
       before {{ cloud_node_role }}; the roles applied so far are on disk and their handler restarts do NOT
       run. This does not guarantee the session is intact: package upgrades can restart services from
       their maintainer scripts, and the firewall role applies rules at once. Re-run once the node is idle.
-  when:
-    - cloud_node_image_seat | length > 0
-    - not (force | default(false) | bool)
+  when: seat_probe_blocks | bool
 
 - name: Apply {{ cloud_node_role }}
   ansible.builtin.include_role:

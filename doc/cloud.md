@@ -137,7 +137,7 @@ host has.
 
 Bake order in `build_cloud_node_image`: provision; wait for SSH; this role; `fundament.linux.user_scratch` with an
 empty environment (the scratch root `/var/tmp/<user>` only, homes are local); `playbooks/tasks/user_layer.yml`
-(the literal role list, a role without a row on the class skipped, each guarded by a seat probe; then the
+(the literal role list, a role without a row on the class skipped, each guarded by `fundament.workstation.seat_probe`; then the
 assert that GNOME is the only session); de-personalise; power off; API shutdown re-issued until offline;
 `absent_keep_volume` with `teardown=true`. Teardown is opt-in, so an unattended run deletes nothing and leaves
 the builder powered off and billing. The template's name is `<image_prefix> v<version> <base with + as ->`;
