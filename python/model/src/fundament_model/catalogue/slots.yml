@@ -81,7 +81,7 @@ cloud-account:
 estate:
   # The node login key the booking service holds; its public half is baked into images.
   - {ns: site, key: "estate/{name}/node-key", kind: blob, gate: generate, generator: ssh-key}
-  - {ns: site, key: "estate/{name}/notifier", kind: text, gate: stop}
+  - {ns: site, key: "estate/{name}/notifier", kind: blob, gate: stop}
 
 receiver:
   # An alert receiver's credential by kind (observability/alerts.md 2). A mail receiver
