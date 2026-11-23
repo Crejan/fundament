@@ -38,7 +38,7 @@ from typer._click import exceptions as click_exc
 
 from . import cli
 from .accounts import USERS, username_for
-from .notify import COMMAND_TOPIC, ZulipNotifier
+from .notify import ZulipNotifier
 
 log = logging.getLogger("fundament-booking")
 
@@ -217,7 +217,7 @@ class ZulipBot:
         Both halves must match: the bot is subscribed to the whole
         notification channel, so routing on the channel alone would make it
         answer its own booking topics."""
-        if topic != COMMAND_TOPIC:
+        if topic != self.service.config.zulip_command_topic:
             return None
         # bookings/{user} -> bookings/([a-z]{1,32})
         pattern = re.escape(self.notifier.channel_template).replace(
@@ -266,7 +266,7 @@ class ZulipBot:
         try:
             self._post("messages", type="stream",
                        to=str(msg.get("display_recipient")),
-                       topic=str(msg.get("subject") or COMMAND_TOPIC),
+                       topic=str(msg.get("subject") or self.service.config.zulip_command_topic),
                        content=content)
         except Exception as exc:
             log.warning("event=bot-reply-failed error=%s", exc)

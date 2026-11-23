@@ -52,7 +52,7 @@ from .model import (
     default_prefs,
 )
 from .naming import login_line
-from .notify import GENERAL_TOPIC, ZulipNotifier
+from .notify import ZulipNotifier
 from .resolve import Catalog
 from .settings import load_config, read_credentials
 from .store import load_prefs, load_state, save_prefs, save_state
@@ -331,7 +331,7 @@ class BookingService:
         # this cycle's pick books new ones.
         self.drain_notifications()
         for user, content in notices:
-            self.notify_user(user, GENERAL_TOPIC, content)
+            self.notify_user(user, self.config.zulip_general_topic, content)
         self.run_actions()
         self.reaper.reap()
         self.vpn.sync_peers()

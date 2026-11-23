@@ -1,8 +1,9 @@
 """Zulip notifications: a private channel per user, a topic per thing.
 
 One channel, `bookings/<user>`, with three kinds of topic: `<job_id> <name>`
-for a booking, `fundament-booking` for the commands the bot reads, and `general` for
-what belongs to no single object (the heartbeat, the cost digest).
+for a booking, the command topic for the commands the bot reads, and the general
+topic for what belongs to no single object (the heartbeat, the cost digest).
+The topic names are settings (`zulip_command_topic`, `zulip_general_topic`).
 
 Fire-and-forget by design: a booking's state never depends on Zulip being up,
 a failure is one warning in the journal, and every request carries an explicit
@@ -19,14 +20,6 @@ import time
 import requests
 
 log = logging.getLogger("fundament-booking")
-
-# The topic the bot reads commands from, and the one for notices that belong
-# to no booking. Both live in the user's ONE notification channel.
-COMMAND_TOPIC = "fundament-booking"
-GENERAL_TOPIC = "general"
-# The channel the command topic replaced. Named only so the setup output and
-# the docs can tell an admin which channels are now dead; nothing sends there.
-LEGACY_COMMAND_SUFFIX = "/fundament-booking"
 
 
 class ZulipNotifier:

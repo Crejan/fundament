@@ -166,6 +166,13 @@ class BookingConfig(BaseModel):
     zulip_rc: str = ""
     zulip_mode: str = "channel"  # or "dm"
     zulip_channel_template: str = "bookings/{user}"
+    # A site with existing topics keeps their names here. Both live in the
+    # user's one notification channel.
+    zulip_command_topic: str = "fundament-booking"
+    zulip_general_topic: str = "general"
+    # The channel the command topic replaced; named only so the setup reply can
+    # tell an admin which channels are dead. Nothing sends there.
+    zulip_legacy_command_suffix: str = "/fundament-booking"
     # Candidates, tried against Zulip in order: {user} is the account name,
     # {first}/{last} come from the gecos. Accounts may arrive under more than
     # one address scheme, so one template cannot cover them.

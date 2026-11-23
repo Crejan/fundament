@@ -183,7 +183,10 @@ local site; on a directory site empty, and the group is read live through SSSD);
 `<zone>.<base domain>` of the login line; the node tunnel (`node_tunnel`: endpoint, the anchor's
 address, pool, destinations) with the forced-command account `cloud-booking` callers have on the anchor
 and its caller key. The site sets the tunnel peer's WireGuard public key (`booking_tunnel_public_key`;
-empty leaves the tunnel off), the login line's ssh tag and the chat options.
+empty leaves the tunnel off), the login line's ssh tag and the chat options. The chat topic names are
+inputs too (`booking_zulip_command_topic`, `booking_zulip_general_topic`,
+`booking_zulip_legacy_command_suffix`); a site whose users already have topics under other names sets them
+here and nothing is renamed.
 
 Traps: the socket is the only user surface, open by mode, the caller is its peercred uid; the CLI holds no
 credential. The service deletes only an instance whose description carries its marker and service id; the

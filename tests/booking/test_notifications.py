@@ -20,7 +20,6 @@ from fundament_booking import accounts, clonepool
 from fundament_booking import bot as bot_mod
 from fundament_booking import service as service_mod
 from fundament_booking.model import BookingConfig, JobState, NotifyPrefs, UserRecord
-from fundament_booking.notify import COMMAND_TOPIC, GENERAL_TOPIC
 from fundament_booking.service import BookingService
 from fundament_booking.store import load_prefs, save_prefs
 
@@ -33,6 +32,9 @@ type = "1V100.6V"
 '''
 
 UID = 10001
+# Not the defaults: every test here runs against configured names.
+COMMAND_TOPIC = "commands-example"
+GENERAL_TOPIC = "notices-example"
 ZULIP_ID = 7
 
 
@@ -54,6 +56,7 @@ def lab(tmp_path):
         state_file=str(tmp_path / "state.yaml"),
         poll_interval=60, warm_cache=False, max_concurrent_instances=20,
         node_group="nodes", node_group_gid=9000,
+        zulip_command_topic=COMMAND_TOPIC, zulip_general_topic=GENERAL_TOPIC,
         template=[{"prefix": "1V100", "region": "FIN-01", "name": "cuda13"},
                   {"prefix": "1V100", "region": "FIN-02", "name": "cuda13"}],
     )

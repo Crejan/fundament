@@ -201,6 +201,19 @@ argument_specs:
         type: bool
         default: true
         description: Read commands in each user's command topic; false is notify-only.
+      booking_zulip_command_topic:
+        type: str
+        default: fundament-booking
+        description: The topic the bot reads commands from, in each user's channel. A site with
+          existing topics sets their names.
+      booking_zulip_general_topic:
+        type: str
+        default: general
+        description: The topic for notices that belong to no booking (heartbeat, digest).
+      booking_zulip_legacy_command_suffix:
+        type: str
+        default: "/fundament-booking"
+        description: The suffix of the older command channel, named in the setup reply as dead; nothing sends there.
       booking_notify_states:
         type: list
         elements: str

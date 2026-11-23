@@ -37,6 +37,9 @@ booking_zulip_channel_template: "bookings/{user}"
 booking_zulip_email_templates: []
 booking_zulip_email_map: {}
 booking_zulip_commands: true
+booking_zulip_command_topic: "fundament-booking"
+booking_zulip_general_topic: "general"
+booking_zulip_legacy_command_suffix: "/fundament-booking"
 booking_notify_states: ["ready", "failed", "stranded", "expired", "removed"]
 booking_notify_heartbeat: 0
 booking_notify_digest: 1440

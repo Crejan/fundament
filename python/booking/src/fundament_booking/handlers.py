@@ -34,7 +34,6 @@ from .model import (
     NotifyPrefs,
 )
 from .naming import dns_label, login_line, parse_description
-from .notify import COMMAND_TOPIC, GENERAL_TOPIC, LEGACY_COMMAND_SUFFIX
 from .request import check_job_name, load_request, parse_duration
 from .resolve import resolve
 from .shell import NODE_RUNNER, installer
@@ -455,18 +454,19 @@ class Api:
         user = str(request.get("user") or "") or username_for(uid)
         if uid != 0 and user != username_for(uid):
             raise RequestError("only root may set up another user's channel")
+        cfg = self.svc.config
         try:
             channel = self.svc.notifier.setup_user(user)
             self.svc.notifier.send_or_raise(
-                user, COMMAND_TOPIC,
+                user, cfg.zulip_command_topic,
                 "this topic speaks the CLI's grammar.\n" + bot_quickstart())
         except Exception as exc:
             raise RequestError(f"Zulip setup failed: {exc}") from exc
         return {"note": (
-            f"ready: {channel} carries everything - the `{COMMAND_TOPIC}` topic "
-            f"takes commands (say `help` there), `{GENERAL_TOPIC}` carries "
+            f"ready: {channel} carries everything - the `{cfg.zulip_command_topic}` topic "
+            f"takes commands (say `help` there), `{cfg.zulip_general_topic}` carries "
             "notices that belong to no booking, and each booking gets a topic "
-            f"of its own. If a `{channel}{LEGACY_COMMAND_SUFFIX}` channel "
+            f"of its own. If a `{channel}{cfg.zulip_legacy_command_suffix}` channel "
             "exists from before, nothing reads or writes it any more - ask an "
             "admin to archive it.")}
 
