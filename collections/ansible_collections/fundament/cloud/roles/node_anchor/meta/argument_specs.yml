@@ -1,0 +1,44 @@
+---
+# Every input of node_anchor; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The node tunnel anchor's half of the booking peer push
+    description:
+      - The command account the booking host's key is bound to, the forced command
+        fundament-anchor-sync that checks the peer set and hands it to fundament-anchor-apply
+        through the account's one sudo grant, and the unit that replays the applied set after
+        wg-quick. Both programs are the host kit's.
+    options:
+      node_anchor_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, the programs' home. Bound.
+      node_anchor_interface:
+        type: str
+        required: true
+        description: The anchor's WireGuard interface on the estate's node tunnel. Bound.
+      node_anchor_pool:
+        type: str
+        required: true
+        description: The node tunnel's prefix; a peer outside it is refused. Bound.
+      node_anchor_reserved:
+        type: list
+        elements: str
+        default: []
+        description: The tunnel's own addresses (the anchor, the management peer); a peer on one is refused. Bound.
+      node_anchor_account:
+        type: str
+        required: true
+        description: The command account the booking host calls, the model's for cloud-booking callers. Bound.
+      node_anchor_key:
+        type: str
+        default: ""
+        description: The booking host's public key line on the account; empty leaves no key. Bound.
+      node_anchor_from:
+        type: str
+        default: ""
+        description: from= of the key line, comma-separated. Bound.
+      node_anchor_expiry_days:
+        type: int
+        default: 365
+        description: Lifetime of the key line. Bound.

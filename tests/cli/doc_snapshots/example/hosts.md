@@ -72,6 +72,7 @@
 | fundament.linux.boot | os |
 | fundament.linux.udev_rules | os |
 | fundament.linux.admin_keys | access |
+| fundament.cloud.node_anchor | service |
 | fundament.network.lldp | observe |
 | fundament.observability.syslog_client | observe |
 | fundament.observability.node_exporter | observe |

@@ -16,6 +16,7 @@ estates, public records) is [model/cloud.md](model/cloud.md) and
 | `cloud_hub_firewall` | profile `cloud-hub`, phase `access` | [cloud_hub_firewall](#cloud_hub_firewall) |
 | `cloud_node_image` | profile `cloud-node`, phase `os`; `build_cloud_node_image` | [cloud_node_image](#cloud_node_image) |
 | `booking` | profile `base`, phase `service`, where a `cloud-booking` service is | [booking](#booking) |
+| `node_anchor` | profile `base`, phase `service`, on the host of an estate's `node-anchor` service | [node_anchor](#node_anchor) |
 
 Classes: `cloud-hub` (a machine or cloud VM terminating the node tunnel; `host_firewall` is false on
 it, so no `ufw_base`), `cloud-node` (a cloud VM, the builder; booked nodes are no model hosts and take
@@ -183,7 +184,7 @@ types without regard to case); warm pool, poll, concurrency and retention; the a
 local site; on a directory site empty, and the group is read live through SSSD); the zone
 `<zone>.<base domain>` of the login line; the node tunnel (`node_tunnel`: endpoint, the anchor's
 address, pool, destinations) with the forced-command account `cloud-booking` callers have on the anchor
-and its caller key. The site sets the tunnel peer's WireGuard public key (`booking_tunnel_public_key`;
+and its caller key ([node_anchor](#node_anchor) is the anchor's side). The site sets the tunnel peer's WireGuard public key (`booking_tunnel_public_key`;
 empty leaves the tunnel off), the login line's ssh tag and the chat options. The chat topic names are
 inputs too (`booking_zulip_command_topic`, `booking_zulip_general_topic`,
 `booking_zulip_legacy_command_suffix`); a site whose users already have topics under other names sets them
@@ -194,6 +195,27 @@ credential. The service deletes only an instance whose description carries its m
 marker's words are what live instances carry. The unit names the environment build, so a new build
 restarts it; the account table alone reloads in place (SIGHUP). `max_wait_ceiling` is not bound: the
 service keeps its own 14 days.
+
+## node_anchor
+
+The anchor's half of the peer push. The booking service sends the open bookings' peers as JSON
+`[{"pubkey", "ip"}]` to the `anchor-sync` account; its forced command `fundament-anchor-sync` (a kit
+program) refuses the whole set when one entry is out of shape, outside the tunnel's pool, on one of the
+tunnel's own rows or given twice, and hands the set it parsed to `sudo -n fundament-anchor-apply apply`
+(the grant `anchor-apply`). That reconciles the interface with `wg set` and a kernel /32 per peer, removes
+only peers its state file (`/etc/wireguard/<interface>-booking-peers.json`) listed, and persists what
+applied. Exit 0: the set was taken, stdout says how many applied and how many failed; exit 1: nothing was
+applied, stderr says why, which the booking service logs or strands on. `fundament-anchor-replay.service`
+replays the persisted set after wg-quick, `PartOf` it, and the role replays at every converge.
+
+Inputs, bound by `bind_node_anchor` from the estate whose `node-anchor` service the host provides: the
+interface of the anchor's row on the tunnel segment, the tunnel's prefix, the rows' addresses (refused as
+node peers), the command account with its `from=` and expiry, and the caller key
+`public/account/anchor-sync/ssh-key.pub` (missing: no key line, so no push lands).
+
+Traps: the interface is not this role's; its wg-quick configuration (`wireguard_spoke` with the operator's
+configuration) must exist first, else the role stops. The grant is rendered by the identity roles. The
+interface's own peers are never touched, so the management peer stays in the interface's configuration.
 
 ## What a controller needs
 
@@ -244,5 +266,6 @@ credential from the token file the settings name. A new source is one adapter an
 | A host of class `cloud-node`, the builder: `placement` with `location: auto`, `spot: true`, an `image` by name, a large OS volume; an attachment on a tunnel segment | host | Bake target; instance type is ignored under autoselect; class values for its roles |
 | `public/site/automation-key.pub`, `public/site/estate/<estate>/node-key.pub`, committed | file | Root's keys on every clone: `fundament secret init` writes them |
 | An estate with `node_class: cloud-node` | field | Whose group and node key the image takes |
+| `public/account/anchor-sync/ssh-key.pub`, committed; the anchor's WireGuard interface on the tunnel segment, its wg-quick configuration in place | file, host | The booking host's key on the anchor; where the peers land |
 | `booking_tunnel_public_key` on the booking host | string | The tunnel peer's WireGuard public key; until set, booked nodes get no tunnel |
 | An estate's `families` | names | The instance-type prefixes bookings ask for, as the provider spells its types |

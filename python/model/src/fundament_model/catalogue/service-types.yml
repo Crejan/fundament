@@ -405,6 +405,8 @@ node-anchor:
       description: The anchor's reconciler applies the peer set and its routes.
       account: anchor-sync
       commands: [/usr/local/sbin/fundament-anchor-apply]
+      # The account has no password: sudo -n would refuse the one command it exists for.
+      options: ["!authenticate"]
   observability:
     rules: [{id: node-anchor}]
     units: [fundament-anchor-replay.service]

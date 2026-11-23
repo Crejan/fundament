@@ -1,0 +1,3 @@
+---
+# Root owns the account's home, so the account cannot plant files there.
+node_anchor_home: /var/lib/anchor-sync

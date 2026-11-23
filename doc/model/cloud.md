@@ -153,6 +153,6 @@ automation key for booked nodes:
   `public-dns` zone holding the endpoint, the notifier credential.
 - The flows from the tunnel segment to whatever nodes must reach.
 
-Not built: no driver reads `provider_ingress`; the anchor's reconciler the
-booking service applies the node peer set to. The driver that fills the dynamic record:
+Not built: no driver reads `provider_ingress`. The anchor's reconciler is
+[../cloud.md#node_anchor](../cloud.md#node_anchor). The driver that fills the dynamic record:
 [../cloud.md](../cloud.md).

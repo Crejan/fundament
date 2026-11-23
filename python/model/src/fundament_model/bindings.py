@@ -1474,6 +1474,44 @@ def bind_booking(site: Site, host: str) -> dict[str, Any]:
     }
 
 
+def anchor_estate(site: Site, host: str) -> Any:
+    """The estate whose node-anchor service the host provides, or None."""
+    return next((e for e in site.cloud.estates.values()
+                 if host in providers(site, e.anchor)), None)
+
+
+def bind_node_anchor(site: Site, host: str) -> dict[str, Any]:
+    """The anchor's side of the booking peer push: its interface on the estate's tunnel, the
+    pool node /32s come from, the tunnel's own rows no node may take, and the command account
+    the booking host calls with its key line; an account without a public half has no key line
+    yet, as every command account."""
+    require_host(site, host)
+    estate = anchor_estate(site, host)
+    if estate is None:
+        refusal = Refusal(f"host {host}: no estate anchors on this host")
+        return {k: refusal for k in ("node_anchor_interface", "node_anchor_pool",
+                                     "node_anchor_reserved", "node_anchor_account")}
+    tunnel = node_tunnel(site, estate.name)
+    rows = [a for a in site_addresses(site) if a.segment == estate.tunnel]
+    own = next((a for a in rows if a.owner == host and a.interface), None)
+    name = _tunnel_account(site)
+    acct = _account_on(site, host, name) if name else None
+    key = site.account_public.get(name or "", "")
+    return {
+        "node_anchor_kit_prefix": _kit_prefix(site, host),
+        "node_anchor_interface": own.interface if own is not None else Refusal(
+            f"host {host}: no interface on the tunnel segment {estate.tunnel}; the peers "
+            "have nowhere to go"),
+        "node_anchor_pool": tunnel.prefix,
+        "node_anchor_reserved": sorted((a.address for a in rows), key=ipaddress.ip_address),
+        "node_anchor_account": acct.name if acct is not None else Refusal(
+            f"host {host}: no command account for the cloud-booking callers lives here"),
+        "node_anchor_key": key if acct is not None else "",
+        "node_anchor_from": ",".join(acct.sources) if acct is not None else "",
+        "node_anchor_expiry_days": acct.expiry_days if acct is not None else 365,
+    }
+
+
 # fundament.edge: the proxy, the issuer and its timer, the consumer, the static site.
 ISSUER_TYPE = "acme-issuer"
 PROXY_TYPE = "reverse-proxy"

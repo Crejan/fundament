@@ -1,0 +1,3 @@
+{% if node_anchor_key %}
+command="/usr/local/sbin/fundament-anchor-sync",restrict,expiry-time="{{ now(utc=true, fmt='%Y') | int + (node_anchor_expiry_days | int // 365) }}1231"{% if node_anchor_from %},from="{{ node_anchor_from }}"{% endif %} {{ node_anchor_key | trim }}
+{% endif %}

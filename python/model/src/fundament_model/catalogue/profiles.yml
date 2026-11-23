@@ -90,6 +90,10 @@ profiles:
     - {role: fundament.cloud.booking, phase: service, when: cloud_booking_provider,
        os: [debian, ubuntu], bind: booking, after: [fundament.linux.host_kit],
        why: "the kit's uv and interpreter build the service's environment"}
+    # fundament.cloud: the anchor's half of the booking peer push, the forced command and the replay.
+    - {role: fundament.cloud.node_anchor, phase: service, when: node_anchor,
+       os: [debian, ubuntu], bind: node_anchor, after: [fundament.linux.host_kit],
+       why: "both programs are kit programs"}
     # fundament.workstation: the seat manager, where a seat-manager service row says.
     - {role: fundament.workstation.seat_manager, phase: service, when: seat_manager_provider,
        os: [debian, ubuntu], bind: seat_manager,

@@ -58,6 +58,8 @@ def test_pyproject_contract():
         "fundament-dns-source-static": "fundament_host.dns_zone.static:main",
         "fundament-dns-source-verda": "fundament_host.dns_zone.verda:main",
         "fundament-cert-receive": "fundament_host.cert_receive:main",
+        "fundament-anchor-sync": "fundament_host.anchor:sync_main",
+        "fundament-anchor-apply": "fundament_host.anchor:apply_main",
         "fundament-cert-expiry": "fundament_host.certs:expiry_main",
         "fundament-crl-fetch": "fundament_host.certs:crl_main",
         "fundament-ca-revoke": "fundament_host.certs:revoke_main",

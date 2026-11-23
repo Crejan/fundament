@@ -1,0 +1,18 @@
+# Replay the booking-managed peers after the interface comes up: `wg set` peers are runtime-only,
+# and a reboot must not depend on the booking host being alive.
+#
+# PartOf: a restart of wg-quick drops every runtime peer too, and only the interface's own come
+# back; PartOf propagates the restart here, so the peers are replayed with it.
+[Unit]
+Description=Replay booking-managed WireGuard peers on {{ node_anchor_interface }}
+After=wg-quick@{{ node_anchor_interface }}.service
+Requires=wg-quick@{{ node_anchor_interface }}.service
+PartOf=wg-quick@{{ node_anchor_interface }}.service
+
+[Service]
+Type=oneshot
+SyslogIdentifier=fundament-anchor
+ExecStart={{ node_anchor_kit_prefix }}/current/venv/bin/fundament-anchor-apply replay
+
+[Install]
+WantedBy=multi-user.target

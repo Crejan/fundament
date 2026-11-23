@@ -14,6 +14,7 @@ IONOS public zone, the tunnel hub's firewall and the golden image of a booked no
 | `cloud_hub_firewall` | The hub's own firewall in raw iptables; profile `cloud-hub` |
 | `cloud_node_image` | The substrate of a node's image; profile `cloud-node` |
 | `booking` | The estate's booking service (`python/booking`) on its `cloud-booking` host |
+| `node_anchor` | The anchor's half of the booking peer push, on its `node-anchor` host |
 
 | Playbook | Variables | What it does |
 |---|---|---|

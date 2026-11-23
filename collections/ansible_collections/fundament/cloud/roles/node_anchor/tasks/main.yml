@@ -1,0 +1,128 @@
+---
+# The anchor's half of the booking peer push: the command account the booking host's key is
+# bound to, the two kit programs, their settings and the unit that replays the set after wg-quick.
+# Runs after the tunnel interface is up: the last task replays onto it.
+- name: Refuse inputs out of grammar
+  ansible.builtin.assert:
+    that:
+      - node_anchor_interface is match('^[A-Za-z0-9_.-]{1,15}\\Z')
+      - node_anchor_pool is match('^[0-9]{1,3}([.][0-9]{1,3}){3}/[0-9]{1,2}\\Z')
+      - not node_anchor_key or node_anchor_key | trim is match('^(ssh-|ecdsa-|sk-)[A-Za-z0-9@.-]+ [A-Za-z0-9+/=]+( [!-~]+)?\\Z')
+    fail_msg: node_anchor inputs out of grammar; the interface is a name, the pool one IPv4 prefix, the key empty or one public key line
+
+# First: a host whose sshd does not read the path gets an account with no reachable key.
+- name: Read the effective sshd configuration
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T]
+  register: node_anchor_sshd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Require sshd to read the admin keys path
+  ansible.builtin.assert:
+    that: node_anchor_sshd.stdout_lines | default([]) | select('match', '^authorizedkeysfile ') | select('search', '/etc/ssh/admin_keys/%u') | list | length > 0
+    fail_msg: sshd does not read /etc/ssh/admin_keys/%u, which fundament.linux.admin_keys sets; converge it first.
+
+- name: Install wg, ip and sudo
+  ansible.builtin.apt:
+    name: [wireguard-tools, iproute2, sudo]
+    state: present
+    cache_valid_time: 3600
+  register: node_anchor_install
+
+# The interface is not this role's: without its wg-quick configuration the replay unit has
+# nothing to follow and no peer has anywhere to go.
+- name: Look for the interface's wg-quick configuration
+  ansible.builtin.stat:
+    path: "/etc/wireguard/{{ node_anchor_interface }}.conf"
+  register: node_anchor_conf
+
+- name: Require the tunnel interface
+  ansible.builtin.assert:
+    that: node_anchor_conf.stat.exists
+    fail_msg: >-
+      /etc/wireguard/{{ node_anchor_interface }}.conf is missing; the anchor's tunnel interface
+      comes first (fundament.network.wireguard_spoke with the operator's configuration).
+  when: not (ansible_check_mode and node_anchor_install is changed)
+
+- name: Put both programs on the path
+  ansible.builtin.file:
+    src: "{{ node_anchor_kit_prefix }}/current/venv/bin/{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    state: link
+    force: true
+  loop: [fundament-anchor-sync, fundament-anchor-apply]
+
+- name: Create the settings directory
+  ansible.builtin.file:
+    path: /etc/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# World-readable: the forced command checks the set as the account before it asks for root.
+- name: Write the programs' settings
+  ansible.builtin.template:
+    src: anchor-sync.json.j2
+    dest: /etc/fundament/anchor-sync.json
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create the command account
+  ansible.builtin.user:
+    name: "{{ node_anchor_account }}"
+    system: true
+    shell: /bin/bash  # sshd runs the forced command through the login shell
+    home: "{{ node_anchor_home }}"
+    create_home: false
+    password_lock: true
+
+- name: Create the root-owned home
+  ansible.builtin.file:
+    path: "{{ node_anchor_home }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# restrict drops pty, forwarding and rc files; command= replaces whatever the booking host asked
+# for. The sudo grant (the model's anchor-apply) admits the root half alone.
+- name: Bind the booking host's key to the forced command
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: "/etc/ssh/admin_keys/{{ node_anchor_account }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the replay unit
+  ansible.builtin.template:
+    src: fundament-anchor-replay.service.j2
+    dest: /etc/systemd/system/fundament-anchor-replay.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: node_anchor_unit
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: the replay unit or WireGuard is new; the real run enables the unit and replays the peers"
+  when: ansible_check_mode and (node_anchor_install is changed or node_anchor_unit is changed)
+
+- name: Enable the replay after wg-quick
+  ansible.builtin.systemd_service:
+    name: fundament-anchor-replay.service
+    enabled: true
+    daemon_reload: true
+  when: not (ansible_check_mode and (node_anchor_install is changed or node_anchor_unit is changed))
+
+# Unconditional: anything before this role may have restarted wg-quick, which drops every runtime
+# peer and cuts every booked node. It fails the run when a peer does not come back.
+- name: Replay the managed peers
+  ansible.builtin.systemd_service:
+    name: fundament-anchor-replay.service
+    state: restarted
+  when: not (ansible_check_mode and (node_anchor_install is changed or node_anchor_unit is changed))
