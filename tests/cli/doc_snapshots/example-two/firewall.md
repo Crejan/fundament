@@ -23,28 +23,29 @@ rules in sequence, first match wins.
 | 6 | pass | enc0 (roam) | inet | TCP | 192.0.2.128/27 | 198.51.100.66/32 | 445 |  | [fundament] roam-files roam tcp-445 |
 | 7 | pass | wan (uplink) | inet | ESP | 0.0.0.0/0 | 192.0.2.194/32 |  |  | [fundament] ike-in uplink esp |
 | 8 | pass | wan (uplink) | inet | UDP | 0.0.0.0/0 | 192.0.2.194/32 | ike_in_ports_3793056c |  | [fundament] ike-in uplink udp-500,4500 |
-| 9 | pass | opt3 (guest),opt2 (office) | inet | TCP | clients_metrics_355a4319 | 192.0.2.74/32 | 9100 |  | [fundament] clients-metrics guest,office tcp-9100 |
-| 10 | pass | opt1 (admin) | inet | TCP | 198.51.100.0/26 | 192.0.2.74/32 | 9100 |  | [fundament] admin-metrics admin tcp-9100 |
-| 11 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | seat_license_ports_2be2a2bb |  | [fundament] seat-license office tcp-5053,5054 |
-| 12 | pass | opt1 (admin) | inet | UDP | 198.51.100.0/26 | 198.51.100.1/32 | 67 |  | [fundament] dhcp-admin-fw admin udp-67 |
-| 13 | pass | opt2 (office) | inet | UDP | 198.51.100.64/26 | 198.51.100.65/32 | 67 |  | [fundament] dhcp-office-fw office udp-67 |
-| 14 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.129/32 | 67 |  | [fundament] dhcp-guest-fw guest udp-67 |
-| 15 | pass | opt1 (admin) | inet | ICMP | 198.51.100.0/26 | 198.51.100.1/32 |  | echoreq | [fundament] ping-admin-fw admin icmp |
-| 16 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:1:10::/64 | 2001:db8:1:10::1/128 |  | echoreq | [fundament] ping-admin-fw admin icmpv6 |
-| 17 | pass | opt2 (office) | inet | ICMP | 198.51.100.64/26 | 198.51.100.65/32 |  | echoreq | [fundament] ping-office-fw office icmp |
-| 18 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:1:20::/64 | 2001:db8:1:20::65/128 |  | echoreq | [fundament] ping-office-fw office icmpv6 |
-| 19 | pass | opt3 (guest) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [fundament] ping-guest-fw guest icmp |
-| 20 | pass | opt4 (remote) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [fundament] ping-remote-fw remote icmp |
-| 21 | pass | enc0 (roam) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [fundament] ping-roam-fw roam icmp |
-| 22 | pass | opt2 (office) | inet46 | TCP/UDP | dns_zone_cloud_names_hv_7be715be | dns_zone_cloud_names_hv_8d26866a | 53 |  | [fundament] dns-zone-cloud-names-hv1 office tcp/udp-53 |
-| 23 | pass | opt2 (office) | inet46 | TCP/UDP | dns_zone_lab_names_hv1_7be715be | dns_zone_lab_names_hv1_8d26866a | 53 |  | [fundament] dns-zone-lab-names-hv1 office tcp/udp-53 |
-| 24 | pass | opt4 (remote) | inet | TCP | 192.0.2.64/26 | 198.51.100.12/32 | 443 |  | [fundament] ca-signer-remote remote tcp-443 |
-| 25 | pass | enc0 (roam) | inet | TCP | 192.0.2.128/27 | 198.51.100.12/32 | 443 |  | [fundament] ca-signer-roam roam tcp-443 |
-| 26 | pass | opt2 (office) | inet46 | TCP | ca_signer_desk1_d9e645c8 | ca_signer_desk1_8d26866a | 443 |  | [fundament] ca-signer-desk1 office tcp-443 |
-| 27 | pass | opt2 (office) | inet46 | TCP | ca_signer_store_7bf68bc5 | ca_signer_store_8d26866a | 443 |  | [fundament] ca-signer-store office tcp-443 |
-| 28 | pass | opt1 (admin) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | [fundament] egress-admin admin any |
-| 29 | pass | opt2 (office) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | [fundament] egress-office office any |
-| 30 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
+| 9 | pass | opt3 (guest) | inet | TCP | 198.51.100.128/26 | 192.0.2.74/32 | 9100 |  | [fundament] clients-metrics guest tcp-9100 |
+| 10 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | 9100 |  | [fundament] clients-metrics office tcp-9100 |
+| 11 | pass | opt1 (admin) | inet | TCP | 198.51.100.0/26 | 192.0.2.74/32 | 9100 |  | [fundament] admin-metrics admin tcp-9100 |
+| 12 | pass | opt2 (office) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | seat_license_ports_2be2a2bb |  | [fundament] seat-license office tcp-5053,5054 |
+| 13 | pass | opt1 (admin) | inet | UDP | 198.51.100.0/26 | 198.51.100.1/32 | 67 |  | [fundament] dhcp-admin-fw admin udp-67 |
+| 14 | pass | opt2 (office) | inet | UDP | 198.51.100.64/26 | 198.51.100.65/32 | 67 |  | [fundament] dhcp-office-fw office udp-67 |
+| 15 | pass | opt3 (guest) | inet | UDP | 198.51.100.128/26 | 198.51.100.129/32 | 67 |  | [fundament] dhcp-guest-fw guest udp-67 |
+| 16 | pass | opt1 (admin) | inet | ICMP | 198.51.100.0/26 | 198.51.100.1/32 |  | echoreq | [fundament] ping-admin-fw admin icmp |
+| 17 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:1:10::/64 | 2001:db8:1:10::1/128 |  | echoreq | [fundament] ping-admin-fw admin icmpv6 |
+| 18 | pass | opt2 (office) | inet | ICMP | 198.51.100.64/26 | 198.51.100.65/32 |  | echoreq | [fundament] ping-office-fw office icmp |
+| 19 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:1:20::/64 | 2001:db8:1:20::65/128 |  | echoreq | [fundament] ping-office-fw office icmpv6 |
+| 20 | pass | opt3 (guest) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [fundament] ping-guest-fw guest icmp |
+| 21 | pass | opt4 (remote) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [fundament] ping-remote-fw remote icmp |
+| 22 | pass | enc0 (roam) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [fundament] ping-roam-fw roam icmp |
+| 23 | pass | opt2 (office) | inet46 | TCP/UDP | dns_zone_cloud_names_hv_7be715be | dns_zone_cloud_names_hv_8d26866a | 53 |  | [fundament] dns-zone-cloud-names-hv1 office tcp/udp-53 |
+| 24 | pass | opt2 (office) | inet46 | TCP/UDP | dns_zone_lab_names_hv1_7be715be | dns_zone_lab_names_hv1_8d26866a | 53 |  | [fundament] dns-zone-lab-names-hv1 office tcp/udp-53 |
+| 25 | pass | opt4 (remote) | inet | TCP | 192.0.2.64/26 | 198.51.100.12/32 | 443 |  | [fundament] ca-signer-remote remote tcp-443 |
+| 26 | pass | enc0 (roam) | inet | TCP | 192.0.2.128/27 | 198.51.100.12/32 | 443 |  | [fundament] ca-signer-roam roam tcp-443 |
+| 27 | pass | opt2 (office) | inet46 | TCP | ca_signer_desk1_d9e645c8 | ca_signer_desk1_8d26866a | 443 |  | [fundament] ca-signer-desk1 office tcp-443 |
+| 28 | pass | opt2 (office) | inet46 | TCP | ca_signer_store_7bf68bc5 | ca_signer_store_8d26866a | 443 |  | [fundament] ca-signer-store office tcp-443 |
+| 29 | pass | opt1 (admin) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | [fundament] egress-admin admin any |
+| 30 | pass | opt2 (office) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | [fundament] egress-office office any |
+| 31 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [fundament] egress-remote remote any |
 
 ## Aliases
 
@@ -54,7 +55,6 @@ rules in sequence, first match wins.
 | ca_signer_desk1_d9e645c8 | network | 198.51.100.84/32, 2001:db8:1:20::84/128 |
 | ca_signer_store_7bf68bc5 | network | 198.51.100.66/32, 2001:db8:1:20::66/128 |
 | ca_signer_store_8d26866a | network | 198.51.100.12/32, 2001:db8:1:10::12/128 |
-| clients_metrics_355a4319 | network | 198.51.100.128/26, 198.51.100.64/26 |
 | clients_resolve_7358064a | network | 198.51.100.10/32, 2001:db8:1:10::10/128 |
 | clients_resolve_d3294162 | network | 198.51.100.64/26, 2001:db8:1:20::/64 |
 | clients_time_7358064a | network | 198.51.100.10/32, 2001:db8:1:10::10/128 |

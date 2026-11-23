@@ -73,56 +73,62 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | 4 | pass | opt4 (remote) | inet46 | any | manage_8ece0a6c | manage_6b8e326e |  |  |  | [fundament] manage remote any |
 | 5 | pass | opt3 (guest) | inet | ICMP | 192.0.2.128/26 | 192.0.2.67/32 |  |  | log | [fundament] visitors-to-bastion guest icmp |
 | 6 | pass | opt3 (guest) | inet | TCP | 192.0.2.128/26 | 192.0.2.67/32 | 22 |  | log | [fundament] visitors-to-bastion guest tcp-22 |
-| 7 | pass | opt1 (admin),opt4 (remote) | inet46 | TCP | staff_to_files_16c5b1b1 | staff_to_files_30869ebe | 2049 |  |  | [fundament] staff-to-files admin,remote tcp-2049 |
-| 8 | pass | opt1 (admin) | inet46 | TCP | scrape_6b8e326e | scrape_bbf73533 | 9100 |  |  | [fundament] scrape admin tcp-9100 |
-| 9 | pass | opt4 (remote) | inet46 | TCP | scrape_8ece0a6c | scrape_d3147361 | 9100 |  |  | [fundament] scrape remote tcp-9100 |
-| 10 | pass | opt1 (admin) | inet46 | any | admin_updates_6b8e326e | not admin_updates_not_ee0cd4d3 |  |  |  | [fundament] admin-updates admin any |
-| 11 | pass | opt1 (admin),opt4 (remote) | inet | ICMP | ping_wiki_cf756014 | 192.0.2.67/32 |  | echoreq |  | [fundament] ping-wiki admin,remote icmp |
-| 12 | pass | opt1 (admin),opt4 (remote) | inet46 | TCP | ping_wiki_16c5b1b1 | ping_wiki_0630b206 | 8443 |  |  | [fundament] ping-wiki admin,remote tcp-8443 |
-| 13 | pass | opt4 (remote) | inet46 | any | admin_ssh_8ece0a6c | admin_ssh_6b8e326e |  |  |  | [fundament] admin-ssh remote any |
-| 14 | pass | opt1 (admin),opt4 (remote) | inet | ICMP | admin_bastion_cf756014 | 192.0.2.67/32 |  |  |  | [fundament] admin-bastion admin,remote icmp |
-| 15 | pass | opt1 (admin),opt4 (remote) | inet46 | TCP | admin_bastion_16c5b1b1 | admin_bastion_0630b206 | 22 |  |  | [fundament] admin-bastion admin,remote tcp-22 |
-| 16 | pass | opt1 (admin),opt4 (remote) | inet6 | IPV6-ICMP | admin_bastion_d7404115 | 2001:db8:0:20::a/128 |  |  |  | [fundament] admin-bastion admin,remote icmpv6 |
-| 17 | pass | opt3 (guest) | inet | UDP | 192.0.2.128/26 | visitors_time_b40acbc9 | 123 |  |  | [fundament] visitors-time guest udp-123 |
-| 18 | pass | opt1 (admin),opt4 (remote) | inet46 | any | operators_office_16c5b1b1 | operators_office_522db19a |  |  |  | [fundament] operators-office admin,remote any |
-| 19 | pass | opt3 (guest) | inet | TCP | 192.0.2.128/26 | 192.0.2.64/26 | 8443 |  |  | [fundament] visitors-demo guest tcp-8443 |
-| 20 | pass | opt2 (office) | inet | UDP | 192.0.2.64/26 | 224.0.0.251/32 | 5353 |  |  | [fundament] mdns-office office udp-5353 |
-| 21 | pass | opt2 (office) | inet46 | TCP | office_mirror_522db19a | office_mirror_87f81c02 | 443 |  |  | [fundament] office-mirror office tcp-443 |
-| 22 | pass | wan (uplink) | inet | UDP | 0.0.0.0/0 | 198.51.100.194/32 | 51820 |  |  | [fundament] wg-in uplink udp-51820 |
-| 23 | pass | opt3 (guest) | inet | ICMP | __captiveportal_zone_0 | 192.0.2.67/32 |  | echoreq |  | [fundament] portal-wiki guest icmp |
-| 24 | pass | opt3 (guest) | inet | TCP | __captiveportal_zone_0 | 192.0.2.67/32 | 8443 |  |  | [fundament] portal-wiki guest tcp-8443 |
-| 25 | pass | opt1 (admin) | inet | UDP | 192.0.2.0/26 | 192.0.2.1/32 | 67 |  |  | [fundament] dhcp-admin-fw admin udp-67 |
-| 26 | pass | opt2 (office) | inet | UDP | 192.0.2.64/26 | 192.0.2.65/32 | 67 |  |  | [fundament] dhcp-office-fw office udp-67 |
-| 27 | pass | opt2 (office) | inet46 | TCP/UDP | dns_office_fw_522db19a | dns_office_fw_001f13e9 | 53 |  |  | [fundament] dns-office-fw office tcp/udp-53 |
-| 28 | pass | opt2 (office) | inet46 | UDP | ntp_office_fw_522db19a | ntp_office_fw_001f13e9 | 123 |  |  | [fundament] ntp-office-fw office udp-123 |
-| 29 | pass | opt3 (guest) | inet | UDP | 192.0.2.128/26 | 192.0.2.129/32 | 67 |  |  | [fundament] dhcp-guest-fw guest udp-67 |
-| 30 | pass | opt3 (guest) | inet | TCP/UDP | 192.0.2.128/26 | 192.0.2.129/32 | 53 |  |  | [fundament] dns-guest-fw guest tcp/udp-53 |
-| 31 | pass | opt1 (admin) | inet | ICMP | 192.0.2.0/26 | 192.0.2.1/32 |  | echoreq |  | [fundament] ping-admin-fw admin icmp |
-| 32 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:0:10::/64 | 2001:db8:0:10::1/128 |  | echoreq |  | [fundament] ping-admin-fw admin icmpv6 |
-| 33 | pass | opt2 (office) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq |  | [fundament] ping-office-fw office icmp |
-| 34 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:0:20::/64 | 2001:db8:0:20::65/128 |  | echoreq |  | [fundament] ping-office-fw office icmpv6 |
-| 35 | pass | opt3 (guest) | inet | ICMP | 192.0.2.128/26 | 192.0.2.129/32 |  | echoreq |  | [fundament] ping-guest-fw guest icmp |
-| 36 | pass | opt4 (remote) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq |  | [fundament] ping-remote-fw remote icmp |
-| 37 | pass | opt4 (remote) | inet6 | IPV6-ICMP | 2001:db8:0:40::/64 | 2001:db8:0:40::129/128 |  | echoreq |  | [fundament] ping-remote-fw remote icmpv6 |
-| 38 | pass | opt2 (office) | inet46 | TCP | scrape_store_node_metri_30869ebe | scrape_store_node_metri_eda871fc | 9100 |  |  | [fundament] scrape-store-node-metrics office tcp-9100 |
-| 39 | pass | opt1 (admin) | inet46 | TCP | command_cert_push_spoke_abf77250 | command_cert_push_spoke_825a8a86 | 22 |  |  | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
-| 40 | pass | opt4 (remote) | inet46 | TCP | command_anchor_sync_anc_825a8a86 | command_anchor_sync_anc_a61ba924 | 22 |  |  | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
-| 41 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_desk_6b8e326e | command_diag_agent_desk_3a2100ad | 22 |  |  | [fundament] command-diag-agent-desk1 admin tcp-22 |
-| 42 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_dir1_6b8e326e | command_diag_agent_dir1_d5cbf3b4 | 22 |  |  | [fundament] command-diag-agent-dir1 admin tcp-22 |
-| 43 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_hv1_6b8e326e | command_diag_agent_hv1_b3795dec | 22 |  |  | [fundament] command-diag-agent-hv1 admin tcp-22 |
-| 44 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_spok_6b8e326e | command_diag_agent_spok_825a8a86 | 22 |  |  | [fundament] command-diag-agent-spoke1 admin tcp-22 |
-| 45 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_stor_6b8e326e | command_diag_agent_stor_30869ebe | 22 |  |  | [fundament] command-diag-agent-store admin tcp-22 |
-| 46 | pass | opt2 (office) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | [fundament] egress-office office any |
-| 47 | pass | opt3 (guest) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | [fundament] egress-guest guest any |
+| 7 | pass | opt1 (admin) | inet46 | TCP | staff_to_files_6b8e326e | staff_to_files_30869ebe | 2049 |  |  | [fundament] staff-to-files admin tcp-2049 |
+| 8 | pass | opt4 (remote) | inet46 | TCP | staff_to_files_8ece0a6c | staff_to_files_30869ebe | 2049 |  |  | [fundament] staff-to-files remote tcp-2049 |
+| 9 | pass | opt1 (admin) | inet46 | TCP | scrape_6b8e326e | scrape_bbf73533 | 9100 |  |  | [fundament] scrape admin tcp-9100 |
+| 10 | pass | opt4 (remote) | inet46 | TCP | scrape_8ece0a6c | scrape_d3147361 | 9100 |  |  | [fundament] scrape remote tcp-9100 |
+| 11 | pass | opt1 (admin) | inet46 | any | admin_updates_6b8e326e | not admin_updates_not_ee0cd4d3 |  |  |  | [fundament] admin-updates admin any |
+| 12 | pass | opt1 (admin) | inet | ICMP | 192.0.2.0/26 | 192.0.2.67/32 |  | echoreq |  | [fundament] ping-wiki admin icmp |
+| 13 | pass | opt1 (admin) | inet46 | TCP | ping_wiki_6b8e326e | ping_wiki_0630b206 | 8443 |  |  | [fundament] ping-wiki admin tcp-8443 |
+| 14 | pass | opt4 (remote) | inet | ICMP | 198.51.100.128/26 | 192.0.2.67/32 |  | echoreq |  | [fundament] ping-wiki remote icmp |
+| 15 | pass | opt4 (remote) | inet46 | TCP | ping_wiki_8ece0a6c | ping_wiki_0630b206 | 8443 |  |  | [fundament] ping-wiki remote tcp-8443 |
+| 16 | pass | opt4 (remote) | inet46 | any | admin_ssh_8ece0a6c | admin_ssh_6b8e326e |  |  |  | [fundament] admin-ssh remote any |
+| 17 | pass | opt1 (admin) | inet | ICMP | 192.0.2.0/26 | 192.0.2.67/32 |  |  |  | [fundament] admin-bastion admin icmp |
+| 18 | pass | opt1 (admin) | inet46 | TCP | admin_bastion_6b8e326e | admin_bastion_0630b206 | 22 |  |  | [fundament] admin-bastion admin tcp-22 |
+| 19 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:0:10::/64 | 2001:db8:0:20::a/128 |  |  |  | [fundament] admin-bastion admin icmpv6 |
+| 20 | pass | opt4 (remote) | inet | ICMP | 198.51.100.128/26 | 192.0.2.67/32 |  |  |  | [fundament] admin-bastion remote icmp |
+| 21 | pass | opt4 (remote) | inet46 | TCP | admin_bastion_8ece0a6c | admin_bastion_0630b206 | 22 |  |  | [fundament] admin-bastion remote tcp-22 |
+| 22 | pass | opt4 (remote) | inet6 | IPV6-ICMP | 2001:db8:0:40::/64 | 2001:db8:0:20::a/128 |  |  |  | [fundament] admin-bastion remote icmpv6 |
+| 23 | pass | opt3 (guest) | inet | UDP | 192.0.2.128/26 | visitors_time_b40acbc9 | 123 |  |  | [fundament] visitors-time guest udp-123 |
+| 24 | pass | opt1 (admin) | inet46 | any | operators_office_6b8e326e | operators_office_522db19a |  |  |  | [fundament] operators-office admin any |
+| 25 | pass | opt4 (remote) | inet46 | any | operators_office_8ece0a6c | operators_office_522db19a |  |  |  | [fundament] operators-office remote any |
+| 26 | pass | opt3 (guest) | inet | TCP | 192.0.2.128/26 | 192.0.2.64/26 | 8443 |  |  | [fundament] visitors-demo guest tcp-8443 |
+| 27 | pass | opt2 (office) | inet | UDP | 192.0.2.64/26 | 224.0.0.251/32 | 5353 |  |  | [fundament] mdns-office office udp-5353 |
+| 28 | pass | opt2 (office) | inet46 | TCP | office_mirror_522db19a | office_mirror_87f81c02 | 443 |  |  | [fundament] office-mirror office tcp-443 |
+| 29 | pass | wan (uplink) | inet | UDP | 0.0.0.0/0 | 198.51.100.194/32 | 51820 |  |  | [fundament] wg-in uplink udp-51820 |
+| 30 | pass | opt3 (guest) | inet | ICMP | __captiveportal_zone_0 | 192.0.2.67/32 |  | echoreq |  | [fundament] portal-wiki guest icmp |
+| 31 | pass | opt3 (guest) | inet | TCP | __captiveportal_zone_0 | 192.0.2.67/32 | 8443 |  |  | [fundament] portal-wiki guest tcp-8443 |
+| 32 | pass | opt1 (admin) | inet | UDP | 192.0.2.0/26 | 192.0.2.1/32 | 67 |  |  | [fundament] dhcp-admin-fw admin udp-67 |
+| 33 | pass | opt2 (office) | inet | UDP | 192.0.2.64/26 | 192.0.2.65/32 | 67 |  |  | [fundament] dhcp-office-fw office udp-67 |
+| 34 | pass | opt2 (office) | inet46 | TCP/UDP | dns_office_fw_522db19a | dns_office_fw_001f13e9 | 53 |  |  | [fundament] dns-office-fw office tcp/udp-53 |
+| 35 | pass | opt2 (office) | inet46 | UDP | ntp_office_fw_522db19a | ntp_office_fw_001f13e9 | 123 |  |  | [fundament] ntp-office-fw office udp-123 |
+| 36 | pass | opt3 (guest) | inet | UDP | 192.0.2.128/26 | 192.0.2.129/32 | 67 |  |  | [fundament] dhcp-guest-fw guest udp-67 |
+| 37 | pass | opt3 (guest) | inet | TCP/UDP | 192.0.2.128/26 | 192.0.2.129/32 | 53 |  |  | [fundament] dns-guest-fw guest tcp/udp-53 |
+| 38 | pass | opt1 (admin) | inet | ICMP | 192.0.2.0/26 | 192.0.2.1/32 |  | echoreq |  | [fundament] ping-admin-fw admin icmp |
+| 39 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:0:10::/64 | 2001:db8:0:10::1/128 |  | echoreq |  | [fundament] ping-admin-fw admin icmpv6 |
+| 40 | pass | opt2 (office) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq |  | [fundament] ping-office-fw office icmp |
+| 41 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:0:20::/64 | 2001:db8:0:20::65/128 |  | echoreq |  | [fundament] ping-office-fw office icmpv6 |
+| 42 | pass | opt3 (guest) | inet | ICMP | 192.0.2.128/26 | 192.0.2.129/32 |  | echoreq |  | [fundament] ping-guest-fw guest icmp |
+| 43 | pass | opt4 (remote) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq |  | [fundament] ping-remote-fw remote icmp |
+| 44 | pass | opt4 (remote) | inet6 | IPV6-ICMP | 2001:db8:0:40::/64 | 2001:db8:0:40::129/128 |  | echoreq |  | [fundament] ping-remote-fw remote icmpv6 |
+| 45 | pass | opt2 (office) | inet46 | TCP | scrape_store_node_metri_30869ebe | scrape_store_node_metri_eda871fc | 9100 |  |  | [fundament] scrape-store-node-metrics office tcp-9100 |
+| 46 | pass | opt1 (admin) | inet46 | TCP | command_cert_push_spoke_abf77250 | command_cert_push_spoke_825a8a86 | 22 |  |  | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
+| 47 | pass | opt4 (remote) | inet46 | TCP | command_anchor_sync_anc_825a8a86 | command_anchor_sync_anc_a61ba924 | 22 |  |  | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
+| 48 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_desk_6b8e326e | command_diag_agent_desk_3a2100ad | 22 |  |  | [fundament] command-diag-agent-desk1 admin tcp-22 |
+| 49 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_dir1_6b8e326e | command_diag_agent_dir1_d5cbf3b4 | 22 |  |  | [fundament] command-diag-agent-dir1 admin tcp-22 |
+| 50 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_hv1_6b8e326e | command_diag_agent_hv1_b3795dec | 22 |  |  | [fundament] command-diag-agent-hv1 admin tcp-22 |
+| 51 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_spok_6b8e326e | command_diag_agent_spok_825a8a86 | 22 |  |  | [fundament] command-diag-agent-spoke1 admin tcp-22 |
+| 52 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_stor_6b8e326e | command_diag_agent_stor_30869ebe | 22 |  |  | [fundament] command-diag-agent-store admin tcp-22 |
+| 53 | pass | opt2 (office) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | [fundament] egress-office office any |
+| 54 | pass | opt3 (guest) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | [fundament] egress-guest guest any |
 
 ## Aliases
 
 | Alias | Type | Content |
 |---|---|---|
 | admin_bastion_0630b206 | network | 192.0.2.67/32, 2001:db8:0:20::a/128 |
-| admin_bastion_16c5b1b1 | network | 192.0.2.0/26, 2001:db8:0:10::/64, 198.51.100.128/26, 2001:db8:0:40::/64 |
-| admin_bastion_cf756014 | network | 192.0.2.0/26, 198.51.100.128/26 |
-| admin_bastion_d7404115 | network | 2001:db8:0:10::/64, 2001:db8:0:40::/64 |
+| admin_bastion_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
+| admin_bastion_8ece0a6c | network | 198.51.100.128/26, 2001:db8:0:40::/64 |
 | admin_ssh_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
 | admin_ssh_8ece0a6c | network | 198.51.100.128/26, 2001:db8:0:40::/64 |
 | admin_updates_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
@@ -154,19 +160,21 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | ntp_office_fw_522db19a | network | 192.0.2.64/26, 2001:db8:0:20::/64 |
 | office_mirror_522db19a | network | 192.0.2.64/26, 2001:db8:0:20::/64 |
 | office_mirror_87f81c02 | host | mirror.example.org |
-| operators_office_16c5b1b1 | network | 192.0.2.0/26, 2001:db8:0:10::/64, 198.51.100.128/26, 2001:db8:0:40::/64 |
 | operators_office_522db19a | network | 192.0.2.64/26, 2001:db8:0:20::/64 |
+| operators_office_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
+| operators_office_8ece0a6c | network | 198.51.100.128/26, 2001:db8:0:40::/64 |
 | ping_wiki_0630b206 | network | 192.0.2.67/32, 2001:db8:0:20::a/128 |
-| ping_wiki_16c5b1b1 | network | 192.0.2.0/26, 2001:db8:0:10::/64, 198.51.100.128/26, 2001:db8:0:40::/64 |
-| ping_wiki_cf756014 | network | 192.0.2.0/26, 198.51.100.128/26 |
+| ping_wiki_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
+| ping_wiki_8ece0a6c | network | 198.51.100.128/26, 2001:db8:0:40::/64 |
 | scrape_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
 | scrape_8ece0a6c | network | 198.51.100.128/26, 2001:db8:0:40::/64 |
 | scrape_bbf73533 | network | 192.0.2.66/32, 192.0.2.67/32, 192.0.2.68/32, 192.0.2.69/32, 192.0.2.84/32, 198.51.100.138/32, 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::68/128, 2001:db8:0:20::69/128, 2001:db8:0:20::84/128, 2001:db8:0:40::138/128 |
 | scrape_d3147361 | network | 192.0.2.10/32, 192.0.2.20/32, 192.0.2.66/32, 192.0.2.67/32, 192.0.2.68/32, 192.0.2.69/32, 192.0.2.84/32, 2001:db8:0:10::10/128, 2001:db8:0:10::20/128, 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::68/128, 2001:db8:0:20::69/128, 2001:db8:0:20::84/128 |
 | scrape_store_node_metri_30869ebe | network | 192.0.2.66/32, 2001:db8:0:20::66/128 |
 | scrape_store_node_metri_eda871fc | network | 192.0.2.10/32, 192.0.2.20/32, 198.51.100.138/32, 2001:db8:0:10::10/128, 2001:db8:0:10::20/128, 2001:db8:0:40::138/128 |
-| staff_to_files_16c5b1b1 | network | 192.0.2.0/26, 2001:db8:0:10::/64, 198.51.100.128/26, 2001:db8:0:40::/64 |
 | staff_to_files_30869ebe | network | 192.0.2.66/32, 2001:db8:0:20::66/128 |
+| staff_to_files_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
+| staff_to_files_8ece0a6c | network | 198.51.100.128/26, 2001:db8:0:40::/64 |
 | visitors_not_partner_16e00420 | network | 192.0.2.128/26, ::/0 |
 | visitors_not_partner_ecc80801 | network | 203.0.113.128/25, 2001:db8:ff::/48 |
 | visitors_not_tracker_38d1d7ec | host | tracker.example.net |

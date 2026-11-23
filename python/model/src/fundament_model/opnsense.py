@@ -128,8 +128,8 @@ def portal_table(site: Site, segment: str) -> str:
 class _Cell:
     """One appliance rule in the making: the policy rule it started from (its flags), where it
     sits, and the match the merges widen. A merge only joins cells whose cross product is the
-    union of what they matched: ports, protocols and families never meet a wrong partner, and the
-    one widening by design is a source alias over several interfaces."""
+    union of what they matched: ports, protocols and families never meet a wrong partner, and
+    interfaces join only where their sources are identical, so no merge admits a new match."""
     at: int  # the first policy rule's place: blocks stay before the passes
     run: int  # the run of one flow's rules, contiguous in the policy order
     rule: Rule
@@ -179,8 +179,7 @@ def _merge_families(g: list[_Cell]) -> _Cell:
 
 
 def _merge_segments(g: list[_Cell]) -> _Cell:
-    return replace(g[0], segments=_union(*(c.segments for c in g)),
-                   sources=_union(*(c.sources for c in g)))
+    return replace(g[0], segments=_union(*(c.segments for c in g)))
 
 
 def _merged(cells: list[_Cell]) -> list[_Cell]:
@@ -200,7 +199,7 @@ def _merged(cells: list[_Cell]) -> list[_Cell]:
                   if by_family[(_flags(c), c.segments, c.proto, c.ports, c.families)] == 1
                   else None, _merge_families)
     return _fold(cells, lambda c: (c.families, c.proto, c.ports, c.destinations, c.exclude,
-                                   bool(c.sources)) if c.kind in ("pass", "listen") else None,
+                                   c.sources) if c.kind in ("pass", "listen") else None,
                  _merge_segments)
 
 

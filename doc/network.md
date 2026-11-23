@@ -277,11 +277,11 @@ A flow on the appliance. The policy gives one rule per ingress segment, family, 
 the appliance gets one per flow where its fields express it: the ports of a protocol as a `port`
 alias, TCP and UDP with the same ports as `TCP/UDP`, IPv4 and IPv6 as `inet46` with source and
 destination aliases holding both families (a single address of one family would fail the box's
-family check), the interfaces in the rule's interface list with a source alias of every segment's
-network. What stays apart: another action, `log`, portal, ICMP types, host name, outbound rule or
+family check), interfaces with identical sources in the rule's interface list (each interface admits its
+own segment's networks only, so segments with different sources stay separate rules). What stays apart: another action, `log`, portal, ICMP types, host name, outbound rule or
 destination; the box's own listeners from passes through it; ICMP from ICMPv6 and from TCP (one
 protocol field); two rules of one family with different destinations. The merged rule matches the
-union of its rules, but for one widening: a source of one segment entering on another's interface.
+union of its rules, nothing added.
 A rule's seed is its flow, direction, family set and protocol (`rule-<flow>-in-46-tcpudp`), a
 digest of the rest only where two derive alike; the first converge after the merge writes the new
 rules beside the old per-port ones, which nothing prunes: delete those once by hand.

@@ -425,7 +425,7 @@ def test_a_nat_row_two_segments_or_flows_derive_alike_is_written_once(tmp_path):
 
 # fw-merge: one appliance rule per flow, not per port, family and interface
 
-def _web(**over):
+def _web(remote_as_admin=False, **over):
     from dataclasses import replace
 
     from fundament_model.entities import PortRange
@@ -437,6 +437,8 @@ def _web(**over):
     nets = {"admin": ("192.0.2.0/26", "2001:db8:0:10::/64"),
             "office": ("192.0.2.64/26", "2001:db8:0:20::/64"),
             "remote": ("198.51.100.128/26", "2001:db8:0:40::/64")}
+    if remote_as_admin:
+        nets["remote"] = nets["admin"]
     return [replace(base, interface=seg, family=fam, proto=proto, ports=PortRange(port, port),
                     sources=(nets[seg][fam // 6],),
                     destinations=("192.0.2.67/32" if fam == 4 else "2001:db8:0:20::a/128",),
@@ -444,27 +446,45 @@ def _web(**over):
             for seg in nets for fam in (4, 6) for proto in ("tcp", "udp") for port in (80, 443)]
 
 
-def test_ports_protocols_families_and_interfaces_of_a_flow_are_one_rule(site, monkeypatch):
+def test_ports_protocols_families_of_a_flow_are_one_rule_per_interface_sources(site,
+                                                                              monkeypatch):
     monkeypatch.setattr(model, "flows_between_segments", lambda *a, **k: _web())
     rules, aliases = _rules(site)
-    (rule,) = [r["fields"] for r in rules]
-    assert (set(rule["interface"].split(",")), rule["ipprotocol"], rule["protocol"]) == (
-        {"opt1", "opt2", "opt4"}, "inet46", "TCP/UDP")
-    ports = aliases[rule["destination_port"]]
-    assert (ports["type"], ports["content"]) == ("port", ["80", "443"])
-    assert len(aliases[rule["source_net"]]["content"]) == 6
-    assert len(aliases[rule["destination_net"]]["content"]) == 2
+    got = {r["fields"]["interface"]: r["fields"] for r in rules}
+    assert set(got) == {"opt1", "opt2", "opt4"}
+    for rule in got.values():
+        assert (rule["ipprotocol"], rule["protocol"]) == ("inet46", "TCP/UDP")
+        assert (aliases[rule["destination_port"]]["content"]
+                == ["80", "443"])
+        assert len(aliases[rule["destination_net"]]["content"]) == 2
+    # Each interface admits its own segment's networks and no other's.
+    assert {k: aliases[r["source_net"]]["content"] for k, r in got.items()} == {
+        "opt1": ["192.0.2.0/26", "2001:db8:0:10::/64"],
+        "opt2": ["192.0.2.64/26", "2001:db8:0:20::/64"],
+        "opt4": ["198.51.100.128/26", "2001:db8:0:40::/64"]}
+    assert len({r["source_net"] for r in got.values()}) == 3
+
+
+def test_interfaces_with_identical_sources_share_one_rule(site, monkeypatch):
+    monkeypatch.setattr(model, "flows_between_segments",
+                        lambda *a, **k: _web(remote_as_admin=True))
+    rules, aliases = _rules(site)
+    got = {r["fields"]["interface"]: r["fields"] for r in rules}
+    assert set(got) == {"opt1,opt4", "opt2"}
+    assert aliases[got["opt1,opt4"]["source_net"]]["content"] == [
+        "192.0.2.0/26", "2001:db8:0:10::/64"]
 
 
 def test_a_rule_that_differs_in_action_or_log_stays_apart(site, monkeypatch):
     from dataclasses import replace
 
-    rules = [replace(r, log=r.interface == "office") for r in _web()]
-    rules += [replace(r, action="deny") for r in _web()]
+    rules = [replace(r, log=r.interface == "office") for r in _web(remote_as_admin=True)]
+    rules += [replace(r, action="deny") for r in _web(remote_as_admin=True)]
     monkeypatch.setattr(model, "flows_between_segments", lambda *a, **k: rules)
     out, _ = _rules(site)
     assert [(r["fields"]["action"], r["fields"]["log"], r["fields"]["interface"]) for r in out] == [
-        ("pass", "0", "opt1,opt4"), ("pass", "1", "opt2"), ("block", "0", "opt1,opt2,opt4")]
+        ("pass", "0", "opt1,opt4"), ("pass", "1", "opt2"), ("block", "0", "opt1,opt4"),
+        ("block", "0", "opt2")]
 
 
 def test_a_merged_rule_keeps_its_identity_across_renderings(site):
