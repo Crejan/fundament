@@ -575,6 +575,30 @@ dcv-license:
   secrets:
     - {ns: service, key: license-file, kind: blob, gate: stop}
     - {ns: service, key: isv-settings, kind: blob, gate: stop}
+
+# The seats' web front: people reserve a seat, it calls the seat's server helpers over SSH as
+# its account, by the account's ticket, and reads the seats' state from the metrics server.
+seat-manager:
+  description: Reserves DCV seats for entitled people; plain HTTP behind the site's proxy.
+  endpoints:
+    http: {port: 8444, proto: tcp}
+  units: [seat-manager.service]
+  own_auth: true
+  trusts_proxy: true
+  tls_front: true
+  sso: {protocol: oidc, callback: /auth/callback, groups: true, backchannel_logout: false,
+        session_revoke: {by: login}}
+  params:
+    # An identity account with auth keytab; the seats' server helpers admit it alone.
+    account: {type: str}
+    # The identity group whose members may reserve, read from the token's groups claim.
+    entitled_group: {type: str}
+    # The segments whose sources the verify and test-token endpoints trust.
+    trusted_segments: {type: list, default: []}
+    # A shared account a reservation may be made for; empty leaves the program's own.
+    shared_account: {type: str, default: ""}
+  secrets:
+    - {ns: service, key: secret-key, kind: text, gate: generate, generator: password}
 # fundament.observability: what the collection's roles add.
 ups:
   description: A UPS read over SNMP; its provider halts on battery once the mains-fed supply is gone.

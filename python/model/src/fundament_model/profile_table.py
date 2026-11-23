@@ -242,6 +242,8 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "zulip_provider": lambda site, host: _provides_type(site, host, "zulip"),
     # fundament.cloud: an estate's booking service.
     "cloud_booking_provider": lambda site, host: _provides_type(site, host, "cloud-booking"),
+    # fundament.workstation: the seats' web front.
+    "seat_manager_provider": lambda site, host: _provides_type(site, host, "seat-manager"),
     # fundament.linux.boot and fundament.workstation
     "own_kernel": kernel_audit,
     "stock_kernel": lambda site, host: not isolated_flavour(site, host),

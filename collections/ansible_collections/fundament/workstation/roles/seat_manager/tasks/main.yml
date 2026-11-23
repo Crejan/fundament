@@ -1,0 +1,167 @@
+---
+# The seat manager: built from its checkout on the controller, deployed beside the running release
+# only when the build's content is new, run with its account's renewed ticket.
+
+# The names reach unit lines and the deploy script's argv.
+- name: Refuse inputs out of grammar
+  ansible.builtin.assert:
+    that:
+      - seat_manager_account is match('^[a-z_][a-z0-9_-]*\\Z')
+      - seat_manager_realm is match('^[A-Z0-9][A-Z0-9.-]*\\Z')
+      - seat_manager_checkout is match('^/')
+      - seat_manager_dir is match('^(/[A-Za-z0-9._-]+)+\\Z')
+      - seat_manager_package_name is match('^[A-Za-z0-9._-]+\\Z')
+      - (seat_manager_port | string) is match('^[0-9]+\\Z')
+      - (seat_manager_keep_releases | int) >= 1
+    fail_msg: >-
+      seat_manager inputs out of grammar: account {{ seat_manager_account }}, realm
+      {{ seat_manager_realm }}, checkout {{ seat_manager_checkout }}, dir {{ seat_manager_dir }},
+      package {{ seat_manager_package_name }}, keep {{ seat_manager_keep_releases }}
+
+# The gssapi wheel (paramiko's GSSAPI backend) builds from source: a compiler, krb5 headers and
+# Python.h. kinit renews the account's ticket.
+- name: Install the build and runtime prerequisites
+  ansible.builtin.apt:
+    name: [build-essential, libkrb5-dev, python3-dev, krb5-user]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the application directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ seat_manager_dir }}"
+    - "{{ seat_manager_dir }}/releases"
+    - /etc/seat-manager
+
+- name: Deploy the deploy script
+  ansible.builtin.template:
+    src: fundament-seat-manager-deploy.j2
+    dest: /usr/local/sbin/fundament-seat-manager-deploy
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Place the account's keytab
+  fundament.core.secret_file:
+    ref: "{{ seat_manager_keytab_ref }}"
+    dest: /etc/seat-manager/account.keytab
+    owner: root
+    group: root
+    mode: "0600"
+    on_differ: replace
+  notify: "seat_manager: restart the seat manager"
+
+- name: Deploy the ticket renewal unit
+  ansible.builtin.template:
+    src: seat-manager-kinit.service.j2
+    dest: /etc/systemd/system/seat-manager-kinit.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: seat_manager_kinit_unit
+
+- name: Deploy the ticket renewal timer
+  ansible.builtin.copy:
+    src: seat-manager-kinit.timer
+    dest: /etc/systemd/system/seat-manager-kinit.timer
+    owner: root
+    group: root
+    mode: "0644"
+  register: seat_manager_kinit_timer
+
+# Before the deploy script, which restarts the service.
+- name: Deploy the seat manager's unit
+  ansible.builtin.template:
+    src: seat-manager.service.j2
+    dest: /etc/systemd/system/seat-manager.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: seat_manager_unit
+  notify: "seat_manager: restart the seat manager"
+
+- name: Reload systemd for a changed unit
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: seat_manager_kinit_unit is changed or seat_manager_kinit_timer is changed
+    or seat_manager_unit is changed
+
+- name: Say what the real run does with the units
+  ansible.builtin.debug:
+    msg: "check mode: the units are not written yet; the real run enables the renewal timer and the seat manager"
+  when: ansible_check_mode and (seat_manager_kinit_unit is changed or seat_manager_kinit_timer is changed
+    or seat_manager_unit is changed)
+
+- name: Enable and start the renewal timer
+  ansible.builtin.systemd_service:
+    name: seat-manager-kinit.timer
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and (seat_manager_kinit_unit is changed or seat_manager_kinit_timer is changed))
+
+- name: Write the seat manager's config
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/seat-manager/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  notify: "seat_manager: restart the seat manager"
+
+- name: Say what the real run builds
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run builds {{ seat_manager_checkout }} on the controller (make tar) and
+      deploys it when its content differs from the release the host runs
+  when: ansible_check_mode
+
+- name: Build the seat manager from its checkout on the controller
+  fundament.workstation.seat_manager_build:
+    checkout: "{{ seat_manager_checkout }}"
+    package: "{{ seat_manager_package_name }}"
+    base_url: "{{ seat_manager_url_prefix | regex_replace('/+\\Z', '') ~ '/' }}"
+    dashboard_url_template: "{{ seat_manager_dashboard_url_template }}"
+  register: seat_manager_build
+  when: not ansible_check_mode
+
+- name: Read the digest of the running release
+  ansible.builtin.slurp:
+    src: "{{ seat_manager_dir }}/current/.fundament-digest"
+  register: seat_manager_running
+  failed_when: false
+
+- name: Deploy the build
+  when:
+    - not ansible_check_mode
+    - (seat_manager_running.content | default('') | b64decode | trim) != seat_manager_build.digest
+  block:
+    - name: Copy the build to the host
+      ansible.builtin.copy:
+        src: "{{ seat_manager_build.tarball }}"
+        dest: "{{ seat_manager_dir }}/incoming.tar.gz"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Unpack the build, sync it and switch to it
+      ansible.builtin.command:
+        argv:
+          - /usr/local/sbin/fundament-seat-manager-deploy
+          - "{{ seat_manager_dir }}/incoming.tar.gz"
+          - "{{ seat_manager_build.version }}"
+          - "{{ seat_manager_build.digest }}"
+      changed_when: true
+
+- name: Enable and start the seat manager
+  ansible.builtin.systemd_service:
+    name: seat-manager.service
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and seat_manager_unit is changed)

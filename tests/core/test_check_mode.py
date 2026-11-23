@@ -437,6 +437,9 @@ SILENT: dict[tuple[str, str], str] = {
         "writes only when the text differs; it follows the environment build the dry run announces",
     ("linux.site_role", "Run the role"):
         "its counterpart is the task before it, the inner play run with --check",
+    ("workstation.seat_manager", "Unpack the build, sync it and switch to it"):
+        "a dry run builds nothing to compare; the debug before the build says the real run "
+        "deploys when the content differs",
 }
 
 

@@ -1,0 +1,31 @@
+secret_key: {{ seat_manager_secret_key | to_json }}
+
+url_prefix: {{ seat_manager_url_prefix | to_json }}
+post_login_url: {{ seat_manager_post_login_url | to_json }}
+
+oauth:
+  client_id: {{ seat_manager_oidc_client_id | to_json }}
+  client_secret: {{ seat_manager_oidc_client_secret | to_json }}
+  redirect_uri: {{ seat_manager_oidc_redirect_uri | to_json }}
+
+keycloak:
+  server_url: {{ seat_manager_idp_url | to_json }}
+  realm: {{ seat_manager_idp_realm | to_json }}
+
+entitled_group: {{ seat_manager_entitled_group | to_json }}
+
+prometheus:
+  url: {{ seat_manager_prometheus_url | to_json }}
+
+# The program's schema names a key file; none is placed, the account's ticket logs in.
+ssh:
+  user: {{ seat_manager_account | to_json }}
+  key_file: /etc/seat-manager/id_ssh
+
+trusted_networks: {{ (seat_manager_trusted_networks + ['127.0.0.1/32', '::1/128']) | to_json }}
+{% if seat_manager_shared_account %}
+
+shared_account: {{ seat_manager_shared_account | to_json }}
+{% endif %}
+
+log_level: INFO

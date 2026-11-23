@@ -1,0 +1,21 @@
+[Unit]
+Description=Seat manager
+After=network.target seat-manager-kinit.service
+Requires=seat-manager-kinit.service
+
+[Service]
+Type=exec
+WorkingDirectory={{ seat_manager_dir }}/current
+Environment=DCV_MANAGER_CONFIG=/etc/seat-manager/config.yaml
+# Reached only through the proxy, and the verify endpoint needs the seat's own address, not the
+# proxy's: trust the forwarded headers from any source.
+Environment=FORWARDED_ALLOW_IPS=*
+# The cache seat-manager-kinit keeps; the GSSAPI logins at the seats read it.
+Environment=KRB5CCNAME=FILE:/run/seat-manager/krb5cc
+# The release's synced environment: nothing resolves at start.
+ExecStart={{ seat_manager_dir }}/current/.venv/bin/gunicorn -k uvicorn.workers.UvicornWorker -w 2 -b 0.0.0.0:{{ seat_manager_port }} --graceful-timeout 3 --timeout 120 --forwarded-allow-ips=* seat_manager.main:app
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

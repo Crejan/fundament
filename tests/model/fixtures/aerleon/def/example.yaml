@@ -221,6 +221,10 @@ networks:
   service-wg-listen:
     values:
     - address: 198.51.100.194/32
+  service-seats:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
   foreign-partner:
     values:
     - address: 203.0.113.128/25
@@ -446,6 +450,9 @@ services:
   wg-listen-udp:
   - port: 51820
     protocol: udp
+  seats-tcp:
+  - port: 8444
+    protocol: tcp
   flow-visitors-demo-tcp:
   - port: 8443
     protocol: tcp

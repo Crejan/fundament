@@ -408,7 +408,7 @@
 | Classes | bastion (implies directory-client, managed) |
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 202; disk 4, memory 512, vcpus 1; storage guests |
-| Provides | bastion, node-metrics, proxy, sshd, wiki |
+| Provides | bastion, node-metrics, proxy, seats, sshd, wiki |
 
 ## Interfaces
 
@@ -439,6 +439,8 @@
 | jump.office.example.org | 192.0.2.67 |
 | old-wiki.example.org | 192.0.2.67 |
 | old-wiki.intra.example | 192.0.2.67 |
+| seats.example.org | 192.0.2.67 |
+| seats.intra.example | 192.0.2.67 |
 | wiki.example.org | 192.0.2.67 |
 | wiki.intra.example | 192.0.2.67 |
 
@@ -455,6 +457,7 @@
 | fundament.storage.backup | storage |
 | fundament.edge.acme_cert | service |
 | fundament.edge.nginx_reverse_proxy | service |
+| fundament.workstation.seat_manager | service |
 | fundament.linux.ticket_sync | service |
 | fundament.observability.syslog_client | observe |
 | fundament.observability.node_exporter | observe |

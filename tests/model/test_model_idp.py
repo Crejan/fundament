@@ -70,7 +70,8 @@ def test_the_site_without_an_idp_has_no_issuer(second):
 
 def test_clients(site):
     by_id = {c.id: c for c in idp_clients(site)}
-    assert set(by_id) == {"handbook", "wiki", "portal-guest", "urn:example:broker", "partner-app"}
+    assert set(by_id) == {"handbook", "wiki", "portal-guest", "urn:example:broker", "partner-app",
+                          "seats"}
     assert all(c.attributes == {MANAGED_MARKER: "true"} for c in by_id.values())
     gate = by_id["handbook"]
     assert gate.redirect_uris == ("https://handbook.example.org/oauth2/callback",)

@@ -1,0 +1,7 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+seat_manager_dashboard_url_template: ""
+seat_manager_dir: /opt/seat-manager
+seat_manager_keep_releases: 3
+seat_manager_package_name: dcv-manager
+seat_manager_post_login_url: /

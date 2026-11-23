@@ -1,0 +1,14 @@
+[Unit]
+Description=Renew the ticket of {{ seat_manager_account }}@{{ seat_manager_realm }}
+After=network-online.target
+Wants=network-online.target
+
+# No RemainAfterExit: a timer does not start a unit that is still active, so the ticket would
+# never renew. The cache directory outlives each run instead.
+[Service]
+Type=oneshot
+RuntimeDirectory=seat-manager
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+Environment=KRB5CCNAME=FILE:/run/seat-manager/krb5cc
+ExecStart=/usr/bin/kinit -kt /etc/seat-manager/account.keytab {{ seat_manager_account }}@{{ seat_manager_realm }}

@@ -1,0 +1,104 @@
+---
+# Every input of seat_manager; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The seat manager
+    description:
+      - Builds the seat manager from its checkout on the controller, deploys the build beside the
+        running one when its content is new, and runs it with its account's renewed ticket.
+    options:
+      seat_manager_checkout:
+        type: path
+        required: true
+        description: The seat manager's checkout on the controller; what is rolled out is the
+          checkout as it stands. A class or host value.
+      seat_manager_dashboard_url_template:
+        type: str
+        default: ""
+        description: A seat's dashboard link, baked into the frontend at build time; C({instance})
+          is the metrics instance label, C({hostname}) the bare host name. Empty hides the link.
+      seat_manager_account:
+        type: str
+        required: true
+        description: The identity account the seat manager calls the seats' server helpers as. Bound.
+      seat_manager_keytab_ref:
+        type: str
+        required: true
+        description: The ref of that account's keytab, placed by fundament.core.secret_file. Bound.
+      seat_manager_realm:
+        type: str
+        required: true
+        description: The Kerberos realm of the account's principal. Bound.
+      seat_manager_secret_key:
+        type: str
+        required: true
+        no_log: true
+        description: The session signing key, a lazy lookup of the service's slot. Bound.
+      seat_manager_url_prefix:
+        type: str
+        required: true
+        description: The path the publication serves it under; empty at the root of its name. Also
+          baked into the frontend. Bound.
+      seat_manager_oidc_client_id:
+        type: str
+        required: true
+        description: Its OIDC client at the site's IdP, the service's name. Bound.
+      seat_manager_oidc_client_secret:
+        type: str
+        required: true
+        no_log: true
+        description: That client's secret, a lazy lookup. Bound.
+      seat_manager_oidc_redirect_uri:
+        type: str
+        required: true
+        description: The client's redirect URI as the IdP derives it. Bound.
+      seat_manager_idp_url:
+        type: str
+        required: true
+        description: The IdP's base URL, without the realm path. Bound.
+      seat_manager_idp_realm:
+        type: str
+        required: true
+        description: The IdP's application realm. Bound.
+      seat_manager_entitled_group:
+        type: str
+        required: true
+        description: The identity group whose members may reserve, from the token's groups claim. Bound.
+      seat_manager_prometheus_url:
+        type: str
+        required: true
+        description: The metrics server the seats' state is read from. Bound.
+      seat_manager_trusted_networks:
+        type: list
+        elements: str
+        required: true
+        description: The trusted segments' prefixes; loopback is always added. Bound.
+      seat_manager_shared_account:
+        type: str
+        required: true
+        description: A shared account a reservation may be made for; empty leaves the program's own
+          default. Bound.
+      seat_manager_port:
+        type: int
+        required: true
+        description: The port the service's http endpoint names. Bound.
+      seat_manager_uv_bin:
+        type: path
+        required: true
+        description: The host kit's uv, which syncs each release from its lock. Bound.
+      seat_manager_dir:
+        type: path
+        default: /opt/seat-manager
+        description: The application directory, with the releases and C(current); config and keytab are under C(/etc/seat-manager).
+      seat_manager_keep_releases:
+        type: int
+        default: 3
+        description: How many unpacked releases stay, the running one included.
+      seat_manager_package_name:
+        type: str
+        default: dcv-manager
+        description: The name the checkout's C(make tar) gives its tarball, C(<name>-<version>.tar.gz).
+      seat_manager_post_login_url:
+        type: str
+        default: /
+        description: Where a login lands.

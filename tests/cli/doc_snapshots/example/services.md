@@ -72,6 +72,7 @@ Break-glass root login: alice.
 | pages | static-site | spoke1 | http tcp/8080 on remote | acme | pages.example.org via self, auth none |
 | proxy | reverse-proxy | jump | http tcp/80 on office, https tcp/443 on office | acme |  |
 | resolver | dns | fw | dns-udp udp/53 on admin,office,guest, dns-tcp tcp/53 on admin,office,guest | none |  |
+| seats | seat-manager | jump | http tcp/8444 on office | none | seats.example.org via proxy, auth none |
 | sshd | ssh | anchor1, desk1, dir1, hv1, jump, spoke1, store | ssh tcp/22 | none |  |
 | time | ntp | fw | ntp udp/123 on admin,office | none |  |
 | wg-listen | wireguard | fw | wireguard udp/51820 on uplink | none |  |

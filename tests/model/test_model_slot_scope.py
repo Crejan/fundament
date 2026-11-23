@@ -17,7 +17,10 @@ def test_host_slots_are_the_hosts_own_its_services_and_its_carried_accounts(site
     assert host_slots(site, "jump") == {
         "account/diag-agent/ssh-key", "account/wiki-mirror/ssh-key",
         "host/jump/ssh-host-key", "host/jump/join-password",
-        "service/wiki/admin-password", "service/wiki/oidc-client-secret"}
+        "service/wiki/admin-password", "service/wiki/oidc-client-secret",
+        # the seat manager: its secrets and its account's keytab
+        "service/seats/secret-key", "service/seats/oidc-client-secret",
+        "account/svc-desktops/keytab"}
     assert not any(ref.startswith(("site/", "person/", "host/hv1/"))
                    for ref in host_slots(site, "jump"))
 

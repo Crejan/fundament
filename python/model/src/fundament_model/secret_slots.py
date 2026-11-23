@@ -567,6 +567,12 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
         if (ns == "person" and parsed.key == "certificate") or (
                 ns == SITE and parsed.key.startswith("certificate/")):
             return True
+    # A seat manager logs in at the seats as its service's account, with that account's keytab.
+    if ns == "account" and parsed.key == "keytab" and any(
+            s.type == "seat-manager" and host in providers(site, s.name)
+            and ref_entity(str(s.params.get("account", ""))) == entity
+            for s in site.services.values()):
+        return True
     svc = idp_service(site)
     if svc is not None and host in providers(site, svc.name):
         if ns == "account" and active_accounts(site).get(entity, None) is not None \

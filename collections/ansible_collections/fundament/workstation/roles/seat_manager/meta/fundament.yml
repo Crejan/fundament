@@ -1,0 +1,19 @@
+---
+# Options the profile row's binding (bind_seat_manager) alone sets; no level may.
+bound:
+  - seat_manager_account
+  - seat_manager_keytab_ref
+  - seat_manager_realm
+  - seat_manager_secret_key
+  - seat_manager_url_prefix
+  - seat_manager_oidc_client_id
+  - seat_manager_oidc_client_secret
+  - seat_manager_oidc_redirect_uri
+  - seat_manager_idp_url
+  - seat_manager_idp_realm
+  - seat_manager_entitled_group
+  - seat_manager_prometheus_url
+  - seat_manager_trusted_networks
+  - seat_manager_shared_account
+  - seat_manager_port
+  - seat_manager_uv_bin

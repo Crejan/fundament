@@ -49,7 +49,8 @@ def test_the_product_table(site):
         "fundament.network.dns_zone", "fundament.network.unbound_stub_zones",
         "fundament.identity.step_ca"] + [
         f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral")] + [
-        "fundament.edge.zulip", "fundament.cloud.booking", "fundament.edge.cert_receive",
+        "fundament.edge.zulip", "fundament.cloud.booking", "fundament.workstation.seat_manager",
+        "fundament.edge.cert_receive",
         "fundament.enroll.bmc_setup"]
     assert [r.role for r in cat.profiles["directory-client"]] == [
         f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]

@@ -99,7 +99,8 @@ def test_hosts_with_class_follows_implied_classes(site):
 def test_services_on(site):
     assert services_on(site, "store") == ["files", "handbook", "login", "logs", "metrics",
                                           "node-metrics", "sshd"]
-    assert services_on(site, "jump") == ["bastion", "node-metrics", "proxy", "sshd", "wiki"]
+    assert services_on(site, "jump") == ["bastion", "node-metrics", "proxy", "seats", "sshd",
+                                         "wiki"]
     assert services_on(site, "fw") == ["dhcp", "resolver", "time", "wg-listen"]
     assert services_on(site, "hv1") == ["netboot", "node-metrics", "sshd"]
 

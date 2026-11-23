@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew the seat manager account's ticket well inside its lifetime
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=8h
+AccuracySec=1m
+
+[Install]
+WantedBy=timers.target

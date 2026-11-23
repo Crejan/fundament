@@ -126,3 +126,10 @@ wg-listen:
   type: wireguard
   provided_by: {host: fw}
   segments: [uplink]
+seats:
+  type: seat-manager
+  provided_by: {host: jump}
+  segments: [office]
+  params: {account: svc-desktops, entitled_group: team, trusted_segments: [admin, office]}
+  publish:
+    - {names: [seats], via: proxy, endpoint: http, auth: none}

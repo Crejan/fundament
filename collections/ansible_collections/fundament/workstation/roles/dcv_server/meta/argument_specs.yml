@@ -28,7 +28,8 @@ argument_specs:
       dcv_server_manager_account:
         type: str
         default: ""
-        description: The account a seat manager calls the server helpers as; empty refuses them.
+        description: The account the site's seat manager calls the server helpers as; empty, without
+          a seat-manager service, refuses them. Bound.
       dcv_server_session_owner:
         type: str
         default: ""

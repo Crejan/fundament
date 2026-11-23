@@ -25,7 +25,7 @@ def fails(copy, expected: str) -> None:
 
 
 def test_publications_of_a_proxy(site):
-    pub, handbook, idp = publications(site, "proxy")
+    pub, handbook, idp, _seats = publications(site, "proxy")
     assert (pub.service, pub.names, pub.aliases) == ("wiki", ("wiki.example.org",),
                                                      ("docs.example.org",))
     # The wiki runs on the proxy's own host: the upstream is loopback, plain is fine.
@@ -54,7 +54,7 @@ def test_certificates_with_redirects_and_derived_deliveries(site):
     assert certificates(site) == [
         Certificate("jump", "wiki.example.org",
                     ("docs.example.org", "handbook.example.org", "id.example.org",
-                     "old-wiki.example.org"),
+                     "seats.example.org", "old-wiki.example.org"),
                     "share", "acme1", ("nginx.service",)),
         Certificate("spoke1", "pages.example.org", (), "push", "acme1",
                     ("nginx.service",))]
@@ -66,7 +66,8 @@ def test_public_records(site, second):
     assert records.records == (
         Record("wiki", "A", ("198.51.100.194",)), Record("docs", "A", ("198.51.100.194",)),
         Record("handbook", "A", ("198.51.100.194",)), Record("id", "A", ("198.51.100.194",)),
-        Record("old-wiki", "A", ("198.51.100.194",)), Record("vpn", "A", ("198.51.100.194",)),
+        Record("seats", "A", ("198.51.100.194",)), Record("old-wiki", "A", ("198.51.100.194",)),
+        Record("vpn", "A", ("198.51.100.194",)),
         Record("nodes-gw", "A", (), dynamic="anchor1"),  # the estate's anchor endpoint
         Record("@", "MX", ("10 mail.example.net.",), 3600, 10),
         Record("www", "CNAME", ("wiki.example.org.",)))

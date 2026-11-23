@@ -51,6 +51,7 @@ from .entities import (
     BIND_KIND,
     BMC_INTERFACE,
     KERBEROS_SEC,
+    KEYTAB_AUTH,
     SSH_FORWARDING_CLOSED,
     SSH_FORWARDING_OPEN,
     Site,
@@ -2105,6 +2106,7 @@ DCV_TYPE = "dcv"
 DCV_LICENSE_TYPE = "dcv-license"
 DCV_LICENSE_FILE = "license-file"
 DCV_ISV_SETTINGS = "isv-settings"
+SEAT_MANAGER_TYPE = "seat-manager"
 
 
 def _rlm_port(svc: Any) -> int | None:
@@ -2159,7 +2161,67 @@ def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
     return {"dcv_server_license_endpoint": endpoint,
             "dcv_server_login_mode": "password_greeter" if realm_member(site, host)
             else "gdm_autologin",
-            "dcv_server_kit_prefix": _kit_prefix(site, host)}
+            "dcv_server_kit_prefix": _kit_prefix(site, host),
+            "dcv_server_manager_account": next(
+                (str(s.params["account"]) for s in site.services.values()
+                 if s.type == SEAT_MANAGER_TYPE and providers(site, s.name)), "")}
+
+
+def bind_seat_manager(site: Site, host: str) -> dict[str, Any]:
+    """The service's account with its keytab and realm, the sign-in at the site's IdP under the
+    publication's path, the metrics server the seats' state comes from, the trusted segments'
+    prefixes, the port and the kit's uv."""
+    from .idp import clients, idp_issuer, idp_service
+
+    require_host(site, host)
+    svc = _service_on(site, host, SEAT_MANAGER_TYPE)
+    where = f"service {svc.name}"
+    name = str(svc.params["account"])
+    acct = active_accounts(site).get(name)
+    account: Any = name if acct is not None and KEYTAB_AUTH in acct.auth else Refusal(
+        f"{where}: account {name} is no identity account with auth {KEYTAB_AUTH}")
+    realm_of: Any = realm(site).name if realm_member(site, host) else Refusal(
+        f"{where}: host {host} is no realm member; the account's ticket and the seats' GSSAPI "
+        "logins need the realm's client")
+    no_idp = Refusal(f"{where}: the seat manager signs in at the site's own IdP; the site has "
+                     "none with a public publication")
+    client = next((c for c in clients(site)[0] if c.id == svc.name and c.kind == "sso"), None)
+    issuer = idp_issuer(site) if idp_service(site) is not None and client else None
+    group = str(svc.params["entitled_group"])
+    shared = str(svc.params["shared_account"])
+    nets: Any = []
+    for seg_name in svc.params["trusted_segments"]:
+        seg = site.segments.get(seg_name)
+        if seg is None:
+            nets = Refusal(f"{where}: trusted segment {seg_name} is no segment")
+            break
+        nets += [str(seg.prefix)] + ([str(seg.prefix6)] if seg.prefix6 else [])
+    return {
+        "seat_manager_account": account,
+        "seat_manager_keytab_ref": f"account/{ref_entity(name)}/keytab",
+        "seat_manager_realm": realm_of,
+        "seat_manager_secret_key": Lookup(f"service/{svc.name}/secret-key"),
+        "seat_manager_url_prefix": (svc.publish[0].path or "") if svc.publish else "",
+        "seat_manager_oidc_client_id": svc.name if issuer else no_idp,
+        "seat_manager_oidc_client_secret": Lookup(client.secret_ref)
+        if issuer and client and client.secret_ref else no_idp,
+        "seat_manager_oidc_redirect_uri": client.redirect_uris[0] if issuer and client
+        else no_idp,
+        "seat_manager_idp_url": issuer.url.removesuffix(f"/realms/{issuer.realm}")
+        if issuer else no_idp,
+        "seat_manager_idp_realm": issuer.realm if issuer else no_idp,
+        "seat_manager_entitled_group": group if group in site.identity.groups else Refusal(
+            f"{where}: entitled_group {group} is no identity group"),
+        "seat_manager_prometheus_url": _url(site, host, "prometheus", "http", "/prometheus")
+        or Refusal(f"{where}: the seats' state comes from the metrics server; the site has "
+                   "no prometheus service"),
+        "seat_manager_trusted_networks": nets,
+        "seat_manager_shared_account": shared if not shared or getattr(
+            active_accounts(site).get(shared), "kind", None) == "shared" else Refusal(
+            f"{where}: shared_account {shared} is no shared identity account"),
+        "seat_manager_port": _port(svc, "http"),
+        "seat_manager_uv_bin": _level_value(site, host, f"{HOST_KIT}.host_kit_uv_bin"),
+    }
 
 
 # site-roles: the camera ports' tuning runs on the kit.

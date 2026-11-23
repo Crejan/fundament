@@ -49,6 +49,7 @@ EXAMPLE_REFS = {
     "service/handbook/cookie-secret", "service/issuer/dns-env",
     "service/wiki/oidc-client-secret", "site/portal/guest/oidc-client-secret",
     "site/relying-party/partner/client-secret",
+    "service/seats/secret-key", "service/seats/oidc-client-secret",
     # a directory site's persons; alice's profile switches the automation key on; bob
     # has left: no generate slot, his certificate stays
     *(f"person/alice/{k}" for k in ("initial-password", "bundle-salt", "certificate")),

@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+
+# Unpacks a seat manager build beside the running one, syncs its environment from its lock,
+# switches `current` and restarts the service.
+# Usage: fundament-seat-manager-deploy <tarball> <version> <digest>
+
+APP_DIR={{ seat_manager_dir }}
+RELEASES_DIR="$APP_DIR/releases"
+TAR="${1:-}"
+VERSION="${2:-}"
+DIGEST="${3:-}"
+
+if [ -z "$TAR" ] || [ ! -f "$TAR" ] || [ -z "$VERSION" ] || [ -z "$DIGEST" ]; then
+    echo "Usage: $0 <tarball> <version> <digest>" >&2
+    exit 1
+fi
+
+# The digest in the name: a dirty checkout keeps its version, and the running release is never
+# unpacked over.
+RELEASE_DIR="$RELEASES_DIR/$VERSION-${DIGEST:0:12}"
+
+echo "Deploying seat manager $VERSION ($DIGEST) ..."
+
+rm -rf "$RELEASE_DIR"
+mkdir -p "$RELEASE_DIR"
+tar xzf "$TAR" -C "$RELEASE_DIR"
+
+cd "$RELEASE_DIR"
+{{ seat_manager_uv_bin }} sync --frozen 2>&1
+
+# Before the switch: `current` names what the role compares the next build with.
+echo "$DIGEST" > "$RELEASE_DIR/.fundament-digest"
+
+ln -sfn "$RELEASE_DIR" "$APP_DIR/current.tmp"
+mv -Tf "$APP_DIR/current.tmp" "$APP_DIR/current"
+
+systemctl restart seat-manager.service
+
+rm -f "$TAR"
+
+cd "$RELEASES_DIR"
+ls -1t | tail -n +{{ seat_manager_keep_releases + 1 }} | xargs -r rm -rf
+
+echo "Seat manager $VERSION deployed."

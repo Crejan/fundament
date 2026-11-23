@@ -163,7 +163,8 @@ def _site_front(copy: Any) -> None:
 def test_a_publication_goes_through_a_site_proxy_type(copy):
     _site_front(copy)
     site = copy.load()
-    assert [p.service for p in publications(site, "proxy")] == ["wiki", "handbook", "login"]
+    assert [p.service for p in publications(site, "proxy")] == [
+        "wiki", "handbook", "login", "seats"]
     assert {n.fqdn for n in names(site, "jump")} >= {"wiki.example.org", "docs.example.org"}
     values = params_for(site, "store")
     assert values["fundament.edge.docs_portal.docs_portal_server_name"].value == \

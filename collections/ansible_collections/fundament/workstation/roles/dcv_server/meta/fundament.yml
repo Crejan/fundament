@@ -4,5 +4,6 @@ bound:
   - dcv_server_license_endpoint
   - dcv_server_login_mode
   - dcv_server_kit_prefix
+  - dcv_server_manager_account
 url:
   - dcv_server_package_url

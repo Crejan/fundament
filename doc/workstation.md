@@ -13,6 +13,8 @@ The roles of a person's machine and what serves it. Rows, phases, predicates and
 | `license-server` | `managed` | `dcv_license_server` |
 | `license-tunnel` | `managed` | `license_peers` |
 
+`seat_manager` runs where a `seat-manager` service row says, by no class of its own.
+
 `workstation` admits `machine` and `vm`. `realtime` and `camera-host` admit `machine`.
 
 ## Order on a seat
@@ -76,7 +78,7 @@ them). Shared: `/usr/local/lib/fundament/seat-lib.sh`, `/etc/fundament/seat.conf
 
 `fundament-token-verifier` listens on loopback and is what DCV asks: it accepts a token matching the reservation
 while unexpired, and names the session's user. A seat is held until released; `expires` is the connect token's.
-The seat manager is a later satellite.
+The seat manager is [seat_manager](#seat_manager).
 
 ## seat_probe
 
@@ -90,6 +92,31 @@ Absent or unreadable machinery reads as idle; the probe never fails closed. It r
 interpreter, not the kit's: a baked node has no kit. Asked by `nvidia_desktop` before a driver change and by
 `fundament.cloud.update_cloud_node` before and after the user layer and before each of its roles; as a row
 first on a seat, it only reports.
+
+## seat_manager
+
+The seats' web front, on the provider of a `seat-manager` service; a row of the base profile,
+phase `service`. The controller builds it from the site's checkout of the seat manager
+(`fundament.workstation.seat_manager_build`, an action in the controller process: `make tar` with
+`VITE_BASE_URL` and `VITE_GRAFANA_URL_TEMPLATE` in the environment), so what rolls out is the
+checkout as it stands. The action returns a digest of the tarball's content (member names, modes,
+contents; not the archive's bytes, which carry build times); the role deploys only when it differs
+from the one in `current/.fundament-digest`, so an unchanged checkout reports no change and no
+restart. `fundament-seat-manager-deploy` unpacks into `releases/<version>-<digest>`, runs `uv sync
+--frozen` with the kit's uv, switches `current`, restarts and keeps three releases. The unit runs
+the release's `.venv/bin/gunicorn`; `seat-manager-kinit.timer` renews the account's ticket from its
+keytab every 8 h.
+
+The binding takes the account, the entitlement group and the trusted segments from the service's
+params, the OIDC client from the site's IdP (callback `/auth/callback` under the publication), the
+metrics server's URL, and binds `dcv_server_manager_account` on every seat to the same account.
+
+Traps: the controller needs make, tar, git and Node with npm. The URL prefix and the dashboard
+template are baked into the frontend at build time. The provider must be a realm member: the
+ticket and the seats' GSSAPI logins need the realm's client. Without `shared_account` the
+program's own default applies. It reads the metrics server's `http` endpoint and logs in at the
+seats over SSH: on a host firewall both need a flow the site states. A check run builds nothing and
+says so.
 
 ## dcv_license_server
 
@@ -151,7 +178,10 @@ converge. It only touches peers its own file has listed. Runs after `wg0` exists
 | `dcv_server_disable_quic` (bool, default false) | class | TCP only over a public path | On cloud nodes |
 | `dcv_server_install_xfce` (bool, default true) | class | XFCE for virtual sessions | Off on cloud nodes |
 | `dcv_server_session_owner` (str, default empty) | host | A named console owner, sudo for `dcv` | One person's account, on some hosts |
-| `dcv_server_manager_account` (str, default empty) | class | The account a seat manager calls the server helpers as; the satellite sets it | A service account |
+| Service of type `seat-manager` with `params: {account, entitled_group, trusted_segments, shared_account}` | `services.yml` | The seat manager's host, its account (an identity account with `auth: [keytab]` whose groups the seats' access admits), who may reserve, whose sources its verify endpoints trust; published through the proxy, which derives its OIDC client | Host values of the source's container |
+| Directory sudo rule for the seat manager's account | `identity.yml` grants | Runs `/usr/local/sbin/_fundament-server-claim-helper` and the release helper as root without a password, on the seats' class | A rule of the directory server |
+| `seat_manager_checkout` (path, required) | host or class | The seat manager's checkout on the controller | A path beside the provisioning checkout |
+| `seat_manager_dashboard_url_template` (str, default empty) | host or class | A seat's dashboard link, `{instance}` and `{hostname}` substituted in the browser; empty hides it | A link to the node dashboard |
 | `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum | The same URL |
 | `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome` (bool) | class | Desktop size, Chrome | Minimal without Chrome on cloud nodes |
 | `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords | 2 h, 0 on cloud nodes |
@@ -193,9 +223,8 @@ token, the public address, TCP only, the local sudo rule, no XFCE. It is no real
 - **The verifier is not restarted on a new host kit build:** it stays on the old environment until its next restart.
 - **A cloud node's license endpoint** is the provider's FQDN. The source named an address inside the tunnel, which the
   binding cannot yet produce.
-- **Satellite, later:** `dcv_manager`, the manager's account, keys and sudoers (the source's
-  `dcv_exporter` carried them), and, if the protocol moves with them, `files/seat/`, the verifier and its tests. Until
-  then `dcv_server_manager_account` is empty and the server helpers refuse.
+- **The seat manager's sudo rule** is the site's: a grant in `identity.yml`, since the product cannot name the
+  account. Without it the server helpers refuse through sudo, not through `seat.conf`.
 
 ## Not run on a host
 
