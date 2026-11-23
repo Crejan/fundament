@@ -21,7 +21,7 @@ nfs:
           # nfs-scratch: a person's share of their scratch quota that alerts.
           scratch_quota_warn_ratio: {type: str, default: "0.9"}
     dashboards: [nfs-per-client]
-    verbs: [nfs]
+    verbs: [nfs-server]
     units: [nfs-server.service]
 
 ssh:

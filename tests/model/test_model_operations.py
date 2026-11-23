@@ -14,9 +14,10 @@ from fundament_model import (
     monitored_units,
     observability_contributions,
     presence,
+    product_catalogue,
     reboot_tiers,
 )
-from fundament_model.entities import Schedule
+from fundament_model.entities import DIAG_CORE_NOUNS, Schedule
 
 
 def fails(copy, expected: str) -> None:
@@ -88,7 +89,7 @@ def test_contributions_are_the_active_blocks(site, copy):
         (("entry", "fundament-cert-expiry"), ("name", "certificates"), ("tier", "slow"))}
     assert c.sources["updates"] == ("class managed",)
     assert c.sources["wiki"] == ("service type wiki",)
-    assert {"id", "nfs", "sys", "wiki"} <= set(diag_nouns(site))
+    assert {"id", "nfs-server", "sys", "wiki"} <= set(diag_nouns(site))
     copy.replace("services.yml", "files:\n  type: nfs", "files:\n  type: smb")
     copy.replace("storage.yml", "  user-scratch:\n    service: files\n    dataset: nas/scratch\n"
                  "    export: /srv/user-scratch\n    clients: staff\n    sec: krb5p\n"
@@ -156,5 +157,20 @@ def test_the_identity_tier_reboots_last(site):
     # The directory's provider joins store (the IdP's) in the identity tier, rebooted after
     # the shared services it precedes in the converge.
     assert reboot_tiers(site)[-1] == ("dir1", "store")
+
+
+# The nouns of the diag tool's verb table (its registry.NOUNS), which `diag sudoers` checks
+# the policy against. The package is not importable here: keep this in step with the release
+# a site names.
+DIAG_TOOL_NOUNS = {"dcv", "fs", "id", "mon", "net", "nfs-client", "nfs-server", "pve", "pxe",
+                   "rt", "sys"}
+
+
+def test_every_diag_noun_the_product_binds_is_a_noun_the_diag_tool_knows():
+    product = product_catalogue()
+    bound = set(DIAG_CORE_NOUNS) | {
+        v for entry in (*product.service_types.values(), *product.classes.values())
+        if entry.observability for v in entry.observability.verbs}
+    assert bound - DIAG_TOOL_NOUNS == set()
 
 

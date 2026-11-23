@@ -154,7 +154,8 @@ generated `diag dispatch-wrapper` as `/usr/local/sbin/diag-dispatch`, then the o
 `/etc/ssh/admin_keys/diag-agent`. It reinstalls when the wheel's hash differs from the recorded
 one; the sudoers file and the entrance are derived on every run. The key line expires on 31
 December of the year after the converge, so a converge within a year changes nothing. The
-sudo rule for people (step 9) is the site's. The catalogue's `verbs` are the package's nouns.
+sudo rule for people (step 9) is the site's. The catalogue's `verbs` are the package's nouns, spelled as its verb table spells them
+(`nfs-server`, not `nfs`); `diag sudoers` refuses a policy naming any other.
 
 ## Certificate expiry
 
