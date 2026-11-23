@@ -76,11 +76,11 @@ def test_unreadable_payload_passes(run_tool):
 
 
 @pytest.mark.parametrize("command", [
-    "git commit -m x", "git merge agent/task", "git rebase develop",
-    "git reset --hard HEAD~1", "git cherry-pick abc", "git switch develop",
-    "git switch -c other", "git checkout develop", "git checkout -b other",
+    "git commit -m x", "git merge agent/task", "git rebase agent/main",
+    "git reset --hard HEAD~1", "git cherry-pick abc", "git switch agent/main",
+    "git switch -c other", "git checkout agent/main", "git checkout -b other",
     "git checkout agent/task", "git revert HEAD", "git am x.patch",
-    "git checkout develop --", "git checkout --detach",
+    "git checkout agent/main --", "git checkout --detach",
     "git switch --detach",
 ])
 def test_main_is_protected_in_a_linked_worktree(guard, on_main: Path, command: str):
@@ -89,15 +89,24 @@ def test_main_is_protected_in_a_linked_worktree(guard, on_main: Path, command: s
 
 def test_agent_branch_verbs_pass(guard, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
-    for command in ("git merge develop", "git rebase develop", "git reset --hard HEAD",
-                    "git cherry-pick abc", "git switch -c other", "git checkout develop"):
+    for command in ("git merge agent/main", "git rebase agent/main", "git reset --hard HEAD",
+                    "git cherry-pick abc", "git switch -c other", "git checkout agent/main"):
         assert guard(command, wt).returncode == 0, command
 
 
 def test_root_checkout_stays_closed(guard, repo: Path):
-    for command in ("git merge develop", "git rebase develop", "git reset --hard",
-                    "git cherry-pick abc", "git switch develop", "git checkout -b x"):
+    for command in ("git merge agent/task", "git rebase agent/task", "git reset --hard",
+                    "git cherry-pick abc", "git switch main", "git checkout -b x"):
         assert guard(command, repo).returncode == 2, command
+
+
+def test_root_on_agent_main_admits_only_the_landing_fast_forward(guard, git, repo: Path):
+    assert guard("git merge --ff-only agent/task", repo).returncode == 0
+    for command in ("git merge agent/task", "git commit -m x",
+                    "git merge --ff-only main", "git merge --ff-only agent/task agent/x"):
+        assert guard(command, repo).returncode == 2, command
+    git(repo, "switch", "-q", "--detach")
+    assert guard("git merge --ff-only agent/task", repo).returncode == 2
 
 
 def test_main_ref_is_protected_from_anywhere(guard, repo: Path):

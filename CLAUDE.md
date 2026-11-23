@@ -51,13 +51,14 @@ site's inventory needs it, never designed ahead.
 
 ## How the work runs
 
-- One integration branch, `develop`; `main` follows when the operator says. Builders
-  work in parallel worktrees, one per theme, and integrate through
-  `make integrate/<slug>` (rebase, fast-forward; no check per branch).
-- The gates are `make check` and the token check. `make check` runs in the `develop`
-  worktree once several branches have landed, and before `main` follows. No design note, no numbered
-  decision, no review per unit. Review, hardening and the first release happen once,
-  before the cutover.
+- One integration branch, `agent/main`, checked out in the root checkout; `main`
+  follows when the operator takes `agent/main` into it. Builders work in parallel
+  worktrees on `agent/<slug>`, one per theme. The orchestrator lands them from the root
+  checkout with `make integrate/<slug>` (rebase, fast-forward; no check per branch).
+- The gates are `make check` and the token check. `make check` runs in the root checkout
+  once several branches have landed, and before the operator takes `agent/main` into
+  `main`. No design note, no numbered decision, no review per unit. Review, hardening
+  and the first release happen once, before the cutover.
 - Versions stay 0.x and are not bumped per change.
 - A check that blocks a mechanical port (a surface digest, a load refusal written for
   a case no site has) is relaxed or removed in the same commit and named in the report;
@@ -82,13 +83,15 @@ needed.
   persist.
 - **Worktrees.** `.claude/worktrees/<slug>` on branch `agent/<slug>`, created by the
   orchestrator or the operator with `make worktree/<slug>/add`, removed with
-  `make worktree/<slug>/rm` once on `develop`. Teardown is not optional: the sandbox grows
-  a deny rule per worktree and the shell stops starting past a dozen.
-- **The root checkout** is pinned to `main`, and the sandbox protects its `.claude/`: a
+  `make worktree/<slug>/rm` once on `agent/main`. Teardown is not optional: the sandbox
+  grows a deny rule per worktree and the shell stops starting past a dozen.
+- **The root checkout** is on `agent/main`, and the sandbox protects its `.claude/`: a
   change to the plugin, rules or settings is made on an agent branch in a worktree.
 - **The guard hook** (`tools/guard.py`) refuses `git push`, `--no-verify`, direct
-  `git worktree` changes and any write to `main`. A refusal is not a thing to work around.
-  A hook that cannot run reports a non-blocking error: read it.
+  `git worktree` changes, any write to `main`, and every history move in the root
+  checkout but the landing `git merge --ff-only agent/<slug>` on `agent/main`. A refusal
+  is not a thing to work around. A hook that cannot run reports a non-blocking error:
+  read it.
 
 ## Setting up a clone
 

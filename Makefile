@@ -62,7 +62,7 @@ lint: ## Lint the Python sources
 WHEELS := collections/ansible_collections/fundament/linux/roles/host_kit/files/wheels
 
 # Without build isolation the backend comes from .venv, which a fresh checkout
-# (every new develop worktree) does not have yet; the locked sync is a no-op otherwise.
+# (every new worktree) does not have yet; the locked sync is a no-op otherwise.
 # The controller wheels, one flat directory `uv tool install --find-links` reads: the model
 # (built after its role catalogue: the build hook refuses it otherwise), the store, the
 # runner (every collection, the host wheel inside fundament.linux and the vendored ones
@@ -95,16 +95,16 @@ install: wheels ## Install the CLI from the built wheels as a uv tool: `fundamen
 		--with $(DIST)/fundament_intake-*.whl $(DIST)/fundament_cli-*.whl
 
 .PHONY: check
-check: wheels lint test ## Everything develop must pass once branches have landed, and before main follows
+check: wheels lint test ## Everything agent/main must pass once branches have landed, and before main follows
 
 .PHONY: worktree/%/add
-worktree/%/add: ## Create .claude/worktrees/<slug> on branch agent/<slug> (from develop; BASE=<branch> to stack)
+worktree/%/add: ## Create .claude/worktrees/<slug> on branch agent/<slug> (from agent/main; BASE=<branch> to stack)
 	$(PYTHON) tools/worktree.py add $* $(if $(BASE),--base $(BASE))
 
 .PHONY: worktree/%/rm
-worktree/%/rm: ## Remove the worktree and delete its branch once on develop (FORCE=1 unmerged, DISCARD=1 dirty)
+worktree/%/rm: ## Delete agent/<slug> and the worktree holding it once on agent/main (FORCE=1 unmerged, DISCARD=1 dirty)
 	$(PYTHON) tools/worktree.py rm $* $(if $(FORCE),--force) $(if $(DISCARD),--discard)
 
 .PHONY: integrate/%
-integrate/%: ## Rebase agent/<slug> onto develop and fast-forward develop (clean tree, no check)
+integrate/%: ## Rebase agent/<slug> onto agent/main and fast-forward agent/main in the root checkout (no check)
 	$(PYTHON) tools/worktree.py integrate $*

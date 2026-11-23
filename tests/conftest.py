@@ -44,8 +44,8 @@ def git():
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A repository on main with one commit, a develop branch and one linked
-    worktree on agent/task (from develop)."""
+    """A repository with one commit on main, the root checkout on agent/main
+    and one linked worktree on agent/task (from agent/main)."""
     root = tmp_path / "repo"
     root.mkdir()
     _git(root, "init", "-q", "-b", "main")
@@ -55,9 +55,9 @@ def repo(tmp_path: Path) -> Path:
     (root / "Makefile").write_text("check:\n\t@true\n")
     _git(root, "add", "README.md", "Makefile")
     _git(root, "commit", "-q", "-m", "fixture")
-    _git(root, "branch", "develop", "main")
+    _git(root, "switch", "-q", "-c", "agent/main")
     wt = root / ".claude" / "worktrees" / "task"
-    _git(root, "worktree", "add", "-q", str(wt), "-b", "agent/task", "develop")
+    _git(root, "worktree", "add", "-q", str(wt), "-b", "agent/task", "agent/main")
     return root
 
 
