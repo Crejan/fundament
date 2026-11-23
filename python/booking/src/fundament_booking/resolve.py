@@ -104,11 +104,16 @@ def template_for(config: BookingConfig, instance_type: str, region: str) -> str 
     no SSH keys, no enrollment and no identity projection, so it never yields a
     machine the requester can log into.
     """
+    # The model spells a family as a lowercase name, the provider its types in
+    # capitals. A prefix starts at the type id or after its GPU count, so `b300`
+    # does not match `1GB300`.
+    folded = instance_type.casefold()
+    family = gpu_family(instance_type).casefold()
     matching = [
         e for e in config.template
         if (not e.region or e.region == region)
-        and (instance_type.startswith(e.prefix)
-             or gpu_family(instance_type).startswith(e.prefix))
+        and (folded.startswith(e.prefix.casefold())
+             or family.startswith(e.prefix.casefold()))
     ]
     if matching:
         # Region-specific beats region-agnostic, then longest prefix wins.

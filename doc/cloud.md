@@ -178,7 +178,8 @@ token (`site/provider/<provider>/<account>/token`), `api_base` and `ipv4_only`; 
 (`site/estate/<estate>/node-key`); the notifier (`site/estate/<estate>/notifier`, a zuliprc: the receiver
 must be a `chat` one with driver `zulip`, else a refusal); `service_id`, the group and its gid; the
 template map (per family and region the newest registry row; the family is the instance-type prefix a
-booking asks for); warm pool, poll, concurrency and retention; the account table (`estate_persons` on a
+booking asks for: the provider's instance family written as a model name, compared with the provider's
+types without regard to case); warm pool, poll, concurrency and retention; the account table (`estate_persons` on a
 local site; on a directory site empty, and the group is read live through SSSD); the zone
 `<zone>.<base domain>` of the login line; the node tunnel (`node_tunnel`: endpoint, the anchor's
 address, pool, destinations) with the forced-command account `cloud-booking` callers have on the anchor
