@@ -251,7 +251,7 @@ def rules_and_aliases(site: Site, host: str, tag: str, prefix: str,
     routed = set(routed_segments(site))
     attached = {s: k for s, k in attached_segments(site, host).items()
                 if s in served or s not in routed}
-    every = ",".join(served.values())
+    every = ",".join(dict.fromkeys(served.values()))
     # The box's own traffic leaves by whichever interface routes to the destination.
     leaving = ",".join(dict.fromkeys(attached.values()))
     own = {str(ipaddress.ip_interface(v).ip) for a in host_addresses(site_addresses(site), host)
@@ -709,9 +709,9 @@ def settings(site: Site, host: str, areas: list[str]) -> dict[str, Any]:
     every: dict[str, Any] = {}
     if served:
         every["unbound_general"] = {**UNBOUND_GENERAL,
-                                    "active_interface": ",".join(served.values())}
+                                    "active_interface": ",".join(dict.fromkeys(served.values()))}
     if leasing:
-        every["kea_general"] = {**KEA_GENERAL, "interfaces": ",".join(leasing)}
+        every["kea_general"] = {**KEA_GENERAL, "interfaces": ",".join(dict.fromkeys(leasing))}
     out = {area: every[area] for area in areas if area in every}
     if "outbound" in areas and outbound(site, host, "", "", {}):
         # Hybrid: the rules written here first, the box's automatic ones after them; in the

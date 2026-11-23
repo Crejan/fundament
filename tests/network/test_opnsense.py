@@ -492,3 +492,17 @@ def test_a_merged_rule_keeps_its_identity_across_renderings(site):
     again, _ = _rules(site)
     assert [r["uuid"] for r in first] == [r["uuid"] for r in again]
     assert len({r["uuid"] for r in first}) == len(first)
+
+
+def test_an_interface_is_named_once_in_a_rules_interface_field(site, monkeypatch):
+    from dataclasses import replace
+
+    served = model.served_segments(site, "fw")
+    first, second_seg = list(served)[:2]
+    monkeypatch.setattr(model, "served_segments",
+                        lambda *a, **k: {**served, second_seg: served[first]})
+    monkeypatch.setattr(model, "flows_between_segments",
+                        lambda *a, **k: [replace(_web()[0], interface=None)])
+    rules, _ = _rules(site)
+    names = rules[0]["fields"]["interface"].split(",")
+    assert len(names) == len(set(names))
