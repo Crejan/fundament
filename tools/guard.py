@@ -6,8 +6,8 @@ the command would:
 
 - push anywhere;
 - commit with --no-verify;
-- add, remove, move or prune a worktree directly (worktrees are created and
-  removed through `make worktree/<slug>/add|rm` by the orchestrator);
+- add, remove, move or prune a worktree directly (worktrees come from the harness,
+  removal is the operator's workspace cleanup);
 - commit, merge, rebase, reset, switch, checkout, cherry-pick, stash or
   delete a branch inside the ROOT checkout, which stays on agent/main. The
   one move admitted there is the landing `git merge --ff-only agent/<slug>`
@@ -147,12 +147,12 @@ def check(command: str, cwd: Path) -> list[str]:
         if "--no-verify" in args:
             reasons.append("--no-verify: the hooks are the contract, fix what they report")
         if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED:
-            reasons.append(f"git worktree {rest[0]}: use make worktree/<slug>/add or /rm "
-                           "from the orchestrator")
+            reasons.append(f"git worktree {rest[0]}: worktrees come from the harness "
+                           "and the operator's cleanup removes them")
         if verb == "branch" and any(a in ("-d", "-D", "-m", "-M") for a in rest):
             if is_root_checkout(repo):
                 reasons.append(f"git branch {rest[0]} in the root checkout: branches are "
-                               "removed by make worktree/<slug>/rm")
+                               "removed by the operator's cleanup")
         if verb in ("update-ref", "symbolic-ref") and (
                 "refs/heads/main" in rest
                 or ("HEAD" in rest and current_branch(repo) == "main")):

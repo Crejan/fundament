@@ -2,18 +2,14 @@
 """Agent branches agent/<slug> and their worktrees, landed on agent/main.
 
     worktree.py add <slug> [--base <branch>]
-    worktree.py rm <slug> [--force] [--discard]
     worktree.py integrate <slug>
 
 agent/main is the integration branch, checked out in the root checkout; the
-tool never creates it. `add` creates .claude/worktrees/<slug> on agent/<slug>
-from agent/main. `rm` and `integrate` find the worktree by the branch it has
-checked out, wherever it lies: a harness-made worktree switches to
-agent/<slug> after the fact.
-
-`rm` refuses a branch whose commits are not all on agent/main (a squash
-merge counts) unless --force, and a dirty worktree unless --discard; it
-removes the worktree that holds the branch, if any, and deletes the branch.
+tool never creates it. `add` is for the operator in an unsandboxed shell: a
+sandboxed session cannot write .git/worktrees. Builder worktrees come from
+the harness; removing them is the operator's workspace cleanup. `integrate`
+finds the worktree by the branch it has checked out, wherever it lies: a
+harness-made worktree switches to agent/<slug> after the fact.
 
 `integrate` lands a finished branch: the root checkout must be on agent/main
 and clean, the branch's worktree clean. A branch behind agent/main is rebased
@@ -69,41 +65,12 @@ def dirty(path: Path, untracked: bool = True) -> bool:
     return bool(git("status", "--porcelain", mode, cwd=path, capture=True).stdout)
 
 
-def merged(branch: str) -> bool:
-    """True when agent/main holds every change of the branch, squashed or not."""
-    if git("branch", "--merged", INTEGRATION, "--list", branch,
-           capture=True).stdout.strip():
-        return True
-    base = git("merge-base", INTEGRATION, branch, capture=True).stdout.strip()
-    tree = git("rev-parse", f"{branch}^{{tree}}", capture=True).stdout.strip()
-    squash = git("commit-tree", tree, "-p", base, "-m", "squash probe",
-                 capture=True).stdout.strip()
-    return git("cherry", INTEGRATION, squash, capture=True).stdout.startswith("- ")
-
-
 def add(slug: str, base: str) -> None:
     path = WORKTREES / slug
     if base == INTEGRATION:
         require_integration()
     git("worktree", "add", "-q", str(path), "-b", f"agent/{slug}", base)
     print(path)
-
-
-def rm(slug: str, force: bool, discard: bool) -> None:
-    branch = f"agent/{slug}"
-    if not branch_exists(branch):
-        sys.exit(f"no branch {branch}")
-    path = worktree_of(branch)
-    if path and dirty(path) and not discard:
-        sys.exit(f"{path} is dirty; DISCARD=1 throws the changes away")
-    if not force:
-        if not branch_exists(INTEGRATION):
-            sys.exit(f"no {INTEGRATION} branch to compare with; FORCE=1 deletes {branch} anyway")
-        if not merged(branch):
-            sys.exit(f"{branch} has commits that are not on {INTEGRATION}; FORCE=1 deletes them")
-    if path:
-        git("worktree", "remove", "--force", str(path))
-    git("branch", "-D", branch)
 
 
 def rebase_in_progress(path: Path) -> bool:
@@ -158,10 +125,6 @@ def main() -> None:
     a = sub.add_parser("add")
     a.add_argument("slug")
     a.add_argument("--base", default=INTEGRATION)
-    r = sub.add_parser("rm")
-    r.add_argument("slug")
-    r.add_argument("--force", action="store_true")
-    r.add_argument("--discard", action="store_true")
     sub.add_parser("integrate").add_argument("slug")
     args = ap.parse_args()
     if not SLUG_RE.fullmatch(args.slug):
@@ -170,10 +133,8 @@ def main() -> None:
         sys.exit(f"slug main is reserved: {INTEGRATION} is the integration branch")
     if args.cmd == "add":
         add(args.slug, args.base)
-    elif args.cmd == "integrate":
-        integrate(args.slug)
     else:
-        rm(args.slug, args.force, args.discard)
+        integrate(args.slug)
 
 
 if __name__ == "__main__":

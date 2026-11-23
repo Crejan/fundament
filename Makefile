@@ -98,12 +98,8 @@ install: wheels ## Install the CLI from the built wheels as a uv tool: `fundamen
 check: wheels lint test ## Everything agent/main must pass once branches have landed, and before main follows
 
 .PHONY: worktree/%/add
-worktree/%/add: ## Create .claude/worktrees/<slug> on branch agent/<slug> (from agent/main; BASE=<branch> to stack)
+worktree/%/add: ## Operator only, unsandboxed: create .claude/worktrees/<slug> on agent/<slug> (from agent/main; BASE=<branch> to stack)
 	$(PYTHON) tools/worktree.py add $* $(if $(BASE),--base $(BASE))
-
-.PHONY: worktree/%/rm
-worktree/%/rm: ## Delete agent/<slug> and the worktree holding it once on agent/main (FORCE=1 unmerged, DISCARD=1 dirty)
-	$(PYTHON) tools/worktree.py rm $* $(if $(FORCE),--force) $(if $(DISCARD),--discard)
 
 .PHONY: integrate/%
 integrate/%: ## Rebase agent/<slug> onto agent/main and fast-forward agent/main in the root checkout (no check)

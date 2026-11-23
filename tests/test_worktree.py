@@ -44,31 +44,6 @@ def test_add_refuses_a_bad_or_reserved_slug(run_in, repo: Path):
     assert run_in(repo, "add", "main").returncode != 0
 
 
-def test_rm_refuses_unmerged_then_force_deletes(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    commit_file(git, wt, "x.txt")
-    r = run_in(repo, "rm", "task")
-    assert r.returncode != 0 and "not on agent/main" in r.stderr
-    assert run_in(repo, "rm", "task", "--force").returncode == 0
-    assert not wt.exists()
-    assert "agent/task" not in git(repo, "branch", "--list", "agent/task")
-
-
-def test_rm_accepts_a_branch_merged_into_agent_main(run_in, git, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    commit_file(git, wt, "x.txt")
-    git(repo, "merge", "-q", "--ff-only", "agent/task")
-    assert run_in(repo, "rm", "task").returncode == 0
-
-
-def test_rm_refuses_dirty_without_discard(run_in, repo: Path):
-    wt = repo / ".claude" / "worktrees" / "task"
-    (wt / "dirty.txt").write_text("x\n")
-    r = run_in(repo, "rm", "task")
-    assert r.returncode != 0 and "dirty" in r.stderr
-    assert run_in(repo, "rm", "task", "--discard").returncode == 0
-
-
 def test_integrate_refuses_a_dirty_worktree(run_in, git, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
     (wt / "dirty.txt").write_text("x\n")
@@ -114,7 +89,7 @@ def test_integrate_conflict_aborts_and_restores_the_branch(run_in, git, repo: Pa
     assert "hint" not in r.stderr
 
 
-def test_integrate_and_rm_find_a_worktree_by_its_branch(run_in, git, repo: Path):
+def test_integrate_finds_a_worktree_by_its_branch(run_in, git, repo: Path):
     commit_file(git, repo / ".claude" / "worktrees" / "task", "t.txt", msg="task theme")
     assert run_in(repo, "integrate", "task").returncode == 0
     wt = repo / ".claude" / "worktrees" / "agent-0a1b"
@@ -125,7 +100,3 @@ def test_integrate_and_rm_find_a_worktree_by_its_branch(run_in, git, repo: Path)
     assert r.returncode == 0, r.stderr
     assert git(repo, "rev-parse", "agent/main") == git(wt, "rev-parse", "HEAD")
     assert git(repo, "log", "--format=%s", "-2") == "x theme\ntask theme"
-    assert run_in(repo, "rm", "x").returncode == 0
-    assert not wt.exists()
-    assert git(repo, "branch", "--list", "agent/x") == ""
-    assert git(repo, "branch", "--list", "worktree-agent-0a1b") != ""

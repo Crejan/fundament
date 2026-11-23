@@ -81,10 +81,14 @@ needed.
   `.cache/` or the session scratchpad.
 - **Shell.** `cd <path> && ...` per command, or `git -C <path>`; shell state does not
   persist.
-- **Worktrees.** `.claude/worktrees/<slug>` on branch `agent/<slug>`, created by the
-  orchestrator or the operator with `make worktree/<slug>/add`, removed with
-  `make worktree/<slug>/rm` once on `agent/main`. Teardown is not optional: the sandbox
-  grows a deny rule per worktree and the shell stops starting past a dozen.
+- **Worktrees.** A sandboxed session runs neither `git worktree add` nor `remove` (it
+  cannot write `.git/worktrees`). A builder's worktree comes from the harness isolation
+  when the orchestrator spawns it; the builder switches with
+  `git switch -c agent/<slug> <commit the brief names>`. The operator removes worktrees
+  with the workspace's `./cleanup --apply` (clean worktrees on `agent/main`, their
+  `agent/*` and harness branches); `make worktree/<slug>/add` is for the operator only.
+  Teardown is not optional: the sandbox grows a deny rule per worktree and the shell
+  stops starting past a dozen.
 - **The root checkout** is on `agent/main`, and the sandbox protects its `.claude/`: a
   change to the plugin, rules or settings is made on an agent branch in a worktree.
 - **The guard hook** (`tools/guard.py`) refuses `git push`, `--no-verify`, direct
