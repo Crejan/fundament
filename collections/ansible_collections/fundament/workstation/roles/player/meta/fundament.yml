@@ -2,3 +2,13 @@
 # Options the profile row's binding (bind_player) alone sets; no level may.
 bound:
   - player_release
+  - player_host
+  - player_listen
+  - player_broker_address
+  - player_broker_server_name
+  - player_ca_public
+  - player_host_key_public
+  - player_tls_key
+  - player_tls_cert
+  - player_tls_root
+  - player_max_waiting

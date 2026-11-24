@@ -2,14 +2,17 @@
 # Every input of player; values live in defaults/main.yml (a test holds them equal).
 argument_specs:
   main:
-    short_description: The root daemon of p-layer, its unit and settings
+    short_description: p-layer's root daemon and its service for agents
     description:
-      - The root daemon `player serve` on the provider of a service of type player, in the
-        order of the tools' install document. Refuses a malformed release before it installs
-        anything, installs the binary and the unit from the checksummed archive, writes the
-        settings validated by `player check`, enables and starts the unit, and after every
-        restart asks the daemon over its view socket. The service process beside it is not
-        built yet.
+      - The root daemon `player serve` and the service process `player service serve` on the
+        provider of a service of type player, in the order of the tools' install document.
+        Refuses a malformed release, one without the service's units or a player built without
+        the service, before it installs anything. Installs the daemon, its unit and settings
+        (validated by `player check`) and starts it; then makes the account player-svc, stops
+        until the hand-made TLS files are in place, refuses a host whose live host key is not
+        the committed half, writes the service's settings and the approvals CA's public half,
+        runs `player service setup --if-due`, installs the service's units and the renewal
+        timer, and after every change checks, restarts and waits for `player service status`.
     options:
       player_release:
         type: dict
@@ -31,6 +34,52 @@ argument_specs:
             type: str
             required: true
             description: The archive's digest, 64 lowercase hex digits.
+      player_host:
+        type: str
+        required: true
+        description: >-
+          The host's model name: the settings' `host`, the site file's name for it and the
+          principal `player@<host>`, byte for byte. Bound.
+      player_listen:
+        type: str
+        required: true
+        description: The service's listener, `0.0.0.0:<port of the https endpoint>`. Bound.
+      player_broker_address:
+        type: str
+        required: true
+        description: The broker's DNS name and the port of its https endpoint, `host:port`. Bound.
+      player_broker_server_name:
+        type: str
+        required: true
+        description: The name the broker's TLS certificate carries, its DNS name. Bound.
+      player_ca_public:
+        type: str
+        required: true
+        description: The approvals CA's public key line. Bound.
+      player_host_key_public:
+        type: str
+        required: true
+        description: >-
+          The committed public half of the host's SSH host key, `<type> <blob>`; the live key
+          must be this one. Bound.
+      player_tls_key:
+        type: path
+        required: true
+        description: >-
+          The TLS key, placed by hand: owned by player-svc, no bit for group or others. Never
+          read by the role. Bound.
+      player_tls_cert:
+        type: path
+        required: true
+        description: The TLS certificate chain, placed by hand. Bound.
+      player_tls_root:
+        type: path
+        required: true
+        description: The TLS root the broker's certificate is verified with, placed by hand. Bound.
+      player_max_waiting:
+        type: int
+        required: true
+        description: Calls rated, waiting or performed at once. Bound.
       player_sample_interval:
         type: str
         default: 1s
@@ -38,7 +87,7 @@ argument_specs:
       player_ready_retries:
         type: int
         default: 10
-        description: How often a handler asks the view socket after a restart.
+        description: How often a handler asks the daemon or the service after a restart.
       player_ready_delay:
         type: int
         default: 1

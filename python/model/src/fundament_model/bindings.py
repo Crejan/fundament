@@ -25,10 +25,12 @@ from .approvals import (
     APPROVAL_CA,
     BROKER_KEY,
     CERTIFIED,
+    approval_broker,
     approval_directory,
     approval_principals,
     approval_signers,
     approval_view,
+    host_key_missing,
 )
 from .cloud import estate_templates, node_tunnel, provider_credential
 from .datasets import (
@@ -3357,7 +3359,34 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_player(site: Site, host: str) -> dict[str, Any]:
-    """The root daemon's release; the service process's inputs come when it is built
-    (doc/model/approvals.md)."""
+    """The root daemon's release and the service process's settings: the host's model name
+    (the site file's, byte for byte), its listener, the broker's DNS name and port, the TLS
+    paths, the approvals CA's public line and the host key half the role compares the live
+    key with (doc/model/approvals.md)."""
     require_host(site, host)
-    return {"player_release": _release(site, host, _service_on(site, host, "player"))}
+    svc = _service_on(site, host, "player")
+    broker = approval_broker(site)
+    assert broker is not None  # load refuses a service for agents without a broker
+    provider = providers(site, broker.name)[0]
+    dial = fqdn(site, provider) or Refusal(
+        f"host {host}: the service dials the broker on {provider} by its DNS name, and "
+        f"{provider} has none (no attachment on a segment with a zone); the broker's TLS "
+        "certificate names that DNS name")
+    key = site.host_key_public.get(host)
+    return {
+        "player_release": _release(site, host, svc),
+        "player_host": host,
+        "player_listen": f"0.0.0.0:{_port(svc, 'https')}",
+        "player_broker_address": (dial if isinstance(dial, Refusal)
+                                  else f"{dial}:{_port(broker, 'https')}"),
+        "player_broker_server_name": dial,
+        "player_ca_public": site.approval_ca_public or Refusal(
+            f"host {host}: public/{APPROVAL_CA}.pub is missing; `fundament secret init "
+            f"{APPROVAL_CA}` writes it; commit the file"),
+        "player_host_key_public": (" ".join(key.split()[:2]) if key
+                                   else Refusal(host_key_missing(host))),
+        "player_tls_key": svc.params["tls_key"],
+        "player_tls_cert": svc.params["tls_cert"],
+        "player_tls_root": svc.params["tls_root"],
+        "player_max_waiting": svc.params["max_waiting"],
+    }

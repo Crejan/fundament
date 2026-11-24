@@ -1,6 +1,31 @@
 ---
-# The tools' own names (their install document, section 2), not inputs: the shipped unit names
-# the binary and the runtime directory, and the daemon's default settings path is this one.
+# The tools' own names (their install document, section 2), not inputs: the shipped units name
+# the binary, the account and the settings path, and the defaults of `player service` are these.
 player_unit: p-layer.service
 player_binary: /usr/local/bin/player
 player_socket: /run/p-layer/p-layer.sock
+
+player_service_unit: p-layer-agents.service
+player_setup_unit: p-layer-agents-setup.service
+player_setup_timer: p-layer-agents-setup.timer
+player_service_account: player-svc
+player_service_settings: /etc/player.json
+player_service_dir: /etc/player
+player_service_key: /etc/player/service-key
+player_service_cert: /etc/player/service-key-cert.pub
+player_service_ca_file: /etc/player/site-ca.pub
+player_service_state_dir: /var/lib/player
+player_service_used_dir: /var/lib/player/used
+# The host key `player service setup` certifies the service's key with; its public half beside it
+# is what the role compares with the committed one, never the private key.
+player_service_host_key: /etc/ssh/ssh_host_ed25519_key
+# `player service` signs and verifies with ssh-keygen by this fixed path, never from PATH; the
+# package that ships it per OS family.
+player_ssh_keygen: /usr/bin/ssh-keygen
+player_ssh_keygen_package:
+  Debian: openssh-client
+
+player_tls_files:
+  - "{{ player_tls_key }}"
+  - "{{ player_tls_cert }}"
+  - "{{ player_tls_root }}"

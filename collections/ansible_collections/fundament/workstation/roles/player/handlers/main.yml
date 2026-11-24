@@ -41,3 +41,55 @@
       ({{ player_answer.msg | default('no answer') }}); its journal:
       {{ player_journal.stdout_lines | default([]) }}
   when: not ansible_check_mode
+
+# The service's chain, after the daemon's (handlers run in this file's order), so a new binary
+# restarts the daemon first; the service's unit is After= the daemon's. The converge forces
+# handlers: a run that stopped before the service's files (at the TLS files or the host key)
+# skips the chain, which would only check files that are not there. As the chain's first
+# handler, a failed check ends it before the service is restarted onto files it refuses.
+- name: "player: check the service's files as its account"
+  listen: "player: check and restart the service"
+  ansible.builtin.command:
+    argv: [/usr/local/bin/player, service, check, --config, "{{ player_service_settings }}"]
+    chdir: /
+  become: true
+  become_user: "{{ player_service_account }}"
+  changed_when: false
+  when: player_service_reached | default(false)
+
+- name: "player: restart the service"
+  listen: "player: check and restart the service"
+  ansible.builtin.systemd_service:
+    name: "{{ player_service_unit }}"
+    state: restarted
+    daemon_reload: true
+  when:
+    - player_service_reached | default(false)
+    - not (ansible_check_mode and ((player_service_unit_file | default({})) is changed or (player_release_new | default({})) is changed))
+
+# Exit 3 is "not ready" with the first reason: the daemon's socket, the broker settings, or
+# nothing accepting on the listener yet.
+- name: "player: wait until the service is ready"
+  listen: "player: check and restart the service"
+  ansible.builtin.command:
+    argv: [/usr/local/bin/player, service, status, --config, "{{ player_service_settings }}"]
+    chdir: /
+  become: true
+  become_user: "{{ player_service_account }}"
+  register: player_service_status
+  changed_when: false
+  failed_when: false
+  until: player_service_status.rc == 0
+  retries: "{{ player_ready_retries }}"
+  delay: "{{ player_ready_delay }}"
+  when: player_service_reached | default(false) and not ansible_check_mode
+
+- name: "player: assert the service is ready"
+  listen: "player: check and restart the service"
+  ansible.builtin.assert:
+    that: player_service_status.rc == 0
+    fail_msg: >-
+      player service status exits {{ player_service_status.rc }} as
+      {{ player_service_account }} after {{ player_ready_retries }} tries (3: not ready):
+      {{ player_service_status.stdout_lines + player_service_status.stderr_lines }}
+  when: player_service_reached | default(false) and not ansible_check_mode

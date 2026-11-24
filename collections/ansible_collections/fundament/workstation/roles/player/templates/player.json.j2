@@ -1,0 +1,17 @@
+{{ {
+  "host": player_host,
+  "service_key": player_service_key,
+  "used_dir": player_service_used_dir,
+  "listen": player_listen,
+  "tls_cert": player_tls_cert,
+  "tls_key": player_tls_key,
+  "max_waiting": player_max_waiting | int,
+  "broker": {
+    "address": player_broker_address,
+    "server_name": player_broker_server_name,
+    "tls_root": player_tls_root,
+    "site_ca": player_service_ca_file,
+  },
+  "daemon_socket": player_socket,
+  "host_key": player_service_host_key,
+} | to_nice_json(indent=2) }}

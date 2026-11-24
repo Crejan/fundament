@@ -1,20 +1,30 @@
 # player
 
-The root daemon `player serve` of p-layer on the provider of a service of type `player`, in the
-order of the tools' install document: the release through `fundament.linux.release_archive`
-(refused when malformed before anything is installed; shared with the broker's role on one
-host), `bin/player` to `/usr/local/bin` by content, the unit from the archive unchanged,
-`/etc/p-layer.toml` with `socket` and `sample_interval` (the reader accepts six keys, of which `socket`, `listen` and
-`sample_interval` take effect; `listen` is left out, so no TCP listener opens), validated by
-`player check`, the unit enabled and started. One handler chain: restart, then `GET /api/host`
-on `/run/p-layer/p-layer.sock` until it answers 200, else the host fails with the unit's journal.
+p-layer on the provider of a service of type `player`, in the order of the tools' install
+document (section 10). The root daemon: the release through `fundament.linux.release_archive`
+(refused when malformed, without the service's three units, or when `BUILD-INFO` does not list
+`player` with the feature `service`, before anything is installed), `bin/player` and
+`p-layer.service` unchanged, `/etc/p-layer.toml` (`socket`, `sample_interval`; `listen` left out)
+validated by `player check`, the unit started. The service `player service serve` beside it:
+`sudo`, `openssh-client`, the account `player-svc`, the TLS stop, the host key comparison,
+`/etc/player`, `/var/lib/player/used` (once, the account's, 0700), `/etc/player/site-ca.pub`,
+`/etc/player.json`, `player service setup --if-due` as root, key and certificate given to
+`player-svc`, `p-layer-agents.service` enabled, `p-layer-agents-setup.timer` enabled and started.
+Two handler chains, the daemon's first: restart and `GET /api/host` on the view socket; then
+`player service check` as `player-svc`, restart, `player service status` until exit 0.
 
-Inputs: `player_release`, bound by `bind_player`; mechanism defaults for `sample_interval` and
-the readiness wait.
+Inputs: all bound by `bind_player` (release, host name, listener, broker address and name, the
+CA's and the host key's public lines, TLS paths, `max_waiting`); mechanism defaults for
+`sample_interval` and the readiness wait.
 
-Traps: the release is built from the tools' commit the site pins, `ccc563d` or later (the name
-rule both sides enforce); `BUILD-INFO` and `player --version` ("built from <commit>") show it,
-but the role decides by the sha256 alone, so the operator checks the commit once when building
-and stating the release. The unit makes `/run/p-layer` and the daemon its socket (0666); the role states neither.
-The optional hardening drop-in is not installed (it needs nesting in a container). The persons'
-accounts are `local_accounts`' work. The service process (TLS, the broker) is not built yet.
+Traps: two steps on a fresh guest: the first converge installs and starts the daemon, makes
+`player-svc` and stops at the TLS files, naming them; place them (key owned by `player-svc`,
+0600), then converge again. The live host key must be the committed half, imported from the
+guest (`fundament secret <site> put host/<h>/ssh-host-key --from-file <key file>`), never made
+by `init`: the role compares them before setup and refuses with both fingerprints. A replaced
+TLS pair is read again by the service within a minute; a replaced root needs
+`systemctl restart p-layer-agents.service` by hand (the role cannot see either). The hardening
+drop-ins are not installed (they need nesting in a container). The timer renews the
+certificate (30 days, at 10 left) without a restart. The release is built from the tools'
+commit `ab530d0` or later; the role decides by the sha256 and `BUILD-INFO`. Order of runs:
+`doc/model/approvals.md#two-converges`.

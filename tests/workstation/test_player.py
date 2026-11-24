@@ -1,15 +1,19 @@
-"""The root daemon of p-layer: the settings its role renders against the keys of the approval
-tools' example, and the binding (doc/model/approvals.md)."""
+"""p-layer's role: the settings of the root daemon and of the service it renders against the
+keys of the approval tools' examples, and the binding (doc/model/approvals.md)."""
 
 from __future__ import annotations
 
+import json
 import shutil
 import tomllib
 from pathlib import Path
 
 import yaml
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from fundament_model import load_site
+from fundament_model.approvals import approval_view
 from fundament_model.bindings import Refusal
 from fundament_model.profile_table import bound_values
 
@@ -19,13 +23,25 @@ ROLE = (ROOT / "collections" / "ansible_collections" / "fundament" / "workstatio
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
 PREFIX = "fundament.workstation.player."
 SHA = "0" * 64
+CA = "site/ca/approvals"
 
-# The keys of the tools' example settings (crates/p-layer/contrib/p-layer.toml), written here
-# rather than vendored; the daemon's reader refuses any other.
+# The keys of the tools' example daemon settings (crates/p-layer/contrib/p-layer.toml), written
+# here rather than vendored; the role writes these two of the six the reader accepts.
 EXAMPLE_KEYS = {"socket", "sample_interval"}
+# The members of the tools' example service settings (crates/p-layer/contrib/player.json at
+# ab530d0), written here rather than vendored; the reader refuses an unknown member.
+SERVICE = {"host", "service_key", "used_dir", "listen", "tls_cert", "tls_key", "max_waiting",
+           "broker", "daemon_socket", "host_key"}
+BROKER = {"address", "server_name", "tls_root", "site_ca"}
 
 
-def _site(tmp_path: Path, release: bool = True) -> Path:
+def _public() -> str:
+    """A throwaway key's public line; the private half never leaves memory."""
+    return ed25519.Ed25519PrivateKey.generate().public_key().public_bytes(
+        serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
+
+
+def _site(tmp_path: Path, release: bool = True, ca: bool = True) -> Path:
     """The local fixture site with a broker on jump and the service for agents on quorum."""
     site = tmp_path / "example-two"
     shutil.copytree(SITES / "example-two", site)
@@ -37,6 +53,10 @@ def _site(tmp_path: Path, release: bool = True) -> Path:
                              "params": {"release": {"path": "/srv/tools.tar.gz", "sha256": SHA}}}
     services["agents"] = {"type": "player", "provided_by": {"host": "quorum"}, "params": player}
     (site / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    if ca:
+        half = site / "public" / f"{CA}.pub"
+        half.parent.mkdir(parents=True, exist_ok=True)
+        half.write_text(_public() + "\n")
     return site
 
 
@@ -46,23 +66,50 @@ def _bound(site_dir: Path) -> dict:
     return {k.removeprefix(PREFIX): p.value for k, p in values.items() if k.startswith(PREFIX)}
 
 
-def test_the_settings_the_role_renders_carry_exactly_the_keys_of_the_tools_example(tmp_path):
+def _render(name: str, bound: dict) -> str:
     from ansible.parsing.dataloader import DataLoader
     from ansible.template import Templar, trust_as_template
 
     variables = {**yaml.safe_load((ROLE / "defaults" / "main.yml").read_text()),
-                 **yaml.safe_load((ROLE / "vars" / "main.yml").read_text()),
-                 **_bound(_site(tmp_path))}
-    text = Templar(loader=DataLoader(), variables=variables).template(
-        trust_as_template((ROLE / "templates" / "p-layer.toml.j2").read_text()))
-    settings = tomllib.loads(text)
+                 **yaml.safe_load((ROLE / "vars" / "main.yml").read_text()), **bound}
+    return Templar(loader=DataLoader(), variables=variables).template(
+        trust_as_template((ROLE / "templates" / name).read_text()))
+
+
+def test_the_settings_the_role_renders_carry_exactly_the_keys_of_the_tools_examples(tmp_path):
+    bound = _bound(_site(tmp_path))
+    settings = tomllib.loads(_render("p-layer.toml.j2", bound))
     assert set(settings) == EXAMPLE_KEYS
     assert settings == {"socket": "/run/p-layer/p-layer.sock", "sample_interval": "1s"}
+    service = json.loads(_render("player.json.j2", bound))
+    assert set(service) == SERVICE and set(service["broker"]) == BROKER
+    assert type(service["max_waiting"]) is int
+    assert service["listen"] == "0.0.0.0:8444"
+    assert service["broker"]["address"] == f"{service['broker']['server_name']}:8443"
 
 
-def test_the_player_binding_refuses_a_left_out_release(tmp_path):
+def test_the_service_host_is_the_name_the_broker_site_file_lists(tmp_path):
+    site_dir = _site(tmp_path)
+    bound = _bound(site_dir)
+    assert [h["name"] for h in approval_view(load_site(site_dir))["hosts"]] == [
+        bound["player_host"]]
+
+
+def test_the_player_binding_refuses_what_is_not_committed(tmp_path):
     assert _bound(_site(tmp_path))["player_release"]["sha256"] == SHA
     site = load_site(_site(tmp_path / "unstated", release=False))
     release = bound_values(site, "quorum")[0][f"{PREFIX}player_release"].value
     assert isinstance(release, Refusal) and release.why in site.findings
     assert sum("leaves out param release" in f and "quorum" in f for f in site.findings) == 1
+    # Without the approvals CA's half and the host key's half the host does not converge; the
+    # host key's refusal is the load's finding, naming the import, one line.
+    site_dir = _site(tmp_path / "halves", ca=False)
+    (site_dir / "public" / "host" / "quorum" / "ssh-host-key.pub").unlink()
+    site = load_site(site_dir)
+    values = bound_values(site, "quorum")[0]
+    ca = values[f"{PREFIX}player_ca_public"].value
+    key = values[f"{PREFIX}player_host_key_public"].value
+    assert isinstance(ca, Refusal) and f"public/{CA}.pub is missing" in ca.why
+    assert isinstance(key, Refusal) and "put host/quorum/ssh-host-key --from-file" in key.why
+    assert sum("put host/quorum/ssh-host-key" in f for f in site.findings) == 1
+    assert key.why in site.findings

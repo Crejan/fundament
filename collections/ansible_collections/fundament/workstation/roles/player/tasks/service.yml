@@ -1,0 +1,333 @@
+---
+# The service `player service serve`, in the order of the install document (section 10, step 4):
+# account, TLS files, host key, directories and files, setup, units, start. Every change
+# notifies one handler chain: `player service check` as the account, restart, `player service
+# status` until ready.
+
+# Ansible's become runs a command as the service's account through sudo.
+- name: Install sudo, through which the checks run as the service's account
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: player_sudo
+
+# `player service` signs and verifies with /usr/bin/ssh-keygen by that fixed path, and setup
+# certifies the service's key with it.
+- name: Install the package that ships ssh-keygen
+  ansible.builtin.apt:
+    name: "{{ player_ssh_keygen_package[ansible_facts['os_family']] }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: player_ssh_keygen_install
+
+- name: Say that the real run checks the service's ssh-keygen
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ player_ssh_keygen_package[ansible_facts['os_family']] }} is not installed
+      yet; the real run installs it and refuses the host unless {{ player_ssh_keygen }} is an
+      executable file
+  when: ansible_check_mode and player_ssh_keygen_install is changed
+
+- name: Look at the service's ssh-keygen
+  ansible.builtin.stat:
+    path: "{{ player_ssh_keygen }}"
+    get_checksum: false
+    get_mime: false
+  register: player_ssh_keygen_stat
+  when: not (ansible_check_mode and player_ssh_keygen_install is changed)
+
+- name: Refuse a host without an executable ssh-keygen at the service's fixed path
+  ansible.builtin.assert:
+    that:
+      - player_ssh_keygen_stat.stat.isreg | default(false)
+      - player_ssh_keygen_stat.stat.executable | default(false)
+    fail_msg: >-
+      {{ player_ssh_keygen }} is missing or not an executable file: player service runs it by
+      that path, never from PATH, and without it can neither sign nor certify its key
+    quiet: true
+  when: not (ansible_check_mode and player_ssh_keygen_install is changed)
+
+- name: Create the service's group
+  ansible.builtin.group:
+    name: "{{ player_service_account }}"
+    system: true
+
+- name: Create the service's account
+  ansible.builtin.user:
+    name: "{{ player_service_account }}"
+    group: "{{ player_service_account }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+  register: player_service_user
+
+# The three TLS files are the operator's, made by hand once the account exists: a fresh host's
+# first converge installs and starts the daemon (the converge forces its handlers), makes the
+# account and stops here, naming them. The role writes none of them and reads only their
+# metadata, never the key's content. Nothing of the service is written before this passes.
+- name: Look at the TLS files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop: "{{ player_tls_files }}"
+  register: player_tls
+
+- name: Say that the real run makes the account, then checks the TLS files
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ player_service_account }} or sudo is new; the real run makes the account,
+      then requires {{ player_tls_key }} owned by {{ player_service_account }} with no bit for
+      group or others (0600), and {{ player_tls_cert }} and {{ player_tls_root }} readable by
+      it; it stops there until they are placed
+  when: ansible_check_mode and (player_service_user is changed or player_sudo is changed)
+
+- name: Ask whether the service's account can read the TLS files
+  ansible.builtin.command:
+    argv: [test, -r, "{{ item }}"]
+  become: true
+  become_user: "{{ player_service_account }}"
+  loop: "{{ player_tls_files }}"
+  register: player_tls_read
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and (player_service_user is changed or player_sudo is changed))
+
+# The shared service layer takes a key owned by root or the running user with no bit for group
+# or others; the account cannot open a root-owned 0600 key, so the product requires player-svc.
+- name: Stop until the TLS files are in place for the service's account
+  ansible.builtin.assert:
+    that:
+      - player_tls.results | selectattr('stat.isreg', 'defined') | selectattr('stat.isreg')
+        | list | length == player_tls_files | length
+      - player_tls.results[0].stat.pw_name | default('') == player_service_account
+      - player_tls.results[0].stat.mode | default('') is match('[0-7]{2}00\Z')
+      - player_tls_read.results | selectattr('rc', 'defined')
+        | rejectattr('rc', 'equalto', 0) | list | length == 0
+    fail_msg: >-
+      The service's TLS files are made by hand; this role never writes them. Needed:
+      {{ player_tls_key }} owned by {{ player_service_account }}, mode 0600 (no bit for group
+      or others); {{ player_tls_cert }} and {{ player_tls_root }} readable by
+      {{ player_service_account }} (root, 0644). Found:
+      {% for r in player_tls.results %}{{ r.item }}: {% if not r.stat.exists
+      %}missing{% elif not r.stat.isreg %}not a regular file{% else %}owner {{ r.stat.pw_name
+      }}, mode {{ r.stat.mode }}{{ '' if (player_tls_read.results[loop.index0].rc
+      | default(0)) == 0 else ', not readable by ' ~ player_service_account }}{% endif %}{{
+      '; ' if not loop.last else '.' }}{% endfor %} Place them, then converge this host again.
+    quiet: true
+  when: not (ansible_check_mode and (player_service_user is changed or player_sudo is changed))
+
+# setup certifies the service's key with the live host key, and the broker verifies the service
+# against the half its site file lists, the committed one. Compared before anything of the
+# service is written: only the public half beside the key is read, never the key.
+- name: Read the public half of the host key the host presents
+  ansible.builtin.slurp:
+    src: "{{ player_service_host_key }}.pub"
+  register: player_live_host_key
+  failed_when: false
+
+- name: Read the fingerprints of the live and the committed host key
+  ansible.builtin.command:
+    argv: [ssh-keygen, -l, -E, sha256, -f, "{{ item.file }}"]
+    stdin: "{{ item.stdin | default(omit) }}"
+  loop:
+    - {file: "{{ player_service_host_key }}.pub"}
+    - {file: "-", stdin: "{{ player_host_key_public }}"}
+  loop_control:
+    label: "{{ item.file }}"
+  register: player_host_key_prints
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - not (ansible_check_mode and player_ssh_keygen_install is changed)
+    - ((player_live_host_key.content | default('')) | b64decode).split()[:2] | join(' ')
+      != player_host_key_public
+
+- name: Refuse a host whose live host key is not the committed half
+  ansible.builtin.assert:
+    that: >-
+      ((player_live_host_key.content | default('')) | b64decode).split()[:2] | join(' ')
+      == player_host_key_public
+    fail_msg: >-
+      {{ player_service_host_key }}.pub
+      {{ 'is missing' if player_live_host_key.content is not defined else
+         'is ' ~ ((player_host_key_prints.results | default([{}]))[0].stdout | default('a key ssh-keygen cannot read')) }};
+      the committed public/host/{{ player_host }}/ssh-host-key.pub is
+      {{ (player_host_key_prints.results | default([{}, {}]))[1].stdout | default('another key') }}.
+      The committed half must be the key the host presents: player service setup certifies
+      the service's key with it and the broker verifies with the committed one. Import the
+      live key (`fundament secret <site> put host/{{ player_host }}/ssh-host-key --from-file
+      <key file>`), commit its public half, converge the broker, then this host.
+    quiet: true
+
+- name: Note that the service's files may be written
+  ansible.builtin.set_fact:
+    player_service_reached: true
+
+- name: Create the service's directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ player_service_dir }}"
+    - "{{ player_service_state_dir }}"
+  register: player_service_dirs
+
+# Made once, as the account: serve sets its mode to 0700 itself and cannot make it under a
+# root-owned /var/lib/player.
+- name: Look at the used-identifier directory
+  ansible.builtin.stat:
+    path: "{{ player_service_used_dir }}"
+    get_checksum: false
+    get_mime: false
+  register: player_used
+
+- name: Create the used-identifier directory, once
+  ansible.builtin.file:
+    path: "{{ player_service_used_dir }}"
+    state: directory
+    owner: "{{ player_service_account }}"
+    group: "{{ player_service_account }}"
+    mode: "0700"
+  when: not player_used.stat.exists
+
+# A dry run cannot write into directories it did not make.
+- name: Say that the real run writes the service's files
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ player_service_dir }} is new; the real run writes the approvals CA's
+      public half and the settings, makes the service's key with player service setup and
+      installs the service's units
+  when: ansible_check_mode and player_service_dirs is changed
+
+- name: Write the approvals CA's public half
+  ansible.builtin.template:
+    src: site-ca.pub.j2
+    dest: /etc/player/site-ca.pub
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "player: check and restart the service"
+  when: not (ansible_check_mode and player_service_dirs is changed)
+
+# No validate: check reads the key and certificate that setup makes, and setup reads this file.
+- name: Write the service's settings
+  ansible.builtin.template:
+    src: player.json.j2
+    dest: /etc/player.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "player: check and restart the service"
+
+- name: Look at the service's key
+  ansible.builtin.stat:
+    path: "{{ player_service_key }}"
+    get_checksum: false
+    get_mime: false
+  register: player_service_key_held
+
+- name: Say that the real run makes or renews the service's key's certificate
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run runs player service setup --if-due as root; it makes
+      {{ player_service_key }} and a certificate of 30 days as player@{{ player_host }} where
+      there is none, and renews one with 10 or fewer days left
+  changed_when: not player_service_key_held.stat.exists
+  when: ansible_check_mode
+
+# Root reads the host key. "Not due" on standard output is the one answer that changed nothing.
+- name: Make or renew the service's key's certificate
+  ansible.builtin.command:
+    argv: [/usr/local/bin/player, service, setup, --if-due, --config, "{{ player_service_settings }}"]
+    chdir: /
+  register: player_setup
+  changed_when: not player_setup.stdout.startswith('Not due')
+  when: not ansible_check_mode
+
+# setup makes both root's; a renewal gives the certificate to the key's owner, so this holds
+# after the first run. A new key is what the running service must be restarted onto.
+- name: Give the service's key and certificate to its account
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: file
+    owner: "{{ player_service_account }}"
+    group: "{{ player_service_account }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ player_service_key }}", mode: "0600"}
+    - {path: "{{ player_service_cert }}", mode: "0644"}
+  loop_control:
+    label: "{{ item.path }}"
+  notify: "player: check and restart the service"
+  when: player_service_key_held.stat.exists or not ansible_check_mode
+
+# The hardening drop-ins beside them are not taken: they need mount namespaces, which an
+# unprivileged container gives its units only with nesting.
+- name: Install the service's unit from the release, unchanged
+  ansible.builtin.copy:
+    src: "{{ release_archive_unpacked }}/contrib/p-layer/{{ player_service_unit }}"
+    dest: "/etc/systemd/system/{{ player_service_unit }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  register: player_service_unit_file
+  notify: "player: check and restart the service"
+  when: not (ansible_check_mode and player_release_new is changed)
+
+# A renewal needs no restart: the service reads its certificate at every signature.
+- name: Install the renewal's unit and timer from the release, unchanged
+  ansible.builtin.copy:
+    src: "{{ release_archive_unpacked }}/contrib/p-layer/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [ "{{ player_setup_unit }}", "{{ player_setup_timer }}" ]
+  register: player_setup_unit_files
+  when: not (ansible_check_mode and player_release_new is changed)
+
+- name: Say that the real run enables the service and starts the renewal timer
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ player_service_unit }} or {{ player_setup_timer }} is new; the real run
+      enables both and starts the timer, and the handlers check the files and start the service
+  when: >-
+    ansible_check_mode and (player_service_unit_file is changed
+    or player_setup_unit_files is changed or player_release_new is changed)
+
+- name: Enable and start the renewal timer
+  ansible.builtin.systemd_service:
+    name: "{{ player_setup_timer }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and (player_setup_unit_files is changed or player_release_new is changed))
+
+- name: Enable the service's unit
+  ansible.builtin.systemd_service:
+    name: "{{ player_service_unit }}"
+    enabled: true
+    daemon_reload: true
+  register: player_service_enabled
+  when: not (ansible_check_mode and (player_service_unit_file is changed or player_release_new is changed))
+
+# A service that is down although nothing changed is started through the same chain, so the
+# check still comes first.
+- name: Start a service that is not running through the handlers
+  ansible.builtin.debug:
+    msg: "{{ player_service_unit }} is {{ (player_service_enabled.status | default({})).ActiveState | default('active') }}; the handlers check its files and start it"
+  changed_when: true
+  notify: "player: check and restart the service"
+  when: (player_service_enabled.status | default({})).ActiveState | default('active') != 'active'

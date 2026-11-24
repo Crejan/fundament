@@ -1,26 +1,69 @@
 ---
-# The root daemon `player serve` of p-layer, in the order of the tools' install document (section
-# 10). The unit makes /run/p-layer and the daemon its view socket; the role makes neither.
+# p-layer in the order of the tools' install document (section 10): the root daemon `player
+# serve`, then the service `player service serve` beside it (service.yml). The unit makes
+# /run/p-layer and the daemon its view socket; the role makes neither.
+
+- name: Refuse inputs the service cannot run on
+  ansible.builtin.assert:
+    that:
+      - player_host is match('[A-Za-z0-9._-]{1,64}\Z')
+      - player_broker_address is match('[A-Za-z0-9.-]+:[0-9]+\Z')
+      - player_ca_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
+      - player_host_key_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*\Z')
+    fail_msg: >-
+      the service needs a host name of 1 to 64 of [A-Za-z0-9._-], the broker as host:port, and
+      the approvals CA's and the host key's public lines (Ed25519 or P-256)
+    quiet: true
 
 # Refuses a malformed release before anything is installed, then takes the archive; on a host
-# that also runs the broker, the same copy and unpack.
+# that also runs the broker, the same copy and unpack. The service's three units must be in it.
 - name: Take the release
   ansible.builtin.include_role:
     name: fundament.linux.release_archive
   vars:
     release_archive_release: "{{ player_release }}"
-    release_archive_members: [bin/player, contrib/p-layer/p-layer.service]
+    release_archive_members:
+      - bin/player
+      - BUILD-INFO
+      - contrib/p-layer/p-layer.service
+      - contrib/p-layer/p-layer-agents.service
+      - contrib/p-layer/p-layer-agents-setup.service
+      - contrib/p-layer/p-layer-agents-setup.timer
 
 - name: Say what the real run does with the new archive
   ansible.builtin.debug:
     msg: >-
-      check mode: the archive is not on the host yet; the real run installs player and the
-      unit from it, checks the settings with player check and starts the daemon
+      check mode: the archive is not on the host yet; the real run refuses it unless its
+      player is built with the service, installs player and the units from it, checks the
+      settings with player check and starts the daemon
   register: player_release_new
   changed_when: true
   when: ansible_check_mode and release_archive_new
 
-# A copy compares content, so the binary changes, and the restart runs, exactly when its bytes do.
+# Whether player knows `player service` is read from the archive's BUILD-INFO, which package.sh
+# writes per binary ("binary: player (package p-layer, features: service)"): the role never
+# runs a binary before it has checked it.
+- name: Read the archive's BUILD-INFO
+  ansible.builtin.slurp:
+    src: "{{ release_archive_unpacked }}/BUILD-INFO"
+  register: player_build_info
+  when: not (ansible_check_mode and player_release_new is changed)
+
+- name: Refuse a player built without the service
+  ansible.builtin.assert:
+    that: >-
+      player_build_info.content | b64decode
+      is search('(?m)^binary: player \(package [^,)]*, features: ([^)]*[ ,])?service([ ,][^)]*)?\)')
+    fail_msg: >-
+      {{ release_archive_unpacked }}/BUILD-INFO does not list player with the feature service:
+      this release's player has no `player service`; state a release built with it
+      ({{ (player_build_info.content | b64decode).splitlines() | select('match', 'binary: player ') | list }})
+    quiet: true
+  when: not (ansible_check_mode and player_release_new is changed)
+
+# A copy compares content, so the binary changes, and the restarts run, exactly when its bytes
+# do. The daemon's chain runs before the service's (handler order), and the service's unit is
+# After= the daemon's.
 - name: Install the daemon
   ansible.builtin.copy:
     src: "{{ release_archive_unpacked }}/bin/player"
@@ -29,7 +72,7 @@
     owner: root
     group: root
     mode: "0755"
-  notify: "player: restart"
+  notify: ["player: restart", "player: check and restart the service"]
   when: not (ansible_check_mode and player_release_new is changed)
 
 - name: Install the unit from the release, unchanged
@@ -77,3 +120,6 @@
   changed_when: true
   notify: "player: restart"
   when: (player_enabled.status | default({})).ActiveState | default('active') != 'active'
+
+- name: The service beside the daemon
+  ansible.builtin.import_tasks: service.yml
