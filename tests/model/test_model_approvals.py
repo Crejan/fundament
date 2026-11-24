@@ -77,6 +77,11 @@ def test_the_two_views_have_the_shape_of_the_tools_stage_2_files(copy_two):
     _bind(copy_two, "jump", "quorum", ["team"], administrators_group="team")
     _approver(copy_two, "carol")
     _approver(copy_two, "dave", verified=False)
+    people = copy_two.data("persons.yml")
+    people["frank"] = {**{k: v for k, v in people["dave"].items() if k != "approval_keys"},
+                       "uid": 1004, "groups": ["team", "family", "ent-media"],
+                       "mail": "frank@example.net"}
+    copy_two.write("persons.yml", people)
     site = copy_two.load()
     view = approval_view(site)
     _shape(view, SITE_FILE)
@@ -98,6 +103,10 @@ def test_the_two_views_have_the_shape_of_the_tools_stage_2_files(copy_two):
     assert directory["active"] == ["carol", "dave"]
     assert directory["members"] == {"team": ["carol"]}
     assert set(directory["members"]["team"]) <= set(directory["active"])
+    # An enabled person without approval keys is in neither; no member but the five of the file.
+    listed = [directory["active"], *directory["members"].values()]
+    assert all("frank" not in names for names in listed)
+    assert set(directory) == set(DIRECTORY)
     # Pure and byte-stable: the same model gives the same bytes.
     assert json.dumps(approval_view(copy_two.load()), sort_keys=True) == json.dumps(
         view, sort_keys=True)

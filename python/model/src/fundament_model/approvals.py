@@ -137,15 +137,19 @@ def approval_hosts(site: Site) -> list[tuple[str, str]]:
     return [(h, _bare(site.host_key_public[h])) for h in hosts if h in site.host_key_public]
 
 
+def _approvers(site: Site) -> list[Any]:
+    """The enabled persons of the site file: those with approval keys, by login. The one
+    selection `approval_view` lists and `approval_directory` names."""
+    return [p for p in sorted(persons(site), key=lambda p: p.login) if p.approval_keys]
+
+
 def approval_view(site: Site) -> dict[str, Any]:
     """The broker's site file, the stage 2 form the approval tools read: the enabled persons
     with approval keys by login, the hosts that run a service for agents with their host
     keys, the groups those services name. No `enabled`, no `members`: those are
     `approval_directory`'s."""
     people = []
-    for p in sorted(persons(site), key=lambda p: p.login):
-        if not p.approval_keys:
-            continue
+    for p in _approvers(site):
         keys = {}
         for purpose in APPROVAL_PURPOSES:
             row = p.approval_keys[purpose]
@@ -158,9 +162,11 @@ def approval_view(site: Site) -> dict[str, Any]:
 
 
 def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
-    """`directory.json` of a local site: every enabled person active, and per group the site
-    file names its enabled members. `as_of` is the caller's, the time of the site commit the
-    converge pins: a load reads no clock, and the file stays while the model stays."""
+    """`directory.json` of a local site: the persons of the site file active, and per group
+    the site file names its members among them; the tools ignore a name the site file lacks,
+    so no other person reaches the broker's host. `as_of` is the caller's, the time of the
+    site commit the converge pins: a load reads no clock, and the file stays while the
+    model stays."""
     if backend(site) != "local":
         raise ModelError([f"approval_directory: a {backend(site)} site's directory.json is "
                           "read from its directory, not derived from the model"])
@@ -169,7 +175,7 @@ def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
     except (TypeError, ValueError):
         raise ModelError([f"approval_directory: as_of {as_of!r} is not a UTC time to the "
                           "second (YYYY-MM-DDTHH:MM:SSZ)"]) from None
-    enabled = sorted(persons(site), key=lambda p: p.login)
+    enabled = _approvers(site)
     return {"v": SITE_FILE_VERSION, "source": DIRECTORY_SOURCE, "as_of": as_of,
             "active": [p.login for p in enabled],
             "members": {g: [p.login for p in enabled if g in (p.groups or ())]

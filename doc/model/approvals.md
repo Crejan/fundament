@@ -62,11 +62,20 @@ for agents: its model name and its SSH host key's public half) and `groups`
 (the groups those services name). It holds no `enabled`, no `members`, no
 certificate. Pure and byte-stable.
 
+The host name in the `hosts` list is the model's host name; the later roles
+write the same string as the service's own host setting and into the service
+key certificate's principal, and the tools match it byte for byte,
+independent of DNS and TLS names. The `hosts` list may be empty (the member
+is always present), so a broker can be converged before the service guest's
+host key public half is committed, and converged again after.
+
 ## directory.json
 
 `approval_directory(site, as_of)` is the second file on a local site:
-`v`, `source` `model`, `as_of`, `active` (every enabled person) and
-`members` (per group of the site file, its enabled members). `as_of` is the
+`v`, `source` `model`, `as_of`, `active` (the enabled persons the site file
+lists, those with `approval_keys`) and `members` (per group of the site file,
+its members among them); no other member exists, and no other person's name
+reaches the broker's host. `as_of` is the
 caller's: the time of the site commit the converge pins, so the file stays
 while the model stays; the function reads no clock. On a directory or
 hosted site the file comes from the directory, not from the model.
