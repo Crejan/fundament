@@ -61,5 +61,30 @@ def test_a_login_without_a_letter_is_refused(copy):
     fails(copy, "'___' leaves no name for its secret refs")
 
 
+def test_a_person_name_is_the_login_on_every_host(copy, copy_two, copy_hosted):
+    from fundament_model.bindings import bind_local_accounts
+    from fundament_model.ca import admitted
+    from fundament_model.hosted import onboard_inputs
+
+    # local: the host's user and the VPN certificate's subject are the row's key.
+    two = copy_two.load()
+    users = {u["name"] for h in two.hosts for u in bind_local_accounts(two, h)[
+        "local_accounts_users"] if u["kind"] == "person"}
+    assert users == set(two.persons)
+    assert set(admitted(two).values()) == set(two.persons)
+    # hosted: the provider's POSIX username is the row's key, its refs the key's slug.
+    copy_hosted.replace("persons.yml", "ann:", "ann_s:")
+    on = onboard_inputs(copy_hosted.load(), "ann_s")
+    assert (on["login"], on["home"], on["password_ref"]) == (
+        "ann_s", "/home/ann_s", "person/ann-s/initial-password")
+    # directory: a row has no second name to give the realm.
+    copy.replace("persons.yml", "alice:\n", "alice:\n  username: alice2\n")
+    with pytest.raises(ModelError, match="username"):
+        copy.load()
+    # One address is one row: a sign-in by mail maps back to exactly one login.
+    copy_two.replace("persons.yml", "  uid: 1001\n", "  uid: 1001\n  mail: dave@example.net\n")
+    fails(copy_two, "person dave: address dave@example.net is person carol's too")
+
+
 def slot_refs_of(site) -> set[str]:
     return {d.ref for d in derive(site)[0]}

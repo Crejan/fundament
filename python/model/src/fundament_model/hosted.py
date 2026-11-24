@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from ._check import ref_entity
 from .entities import FIRST_ID, Site
 
 HOSTED_LDAP = "hosted-ldap"
@@ -186,7 +187,7 @@ def onboard_inputs(site: Site, login: str) -> dict[str, Any]:
         "home": DEFAULT_HOME.format(login=login), "shell": DEFAULT_SHELL,
         "keys": list(person.keys),
         "groups": [group_mail(site, g) for g in profile.groups],
-        "password_ref": f"person/{login}/initial-password",
+        "password_ref": f"person/{ref_entity(login)}/initial-password",
     }
 
 

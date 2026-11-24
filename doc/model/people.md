@@ -55,6 +55,33 @@ A host is converged when it has the product class `managed`
 local users; a switch, a UPS, an appliance, a classless VM or a play target
 outside the converge ([inventory.md](inventory.md)) gets neither.
 
+## A person's name is the login
+
+The key of a person's row in `persons.yml` is that person's Unix login on every host, on
+every backend: the local user `local_accounts` creates, the realm's `uid` that sssd and the
+IdP's federation (`usernameLDAPAttribute: uid`, the `preferred_username` claim) read, the
+POSIX username the hosted directory's onboarding writes, the subject of the person's
+certificates. One name is one person and one account everywhere, so a service may act as the
+uid a certificate names.
+
+- A row carries no second name: there is no username, alias or directory-name field, and
+  `login` is the login method. An unknown key is refused.
+- The login keeps its spelling (`_` included) on hosts, in the realm and at the provider.
+  The one derived form is a secret ref's entity segment, which is a slug
+  ([Logins](#logins)); a ref is no login and reaches no host as a name.
+- Where a token or the provider names a person by mail (the VPN signer's login provisioner,
+  the hosted directory's onboarding and its estate projection), the model maps the address
+  back to the row's key. One address is therefore one row: two persons whose address
+  (`mail`, else `<login>@<base domain>`, and on a hosted directory the primary address)
+  is one are refused at load (`load_identity.person_addresses`).
+- What the model cannot see is the directory's own content: a realm or a provider user
+  created by hand under another name. The hosted estate projection refuses a provider user
+  that holds a row's address under another POSIX username, or a row's username under
+  another address; onboarding the person corrects it.
+
+The rule is about persons. Identity accounts and command accounts are named by their key
+too, but they are machines' logins and no token maps to them.
+
 ## Persons
 
 `persons.yml` holds one row per person for both backends. The backend
@@ -374,11 +401,10 @@ free-text login reached the converge's `ProxyCommand`
 ([../converge/index.md#ssh_config](../converge/index.md#ssh_config)).
 
 An entity's login (`load_identity.login_of`: persons, identity accounts,
-command accounts, diag identities) is `NAME` and `LOGIN` both, because
-it is also the entity's secret ref segment (`person/<login>/password`):
-so it carries no `_`, and a leading digit or an uppercase letter is
-refused. It is refused at load as a model problem naming the entity,
-never reached as a store error.
+command accounts, diag identities) is a `LOGIN` whose secret ref segment,
+`ref_entity(login)`, is a `NAME` ([Logins](#logins) above): an uppercase
+letter or a login without a letter or digit is refused at load as a model
+problem naming the entity, never reached as a store error.
 
 One login is one account. Refused at load, on both backends:
 

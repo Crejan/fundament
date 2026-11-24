@@ -44,7 +44,7 @@ from .entities import (
     RetiredUid,
     Site,
 )
-from .hosted import HOSTED_LDAP, hosted_ldap
+from .hosted import HOSTED_LDAP, hosted_ldap, primary_mail
 from .params import parse_specs
 from .people import (
     DEFAULT_SHELL,
@@ -648,6 +648,7 @@ def check_identity(site: Site, backend: str) -> list[str]:
             if other != login:
                 problems.append(f"{kind} {login}: {other} has the same secret refs "
                                 f"({kind}/{ref_entity(login)}/...); rename one")
+    problems += _one_address_one_login(site)
     # Files on a shared pool belong to a number: one uid, one login, persons and accounts.
     uids: dict[int, str] = {}
     for kind, name, uid in [("person", p.login, p.uid) for p in site.persons.values()] + [
@@ -729,6 +730,29 @@ def check_identity(site: Site, backend: str) -> list[str]:
                 problems.append(f"{where}: from type {acct.source.name} is not in the "
                                 "catalogue")
     problems += _realm_names(site, directory)
+    return problems
+
+
+def person_addresses(site: Site, login: str) -> set[str]:
+    """The addresses a sign-in or the provider finds the person by: the VPN signer's
+    (`people.vpn_identity`) and the hosted directory's primary one (`hosted.primary_mail`)."""
+    person = site.persons[login]
+    return {(person.mail or f"{login}@{site.info.base_domain}").lower(),
+            primary_mail(site, login).lower()}
+
+
+def _one_address_one_login(site: Site) -> list[str]:
+    """A person's name is the login on every host; where a token or the provider names the
+    person by mail, the model maps that mail back to the row's key, so one address is one
+    row."""
+    problems: list[str] = []
+    held: dict[str, str] = {}
+    for login in sorted(site.persons):
+        for address in sorted(person_addresses(site, login)):
+            other = held.setdefault(address, login)
+            if other != login:
+                problems.append(f"person {login}: address {address} is person {other}'s too; "
+                                "a sign-in by it would become the other login")
     return problems
 
 

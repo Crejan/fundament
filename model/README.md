@@ -880,7 +880,11 @@ profile's and the provider's (the homes parent's `homes.quota`);
 date, set exactly when `enabled` is false (a returning person is enabled with
 `left` cleared); `mail` required where a delivery the
 profile switches on addresses persons by mail; `root` (false) puts the keys
-into root's key file (`root_keys`). There is no `name`. On a site
+into root's key file (`root_keys`). There is no `name`. The key is the
+person's Unix login on every host and at every backend; no field names the
+person otherwise, and two persons with one address (`mail`, else
+`<login>@<base domain>`) are refused
+([../doc/model/people.md#a-persons-name-is-the-login](../doc/model/people.md#a-persons-name-is-the-login)). On a site
 without a directory `groups` and `uid` are required and every named group
 has a `gid` (`local_users(site, host)`: the persons the host's access rules
 admit); on a directory site `groups` are refused (memberships are the

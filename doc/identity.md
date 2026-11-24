@@ -234,7 +234,7 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
 
 - **onboard** (`-e person=<login>`, a `persons.yml` row): creates the user with the primary mail
   `<login>@<base domain>` (or the row's `mail` in that domain), the name, the one-time password
-  from `person/<login>/initial-password` (generated when absent; the provider asks for a new one
+  from `person/<ref_entity(login)>/initial-password` (generated when absent; the provider asks for a new one
   at first sign-in; the run prints the route, `fundament secret SITE get <ref> FILE`). It
   allocates the uid: the user's own if it lies in the provider's `id_range`, else the row's pin
   (refused when another user holds it), else one above the highest in the range, never a retired
@@ -249,7 +249,9 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
 - **The estate's persons**: the lookup `fundament.identity.people estate_persons <estate>` reads
   the estate group's members with their `posixAccounts` and `sshPublicKeys` and hands them to
   `estate_persons` as its persons (gid the estate group's; a member without a POSIX account or
-  suspended is left out; a uid outside the range is refused).
+  suspended is left out; a uid outside the range is refused, and so is a POSIX username that
+  is not the login of the person row with the user's address, or a row's login on another
+  address: [model/people.md#a-persons-name-is-the-login](model/people.md#a-persons-name-is-the-login)).
 
 The admin key's domain-wide delegation (Admin console, Security, API controls), the scopes:
 `admin.directory.user`, `admin.directory.group.member`, `admin.directory.user.security` for the

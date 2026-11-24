@@ -21,7 +21,7 @@ from .entities import (
     Site,
 )
 from .errors import ModelError
-from .hosted import HOSTED_LDAP, hosted_ldap
+from .hosted import HOSTED_LDAP, hosted_ldap, primary_mail
 from .query import (
     active_classes,
     active_types,
@@ -524,11 +524,21 @@ def estate_persons(site: Site, estate: str,
     if backend(site) == HOSTED_LDAP and provided is not None:
         gid = site.identity.groups[found.group].gid
         lo, hi = hosted_ldap(site).id_range
+        rows = {primary_mail(site, login).lower(): login for login in site.persons}
         out = []
         for p in sorted(provided, key=lambda p: p["login"]):
             if not LOGIN.fullmatch(p["login"]) or not lo <= int(p["uid"]) <= hi:
                 raise ModelError([f"estate {estate}: provider user {p['login']!r} has no "
                                   f"login or a uid outside {lo}-{hi}"])
+            # A person's name is the login: a row's user under another username, or a row's
+            # username on another user, is one person with two names; onboarding fixes it.
+            row = rows.get(str(p.get("mail") or "").lower())
+            if (row is not None and row != p["login"]) or (
+                    row is None and p["login"] in site.persons):
+                raise ModelError([f"estate {estate}: provider user {p.get('mail')} has the "
+                                  f"POSIX username {p['login']}, which is not the login of "
+                                  "the person row with that address; run the onboarding "
+                                  "for the person"])
             out.append(ProjectedPerson(p["login"], int(p["uid"]), gid, p.get("gecos") or "",
                                        p.get("mail"), tuple(p.get("keys") or ())))
         return tuple(out)

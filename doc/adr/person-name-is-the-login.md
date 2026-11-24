@@ -1,0 +1,40 @@
+---
+id: person-name-is-the-login
+title: A person's name in the site is the Unix login on every host, at every backend
+date: 2026-11-24
+status: proposed
+---
+
+# A person's name in the site is the Unix login on every host, at every backend
+
+## Context
+
+A service that admits a person by certificate acts as the uid the certificate names, so
+the name in the site, the login on a host and the subject of a certificate must be one
+name for one person. The three account backends (local users, a directory with an IdP, a
+hosted directory with an external issuer) each reach the host's login by another path,
+and the sign-in paths that name a person by mail (the VPN signer's login provisioner,
+the hosted directory's onboarding) map the address back to a row. Home text:
+`doc/model/people.md`, "A person's name is the login".
+
+## Decision
+
+The key of a person's row in `persons.yml` is the person's login on every host, in the
+realm, at the hosted provider and in the person's certificates. A row has no second
+name. The login keeps its spelling; the only derived form is a secret ref's entity
+segment, `ref_entity(login)`, because a ref is no login and reaches no host as a name.
+Where the model maps an address back to a person, one address is one row.
+
+## Consequences
+
+- `load_identity.person_addresses` and the check beside it refuse two persons with one
+  address at load; `persons_of` refuses any key outside the row's fields.
+- `fundament_model.hosted.onboard_inputs` writes the row's key as the provider's POSIX
+  username and derives the initial password's ref through `ref_entity`.
+- `fundament_model.people.estate_persons` refuses a provider user whose POSIX username
+  is not the login of the row with its address, or that holds a row's login under
+  another address; onboarding the person corrects it.
+- The name the approval broker's site file holds for a person, and the name its approval
+  certificates certify, is the login, the row's key, with no mapping (not built yet).
+- A realm or provider user made by hand under another name is outside the model's view;
+  such a user has no row and therefore no account the product derives.
