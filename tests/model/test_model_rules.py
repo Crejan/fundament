@@ -242,8 +242,9 @@ def test_a_service_published_on_the_hosts_own_address_admits_its_declared_source
         copy_two, at):
     """probe sits behind the appliance's tunnel and publishes board itself: the internet
     reaches it on probe's own address, never through the appliance, whether the flow renders
-    at the router or not; a remote prefix the appliance does route into the tunnel is still
-    translated, and the internet swallows no other source toward probe."""
+    at the router or not; a remote prefix the appliance does route into the tunnel is admitted
+    as itself and as the tunnel address, and the internet swallows no other source toward
+    probe."""
     copy_two.append("services.yml", (
         "board:\n  type: dashboards\n  provided_by: {host: probe}\n  segments: [remote]\n"
         "  publish:\n    - {names: [board], via: self, endpoint: http, auth: none}\n"))
@@ -257,10 +258,19 @@ def test_a_service_published_on_the_hosts_own_address_admits_its_declared_source
     tunnel = next(f"{a.address}/32" for a in addresses(two, "fw") if a.segment == "remote")
     rules = {r.flow: r.sources for r in host_rules(two, "probe") if r.family == 4}
     assert rules["public-board"] == ("0.0.0.0/0",)
-    assert rules["lab-remote"] == (tunnel,)
+    assert rules["lab-remote"] == (tunnel, "203.0.113.0/24")
     assert rules["lab-board"] == (tunnel, "203.0.113.0/24")
     assert rules["admin-metrics"] == ("198.51.100.0/26",)
-    assert rules["clients-metrics"] == (tunnel,)
+    assert rules["clients-metrics"] == (tunnel, "198.51.100.64/26", "198.51.100.128/26")
+
+
+def test_a_source_the_appliance_may_translate_into_a_tunnel_is_admitted_as_both(second):
+    """The spokes route back only the tunnel segment, so the model infers the appliance's NAT
+    of the client pools into the tunnel; the product renders neither the peers nor, on every
+    site, the NAT, so probe admits each pool beside the appliance's tunnel address."""
+    tunnel = next(f"{a.address}/32" for a in addresses(second, "fw") if a.segment == "remote")
+    rules = {r.flow: r.sources for r in host_rules(second, "probe") if r.family == 4}
+    assert rules["clients-metrics"] == (tunnel, "198.51.100.64/26", "198.51.100.128/26")
 
 
 def test_a_source_the_gateway_does_not_translate_keeps_its_address(site):

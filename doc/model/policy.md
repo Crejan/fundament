@@ -54,10 +54,17 @@ A source on a `masquerade` segment arrives as its gateway host's address on
 the interface it leaves by (the one on the destination's segment, else the
 default route), where that is the masquerade's out interface; to the gateway
 itself and inside the segment it stays. That address, or an untranslated
-source, then arrives as the appliance's tunnel address where the appliance's
-NAT into a tunnel matches it: the NAT matches on source and destination
-prefixes, whichever flow the packet passed by. A source that reaches one
-destination of the rule translated and another not is admitted as both. A
+source, then also arrives as the appliance's tunnel address where the
+appliance's NAT into a tunnel matches it: the NAT matches on source and
+destination prefixes, whichever flow the packet passed by. The host admits
+both, the address before the tunnel NAT and the tunnel address. The product
+does not own that NAT yet: it infers it from the peers' `allowed` lists, which
+it renders on neither end, and the appliance's `outbound` area may not be
+switched on or not live. A host that admitted the tunnel address alone would
+lock out the real source. Both arrive only through the tunnel and only past
+the appliance's pass, so the wider set admits nothing new from elsewhere. A
+source that reaches one destination of the rule translated and another not is
+admitted as both. A
 service the host publishes itself (`publish` with `via: self`) is reached on
 the host's own public address, in front of which the model knows no NAT: a
 source outside the site's prefixes keeps its declared prefix there, beside what

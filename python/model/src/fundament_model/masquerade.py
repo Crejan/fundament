@@ -2,7 +2,9 @@
 `masquerade` hides its backend segment behind its own address; the appliance's NAT into a
 WireGuard tunnel: a spoke routes back only the tunnel segment and what its peer entry for
 the appliance allows, so a pass from any other prefix leaves on the appliance's tunnel
-address. The destination's own firewall sees the translated address, never the source."""
+address. The destination's own firewall sees the gateway's translated address, never the
+source; behind the tunnel NAT, inferred from peer lists the product does not own, it
+admits the source and the tunnel address."""
 
 from __future__ import annotations
 
@@ -128,11 +130,13 @@ def _gateway_nat(site: Site, host: str, source: Any, dest: Any) -> Any:
 
 def _arrives(site: Site, host: str, source: Any, dest: Any) -> set[Any]:
     """What a source arrives as at a destination address of the host: through its gateway
-    host's masquerade, then through an appliance's NAT into a tunnel."""
+    host's masquerade, then through an appliance's NAT into a tunnel. The tunnel NAT is
+    inferred from peer lists the product renders on neither end, so the address before it
+    stays beside the appliance's tunnel address: both arrive only through the tunnel."""
     at = _gateway_nat(site, host, source, dest)
     hits = {address for src, dst, address in _tunnel_nat(site)
             if at.version == 4 and at.subnet_of(src) and dest.subnet_of(dst)}
-    return hits or {at}
+    return hits | {at}
 
 
 def _outside(site: Site, source: Any) -> bool:
@@ -150,12 +154,12 @@ def _self_published(site: Site, service: str | None) -> bool:
 def host_rules(site: Site, host: str) -> list[Rule]:
     """The host's inbound rule set as its own firewall sees it: `flows_to`, each IPv4 source
     replaced by what it arrives as at each of the rule's destinations, a source the model
-    derives a source NAT for on the way as the translated address (`_arrives`), on exactly
-    the flow's ports. A source that reaches one destination translated and another not
-    keeps both. A service the host publishes itself (`via: self`) is reached on the host's
-    own public address, which no NAT of the model sits in front of: a source outside the
-    site's prefixes keeps its declared prefix beside what it arrives as through the
-    appliance."""
+    derives a source NAT for on the way as the translated address (`_arrives`; through the
+    appliance's tunnel NAT as both), on exactly the flow's ports. A source that reaches one
+    destination translated and another not keeps both. A service the host publishes itself
+    (`via: self`) is reached on the host's own public address, which no NAT of the model
+    sits in front of: a source outside the site's prefixes keeps its declared prefix beside
+    what it arrives as through the appliance."""
     out = []
     for rule in flows_to(site, host):
         if rule.family != 4 or rule.action != "allow" or not rule.destinations:

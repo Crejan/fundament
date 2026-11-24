@@ -309,10 +309,12 @@ def test_a_pass_into_the_star_its_spoke_does_not_route_back_is_masqueraded(secon
 def test_the_spoke_s_own_firewall_admits_the_masquerade_s_tunnel_address(second):
     tunnel = next(a.address for a in addresses(second, "fw") if a.segment == "remote")
     rows = bind_ufw_base(second, "probe")["ufw_base_rules"]
-    # The clients arrive as the appliance's tunnel address, on the flow's port alone; the
-    # management segment the spoke routes back keeps its own prefix.
+    # The clients arrive as the appliance's tunnel address or, while that NAT is not the
+    # product's, as themselves, on the flow's port alone; the management segment the spoke
+    # routes back keeps its own prefix.
     assert sorted((r["from"], r["port"]) for r in rows) == [
-        ([f"{tunnel}/32"], "9100"), (["198.51.100.0/26"], "9100")]
+        ([f"{tunnel}/32", "198.51.100.64/26", "198.51.100.128/26"], "9100"),
+        (["198.51.100.0/26"], "9100")]
 
 
 def test_the_check_plan_shows_both_nat_cases(second):
