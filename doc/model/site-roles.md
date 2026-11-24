@@ -248,7 +248,10 @@ The load refuses (`profile_table._site_row_problems`, in `check_table`):
   managed, or one that holds no segment in common with it (the hop
   `guests.reach_hop` derives, the same the controller's jump uses).
 
-A play target's product rows (an appliance's) are its own playbooks', unchanged.
+A play target's product rows (an appliance's) are its own playbooks', unchanged, and
+never its carrier's: a target with product rows only is not carried, so its carrier gets
+no carrier key, no finding and none of its slots, and the play runs only the target's site
+rows (`profile_table.site_role_list`).
 Phase and tier mean nothing for the converge here: `targets.tier_roles` reads managed
 hosts only, and the projection leaves a play target's site rows out of its
 `fundament_roles`, so `converge.yml`'s row loop never meets one, a `--limit` naming
@@ -258,8 +261,8 @@ rows.
 
 **The play.** `fundament play linux.site_roles -e host=<target>` writes
 `fundament_play` (`play.site_role_plan`): the carrier, the target's address on the
-segment both hold, its login user and `become`, the carrier's key ref, and the rows
-with their snapshot directories; the target's params as for a converge
+segment both hold, its login user and `become`, the carrier's key ref, and the site
+rows with their snapshot directories; the target's params as for a converge
 (`targets.write_site_params`). The play's hosts are the carrier; it includes
 `fundament.linux.site_role` once per row with `site_role_target` set: the inner
 `ansible-playbook` connects `-c ssh` to the target, with the stage's own

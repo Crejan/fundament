@@ -22,6 +22,7 @@ from fundament_cli.converge.cli import Context
 from fundament_cli.converge.errors import Refused
 from fundament_model import ModelError, load_site
 from fundament_model.inventory import inventory
+from fundament_model.profile_table import carried_refs, carried_targets, site_role_list
 from fundament_model.secret_slots import derive, host_slots, run_slots
 from fundament_secrets.generators import SshKey
 
@@ -57,7 +58,9 @@ def _arm(root: Path, host: str = "robot1") -> None:
     profiles.write_text(profiles.read_text().replace(
         "profiles:\n", f"profiles:\n  arm:\n    - {{role: {ARM}, phase: service}}\n", 1))
     path = root / "hosts" / f"{host}.yml"
-    path.write_text(path.read_text() + "classes: [arm]\n")
+    text = path.read_text()
+    path.write_text(text.replace("classes: [", "classes: [arm, ", 1) if "classes: [" in text
+                    else text + "classes: [arm]\n")
 
 
 def _half(root: Path) -> None:
@@ -110,6 +113,24 @@ def test_the_carrier_key_derives_only_for_a_carrier_of_site_rows(copy):
                for f in site.findings)
     _half(copy)
     assert not any("carrier-key" in f for f in load_site(copy).findings)
+
+
+def test_a_play_target_is_carried_only_for_a_site_role(copy):
+    # An appliance behind jump with product rows only: they run by its own playbooks.
+    path = copy / "hosts/fw.yml"
+    path.write_text(path.read_text() + "login: {user: root, become: none}\nreach: {via: jump}\n")
+    site = load_site(copy)
+    assert carried_targets(site, "jump") == ()
+    assert KEY not in {d.ref for d in derive(site)[0]}
+    assert not any("carrier-key" in f for f in site.findings)
+    assert not {r for r in host_slots(site, "jump") if r.startswith("host/fw/")}
+    # A site role bound to it makes it carried; its product rows still never reach the play.
+    _arm(copy, "fw")
+    site = load_site(copy)
+    assert carried_targets(site, "jump") == ("fw",)
+    assert KEY in {d.ref for d in derive(site)[0]}
+    assert [e.role for e in site_role_list(site, "fw")] == [ARM]
+    assert not {r for r in carried_refs(site, "jump") if r.startswith("host/fw/api-")}
 
 
 def _plan(copy: Path, tmp_path: Path, monkeypatch) -> tuple[dict, Path]:

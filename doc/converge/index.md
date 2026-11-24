@@ -257,7 +257,8 @@ target's site rows on its carrier, against the target over ssh
 naming such a target makes the plan (`play.site_role_plan`) run the site roles' tree check, refuse a
 carrier without `public/host/<carrier>/carrier-key.pub`, write the target's params under
 `<run>/site-params/<target>/` and add `fundament_play` to `<run>/play.yml`: the carrier, the target's
-reach and its rows. The play's hosts are the carrier; the target's host-key lines reach the carrier
+reach and its site rows, never a product row. A target with product rows only (an appliance) is
+no such target. The play's hosts are the carrier; the target's host-key lines reach the carrier
 from the seed file. `fundament_play` is the runner's: `-e fundament_play=...` is refused.
 
 What it does not do:

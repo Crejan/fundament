@@ -93,7 +93,7 @@ def site_role_plan(ctx: Context, named: tuple[str, ...]) -> dict[str, dict[str, 
     refuses."""
     from fundament_model import site_role_problems, site_roles_root
     from fundament_model.inventory import carrier_key_findings
-    from fundament_model.profile_table import carried_targets, role_list, site_role_reach
+    from fundament_model.profile_table import carried_targets, site_role_list, site_role_reach
 
     from . import ssh, targets
 
@@ -116,7 +116,7 @@ def site_role_plan(ctx: Context, named: tuple[str, ...]) -> dict[str, dict[str, 
         ssh.config_word(reach["user"], f"{host}'s login")
         out[host] = {"carrier": reach["carrier"], "target": reach,
                      "rows": [{"role": e.role, "source": sources[e.role]}
-                              for e in role_list(site, host)]}
+                              for e in site_role_list(site, host)]}
     return out
 
 

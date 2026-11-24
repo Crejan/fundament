@@ -487,13 +487,20 @@ def site_role_refs(site: Site, host: str) -> set[str]:
 CARRIER_KEY = "carrier-key"
 
 
+def site_role_list(site: Site, host: str) -> tuple[RoleEntry, ...]:
+    """The host's site roles in converge order; on a play target, what its carrier runs.
+    A product row (an appliance's) runs by its own playbook and carries nobody."""
+    cat = site.catalogue
+    return tuple(e for e in role_list(site, host) if cat.roles[e.role].site)
+
+
 def carried_targets(site: Site, carrier: str) -> tuple[str, ...]:
     """The play targets reached via the managed host `carrier` that a site row selects: their
     site roles run on it, against them over ssh (`fundament play linux.site_roles`)."""
     if carrier not in site.hosts or not converged(site, carrier):
         return ()
     return tuple(h for h in sorted(site.hosts) if site.hosts[h].reach == carrier
-                 and site.hosts[h].login is not None and role_list(site, h))
+                 and site.hosts[h].login is not None and site_role_list(site, h))
 
 
 @per_site
@@ -505,7 +512,10 @@ def carried_refs(site: Site, carrier: str) -> frozenset[str]:
     for target in carried_targets(site, carrier):
         if site.hosts[target].login["become"] == "sudo-password":
             out.add(f"host/{target}/become-password")
-        for param in bound_values(site, target)[0].values():
+        roles = {e.role for e in site_role_list(site, target)}
+        for key, param in bound_values(site, target)[0].items():
+            if key.rpartition(".")[0] not in roles:
+                continue
             value = param.value
             values = value.values() if isinstance(value, dict) else (value,)
             out |= {v.ref for v in values if isinstance(v, bindings.Lookup)}
