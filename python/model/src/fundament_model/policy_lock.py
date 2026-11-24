@@ -36,14 +36,13 @@ from .derived import proposed
 from .entities import Site
 from .masquerade import host_rules
 from .policy import Rule, flows_between_segments, nat
-from .profile_table import level_values, role_list
+from .profile_table import converge_areas, role_list
 from .relations import PROPOSED_FILE
 from .resolve import host_addresses, site_addresses
 
 LOCK_FILE = "policy.lock"
 HEADER = "# policy.lock: the applied firewall policy; `fundament flows --apply` rewrites it\n"
 APPLIANCE_ROLE = "fundament.network.opnsense_converge"
-_AREAS = f"{APPLIANCE_ROLE}.opnsense_converge_areas"
 
 
 def _key(net: Any) -> tuple[int, int, int]:
@@ -139,11 +138,6 @@ def _nat_lines(site: Site, host: str, kinds: tuple[str, ...]) -> list[tuple[str,
     return out
 
 
-def _areas(site: Site, box: str) -> list[str]:
-    found = level_values(site, box)[0].get(_AREAS)
-    return list(found.value) if found is not None and isinstance(found.value, list) else []
-
-
 def lock_lines(site: Site) -> list[str]:
     """The site's applied rule set as lock lines, sorted: the hosts whose firewall the
     converge writes (as the firewall pages list them), the appliances it configures."""
@@ -151,7 +145,7 @@ def lock_lines(site: Site) -> list[str]:
     for name in sorted(site.hosts):
         roles = {r.role for r in role_list(site, name)}
         if APPLIANCE_ROLE in roles:
-            areas = _areas(site, name)
+            areas = converge_areas(site, name) or []
             parts += _router_lines(site, name) if "rule" in areas else []
             parts += _snat_lines(site, name) if "outbound" in areas else []
             parts += _nat_lines(site, name, ("dnat",)) if "forward" in areas else []

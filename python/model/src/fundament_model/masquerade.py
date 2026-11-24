@@ -308,3 +308,24 @@ def _named(site: Site, source: Any, left: list[Any]) -> str:
     prefix = f"{source} less {given}" if given else str(source)
     segment = _segment_of(site, str(source))
     return f"{segment} ({prefix})" if segment is not None else prefix
+
+
+def tunnel_nat_unconfigured(site: Site) -> list[str]:
+    """The check findings of an appliance whose tunnel source NAT rows the model derives, and
+    the host rules and passes into the tunnel rest on, where its converge does not write the
+    `outbound` area, or runs no role that configures NAT: the rows exist in the model only. It
+    changes no rule and refuses nothing."""
+    from .profile_table import converge_areas  # it imports the catalogue, which imports us
+
+    out = []
+    for box in sorted(h.name for h in site.hosts.values() if h.kind == "appliance"):
+        areas = converge_areas(site, box)
+        rows = len(tunnel_sources(site, box))
+        if not rows or (areas is not None and "outbound" in areas):
+            continue
+        cause, cure = (("its converge runs no role that configures NAT", "") if areas is None else
+                       ("its converge leaves the outbound area out", "state the area, or "))
+        out.append(f"host {box}: the model derives {rows} tunnel source NAT rows and {cause}; "
+                   f"nothing configures them: {cure}the rules that admit {box}'s tunnel "
+                   "address rest on a hand-made state")
+    return out

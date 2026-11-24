@@ -23,7 +23,7 @@ from .entities import HOST_KINDS, MANAGED, Site
 from .errors import ModelError
 from .guests import connection, operator_run
 from .load_storage import open_nfs_shares
-from .masquerade import tunnel_nat_surplus
+from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
 from .operations import tier_of
 from .params import SECRET_PLUGIN
 from .people import converged, directory_services, full_root, realm_member
@@ -469,14 +469,15 @@ def check_findings(site: Site) -> tuple[str, ...]:
     senders no flow gives them (`masquerade.tunnel_nat_surplus`), the carriers without
     their key's public half (`carrier_key_findings`) and the policy modes'
     (`derived.implicit_findings`), the agents' hosts without their host key's public half
-    (`approvals.approval_findings`). One fact a role refuses several of its inputs for is
+    (`approvals.approval_findings`), the appliances whose tunnel source NAT nothing configures
+    (`masquerade.tunnel_nat_unconfigured`). One fact a role refuses several of its inputs for is
     one line."""
     return tuple(f.line for f in unreachable_targets(site).values()) + tuple(dict.fromkeys(
         why for found in refused_inputs(site).values() for why in found.values())) + tuple(
         full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site)) + tuple(
         idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site)) + tuple(
         carrier_key_findings(site).values()) + tuple(implicit_findings(site)) + tuple(
-        approval_findings(site))
+        approval_findings(site)) + tuple(tunnel_nat_unconfigured(site))
 
 
 def carrier_key_findings(site: Site) -> dict[str, str]:

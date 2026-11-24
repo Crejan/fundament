@@ -341,6 +341,24 @@ def test_a_source_nat_into_a_tunnel_that_hides_senders_a_port_is_not_given_is_a_
         "to it gives; narrow roam-remote or state the port"] if finding else [])
 
 
+@pytest.mark.parametrize("areas, finding", [
+    (None, False),
+    ("[rule, alias]", True),
+    ("[rule, outbound]", False),
+])
+def test_a_tunnel_source_nat_no_converge_area_writes_is_a_finding(copy_two, areas, finding):
+    """fw gets tunnel NAT rows derived; with its converge narrowed so the outbound area is
+    out, nothing configures them and the model says so."""
+    if areas:
+        copy_two.append("hosts/fw.yml", "params:\n  fundament.network.opnsense_converge."
+                                        f"opnsense_converge_areas: {areas}\n")
+    two = copy_two.load()
+    assert tunnel_sources(two, "fw")
+    lines = [f for f in two.findings if "tunnel source NAT rows" in f]
+    assert len(lines) == finding
+    assert all(f.startswith("host fw: ") and "leaves the outbound area out" in f for f in lines)
+
+
 def test_one_address_a_spoke_routes_back_passes_the_tunnel_untranslated(copy_two):
     """probe's peer entry for the appliance allows store's one address on office: store's
     scrape is then routed back, so the appliance derives no NAT row for it and probe admits

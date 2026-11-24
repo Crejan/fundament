@@ -277,7 +277,7 @@ write. They derive only on a site with `site_ca`: elsewhere the run reports them
 CA` and leaves the appliance's own IPsec and trust store as they are. With `site_ca`, an IPsec
 segment on an appliance without a public name does not load. `outbound` and `forward` need OPNsense
 26.1 or later (source NAT's mode on the API, the port forwards' controller), which a read of the source
-NAT settings checks before any search. Without `subnet4` the subnets are hand-made: found by
+NAT settings checks before any search. An appliance whose converge leaves `outbound` out, or runs no role, configures no source NAT: where the model still derives tunnel NAT rows for it, a check finding says so and the rules that admit its tunnel address rest on a hand-made state. Without `subnet4` the subnets are hand-made: found by
 prefix, and only their boot fields patched. With it a subnet that stands by a derived one's prefix is
 adopted: its uuid replaces the derived one and the reservations follow; the first run that rewrites it
 is a takeover (`adopt` line). Kea refuses a second subnet of one prefix (`subnet` is unique), so the

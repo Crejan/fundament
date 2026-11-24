@@ -126,7 +126,8 @@ is a site every query can answer. In order:
    provider ([services.md#forwards](services.md#forwards)) and a host port
    that admits an appliance's tunnel address where the passes it translates
    to that address carry senders no flow gives the port
-   ([policy.md#nat](policy.md#nat)). A finding
+   ([policy.md#nat](policy.md#nat)), and an appliance whose derived tunnel source NAT its converge
+   does not configure ([policy.md#nat](policy.md#nat)). A finding
    is no problem: the load succeeds and carries it.
 
 Every problem is collected and raised together as one `ModelError`, each

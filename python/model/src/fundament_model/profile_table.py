@@ -306,6 +306,18 @@ def _rows(site: Site, host: str) -> list[ProfileRow]:
     return sorted(rows, key=lambda r: row_key(cat, r))
 
 
+_APPLIANCE_ROLE = "fundament.network.opnsense_converge"
+
+
+def converge_areas(site: Site, box: str) -> list[str] | None:
+    """The areas the appliance's converge role writes (its resolved `opnsense_converge_areas`);
+    None where the host does not run that role."""
+    if not any(r.role == _APPLIANCE_ROLE for r in role_list(site, box)):
+        return None
+    found = level_values(site, box)[0].get(f"{_APPLIANCE_ROLE}.opnsense_converge_areas")
+    return list(found.value) if found is not None and isinstance(found.value, list) else []
+
+
 def role_list(site: Site, host: str) -> tuple[RoleEntry, ...]:
     """The host's roles in converge order: phase, then table position; a role two
     profiles list runs once, at its earliest row (`after` holds by the load check)."""

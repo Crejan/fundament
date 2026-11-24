@@ -114,6 +114,9 @@ they give. One line per host, port and tunnel address names each surplus
 prefix with the flows that pass it; the cure is to narrow those flows at the
 router or state the port. No converge refuses on it, and it changes no rule.
 
+One finding per appliance that has tunnel NAT rows derived while its converge does not write the
+`outbound` area (or runs no role): the rows are model-only. It refuses nothing and changes no rule.
+
 `nat(site, host)` lists
 the masquerade segments a host gateways and the forwards that name it as
 `via` ([services.md#forwards](services.md#forwards)).
