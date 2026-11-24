@@ -144,8 +144,9 @@ def test_a_managed_host_without_a_connection_is_listed(copy):
 
 
 def _reach(findings: tuple[str, ...]) -> tuple[str, ...]:
-    """The reach findings, without the binding refusals."""
-    return tuple(f for f in findings if "automation-key.pub is missing" not in f)
+    """The reach findings, without the binding refusals and the policy modes'."""
+    return tuple(f for f in findings if "automation-key.pub is missing" not in f
+                 and not f.startswith("policy: "))
 
 
 def test_the_fixture_findings(site, second):

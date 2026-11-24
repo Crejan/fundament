@@ -17,6 +17,7 @@ from typing import Any
 
 from .bindings import Lookup, Refusal
 from .datasets import pools_on
+from .derived import implicit_findings
 from .entities import HOST_KINDS, MANAGED, Site
 from .errors import ModelError
 from .guests import connection, operator_run
@@ -464,14 +465,15 @@ def check_findings(site: Site) -> tuple[str, ...]:
     `sec=sys` shares (`load_storage.open_nfs_shares`), the limited forwards no flow
     admits (`policy.unadmitted_forwards`), the peer routes no flow uses
     (`policy.idle_peer_routes`), the host ports a source NAT into a tunnel opens to
-    senders no flow gives them (`masquerade.tunnel_nat_surplus`) and the carriers without
-    their key's public half (`carrier_key_findings`). One fact a role refuses several of
-    its inputs for is one line."""
+    senders no flow gives them (`masquerade.tunnel_nat_surplus`), the carriers without
+    their key's public half (`carrier_key_findings`) and the policy modes'
+    (`derived.implicit_findings`). One fact a role refuses several of its inputs for is
+    one line."""
     return tuple(f.line for f in unreachable_targets(site).values()) + tuple(dict.fromkeys(
         why for found in refused_inputs(site).values() for why in found.values())) + tuple(
         full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site)) + tuple(
         idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site)) + tuple(
-        carrier_key_findings(site).values())
+        carrier_key_findings(site).values()) + tuple(implicit_findings(site))
 
 
 def carrier_key_findings(site: Site) -> dict[str, str]:

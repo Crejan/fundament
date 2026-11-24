@@ -3,20 +3,25 @@
 DHCP and PXE clients reach their segment's provider; a routed segment pings its
 gateway; the metrics server reaches every scrape target; a segment with `egress:
 allow` reaches the internet. Each
-derived flow is an `allow` in the `normal` order class, after every declared
-flow, with `origin` naming what it came from and its target narrowed to the
-providers, endpoints and segments it needs. A declared flow that says the same
-thing is refused, so a site never writes a rule twice.
+derived (implicit) flow is an `allow` in the `normal` order class, after every declared
+flow, with `origin` (its kind) naming what it came from and its target narrowed to the
+providers, endpoints and segments it needs. site.yml `policy` says per kind whether its
+flows render (`auto`) or not (`check`, `manual`); policy.yml `implicit_off` switches one
+off by name. A declared allow that holds an implicit one takes its place.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 
+from .ca import CA_TYPE
 from .ca import flows as ca_flows
 from .destinations import destinations
 from .dns_zone import ZONE_TYPE, resolver_hosts
 from .entities import (
+    AT_HOST,
+    AT_ROUTER,
     FLOW_PLACES,
     ICMP_FAMILY,
     INTERNET,
@@ -40,6 +45,17 @@ DERIVED_ORDER = "normal"  # a derived flow's class: after a site's early flows, 
 EGRESS_ALLOW = "allow"  # the segment egress that derives its internet flow
 # The product type whose providers scrape the targets the model derives.
 SCRAPER_TYPE = "prometheus"
+COMMAND_ORIGIN = "command-account"  # a forced-command account's callers: no admin path
+# The kinds of implicit flow, each a derived flow's origin, and the modes a kind takes.
+KINDS = ("dhcp", "pxe", "dns", "ntp", "gateway-echo", "scrape", COMMAND_ORIGIN, "proxy",
+         "idp-federation", "oidc", ZONE_TYPE, CA_TYPE, "egress")
+MODES = ("auto", "check", "manual")
+# Kinds that render in every mode, and why.
+FIXED_KINDS = {
+    "dhcp": "its broadcast rules (from 0.0.0.0 and the rebind) follow from the pool, and "
+            "no flow can state them",
+    "egress": "it renders the segment's own egress: allow, which the site already states",
+}
 
 Contributor = Callable[[Site, list[Address]], Iterator[tuple[str, dict]]]
 
@@ -227,9 +243,8 @@ def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
     return tuple(out)
 
 
-COMMAND_ORIGIN = "command-account"  # a forced-command account's callers: no admin path
-# Derived flows whose rules hold more than their atoms (the DHCP broadcast): never dropped
-# as covered.
+# Derived flows whose rules hold more than their atoms (the DHCP broadcast, the gateway's
+# own address on the clients' segment): never dropped as covered.
 KEPT_ORIGINS = frozenset({"dhcp", "gateway-echo"})
 # One piece of what a flow admits, in one family: a source prefix, a destination, a
 # protocol, its ports and its ICMP types (empty: all). A destination is a kind and a
@@ -270,59 +285,181 @@ def _subset(mine: list[Atom], theirs: list[Atom]) -> bool:
     return bool(mine) and all(_within(a, theirs) for a in mine)
 
 
-def covered(site: Site, derived: tuple[Flow, ...]) -> frozenset[str]:
-    """Derived flows a broader declared allow already admits (all their atoms, and more):
-    dropped, so the declared flow renders alone and no term is written twice."""
-    # A flow at one place only leaves the other without the derived flow's rule.
-    declared = [(f, _atoms(site, f)) for f in site.flows
-                if f.action == "allow" and f.order != "late" and f.at == FLOW_PLACES]
-    out = set()
-    for flow in derived:
-        if flow.origin in KEPT_ORIGINS:
+def kind_mode(site: Site, kind: str) -> str:
+    """The mode of a kind: site.yml `policy kinds`, else `policy mode`; dhcp and egress
+    are always auto (FIXED_KINDS)."""
+    if kind in FIXED_KINDS:
+        return "auto"
+    return site.info.policy.kinds.get(kind, site.info.policy.mode)
+
+
+APPLIED, COVERED, OFF, NOT_APPLIED = "applied", "covered", "off", "not applied"
+
+
+@dataclass(frozen=True)
+class Implicit:
+    """A derived flow and what became of it: applied, covered by the declared flow `by`,
+    off (policy.yml implicit_off), or not applied (its kind in check or manual).
+    `blocked`: a declared block that matches all of an applied flow first."""
+    flow: Flow
+    mode: str
+    state: str
+    by: str | None = None
+    blocked: str | None = None
+
+
+def _declared_atoms(site: Site) -> list[tuple[Flow, list[Atom]]]:
+    if "declared-atoms" not in site.cache:
+        site.cache["declared-atoms"] = [(f, _atoms(site, f)) for f in site.flows]
+    return site.cache["declared-atoms"]
+
+
+def _covers(flow: Flow) -> bool:
+    """A declared allow that may stand in for a derived one when it is broader: at both
+    places (one place leaves the other without the rule), not after the derived flows."""
+    return flow.action == "allow" and flow.order != "late" and flow.at == FLOW_PLACES
+
+
+def _twin_of(flow: Flow) -> bool:
+    """A declared allow with the derived flows' effect: their class, no log, both places."""
+    return (flow.action == "allow" and flow.order == DERIVED_ORDER and not flow.log
+            and flow.at == FLOW_PLACES)
+
+
+def _twins(site: Site, derived: list[tuple[Flow, list[Atom]]]
+           ) -> dict[str, tuple[Flow, Flow, bool]]:
+    """Declared flow -> (it, the derived flow it lies within, whether they are equal). A
+    command account's caller flow is never a twin: it admits one forced command, the
+    declared flow a session (connection reads only the latter)."""
+    out = {}
+    for flow, mine in _declared_atoms(site):
+        if not _twin_of(flow):
             continue
-        mine = _atoms(site, flow)
-        if any(_subset(mine, atoms) and not _subset(atoms, mine) for _, atoms in declared):
-            out.add(flow.name)
-    return frozenset(out)
+        for twin, theirs in derived:
+            if twin.origin != COMMAND_ORIGIN and _subset(mine, theirs):
+                out[flow.name] = (flow, twin, _subset(theirs, mine))
+                break
+    return out
+
+
+def _sees_all(block: Flow, flow: Flow) -> bool:
+    """The block is matched wherever the derived flow's traffic is: at both places, or at
+    the one place all of it passes (a host for a flow to a host, the router to the internet)."""
+    if block.at == FLOW_PLACES:
+        return True
+    return (AT_ROUTER if flow.target.kind == "internet" else AT_HOST) in block.at
+
+
+def implicit_flows(site: Site) -> tuple[Implicit, ...]:
+    """Every derived flow with its kind's mode and its state. In auto a declared allow that
+    holds it whole takes its place: a broader one (`_covers`) or an equal twin. In check
+    and manual it renders nowhere, unless declared. A declared block is matched before any
+    derived allow (policy._ordered), so one that holds all of an applied flow is named."""
+    if "implicit" in site.cache:
+        return site.cache["implicit"]
+    derived = [(f, _atoms(site, f)) for f in all_flows(site) if f.origin is not None]
+    declared = _declared_atoms(site)
+    equal = {twin.name: flow.name for flow, twin, same in _twins(site, derived).values()
+             if same and twin.origin not in KEPT_ORIGINS}
+    off = set(site.implicit_off)
+    out = []
+    for flow, mine in derived:
+        mode = kind_mode(site, flow.origin)
+        if flow.name in off:
+            out.append(Implicit(flow, mode, OFF))
+            continue
+        holder = None
+        if flow.origin not in KEPT_ORIGINS:
+            holder = next((d.name for d, theirs in declared if _covers(d) and _subset(
+                mine, theirs) and (mode != "auto" or not _subset(theirs, mine))),
+                equal.get(flow.name))
+        if holder is not None:
+            out.append(Implicit(flow, mode, COVERED, by=holder))
+        elif mode != "auto":
+            out.append(Implicit(flow, mode, NOT_APPLIED))
+        else:
+            block = next((d.name for d, theirs in declared if d.action != "allow"
+                          and _sees_all(d, flow) and _subset(mine, theirs)), None)
+            out.append(Implicit(flow, mode, APPLIED, blocked=block))
+    site.cache["implicit"] = tuple(out)
+    return site.cache["implicit"]
 
 
 def check_derived(site: Site, derived: tuple[Flow, ...]) -> list[str]:
-    """A declared flow named like a derived one is refused, and so is a declared allow
-    with the same effect as a derived flow: its effective rules a subset of the derived
-    flow's, in the same order class, without `log`. A broader one loads and covers the
-    derived flow. A command account's caller flow is never a twin: it admits one forced
-    command, the declared flow a session (connection reads only the latter)."""
-    problems = []
+    """A declared flow named like a derived one is refused: two flows cannot share a name,
+    and a same-name replacement would drop a derivation unseen."""
     by_name = {f.name: f for f in derived}
-    atoms = [(f, _atoms(site, f)) for f in derived if f.origin != COMMAND_ORIGIN]
-    for flow in site.flows:
-        if flow.name in by_name:
-            problems.append(f"flow {flow.name}: the name of a flow the model derives "
-                            f"({by_name[flow.name].origin}); name it otherwise")
-        if (flow.action != "allow" or flow.order != DERIVED_ORDER or flow.log
-                or flow.at != FLOW_PLACES):
-            continue  # another class, a log or one place is another effect: the site's to state
-        mine = _atoms(site, flow)
-        twin = next((f for f, theirs in atoms if _subset(mine, theirs)), None)
-        if twin is not None:
-            problems.append(f"flow {flow.name}: says what the derived flow {twin.name} "
-                            f"({twin.origin}) says; drop it")
-    return problems
+    return [f"flow {flow.name}: the name of a flow the model derives "
+            f"({by_name[flow.name].origin}); name it otherwise"
+            for flow in site.flows if flow.name in by_name]
+
+
+def _ref_text(ref: Ref) -> str:
+    if ref.kind == "group":
+        return ref.name
+    if ref.kind == "internet":
+        return INTERNET
+    if ref.kind == "interface":
+        host, _, name = ref.name.partition("/")
+        return f"{{interface: {{host: {host}, name: {name}}}}}"
+    return f"{{{ref.kind}: {ref.name}}}"
+
+
+def proposed_row(flow: Flow) -> str | None:
+    """The policy.yml flow that would hold a derived flow, named apart from it (a declared
+    flow cannot carry a derived name); None where no row can (KEPT_ORIGINS)."""
+    if flow.origin in KEPT_ORIGINS:
+        return None
+    return (f"explicit-{flow.name}: {{from: {_ref_text(flow.source)}, "
+            f"to: {_ref_text(flow.target)}, action: allow}}")
+
+
+def implicit_findings(site: Site) -> list[str]:
+    """The check findings of the policy modes: an implicit_off name no derived flow
+    carries; a declared allow within an applied derived flow; a declared block that holds
+    all of an applied one; per relation without a flow in check, per kind in manual."""
+    found = implicit_flows(site)
+    names = {i.flow.name for i in found}
+    out = [f"policy.yml implicit_off: {name} names no implicit flow; nothing is off"
+           for name in site.implicit_off if name not in names]
+    derived = [(i.flow, _atoms(site, i.flow)) for i in found
+               if i.mode == "auto" and i.state != OFF]
+    for flow, twin, same in _twins(site, derived).values():
+        verb = "equals" if same else "lies within"
+        out.append(f"policy: flow {flow.name} {verb} implicit {twin.name} ({twin.origin}); "
+                   f"delete {flow.name}")
+    out += [f"policy: flow {i.blocked} blocks all of implicit {i.flow.name} "
+            f"({i.flow.origin}); list {i.flow.name} in implicit_off if meant"
+            for i in found if i.blocked is not None]
+    manual: dict[str, int] = {}
+    for i in found:
+        if i.state != NOT_APPLIED:
+            continue
+        if i.mode == "manual":
+            manual[i.flow.origin] = manual.get(i.flow.origin, 0) + 1
+            continue
+        row = proposed_row(i.flow)
+        out.append(f"policy: kind {i.flow.origin} is check, implicit {i.flow.name} is not "
+                   "applied; " + (f"the row that admits it: {row}" if row else
+                                  "no flow states it; set the kind to auto"))
+    out += [f"policy: kind {kind} is manual, {n} relations have no flow"
+            for kind, n in manual.items()]
+    return out
 
 
 def all_flows(site: Site) -> tuple[Flow, ...]:
-    """The declared flows, then every derived one, kept on the site: what the model says
-    is reached, for every consumer (reboot dependents, checks, queries)."""
+    """The declared flows, then every derived one, kept on the site whatever its state:
+    what the model says is reached, for every reader but the renderers."""
     if "flows" not in site.cache:
         site.cache["flows"] = site.flows + derive_flows(site, site_addresses(site))
     return site.cache["flows"]
 
 
 def rendered_flows(site: Site) -> tuple[Flow, ...]:
-    """The flows the rule layer renders: all_flows without the derived flows a broader
-    declared allow covers, so no rule is written twice; nothing else is dropped."""
+    """The flows the rule layer renders: all_flows without the derived flows that are not
+    applied (covered by a declared allow, off, or of a kind in check or manual)."""
     if "rendered-flows" not in site.cache:
-        flows = all_flows(site)
-        dropped = covered(site, tuple(f for f in flows if f.origin is not None))
-        site.cache["rendered-flows"] = tuple(f for f in flows if f.name not in dropped)
+        dropped = {i.flow.name for i in implicit_flows(site) if i.state != APPLIED}
+        site.cache["rendered-flows"] = tuple(f for f in all_flows(site)
+                                             if f.name not in dropped)
     return site.cache["rendered-flows"]

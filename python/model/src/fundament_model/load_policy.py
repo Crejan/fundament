@@ -6,7 +6,7 @@ from typing import Any
 
 from ._check import NAME, Check
 from ._parse import check_ref, named, prefix_of, ref_of, table
-from .derived import check_derived, derive_flows
+from .derived import FIXED_KINDS, KINDS, MODES, check_derived, derive_flows
 from .entities import (
     ACTIONS,
     ADMIN_SOURCES,
@@ -19,6 +19,7 @@ from .entities import (
     Flow,
     FlowPort,
     Foreign,
+    PolicyModes,
     Ref,
     Site,
     SourceGroup,
@@ -35,7 +36,8 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
     callers: dict[str, Ref] = {}
     if data is None:
         return groups, (), callers
-    if not c.mapping(data, "policy.yml", (), ("groups", "flows", "command_callers", "foreign")):
+    if not c.mapping(data, "policy.yml", (), ("groups", "flows", "command_callers", "foreign",
+                                                   "implicit_off")):
         return groups, (), callers
     for name, raw in table(c, data, "groups", "policy.yml"):
         where = f"source group {name}"
@@ -116,6 +118,38 @@ def _flow_ports(c: Check, raw: dict, target: Ref | None, where: str) -> tuple[Fl
         if parsed:
             out.append(FlowPort(*parsed, c.icmp_types(row, parsed[0], here)))
     return tuple(out)
+
+
+def implicit_off_of(c: Check, data: Any) -> tuple[str, ...]:
+    """`implicit_off`, derived flows switched off by name; a list, since YAML reads a bare
+    `off` as false. A name no derived flow carries is a finding (`implicit_findings`)."""
+    if not isinstance(data, dict):
+        return ()
+    return c.names(data, "implicit_off", "policy.yml")
+
+
+def modes_of(c: Check, data: Any, where: str) -> PolicyModes:
+    """site.yml `policy`: {mode, kinds: {<kind>: <mode>}}; absent is auto for every kind."""
+    where = f"{where} policy"
+    if data is None or not c.mapping(data, where, (), ("mode", "kinds")):
+        return PolicyModes()
+    mode = c.text(data, "mode", where, default="auto", choices=MODES) or "auto"
+    kinds = data.get("kinds") or {}
+    if not isinstance(kinds, dict):
+        c.add(f"{where}: kinds is a mapping of kind to mode")
+        return PolicyModes(mode)
+    out = {}
+    for kind, value in kinds.items():
+        here = f"{where} kinds {kind}"
+        if kind not in KINDS:
+            c.add(f"{here}: no such kind; the kinds are {', '.join(KINDS)}")
+        elif value not in MODES:
+            c.add(f"{here}: mode {value!r} is not one of {', '.join(MODES)}")
+        elif kind in FIXED_KINDS and value != "auto":
+            c.add(f"{here}: {kind} is always auto: {FIXED_KINDS[kind]}")
+        else:
+            out[kind] = value
+    return PolicyModes(mode, out)
 
 
 def foreign_of(c: Check, data: Any) -> dict[str, Foreign]:

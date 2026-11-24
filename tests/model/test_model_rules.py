@@ -107,16 +107,11 @@ def test_a_derived_flow_narrows_its_target(site):
          "scrape")]
 
 
-@pytest.mark.parametrize("flow, problem", [
-    ("  dhcp-office-fw: {from: {segment: guest}, to: {service: dhcp}, action: allow}\n",
-     "flow dhcp-office-fw: the name of a flow the model derives (dhcp); name it otherwise"),
-    # a group alias of the segment says the same, so it is refused too.
-    ("  guests-out: {from: visitors, to: internet, action: allow}\n",
-     "flow guests-out: says what the derived flow egress-guest (egress) says; drop it"),
-])
-def test_a_declared_flow_never_repeats_a_derived_one(copy, flow, problem):
-    copy.append("policy.yml", flow)
-    fails(copy, problem)
+def test_a_declared_flow_never_takes_a_derived_name(copy):
+    copy.append("policy.yml",
+                "  dhcp-office-fw: {from: {segment: guest}, to: {service: dhcp}, action: allow}\n")
+    fails(copy, "flow dhcp-office-fw: the name of a flow the model derives (dhcp); name it "
+                "otherwise")
 
 
 def test_a_flow_to_the_internet_crosses_the_appliance_minus_the_site(site):
@@ -219,11 +214,6 @@ def test_a_broader_declared_flow_loads_and_covers_the_derived_one(site):
                for t in f["terms"]]
     assert {"admin-bastion-admin-icmp", "admin-bastion-remote-icmp",
             "admin-bastion-admin-icmpv6", "admin-bastion-remote-icmpv6"} <= set(forward)
-
-
-def test_a_declared_flow_narrower_than_a_derived_one_is_refused(copy):
-    copy.append("policy.yml", "  desk-out: {from: {host: desk1}, to: internet, action: allow}\n")
-    fails(copy, "flow desk-out: says what the derived flow egress-office (egress) says; drop it")
 
 
 

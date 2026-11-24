@@ -52,7 +52,14 @@ from .load_names import names_of
 from .load_net import host_of, rows_of, segments_of, validate_consoles, validate_hosts
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of
 from .load_people import check_people
-from .load_policy import check_rules, foreign_of, policy_of, validate_policy
+from .load_policy import (
+    check_rules,
+    foreign_of,
+    implicit_off_of,
+    modes_of,
+    policy_of,
+    validate_policy,
+)
 from .load_storage import backups_of, check_storage, storage_of
 from .load_svc import check_forwards, services_of, validate_dhcp, validate_services
 from .load_virt import check_guests, check_mounts, virt_of
@@ -82,7 +89,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm", "release"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller", "search", SITE_ROLES, "site_ca")):
+                      "shared_slots", "controller", "search", SITE_ROLES, "site_ca", "policy")):
         return None
     name = c.text(data, "name", where, pattern=NAME)
     if name and name != site_dir.name:
@@ -134,7 +141,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         release=release or "",
         controller=controller, search=c.names(data, "search", where, pattern=DOTTED),
         site_roles=c.text(data, SITE_ROLES, where, default=None),
-        site_ca=c.flag(data, "site_ca", where))
+        site_ca=c.flag(data, "site_ca", where),
+        policy=modes_of(c, data.get("policy"), where))
 
 
 def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
@@ -453,6 +461,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         services=services,
         groups=groups, flows=flows, command_callers=callers,
         foreign=foreign_of(c, data_of(site_dir, "policy.yml")),
+        implicit_off=implicit_off_of(c, data_of(site_dir, "policy.yml")),
         identity=identity_of(c, data_of(site_dir, "identity.yml")),
         storage=storage_of(c, data_of(site_dir, "storage.yml")),
         # dns-zone: a zone's sync job beside the declared ones.

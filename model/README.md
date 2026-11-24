@@ -307,7 +307,11 @@ has members and lying inside them; `connection` checks the rules from it) and
 `search` (domains a short name is also tried in, whole names after the segments' zones and
 the base domain, for a domain that is no segment's zone) and `site_roles` (a relative path
 to the collections directory the sites of one repository share, in place of the site's own
-`collections/`; `doc/model/site-roles.md`). The site has no name prefix: paths, unit, metric and
+`collections/`; `doc/model/site-roles.md`) and `policy` (`{mode?, kinds?}`: how the
+implicit (derived) flows of a kind apply; `mode` `auto` (default), `check` or `manual`;
+`kinds` a kind (a derived flow's origin, `derived.KINDS`) -> its mode where it differs;
+`dhcp` and `egress` are always auto; an unknown kind or mode is refused;
+`doc/model/policy.md#policy-modes`). The site has no name prefix: paths, unit, metric and
 environment names are the product's own (`fundament_host.names`)
 and class tags live in the site's export namespace.
 
@@ -692,7 +696,8 @@ diagrams. `command_callers`: command account -> a group name or `{segment:
 `from: site`; it lies inside `admin-sources` (as the controller does), and
 a key naming no such account is refused. An account `from: site` the site
 names no callers for is inactive: no host carries it, no flow and no slot
-derive.
+derive. `implicit_off`: a list of derived flow names that render nowhere, in every
+mode; a name no derived flow carries is a check finding.
 
 Segment attributes the rules read: `egress: allow|deny`, the routed
 segment's default toward the internet, required on every segment an

@@ -215,15 +215,18 @@ cannot forget or contradict them:
 | `idp-federation` | the IdP | the directory's `ldaps` endpoint ([idp.md#derived-flows-and-slots](idp.md#derived-flows-and-slots)) |
 | `oidc-<service>` | each host carrying a confidential OIDC client, once | the proxy publishing the IdP |
 | `ping-<segment>-<appliance>` | a routed segment | its gateway's echo ([The appliance's own inbound set](#the-appliances-own-inbound-set)) |
+| `dns-zone-<zone>-<resolver>` | every resolver host | each zone's host on its DNS endpoints ([../network.md#dynamic-zones](../network.md#dynamic-zones)) |
+| `ca-<signer>-<segment or host>` | the vpn segments' people and every host with a host certificate | the signer's `https` endpoint ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)) |
 | `egress-<segment>` | a routed segment with `egress: allow` | `internet`, last ([Egress](#egress)) |
 
 Each is `allow`, order class `normal`, sorted after the declared flows,
-carries `Flow.origin`, and narrows its target to the providers, endpoints
-and segments it needs. A declared flow named like a derived one is
-refused; one that says what a derived flow says is refused or covers it
-([Duplicates and coverage](#duplicates-and-coverage)). `all_flows(site)`
-lists every declared and derived flow; `rendered_flows(site)` is what the
-rules are made from.
+carries `Flow.origin`, its kind, and narrows its target to the providers,
+endpoints and segments it needs. A declared flow named like a derived one is
+refused; one that says what a derived flow says takes its place or renders
+beside it ([Duplicates and coverage](#duplicates-and-coverage)).
+`all_flows(site)` lists every declared and derived flow; `rendered_flows(site)`
+is what the rules are made from: the derived flows that are applied
+([Policy modes](#policy-modes)).
 
 A client flow (dhcp, pxe, dns, ntp) is one per provider host, `<provider>`
 being the host; the service is appended only where one host serves two of
@@ -252,15 +255,16 @@ segment, and an ICMP flow narrowed to some types never holds one that
 admits all.
 
 - A declared allow with the derived flow's effect, order class `normal`
-  (`derived.DERIVED_ORDER`) and no `log`, whose atoms all lie within one
-  derived flow's is a duplicate and refused, naming the derived flow. An
-  explicit `order: normal` is that effect too. A command account's caller
-  flow is never such a twin: it admits one forced command, a declared
-  flow a session, and only the declared one is a path for `connection`
-  ([virt.md#connection](virt.md#connection)). A declared ssh flow equal
-  to a caller flow therefore loads; coverage in rendering is unchanged
-  (an equal flow covers nothing, a broader one may still take the caller
-  flow's place, which admits the same).
+  (`derived.DERIVED_ORDER`), no `log` and both places, whose atoms all lie
+  within one derived flow's is a twin: it loads, renders, and is a check
+  finding naming the derived flow ("flow X equals implicit Y; delete X", or
+  "lies within"). An equal twin takes the derived flow's place; a narrower
+  one renders beside it, since allows add up and the union is the derived
+  flow. An explicit `order: normal` is that effect too. Only a kind in auto
+  has twins: in check or manual the declared flow is the statement. A
+  command account's caller flow is never a twin: it admits one forced
+  command, a declared flow a session, and only the declared one is a path
+  for `connection` ([virt.md#connection](virt.md#connection)).
 - A narrower declared allow with `log: true` or in `early` or `late` says
   something the derived flow does not (it is logged, or ordered
   elsewhere): it loads and renders beside the derived flow. This is how a
@@ -269,21 +273,21 @@ admits all.
 - A declared allow broader than a derived flow, in order class `early` or
   `normal`, loads and covers every derived flow whose atoms it holds
   whole, each of the derived flow's per-family atoms inside the declared
-  flow's. `derived.covered(site, derived)` names the covered flows.
+  flow's. `derived.implicit_flows(site)` names the covering flow.
 - A `late` declared flow covers nothing: it renders after the derived
   flows, so it cannot stand in for one.
-- The DHCP flow is never covered (`derived.KEPT_ORIGINS`): its broadcast
-  rules ([The DHCP flow](#the-dhcp-flow)) are more than its atoms.
+- The DHCP and gateway echo flows are never covered
+  (`derived.KEPT_ORIGINS`): the broadcast rules ([The DHCP flow](#the-dhcp-flow))
+  and the gateway's own address on the clients' segment are more than
+  their atoms.
 
 Covering is a rendering choice, not a model one. `all_flows(site)` keeps
-every declared and derived flow, covered ones included: it is the model's
-statement of what reaches what, and every consumer but the renderers
-(reboot dependencies, `operations.dependents`, among them) reads it whole,
-so a covered caller flow keeps its dependency.
-`fundament_model.rendered_flows(site)` omits the covered derived flows; it
-is what the rule layer reads (`flows_to`, `flows_between_segments`, the
-rule order) and the Aerleon export with it, so no renderer writes a
-covered rule twice.
+every declared and derived flow, covered, off and unapplied ones included: it
+is the model's statement of what reaches what.
+`fundament_model.rendered_flows(site)` omits the derived flows that are not
+applied; it is what the rule layer reads (`flows_to`, `flows_between_segments`,
+the rule order, `connection`) and the Aerleon export with it, so no renderer
+writes a covered rule twice.
 
 Typical cases: a site's admin ssh flow from `admin-sources` to every
 host's sshd covers the derived caller flows of the diag agent
@@ -292,8 +296,11 @@ segment to its `dns` or `ntp` service as a whole admits the providers'
 addresses on every segment, more than the derived per-segment flow, so it
 loads and covers that one; an operators' flow to a whole segment covers
 the derived resolver, time server and boot flows to providers inside it.
-A deny is never checked against derived flows: it is the site's to
-order ([Egress](#egress)).
+A declared deny is matched before every derived allow ([Rules](#rules)); one
+that holds all of an applied derived flow, where that flow's traffic is
+matched, is a check finding ("flow X blocks all of implicit Y; list Y in
+implicit_off if meant") until the site lists the derived flow in
+`implicit_off`. A deny that blocks part of one is no finding.
 
 ### The DHCP flow
 
@@ -314,6 +321,51 @@ per server interface on the flow's segment and matched on that interface:
 unicast rule), so each broadcast is a term of its own. The flow has no
 IPv6 rule. PXE needs no broadcast rule: TFTP after the offer is unicast to
 the boot provider.
+
+## Policy modes
+
+Implicit flows are the derived flows; a kind is a derived flow's origin
+(`derived.KINDS`): `dhcp`, `pxe`, `dns`, `ntp`, `gateway-echo`, `scrape`,
+`command-account`, `proxy`, `idp-federation`, `oidc`, `dns-zone`, `ca`,
+`egress`. site.yml `policy` sets how a kind applies:
+
+```yaml
+policy: {mode: auto, kinds: {scrape: manual, proxy: check}}
+```
+
+- `auto`, the default where the key is absent: the kind's flows render as
+  above.
+- `manual`: the kind's flows render nowhere; the site writes its own. One
+  check finding per kind with relations no declared allow holds ("policy:
+  kind scrape is manual, 3 relations have no flow").
+- `check`: rendered as in manual; one check finding per such relation,
+  naming the policy.yml row that would admit it. The row is named
+  `explicit-<flow>`, since a declared flow cannot carry a derived name.
+- `dhcp` and `egress` are always auto: the broadcast rules of a pool cannot be
+  stated by a flow, and `egress: allow` is the site's own statement already. A
+  `kinds` entry setting either to another mode is refused, as is an unknown
+  kind or mode.
+
+A declared allow that holds a relation whole silences its finding in check
+and manual. The gateway echo flow is held by no declared flow
+([Duplicates and coverage](#duplicates-and-coverage)); its finding goes with
+`implicit_off`.
+
+policy.yml `implicit_off` is a list of derived flow names (a list, since YAML
+reads a bare `off` as false). Such a flow renders nowhere, in every mode; to
+replace one, switch it off and declare a flow under another name. A name no
+derived flow carries is a check finding, not a refusal, so a product rename
+cannot stop a load.
+
+The rule to remember:
+
+1. An allow you write that holds an implicit one takes its place.
+2. A deny you write is matched before any implicit allow.
+3. To remove one implicit flow, name it in `implicit_off`; nothing else changes it.
+
+`fundament doc` lists every implicit flow on `flows/implicit.md` with its
+kind, what it follows from, its kind's mode and its state, and a column
+Source ("explicit" or "implicit <kind>") on each firewall page.
 
 ## Admin sources
 

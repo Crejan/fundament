@@ -451,6 +451,14 @@ class Catalogue:
 
 
 @dataclass(frozen=True)
+class PolicyModes:
+    """site.yml `policy`: how the implicit flows of a kind (a derived flow's origin) apply.
+    `auto` renders them, `check` and `manual` render none and report what lacks a flow."""
+    mode: str = "auto"
+    kinds: dict[str, str] = field(default_factory=dict)  # kind -> mode where it differs
+
+
+@dataclass(frozen=True)
 class SiteInfo:
     name: str
     base_domain: str
@@ -476,6 +484,7 @@ class SiteInfo:
     # site-ca: the site's own CA in the secret store, an X.509 and an SSH one, signing on the
     # controller: hosts' TLS and SSH host certificates, VPN client certificates.
     site_ca: bool = False
+    policy: PolicyModes = field(default_factory=PolicyModes)
 
 
 @dataclass(frozen=True)
@@ -1317,6 +1326,8 @@ class Site:
     observability: Observability
     # policy.yml command_callers: account -> the group or segment its callers come from.
     command_callers: dict[str, Ref] = field(default_factory=dict)
+    # policy.yml implicit_off: derived flows the site switched off by name.
+    implicit_off: tuple[str, ...] = ()
     dns_records: tuple[dict[str, Any], ...] = ()  # declared public records
     dns_remove: tuple[dict[str, str], ...] = ()  # withdrawn public records, deleted where allowed
     cloud: Cloud = field(default_factory=Cloud)
