@@ -27,9 +27,9 @@ RUN = "import sys; from fundament_host.ptpprobe import main; sys.exit(main())"
 # by two producers, a prompt without a newline, a second one, then frames.
 SAMPLE = '''#!PYTHON
 import os, sys, time
-print('0: GV-5280 (IDS GigE Vision @ "lab1" [192.168.1.2]; Proxy layer)')
-print('1: GV-5280 (IDS GigE Vision @ "lab1" [192.168.1.2]; GEV producer)')
-print('2: GV-5280 (IDS GigE Vision @ "lab2" [192.168.2.2]; GEV producer)')
+print('0: GV-5280 (IDS GigE Vision @ "lab1" [192.0.2.2]; Proxy layer)')
+print('1: GV-5280 (IDS GigE Vision @ "lab1" [192.0.2.2]; GEV producer)')
+print('2: GV-5280 (IDS GigE Vision @ "lab2" [198.51.100.2]; GEV producer)')
 sys.stdout.write("Select camera index: ")
 sys.stdout.flush()
 index = sys.stdin.readline().strip()
@@ -160,8 +160,8 @@ def test_the_host_alone_can_be_read_without_the_sdk(tmp_path):
 
 
 def test_the_ports_are_this_hosts_own_and_not_another_hosts_literal(tmp_path):
-    """The default was `lab1 lab2 lab3`, thalia's ports, in the program: on
-    speio it measured three ports that do not exist and never its one."""
+    """The default was `lab1 lab2 lab3`, host1's ports, in the program: on
+    host2 it measured three ports that do not exist and never its one."""
     rc, out, _err, _told = probe(tmp_path, "--host-only", "-w", "0.1",
                                  settings={"ports": ["lab7", "lab8"]})
     assert [line.split()[0] for line in out.splitlines() if " camera " in line] == ["lab7", "lab8"]
