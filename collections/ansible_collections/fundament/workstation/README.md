@@ -13,5 +13,6 @@ site provides: `doc/workstation.md`; options of each role: `ansible-doc -t role`
 | `camera-host` | `camera-host` | `gige_camera` |
 | `license-server` | `license-server` | `dcv_license_server` |
 | a `seat-manager` service | `base` | `seat_manager` |
+| a `player` service | `base` | `player` |
 
 No playbook: the source's driver refresh is the converge of `nvidia_desktop` by tag.

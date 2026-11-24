@@ -1,0 +1,5 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+player_sample_interval: 1s
+player_ready_retries: 10
+player_ready_delay: 1

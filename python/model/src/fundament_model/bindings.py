@@ -3301,19 +3301,24 @@ def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
 # --- approvals: the broker page (fundament.identity.approval_broker) ---
 
 
+def _release(site: Site, host: str, svc: Any) -> Any:
+    """The approval tools' archive a service's binding states, or the refusal its finding names."""
+    # profile_table imports the catalogue, which imports us
+    from .profile_table import unstated_params
+
+    return (Refusal(unstated_params(site, host)[f"{svc.name}.release"])
+            if "release" in svc.unstated else dict(svc.params["release"]))
+
+
 def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
     """The broker's release, listeners, TLS paths and limits, the site file and directory.json,
     the approvals CA's and its own key's public halves, its key's slot, and the persons'
     certificates the CA issues (doc/model/approvals.md)."""
-    # profile_table imports the catalogue, which imports us
-    from .profile_table import unstated_params
-
     require_host(site, host)
     svc = _service_on(site, host, APPROVAL_BROKER)
     params = svc.params
     key_ref = f"service/{svc.name}/{BROKER_KEY}"
-    release: Any = (Refusal(unstated_params(site, host)[f"{svc.name}.release"])
-                    if "release" in svc.unstated else dict(params["release"]))
+    release = _release(site, host, svc)
     directory: Any = {}
     if backend(site) != "local":
         directory = Refusal(f"host {host}: on a {backend(site)} site directory.json comes from "
@@ -3346,3 +3351,13 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
             for purpose, principal in zip(CERTIFIED, approval_principals(s["login"]),
                                           strict=True)],
     }
+
+
+# --- approvals: the root daemon of p-layer (fundament.workstation.player) ---
+
+
+def bind_player(site: Site, host: str) -> dict[str, Any]:
+    """The root daemon's release; the service process's inputs come when it is built
+    (doc/model/approvals.md)."""
+    require_host(site, host)
+    return {"player_release": _release(site, host, _service_on(site, host, "player"))}

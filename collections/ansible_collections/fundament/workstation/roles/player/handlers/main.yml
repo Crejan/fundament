@@ -1,0 +1,43 @@
+---
+# One chain on one topic, in this order. The journal line "serving on" comes before the bind, so
+# only an answer on the view socket says the daemon serves.
+- name: "player: restart the daemon"
+  listen: "player: restart"
+  ansible.builtin.systemd_service:
+    name: "{{ player_unit }}"
+    state: restarted
+    daemon_reload: true
+  when: not (ansible_check_mode and (player_unit_file | default({})) is changed)
+
+# The daemon serves only a loopback Host, which this URL sends.
+- name: "player: ask the daemon over its view socket"
+  listen: "player: restart"
+  ansible.builtin.uri:
+    url: http://localhost/api/host
+    unix_socket: "{{ player_socket }}"
+    status_code: 200
+  register: player_answer
+  failed_when: false
+  until: player_answer.status | default(-1) == 200
+  retries: "{{ player_ready_retries }}"
+  delay: "{{ player_ready_delay }}"
+  when: not ansible_check_mode
+
+- name: "player: read the daemon's own lines"
+  listen: "player: restart"
+  ansible.builtin.command:
+    argv: [journalctl, --unit, "{{ player_unit }}", --lines, "20", --no-pager, --output, cat]
+  register: player_journal
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode and player_answer.status | default(-1) != 200
+
+- name: "player: assert the daemon answers on its view socket"
+  listen: "player: restart"
+  ansible.builtin.assert:
+    that: player_answer.status | default(-1) == 200
+    fail_msg: >-
+      {{ player_unit }} does not answer GET /api/host on {{ player_socket }}
+      ({{ player_answer.msg | default('no answer') }}); its journal:
+      {{ player_journal.stdout_lines | default([]) }}
+  when: not ansible_check_mode

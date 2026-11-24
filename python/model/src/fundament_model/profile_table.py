@@ -192,6 +192,7 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     # step-ca: the host of the site's one ca service.
     "ca_provider": lambda site, host: _provides_type(site, host, "ca"),
     "approval_broker_provider": lambda site, host: _provides_type(site, host, "approval-broker"),
+    "player_provider": lambda site, host: _provides_type(site, host, "player"),
     "diag": lambda site, host: bool(diag_nouns(site, host)),
     "realm_member": realm_member,
     "realm_ca_consumer": realm_ca_consumer,

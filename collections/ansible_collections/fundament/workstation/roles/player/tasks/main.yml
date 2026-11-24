@@ -1,0 +1,79 @@
+---
+# The root daemon `player serve` of p-layer, in the order of the tools' install document (section
+# 10). The unit makes /run/p-layer and the daemon its view socket; the role makes neither.
+
+# Refuses a malformed release before anything is installed, then takes the archive; on a host
+# that also runs the broker, the same copy and unpack.
+- name: Take the release
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+  vars:
+    release_archive_release: "{{ player_release }}"
+    release_archive_members: [bin/player, contrib/p-layer/p-layer.service]
+
+- name: Say what the real run does with the new archive
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the archive is not on the host yet; the real run installs player and the
+      unit from it, checks the settings with player check and starts the daemon
+  register: player_release_new
+  changed_when: true
+  when: ansible_check_mode and release_archive_new
+
+# A copy compares content, so the binary changes, and the restart runs, exactly when its bytes do.
+- name: Install the daemon
+  ansible.builtin.copy:
+    src: "{{ release_archive_unpacked }}/bin/player"
+    dest: "{{ player_binary }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  notify: "player: restart"
+  when: not (ansible_check_mode and player_release_new is changed)
+
+- name: Install the unit from the release, unchanged
+  ansible.builtin.copy:
+    src: "{{ release_archive_unpacked }}/contrib/p-layer/p-layer.service"
+    dest: "/etc/systemd/system/{{ player_unit }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  register: player_unit_file
+  notify: "player: restart"
+  when: not (ansible_check_mode and player_release_new is changed)
+
+# The file stands alone and root runs the check, so a refused file never replaces the old one.
+# Check mode does not validate.
+- name: Write the settings
+  ansible.builtin.template:
+    src: p-layer.toml.j2
+    dest: /etc/p-layer.toml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/local/bin/player check --config %s
+  notify: "player: restart"
+
+- name: Say that the real run enables and starts the daemon
+  ansible.builtin.debug:
+    msg: "check mode: {{ player_unit }} is new; the real run enables and starts it"
+  when: ansible_check_mode and (player_unit_file is changed or player_release_new is changed)
+
+- name: Enable the daemon's unit
+  ansible.builtin.systemd_service:
+    name: "{{ player_unit }}"
+    enabled: true
+    daemon_reload: true
+  register: player_enabled
+  when: not (ansible_check_mode and (player_unit_file is changed or player_release_new is changed))
+
+# A daemon that is down although nothing changed is started through the same handlers, so the
+# view socket is asked after it too.
+- name: Start a daemon that is not running through the handlers
+  ansible.builtin.debug:
+    msg: "{{ player_unit }} is {{ (player_enabled.status | default({})).ActiveState | default('active') }}; the handlers start it"
+  changed_when: true
+  notify: "player: restart"
+  when: (player_enabled.status | default({})).ActiveState | default('active') != 'active'

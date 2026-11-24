@@ -1,0 +1,6 @@
+---
+# The tools' own names (their install document, section 2), not inputs: the shipped unit names
+# the binary and the runtime directory, and the daemon's default settings path is this one.
+player_unit: p-layer.service
+player_binary: /usr/local/bin/player
+player_socket: /run/p-layer/p-layer.sock
