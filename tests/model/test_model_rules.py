@@ -85,7 +85,8 @@ def test_derived_flows_follow_the_declared_ones(site):
         "command-diag-agent-desk1", "command-diag-agent-dir1", "command-diag-agent-hv1",
         "command-diag-agent-jump",
         "command-diag-agent-spoke1", "command-diag-agent-store", "proxy-proxy-handbook",
-        "proxy-proxy-login", "idp-federation", "oidc-handbook", "egress-office", "egress-guest"]
+        "proxy-proxy-login", "idp-federation", "oidc-handbook", "share-homes", "share-scratch",
+        "egress-office", "egress-guest"]
     assert all(f.position >= len(site.flows) and f.order == "normal" for f in derived)
     pxe = next(f for f in derived if f.name == "pxe-admin-hv1")
     assert (pxe.hosts, pxe.segments, pxe.origin) == (("hv1",), ("admin",), "pxe")

@@ -16,6 +16,8 @@ from fundament_model import (
 )
 from fundament_model._check import Check
 from fundament_model.bindings import bind_lxc_container
+from fundament_model.derived import rendered_flows
+from fundament_model.entities import Ref
 from fundament_model.guests import ClusterPeer, Connection, GuestMount, MemoryBudget, Nic
 from fundament_model.inventory import unreachable_targets
 from fundament_model.load_virt import placement_of
@@ -385,23 +387,26 @@ def _backend_guest(copy, kind: str = "container") -> None:
 
 def test_a_guest_behind_a_host_only_bridge_is_reached_through_its_parent(copy):
     """fix-17: the controller routes to no host-only bridge, so a guest on one alone is never
-    a direct address: its parent is the jump where the guest's rules admit the parent there,
-    else a container falls back to pct."""
+    a direct address: its parent is the jump where the guest's rules admit the parent there
+    (the implicit jump flow, from the parent's one address there), else a container falls
+    back to pct."""
     _backend_guest(copy)
-    assert connection(copy.load(), "back1") == Connection("pct", "192.0.2.10", "hv1")
-    copy.append("policy.yml", "  hv1-to-back1: {from: {host: hv1}, to: {service: sshd}, "
-                              "action: allow}\n")
     site = copy.load()
     assert connection(site, "back1") == Connection("ssh", "198.51.100.4", "hv1")
+    jump = next(f for f in rendered_flows(site) if f.name == "jump-hv1-back1")
+    assert jump.source == Ref("address", "hv1/backend")
     # A carrier reached through its parent is no carrier: a jump has one hop.
     copy.replace("hosts/robot1.yml", "reach: {via: jump}", "reach: {via: back1}")
     found = unreachable_targets(copy.load())["robot1"]
     assert (found.via, found.rule) == ("back1", "back1 is reached through hv1 itself, and a "
                                                 "jump has one hop")
+    copy.append("site.yml", "policy: {kinds: {jump: manual}}\n")
+    assert connection(copy.load(), "back1") == Connection("pct", "192.0.2.10", "hv1")
 
 
 def test_a_vm_behind_a_host_only_bridge_without_a_hop_is_refused(copy):
     _backend_guest(copy, kind="vm")
+    copy.append("site.yml", "policy: {kinds: {jump: manual}}\n")
     with pytest.raises(ModelError, match=re.escape(
             "back1: the controller reaches no ssh endpoint on it, and it is no container to "
             "reach through its node (198.51.100.4: backend is routed from no other segment")):

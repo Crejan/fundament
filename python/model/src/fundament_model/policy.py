@@ -39,6 +39,7 @@ from .errors import ModelError
 from .hostnet import default_of
 from .memo import per_site
 from .query import endpoint_segments, providers
+from .relations import atoms, within
 from .resolve import host_addresses, router, site_addresses
 from .sources import Network, Source, ref_sources
 
@@ -508,22 +509,20 @@ def _forward_sources(site: Site, fwd: Forward) -> list[Network]:
 
 def unadmitted_forwards(site: Site) -> list[str]:
     """The check findings of a forward limited to a source (not `any`) whose IPv4 prefixes
-    no allow rule of the provider's own rule set (`flows_to`: declared and derived flows,
-    to the service or to the provider's segment) admits on the forwarded endpoint."""
+    no rendered allow flow at the provider's own firewall holds (`relations.within`: to the
+    service or to the provider's segment) on the forwarded endpoint."""
+    admitting = [a for f in rendered_flows(site) if f.action == "allow" and AT_HOST in f.at
+                 for a in atoms(site, f)]
     out = []
     for svc in sorted(site.services.values(), key=lambda s: s.name):
         for fwd in svc.forwards:
             if fwd.source == Ref("group", ANY):
                 continue
             ep, _, provider, target = _forward_ends(site, svc, fwd)
-            to, port = ipaddress.ip_address(target.address), ep.ports.first
-            admitted = [n for r in flows_to(site, provider) if r.action == "allow"
-                        and r.family == 4 and r.proto in (ep.proto, "any")
-                        and (r.ports is None or r.ports.first <= port <= r.ports.last)
-                        and (not r.destinations or any(to in n for n in _nets(r.destinations)))
-                        for n in _nets(r.sources)]
+            to = ("net", ipaddress.ip_network(f"{target.address}/32"))
+            port = PortRange(ep.ports.first, ep.ports.first)
             missing = [str(p) for p in sorted(set(_forward_sources(site, fwd)))
-                       if not any(p.subnet_of(n) for n in admitted)]
+                       if not within((p, to, ep.proto, port, ()), admitting)]
             if missing:
                 out.append(f"service {svc.name}: forward {fwd.endpoint} via {fwd.via} port "
                            f"{fwd.port}: no flow from {fwd.source.kind} {fwd.source.name} "

@@ -164,3 +164,7 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | Flow | Action | Family | Proto | Ports | From | To | Order | Source |
 |---|---|---|---|---|---|---|---|---|
 | roam-files | allow | 4 | tcp | 445 | 192.0.2.128/27 | 198.51.100.66/32 | normal | explicit |
+| share-family | allow | 4 | tcp | 445 | 198.51.100.64/26 | 198.51.100.66/32 | normal | implicit share |
+| share-family | allow | 6 | tcp | 445 | 2001:db8:1:20::/64 | 2001:db8:1:20::66/128 | normal | implicit share |
+| share-family-nfs | allow | 4 | tcp | 2049 | 198.51.100.64/26 | 198.51.100.66/32 | normal | implicit share |
+| share-family-nfs | allow | 6 | tcp | 2049 | 2001:db8:1:20::/64 | 2001:db8:1:20::66/128 | normal | implicit share |

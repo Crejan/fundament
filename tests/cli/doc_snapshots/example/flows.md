@@ -288,6 +288,8 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | proxy-proxy-login | proxy | host jump | service login | tcp/8080 | The proxy proxy reaches login. | auto | applied |
 | idp-federation | idp-federation | host store | service directory | tcp/636 | The IdP reads the directory it federates. | auto | applied |
 | oidc-handbook | oidc | host store | service proxy | tcp/443 | handbook reaches the IdP's public front. | auto | applied |
+| share-homes | share | group staff | service files | tcp/2049 | The clients of homes, user-scratch mount from store. | auto | off (implicit_off) |
+| share-scratch | share | segment office | service files | tcp/2049 | The clients of scratch mount from store. | auto | covered by staff-to-files |
 | egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | egress-guest | egress | segment guest | internet | any | guest reaches the internet; its egress is allow. | auto | applied |
 <!-- flows/index.md -->
@@ -369,6 +371,8 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | ntp-admin-fw | segment admin | service time | udp/123 | ntp |
 | command-wiki-mirror-jump | group operators | service bastion | tcp/22 | command-account |
 | command-diag-agent-jump | segment admin | service bastion | tcp/22 | command-account |
+| share-homes | group staff | service files | tcp/2049 | share |
+| share-scratch | segment office | service files | tcp/2049 | share |
 <!-- flows/ntp.md -->
 # Flows: ntp
 

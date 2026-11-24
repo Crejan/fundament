@@ -272,8 +272,8 @@ def storage_rows(site: Site) -> dict[str, list[dict[str, Any]]]:
 # --- hosts ---------------------------------------------------------------------------------
 
 def _sources_host(site: Site, ref: Ref, host: str) -> bool:
-    if ref.kind == "host":
-        return ref.name == host
+    if ref.kind in ("host", "address"):
+        return ref.name.partition("/")[0] == host
     if ref.kind == "group" and ref.name in site.groups:
         group = site.groups[ref.name]
         return host in group.hosts or any(

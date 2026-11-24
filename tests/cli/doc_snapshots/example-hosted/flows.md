@@ -25,7 +25,9 @@ mode of its kind and its state: applied, covered by a declared flow, off (policy
 `implicit_off`), or not applied (its kind in check or manual). A declared allow that holds
 an implicit one takes its place; a declared deny is matched before any implicit allow.
 
-None.
+| Flow | Kind | From | To | Ports | Follows from | Mode | State |
+|---|---|---|---|---|---|---|---|
+| share-shared-nfs | share | segment office | service nfsfiles | tcp/2049 | The clients of shared-nfs, scratch mount from docs. | auto | covered by admin-ssh |
 <!-- flows/index.md -->
 # Flows
 
@@ -36,3 +38,9 @@ None.
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
 | admin-ssh | general | group admin-sources | segment office | allow | any | normal | router, host |
+
+## Covered, rendered nowhere
+
+| Flow | From | To | Ports | Derived |
+|---|---|---|---|---|
+| share-shared-nfs | segment office | service nfsfiles | tcp/2049 | share |

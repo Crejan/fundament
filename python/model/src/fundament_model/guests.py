@@ -355,7 +355,7 @@ def reach_hop(site: Site, host: str) -> tuple[Address, Address] | None:
     return (rec, carrier[rec.segment]) if rec is not None else None
 
 
-def _controller_segments(site: Site) -> set[str]:
+def controller_segments(site: Site) -> set[str]:
     """The segments the controller's path reaches: its own and, where it sits on one the
     appliance routes, every routed one."""
     if site.info.controller is None:
@@ -373,7 +373,7 @@ def _parent_hop(site: Site, host: str) -> Connection | None:
     controller routes to, or no such hop admits it."""
     addrs = site_addresses(site)
     own = host_addresses(addrs, host)
-    if not own or {a.segment for a in own} & _controller_segments(site):
+    if not own or {a.segment for a in own} & controller_segments(site):
         return None
     svc = ssh_service(site, host)
     if svc is None:

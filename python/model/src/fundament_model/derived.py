@@ -1,8 +1,9 @@
 """Flows the model derives: what a mechanism needs to reach that no site writes down.
 
 DHCP and PXE clients reach their segment's provider; a routed segment pings its
-gateway; the metrics server reaches every scrape target; a segment with `egress:
-allow` reaches the internet. Each
+gateway; the metrics server reaches every scrape target; a share's clients reach its
+server; a guest the controller does not route to is reached through its parent (the last
+two in `relations`); a segment with `egress: allow` reaches the internet. Each
 derived (implicit) flow is an `allow` in the `normal` order class, after every declared
 flow, with `origin` (its kind) naming what it came from and its target narrowed to the
 providers, endpoints and segments it needs. site.yml `policy` says per kind whether its
@@ -17,27 +18,23 @@ from dataclasses import dataclass
 
 from .ca import CA_TYPE
 from .ca import flows as ca_flows
-from .destinations import destinations
 from .dns_zone import ZONE_TYPE, resolver_hosts
 from .entities import (
     AT_HOST,
     AT_ROUTER,
     FLOW_PLACES,
-    ICMP_FAMILY,
     INTERNET,
     Flow,
     FlowPort,
-    PortRange,
     Ref,
     Segment,
     Site,
 )
-from .errors import ModelError
 from .idp import gate_services, idp_service, sso_services
 from .people import account_hosts, command_blocks, directory_services
 from .query import providers, scrape_via, serving, ssh_service
+from .relations import Atom, Proposal, atoms, holds, jumps, proposal, shares
 from .resolve import Address, router, site_addresses
-from .sources import Network, ref_sources
 
 # The product types whose providers a host is pointed at (resolver, time server).
 SERVER_TYPES = ("dns", "ntp")
@@ -48,7 +45,7 @@ SCRAPER_TYPE = "prometheus"
 COMMAND_ORIGIN = "command-account"  # a forced-command account's callers: no admin path
 # The kinds of implicit flow, each a derived flow's origin, and the modes a kind takes.
 KINDS = ("dhcp", "pxe", "dns", "ntp", "gateway-echo", "scrape", COMMAND_ORIGIN, "proxy",
-         "idp-federation", "oidc", ZONE_TYPE, CA_TYPE, "egress")
+         "idp-federation", "oidc", ZONE_TYPE, CA_TYPE, "share", "jump", "egress")
 MODES = ("auto", "check", "manual")
 # Kinds that render in every mode, and why.
 FIXED_KINDS = {
@@ -231,7 +228,7 @@ def _signer(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
 
 # The egress flows last, so they follow every declared and derived flow.
 CONTRIBUTORS: list[Contributor] = [_clients, _gateway_echo, _scrapes, _callers, _proxies, _idp,
-                                   _zones, _signer, _egress]
+                                   _zones, _signer, shares, jumps, _egress]
 
 
 def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
@@ -246,45 +243,6 @@ def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
 # Derived flows whose rules hold more than their atoms (the DHCP broadcast, the gateway's
 # own address on the clients' segment): never dropped as covered.
 KEPT_ORIGINS = frozenset({"dhcp", "gateway-echo"})
-# One piece of what a flow admits, in one family: a source prefix, a destination, a
-# protocol, its ports and its ICMP types (empty: all). A destination is a kind and a
-# prefix: `net` an address or a segment's prefix, `internet` every address outside the
-# site's prefixes, `interface:<host>/<name>` an interface without an address.
-Atom = tuple[Network, tuple[str, Network], str, PortRange | None, tuple[str, ...]]
-
-
-def _atoms(site: Site, flow: Flow) -> list[Atom]:
-    """The flow's effective rules as atoms, the same destinations the rule layer renders;
-    a group alias and its members give the same atoms."""
-    try:
-        sources = [s.network for s in ref_sources(site, flow.source)]
-    except ModelError:
-        return []  # an unknown source, refused by the reference checks
-    out = []
-    for d in destinations(site, flow):
-        if ICMP_FAMILY.get(d.proto, d.network.version) != d.network.version:
-            continue  # ICMP and ICMPv6 each exist in one family only
-        kind = (f"interface:{flow.target.name}" if d.anywhere
-                else f"fqdn:{d.fqdn}" if d.fqdn
-                else INTERNET if d.segment == INTERNET else "net")
-        out += [(net, (kind, d.network), d.proto, d.ports, d.icmp_types)
-                for net in sources if net.version == d.network.version]
-    return out
-
-
-def _within(atom: Atom, others: list[Atom]) -> bool:
-    net, (kind, dest), proto, ports, types = atom
-    return any(kind == k and dest.subnet_of(d) and net.subnet_of(n)
-               and (p == "any" or (p == proto and (not t or (types and set(types) <= set(t)))))
-               and (r is None or (ports is not None and r.first <= ports.first
-                                  and ports.last <= r.last))
-               for n, (k, d), p, r, t in others if n.version == net.version)
-
-
-def _subset(mine: list[Atom], theirs: list[Atom]) -> bool:
-    return bool(mine) and all(_within(a, theirs) for a in mine)
-
-
 def kind_mode(site: Site, kind: str) -> str:
     """The mode of a kind: site.yml `policy kinds`, else `policy mode`; dhcp and egress
     are always auto (FIXED_KINDS)."""
@@ -310,7 +268,7 @@ class Implicit:
 
 def _declared_atoms(site: Site) -> list[tuple[Flow, list[Atom]]]:
     if "declared-atoms" not in site.cache:
-        site.cache["declared-atoms"] = [(f, _atoms(site, f)) for f in site.flows]
+        site.cache["declared-atoms"] = [(f, atoms(site, f)) for f in site.flows]
     return site.cache["declared-atoms"]
 
 
@@ -327,18 +285,18 @@ def _twin_of(flow: Flow) -> bool:
 
 
 def _twins(site: Site, derived: list[tuple[Flow, list[Atom]]]
-           ) -> dict[str, tuple[Flow, Flow, bool]]:
-    """Declared flow -> (it, the derived flow it lies within, whether they are equal). A
-    command account's caller flow is never a twin: it admits one forced command, the
-    declared flow a session (connection reads only the latter)."""
+           ) -> dict[str, list[tuple[Flow, Flow, bool]]]:
+    """Declared flow -> every (it, a derived flow it lies within, whether they are equal),
+    the equal ones first. A command account's caller flow is never a twin: it admits one
+    forced command, the declared flow a session (connection reads only the latter)."""
     out = {}
     for flow, mine in _declared_atoms(site):
         if not _twin_of(flow):
             continue
-        for twin, theirs in derived:
-            if twin.origin != COMMAND_ORIGIN and _subset(mine, theirs):
-                out[flow.name] = (flow, twin, _subset(theirs, mine))
-                break
+        found = [(flow, twin, holds(mine, theirs)) for twin, theirs in derived
+                 if twin.origin != COMMAND_ORIGIN and holds(theirs, mine)]
+        if found:
+            out[flow.name] = sorted(found, key=lambda t: not t[2])
     return out
 
 
@@ -357,10 +315,11 @@ def implicit_flows(site: Site) -> tuple[Implicit, ...]:
     derived allow (policy._ordered), so one that holds all of an applied flow is named."""
     if "implicit" in site.cache:
         return site.cache["implicit"]
-    derived = [(f, _atoms(site, f)) for f in all_flows(site) if f.origin is not None]
+    derived = [(f, atoms(site, f)) for f in all_flows(site) if f.origin is not None]
     declared = _declared_atoms(site)
-    equal = {twin.name: flow.name for flow, twin, same in _twins(site, derived).values()
-             if same and twin.origin not in KEPT_ORIGINS}
+    # Two shares with the same clients derive two equal flows: one declared row equals both.
+    equal = {twin.name: flow.name for found in _twins(site, derived).values()
+             for flow, twin, same in found if same and twin.origin not in KEPT_ORIGINS}
     off = set(site.implicit_off)
     out = []
     for flow, mine in derived:
@@ -370,8 +329,8 @@ def implicit_flows(site: Site) -> tuple[Implicit, ...]:
             continue
         holder = None
         if flow.origin not in KEPT_ORIGINS:
-            holder = next((d.name for d, theirs in declared if _covers(d) and _subset(
-                mine, theirs) and (mode != "auto" or not _subset(theirs, mine))),
+            holder = next((d.name for d, theirs in declared if _covers(d) and holds(
+                theirs, mine) and (mode != "auto" or not holds(mine, theirs))),
                 equal.get(flow.name))
         if holder is not None:
             out.append(Implicit(flow, mode, COVERED, by=holder))
@@ -379,7 +338,7 @@ def implicit_flows(site: Site) -> tuple[Implicit, ...]:
             out.append(Implicit(flow, mode, NOT_APPLIED))
         else:
             block = next((d.name for d, theirs in declared if d.action != "allow"
-                          and _sees_all(d, flow) and _subset(mine, theirs)), None)
+                          and _sees_all(d, flow) and holds(theirs, mine)), None)
             out.append(Implicit(flow, mode, APPLIED, blocked=block))
     site.cache["implicit"] = tuple(out)
     return site.cache["implicit"]
@@ -394,24 +353,12 @@ def check_derived(site: Site, derived: tuple[Flow, ...]) -> list[str]:
             for flow in site.flows if flow.name in by_name]
 
 
-def _ref_text(ref: Ref) -> str:
-    if ref.kind == "group":
-        return ref.name
-    if ref.kind == "internet":
-        return INTERNET
-    if ref.kind == "interface":
-        host, _, name = ref.name.partition("/")
-        return f"{{interface: {{host: {host}, name: {name}}}}}"
-    return f"{{{ref.kind}: {ref.name}}}"
-
-
-def proposed_row(flow: Flow) -> str | None:
-    """The policy.yml flow that would hold a derived flow, named apart from it (a declared
-    flow cannot carry a derived name); None where no row can (KEPT_ORIGINS)."""
-    if flow.origin in KEPT_ORIGINS:
-        return None
-    return (f"explicit-{flow.name}: {{from: {_ref_text(flow.source)}, "
-            f"to: {_ref_text(flow.target)}, action: allow}}")
+def proposed(site: Site) -> list[Proposal]:
+    """The rows that would admit every implicit flow not applied (its kind in check or
+    manual), by name: the content of policy.proposed.yml. A flow no row can state has none."""
+    found = (proposal(site, i.flow) for i in implicit_flows(site) if i.state == NOT_APPLIED
+             and i.flow.origin not in KEPT_ORIGINS)
+    return sorted((p for p in found if p is not None), key=lambda p: p.name)
 
 
 def implicit_findings(site: Site) -> list[str]:
@@ -422,9 +369,9 @@ def implicit_findings(site: Site) -> list[str]:
     names = {i.flow.name for i in found}
     out = [f"policy.yml implicit_off: {name} names no implicit flow; nothing is off"
            for name in site.implicit_off if name not in names]
-    derived = [(i.flow, _atoms(site, i.flow)) for i in found
+    derived = [(i.flow, atoms(site, i.flow)) for i in found
                if i.mode == "auto" and i.state != OFF]
-    for flow, twin, same in _twins(site, derived).values():
+    for (flow, twin, same), *_ in _twins(site, derived).values():
         verb = "equals" if same else "lies within"
         out.append(f"policy: flow {flow.name} {verb} implicit {twin.name} ({twin.origin}); "
                    f"delete {flow.name}")
@@ -438,10 +385,12 @@ def implicit_findings(site: Site) -> list[str]:
         if i.mode == "manual":
             manual[i.flow.origin] = manual.get(i.flow.origin, 0) + 1
             continue
-        row = proposed_row(i.flow)
+        row = None if i.flow.origin in KEPT_ORIGINS else proposal(site, i.flow)
         out.append(f"policy: kind {i.flow.origin} is check, implicit {i.flow.name} is not "
-                   "applied; " + (f"the row that admits it: {row}" if row else
-                                  "no flow states it; set the kind to auto"))
+                   "applied; " + (f"the row that admits it: {row.text}" + (
+                       f" (wider than it, also admits {', '.join(row.wider)})"
+                       if row.wider else "") if row else
+                       "no flow states it; set the kind to auto"))
     out += [f"policy: kind {kind} is manual, {n} relations have no flow"
             for kind, n in manual.items()]
     return out

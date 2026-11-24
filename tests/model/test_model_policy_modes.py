@@ -8,7 +8,9 @@ import re
 import pytest
 
 from fundament_model import ModelError, all_flows, flows_between_segments, flows_to
-from fundament_model.derived import rendered_flows
+from fundament_model.derived import proposed, rendered_flows
+from fundament_model.entities import Ref
+from fundament_model.sources import ref_sources
 
 
 def _rules(site) -> list:
@@ -45,9 +47,9 @@ def test_manual_keeps_dhcp_and_egress(copy):
 @pytest.mark.parametrize("setting, problem", [
     ("{kinds: {dhcp: manual}}", "policy kinds dhcp: dhcp is always auto: its broadcast rules"),
     ("{kinds: {egress: check}}", "policy kinds egress: egress is always auto"),
-    ("{kinds: {share: check}}", "policy kinds share: no such kind; the kinds are dhcp, pxe, "
+    ("{kinds: {nfs: check}}", "policy kinds nfs: no such kind; the kinds are dhcp, pxe, "
      "dns, ntp, gateway-echo, scrape, command-account, proxy, idp-federation, oidc, dns-zone, "
-     "ca, egress"),
+     "ca, share, jump, egress"),
     ("{mode: off}", "policy: mode False is not a non-empty string"),
 ])
 def test_a_kind_or_mode_the_product_does_not_offer_is_refused(copy, setting, problem):
@@ -62,10 +64,11 @@ def test_a_check_kind_names_the_row_that_admits_each_relation(copy):
     assert found == [
         "policy: kind proxy is check, implicit proxy-proxy-handbook is not applied; the row "
         "that admits it: explicit-proxy-proxy-handbook: {from: {host: jump}, to: {service: "
-        "handbook}, action: allow}",
+        'handbook}, action: allow, description: "The proxy proxy reaches handbook."}',
         "policy: kind proxy is check, implicit proxy-proxy-login is not applied; the row "
         "that admits it: explicit-proxy-proxy-login: {from: {host: jump}, to: {service: "
-        "login}, action: allow}"]
+        'login}, action: allow, description: "The proxy proxy reaches login."} (wider than '
+        "it, also admits 198.51.100.2/32 tcp/9000)"]
     copy.append("policy.yml", "  " + found[0].split("admits it: ")[1] + "\n")
     site = copy.load()
     assert _policy(site.findings) == found[1:]
@@ -73,7 +76,8 @@ def test_a_check_kind_names_the_row_that_admits_each_relation(copy):
 
 
 def test_implicit_off_drops_exactly_one_flow_and_an_unknown_name_is_a_finding(site, copy):
-    copy.append("policy.yml", "implicit_off: [scrape-store-node-metrics, scrape-nowhere]\n")
+    copy.replace("policy.yml", "implicit_off: [share-homes]",
+                 "implicit_off: [share-homes, scrape-store-node-metrics, scrape-nowhere]")
     off = copy.load()
     assert {f.name for f in rendered_flows(site)} - {f.name for f in rendered_flows(off)} == {
         "scrape-store-node-metrics"}
@@ -106,5 +110,33 @@ def test_a_deny_that_blocks_all_of_an_implicit_flow_is_a_finding_until_acknowled
     assert _policy(copy.load().findings) == [
         "policy: flow no-node-scrape blocks all of implicit scrape-store-node-metrics "
         "(scrape); list scrape-store-node-metrics in implicit_off if meant"]
-    copy.append("policy.yml", "implicit_off: [scrape-store-node-metrics]\n")
+    copy.replace("policy.yml", "implicit_off: [share-homes]",
+                 "implicit_off: [share-homes, scrape-store-node-metrics]")
     assert not _policy(copy.load().findings)
+
+
+def test_the_finding_and_the_proposed_row_are_one_text(copy):
+    """The check finding and policy.proposed.yml render from `relations.proposal`; a row
+    that admits more than its flow says so in both."""
+    copy.append("site.yml", "policy: {kinds: {scrape: check}}\n")
+    site = copy.load()
+    rows = {row.flow.name: row for row in proposed(site)}
+    found = {f.split()[6]: f for f in _policy(site.findings) if "kind scrape is check" in f}
+    assert rows.keys() == found.keys() and len(rows) == 3
+    for name, row in rows.items():
+        assert f"the row that admits it: {row.text}" in found[name]
+        assert bool(row.wider) == ("wider than it" in found[name])
+
+
+def test_a_host_address_on_a_segment_is_that_one_address(site, copy):
+    """{host, segment}: one host's addresses on one segment, where {host} is all of them."""
+    whole = {s.network for s in ref_sources(site, Ref("host", "store"))}
+    one = {s.network for s in ref_sources(site, Ref("address", "store/office"))}
+    assert one and one < whole
+    copy.append("policy.yml", "  store-out: {from: {host: store, segment: office}, "
+                              "to: internet, action: allow}\n")
+    flow = next(f for f in copy.load().flows if f.name == "store-out")
+    assert flow.source == Ref("address", "store/office")
+    copy.replace("policy.yml", "{host: store, segment: office}", "{host: store, segment: guest}")
+    with pytest.raises(ModelError, match="flow store-out from: store has no address on guest"):
+        copy.load()

@@ -54,7 +54,7 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
                 ("log", "order", "description", "category", "at", "ports")):
             continue
         source = ref_of(c, raw["from"], f"{where} from",
-                        ("group", "segment", "host", "foreign", "portal"))
+                        ("group", "segment", "host", "address", "foreign", "portal"))
         target = ref_of(c, raw["to"], f"{where} to",
                         ("service", "segment", "internet", "interface", "foreign", "multicast",
                          "fqdn"))
@@ -200,7 +200,8 @@ def validate_policy(c: Check, site: Site) -> None:
         cycle(name, ())
     for flow in site.flows:
         check_ref(c, site, flow.source, f"flow {flow.name} from")
-        parked = site.hosts.get(flow.source.name) if flow.source.kind == "host" else None
+        parked = site.hosts.get(flow.source.name.partition("/")[0]) \
+            if flow.source.kind in ("host", "address") else None
         if parked is not None and parked.parked:
             c.add(f"flow {flow.name} from: {parked.name} is parked; a parked host is no "
                   "flow source")

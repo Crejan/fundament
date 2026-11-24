@@ -202,6 +202,8 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | ca-signer-roam | ca | segment roam | service signer | tcp/443 | roam reaches the signer signer. | auto | applied |
 | ca-signer-desk1 | ca | host desk1 | service signer | tcp/443 | desk1 reaches the signer signer. | auto | applied |
 | ca-signer-store | ca | host store | service signer | tcp/443 | store reaches the signer signer. | auto | applied |
+| share-family | share | segment office | service smbfiles | tcp/445 | The clients of family mount from store. | auto | applied |
+| share-family-nfs | share | segment office | service nfsfiles | tcp/2049 | The clients of family-nfs, scratch mount from store. | auto | applied |
 | egress-admin | egress | segment admin | internet | any | admin reaches the internet; its egress is allow. | auto | applied |
 | egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | egress-remote | egress | segment remote | internet | any | remote reaches the internet; its egress is allow. | auto | applied |
@@ -214,6 +216,7 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 - [egress](egress.md): 3
 - [gateway-echo](gateway-echo.md): 5
 - [general](general.md): 9
+- [share](share.md): 2
 
 ## Every rendered flow
 
@@ -245,6 +248,8 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | clients-metrics | general | group clients | service spoke-metrics | allow | tcp/9100 | normal | router, host |
 | admin-metrics | general | group admin-sources | service spoke-metrics | allow | tcp/9100 | normal | router, host |
 | seat-license | general | segment office | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
+| share-family | share | segment office | service smbfiles | allow | tcp/445 | normal | router, host |
+| share-family-nfs | share | segment office | service nfsfiles | allow | tcp/2049 | normal | router, host |
 
 ## Covered, rendered nowhere
 
@@ -253,3 +258,25 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | pxe-admin-hv1 | segment admin | service netboot | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | pxe |
 | dns-admin-hv1 | segment admin | service resolver | tcp/53 udp/53 | dns |
 | ntp-admin-hv1 | segment admin | service time | udp/123 | ntp |
+<!-- flows/share.md -->
+# Flows: share
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  segment_office["office<br/>198.51.100.64/26"]
+  service_nfsfiles["nfsfiles<br/>nfs on store"]
+  service_smbfiles["smbfiles<br/>smb on store"]
+  segment_office -->|"share-family-nfs: tcp/2049"| service_nfsfiles
+  segment_office -->|"share-family: tcp/445"| service_smbfiles
+  classDef segment fill:#eef6ff,stroke:#3b82f6
+  classDef service fill:#ecfdf5,stroke:#059669
+  class segment_office segment
+  class service_nfsfiles,service_smbfiles service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| share-family | segment office | service smbfiles | allow | tcp/445 | router, host | share | The clients of family mount from store. |
+| share-family-nfs | segment office | service nfsfiles | allow | tcp/2049 | router, host | share | The clients of family-nfs, scratch mount from store. |

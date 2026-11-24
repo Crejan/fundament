@@ -74,7 +74,9 @@ class AerleonExport:
 
 
 def token(kind: str, name: str) -> str:
-    return f"{kind}-{name}"
+    """A named set; a host's address on a segment (`address`, `<host>/<segment>`) is
+    `address-<host>-<segment>`."""
+    return f"{kind}-{name.replace('/', '-')}"
 
 
 def _addresses(values: list[str]) -> list[dict[str, str]]:
@@ -122,6 +124,10 @@ def _networks(site: Site) -> dict[str, Any]:
         out["site"] = {"values": _addresses(
             [str(p) for s in site.segments.values() for p in (s.prefix, s.prefix6) if p])}
     for flow in flows:
+        if flow.source.kind == "address":
+            host, _, seg = flow.source.name.partition("/")
+            out[token("address", flow.source.name)] = {"values": _addresses(
+                _host_values(site, host, [seg]))}
         if flow.target.kind == "interface":
             host, _, name = flow.target.name.partition("/")
             values = [v for rec in host_addresses(addrs, host) if rec.interface == name
@@ -218,6 +224,8 @@ def _source_tokens(site: Site, flow: Flow, rule: Rule, forward: bool) -> list[st
         elif leaf.kind == "host" and any(a.segment == interface
                                          for a in host_addresses(addrs, leaf.name)):
             out.append(token("host", leaf.name))
+        elif leaf.kind == "address" and leaf.name.endswith(f"/{interface}"):
+            out.append(token("address", leaf.name))
     entering = [s.network for s in ref_sources(site, flow.source) if s.segment == interface]
     # One term per flow and interface: the sources of each of its rules there.
     arriving = dict.fromkeys(v for r in _flow_rules(site, flow) if r.interface == interface

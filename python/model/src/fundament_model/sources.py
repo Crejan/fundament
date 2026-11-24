@@ -1,4 +1,5 @@
-"""Source expansion: a source group, segment or host as the prefixes it stands for."""
+"""Source expansion: a source group, segment, host or one host address as the prefixes it
+stands for."""
 
 from __future__ import annotations
 
@@ -21,11 +22,11 @@ class Source:
 def leaves(site: Site, ref: Ref, _stack: tuple[str, ...] = ()) -> list[Ref]:
     """The segments, hosts, foreign rows and portals a source stands for, groups flattened;
     `any` stays a group reference. Declaration order, no repeats."""
-    if ref.kind in ("segment", "host", "foreign", "portal"):
+    if ref.kind in ("segment", "host", "address", "foreign", "portal"):
         return [ref]
     if ref.kind != "group":
-        raise ModelError([f"a source is a group, a segment, a host, a foreign row or a "
-                          f"portal, not a {ref.kind}"])
+        raise ModelError([f"a source is a group, a segment, a host, a host's address on a "
+                          f"segment, a foreign row or a portal, not a {ref.kind}"])
     if ref.name == ANY:
         return [ref]
     if ref.name not in site.groups:
@@ -50,8 +51,11 @@ def leaf_sources(site: Site, leaf: Ref) -> list[Source]:
     if leaf.kind in ("segment", "portal"):
         seg = site.segments[leaf.name]
         return [Source(seg.name, net) for net in (seg.prefix, seg.prefix6) if net is not None]
+    host, _, seg = leaf.name.partition("/")  # `address`: the one on that segment
     out = []
-    for rec in host_addresses(site_addresses(site), leaf.name):
+    for rec in host_addresses(site_addresses(site), host):
+        if seg and rec.segment != seg:
+            continue
         for addr in (rec.address, rec.address6):
             if addr:
                 out.append(Source(rec.segment, ipaddress.ip_network(addr)))
