@@ -294,7 +294,15 @@ protocol field); two rules of one family with different destinations. The merged
 union of its rules, nothing added.
 A rule's seed is its flow, direction, family set and protocol (`rule-<flow>-in-46-tcpudp`), a
 digest of the rest only where two derive alike; the first converge after the merge writes the new
-rules beside the old per-port ones, which nothing prunes: delete those once by hand.
+rules beside the old per-port ones, which nothing prunes: delete those once by hand. A flow that
+gains a second rule of the same kind (a source behind a gateway host's masquerade, entering on
+the gateway's segment, beside the flow's own segment) moves both onto digests: the old item is
+written anew under the new seed and stays behind under the old one until deleted.
+A source on a segment the box does not see (a container bridge behind a hypervisor that
+masquerades it) arrives as the gateway host's address and is passed as that address on that
+address's segment, the same address the destination host admits
+([model/policy.md](model/policy.md#nat)); a flow to a service a host forwards also passes toward
+the forward's published address.
 
 Order. The derived rules of `rule`, `outbound` and `forward` hold sequences
 `opnsense_converge_sequence_base` + 1 to + N (default 1000) in the model's order; a hand-made rule

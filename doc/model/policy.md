@@ -74,9 +74,20 @@ it arrives as through the appliance, whether the flow renders at the router
 or at the host alone. A source inside the site's prefixes reaches the host
 through the appliance and is translated as above. The
 host and guest ufw rows, the hub firewall's metrics sources and the
-allow-lists built from flow sources read `host_rules`; the appliance's own
-rule set does not, and still needs a pass for the translated address (a flow
-from the gateway host's segment).
+allow-lists built from flow sources read `host_rules`.
+
+The appliance sees the same address. A flow, declared or derived, whose source
+lies on a `masquerade` segment no appliance gateways renders on the appliance
+from the address the source leaves its gateway host with toward each
+destination (the same `gateway_nat` the host admits), on the interface of the
+segment that address lies on. Nothing renders where the gateway does not
+translate (the source stays on a segment the appliance cannot see), where the
+translated address is already a source of the flow on that segment, or where
+the destination lies on that segment. A derived flow does not render this way
+when the translated address lies on a tunnel segment: the gateway is then a
+tunnel peer, and nothing is derived from behind one. The pass carries the flow's
+own direction only; a pass into a tunnel from a source the spokes do not route
+back takes the tunnel NAT as any other.
 
 Behind the tunnel NAT a host cannot tell senders apart: every source the
 appliance passes into the tunnel and translates arrives as its tunnel address,
@@ -177,7 +188,14 @@ site declares still renders.
 
 A block also reaches the appliance toward a segment it does not gateway, since
 a client's default route crosses it; an allow toward one does not, since the way
-there is another host's.
+there is another host's. A source on such a segment crosses as its gateway host's
+address where the gateway masquerades it (see NAT).
+
+A flow to a service, declared or derived, also reaches the address a forward of a
+host other than an appliance publishes it on, on the forward's port, narrowed like
+the flow (endpoints, segments, hosts). The appliance passes toward that address; the
+via host's own firewall takes no rule, since its DNAT passes the traffic, and the
+provider's rule is the flow's own.
 
 A segment behind a WireGuard peer is the exception: a segment no appliance gateways
 that the appliance's own peer entry allows (`hosts/<appliance>.yml`, `peers: [{host,

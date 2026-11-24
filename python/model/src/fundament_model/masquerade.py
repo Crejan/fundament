@@ -13,9 +13,8 @@ from dataclasses import replace
 from typing import Any
 
 from .entities import TUNNEL_TYPES, Site
-from .hostnet import default_of
 from .memo import per_site
-from .policy import Rule, flows_between_segments, flows_to, nat
+from .policy import Rule, flows_between_segments, flows_to, gateway_nat
 from .resolve import host_addresses, router, site_addresses
 
 
@@ -103,37 +102,12 @@ def _tunnel_nat(site: Site) -> list[tuple[Any, Any, Any]]:
     return list(dict.fromkeys(out))
 
 
-def _gateway_nat(site: Site, host: str, source: Any, dest: Any) -> Any:
-    """The address a source on a `masquerade` segment leaves its gateway host with toward
-    a destination: the gateway's address on the interface the packet leaves by (attached to
-    the destination's segment, else its default route) where the masquerade's out interface
-    is that one. The source itself where it is not translated: the destination on the same
-    segment or the gateway itself."""
-    addrs = site_addresses(site)
-    seg = next((s for s in site.segments.values() if s.masquerade
-                and source.version == 4 and source.subnet_of(s.prefix)), None)
-    rec = None if seg is None or dest.subnet_of(seg.prefix) else router(site, addrs, seg.name)
-    if rec is None or rec.owner == host:
-        return source
-    gate = rec.owner
-    own = host_addresses(addrs, gate)
-    leaving = next((a for a in own if a.address
-                    and dest.subnet_of(site.segments[a.segment].prefix)), None) \
-        or default_of(site, site.hosts[gate], addrs)
-    outs = [n.out_interface for n in nat(site, gate)
-            if n.kind == "masquerade" and n.segment == seg.name]
-    if leaving is None or not leaving.address or not any(
-            o in (None, leaving.interface) for o in outs):
-        return source
-    return ipaddress.ip_network(f"{leaving.address}/32")
-
-
 def _arrives(site: Site, host: str, source: Any, dest: Any) -> set[Any]:
     """What a source arrives as at a destination address of the host: through its gateway
     host's masquerade, then through an appliance's NAT into a tunnel. The tunnel NAT is
     inferred from peer lists the product renders on neither end, so the address before it
     stays beside the appliance's tunnel address: both arrive only through the tunnel."""
-    at = _gateway_nat(site, host, source, dest)
+    at = gateway_nat(site, host, source, dest)
     hits = {address for src, dst, address in _tunnel_nat(site)
             if at.version == 4 and at.subnet_of(src) and dest.subnet_of(dst)}
     return hits | {at}
@@ -233,7 +207,7 @@ def tunnel_nat_surplus(site: Site) -> list[str]:
                 continue
             for tunnel in hidden & {ipaddress.ip_network(s) for s in rule.sources}:
                 for d in (ipaddress.ip_network(n) for n in rule.destinations):
-                    intended = [_gateway_nat(site, host, ipaddress.ip_network(s), d)
+                    intended = [gateway_nat(site, host, ipaddress.ip_network(s), d)
                                 for r in declared if r.family == 4 and r.action == "allow"
                                 and _gives(r, rule) and _toward(r, d) for s in r.sources]
                     for p in passes:

@@ -171,6 +171,14 @@ filters:
     destination-port: logs-tcp
     protocol: tcp
     action: accept
+  - name: scrape-store-node-metrics-admin-tcp
+    comment: The metrics server scrapes node-metrics.
+    source-interface: vlan10
+    source-address: host-hv1
+    destination-address: flow-scrape-store-node-metrics
+    destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
   - name: scrape-store-node-metrics-office-tcp
     comment: The metrics server scrapes node-metrics.
     source-interface: vlan20

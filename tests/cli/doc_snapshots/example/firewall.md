@@ -112,16 +112,17 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | 43 | pass | opt3 (guest) | inet | ICMP | 192.0.2.128/26 | 192.0.2.129/32 |  | echoreq |  | implicit gateway-echo | [fundament] ping-guest-fw guest icmp |
 | 44 | pass | opt4 (remote) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq |  | implicit gateway-echo | [fundament] ping-remote-fw remote icmp |
 | 45 | pass | opt4 (remote) | inet6 | IPV6-ICMP | 2001:db8:0:40::/64 | 2001:db8:0:40::129/128 |  | echoreq |  | implicit gateway-echo | [fundament] ping-remote-fw remote icmpv6 |
-| 46 | pass | opt2 (office) | inet46 | TCP | scrape_store_node_metri_30869ebe | scrape_store_node_metri_eda871fc | 9100 |  |  | implicit scrape | [fundament] scrape-store-node-metrics office tcp-9100 |
-| 47 | pass | opt1 (admin) | inet46 | TCP | command_cert_push_spoke_abf77250 | command_cert_push_spoke_825a8a86 | 22 |  |  | implicit command-account | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
-| 48 | pass | opt4 (remote) | inet46 | TCP | command_anchor_sync_anc_825a8a86 | command_anchor_sync_anc_a61ba924 | 22 |  |  | implicit command-account | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
-| 49 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_desk_6b8e326e | command_diag_agent_desk_3a2100ad | 22 |  |  | implicit command-account | [fundament] command-diag-agent-desk1 admin tcp-22 |
-| 50 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_dir1_6b8e326e | command_diag_agent_dir1_d5cbf3b4 | 22 |  |  | implicit command-account | [fundament] command-diag-agent-dir1 admin tcp-22 |
-| 51 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_hv1_6b8e326e | command_diag_agent_hv1_b3795dec | 22 |  |  | implicit command-account | [fundament] command-diag-agent-hv1 admin tcp-22 |
-| 52 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_spok_6b8e326e | command_diag_agent_spok_825a8a86 | 22 |  |  | implicit command-account | [fundament] command-diag-agent-spoke1 admin tcp-22 |
-| 53 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_stor_6b8e326e | command_diag_agent_stor_30869ebe | 22 |  |  | implicit command-account | [fundament] command-diag-agent-store admin tcp-22 |
-| 54 | pass | opt2 (office) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | implicit egress | [fundament] egress-office office any |
-| 55 | pass | opt3 (guest) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | implicit egress | [fundament] egress-guest guest any |
+| 46 | pass | opt1 (admin) | inet | TCP | 192.0.2.10/32 | 198.51.100.138/32 | 9100 |  |  | implicit scrape | [fundament] scrape-store-node-metrics admin tcp-9100 |
+| 47 | pass | opt2 (office) | inet46 | TCP | scrape_store_node_metri_30869ebe | scrape_store_node_metri_eda871fc | 9100 |  |  | implicit scrape | [fundament] scrape-store-node-metrics office tcp-9100 |
+| 48 | pass | opt1 (admin) | inet46 | TCP | command_cert_push_spoke_abf77250 | command_cert_push_spoke_825a8a86 | 22 |  |  | implicit command-account | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
+| 49 | pass | opt4 (remote) | inet46 | TCP | command_anchor_sync_anc_825a8a86 | command_anchor_sync_anc_a61ba924 | 22 |  |  | implicit command-account | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
+| 50 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_desk_6b8e326e | command_diag_agent_desk_3a2100ad | 22 |  |  | implicit command-account | [fundament] command-diag-agent-desk1 admin tcp-22 |
+| 51 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_dir1_6b8e326e | command_diag_agent_dir1_d5cbf3b4 | 22 |  |  | implicit command-account | [fundament] command-diag-agent-dir1 admin tcp-22 |
+| 52 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_hv1_6b8e326e | command_diag_agent_hv1_b3795dec | 22 |  |  | implicit command-account | [fundament] command-diag-agent-hv1 admin tcp-22 |
+| 53 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_spok_6b8e326e | command_diag_agent_spok_825a8a86 | 22 |  |  | implicit command-account | [fundament] command-diag-agent-spoke1 admin tcp-22 |
+| 54 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_stor_6b8e326e | command_diag_agent_stor_30869ebe | 22 |  |  | implicit command-account | [fundament] command-diag-agent-store admin tcp-22 |
+| 55 | pass | opt2 (office) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | implicit egress | [fundament] egress-office office any |
+| 56 | pass | opt3 (guest) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | implicit egress | [fundament] egress-guest guest any |
 
 ## Aliases
 

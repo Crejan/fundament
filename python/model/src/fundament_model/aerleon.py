@@ -30,6 +30,7 @@ client without a lease has no address in the segment's prefix) and
 
 from __future__ import annotations
 
+import ipaddress
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
@@ -49,7 +50,7 @@ from .policy import (
 )
 from .query import endpoint_segments, providers
 from .resolve import host_addresses, router, site_addresses
-from .sources import leaves
+from .sources import leaves, ref_sources
 
 ACTIONS = {"allow": "accept", "deny": "deny", "reject": "reject"}
 FAMILIES = {4: "inet", 6: "inet6"}
@@ -194,10 +195,12 @@ def _services(site: Site) -> dict[str, Any]:
     return out
 
 
-def _source_tokens(site: Site, flow: Flow, interface: str | None, forward: bool) -> list[str]:
+def _source_tokens(site: Site, flow: Flow, rule: Rule, forward: bool) -> list[str]:
     """The named sets a term's source-address lists: the flow's own source
     on an input term; on a forward term, its members that enter on the
-    interface. No list matches any source."""
+    interface, and the gateway host whose masquerade a member arrives behind
+    (`policy._masqueraded`). No list matches any source."""
+    interface = rule.interface
     if not forward:
         return [] if flow.source == Ref("group", ANY) else [
             token(flow.source.kind, flow.source.name)]
@@ -215,6 +218,18 @@ def _source_tokens(site: Site, flow: Flow, interface: str | None, forward: bool)
         elif leaf.kind == "host" and any(a.segment == interface
                                          for a in host_addresses(addrs, leaf.name)):
             out.append(token("host", leaf.name))
+    entering = [s.network for s in ref_sources(site, flow.source) if s.segment == interface]
+    # One term per flow and interface: the sources of each of its rules there.
+    arriving = dict.fromkeys(v for r in _flow_rules(site, flow) if r.interface == interface
+                             and r.family == rule.family for v in r.sources)
+    for value in arriving:
+        net = ipaddress.ip_network(value)
+        if any(net.subnet_of(n) for n in entering if n.version == net.version):
+            continue
+        gate = next((a.owner for a in addrs if a.segment == interface and a.address
+                     and ipaddress.ip_network(a.address) == net), None)
+        if gate is not None and token("host", gate) not in out:
+            out.append(token("host", gate))
     return out
 
 
@@ -232,7 +247,7 @@ def _term(site: Site, flow: Flow, rule: Rule, iface_name: str | None,
         term["source-interface"] = iface_name
     sources = ([UNSPECIFIED_SET] if rule.broadcast == "init"
                else [token("segment", s) for s in flow.segments or ()] if rule.broadcast
-               else _source_tokens(site, flow, rule.interface, forward))
+               else _source_tokens(site, flow, rule, forward))
     # A block on an interface whose segment lacks the family matches on the interface alone.
     if sources and not (forward and all(s.endswith("/0") for s in rule.sources)):
         term["source-address"] = " ".join(sources)

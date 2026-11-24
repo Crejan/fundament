@@ -58,12 +58,10 @@ def segment_dests(site: Site, flow: Flow, host: str) -> list[Dest]:
 
 
 def _forwarded(site: Site, flow: Flow) -> list[Dest]:
-    """net-rest: a declared flow to a service reaches it where a forward publishes it too:
-    the via host's address on the forward's segment, on the forward's port. Not the via
-    host's own firewall (no `host`), since the DNAT takes the traffic past it; not an
-    appliance's forward, whose `pass` lets it through."""
-    if flow.origin is not None:
-        return []
+    """net-rest: a flow to a service, declared or derived, reaches it where a forward
+    publishes it too: the via host's address on the forward's segment, on the forward's port.
+    Not the via host's own firewall (no `host`), since the DNAT takes the traffic past it; not
+    an appliance's forward, whose `pass` lets it through."""
     svc = site.services[flow.target.name]
     serving = providers(site, svc.name)
     out = []

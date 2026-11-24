@@ -27,6 +27,7 @@ from .entities import (
     INTERNET,
     MULTICAST,
     ORDERS,
+    TUNNEL_TYPES,
     Flow,
     Forward,
     PortRange,
@@ -288,6 +289,8 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     the appliance gateways. A source there renders only from a declared flow, entering on
     the tunnel segment's interface; a derived flow from it renders nothing: the route admits
     nothing back.
+    A source on a `masquerade` segment a host gateways crosses as the address it leaves that
+    host with (`_masqueraded`), on the segment that address lies on.
     With `own`, a flow to the appliance's own service on a segment it does not gateway (an
     uplink's listener) renders on its interface there, or on a client's segment the
     appliance gateways, where the client enters; a flow to a multicast group renders on
@@ -304,6 +307,7 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     addrs = site_addresses(site)
     mine = {s for s in routed if own is not None and router(site, addrs, s).owner == own}
     selves = _originated(site, addrs)
+    tunnels = set(behind.values()) | _tunnel_segments(site)
     rules: list[Rule] = []
     for flow in rendered_flows(site) if flows is None else flows:
         if AT_ROUTER not in flow.at:
@@ -341,11 +345,67 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
             entry = behind.get(interface, interface) if interface is not None else None
             if entry is not None and entry not in routed:
                 continue
-            crossing = [d for d in dests if d.segment != interface or (
-                own is not None and d.host == own and (
-                    flow.origin != DHCP_ORIGIN or d.network.version == 4))]
-            rules += _rules(site, flow, sources, crossing, entry)
+            rules += _rules(site, flow, sources, _crossing(flow, dests, interface, own), entry)
+        rules += _masqueraded(site, flow, by_interface, dests, own, routed, behind, tunnels)
     return _ordered(site, rules)
+
+
+def _crossing(flow: Flow, dests: list[Dest], interface: str | None,
+              own: str | None) -> list[Dest]:
+    return [d for d in dests if d.segment != interface or (
+        own is not None and d.host == own and (
+            flow.origin != DHCP_ORIGIN or d.network.version == 4))]
+
+
+def _masqueraded(site: Site, flow: Flow, by_interface: dict[str | None, list[Source]],
+                 dests: list[Dest], own: str | None, routed: set[str],
+                 behind: dict[str, str], tunnels: set[str]) -> list[Rule]:
+    """A source on a segment no appliance gateways that a gateway host masquerades: it arrives
+    as the gateway's address (`gateway_nat`, what the destination host admits too), entering
+    on the segment that address lies on. Not where that address is already a source of the
+    flow there; a derived flow not where it lies on a tunnel segment, since a tunnel peer's
+    masquerade is a segment behind the peer and the route admits nothing back."""
+    found: dict[str, dict[Dest, set[Source]]] = defaultdict(lambda: defaultdict(set))
+    for interface, sources in by_interface.items():
+        if interface is None or interface in routed or interface in behind or not site.segments[
+                interface].masquerade:
+            continue
+        for src in sources:
+            for d in dests:
+                at = gateway_nat(site, own or "", src.network, d.network)
+                if at == src.network:
+                    continue
+                seg = next((s for s in routed if site.segments[s].prefix is not None
+                            and at.subnet_of(site.segments[s].prefix)), None)
+                if seg is None or (flow.origin is not None and seg in tunnels) or any(
+                        at.subnet_of(s.network) for s in by_interface.get(seg, ())
+                        if s.network.version == 4):
+                    continue
+                if d in _crossing(flow, [d], seg, own):
+                    found[seg][d].add(Source(seg, at))
+    rules = []
+    for seg, by_dest in found.items():
+        grouped: dict[frozenset[Source], list[Dest]] = defaultdict(list)
+        for d, srcs in by_dest.items():
+            grouped[frozenset(srcs)].append(d)
+        for srcs, here in grouped.items():
+            rules += _rules(site, flow, sorted(srcs, key=lambda s: s.network), here, seg)
+    return rules
+
+
+@per_site
+def _tunnel_segments(site: Site) -> frozenset[str]:
+    """The segments an appliance gateways on a tunnel interface."""
+    addrs = site_addresses(site)
+    out = set()
+    for name in site.segments:
+        rec = router(site, addrs, name)
+        if rec is None or rec.kind != "appliance":
+            continue
+        kinds = {i.name: i.type for i in site.hosts[rec.owner].interfaces or ()}
+        if kinds.get(rec.interface or "") in TUNNEL_TYPES:
+            out.add(name)
+    return frozenset(out)
 
 
 def _originated(site: Site, addrs) -> dict[tuple[str, Network], str]:
@@ -398,6 +458,34 @@ def nat(site: Site, host: str) -> list[Nat]:
                         target.address, ep.ports.first, svc.name, sources)
                     for seg in (fwd.segment, *fwd.entries)]
     return out
+
+
+@per_site
+def gateway_nat(site: Site, host: str, source: Network, dest: Network) -> Network:
+    """The address a source on a `masquerade` segment leaves its gateway host with toward
+    a destination: the gateway's address on the interface the packet leaves by (attached to
+    the destination's segment, else its default route) where the masquerade's out interface
+    is that one. The source itself where it is not translated: the destination on the same
+    segment or the gateway itself."""
+    addrs = site_addresses(site)
+    seg = next((s for s in site.segments.values() if s.masquerade
+                and source.version == 4 and source.subnet_of(s.prefix)), None)
+    if seg is None or dest.version != 4 or dest.subnet_of(seg.prefix):
+        return source
+    rec = router(site, addrs, seg.name)
+    if rec is None or rec.owner == host:
+        return source
+    gate = rec.owner
+    own = host_addresses(addrs, gate)
+    leaving = next((a for a in own if a.address
+                    and dest.subnet_of(site.segments[a.segment].prefix)), None) \
+        or default_of(site, site.hosts[gate], addrs)
+    outs = [n.out_interface for n in nat(site, gate)
+            if n.kind == "masquerade" and n.segment == seg.name]
+    if leaving is None or not leaving.address or not any(
+            o in (None, leaving.interface) for o in outs):
+        return source
+    return ipaddress.ip_network(f"{leaving.address}/32")
 
 
 def _forward_ends(site: Site, svc: Service, fwd: Forward):

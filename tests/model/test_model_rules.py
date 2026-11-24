@@ -229,6 +229,54 @@ def test_a_source_behind_a_derived_masquerade_is_admitted_by_the_nat_address(sit
     assert _scrape_sources(site, "anchor1") == ("192.0.2.10/32", "192.0.2.66/32")
 
 
+def _fw_scrape(site) -> list[tuple]:
+    return [(r.interface, r.sources, r.destinations) for r in flows_between_segments(
+        site, own="fw") if r.flow == "scrape-store-node-metrics" and r.family == 4]
+
+
+def test_a_source_behind_a_gateway_hosts_masquerade_crosses_the_appliance_as_its_address(site):
+    """store's backend address leaves hv1 as hv1's admin address: the appliance passes that
+    address on admin toward spoke1, and spoke1 admits the same address. Toward anchor1, on hv1's
+    own admin segment, it crosses nothing; toward dir1 hv1 routes it untranslated through its
+    own office port, so nothing is invented for it."""
+    assert _fw_scrape(site) == [
+        ("admin", ("192.0.2.10/32",), ("198.51.100.138/32",)),
+        ("office", ("192.0.2.66/32",), ("192.0.2.10/32", "192.0.2.20/32", "198.51.100.138/32"))]
+    assert "192.0.2.10/32" in _scrape_sources(site, "spoke1")
+
+
+def test_a_masqueraded_source_opens_nothing_in_the_reverse_direction(site):
+    """The translated pass carries the flow's own direction only: no appliance rule leads
+    toward hv1's admin address from where the scrape goes, or into the backend segment."""
+    rules = [r for r in flows_between_segments(site, own="fw") if r.action == "allow"]
+    assert {r.flow for r in rules if "192.0.2.10/32" in r.sources} == {
+        "scrape-store-node-metrics"}
+    backend = ipaddress.ip_network("198.51.100.0/26")
+    assert not [r for r in rules if any(
+        (n := ipaddress.ip_network(v)).version == 4 and n.subnet_of(backend)
+        for v in r.sources + r.destinations)]
+    assert {r.interface for r in rules if r.flow == "scrape-store-node-metrics"} == {
+        "admin", "office"}
+
+
+def test_a_derived_flow_reaches_a_forwards_published_address(copy):
+    """A forward of dir1's ldaps on hv1's admin address: the derived federation flow from store
+    crosses the appliance toward the published address on the forward's port; hv1's own
+    firewall takes no rule (the DNAT passes it) and dir1's rule stays what it was."""
+    before = [r for r in host_rules(copy.load(), "dir1") if r.flow == "idp-federation"]
+    copy.replace("services.yml", "  provided_by: {host: dir1}\n  segments: [office]\n",
+                 "  provided_by: {host: dir1}\n  segments: [office]\n  forwards:\n"
+                 "    - {endpoint: ldaps, via: hv1, segment: admin, port: 10636, "
+                 "from: {segment: office}}\n")
+    forwarded = copy.load()
+    assert [(r.interface, r.sources, r.destinations, str(r.ports))
+            for r in flows_between_segments(forwarded, own="fw")
+            if r.flow == "idp-federation"] == [
+        ("office", ("192.0.2.66/32",), ("192.0.2.10/32",), "10636")]
+    assert not [r for r in flows_to(forwarded, "hv1") if r.flow == "idp-federation"]
+    assert [r for r in host_rules(forwarded, "dir1") if r.flow == "idp-federation"] == before
+
+
 @pytest.mark.parametrize("at", ["", ", at: [host]"])
 def test_a_service_published_on_the_hosts_own_address_admits_its_declared_source(
         copy_two, at):
@@ -348,8 +396,9 @@ def test_a_segment_behind_a_tunnel_peer_is_reached_by_flows_and_opens_nothing_ba
     routed = copy.load()
     tunnel = next(f"{a.address}/32" for a in addresses(routed, "fw") if a.segment == "remote")
     passes, rows, hub, guest = _path_behind_spoke(routed, box)
-    assert passes == [("office", (store,))]
-    assert rows == [(store, box)]
+    # store's backend address crosses as hv1's admin address, behind hv1's masquerade.
+    assert passes == [("admin", (nat,)), ("office", (store,))]
+    assert rows == [(nat, box), (store, box)]
     assert len(hub) == 1 and {store, tunnel} <= set(hub[0])
     assert not any(ipaddress.ip_network(s).overlaps(bridge) for s in hub[0])
     assert set(guest) == {nat, store, tunnel}
