@@ -21,7 +21,7 @@ every fundament command ([../converge/index.md#the-commands](../converge/index.m
 relative to the working directory; `--site DIR` stays as an alias, and a call
 that starts with an op reads `FUNDAMENT_SITE_DIR`, else the nearest `site.yml`
 at or above the working directory (a site directory spelled like an op is
-written `./check`). Every call goes
+written `./check`). Every call but `slots` goes
 through the store ([index.md#store-operations](index.md#store-operations)).
 The command is the operator's; an agent never runs it against a store
 ([index.md#the-agent-boundary](index.md#the-agent-boundary)).
@@ -37,6 +37,7 @@ The command is the operator's; an agent never runs it against a store
 | `rm <ref>` | remove the ref and its public file |
 | `status [--remote]` | each provider's state |
 | `check` | the path rule (`Store.boundary`), then the findings of `Store.check`; fails when there is one; prints `Store.walk_warnings` to stderr without changing the exit code |
+| `slots` | the slots the model derives, one line each: the ref, `kind=`, `gate=`, `generator=` (`-` for none), `required=yes\|no` and, for a slot whose generator makes a pair, `public=` the public file's path; reads the site only: no store is opened, no provider read, nothing written, so it runs before a store or a `secrets:` key exists |
 | `import --map M --from DIR [--apply]` | migrate an old store ([Migration](#migration)) |
 
 `check` refuses (exit 2) when a local store path breaks the path rule

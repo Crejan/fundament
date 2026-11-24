@@ -41,12 +41,13 @@ from .errors import (
     StoreLocked,
     StoreUnreachable,
 )
+from .generators import generator
 from .kinds import KINDS, encode, normalise
 from .modes import secret_mode
 from .provider import SANDBOX_SEGMENT
 from .refs import parse_ref
-from .site import site_directory
-from .store import Store, open_store
+from .site import SiteView, load_view, site_directory
+from .store import PUBLIC_DIR, Store, open_store
 
 OK, FAILED, USAGE, MISSING, UNAVAILABLE = 0, 1, 2, 3, 4
 SITE_ENV = "FUNDAMENT_SITE_DIR"
@@ -215,6 +216,20 @@ def cmd_check(store: Store, args) -> str:
     return "clean"
 
 
+def cmd_slots(view: SiteView) -> str:
+    """The slots the model derives, from the site alone: no store is opened, no provider
+    read, nothing written; so it runs before a store exists."""
+    for derived in view.slots:
+        ref, slot = derived.ref, derived.slot
+        public = view.site_dir / PUBLIC_DIR / f"{ref}.pub" \
+            if slot.generator and generator(slot.generator).pair else None
+        print(" ".join([ref, f"kind={slot.kind}", f"gate={slot.gate}",
+                        f"generator={slot.generator or '-'}",
+                        f"required={'yes' if slot.required else 'no'}",
+                        *([f"public={public}"] if public else [])]))
+    return f"{len(view.slots)} slot(s), store not read"
+
+
 def _yaml():
     try:
         import yaml
@@ -328,7 +343,7 @@ def cmd_init_store(store: Store, args) -> str:
 
 COMMANDS = {"init": cmd_init, "init-store": cmd_init_store, "put": cmd_put, "get": cmd_get,
             "exists": cmd_exists, "list": cmd_list, "rm": cmd_rm, "status": cmd_status,
-            "check": cmd_check, "import": cmd_import}
+            "check": cmd_check, "import": cmd_import, "slots": cmd_slots}
 
 
 def parser() -> argparse.ArgumentParser:
@@ -368,6 +383,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--remote", action="store_true", help="also reach the remote")
     sub.add_parser("check", help="the path rule, then missing, malformed, orphaned and "
                    "misrouted refs")
+    sub.add_parser("slots", help="the slots the model derives (ref, kind, gate, generator, "
+                   "required, public file); reads the site only, never the store")
     s = sub.add_parser("import", help="migrate an old store directory (operator)")
     s.add_argument("--map", required=True)
     s.add_argument("--from", dest="from_dir", required=True)
@@ -392,8 +409,10 @@ def main(argv: list[str] | None = None) -> int:
             site = site_directory(args.site)
         except SettingsError as exc:
             raise Refused(str(exc)) from None
-        store = open_store(site)
-        outcome = COMMANDS[args.op](store, args)
+        if args.op == "slots":
+            outcome = cmd_slots(load_view(site))
+        else:
+            outcome = COMMANDS[args.op](open_store(site), args)
     except (SecretError, Refused, OSError, KeyError, ValueError) as exc:
         if isinstance(exc, RefError):
             _log(args.op, ref, f"refused: {exc}")

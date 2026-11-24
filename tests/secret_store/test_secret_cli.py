@@ -280,3 +280,23 @@ def test_init_store_runs_the_git_crypt_providers_and_its_refusals_are_exit_2(run
     code, _out, err = run("init-store", "--remote", "ssh://git.example.org/store.git")
     assert code == 0 and err.strip() == "secret init-store - created x"
     assert seen == [None, "ssh://git.example.org/store.git"]
+
+
+def test_slots_lists_the_derived_view_without_opening_a_store(run, store, monkeypatch):
+    from dataclasses import replace
+
+    def no_store(site):
+        raise AssertionError("slots opened the store")
+    monkeypatch.setattr(cli, "open_store", no_store)
+    monkeypatch.setattr(cli, "load_view", lambda site: replace(store.view, config=None))
+    code, out, err = run("slots")
+    public = store.view.site_dir / "public" / "host/h1/ssh-host-key.pub"
+    assert code == 0 and out.splitlines() == [
+        "host/h1/ssh-host-key kind=blob gate=generate generator=ssh-key required=yes "
+        f"public={public}",
+        "host/h1/bmc-login kind=record gate=stop generator=- required=yes",
+        "service/idp/admin-password kind=text gate=generate generator=password required=yes",
+        "account/svc-a/keytab kind=blob gate=mint generator=- required=yes",
+        "site/licence kind=blob gate=stop generator=- required=no"]
+    assert err.strip() == "secret slots - 5 slot(s), store not read"
+    assert mem(store).data == {}
