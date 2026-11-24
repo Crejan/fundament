@@ -134,8 +134,7 @@ def ref_text(ref: Ref) -> str:
 @dataclass(frozen=True)
 class Proposal:
     """The policy.yml row that admits an implicit flow. `wider`: what the row admits beyond
-    the flow, since the grammar narrows no service to some of its providers, endpoints or
-    segments; empty where the row says exactly the flow."""
+    the flow; empty where the row says exactly the flow."""
     name: str
     flow: Flow
     row: str  # the flow mapping, YAML flow style
@@ -159,16 +158,43 @@ def _dest_text(atom: Atom) -> str:
     return f"{dest} {what}" + (f" {','.join(types)}" if types else "")
 
 
+NARROWING = ("hosts", "endpoints", "segments")
+
+
+def _target_text(flow: Flow) -> str:
+    """The target with the narrowing a service carries: `{service, hosts, endpoints,
+    segments}`."""
+    keys = [k for k in NARROWING if getattr(flow, k) is not None]
+    if flow.target.kind != "service" or not keys:
+        return ref_text(flow.target)
+    return "{" + ", ".join([f"service: {flow.target.name}"] + [
+        f"{k}: [{', '.join(getattr(flow, k))}]" for k in keys]) + "}"
+
+
 def proposal(site: Site, flow: Flow) -> Proposal | None:
     """The row for a derived flow; None where its rules hold more than any row can state
-    (ports on a segment: the gateway echo; the DHCP broadcast)."""
+    (ports on a segment: the gateway echo; the DHCP broadcast). A flow to a service keeps
+    the narrowing that changes what it admits and drops the rest."""
     if flow.ports or flow.target.kind not in ("service", "segment", "internet"):
         return None
-    row = (f"{{from: {ref_text(flow.source)}, to: {ref_text(flow.target)}, action: allow"
+    mine = atoms(site, flow)
+    narrowing = {k: getattr(flow, k) for k in NARROWING} if flow.target.kind == "service" \
+        else {}
+
+    def stated_as(narrow: dict) -> Flow:
+        return Flow(ROW_PREFIX + flow.name, flow.source, flow.target, "allow", False,
+                    flow.order, flow.position, flow.description, **narrow)
+
+    def extra(f: Flow) -> list[Atom]:
+        return [a for a in atoms(site, f) if not within(a, mine)]
+
+    for key in NARROWING:
+        if narrowing.get(key) is not None and not extra(
+                stated_as({**narrowing, key: None})):
+            narrowing[key] = None
+    stated = stated_as(narrowing)
+    row = (f"{{from: {ref_text(flow.source)}, to: {_target_text(stated)}, action: allow"
            + (f", description: {json.dumps(flow.description)}" if flow.description else "")
            + "}")
-    stated = Flow(ROW_PREFIX + flow.name, flow.source, flow.target, "allow", False,
-                  flow.order, flow.position, flow.description)
-    mine = atoms(site, flow)
-    extra = [a for a in atoms(site, stated) if not within(a, mine)]
-    return Proposal(stated.name, flow, row, tuple(dict.fromkeys(map(_dest_text, extra))))
+    return Proposal(stated.name, flow, row,
+                    tuple(dict.fromkeys(map(_dest_text, extra(stated)))))

@@ -459,8 +459,9 @@ class Catalogue:
 @dataclass(frozen=True)
 class PolicyModes:
     """site.yml `policy`: how the implicit flows of a kind (a derived flow's origin) apply.
-    `auto` renders them, `check` and `manual` render none and report what lacks a flow."""
-    mode: str = "auto"
+    `auto` renders them, `check` and `manual` render none and report what lacks a flow.
+    `mode` None: each kind takes its product default (derived.DEFAULT_MODES)."""
+    mode: str | None = None
     kinds: dict[str, str] = field(default_factory=dict)  # kind -> mode where it differs
 
 

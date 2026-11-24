@@ -24,7 +24,10 @@ from .entities import (
     Site,
     SourceGroup,
 )
+from .destinations import destinations
 from .errors import ModelError
+from .query import providers
+from .relations import NARROWING
 from .resolve import Address, router
 from .sources import ref_sources
 
@@ -55,7 +58,8 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
             continue
         source = ref_of(c, raw["from"], f"{where} from",
                         ("group", "segment", "host", "address", "foreign", "portal"))
-        target = ref_of(c, raw["to"], f"{where} to",
+        to, narrowing = _narrowing(c, raw["to"], f"{where} to")
+        target = ref_of(c, to, f"{where} to",
                         ("service", "segment", "internet", "interface", "foreign", "multicast",
                          "fqdn"))
         action = c.text(raw, "action", where, choices=ACTIONS)
@@ -65,7 +69,7 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
                               position, c.text(raw, "description", where, default=None),
                               c.text(raw, "category", where, default=None, pattern=NAME),
                               at=_places(c, raw, where, source),
-                              ports=_flow_ports(c, raw, target, where)))
+                              ports=_flow_ports(c, raw, target, where), **narrowing))
             if source.kind == "foreign" and target.kind == "foreign":
                 c.add(f"{where}: from a foreign row to a foreign row crosses nothing of the site")
             if flows[-1].at == (AT_HOST,) and target.kind in ("foreign", "internet",
@@ -77,6 +81,20 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
         if ref is not None:
             callers[name] = ref
     return groups, tuple(flows), callers
+
+
+def _narrowing(c: Check, to: Any, where: str) -> tuple[Any, dict[str, tuple[str, ...]]]:
+    """`to: {service, hosts?, endpoints?, segments?}`: a service narrowed to some of its
+    providers, endpoints and the segments it is reached on, as a derived flow's target is."""
+    if not (isinstance(to, dict) and "service" in to and set(to) & set(NARROWING)):
+        return to, {}
+    if not c.mapping(to, where, ("service",), NARROWING):
+        return {"service": to["service"]}, {}
+    out = {key: c.names(to, key, where) for key in NARROWING if key in to}
+    for key, names in out.items():
+        if not names:
+            c.add(f"{where}: {key} is empty and admits nothing; leave it out to admit all")
+    return {"service": to["service"]}, out
 
 
 def _places(c: Check, raw: dict, where: str, source: Ref | None) -> tuple[str, ...]:
@@ -129,11 +147,12 @@ def implicit_off_of(c: Check, data: Any) -> tuple[str, ...]:
 
 
 def modes_of(c: Check, data: Any, where: str) -> PolicyModes:
-    """site.yml `policy`: {mode, kinds: {<kind>: <mode>}}; absent is auto for every kind."""
+    """site.yml `policy`: {mode, kinds: {<kind>: <mode>}}; an absent mode leaves every kind
+    not listed at its product default."""
     where = f"{where} policy"
     if data is None or not c.mapping(data, where, (), ("mode", "kinds")):
         return PolicyModes()
-    mode = c.text(data, "mode", where, default="auto", choices=MODES) or "auto"
+    mode = c.text(data, "mode", where, default=None, choices=MODES)
     kinds = data.get("kinds") or {}
     if not isinstance(kinds, dict):
         c.add(f"{where}: kinds is a mapping of kind to mode")
@@ -205,10 +224,36 @@ def validate_policy(c: Check, site: Site) -> None:
         if parked is not None and parked.parked:
             c.add(f"flow {flow.name} from: {parked.name} is parked; a parked host is no "
                   "flow source")
+        before = len(c.problems)
         check_ref(c, site, flow.target, f"flow {flow.name} to")
+        if len(c.problems) == before:
+            _check_narrowing(c, site, flow)
     _controller(c, site)
     for name, ref in site.command_callers.items():
         _inside_admin(c, site, ref, f"policy.yml command_callers {name}")
+
+
+def _check_narrowing(c: Check, site: Site, flow: Flow) -> None:
+    """A narrowed service names its own providers, endpoints and existing segments, and
+    still reaches something."""
+    if flow.target.kind != "service" or (flow.hosts, flow.endpoints, flow.segments) == (
+            None, None, None):
+        return
+    where = f"flow {flow.name} to"
+    svc = site.services[flow.target.name]
+    serving = providers(site, svc.name)
+    known = [(flow.hosts, serving, f"{svc.name} is not provided on"),
+             (flow.endpoints, [e.name for e in svc.endpoints], f"{svc.name} has no endpoint"),
+             (flow.segments, list(site.segments), "no such segment")]
+    bad = False
+    for given, allowed, what in known:
+        for name in given or ():
+            if name not in allowed:
+                c.add(f"{where}: {what} {name}")
+                bad = True
+    if not bad and not destinations(site, flow):
+        c.add(f"{where}: {svc.name} narrowed to hosts, endpoints and segments that meet "
+              "nowhere; it admits nothing")
 
 
 def _controller(c: Check, site: Site) -> None:

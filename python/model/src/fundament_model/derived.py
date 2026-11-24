@@ -33,7 +33,7 @@ from .entities import (
 from .idp import gate_services, idp_service, sso_services
 from .people import account_hosts, command_blocks, directory_services
 from .query import providers, scrape_via, serving, ssh_service
-from .relations import Atom, Proposal, atoms, holds, jumps, proposal, shares
+from .relations import ROW_PREFIX, Atom, Proposal, atoms, holds, jumps, proposal, shares
 from .resolve import Address, router, site_addresses
 
 # The product types whose providers a host is pointed at (resolver, time server).
@@ -47,6 +47,9 @@ COMMAND_ORIGIN = "command-account"  # a forced-command account's callers: no adm
 KINDS = ("dhcp", "pxe", "dns", "ntp", "gateway-echo", "scrape", COMMAND_ORIGIN, "proxy",
          "idp-federation", "oidc", ZONE_TYPE, CA_TYPE, "share", "jump", "egress")
 MODES = ("auto", "check", "manual")
+# The mode of a kind where site.yml names neither it nor a `mode`. A kind whose implicit
+# flows admit a source from the internet defaults to check; no kind derived today does.
+DEFAULT_MODES = {kind: "auto" for kind in KINDS}
 # Kinds that render in every mode, and why.
 FIXED_KINDS = {
     "dhcp": "its broadcast rules (from 0.0.0.0 and the rebind) follow from the pool, and "
@@ -244,11 +247,12 @@ def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:
 # own address on the clients' segment): never dropped as covered.
 KEPT_ORIGINS = frozenset({"dhcp", "gateway-echo"})
 def kind_mode(site: Site, kind: str) -> str:
-    """The mode of a kind: site.yml `policy kinds`, else `policy mode`; dhcp and egress
-    are always auto (FIXED_KINDS)."""
+    """The mode of a kind: site.yml `policy kinds`, else `policy mode`, else the kind's
+    default (DEFAULT_MODES); dhcp and egress are always auto (FIXED_KINDS)."""
     if kind in FIXED_KINDS:
         return "auto"
-    return site.info.policy.kinds.get(kind, site.info.policy.mode)
+    policy = site.info.policy
+    return policy.kinds.get(kind) or policy.mode or DEFAULT_MODES[kind]
 
 
 APPLIED, COVERED, OFF, NOT_APPLIED = "applied", "covered", "off", "not applied"
@@ -362,13 +366,17 @@ def proposed(site: Site) -> list[Proposal]:
 
 
 def implicit_findings(site: Site) -> list[str]:
-    """The check findings of the policy modes: an implicit_off name no derived flow
-    carries; a declared allow within an applied derived flow; a declared block that holds
-    all of an applied one; per relation without a flow in check, per kind in manual."""
+    """The check findings of the policy modes: an implicit_off name no derived flow carries;
+    an accepted row (`explicit-<name>`) whose implicit flow is gone; a declared allow within
+    an applied derived flow; a declared block that holds all of an applied one; per relation
+    without a flow in check, per kind in manual."""
     found = implicit_flows(site)
     names = {i.flow.name for i in found}
     out = [f"policy.yml implicit_off: {name} names no implicit flow; nothing is off"
            for name in site.implicit_off if name not in names]
+    out += [f"policy: flow {f.name} stands for implicit {f.name[len(ROW_PREFIX):]}, which "
+            f"the model no longer derives; delete it" for f in site.flows
+            if f.name.startswith(ROW_PREFIX) and f.name[len(ROW_PREFIX):] not in names]
     derived = [(i.flow, atoms(site, i.flow)) for i in found
                if i.mode == "auto" and i.state != OFF]
     for (flow, twin, same), *_ in _twins(site, derived).values():

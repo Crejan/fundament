@@ -148,8 +148,11 @@ def _networks(site: Site) -> dict[str, Any]:
 
 
 def _narrowed(flow: Flow) -> bool:
-    """A derived flow's target is narrowed to its providers: a network set of its own."""
-    return flow.origin is not None and flow.target.kind in ("service", "segment")
+    """A derived flow's target, or a declared one's service with hosts, endpoints or
+    segments, is narrowed: a network set of its own."""
+    narrowing = (flow.hosts, flow.endpoints, flow.segments) != (None, None, None)
+    return flow.target.kind in ("service", "segment") and (
+        flow.origin is not None or narrowing)
 
 
 def _interface_token(flow: Flow) -> str:

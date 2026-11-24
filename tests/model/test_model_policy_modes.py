@@ -3,13 +3,15 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
 
 import pytest
 
 from fundament_model import ModelError, all_flows, flows_between_segments, flows_to
-from fundament_model.derived import proposed, rendered_flows
+from fundament_model.derived import DEFAULT_MODES, KINDS, proposed, rendered_flows
 from fundament_model.entities import Ref
+from fundament_model.relations import proposal
 from fundament_model.sources import ref_sources
 
 
@@ -67,8 +69,8 @@ def test_a_check_kind_names_the_row_that_admits_each_relation(copy):
         'handbook}, action: allow, description: "The proxy proxy reaches handbook."}',
         "policy: kind proxy is check, implicit proxy-proxy-login is not applied; the row "
         "that admits it: explicit-proxy-proxy-login: {from: {host: jump}, to: {service: "
-        'login}, action: allow, description: "The proxy proxy reaches login."} (wider than '
-        "it, also admits 198.51.100.2/32 tcp/9000)"]
+        'login, endpoints: [http]}, action: allow, description: "The proxy proxy reaches '
+        'login."}']
     copy.append("policy.yml", "  " + found[0].split("admits it: ")[1] + "\n")
     site = copy.load()
     assert _policy(site.findings) == found[1:]
@@ -140,3 +142,42 @@ def test_a_host_address_on_a_segment_is_that_one_address(site, copy):
     copy.replace("policy.yml", "{host: store, segment: office}", "{host: store, segment: guest}")
     with pytest.raises(ModelError, match="flow store-out from: store has no address on guest"):
         copy.load()
+
+
+def test_a_service_target_narrows_to_some_hosts_endpoints_and_segments(copy):
+    """`to: {service, hosts, endpoints, segments}` admits exactly that part of the service,
+    as a derived flow's narrowing does; a name outside the service is refused."""
+    copy.append("policy.yml", "  desk-scrape: {from: {host: desk1}, to: {service: node-metrics, "
+                              "hosts: [hv1, store], endpoints: [metrics], segments: [office]}, "
+                              "action: allow}\n")
+    narrowed = copy.load()
+    rules = {h: [r for r in flows_to(narrowed, h) if r.flow == "desk-scrape"]
+             for h in narrowed.hosts}
+    assert {h for h, found in rules.items() if found} == {"hv1", "store"}
+    office = narrowed.segments["office"]
+    assert all(any(ipaddress.ip_network(d).subnet_of(p) for p in (office.prefix, office.prefix6)
+                   if p is not None and p.version == r.family)
+               for found in rules.values() for r in found for d in r.destinations)
+    copy.replace("policy.yml", "hosts: [hv1, store]", "hosts: [hv1, fw]")
+    with pytest.raises(ModelError, match="flow desk-scrape to: node-metrics is not provided "
+                                         "on fw"):
+        copy.load()
+
+
+def test_no_proposed_row_admits_more_than_its_implicit_flow(site, second):
+    """Every implicit flow but the gateway echo has a row that states it exactly."""
+    for s in (site, second):
+        rows = {f.name: proposal(s, f) for f in all_flows(s) if f.origin}
+        unstated = {f.origin for f in all_flows(s) if f.origin and rows[f.name] is None}
+        assert unstated == {"gateway-echo"}
+        assert [n for n, row in rows.items() if row is not None and row.wider] == []
+
+
+def test_every_kind_defaults_to_auto_and_a_site_mode_beats_a_kind_default(copy, monkeypatch):
+    """The default table: a kind whose implicit flows admit the internet would default to
+    check; none derived today does. `policy mode` set by the site applies over it."""
+    assert DEFAULT_MODES == {kind: "auto" for kind in KINDS}
+    monkeypatch.setitem(DEFAULT_MODES, "proxy", "check")
+    assert "proxy" not in {f.origin for f in rendered_flows(copy.load())}
+    copy.append("site.yml", "policy: {mode: auto}\n")
+    assert "proxy" in {f.origin for f in rendered_flows(copy.load())}
