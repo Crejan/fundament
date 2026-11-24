@@ -96,7 +96,14 @@ from .people import (
     unrendered_grants,
     watched_groups,
 )
-from .policy import admin_sources, flows_to, group_prefixes, nat, peer_routed_segments
+from .policy import (
+    admin_sources,
+    flows_to,
+    group_prefixes,
+    nat,
+    peer_routed_addresses,
+    peer_routed_segments,
+)
 from .query import (
     ResolverChoice,
     classes_of,
@@ -1367,15 +1374,19 @@ def _hub_estate(site: Site, host: str) -> Any:
 
 def _hub_forwards(site: Site, host: str, tunnel: Any) -> list[dict[str, Any]]:
     """The paths through the hub: the node pool to its destinations; and, on a bridge the hub
-    gateways that an appliance's WireGuard peer routes, each guest address from the site's
-    sources its flows admit, as they arrive there (`host_rules`). Tunnel to bridge only: the
-    bridge's own prefix is never a source, and the reply rides the established rule."""
+    gateways that an appliance's WireGuard peer routes (whole, or one address of it), each
+    such guest address from the site's sources its flows admit, as they arrive there
+    (`host_rules`). Tunnel to bridge only: the bridge's own prefix is never a source, and the
+    reply rides the established rule."""
     paths: dict[str, list[str]] = {
         d: [tunnel.prefix] for d in (tunnel.destinations if tunnel is not None else ())}
     addrs = site_addresses(site)
     own = {f"{a.address}/32" for a in host_addresses(addrs, host) if a.address}
     site4 = [s.prefix for s in site.segments.values() if s.prefix is not None]
-    for seg in peer_routed_segments(site):
+    whole = peer_routed_segments(site)
+    one = peer_routed_addresses(site)  # a `{host, segment}` entry: that address alone
+    ones = {a.segment for a in addrs if a.address and ipaddress.ip_network(a.address) in one}
+    for seg in [*whole, *sorted(ones - set(whole))]:
         gate = router(site, addrs, seg)
         if gate is None or gate.owner != host:
             continue
@@ -1388,7 +1399,8 @@ def _hub_forwards(site: Site, host: str, tunnel: Any) -> list[dict[str, Any]]:
                     n := ipaddress.ip_network(s)).version == 4 and not n.overlaps(bridge)
                     and any(n.subnet_of(p) for p in site4 if p.version == 4)]
                 for d in rule.destinations:
-                    if sources and ipaddress.ip_network(d).subnet_of(bridge):
+                    if sources and ipaddress.ip_network(d).subnet_of(bridge) and (
+                            seg in whole or ipaddress.ip_network(d) in one):
                         paths.setdefault(d, []).extend(
                             s for s in sources if s not in paths.get(d, ()))
     return [{"dest": d.removesuffix("/32"), "from": paths[d]}

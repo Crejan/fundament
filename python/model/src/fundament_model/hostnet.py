@@ -9,9 +9,12 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from .entities import BMC_INTERFACE, TUNNEL_TYPES, Host, Interface, Site
+from ._check import Check
+from ._parse import check_ref
+from .entities import BMC_INTERFACE, TUNNEL_TYPES, Host, Interface, Ref, Site
 from .errors import ModelError
 from .resolve import Address, host_addresses, site_addresses
+from .sources import peer_networks
 
 
 @dataclass(frozen=True)
@@ -134,6 +137,10 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
                 for seg in peer.allowed:
                     if seg not in site.segments:
                         problems.append(f"{here}: peer {peer.host} allowed: no segment {seg}")
+                for name in peer.addresses:
+                    c = Check()
+                    check_ref(c, site, Ref("address", name), f"{here}: peer {peer.host} allowed")
+                    problems += c.problems
                 if peer.endpoint is not None and not any(
                         a.segment == peer.endpoint for a in host_addresses(addrs, peer.host)):
                     problems.append(f"{here}: peer {peer.host} holds no address on "
@@ -210,8 +217,7 @@ def wireguard_peers(site: Site, host: str, interface: str) -> list[Peer]:
     for peer in iface.peers:
         other = site.hosts[peer.host]
         wg = next(i for i in other.interfaces or () if i.type == "wireguard")
-        allowed = [str(n) for s in peer.allowed
-                   for n in (site.segments[s].prefix, site.segments[s].prefix6) if n]
+        allowed = [str(n) for n in peer_networks(site, peer)]
         endpoint = None
         if peer.endpoint is not None:
             endpoint = next(a.address for a in host_addresses(addrs, peer.host)

@@ -23,7 +23,9 @@ Load-bearing rules:
 - An appliance's `key` (`wan`, `lan`, `opt<N>`; `enc0` on an `ipsec` interface, the IPsec
   group policy-based tunnels arrive on) is unique; the appliance's NIC order is the list order.
 - A WireGuard interface's `peers` name hosts that have a WireGuard
-  interface themselves; `allowed` segments route to the peer, `endpoint` is
+  interface themselves; `allowed` segments route to the peer, and a `{host,
+  segment}` entry that host's one address there
+  ([policy.md](policy.md#one-address-of-a-host)); `endpoint` is
   the segment it is dialled on (`wireguard_peers(site, host, iface)`). On an
   appliance `allowed` may name a segment another host gateways (a hub's
   bridge): a route, never a pass ([policy.md](policy.md#the-appliances-own-inbound-set)).

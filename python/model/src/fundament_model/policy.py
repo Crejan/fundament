@@ -34,6 +34,7 @@ from .entities import (
     Ref,
     Service,
     Site,
+    WireguardPeer,
 )
 from .errors import ModelError
 from .hostnet import default_of
@@ -41,7 +42,7 @@ from .memo import per_site
 from .query import endpoint_segments, providers
 from .relations import atoms, within
 from .resolve import host_addresses, router, site_addresses
-from .sources import Network, Source, ref_sources
+from .sources import Network, Source, leaf_sources, ref_sources
 
 # DHCPDISCOVER and DHCPREQUEST before a lease: RFC 2131 4.1, the client has no address yet.
 UNSPECIFIED = "0.0.0.0/32"
@@ -254,13 +255,12 @@ def routed_segments(site: Site) -> list[str]:
     return out
 
 
-def peer_routed_segments(site: Site) -> dict[str, str]:
-    """Segment -> the tunnel segment it lies behind: a segment no appliance gateways that an
-    appliance's WireGuard peer entry allows, reached through the tunnel the appliance gateways
-    on that interface. A route and a NAT hint, never a pass: flows decide what crosses."""
+def _peer_routes(site: Site) -> list[tuple[str, WireguardPeer]]:
+    """(tunnel segment, peer) of every peer entry on an appliance's WireGuard interface that
+    the appliance gateways the tunnel segment on."""
     routed = set(routed_segments(site))
     addrs = site_addresses(site)
-    out: dict[str, str] = {}
+    out = []
     for box in (h for h in site.hosts.values() if h.kind == "appliance"):
         for iface in box.interfaces or ():
             if iface.type != "wireguard":
@@ -268,12 +268,36 @@ def peer_routed_segments(site: Site) -> dict[str, str]:
             tunnel = next((a.segment for a in addrs if a.owner == box.name
                            and a.interface == iface.name and a.segment in routed
                            and router(site, addrs, a.segment) == a), None)
-            if tunnel is None:
-                continue
-            for peer in iface.peers:
-                for seg in peer.allowed:
-                    if seg not in routed:
-                        out.setdefault(seg, tunnel)
+            if tunnel is not None:
+                out += [(tunnel, peer) for peer in iface.peers]
+    return out
+
+
+def peer_routed_segments(site: Site) -> dict[str, str]:
+    """Segment -> the tunnel segment it lies behind: a segment no appliance gateways that an
+    appliance's WireGuard peer entry allows, reached through the tunnel the appliance gateways
+    on that interface. A route and a NAT hint, never a pass: flows decide what crosses."""
+    routed = set(routed_segments(site))
+    out: dict[str, str] = {}
+    for tunnel, peer in _peer_routes(site):
+        for seg in peer.allowed:
+            if seg not in routed:
+                out.setdefault(seg, tunnel)
+    return out
+
+
+def peer_routed_addresses(site: Site) -> dict[Network, str]:
+    """Address -> the tunnel segment it lies behind: a `{host, segment}` entry of an
+    appliance's WireGuard peer on a segment that neither an appliance gateways nor a peer
+    routes whole (`peer_routed_segments`). Crossed toward like such a segment, and only that
+    address; no routed segment, so nothing behind it is a source."""
+    routed = set(routed_segments(site)) | set(peer_routed_segments(site))
+    out: dict[Network, str] = {}
+    for tunnel, peer in _peer_routes(site):
+        for name in peer.addresses:
+            if name.partition("/")[2] not in routed:
+                for src in leaf_sources(site, Ref("address", name)):
+                    out.setdefault(src.network, tunnel)
     return out
 
 
@@ -287,7 +311,8 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     appliance does not gateway is left out, since the way there is another
     host's; a block renders, since a client's default route still crosses here.
     A segment behind a WireGuard peer (`peer_routed_segments`) is crossed toward like one
-    the appliance gateways. A source there renders only from a declared flow, entering on
+    the appliance gateways, and so is one address behind one (`peer_routed_addresses`). A
+    source there renders only from a declared flow, entering on
     the tunnel segment's interface; a derived flow from it renders nothing: the route admits
     nothing back.
     A source on a `masquerade` segment a host gateways crosses as the address it leaves that
@@ -305,6 +330,7 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     rendered_flows to read instead."""
     routed = set(routed_segments(site))
     behind = peer_routed_segments(site)
+    one = peer_routed_addresses(site)
     addrs = site_addresses(site)
     mine = {s for s in routed if own is not None and router(site, addrs, s).owner == own}
     selves = _originated(site, addrs)
@@ -321,7 +347,8 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
         listening = [d for d in found if own is not None and d.host == own
                      and d.segment not in mine]
         dests = [d for d in found if d not in listening and (
-            d.segment in routed or d.segment in behind or d.segment == INTERNET
+            d.segment in routed or d.segment in behind or d.network in one
+            or d.segment == INTERNET
             or (d.segment == MULTICAST and own is not None)
             or (flow.action != "allow" and d.segment not in (None, MULTICAST)))]
         by_interface: dict[str | None, list[Source]] = defaultdict(list)
@@ -533,25 +560,37 @@ def unadmitted_forwards(site: Site) -> list[str]:
     return out
 
 
+def _idle(nets: list[Network], reached: list[Network]) -> bool:
+    return not any(d.overlaps(n) for d in reached for n in nets if d.version == n.version)
+
+
 def idle_peer_routes(site: Site) -> list[str]:
-    """The check findings of a segment an appliance's WireGuard peer routes toward that no
-    allow rule of that appliance crosses into: a route with nothing to carry."""
+    """The check findings of a segment or one address (`{host, segment}`) an appliance's
+    WireGuard peer routes toward that no allow rule of that appliance crosses into: a route
+    with nothing to carry. An address entry on a segment the appliance reaches otherwise
+    (gatewayed or routed whole) routes nothing of its own and is not judged here."""
     behind = peer_routed_segments(site)
+    one = peer_routed_addresses(site)
     out = []
     for box in sorted(h.name for h in site.hosts.values() if h.kind == "appliance"):
-        reached = {d for r in flows_between_segments(site, own=box) if r.action == "allow"
-                   for d in r.destinations}
+        reached = [ipaddress.ip_network(d) for r in flows_between_segments(site, own=box)
+                   if r.action == "allow" for d in r.destinations]
         for iface in site.hosts[box].interfaces or ():
             for peer in iface.peers if iface.type == "wireguard" else ():
                 for seg in peer.allowed:
                     nets = [p for p in (site.segments[seg].prefix, site.segments[seg].prefix6)
                             if p is not None]
-                    if seg in behind and not any(
-                            ipaddress.ip_network(d).overlaps(n) for d in reached for n in nets
-                            if ipaddress.ip_network(d).version == n.version):
+                    if seg in behind and _idle(nets, reached):
                         out.append(f"host {box}: interface {iface.name} peer {peer.host} "
                                    f"allowed: {seg}, which no flow reaches through {box}; a "
                                    "route with nothing to carry")
+                for name in peer.addresses:
+                    nets = [s.network for s in leaf_sources(site, Ref("address", name))]
+                    host, _, seg = name.partition("/")
+                    if nets and all(n in one for n in nets) and _idle(nets, reached):
+                        out.append(f"host {box}: interface {iface.name} peer {peer.host} "
+                                   f"allowed: {{host: {host}, segment: {seg}}}, which no flow "
+                                   f"reaches through {box}; a route with nothing to carry")
     return out
 
 

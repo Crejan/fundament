@@ -18,6 +18,7 @@ from fundament_model import (
     flows_to,
     nat,
     rendered_flows,
+    wireguard_peers,
 )
 from fundament_model.bindings import bind_cloud_hub_firewall
 from fundament_model.masquerade import host_rules, tunnel_sources
@@ -336,6 +337,30 @@ def test_a_source_nat_into_a_tunnel_that_hides_senders_a_port_is_not_given_is_a_
         f"host probe tcp/9100 admits {tunnel}, the appliance's source NAT into the tunnel; "
         "behind it flow roam-remote passes roam (192.0.2.128/27) to this port, which no flow "
         "to it gives; narrow roam-remote or state the port"] if finding else [])
+
+
+def test_one_address_a_spoke_routes_back_passes_the_tunnel_untranslated(copy_two):
+    """probe's peer entry for the appliance allows store's one address on office: store's
+    scrape is then routed back, so the appliance derives no NAT row for it and probe admits
+    it as itself, and the address is in probe's AllowedIPs; the rest of office is still
+    translated, so the clients' flow keeps the tunnel address."""
+    copy_two.append("policy.yml", "  store-metrics: {from: {host: store, segment: office}, "
+                                  "to: {service: spoke-metrics}, action: allow}\n")
+    copy_two.replace("hosts/probe.yml", "allowed: [admin]",
+                     "allowed: [admin, {host: store, segment: office}]")
+    two = copy_two.load()
+    tunnel = next(f"{a.address}/32" for a in addresses(two, "fw") if a.segment == "remote")
+    store, office = "198.51.100.66/32", ipaddress.ip_network("198.51.100.64/26")
+    rows = [(f, s) for f, _, s, _ in tunnel_sources(two, "fw")]
+    assert not any(f == "store-metrics" for f, _ in rows)
+    clients = [ipaddress.ip_network(s) for f, s in rows if f == "clients-metrics"
+               and ipaddress.ip_network(s).subnet_of(office)]
+    assert list(ipaddress.collapse_addresses([*clients, ipaddress.ip_network(store)])) == [office]
+    rules = {r.flow: r.sources for r in host_rules(two, "probe") if r.family == 4}
+    assert rules["store-metrics"] == (store,)
+    assert rules["clients-metrics"] == (tunnel, "198.51.100.64/26", "198.51.100.128/26")
+    allowed = wireguard_peers(two, "probe", "wg0")[0].allowed
+    assert store in allowed and allowed[0] == str(two.segments["admin"].prefix)
 
 
 def test_a_source_the_gateway_does_not_translate_keeps_its_address(site):

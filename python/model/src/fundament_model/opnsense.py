@@ -349,7 +349,7 @@ def outbound(site: Site, host: str, tag: str, prefix: str,
         if n.kind != "dnat" or n.to_address in own:
             continue
         segment = next(a.segment for a in site_addresses(site) if a.address == n.to_address)
-        tunnel = tunnel_toward(site, host, segment)
+        tunnel = tunnel_toward(site, host, segment, n.to_address)
         if tunnel is None:
             continue
         label = f"{n.service} {n.proto} {n.port} into {tunnel}"

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ._check import DOTTED, NAME, OS_KEY, Check
-from ._parse import kernel_block, named, pointers_of, prefix_of
+from ._parse import kernel_block, named, pointers_of, prefix_of, ref_of
 from .addressing import host_address
 from .entities import (
     BECOME,
@@ -272,11 +272,29 @@ def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
             endpoint = None
         host = c.text(peer, "host", where, pattern=NAME)
         if host:
+            segments, addresses = _allowed(c, peer, where)
             out.append(WireguardPeer(
-                host=host, allowed=c.names(peer, "allowed", where),
+                host=host, allowed=segments,
                 endpoint=c.text(endpoint, "segment", f"{where} endpoint") if endpoint else None,
-                keepalive=c.integer(peer, "keepalive", where, default=None, low=1)))
+                keepalive=c.integer(peer, "keepalive", where, default=None, low=1),
+                addresses=addresses))
     return tuple(out)
+
+
+def _allowed(c: Check, peer: dict, where: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """A peer's `allowed`: segment names, and `{host, segment}` for one host's address on one
+    segment (the flow source's word, Ref `address`)."""
+    raw = peer.get("allowed")
+    if not isinstance(raw, list) or not any(isinstance(v, dict) for v in raw):
+        return c.names(peer, "allowed", where), ()
+    segments = c.names({"allowed": [v for v in raw if not isinstance(v, dict)]}, "allowed",
+                       where)
+    refs = [ref_of(c, v, f"{where} allowed", ("address",)) for v in raw if isinstance(v, dict)]
+    names = [r.name for r in refs if r is not None]
+    dup = sorted({n for n in names if names.count(n) > 1})
+    if dup:
+        c.add(f"{where}: allowed lists {', '.join(dup)} twice")
+    return segments, tuple(dict.fromkeys(names))
 
 
 def _static_address(c: Check, spec: dict, here: str) -> str | None:

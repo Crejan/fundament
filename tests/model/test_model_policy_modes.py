@@ -142,6 +142,15 @@ def test_a_host_address_on_a_segment_is_that_one_address(site, copy):
     copy.replace("policy.yml", "{host: store, segment: office}", "{host: store, segment: guest}")
     with pytest.raises(ModelError, match="flow store-out from: store has no address on guest"):
         copy.load()
+    # The same word in a WireGuard peer's allowed, refused the same way.
+    copy.replace("policy.yml", "{host: store, segment: guest}", "{host: store, segment: office}")
+    for entry, problem in (("{host: nobody, segment: office}", "no such host nobody"),
+                           ("{host: store, segment: guest}", "store has no address on guest")):
+        copy.replace("hosts/fw.yml", "{host: spoke1, allowed: [remote",
+                     f"{{host: spoke1, allowed: [remote, {entry}")
+        with pytest.raises(ModelError, match=f"peer spoke1 allowed: {problem}"):
+            copy.load()
+        copy.replace("hosts/fw.yml", f"allowed: [remote, {entry}", "allowed: [remote")
 
 
 def test_a_service_target_narrows_to_some_hosts_endpoints_and_segments(copy):

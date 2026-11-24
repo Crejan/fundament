@@ -6,7 +6,7 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from .entities import ANY, Ref, Site
+from .entities import ANY, Ref, Site, WireguardPeer
 from .errors import ModelError
 from .resolve import host_addresses, site_addresses
 
@@ -60,6 +60,20 @@ def leaf_sources(site: Site, leaf: Ref) -> list[Source]:
             if addr:
                 out.append(Source(rec.segment, ipaddress.ip_network(addr)))
     return out
+
+
+def peer_addresses(site: Site, peer: WireguardPeer) -> list[Network]:
+    """The `{host, segment}` entries of a WireGuard peer's `allowed`, each the host's address
+    there as a /32 and a /128, in the order written."""
+    return [s.network for name in peer.addresses
+            for s in leaf_sources(site, Ref("address", name))]
+
+
+def peer_networks(site: Site, peer: WireguardPeer) -> list[Network]:
+    """Every prefix a WireGuard peer's `allowed` routes to it: each segment's prefixes, then
+    its one-address entries (`peer_addresses`)."""
+    return [n for s in peer.allowed for n in (site.segments[s].prefix, site.segments[s].prefix6)
+            if n] + peer_addresses(site, peer)
 
 
 def ref_sources(site: Site, ref: Ref) -> list[Source]:

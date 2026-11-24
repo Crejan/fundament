@@ -43,11 +43,13 @@ masqueraded on its public interfaces (the OPNsense area `outbound`), and a
 pass into its WireGuard star from a prefix the spokes do not route back leaves
 masqueraded on the tunnel: what a spoke routes back is the tunnel segment and
 its peer entry's `allowed`, so no fact beside the peers says it. A source that
-covers what the spokes route back, the internet as `0.0.0.0/0`, gets no such
+covers a segment the spokes route back, the internet as `0.0.0.0/0`, gets no such
 NAT: the appliance matches the row on prefixes, so it would translate the
 spokes' own traffic toward that destination too, and the internet does not
 reach a tunnel address through the appliance. A remote prefix that does route
-through the appliance into the tunnel stays translated.
+through the appliance into the tunnel stays translated. One address the spokes route
+back ([One address of a host](#one-address-of-a-host)) passes untranslated; a source
+that holds it leaves translated for the rest of its prefix.
 
 A destination's own firewall admits a source as it arrives, not as it left:
 `host_rules(site, host)` is `flows_to` with each IPv4 source replaced, per
@@ -160,13 +162,22 @@ exactly ([Proposed rows](#proposed-rows)).
 
 ## One address of a host
 
-`from: {host: <name>, segment: <name>}` is the host's address on that segment alone, both
-families; `{host: <name>}` is every address it has. The host must have an address there.
-A flow that means the address a host uses toward one segment (a parent reaching its
-guests, a gateway host's address on a backend) says so, rather than admitting the host
-from all its segments. The implicit `jump` flows use it, so their proposed rows state
-them exactly. It is a source only; the Aerleon export names it
-`address-<host>-<segment>`.
+`{host: <name>, segment: <name>}` is the host's address on that segment alone, both
+families; `{host: <name>}` is every address it has. The host must have an address there,
+so a renumbering follows. The word is the same in two places:
+
+- A flow's `from`. A flow that means the address a host uses toward one segment (a parent
+  reaching its guests, a gateway host's address on a backend) says so, rather than
+  admitting the host from all its segments. The implicit `jump` flows use it, so their
+  proposed rows state them exactly. It is a source only; the Aerleon export names it
+  `address-<host>-<segment>`.
+- An entry of a WireGuard peer's `allowed`, beside segment names: that address alone is
+  routed to the peer, as a /32 and a /128 in the rendered AllowedIPs
+  (`wireguard_peers`). On a spoke's entry for the appliance it is routed back: the
+  appliance derives no tunnel NAT for that address, the host admits it as itself, and a
+  source that holds it is translated for the rest, as prefixes (see NAT). On the
+  appliance's entry it is a route toward that one address, like a segment behind a peer
+  (`peer_routed_addresses`), not a routed segment: nothing behind it is a source.
 
 ## Portal clients
 
@@ -232,8 +243,10 @@ counts as crossed: a flow, declared or derived, renders on the ingress segment's
 interface as any pass into the tunnel does, and the tunnel NAT follows (see NAT).
 From the segment nothing is derived: only a declared flow renders, entering on the
 tunnel segment's interface; a derived flow whose source lies there renders nothing
-on the appliance. A route that no allow rule of the appliance crosses into is a
-check finding (`idle_peer_routes`).
+on the appliance. A `{host, segment}` entry there is crossed toward the same way, for
+that one address only ([One address of a host](#one-address-of-a-host)). A route that no
+allow rule of the appliance crosses into, a segment or one address, is a check finding
+(`idle_peer_routes`).
 
 A flow to a service the appliance itself provides on a segment it does not
 gateway (an uplink: the IKE, ESP and WireGuard listeners, types `ikev2` and

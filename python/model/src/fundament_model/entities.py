@@ -550,6 +550,8 @@ class WireguardPeer:
     allowed: tuple[str, ...]  # segments routed to the peer
     endpoint: str | None  # the segment the peer is dialled on (its address there)
     keepalive: int | None  # seconds
+    # One host's address on one segment routed to the peer: `<host>/<segment>` (Ref address).
+    addresses: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

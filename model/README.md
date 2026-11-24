@@ -455,8 +455,9 @@ container or VM `placement`, and:
   (`{switch, port, bundle?}`, the switch a `device` or `appliance`), `key`
   (an appliance's `wan`, `lan` or `opt<N>`, unique; NIC order is list
   order) and on a `wireguard` interface `listen_port` and `peers` (`[{host,
-  allowed: [segment], endpoint?: {segment}, keepalive?}]`: the peer host has
-  a wireguard interface, `allowed` segments route to it, `endpoint` is the
+  allowed: [segment | {host, segment}], endpoint?: {segment}, keepalive?}]`: the
+  peer host has a wireguard interface, `allowed` segments route to it, and a
+  `{host, segment}` entry that host's one address there, `endpoint` is the
   segment it is dialled on). `allowed` is a route, never a pass: on an
   appliance it lets flows toward a segment behind the peer cross it, and
   derives nothing back.
