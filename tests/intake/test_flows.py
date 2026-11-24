@@ -1,16 +1,19 @@
 """`fundament flows` and policy.lock: one model gives one lock byte for byte; a model edit
 shows as lock lines and exit 1 until --apply; --baseline writes only the first lock; the
-loader accepts the file and never reads it."""
+loader accepts the file and never reads it. policy.proposed.yml: never loaded; --accept
+moves a proposed row into policy.yml and refuses what it may not."""
 
 from __future__ import annotations
 
 import json
+import subprocess
 
 import yaml
 
 from fundament_intake.cli import flows_main
 from fundament_model import load_site
-from fundament_model.policy_lock import LOCK_FILE, lock_text
+from fundament_model.policy_lock import LOCK_FILE, lock_text, proposed_finding
+from fundament_model.relations import PROPOSED_FILE
 
 
 def test_the_lock_is_byte_stable_for_one_model(site_dir, tmp_path):
@@ -57,3 +60,47 @@ def test_a_kind_not_applied_has_no_lock_line(site_dir):
     with (site_dir / "site.yml").open("a") as handle:
         handle.write("policy: {kinds: {scrape: check}}\n")
     assert " implicit scrape" not in lock_text(load_site(site_dir))
+
+
+def _committed_site(site_dir, kinds: str) -> None:
+    with (site_dir / "site.yml").open("a") as handle:
+        handle.write(f"policy: {{kinds: {kinds}}}\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.email=t@example.org", "-c", "user.name=t", "commit", "-qm", "s"]):
+        subprocess.run(["git", "-C", str(site_dir), *args], check=True, capture_output=True)
+
+
+def test_the_proposed_file_is_never_loaded(site_dir):
+    (site_dir / PROPOSED_FILE).write_text("flows: {broken: [not yaml\n")
+    load_site(site_dir)
+
+
+def test_an_accepted_row_silences_its_finding_and_keeps_the_files_comments(site_dir, capsys):
+    _committed_site(site_dir, "{proxy: check}")
+    before = (site_dir / "policy.yml").read_text()
+    assert proposed_finding(load_site(site_dir), site_dir)
+    assert flows_main(["--site", str(site_dir), "--baseline"]) == 0
+    assert proposed_finding(load_site(site_dir), site_dir) is None
+    assert "  # implicit proxy-proxy-login (proxy)" in (site_dir / PROPOSED_FILE).read_text()
+    assert any("implicit proxy-proxy-login is not applied" in f
+               for f in load_site(site_dir).findings)
+    assert flows_main(["--site", str(site_dir), "--accept", "explicit-proxy-proxy-login"]) == 0
+    after = (site_dir / "policy.yml").read_text()
+    assert after.startswith(before.rstrip("\n"))  # comments and order kept, the row appended
+    assert "# implicit proxy-proxy-login (proxy)" in after
+    assert not any("proxy-proxy-login" in f for f in load_site(site_dir).findings)
+    assert "explicit-proxy-proxy-login" not in (site_dir / PROPOSED_FILE).read_text()
+    capsys.readouterr()
+    assert flows_main(["--site", str(site_dir), "--accept", "explicit-proxy-proxy-login"]) == 1
+    assert "in policy.yml already" in capsys.readouterr().err
+
+
+def test_accept_refuses_what_is_not_proposed_and_leaves_policy_yml_alone(site_dir, capsys):
+    _committed_site(site_dir, "{proxy: check}")
+    policy = (site_dir / "policy.yml").read_text()
+    assert flows_main(["--site", str(site_dir), "--accept", "explicit-scrape-store-metrics"]) == 1
+    assert "kind scrape is auto" in capsys.readouterr().err
+    (site_dir / "policy.yml").write_text(policy + "\n")
+    assert flows_main(["--site", str(site_dir), "--accept", "explicit-proxy-proxy-login"]) == 1
+    assert "uncommitted changes" in capsys.readouterr().err
+    assert (site_dir / "policy.yml").read_text() == policy + "\n"

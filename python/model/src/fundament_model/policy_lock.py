@@ -32,10 +32,12 @@ from pathlib import Path
 from typing import Any
 
 from . import opnsense
+from .derived import proposed
 from .entities import Site
 from .masquerade import host_rules
 from .policy import Rule, flows_between_segments, nat
 from .profile_table import level_values, role_list
+from .relations import PROPOSED_FILE
 from .resolve import host_addresses, site_addresses
 
 LOCK_FILE = "policy.lock"
@@ -250,3 +252,19 @@ def lock_finding(site: Site, site_dir: Path) -> str | None:
         return None
     return (f"{LOCK_FILE}: {found.summary()}; `fundament flows` shows them, "
             "`fundament flows --apply` accepts them")
+
+
+def proposed_finding(site: Site, site_dir: Path) -> str | None:
+    """The check finding of a policy.proposed.yml that lacks a row the model proposes or
+    holds one it no longer does (compared by row text, not by the file's comments)."""
+    path = Path(site_dir) / PROPOSED_FILE
+    held = {line.strip() for line in path.read_text(encoding="utf-8").splitlines()
+            if line.startswith("  ") and not line.strip().startswith("#")} \
+        if path.is_file() else set()
+    wanted = {p.text for p in proposed(site)}
+    if held == wanted:
+        return None
+    missing, stale = len(wanted - held), len(held - wanted)
+    return (f"{PROPOSED_FILE}: {missing} rows the model proposes are missing, {stale} are no "
+            "longer proposed; `fundament flows --apply` rewrites it"
+            + (", `--prune` removes it" if not wanted else ""))

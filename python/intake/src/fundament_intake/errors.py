@@ -28,6 +28,8 @@ BOOT = "boot"                        # the BMC refused the boot
 STORE = "store"                      # the secret store could not be read or written
 LOCK_EXISTS = "lock-exists"          # flows --baseline over a policy.lock the site has
 NO_LOCK = "no-lock"                  # flows --apply where the site has no policy.lock
+NOT_PROPOSED = "not-proposed"        # flows --accept of a row the model does not propose
+UNCOMMITTED = "uncommitted"          # flows --accept on a policy.yml git does not show clean
 
 
 class IntakeError(Exception):

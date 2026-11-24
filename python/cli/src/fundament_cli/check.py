@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from fundament_model import ModelError, load_site, site_roles_root
-from fundament_model.policy_lock import lock_finding
+from fundament_model.policy_lock import lock_finding, proposed_finding
 from fundament_model.rolespecs import collect, render
 from fundament_model.site_roles import tree_problems
 from fundament_secrets.errors import SettingsError
@@ -71,6 +71,8 @@ def check(site_dir: Path, roles_out: Path | None) -> tuple[list[str], list[str]]
     findings = [f"finding: {f}" for f in site.findings]
     if lock := lock_finding(site, site_dir):
         findings.append(f"finding: {lock}")
+    if proposal := proposed_finding(site, site_dir):
+        findings.append(f"finding: {proposal}")
     try:
         findings += [f"role: {p}" for p in role_problems(site_dir, roles_out)]
     except ModelError as exc:  # the roles directory itself (site_roles) is refused

@@ -68,6 +68,7 @@ from .machine import check_kernels
 from .people import backend as backend_of
 from .people import converged
 from .profile_table import CARRIER_KEY, carried_targets, check_table
+from .relations import PROPOSED_FILE
 from .resolve import resolve_addresses, resolve_names
 from .secret_slots import derive
 from .servers import check_resolvers, check_servers
@@ -310,7 +311,9 @@ CATALOGUE_DIR = "catalogue"
 # entity; its subdirectories). Nothing else under a site directory is read. PUBLIC_DIR is
 # the secret store's (the public halves it writes on init): named, never read or checked.
 # The top level's `policy.lock` (`policy_lock.LOCK_FILE`) is `fundament flows`'s: no YAML
-# suffix, so the layout check passes it, and the loader never reads it.
+# suffix, so the layout check passes it, and the loader never reads it. The same command's
+# `policy.proposed.yml` (UNREAD_FILES) is named here so the layout check passes it; it is
+# never read either: proposed rows apply only once accepted into policy.yml.
 # COLLECTIONS has its own check (`site_role_problems`), run by the converge, not here.
 LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
     "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR, COLLECTIONS)),
@@ -319,6 +322,7 @@ LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
     f"{CATALOGUE_DIR}/{HARDWARE_DIR}": (None, ()),
 }
 _YAML_SUFFIXES = (".yml", ".yaml")
+UNREAD_FILES = (PROPOSED_FILE,)
 
 
 def _links(site_dir: Path) -> list[str]:
@@ -415,7 +419,8 @@ def _layout(c: Check, site_dir: Path) -> None:
                           f"({', '.join(subdirs) or 'none here'})")
             elif path.suffix.lower() in _YAML_SUFFIXES and path.suffix != ".yml":
                 c.add(f"{where}: {name} is ignored; model files end in .yml")
-            elif path.suffix == ".yml" and files is not None and path.name not in files:
+            elif path.suffix == ".yml" and files is not None and path.name not in files \
+                    and not (rel == "" and path.name in UNREAD_FILES):
                 c.add(f"{where}: {name} is no model file ({', '.join(files)})")
 
 
