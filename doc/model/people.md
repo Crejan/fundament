@@ -1,5 +1,7 @@
 # Persons, accounts and the account backend
 
+*Explanation.*
+
 Who has an account where, on a site with a directory and on one without,
 and what the people unit's events read. Fields:
 [model/README.md#identityyml](../../model/README.md#identityyml),

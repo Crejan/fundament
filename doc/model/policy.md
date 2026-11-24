@@ -1,5 +1,7 @@
 # Flows, egress, NAT and derived flows
 
+*Explanation.*
+
 Who may reach what, and how it becomes firewall rules. Fields:
 [model/README.md#policyyml](../../model/README.md#policyyml). Parsing and
 rule checks are `load_policy.py`; rules, egress, NAT and admin sources are

@@ -1,5 +1,7 @@
 # The identity provider
 
+*Explanation.*
+
 The site's single sign-on front: the `idp` service type, what a consuming
 type declares to become a client, the external parties, and the queries the
 IdP converge reads. Schema:

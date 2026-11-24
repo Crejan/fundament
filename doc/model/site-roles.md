@@ -1,5 +1,7 @@
 # Site roles
 
+*Explanation.*
+
 What a site may put in a role of its own and what it may not. A site role
 runs on the host it configures, through the product role
 `fundament.linux.site_role` ([../linux.md#site_role](../linux.md#site_role)),

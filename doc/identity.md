@@ -1,5 +1,7 @@
 # fundament.identity
 
+*Explanation.*
+
 The server side of the realm: the directory, its certificates, the access exporter and the identity
 provider. The client side is [fundament.linux](linux.md) (`identity_client`, `login_gate`,
 `ticket_sync`, `ca_trust`); both bind to the same entities of `identity.yml`. Rows, phases, predicates

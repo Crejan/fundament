@@ -1,5 +1,7 @@
 # Services, names and DHCP
 
+*Explanation.*
+
 A service is a binding of a catalogue type to providers. Fields and the
 product type list with each type's parameters:
 [model/README.md#servicesyml](../../model/README.md#servicesyml). Parsing is

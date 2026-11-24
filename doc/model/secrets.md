@@ -1,5 +1,7 @@
 # Secret slots and the site view
 
+*Explanation.*
+
 What the model tells the secret store: which secrets exist (slots), under
 which ref each lives, which entities exist, and which refs point at others.
 The store side (refs, kinds, gates, generators) is

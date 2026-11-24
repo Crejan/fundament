@@ -1,5 +1,7 @@
 # Publications, certificates and public records
 
+*Explanation.*
+
 How a service is published through a reverse proxy, how its certificate is
 issued and delivered, and what the public zone holds. Fields:
 [model/README.md#servicesyml](../../model/README.md#servicesyml)

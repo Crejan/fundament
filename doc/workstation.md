@@ -1,5 +1,7 @@
 # fundament.workstation
 
+*Explanation.*
+
 The roles of a person's machine and what serves it. Rows, phases, predicates and `after` reasons live in
 `python/model/src/fundament_model/catalogue/profiles.yml`; options of each role in its
 `meta/argument_specs.yml`. Kernel and boot line: [linux.md#boot](linux.md#boot).

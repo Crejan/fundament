@@ -1,5 +1,7 @@
 # Presence, maintenance, observability and jobs
 
+*Explanation.*
+
 What the base and observability areas read of the model. Fields:
 [model/README.md#jobsyml](../../model/README.md#jobsyml),
 [model/README.md#maintenanceyml](../../model/README.md#maintenanceyml),

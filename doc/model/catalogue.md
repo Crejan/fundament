@@ -1,5 +1,7 @@
 # Catalogue and typed parameters
 
+*Explanation.*
+
 The catalogue is what a site's entities are typed by: service types,
 host classes, hardware profiles, operating systems. Field lists:
 [model/README.md#catalogue](../../model/README.md#catalogue).

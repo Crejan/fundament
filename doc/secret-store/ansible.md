@@ -1,5 +1,7 @@
 # The secret plugins of `fundament.core`
 
+*Explanation.*
+
 A lookup and four actions, all running on the controller over
 `fundament_secrets`. The options of each plugin are its `DOCUMENTATION`,
 read by `ansible-doc` and, through `plugin_utils.secret_store.argument_spec`,

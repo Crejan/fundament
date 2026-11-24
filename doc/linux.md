@@ -1,5 +1,7 @@
 # fundament.linux
 
+*Explanation.*
+
 The host-side roles of a Linux host, their modules, and the kit and programs
 they run on. Rows, phases, predicates, bindings and `after` reasons live in
 `python/model/src/fundament_model/catalogue/profiles.yml` and nowhere else; the

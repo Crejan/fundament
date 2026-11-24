@@ -1,5 +1,7 @@
 # fundament.observability
 
+*Explanation.*
+
 Metrics, alerts, dashboards, logs and the wiring of the diag package. Every service here is
 optional per site: a role runs where the model declares its service, and a site that declares
 none has no monitoring stack and loses nothing else. Rows, phases, predicates and `after`

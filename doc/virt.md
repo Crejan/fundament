@@ -1,5 +1,7 @@
 # fundament.virt
 
+*Explanation.*
+
 The virtualisation layer: a Proxmox node, the LXC and KVM guests on it, Incus on a rented VM. These
 roles make a guest and make it reachable; what runs inside is the guest's own converge, its host's
 profile, in the tier after its node's. Rows, phases, predicates and `after` reasons live in

@@ -1,5 +1,7 @@
 # Guests, clusters and mounts
 
+*Explanation.*
+
 Containers and VMs on a hypervisor, the Proxmox storages and images they
 use, clusters, and how the controller reaches a host. Fields:
 [model/README.md#hostshostyml](../../model/README.md#hostshostyml)

@@ -1,5 +1,7 @@
 # Roles, the profile table and tiers
 
+*Explanation.*
+
 Which roles a host runs, in which order, with which parameter values, and
 in which tier it converges and reboots. Schema:
 [model/README.md#catalogue](../../model/README.md#catalogue) (`roles.yml`,

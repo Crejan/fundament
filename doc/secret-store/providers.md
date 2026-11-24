@@ -1,5 +1,7 @@
 # Providers
 
+*Explanation.*
+
 A provider type is a class registered in `fundament.secrets.providers`
 (`fundament_secrets.provider`). It moves bytes and nothing else: `status`,
 `get`, `exists`, `put(replace=) -> bool` (`False` when a replace met

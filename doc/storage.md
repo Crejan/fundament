@@ -1,5 +1,7 @@
 # fundament.storage
 
+*Explanation.*
+
 Pools, shares and backups. Rows, phases, predicates, bindings and `after` reasons live in
 `python/model/src/fundament_model/catalogue/profiles.yml` and nowhere else; the mechanism of
 rows is [model/roles.md](model/roles.md); the site file is

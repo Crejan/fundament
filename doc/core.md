@@ -1,5 +1,7 @@
 # fundament.core
 
+*Explanation.*
+
 What runs on the controller and any OS would use unchanged: the plugins of the
 secret store, the converge playbook and its controller-side plugins. No role lives
 here, and a module here only documents the action of its name; host-side content is

@@ -1,5 +1,7 @@
 # Storage, shares and backups
 
+*Explanation.*
+
 ZFS pools and datasets, snapshot policies, LUKS volumes, NFS and SMB
 shares, and the backup plan. Fields:
 [model/README.md#storageyml](../../model/README.md#storageyml),

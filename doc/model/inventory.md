@@ -1,5 +1,7 @@
 # Hosts outside the converge, hubs and the inventory projection
 
+*Explanation.*
+
 How the model becomes the run's inventory: which hosts a play reaches and
 how, which groups exist, what a one-host converge must refresh. Schema:
 [model/README.md#hostshostyml](../../model/README.md#hostshostyml)

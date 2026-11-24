@@ -1,5 +1,7 @@
 # fundament.network
 
+*Explanation.*
+
 A host's interfaces, neighbours, clocks and tunnels, and the firewall appliance over its API. Rows,
 phases, predicates and `after` reasons live in
 `python/model/src/fundament_model/catalogue/profiles.yml`; the derivations in

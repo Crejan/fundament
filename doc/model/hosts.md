@@ -1,5 +1,7 @@
 # Interfaces, hosts and hardware profiles
 
+*Explanation.*
+
 What the network and virt renderers need of a host: its ports, routes and
 board. Fields: [model/README.md#hostshostyml](../../model/README.md#hostshostyml),
 [model/README.md#segmentsyml](../../model/README.md#segmentsyml). Parsing is

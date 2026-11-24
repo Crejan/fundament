@@ -1,5 +1,7 @@
 # Cloud providers, cloud VMs and booking estates
 
+*Explanation.*
+
 What the model holds of a cloud provider, of the VMs the site keeps there,
 and of a booking estate whose nodes are booked per person and are no model
 hosts. Schema: [model/README.md#siteyml](../../model/README.md#siteyml)

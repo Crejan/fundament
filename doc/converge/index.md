@@ -1,5 +1,7 @@
 # The converge: operator's guide
 
+*Explanation.*
+
 ## The commands
 
 The `fundament` command is a site's interface: one program, the site directory as its

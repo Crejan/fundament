@@ -1,5 +1,7 @@
 # fundament.edge
 
+*Explanation.*
+
 What faces users over HTTP: the TLS front, the central ACME issuer and its consumers, a static
 site portal. The model side (publications, TLS modes, deliveries, providers, public records) is
 [model/edge.md](model/edge.md). Public DNS records are `fundament.cloud`'s. Rows, phases and `after`

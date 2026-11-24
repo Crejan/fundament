@@ -1,5 +1,7 @@
 # fundament.cloud
 
+*Explanation.*
+
 A rented machine's life from the controller: the provider driver, the public zone, the tunnel hub's
 firewall and the golden image of a booked node. Rows, phases and `after` reasons live in
 `python/model/src/fundament_model/catalogue/profiles.yml`; the model's side (placement, registry,

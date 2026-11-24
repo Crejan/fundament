@@ -1,5 +1,7 @@
 # The secret store
 
+*Explanation.*
+
 One interface over the site's secret providers, on the controller. Every caller
 (the CLI, the Ansible lookup and actions) goes through `Store`; a provider moves
 bytes only, and refs, kinds, slots and generators live above it. Providers:

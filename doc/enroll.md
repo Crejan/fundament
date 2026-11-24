@@ -1,5 +1,7 @@
 # fundament.enroll
 
+*Explanation.*
+
 How a machine enters the fleet: the network boot service, the autoinstall, enrolment, the first BMC
 setup and the out-of-band console. Rows, phases and predicates live in
 `python/model/src/fundament_model/catalogue/profiles.yml`; the derivations in

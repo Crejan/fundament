@@ -1,5 +1,7 @@
 # The site model
 
+*Explanation.*
+
 One model per site and the query layer over it, the package
 `fundament-model` (`python/model`, import name `fundament_model`). A module
 never stores a site fact; it asks a query. The rule is
