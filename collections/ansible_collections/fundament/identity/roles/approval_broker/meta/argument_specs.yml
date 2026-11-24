@@ -42,7 +42,7 @@ argument_specs:
         type: path
         required: true
         description: >-
-          The TLS key, placed by hand: owned by the broker's account or root, no bit for group or
+          The TLS key, placed by hand: owned by the broker's account, no bit for group or
           others. Never read by the role. Bound.
       approval_broker_tls_cert:
         type: path

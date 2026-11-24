@@ -155,11 +155,16 @@ the tools' install document's (section 9):
    baseline installs it only for a grant) and `openssh-client`, and refuses a
    host whose `/usr/bin/ssh-keygen` is not an executable file (the broker runs
    it by that path, never from PATH), makes the group and account
-   `page-svc`, then refuses before anything is
-   installed or started: a TLS file that is missing or not a regular file, a
-   key with a bit for group or others or owned by neither `page-svc` nor root,
-   a file `page-svc` cannot read (`test -r` as the account). It reads the
-   files' metadata only, never the key's content.
+   `page-svc`, then stops before anything else is fetched, installed, written
+   or started until the three TLS files are in place: each a regular file,
+   the key owned by `page-svc` with no bit for group or others (0600), each
+   readable by `page-svc` (`test -r` as the account). The tools' own rule
+   also accepts a root-owned key, but `page-svc` cannot open a root-owned
+   0600 key, so the product requires the account as owner. The one message
+   names the three paths, what is needed, and what it found per file
+   (missing, not a regular file, or owner and mode, and whether `page-svc`
+   can read it), and ends "Place them, then converge this host again". It
+   reads the files' metadata only, never the key's content.
 3. The release: a `path` is copied from the controller, a `url` fetched on
    the host, both to `/usr/local/lib/page/<archive>` and checked against the
    sha256 there; unpacked beside it into the directory the archive names
@@ -204,15 +209,25 @@ the unit, and writes none of them; it needs no binary.
 
 ## Two converges
 
-The site file's `hosts` holds the service guests with their host keys, and
-the broker reads it at start. A service guest's host key is made at its first
-converge, so the order is: the broker first, with an empty `hosts` list; the
-service guest; commit the public halves its converge reports; the broker
-again, which rewrites `site.json` and restarts. Before the broker's first
-converge: `fundament secret init site/ca/approvals` and
-`fundament secret init service/<broker>/signing-key`, and commit both public
-halves, since the binding refuses the host without them; and the three TLS
-files by hand.
+The TLS key must be owned by `page-svc`, which the broker's first converge
+makes; and the site file's `hosts` holds the service guests with their host
+keys, which each guest's first converge makes, and the broker reads it at
+start. So the runs go in this order:
+
+1. `fundament secret init site/ca/approvals` and
+   `fundament secret init service/<broker>/signing-key`; commit both public
+   halves (the binding refuses the host without them).
+2. Converge the broker guest. It installs `sudo` and `openssh-client`, makes
+   the group and account `page-svc`, and stops at the TLS files, naming the
+   three paths. That is the expected end of this run: the host then holds
+   the account, its group and the two packages, nothing else of the role.
+3. Place the hand-made TLS files on the broker guest: the key owned by
+   `page-svc`, 0600; the certificate and the root root-owned, 0644.
+4. Converge the broker guest again: it goes through, with an empty `hosts`
+   list.
+5. Converge the service guest; commit the host key public half its converge
+   reports.
+6. Converge the broker guest again: it rewrites `site.json` and restarts.
 
 ## A hand check
 

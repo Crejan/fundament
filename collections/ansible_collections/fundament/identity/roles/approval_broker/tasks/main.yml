@@ -114,7 +114,10 @@
     create_home: false
   register: approval_broker_user
 
-# The role writes none of the three and never reads the key's content: only its metadata.
+# The three TLS files are the operator's, made by hand once the account exists: a fresh host's
+# first converge makes the account above and stops here, naming them. The role writes none of
+# them and reads only their metadata, never the key's content. Nothing is fetched, installed
+# or written under /etc/page before this passes.
 - name: Look at the TLS files
   ansible.builtin.stat:
     path: "{{ item }}"
@@ -124,33 +127,13 @@
   loop: "{{ approval_broker_tls_files }}"
   register: approval_broker_tls
 
-- name: Refuse a missing TLS file
-  ansible.builtin.assert:
-    that: approval_broker_tls.results | rejectattr('stat.isreg', 'defined') | list | length == 0
-      and approval_broker_tls.results | rejectattr('stat.isreg') | list | length == 0
-    fail_msg: >-
-      missing, or not a regular file:
-      {{ approval_broker_tls.results | rejectattr('stat.isreg', 'defined') | map(attribute='item') | list
-         + approval_broker_tls.results | selectattr('stat.isreg', 'defined') | rejectattr('stat.isreg')
-           | map(attribute='item') | list }}.
-      The TLS files are placed by hand before the broker's converge (doc/model/approvals.md).
-    quiet: true
-
-- name: Refuse a TLS key others can read or another account owns
-  ansible.builtin.assert:
-    that:
-      - approval_broker_tls.results[0].stat.mode is match('[0-7]{2}00\Z')
-      - approval_broker_tls.results[0].stat.pw_name in [approval_broker_account, 'root']
-    fail_msg: >-
-      {{ approval_broker_tls_key }} is owned by {{ approval_broker_tls.results[0].stat.pw_name }}
-      with mode {{ approval_broker_tls.results[0].stat.mode }}: the key belongs to
-      {{ approval_broker_account }} (or root), with no bit for group or others; for example
-      chown {{ approval_broker_account }}:{{ approval_broker_account }} and chmod 0600
-    quiet: true
-
-- name: Say that the real run asks whether the broker's account can read the TLS files
+- name: Say that the real run makes the account, then checks the TLS files
   ansible.builtin.debug:
-    msg: "check mode: {{ approval_broker_account }} or sudo is new; the real run checks it can read {{ approval_broker_tls_files | join(', ') }}"
+    msg: >-
+      check mode: {{ approval_broker_account }} or sudo is new; the real run makes the account,
+      then requires {{ approval_broker_tls_key }} owned by {{ approval_broker_account }} with no
+      bit for group or others (0600), and {{ approval_broker_tls_cert }} and
+      {{ approval_broker_tls_root }} readable by it; it stops there until they are placed
   when: ansible_check_mode and (approval_broker_user is changed or approval_broker_sudo is changed)
 
 - name: Ask whether the broker's account can read the TLS files
@@ -165,14 +148,30 @@
   check_mode: false
   when: not (ansible_check_mode and (approval_broker_user is changed or approval_broker_sudo is changed))
 
-- name: Refuse TLS files the broker's account cannot read
+# The key's owner is the account itself: a root-owned 0600 key passes the tools' own rule, but
+# the account cannot open it, so the product requires page-svc, as the install document does.
+- name: Stop until the TLS files are in place for the broker's account
   ansible.builtin.assert:
-    that: approval_broker_tls_read.results | rejectattr('rc', 'equalto', 0) | list | length == 0
+    that:
+      - approval_broker_tls.results | selectattr('stat.isreg', 'defined') | selectattr('stat.isreg')
+        | list | length == approval_broker_tls_files | length
+      - approval_broker_tls.results[0].stat.pw_name | default('') == approval_broker_account
+      - approval_broker_tls.results[0].stat.mode | default('') is match('[0-7]{2}00\Z')
+      - approval_broker_tls_read.results | selectattr('rc', 'defined')
+        | rejectattr('rc', 'equalto', 0) | list | length == 0
     fail_msg: >-
-      {{ approval_broker_account }} cannot read
-      {{ approval_broker_tls_read.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}
+      The broker's TLS files are made by hand; this role never writes them. Needed:
+      {{ approval_broker_tls_key }} owned by {{ approval_broker_account }}, mode 0600 (no bit for
+      group or others); {{ approval_broker_tls_cert }} and {{ approval_broker_tls_root }} readable
+      by {{ approval_broker_account }} (root, 0644). Found:
+      {% for r in approval_broker_tls.results %}{{ r.item }}: {% if not r.stat.exists
+      %}missing{% elif not r.stat.isreg %}not a regular file{% else %}owner {{ r.stat.pw_name
+      }}, mode {{ r.stat.mode }}{{ '' if (approval_broker_tls_read.results[loop.index0].rc
+      | default(0)) == 0 else ', not readable by ' ~ approval_broker_account }}{% endif %}{{
+      '; ' if not loop.last else '.' }}{% endfor %} Place them, then converge this host again.
     quiet: true
   when: not (ansible_check_mode and (approval_broker_user is changed or approval_broker_sudo is changed))
+
 
 # The release: kept and unpacked under a directory named by the archive, its digest checked on
 # the host before anything of it is used.
