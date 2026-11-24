@@ -23,7 +23,7 @@ from fundament_model import (
 from fundament_model import bindings as bindings_module
 from fundament_model.bindings import Refusal
 from fundament_model.loader import layout_reads
-from fundament_model.profile_table import PREDICATES, binding_refusals, realm_ca_consumer
+from fundament_model.profile_table import PREDICATES, input_refusals, realm_ca_consumer
 from fundament_model.query import fqdn, shares_for_class
 from fundament_model.query import names as query_names
 from fundament_model.secret_slots import derive
@@ -142,7 +142,7 @@ def test_a_missing_ca_file_loads_and_refuses_every_member(copy):
     site = copy.load()
     assert site.realm_ca is None
     for host in ("desk1", "jump", "store"):
-        found = binding_refusals(site, host)
+        found = input_refusals(site, host)
         assert "public/realm-ca.pem is missing" in found[
             "fundament.linux.identity_client.identity_client_ca"]
     assert any("public/realm-ca.pem is missing" in f for f in site.findings)
@@ -155,7 +155,7 @@ def test_a_member_without_an_fqdn_is_refused(site, monkeypatch):
     monkeypatch.setattr(bindings_module, "realm_name",
                         lambda s, h: None if h == "jump" else real(s, h))
     site = replace(site)  # a fresh cache: the patched binding, not the memoised values
-    found = binding_refusals(site, "jump")
+    found = input_refusals(site, "jump")
     assert "has no realm name" in found[
         "fundament.linux.identity_client.identity_client_fqdn"]
     assert isinstance(bindings_module.bind_identity_client(site, "jump")[

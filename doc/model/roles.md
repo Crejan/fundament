@@ -362,8 +362,8 @@ slots, and any string at any depth, keys included, that holds a control
 character: no bound value spans a line of a configuration file. A binding
 never reads another bound option, only resolved level values
 (`profile_table.level_values`): an order among bindings would be a second
-table. `profile_table.binding_refusals(site, host)` lists the refusals as
-`<role>.<option>` -> why. The load runs `bound_values` for every host, so
+table. `profile_table.input_refusals(site, host)` lists the refusals, a
+binding's and a required option's no level sets, as `<role>.<option>` -> why. The load runs `bound_values` for every host, so
 a malformed site value a binding reads (a window, an upstream name) is a
 load problem.
 
@@ -421,15 +421,19 @@ command line merges its levels in another order, hardware lowest
 is a merge and not a choice.
 
 At load every host is resolved once. Refused: two of a host's classes
-giving different values at one level with nothing above to decide, a
-required option no level sets, and a lookup-shaped value
+giving different values at one level with nothing above to decide, and a
+lookup-shaped value
 ([Lookup-shaped values](#lookup-shaped-values)). That check runs where
 every level passes: on each host's resolved value, the role default and
 a record's filled-in field defaults included (`profile_table.resolve`);
 on each level's values after their record fields are filled
 (`role_values`); and on every default of an option in a site layer's
 `roles.yml`, record field defaults included (`params.spec_defaults`), at
-catalogue merge, since a default lands as a host variable too.
+catalogue merge, since a default lands as a host variable too. A required
+option no level sets is no load problem but a `Refusal` at level `default`,
+a finding like a binding's
+([inventory.md#refused-inputs](inventory.md#refused-inputs)): the site
+loads and the pre-flight refuses that host as a target.
 
 ### Lookup-shaped values
 

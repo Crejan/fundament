@@ -101,7 +101,7 @@ def check(site, inv, play_hosts: list[str], run: dict[str, Any], *,
     refused = refused_inputs(site)
     for host in targets:
         for why in refused.get(host, {}).values():
-            out.refusals.append(f"{why} (decision 51: a binding refuses this host)")
+            out.refusals.append(f"{why} (decision 51: the host has a refused input)")
         if host in findings:
             out.refusals.append(f"{host}: no connection derives ({findings[host].line}); a "
                                 "target needs one (decision 43)")

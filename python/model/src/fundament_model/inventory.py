@@ -25,7 +25,7 @@ from .operations import tier_of
 from .params import SECRET_PLUGIN
 from .people import converged, directory_services, full_root, realm_member
 from .policy import routed_segments
-from .profile_table import binding_refusals, params_for, profiles, role_list
+from .profile_table import input_refusals, params_for, profiles, role_list
 
 # Every name this module writes for a host is in PROJECTED, which no role option may take.
 from .projected import PROJECTED as PROJECTED
@@ -437,12 +437,12 @@ def unreachable_targets(site: Site) -> dict[str, Finding]:
 
 
 def refused_inputs(site: Site) -> dict[str, dict[str, str]]:
-    """Every converged host's inputs a binding refuses to render: host -> {key: why}. The
-    site loads; the pre-flight refuses such a host as a target (decision 51)."""
+    """Every converged host's inputs without a value (`input_refusals`): host -> {key: why}.
+    The site loads; the pre-flight refuses such a host as a target (decision 51)."""
     out = {}
     for host in sorted(site.hosts):
         h = site.hosts[host]
-        if h.kind != "device" and not h.parked and (found := binding_refusals(site, host)):
+        if h.kind != "device" and not h.parked and (found := input_refusals(site, host)):
             out[host] = found
     return out
 

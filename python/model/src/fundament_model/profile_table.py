@@ -332,8 +332,9 @@ def _same(values: list[Any]) -> bool:
 @per_site
 def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     """Every option of every role the host runs that no binding sets, with its value and
-    level, and the problems: classes disagreeing with nothing above them, a required
-    option no level sets."""
+    level, and the problems: classes disagreeing with nothing above them. A required option
+    no level sets is a `Refusal`, a finding like a binding's: the site loads, the host does
+    not converge."""
     cat = site.catalogue
     h = site.hosts[host]
     hw, cpu = _hardware(site, host), _cpu(site, host)
@@ -370,7 +371,8 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                     break
             if found is None:
                 if spec.required:
-                    problems.append(f"host {host}: {key} is required and no level sets it")
+                    out[key] = Param(bindings.Refusal(
+                        f"host {host}: {key} is required and no level sets it"), "default")
                     continue
                 found = Param(spec.default, "default")
             value = check_value(c, spec, found.value, f"host {host} {key}")
@@ -546,10 +548,10 @@ def resolve(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     return {**levels, **bound}, problems + more
 
 
-def binding_refusals(site: Site, host: str) -> dict[str, str]:
-    """`<role>.<option>` -> why, for every input a binding refuses to render for the host."""
-    require_host(site, host)
-    return {k: p.value.why for k, p in bound_values(site, host)[0].items()
+def input_refusals(site: Site, host: str) -> dict[str, str]:
+    """`<role>.<option>` -> why, for every input the host gets no value for: a binding
+    refuses to render it, or it is required and no level sets it."""
+    return {k: p.value.why for k, p in params_for(site, host).items()
             if isinstance(p.value, bindings.Refusal)}
 
 

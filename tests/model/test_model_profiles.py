@@ -207,10 +207,39 @@ def test_a_host_value_decides_between_classes(copy):
     assert params_for(copy.load(), "desk1")["example.site.journal.journal_cap"].value == "4G"
 
 
-def test_a_required_option_no_level_sets_is_refused(copy):
+class _Store:
+    def exists(self, ref):
+        return True
+
+    def walk_warnings(self):
+        return []
+
+
+def test_a_required_option_no_level_sets_loads_and_refuses_its_host_at_preflight(copy):
+    from fundament_cli.converge import preflight
+    from fundament_model.inventory import inventory
+    from fundament_model.secret_slots import run_slots
+
     copy.role("example.site.edge_agent", {"edge_agent_token_file": {"type": "str"}})
-    fails(copy, "host spoke1: example.site.edge_agent.edge_agent_token_file is required and no "
-                "level sets it")
+    site = copy.load()
+    why = ("host spoke1: example.site.edge_agent.edge_agent_token_file is required and no "
+           "level sets it")
+    assert why in site.findings
+    inv = inventory(site)
+    assert "edge_agent_token_file" not in inv.hosts["spoke1"]  # no half value
+    assert inv.hosts["spoke1"]["fundament_params"][
+        "example.site.edge_agent.edge_agent_token_file"]["refused"] == why
+
+    def refusals(target):
+        tier = inv.hosts[target]["fundament_tier"]
+        run = {"site_dir": str(copy.root), "targets": [target], "hub_only": [],
+               "tiers": {tier: [target]}, "slots": list(run_slots(site, [target]))}
+        return preflight.check(site, inv, [target], run, site_dirs={str(copy.root)},
+                               host_tiers={target: tier}, snapshot=None, checkouts=[],
+                               store=_Store()).refusals
+
+    assert any(r.startswith(why) for r in refusals("spoke1"))
+    assert not any("edge_agent_token_file" in r for r in refusals("anchor1"))
 
 
 def test_values_equal_to_a_default_are_reported(site):

@@ -236,8 +236,9 @@ no finding.
 ### Refused inputs
 
 `refused_inputs(site)` maps every converged host (not a device, not
-parked) whose bindings return a `Refusal` to `{<role>.<option>: why}`
-(`profile_table.binding_refusals`). Like an unreachable host it loads: `Site.findings` carries each line, the projection writes no
+parked) with an input it gets no value for to `{<role>.<option>: why}`
+(`profile_table.input_refusals`): a binding returns a `Refusal`, or the
+option is required and no level sets it. Like an unreachable host it loads: `Site.findings` carries each line, the projection writes no
 value for the input, and the runner's pre-flight refuses the host as a
 target ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)).
 The role stops on its own as well: the input is required, or its guard
