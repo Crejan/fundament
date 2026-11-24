@@ -38,9 +38,11 @@ def test_sys_without_kerberos_needs_mtls(copy_two):
     fails(copy_two, "share family-nfs: sec sys on a site without Kerberos needs xprtsec mtls")
 
 
-def test_sys_without_tls_is_refused_where_the_site_ca_is(copy_two):
+def test_plain_sys_share_loads_as_a_finding_where_the_site_ca_is(copy_two):
     copy_two.replace("storage.yml", "    xprtsec: mtls\n", "")
-    fails(copy_two, "share family-nfs: sec sys on a site without Kerberos needs xprtsec mtls")
+    assert "share family-nfs: unauthenticated, unencrypted NFS: any host on the client set " \
+        "may mount as any uid; the site CA is on: xprtsec mtls closes it" \
+        in copy_two.load().findings
 
 
 def test_sys_without_kerberos_or_site_ca_is_a_finding(copy_two):

@@ -1070,8 +1070,8 @@ like a group a product role creates (`product_groups`, the player role's
   `clients` is a group or `{segment: <name>}`, `mount` is `{path, options?,
   classes}`: the hosts of those classes mount it there. NFS: `sec` (`sys`,
   `krb5`, `krb5i`, `krb5p`, required), `xprtsec` (`none` default, `tls`, `mtls`:
-  RPC-with-TLS from the site CA, which it needs; on a site with the site CA and
-  without a directory `sec: sys` needs `mtls` (without either it is a check finding), and a host where a person has full root by a grant
+  RPC-with-TLS from the site CA, which it needs; without a directory
+  `sec: sys` is a check finding unless `mtls` (`tls` alone is refused), and a host where a person has full root by a grant
   (`commands: [ALL]`) may not mount an `mtls` share unless the grant's role group has it on
   the server too; `../doc/model/storage.md#transport-security`) and `options` (`rw`, `sync`,
   `root_squash` true; `crossmnt`, `subtree_check` false; `export_options(site,

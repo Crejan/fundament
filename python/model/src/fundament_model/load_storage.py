@@ -507,17 +507,14 @@ def _check_scratch(c: Check, site: Site, ds: Dataset) -> None:
 
 
 def _check_xprtsec(c: Check, site: Site, share: Share, protocol: str) -> None:
-    """site-ca: an NFS share's transport security. A site with the site CA chose the enrolled
-    host: without a realm there is no Kerberos, so `sec=sys` is acceptable there only inside
-    mutual TLS, where the client's certificate admits it and the uid it sends is trusted
-    because no person has root on a client that they lack on the server. A site with neither
-    keeps plain `sec=sys`, listed by `open_nfs_shares` as a finding."""
+    """site-ca: an NFS share's transport security. Without a realm there is no Kerberos, so
+    `sec=sys` with TLS is acceptable only inside mutual TLS, where the client's certificate
+    admits it and the uid it sends is trusted because no person has root on a client that
+    they lack on the server. A plain share (`xprtsec: none`) always loads, with or without
+    the site CA, so a site can move its shares to mtls one at a time; `open_nfs_shares`
+    lists each plain `sec=sys` one as a finding."""
     where = f"share {share.name}"
     if share.xprtsec == "none":
-        if protocol == "nfs" and share.sec == "sys" and backend(site) != "directory" \
-                and site.info.site_ca:
-            c.add(f"{where}: sec sys on a site without Kerberos needs xprtsec mtls: only an "
-                  "enrolled host's certificate may mount")
         return
     if protocol != "nfs":
         c.add(f"{where}: an smb share takes no xprtsec")
@@ -538,13 +535,14 @@ def _check_xprtsec(c: Check, site: Site, share: Share, protocol: str) -> None:
 
 
 def open_nfs_shares(site: Site) -> list[str]:
-    """The check findings of `sec=sys` NFS shares on a site without Kerberos and without the
-    site CA: allowed there, and never silent."""
-    if backend(site) == "directory" or site.info.site_ca:
+    """The check findings of plain `sec=sys` NFS shares on a site without Kerberos: allowed
+    there, and never silent. On a site with the site CA the finding names what closes it."""
+    if backend(site) == "directory":
         return []
     cat = site.catalogue
+    closes = "; the site CA is on: xprtsec mtls closes it" if site.info.site_ca else ""
     return [f"share {s.name}: unauthenticated, unencrypted NFS: any host on the client set "
-            "may mount as any uid"
+            f"may mount as any uid{closes}"
             for s in sorted(site.storage.shares.values(), key=lambda s: s.name)
             if s.sec == "sys" and s.xprtsec == "none" and s.service in site.services
             and (t := cat.service_types.get(site.services[s.service].type)) is not None

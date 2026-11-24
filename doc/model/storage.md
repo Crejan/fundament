@@ -153,13 +153,15 @@ take the site CA (`site.yml` `site_ca: true`), which signs every host's certific
 ([secrets.md#the-site-ca](secrets.md#the-site-ca)); the export carries `xprtsec=tls:mtls` or
 `xprtsec=mtls`, the mount `xprtsec=<mode>` and an ordering on `tlshd`.
 
-On a site without a directory there is no Kerberos. A site with the site CA chose the
-enrolled host, so there a `sec: sys` share must be `mtls`: the server then trusts the uid a
-client sends only because the client is an enrolled host, and a person on that host cannot
-become another uid. Two load rules hold that, on a site with `site_ca: true` only:
+On a site without a directory there is no Kerberos. `sec: sys` inside `mtls` is the safe
+form there: the server trusts the uid a client sends only because the client is an enrolled
+host, and a person on that host cannot become another uid. A plain `xprtsec: none` share
+loads on every such site, with or without the site CA, so a site can switch the CA on and
+move its shares to `mtls` one at a time; each plain one stays a finding (below). Two load
+rules hold the rest:
 
-- `sec: sys` with `xprtsec` other than `mtls` is refused where `backend(site)` is not
-  `directory`;
+- `sec: sys` with `xprtsec: tls` is refused where `backend(site)` is not `directory`: the
+  channel is encrypted but no client is admitted;
 - an `mtls` share is refused while a host that mounts it (`share_clients`) carries a grant
   that gives a person full root (`root_grants`: a group's grant of `commands: [ALL]` as
   `root` or `any`). A grant of fixed absolute commands (a seat helper, a package manager)
@@ -172,10 +174,10 @@ become another uid. Two load rules hold that, on a site with `site_ca: true` onl
   holds on the export already. An entitlement group's still refuses: an entitlement is held
   person by person.
 
-A site with neither Kerberos nor the site CA keeps plain `sec: sys` (a home network's media
-clients): it loads, and `fundament check` lists each such share as a finding,
-`load_storage.open_nfs_shares`: unauthenticated, unencrypted NFS, any host on the client set
-may mount as any uid.
+A plain `sec: sys` share on a site without Kerberos (a home network's media clients) loads,
+and `fundament check` lists each as a finding, `load_storage.open_nfs_shares`:
+unauthenticated, unencrypted NFS, any host on the client set may mount as any uid. On a site
+with the site CA the finding adds that `xprtsec: mtls` closes it.
 
 `bindings.tls_shares(site, host)` gives the xprtsec shares a host serves and mounts;
 `bind_host_tls` the names of its one certificate, a server's with every name its clients mount
