@@ -1,0 +1,12 @@
+---
+# Ordering lives in the profile table, never here: include_role runs meta dependencies.
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: One checksummed release archive on the host, unpacked
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Debian
+      versions:
+        - all

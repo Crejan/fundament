@@ -1,0 +1,102 @@
+---
+# release_archive: one checksummed archive, kept and unpacked under a directory named by it. The
+# digest is checked on the host before anything of it is used. Two roles that take the same
+# archive on one host find it in place: no second copy, fetch or unpack.
+- name: Refuse a malformed release
+  ansible.builtin.import_tasks: refuse.yml
+
+- name: Create the release directory
+  ansible.builtin.file:
+    path: "{{ release_archive_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Copy {{ _release_archive_name }} from the controller"
+  ansible.builtin.copy:
+    src: "{{ release_archive_release.path }}"
+    dest: "{{ _release_archive_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: _release_archive_copied
+  when: release_archive_release.path | length > 0
+
+- name: "Fetch {{ _release_archive_name }}"
+  ansible.builtin.get_url:
+    url: "{{ release_archive_release.url }}"
+    dest: "{{ _release_archive_file }}"
+    checksum: "sha256:{{ release_archive_release.sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: _release_archive_fetched
+  when: release_archive_release.url | length > 0
+
+- name: "Tell the caller whether {{ _release_archive_name }} is new"
+  ansible.builtin.set_fact:
+    release_archive_new: "{{ _release_archive_copied is changed or _release_archive_fetched is changed }}"
+    release_archive_unpacked: "{{ _release_archive_dir }}"
+
+- name: "Say what the real run does with {{ _release_archive_name }}"
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ _release_archive_name }} is not on the host yet; the real run checks its
+      sha256 and unpacks it into {{ _release_archive_dir }}
+  when: ansible_check_mode and release_archive_new
+
+- name: "Read the digest of {{ _release_archive_name }}"
+  ansible.builtin.stat:
+    path: "{{ _release_archive_file }}"
+    checksum_algorithm: sha256
+    get_mime: false
+  register: _release_archive_stat
+  when: not (ansible_check_mode and release_archive_new)
+
+- name: "Refuse {{ _release_archive_name }} when its digest is not the pinned one"
+  ansible.builtin.assert:
+    that: _release_archive_stat.stat.checksum | default('') == release_archive_release.sha256
+    fail_msg: >-
+      {{ _release_archive_file }} has sha256
+      {{ _release_archive_stat.stat.checksum | default('none') }}, the release pins
+      {{ release_archive_release.sha256 }}
+    quiet: true
+  when: not (ansible_check_mode and release_archive_new)
+
+- name: "Look for {{ _release_archive_name }} unpacked"
+  ansible.builtin.stat:
+    path: "{{ _release_archive_dir }}/BUILD-INFO"
+    get_checksum: false
+    get_mime: false
+  register: _release_archive_build_info
+
+- name: "Unpack {{ _release_archive_name }}"
+  ansible.builtin.unarchive:
+    src: "{{ _release_archive_file }}"
+    dest: "{{ release_archive_root }}"
+    remote_src: true
+    owner: root
+    group: root
+  when:
+    - not (ansible_check_mode and release_archive_new)
+    - release_archive_new or not _release_archive_build_info.stat.exists
+
+- name: "Look for what the caller takes from {{ _release_archive_name }}"
+  ansible.builtin.stat:
+    path: "{{ _release_archive_dir }}/{{ item }}"
+    get_checksum: false
+    get_mime: false
+  loop: "{{ release_archive_members }}"
+  register: _release_archive_found
+  when: not (ansible_check_mode and release_archive_new)
+
+- name: "Refuse {{ _release_archive_name }} without them"
+  ansible.builtin.assert:
+    that: _release_archive_found.results | rejectattr('stat.exists') | list | length == 0
+    fail_msg: >-
+      {{ _release_archive_found.results | rejectattr('stat.exists') | map(attribute='item') | list }}
+      missing under {{ _release_archive_dir }}: the archive's top directory is not named like
+      the archive, or it does not hold them
+    quiet: true
+  when: not (ansible_check_mode and release_archive_new)

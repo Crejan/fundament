@@ -1,0 +1,64 @@
+---
+# Every input of release_archive; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: One checksummed release archive on the host, unpacked
+    description:
+      - Included by every role that installs from a release archive (include_role with its
+        inputs as vars; no profile row). Refuses a malformed release, copies the archive from
+        the controller or fetches it over https into release_archive_root, checks its sha256
+        on the host, unpacks it once into the directory named like the archive, and refuses
+        an archive without the members the caller names. Sets release_archive_new (the
+        archive changed on the host; in check mode it is not there yet) and
+        release_archive_unpacked (that directory) for the caller.
+    options:
+      release_archive_release:
+        type: dict
+        required: true
+        description: >-
+          Exactly one of `path` (on the controller, copied) and `url` (https, fetched on the
+          host), and the archive's `sha256`.
+        options:
+          path:
+            type: str
+            default: ""
+            description: The archive on the controller.
+          url:
+            type: str
+            default: ""
+            description: The archive's https address.
+          sha256:
+            type: str
+            required: true
+            description: The archive's digest, 64 lowercase hex digits.
+      release_archive_members:
+        type: list
+        elements: str
+        required: true
+        description: Paths under the unpacked directory the caller installs from.
+      release_archive_root:
+        type: path
+        default: /usr/local/lib/releases
+        description: >-
+          Where archives are kept and unpacked, one directory per archive; one place for every
+          caller, so two roles taking one archive on a host share it.
+  refuse:
+    short_description: Refuse a malformed release, before the caller installs anything
+    options:
+      release_archive_release:
+        type: dict
+        required: true
+        description: As for main.
+        options:
+          path:
+            type: str
+            default: ""
+            description: The archive on the controller.
+          url:
+            type: str
+            default: ""
+            description: The archive's https address.
+          sha256:
+            type: str
+            required: true
+            description: The archive's digest, 64 lowercase hex digits.

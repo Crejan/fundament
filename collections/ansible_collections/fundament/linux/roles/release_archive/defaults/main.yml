@@ -1,0 +1,3 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+release_archive_root: /usr/local/lib/releases

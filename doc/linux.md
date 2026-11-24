@@ -32,6 +32,7 @@ variables, so no site value replaces them.
 | `site_role` | no row; `converge.yml` includes it for a site role | [site_role](#site_role) |
 | `apt_source` | no row; every role that adds an apt repository includes it | [apt_source](#apt_source) |
 | `resolver_file` | no row; every role that writes the resolver file includes it | [resolver_file](#resolver_file) |
+| `release_archive` | no row; every role that installs from a release archive includes it | [release_archive](#release_archive) |
 
 Common to all: every role runs in its host's tier play under the runner's include
 loop ([converge/index.md#convergeyml](converge/index.md#convergeyml)); none reads
@@ -826,6 +827,20 @@ sends a HEAD only and reported a changed key, and so a cache refresh, on every c
 `grafana`, `loki`, `promtail`, `meshcentral`, `developer`, `gnome_desktop`. `base` keeps its own
 path through the same module (`inspect`, `convert`): the distribution's sources are matched by
 archive pattern, since a mirror replaces the URI.
+
+## release_archive
+
+One checksummed release archive on the host, for a role that installs from one: the caller
+includes `fundament.linux.release_archive` with `release_archive_release` (exactly one of a
+controller `path` and an https `url`, and the `sha256`) and the members it takes
+(`release_archive_members`). It refuses a malformed release, copies or fetches the archive into
+`/usr/local/lib/releases`, checks the sha256 on the host, unpacks it once into the directory named
+like the archive (`BUILD-INFO` marks it unpacked) and refuses an archive without the members.
+`tasks_from: refuse` is the shape check alone, for a caller that refuses before anything else.
+It sets `release_archive_new` and `release_archive_unpacked`; the caller copies from that
+directory with its own handlers and guards those copies in check mode while the archive is new.
+Two roles on one host taking one archive share the copy and the unpack. Callers:
+`approval_broker`, `player`.
 
 ## resolver_file
 

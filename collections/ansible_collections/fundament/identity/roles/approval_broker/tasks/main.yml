@@ -3,22 +3,24 @@
 # written in place; every change notifies one handler chain, which runs `page check` as the
 # broker's account before the restart.
 
+- name: Refuse a malformed release
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+    tasks_from: refuse
+  vars:
+    release_archive_release: "{{ approval_broker_release }}"
+
 - name: Refuse inputs the broker cannot run on
   ansible.builtin.assert:
     that:
-      - (approval_broker_release.path | length > 0) != (approval_broker_release.url | length > 0)
-      - approval_broker_release.url == '' or approval_broker_release.url is match('https://')
-      - approval_broker_release.sha256 is match('[0-9a-f]{64}\Z')
-      - approval_broker_archive_name is match('[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.gz\Z')
       - approval_broker_listen | length > 0
       - approval_broker_administrators_group == ''
         or approval_broker_administrators_group is match('[a-z_][a-z0-9_-]*\Z')
       - approval_broker_ca_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
       - approval_broker_key_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
     fail_msg: >-
-      the broker needs a release with exactly one of path and https url, a sha256 of 64 hex
-      digits and an archive named *.tar.gz, at least one listener, an administrators' group
-      that is empty or a group name, and the approvals CA's and its own key's public lines
+      the broker needs at least one listener, an administrators' group that is empty or a
+      group name, and the approvals CA's and its own key's public lines
     quiet: true
 
 # directory.json states the time of the site commit the converge pins; outside a converge the
@@ -172,115 +174,39 @@
     quiet: true
   when: not (ansible_check_mode and (approval_broker_user is changed or approval_broker_sudo is changed))
 
-
-# The release: kept and unpacked under a directory named by the archive, its digest checked on
-# the host before anything of it is used.
-- name: Create the release directory
-  ansible.builtin.file:
-    path: "{{ approval_broker_release_root }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: Copy the archive from the controller
-  ansible.builtin.copy:
-    src: "{{ approval_broker_release.path }}"
-    dest: "{{ approval_broker_archive_file }}"
-    owner: root
-    group: root
-    mode: "0644"
-  register: approval_broker_copied
-  when: approval_broker_release.path | length > 0
-
-- name: Fetch the archive
-  ansible.builtin.get_url:
-    url: "{{ approval_broker_release.url }}"
-    dest: "{{ approval_broker_archive_file }}"
-    checksum: "sha256:{{ approval_broker_release.sha256 }}"
-    owner: root
-    group: root
-    mode: "0644"
-  register: approval_broker_fetched
-  when: approval_broker_release.url | length > 0
+# The release, shared with every role that installs from the approval tools' archive: on a host
+# that runs two of them, one copy and one unpack.
+- name: Take the release
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+  vars:
+    release_archive_release: "{{ approval_broker_release }}"
+    release_archive_members: [bin/page, contrib/p-age/page.service]
 
 - name: Say what the real run does with the new archive
   ansible.builtin.debug:
     msg: >-
-      check mode: {{ approval_broker_archive_name }} is not on the host yet; the real run checks
-      its sha256, unpacks it, installs page and the unit from it, and the handlers check and
-      start the broker
-  when: ansible_check_mode and (approval_broker_copied is changed or approval_broker_fetched is changed)
-
-- name: Read the archive's digest
-  ansible.builtin.stat:
-    path: "{{ approval_broker_archive_file }}"
-    checksum_algorithm: sha256
-    get_mime: false
-  register: approval_broker_archive
-  when: not (ansible_check_mode and (approval_broker_copied is changed or approval_broker_fetched is changed))
-
-- name: Refuse an archive whose digest is not the pinned one
-  ansible.builtin.assert:
-    that: approval_broker_archive.stat.checksum | default('') == approval_broker_release.sha256
-    fail_msg: >-
-      {{ approval_broker_archive_file }} has sha256
-      {{ approval_broker_archive.stat.checksum | default('none') }}, the binding pins
-      {{ approval_broker_release.sha256 }}
-    quiet: true
-  when: not (ansible_check_mode and (approval_broker_copied is changed or approval_broker_fetched is changed))
-
-- name: Look for the unpacked release
-  ansible.builtin.stat:
-    path: "{{ approval_broker_unpacked }}/BUILD-INFO"
-    get_checksum: false
-    get_mime: false
-  register: approval_broker_build_info
-
-- name: Unpack the release
-  ansible.builtin.unarchive:
-    src: "{{ approval_broker_archive_file }}"
-    dest: "{{ approval_broker_release_root }}"
-    remote_src: true
-    owner: root
-    group: root
-  when:
-    - not (ansible_check_mode and (approval_broker_copied is changed or approval_broker_fetched is changed))
-    - approval_broker_copied is changed or approval_broker_fetched is changed
-      or not approval_broker_build_info.stat.exists
-
-- name: Look for the broker in the release
-  ansible.builtin.stat:
-    path: "{{ approval_broker_unpacked }}/bin/page"
-    get_checksum: false
-    get_mime: false
-  register: approval_broker_release_binary
-  when: not (ansible_check_mode and (approval_broker_copied is changed or approval_broker_fetched is changed))
-
-- name: Refuse a release without the broker
-  ansible.builtin.assert:
-    that: approval_broker_release_binary.stat.exists
-    fail_msg: >-
-      {{ approval_broker_unpacked }}/bin/page is missing: the archive's top directory is not
-      named like the archive, or it holds no page
-    quiet: true
-  when: not (ansible_check_mode and (approval_broker_copied is changed or approval_broker_fetched is changed))
+      check mode: the archive is not on the host yet; the real run installs page and the unit
+      from it, and the handlers check and start the broker
+  register: approval_broker_release_new
+  changed_when: true
+  when: ansible_check_mode and release_archive_new
 
 # A copy compares content, so the binary changes, and the chain runs, exactly when its bytes do.
 - name: Install the broker
   ansible.builtin.copy:
-    src: "{{ approval_broker_unpacked }}/bin/page"
+    src: "{{ release_archive_unpacked }}/bin/page"
     dest: /usr/local/bin/page
     remote_src: true
     owner: root
     group: root
     mode: "0755"
   notify: "approval_broker: check and restart"
-  when: not (ansible_check_mode and (approval_broker_copied is changed or approval_broker_fetched is changed))
+  when: not (ansible_check_mode and approval_broker_release_new is changed)
 
 - name: Install the unit from the release, unchanged
   ansible.builtin.copy:
-    src: "{{ approval_broker_unpacked }}/contrib/p-age/page.service"
+    src: "{{ release_archive_unpacked }}/contrib/p-age/page.service"
     dest: /etc/systemd/system/page.service
     remote_src: true
     owner: root
@@ -288,7 +214,7 @@
     mode: "0644"
   register: approval_broker_unit_file
   notify: "approval_broker: check and restart"
-  when: not (ansible_check_mode and (approval_broker_copied is changed or approval_broker_fetched is changed))
+  when: not (ansible_check_mode and approval_broker_release_new is changed)
 
 - name: Create the broker's directories
   ansible.builtin.file:
@@ -366,7 +292,7 @@
 - name: Say that the real run enables and starts the broker
   ansible.builtin.debug:
     msg: "check mode: {{ approval_broker_unit }} is new; the real run enables it, and the handlers check the files and start it"
-  when: ansible_check_mode and (approval_broker_unit_file is changed or approval_broker_copied is changed or approval_broker_fetched is changed)
+  when: ansible_check_mode and (approval_broker_unit_file is changed or approval_broker_release_new is changed)
 
 - name: Enable the broker's unit
   ansible.builtin.systemd_service:
@@ -374,7 +300,7 @@
     enabled: true
     daemon_reload: true
   register: approval_broker_enabled
-  when: not (ansible_check_mode and (approval_broker_unit_file is changed or approval_broker_copied is changed or approval_broker_fetched is changed))
+  when: not (ansible_check_mode and (approval_broker_unit_file is changed or approval_broker_release_new is changed))
 
 # A broker that is down although nothing changed is started through the same chain, so the
 # check still comes first.
