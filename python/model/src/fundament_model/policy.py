@@ -42,7 +42,7 @@ from .memo import per_site
 from .query import endpoint_segments, providers
 from .relations import atoms, within
 from .resolve import host_addresses, router, site_addresses
-from .sources import Network, Source, leaf_sources, ref_sources
+from .sources import Network, Source, peer_entries, ref_sources
 
 # DHCPDISCOVER and DHCPREQUEST before a lease: RFC 2131 4.1, the client has no address yet.
 UNSPECIFIED = "0.0.0.0/32"
@@ -255,9 +255,9 @@ def routed_segments(site: Site) -> list[str]:
     return out
 
 
-def _peer_routes(site: Site) -> list[tuple[str, WireguardPeer]]:
-    """(tunnel segment, peer) of every peer entry on an appliance's WireGuard interface that
-    the appliance gateways the tunnel segment on."""
+def _peer_routes(site: Site) -> list[tuple[str, str, str, WireguardPeer]]:
+    """(tunnel segment, appliance, interface, peer) of every peer entry on an appliance's
+    WireGuard interface that the appliance gateways the tunnel segment on."""
     routed = set(routed_segments(site))
     addrs = site_addresses(site)
     out = []
@@ -269,7 +269,7 @@ def _peer_routes(site: Site) -> list[tuple[str, WireguardPeer]]:
                            and a.interface == iface.name and a.segment in routed
                            and router(site, addrs, a.segment) == a), None)
             if tunnel is not None:
-                out += [(tunnel, peer) for peer in iface.peers]
+                out += [(tunnel, box.name, iface.name, peer) for peer in iface.peers]
     return out
 
 
@@ -279,7 +279,7 @@ def peer_routed_segments(site: Site) -> dict[str, str]:
     on that interface. A route and a NAT hint, never a pass: flows decide what crosses."""
     routed = set(routed_segments(site))
     out: dict[str, str] = {}
-    for tunnel, peer in _peer_routes(site):
+    for tunnel, _, _, peer in _peer_routes(site):
         for seg in peer.allowed:
             if seg not in routed:
                 out.setdefault(seg, tunnel)
@@ -293,11 +293,10 @@ def peer_routed_addresses(site: Site) -> dict[Network, str]:
     address; no routed segment, so nothing behind it is a source."""
     routed = set(routed_segments(site)) | set(peer_routed_segments(site))
     out: dict[Network, str] = {}
-    for tunnel, peer in _peer_routes(site):
-        for name in peer.addresses:
+    for tunnel, box, interface, peer in _peer_routes(site):
+        for name, net in peer_entries(site, box, interface, peer):
             if name.partition("/")[2] not in routed:
-                for src in leaf_sources(site, Ref("address", name)):
-                    out.setdefault(src.network, tunnel)
+                out.setdefault(net, tunnel)
     return out
 
 
@@ -585,7 +584,8 @@ def idle_peer_routes(site: Site) -> list[str]:
                                    f"allowed: {seg}, which no flow reaches through {box}; a "
                                    "route with nothing to carry")
                 for name in peer.addresses:
-                    nets = [s.network for s in leaf_sources(site, Ref("address", name))]
+                    nets = [n for entry, n in peer_entries(site, box, iface.name, peer)
+                            if entry == name]
                     host, _, seg = name.partition("/")
                     if nets and all(n in one for n in nets) and _idle(nets, reached):
                         out.append(f"host {box}: interface {iface.name} peer {peer.host} "

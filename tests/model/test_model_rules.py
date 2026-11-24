@@ -21,9 +21,11 @@ from fundament_model import (
     wireguard_peers,
 )
 from fundament_model.bindings import bind_cloud_hub_firewall
+from fundament_model.entities import Ref
 from fundament_model.masquerade import host_rules, tunnel_sources
 from fundament_model.policy import Nat
 from fundament_model.query import addresses
+from fundament_model.sources import ref_sources
 
 
 def fails(copy, expected: str) -> None:
@@ -361,6 +363,22 @@ def test_one_address_a_spoke_routes_back_passes_the_tunnel_untranslated(copy_two
     assert rules["clients-metrics"] == (tunnel, "198.51.100.64/26", "198.51.100.128/26")
     allowed = wireguard_peers(two, "probe", "wg0")[0].allowed
     assert store in allowed and allowed[0] == str(two.segments["admin"].prefix)
+
+
+def test_a_peer_address_follows_the_families_the_tunnel_carries(copy, copy_two):
+    """store has both families on office. Behind probe's IPv4-only tunnel its entry routes the
+    /32 alone; behind spoke1's dual-stack tunnel the /32 and the /128."""
+    entry = "{host: store, segment: office}"
+    copy_two.replace("hosts/probe.yml", "allowed: [admin]", f"allowed: [admin, {entry}]")
+    copy.replace("hosts/spoke1.yml", "allowed: [admin, office]", f"allowed: [admin, {entry}]")
+    for site, host in ((copy_two.load(), "probe"), (copy.load(), "spoke1")):
+        store = {str(s.network) for s in ref_sources(site, Ref("address", "store/office"))}
+        tunnel = site.segments["remote"]
+        carried = {n.version for n in (tunnel.prefix, tunnel.prefix6) if n is not None}
+        mine = set(wireguard_peers(site, host, "wg0")[0].allowed) & store
+        assert len(store) == 2 and mine == {
+            n for n in store if ipaddress.ip_network(n).version in carried}
+        assert len(mine) == len(carried)
 
 
 def test_a_source_the_gateway_does_not_translate_keeps_its_address(site):

@@ -31,7 +31,7 @@ def tunnel_toward(site: Site, host: str, segment: str, address: Any = None) -> s
         return table[rec.interface or ""].key
     net = None if address is None else ipaddress.ip_network(address)
     return next((i.key for i in table.values() if i.type == "wireguard" and i.key
-                 and any(segment in p.allowed or net in peer_addresses(site, p)
+                 and any(segment in p.allowed or net in peer_addresses(site, host, i.name, p)
                          for p in i.peers)), None)
 
 
@@ -50,18 +50,19 @@ def _routed_back(site: Site, host: str, segment: str,
     spokes = {a.owner for a in site_addresses(site) if a.segment == segment and a.owner != host
               and ipaddress.ip_address(a.address) in net}
     spokes |= {p.host for p in wg.peers
-               if segment in p.allowed or net in peer_addresses(site, p)}
+               if segment in p.allowed or net in peer_addresses(site, host, wg.name, p)}
     if not spokes:
         return None
     covered = None
     ones: dict[str, list[Any]] = {}
     for spoke in spokes:
         mine = {a.segment for a in host_addresses(site_addresses(site), spoke)} & {segment}
-        entries = [p for i in site.hosts[spoke].interfaces or () if i.type == "wireguard"
-                   for p in i.peers if p.host == host]
-        mine |= {s for p in entries for s in p.allowed}
+        entries = [(i.name, p) for i in site.hosts[spoke].interfaces or ()
+                   if i.type == "wireguard" for p in i.peers if p.host == host]
+        mine |= {s for _, p in entries for s in p.allowed}
         covered = mine if covered is None else covered & mine
-        ones[spoke] = [n for p in entries for n in peer_addresses(site, p) if n.version == 4]
+        ones[spoke] = [n for name, p in entries for n in peer_addresses(site, spoke, name, p)
+                       if n.version == 4]
     prefixes = [site.segments[s].prefix for s in covered or ()]
     # One address counts where every spoke routes it back, as that address or in a prefix.
     found = [n for n in dict.fromkeys(n for nets in ones.values() for n in nets)

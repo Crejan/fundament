@@ -173,7 +173,10 @@ so a renumbering follows. The word is the same in two places:
   `address-<host>-<segment>`.
 - An entry of a WireGuard peer's `allowed`, beside segment names: that address alone is
   routed to the peer, as a /32 and a /128 in the rendered AllowedIPs
-  (`wireguard_peers`). On a spoke's entry for the appliance it is routed back: the
+  (`wireguard_peers`), each only where the tunnel segment of the peer's interface carries
+  that family: an address of a family the tunnel does not carry cannot be routed through
+  it. Every reader takes the same set (`sources.peer_entries`). A segment name renders
+  both of its prefixes, whatever the tunnel carries. On a spoke's entry for the appliance it is routed back: the
   appliance derives no tunnel NAT for that address, the host admits it as itself, and a
   source that holds it is translated for the rest, as prefixes (see NAT). On the
   appliance's entry it is a route toward that one address, like a segment behind a peer

@@ -217,7 +217,7 @@ def wireguard_peers(site: Site, host: str, interface: str) -> list[Peer]:
     for peer in iface.peers:
         other = site.hosts[peer.host]
         wg = next(i for i in other.interfaces or () if i.type == "wireguard")
-        allowed = [str(n) for n in peer_networks(site, peer)]
+        allowed = [str(n) for n in peer_networks(site, host, interface, peer)]
         endpoint = None
         if peer.endpoint is not None:
             endpoint = next(a.address for a in host_addresses(addrs, peer.host)
