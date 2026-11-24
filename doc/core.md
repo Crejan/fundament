@@ -47,10 +47,18 @@ or site variable.
 ## site_ca_sign
 
 `fundament.core.site_ca_sign` signs with the site CA in the controller process: `kind: x509`
-a CSR with `site/ca/x509` (names as subject alternative names, `usage` `server`/`client`), or
-`kind: ssh` a public key with `site/ca/ssh` as a host certificate (names as principals). It
+a CSR with `site/ca/x509` (names as subject alternative names, `usage` `server`/`client`),
+`kind: ssh` a public key with `site/ca/ssh` as a host certificate (names as principals), or
+`kind: ssh_user` a public key as a user certificate with the SSH CA in the slot `ca` names. It
 returns `certificate` and `ca`, the CA's public half; the CA key is read from the store into
 memory and never leaves the process, and the result is `no_log`.
+
+An SSH certificate carries no critical option and no extension: the builder adds none, so a
+user certificate lacks even the `permit-pty` that `ssh-keygen -s` adds unless `-O clear`.
+`key_id` defaults to the first name; `days` is the validity. `ssh_user` refuses `site/ca/ssh`
+as `ca` (the key `known_hosts` trusts for a host certifies no person) and a key, certified or
+signing, other than Ed25519 or P-256. The approvals line calls it with `ca: site/ca/approvals`,
+one principal per certificate, `days: 90`, `renew_days: 60`.
 
 It signs with `cryptography`, the store's own dependency, not with community.crypto's signing
 modules: those take the CA key as a file and run in a target's process, and no product role
@@ -59,7 +67,8 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
 `trust` area signs the IKEv2 server's request the box made ([network.md](network.md#the-appliance)).
 
 - Idempotent: `current`, the target's certificate, is returned unchanged while it is the CA's,
-  for the same key, names (and subject and usage), with more than `renew_days` left.
+  for the same key, names (and subject and usage; for SSH type, key id and no option or
+  extension), with more than `renew_days` left.
 - `person` (x509 only): the model gives the subject (the login) and the name (the person's mail,
   else `<login>@<base domain>`), and refuses anyone but an enabled person a vpn segment admits
   (`vpn_identity`).
@@ -70,6 +79,7 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
   length 0 ([identity.md](identity.md#the-online-signer-step_ca)).
 - `kind: root`: re-issues a root made with path length 0 with its key, subject and expiry and
   path length 1 (`identity.ca_root`); a root that already allows an intermediate is left alone.
-- Refused on a site without `site_ca`: no slot derives the CA's ref. No host scope holds the
+- Refused when no slot derives the CA's ref: on a site without `site_ca` for `x509`, `ssh`,
+  `intermediate` and `root`; for `ssh_user` only when the slot `ca` names is not derived. No host scope holds the
   CA refs, so the lookup never renders them; any task may ask for a signature, which is the
   product's and the site roles' own code on the controller.

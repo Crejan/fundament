@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import datetime
+import shutil
+import subprocess
 
 import pytest
 from cryptography import x509
@@ -49,7 +51,8 @@ def test_ssh_host_certificate_kept_until_due(sign):
     ca = serialization.load_ssh_private_key(generator("ssh-ca").generate()[0], None)
     host = ed25519.Ed25519PrivateKey.generate().public_key().public_bytes(
         serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
-    args = {"public_key": f"{host} root@h", "current": "", "days": 365, "renew_days": 30}
+    args = {"kind": "ssh", "key_id": "", "public_key": f"{host} root@h", "current": "",
+            "days": 365, "renew_days": 30}
     first, changed = sign._ssh(ca, args, ["h", "h.example.org"], NOW)
     cert = serialization.load_ssh_public_identity(first.split()[0].encode() + b" "
                                                   + first.split()[1].encode())
@@ -60,12 +63,14 @@ def test_ssh_host_certificate_kept_until_due(sign):
 
 
 class _Store:
-    """The two store calls the intermediate makes, in memory."""
+    """The store calls the action makes, in memory; with `slots`, only those refs derive."""
 
-    def __init__(self):
-        self.values, self.halves = {}, {}
+    def __init__(self, slots=None):
+        self.values, self.halves, self.slots = {}, {}, slots
 
     def derived(self, ref):
+        if self.slots is not None and ref not in self.slots:
+            raise LookupError(f"{ref}: no slot derives this ref")
         return ref
 
     def exists(self, ref):
@@ -130,3 +135,50 @@ def test_a_path_length_0_root_is_reissued_first(sign):
     assert new.subject == old.subject and new.not_valid_after_utc == old.not_valid_after_utc
     assert new.extensions.get_extension_for_class(x509.BasicConstraints).value.path_length == 1
     assert not sign._root(store, store.values["site/ca/x509"], False)["changed"]
+
+
+def _ssh_pub():
+    return ed25519.Ed25519PrivateKey.generate().public_key().public_bytes(
+        serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
+
+
+def _user_args(**extra):
+    return {"kind": "ssh_user", "ca": "site/ca/approvals", "names": ["alice:confirmed"],
+            "key_id": "alice-confirmed", "public_key": _ssh_pub(), "current": "",
+            "days": 90, "renew_days": 60, "person": "", "common_name": "", **extra}
+
+
+def test_a_user_certificate_needs_no_site_ca(sign):
+    # A site without site_ca derives no site/ca/ssh: only the caller's slot is asked for.
+    store = _Store(slots={"site/ca/approvals"})
+    store.values["site/ca/approvals"] = generator("ssh-key").generate()[0]
+    out = sign.ActionModule.act(None, store, _user_args(), {})
+    assert out["changed"] and out["certificate"].startswith("ssh-ed25519-cert-v01@openssh.com")
+    with pytest.raises(ValueError, match="needs ca"):
+        sign.ActionModule.act(None, store, _user_args(ca="site/ca/ssh"), {})
+    with pytest.raises(LookupError):
+        sign.ActionModule.act(None, store, _user_args(kind="ssh", ca=""), {})
+    p384 = ec.generate_private_key(ec.SECP384R1()).public_key().public_bytes(
+        serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
+    with pytest.raises(ValueError, match="Ed25519 or P-256"):
+        sign.ActionModule.act(None, store, _user_args(public_key=p384), {})
+
+
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="needs ssh-keygen")
+def test_approval_certificate_carries_one_principal_and_no_extension(sign, tmp_path):
+    ca = serialization.load_ssh_private_key(generator("ssh-key").generate()[0], None)
+    args = _user_args()
+    first, changed = sign._ssh(ca, args, args["names"], NOW)
+    (tmp_path / "c-cert.pub").write_text(first)
+    shown = subprocess.run(["ssh-keygen", "-L", "-f", str(tmp_path / "c-cert.pub")],
+                           capture_output=True, text=True, check=True).stdout
+    lines = [line.strip() for line in shown.splitlines()]
+    assert changed and "Type: ssh-ed25519-cert-v01@openssh.com user certificate" in lines
+    assert 'Key ID: "alice-confirmed"' in lines
+    at = lines.index("Principals:")
+    assert lines[at + 1:at + 3] == ["alice:confirmed", "Critical Options: (none)"]
+    assert lines[-1] == "Extensions: (none)"
+    assert sign._ssh(ca, {**args, "current": first}, args["names"], NOW) == (first, False)
+    assert sign._ssh(ca, {**args, "current": first, "key_id": "other"}, args["names"], NOW)[1]
+    assert sign._ssh(ca, {**args, "current": first, "kind": "ssh"}, args["names"], NOW)[1]
+    assert sign._ssh(ca, {**args, "current": first, "renew_days": 91}, args["names"], NOW)[1]

@@ -19,7 +19,7 @@ from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 X509_REF = "site/ca/x509"
@@ -61,12 +61,25 @@ class ActionModule(SecretAction):
             ca = store.get(X509_REF, "record")
             cert, changed = _x509(ca, args, names, now)
             return {"changed": changed, "certificate": cert, "ca": ca["certificate"]}
-        store.derived(SSH_REF)
-        key = serialization.load_ssh_private_key(store.get(SSH_REF, "blob"), None)
+        ref = _ssh_ca(args)
+        store.derived(ref)  # no slot: the site CA or the caller's CA is off, refused here
+        key = serialization.load_ssh_private_key(store.get(ref, "blob"), None)
         cert, changed = _ssh(key, args, names, now)
         line = key.public_key().public_bytes(serialization.Encoding.OpenSSH,
                                              serialization.PublicFormat.OpenSSH).decode()
         return {"changed": changed, "certificate": cert, "ca": line}
+
+
+def _ssh_ca(args: dict) -> str:
+    """The CA slot an ssh kind signs with. A user certificate names its own: the site's ssh
+    CA is what known_hosts trusts for a host, and must not certify persons as well."""
+    if args["kind"] == "ssh":
+        if args["ca"]:
+            raise ValueError("ca is for kind ssh_user; kind ssh signs with " + SSH_REF)
+        return SSH_REF
+    if not args["ca"] or args["ca"] == SSH_REF:
+        raise ValueError(f"kind ssh_user needs ca, a slot other than {SSH_REF}")
+    return args["ca"]
 
 
 def _san(name: str) -> x509.GeneralName:
@@ -129,13 +142,23 @@ def _x509_current(text, ca_cert, csr, cn, sans, usage, renew_days, now) -> bool:
 
 
 def _ssh(ca_key, args: dict, names: list[str], now) -> tuple[str, bool]:
+    """A host or user certificate. Neither carries a critical option or an extension: the
+    builder adds none, so a user certificate lacks even ssh-keygen's default permit-pty."""
     public = serialization.load_ssh_public_key(" ".join(args["public_key"].split()[:2]).encode())
-    if args["current"].strip() and _ssh_current(args["current"], ca_key, public, names,
-                                                args["renew_days"], now):
+    kind = serialization.SSHCertificateType.HOST
+    if args["kind"] == "ssh_user":
+        kind = serialization.SSHCertificateType.USER
+        # The approval verifiers accept these two key types only, for the key and the CA.
+        if not all(_ed25519_or_p256(k) for k in (public, ca_key.public_key())):
+            raise ValueError("a user certificate certifies and is signed by Ed25519 or "
+                             "P-256 keys only")
+    key_id = args["key_id"] or names[0]
+    if args["current"].strip() and _ssh_current(args["current"], ca_key, public, kind, key_id,
+                                                names, args["renew_days"], now):
         return args["current"].strip() + "\n", False
     cert = (serialization.SSHCertificateBuilder()
             .public_key(public).serial(secrets.randbits(64))
-            .type(serialization.SSHCertificateType.HOST).key_id(names[0].encode())
+            .type(kind).key_id(key_id.encode())
             .valid_principals([n.encode() for n in names])
             .valid_after(int((now - _SKEW).timestamp()))
             .valid_before(int((now + datetime.timedelta(days=args["days"])).timestamp()))
@@ -143,7 +166,12 @@ def _ssh(ca_key, args: dict, names: list[str], now) -> tuple[str, bool]:
     return cert.public_bytes().decode("ascii") + "\n", True
 
 
-def _ssh_current(text, ca_key, public, names, renew_days, now) -> bool:
+def _ed25519_or_p256(key) -> bool:
+    return isinstance(key, ed25519.Ed25519PublicKey) or (
+        isinstance(key, ec.EllipticCurvePublicKey) and isinstance(key.curve, ec.SECP256R1))
+
+
+def _ssh_current(text, ca_key, public, kind, key_id, names, renew_days, now) -> bool:
     try:
         cert = serialization.load_ssh_public_identity(" ".join(text.split()[:2]).encode())
         if not isinstance(cert, serialization.SSHCertificate):
@@ -161,7 +189,8 @@ def _ssh_current(text, ca_key, public, names, renew_days, now) -> bool:
                                           serialization.PublicFormat.OpenSSH)
     left = cert.valid_before - now.timestamp()
     return (signer == ca_line and held == mine
-            and cert.type == serialization.SSHCertificateType.HOST
+            and cert.type == kind and cert.key_id == key_id.encode()
+            and not cert.critical_options and not cert.extensions
             and [p.decode() for p in cert.valid_principals] == names
             and left > renew_days * 86400)
 
