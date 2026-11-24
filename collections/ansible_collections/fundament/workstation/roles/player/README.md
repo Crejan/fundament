@@ -11,6 +11,9 @@ on `/run/p-layer/p-layer.sock` until it answers 200, else the host fails with th
 Inputs: `player_release`, bound by `bind_player`; mechanism defaults for `sample_interval` and
 the readiness wait.
 
-Traps: the unit makes `/run/p-layer` and the daemon its socket (0666); the role states neither.
+Traps: the release is built from the tools' commit the site pins, `ccc563d` or later (the name
+rule both sides enforce); `BUILD-INFO` and `player --version` ("built from <commit>") show it,
+but the role decides by the sha256 alone, so the operator checks the commit once when building
+and stating the release. The unit makes `/run/p-layer` and the daemon its socket (0666); the role states neither.
 The optional hardening drop-in is not installed (it needs nesting in a container). The persons'
 accounts are `local_accounts`' work. The service process (TLS, the broker) is not built yet.

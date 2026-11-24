@@ -14,7 +14,10 @@ Inputs: all bound by `bind_approval_broker` (release, listeners, TLS paths, limi
 files, the public halves, the key's slot, the certificates); mechanism defaults for the clock
 slack, certificate days and the readiness wait.
 
-Traps: the three TLS files are the operator's, made by hand; the role only asserts them, and a
+Traps: the release is built from the tools' commit the site pins, `ccc563d` or later (the name
+rule both sides enforce); `BUILD-INFO` and `page --version` ("built from <commit>") show it, but
+the role decides by the sha256 alone, so the operator checks the commit once when building and
+stating the release. The three TLS files are the operator's, made by hand; the role only asserts them, and a
 replaced pair needs `systemctl restart page.service` by hand. Two steps on a fresh guest: the
 first converge makes `page-svc` and stops at the TLS assert, naming the paths and what it found;
 place them (key owned by `page-svc`, 0600; a root-owned key is refused, the account cannot read

@@ -48,6 +48,16 @@ that targets that host with the same line. Other hosts converge. A `release`
 that is stated is checked in full (below). `groups` is never left out: the
 site file and `directory.json` derive from it.
 
+## Which commit a release names
+
+The archive is built from the approval tools' commit the site pins: `ccc563d`
+or later, which enforces the name rule for persons that the product's load
+checks enforce too. The archive's `BUILD-INFO` and the binaries' `page
+--version` and `player --version` (`... (built from <commit12>)`) show that
+commit. The roles decide by the archive's sha256 alone, so the operator checks
+the commit once, when building the archive and stating `release` with its
+digest; the hand check reads it again on each guest.
+
 ## The slots
 
 The broker's type derives two slots while it is bound:
@@ -301,6 +311,8 @@ On the broker guest, as root, after the first converge of the broker:
    administrators' group where one is set, else `drwx------`.
 6. A second `fundament converge --limit <broker> --no-hubs` from the same
    commit: the role reports no change and no handler runs.
+7. `/usr/local/bin/page --version`: `page 0.0.0 (built from <commit12>)`,
+   the tools' commit the release was built from (`ccc563d` or later).
 
 On the service guest, as root, after its converge:
 
@@ -314,3 +326,6 @@ On the service guest, as root, after its converge:
    defaults``, the line `player check: not checked: ...`, and `exit 0`.
 5. A second `fundament converge --limit <service guest> --no-hubs` from the
    same commit: the role reports no change and no handler runs.
+6. `/usr/local/bin/player --version`: `player 0.0.0 (built from
+   <commit12>)`, the tools' commit the release was built from (`ccc563d` or
+   later).
