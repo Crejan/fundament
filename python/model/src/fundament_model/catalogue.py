@@ -69,10 +69,15 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy",
-             "tls_front", "private_endpoints", "certificate")
+             "tls_front", "private_endpoints", "certificate", "agents")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts", "kernel",
               "resolver")
+
+
+# The service name in a call and in the principal `<name>@<host>`: a model slug may start
+# with a digit, the approval tools' names may not.
+AGENTS_NAME = re.compile(r"[a-z][a-z0-9-]*")
 
 
 def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str]) -> tuple[CatalogueSlot, ...]:
@@ -152,6 +157,10 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
                   "to a file name")
             boot_files = None
         units = c.names(spec, "units", here)
+        agents = c.flag(spec, "agents", here)
+        if agents and not AGENTS_NAME.fullmatch(str(name)):
+            c.add(f"{here}: a type flagged agents is named on the wire: a letter, then "
+                  "lowercase letters, digits or -")
         out[str(name)] = ServiceType(
             name=str(name), description=str(spec["description"]), endpoints=tuple(endpoints),
             units=units, monitoring=monitoring,
@@ -179,7 +188,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             proxy=c.flag(spec, "proxy", here),
             tls_front=c.flag(spec, "tls_front", here),
             private_endpoints=c.names(spec, "private_endpoints", here),
-            certificate=_certificate(c, spec.get("certificate"), here))
+            certificate=_certificate(c, spec.get("certificate"), here), agents=agents)
     return out
 
 

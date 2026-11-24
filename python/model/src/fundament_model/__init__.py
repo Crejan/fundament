@@ -10,7 +10,14 @@ Nothing here imports Ansible; plugins are thin wrappers over this package.
 from importlib.metadata import PackageNotFoundError, version
 
 from .aerleon import AerleonExport, aerleon_export
-from .approvals import approval_principals, approval_signers
+from .approvals import (
+    agent_services,
+    approval_directory,
+    approval_hosts,
+    approval_principals,
+    approval_signers,
+    approval_view,
+)
 from .catalogue import load_catalogue, product_catalogue
 from .cloud import (
     NodeTunnel,
@@ -170,7 +177,8 @@ __all__ = [
     "PortRange", "ProjectedPerson",
     "RoleEntry", "Rule", "ScrapeTarget", "Site", "accept_ra", "active_classes",
     "active_deliveries", "active_types", "address", "addresses", "admin_sources", "aerleon_export",
-    "all_flows", "approval_principals", "approval_signers", "backend", "backups_on",
+    "agent_services", "all_flows", "approval_directory", "approval_hosts",
+    "approval_principals", "approval_signers", "approval_view", "backend", "backups_on",
     "cert_probes", "certificates", "classes_of",
     "cloud_templates", "cluster_peers", "command_accounts", "connection", "containers",
     "dataset_properties", "datasets_on", "default_route", "dhcp_options", "dhcp_pool",

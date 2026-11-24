@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .approvals import approval_findings
 from .bindings import Lookup, Refusal
 from .datasets import pools_on
 from .derived import implicit_findings
@@ -467,13 +468,15 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`policy.idle_peer_routes`), the host ports a source NAT into a tunnel opens to
     senders no flow gives them (`masquerade.tunnel_nat_surplus`), the carriers without
     their key's public half (`carrier_key_findings`) and the policy modes'
-    (`derived.implicit_findings`). One fact a role refuses several of its inputs for is
+    (`derived.implicit_findings`), the agents' hosts without their host key's public half
+    (`approvals.approval_findings`). One fact a role refuses several of its inputs for is
     one line."""
     return tuple(f.line for f in unreachable_targets(site).values()) + tuple(dict.fromkeys(
         why for found in refused_inputs(site).values() for why in found.values())) + tuple(
         full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site)) + tuple(
         idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site)) + tuple(
-        carrier_key_findings(site).values()) + tuple(implicit_findings(site))
+        carrier_key_findings(site).values()) + tuple(implicit_findings(site)) + tuple(
+        approval_findings(site))
 
 
 def carrier_key_findings(site: Site) -> dict[str, str]:

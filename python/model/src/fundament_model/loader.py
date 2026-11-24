@@ -24,7 +24,13 @@ from fundament_secrets.store import PUBLIC_DIR
 
 from ._check import DOTTED, NAME, Check
 from ._parse import data_of, named, ref_of, table, tables_of
-from .approvals import check_approval_keys
+from .approvals import (
+    APPROVAL_CA,
+    BROKER_KEY,
+    approval_broker,
+    check_approval_keys,
+    check_approvals,
+)
 from .bindings import REALM_CA
 from .ca import check_ca
 from .catalogue import (
@@ -511,6 +517,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
         c.problems += check_resolvers(site)  # fix-11
         c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone
         c.problems += check_ca(site)  # step-ca
+        c.problems += check_approvals(site)
         c.problems += derive(site)[2]
         c.problems += check_table(site)
         c.problems += check_kernels(site)
@@ -530,6 +537,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
     host_key_public = {h: key for h in sorted(site.hosts)
                        if converged(site, h)
                        and (key := _automation_public(c, site_dir, f"host/{h}/ssh-host-key"))}
+    broker = approval_broker(site)
     # A replaced site starts a fresh cache: the bindings memoised above read these halves.
     site = replace(site, automation_public=_automation_public(c, site_dir),
                    account_public=_account_public(c, site_dir),
@@ -540,6 +548,9 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
                    site_ca_intermediate=_site_ca_cert(c, site_dir, SITE_CA_INTERMEDIATE,
                                                       "online signer certificate"),
                    ssh_ca_public=_ssh_ca_public(c, site_dir),
+                   approval_ca_public=_automation_public(c, site_dir, APPROVAL_CA),
+                   broker_key_public=_automation_public(
+                       c, site_dir, f"service/{broker.name}/{BROKER_KEY}") if broker else None,
                    node_keys={name: key for name, key in node_keys.items() if key},
                    # network collection: the export receiver authorises the firewall's key.
                    config_push_keys={

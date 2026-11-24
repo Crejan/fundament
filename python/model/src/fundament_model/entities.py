@@ -317,6 +317,9 @@ class ServiceType:
     # Where a provider's server reads its certificate: {key, chain, reload}; None: the type
     # takes no delivered certificate (cert_receive).
     certificate: dict[str, Any] | None = None
+    # Offers actions to agents: its name is the service name on the wire, a provider host
+    # carries at most one service of it, and a binding names the groups whose agents use it.
+    agents: bool = False
 
 
 @dataclass(frozen=True)
@@ -1371,6 +1374,10 @@ class Site:
     # step-ca: the online signer's certificate (public/site/ca/intermediate.pub), written by
     # fundament.core.site_ca_sign when it mints the signer; None until then.
     site_ca_intermediate: str | None = None
+    # The approvals CA's key line (public/site/ca/approvals.pub) and the broker's signing
+    # key's (public/service/<broker>/signing-key.pub); None until the store writes them.
+    approval_ca_public: str | None = None
+    broker_key_public: str | None = None
     foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
     names: NamePools = field(default_factory=lambda: NamePools({}, {}, None))  # intake
     # Derived views, memoised per loaded site; never part of equality, and never carried by

@@ -693,3 +693,53 @@ zulip:
     chat: {order: 110, keyed_by: mail, on: [onboard, offboard]}
   observability:
     units: [zulip.service]
+
+# Approvals (doc/model/approvals.md): the broker and the services that offer actions to agents.
+# The approval tools name the units, the service name and the two ports; the roles take the
+# TLS files as paths and the release as a controller path or an https URL with its sha256.
+approval-broker:
+  description: The approval broker; joins services and persons' machines and weighs each request against the site's rule.
+  endpoints:
+    https: {port: 8443, proto: tcp}
+  units: [page.service]
+  # It authenticates its callers itself: a person's machine by its connection key, a service
+  # by its signed request.
+  own_auth: true
+  secrets:
+    # The approvals CA: services and persons' machines trust its public half, so a replace
+    # in one step leaves approvals nobody accepts. Never in a host's scope.
+    - {ns: site, key: ca/approvals, kind: blob, gate: generate, generator: ssh-key,
+       params: {comment: approvals-ca}, pinned: true}
+    # The broker's own key; the approvals CA certifies its public half under `broker`.
+    - {ns: service, key: signing-key, kind: blob, gate: generate, generator: ssh-key,
+       params: {comment: broker}}
+  params:
+    # The tool's own defaults.
+    waiting_per_agent: {type: int, default: 5}
+    max_connections: {type: int, default: 512}
+    max_connections_per_address: {type: int, default: 64}
+    # An identity group whose members administer the broker; empty: none.
+    administrators_group: {type: str, default: ""}
+    # Placed on the provider by hand until the site has a TLS authority.
+    tls_key: {type: path}
+    tls_cert: {type: path}
+    tls_root: {type: path}
+    # Exactly one of path (on the controller) and url.
+    release:
+      type: record
+      fields: {path: {type: str, default: ""}, url: {type: url, default: ""}, sha256: {type: str}}
+
+# The root daemon p-layer: a host's threads, processes and interrupts as actions for agents.
+player:
+  description: A host's processes and threads as actions for agents; the root daemon p-layer, acting on a person's approval.
+  tier: client
+  endpoints:
+    https: {port: 8444, proto: tcp}
+  units: [p-layer.service]
+  agents: true
+  params:
+    # Whose agents may use it: identity groups, declared, never defaulted.
+    groups: {type: list}
+    release:
+      type: record
+      fields: {path: {type: str, default: ""}, url: {type: url, default: ""}, sha256: {type: str}}

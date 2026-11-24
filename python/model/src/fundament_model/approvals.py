@@ -1,17 +1,37 @@
-"""A person's approval keys against every other key the site holds, and what the issuer of
-approval certificates certifies."""
+"""Approvals: a person's approval keys against every other key the site holds, what the
+issuer of approval certificates certifies, the broker and the services that offer actions to
+agents, and the two files the broker reads (doc/model/approvals.md)."""
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from fundament_secrets.generators import ssh_line, ssh_public_key
 
-from .entities import Site
-from .people import active_accounts, persons
+from .entities import APPROVAL_PURPOSES, Service, Site
+from .errors import ModelError
+from .params import path_problem
+from .people import active_accounts, backend, converged, local_users, persons
+from .query import providers
 
 # The purposes the issuer certifies, each under the principal `<login>:<purpose>`.
 CERTIFIED = ("confirmed", "automatic")
+APPROVAL_BROKER = "approval-broker"
+# The approvals CA's slot, derived while a broker is bound; its public half is the bare key
+# line the broker's and the services' `site_ca` file holds.
+APPROVAL_CA = "site/ca/approvals"
+BROKER_KEY = "signing-key"  # service/<broker>/signing-key
+# Names the approval tools refuse for a person: the broker's own principal and the signed
+# hosts list's.
+RESERVED_NAMES = ("broker", "hosts")
+# The forms the built broker reads (stage 2 of the approval tools).
+SITE_FILE_VERSION = 1
+DIRECTORY_SOURCE = "model"
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_AS_OF = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def _same(line: str) -> str | None:
@@ -29,6 +49,9 @@ def _held(site: Site) -> list[tuple[str, str]]:
             if a.pubkey]
     out += [("the automation key", site.automation_public)] if site.automation_public else []
     out += [("the site's SSH CA", site.ssh_ca_public)] if site.ssh_ca_public else []
+    out += [("the approvals CA", site.approval_ca_public)] if site.approval_ca_public else []
+    out += [("the broker's signing key", site.broker_key_public)] \
+        if site.broker_key_public else []
     for what, halves in (("account {}'s key", site.account_public),
                          ("estate {}'s node key", site.node_keys),
                          ("host {}'s config push key", site.config_push_keys),
@@ -69,3 +92,185 @@ def approval_signers(site: Site) -> list[dict[str, Any]]:
     return [{"login": p.login, "keys": {purpose: p.approval_keys[purpose].key
                                         for purpose in CERTIFIED}}
             for p in sorted(persons(site), key=lambda p: p.login) if p.approval_keys]
+
+
+@dataclass(frozen=True)
+class AgentService:
+    """A binding of a type flagged `agents` on one of its providers."""
+    type: str  # the service's name on the wire: `<type>@<host>` in a call
+    host: str
+    service: str  # the binding
+    groups: tuple[str, ...]  # whose agents may use it
+
+
+def approval_broker(site: Site) -> Service | None:
+    """The site's approval broker, or None."""
+    return next((s for _, s in sorted(site.services.items()) if s.type == APPROVAL_BROKER),
+                None)
+
+
+def agent_services(site: Site) -> list[AgentService]:
+    """Per type and provider host, the binding of a type flagged `agents` and its groups."""
+    types = site.catalogue.service_types
+    out = [AgentService(svc.type, host, svc.name, tuple(svc.params.get("groups") or ()))
+           for svc in site.services.values()
+           if svc.type in types and types[svc.type].agents
+           for host in providers(site, svc.name)]
+    return sorted(out, key=lambda a: (a.type, a.host, a.service))
+
+
+def approval_groups(site: Site) -> list[str]:
+    """The groups the bindings of `agents` types name: the site file's `groups`."""
+    return sorted({g for a in agent_services(site) for g in a.groups})
+
+
+def _bare(line: str) -> str:
+    """A key line's type and blob: the tools ignore a comment, and one may name a person."""
+    key = ssh_public_key(line)
+    return ssh_line(key) if key is not None else line
+
+
+def approval_hosts(site: Site) -> list[tuple[str, str]]:
+    """The providers of `agents` types with their SSH host key's public half, by host name; a
+    host whose half the store has not written is left out (`approval_findings`)."""
+    hosts = sorted({a.host for a in agent_services(site)})
+    return [(h, _bare(site.host_key_public[h])) for h in hosts if h in site.host_key_public]
+
+
+def approval_view(site: Site) -> dict[str, Any]:
+    """The broker's site file, the stage 2 form the approval tools read: the enabled persons
+    with approval keys by login, the hosts that run a service for agents with their host
+    keys, the groups those services name. No `enabled`, no `members`: those are
+    `approval_directory`'s."""
+    people = []
+    for p in sorted(persons(site), key=lambda p: p.login):
+        if not p.approval_keys:
+            continue
+        keys = {}
+        for purpose in APPROVAL_PURPOSES:
+            row = p.approval_keys[purpose]
+            keys[purpose] = {"key": _bare(row.key)} | (
+                {"verified_on": row.verified_on} if row.verified_on else {})
+        people.append({"name": p.login, "keys": keys})
+    return {"v": SITE_FILE_VERSION, "persons": people,
+            "hosts": [{"name": h, "key": k} for h, k in approval_hosts(site)],
+            "groups": approval_groups(site)}
+
+
+def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
+    """`directory.json` of a local site: every enabled person active, and per group the site
+    file names its enabled members. `as_of` is the caller's, the time of the site commit the
+    converge pins: a load reads no clock, and the file stays while the model stays."""
+    if backend(site) != "local":
+        raise ModelError([f"approval_directory: a {backend(site)} site's directory.json is "
+                          "read from its directory, not derived from the model"])
+    try:
+        datetime.strptime(as_of, _AS_OF)
+    except (TypeError, ValueError):
+        raise ModelError([f"approval_directory: as_of {as_of!r} is not a UTC time to the "
+                          "second (YYYY-MM-DDTHH:MM:SSZ)"]) from None
+    enabled = sorted(persons(site), key=lambda p: p.login)
+    return {"v": SITE_FILE_VERSION, "source": DIRECTORY_SOURCE, "as_of": as_of,
+            "active": [p.login for p in enabled],
+            "members": {g: [p.login for p in enabled if g in (p.groups or ())]
+                        for g in approval_groups(site)}}
+
+
+def _release(svc: Service) -> list[str]:
+    """`release: {path | url, sha256}`, in shape only: the role fetches and checks."""
+    where = f"service {svc.name} param release"
+    rel = svc.params["release"]
+    out = []
+    if bool(rel["path"]) == bool(rel["url"]):
+        out.append(f"{where}: exactly one of path (on the controller) and url")
+    if rel["path"] and (why := path_problem(rel["path"])):
+        out.append(f"{where} path {rel['path']!r}: {why}")
+    if not _SHA256.fullmatch(rel["sha256"]):
+        out.append(f"{where}: sha256 is the archive's digest, 64 lowercase hex digits")
+    return out
+
+
+def _groups(site: Site, svc: Service, names: list[str], what: str) -> list[str]:
+    return [f"service {svc.name}: {what} {g} is no identity group of the site"
+            for g in names if g not in site.identity.groups]
+
+
+def _local_accounts(site: Site, agents: list[AgentService], broker: Service | None) -> list[str]:
+    """A local site: every person a service for agents admits (enabled, approval keys, in
+    one of its groups) has an account on each of its hosts (`local_users`), since the
+    person's name is the login there; the administrators' group is on the broker's host."""
+    out = []
+    for a in agents:
+        users = {u.name for u in local_users(site, a.host) if u.kind == "person"}
+        for p in sorted(persons(site), key=lambda p: p.login):
+            through = sorted(set(p.groups or ()) & set(a.groups))
+            if p.approval_keys and through and p.login not in users:
+                out.append(f"service {a.service}: person {p.login} (group {', '.join(through)}) "
+                           f"has no account on {a.host}; give one of the host's classes one of "
+                           "the person's groups in identity.yml access")
+    group = broker.params["administrators_group"] if broker else ""
+    for host in providers(site, broker.name) if group else ():
+        if not any(g == group for u in local_users(site, host) for g, _ in u.groups):
+            out.append(f"service {broker.name}: no account on {host} is in administrators_group "
+                       f"{group}, so the host has no such group and the broker refuses it; "
+                       "give one of the host's classes the group in identity.yml access")
+    return out
+
+
+def check_approvals(site: Site) -> list[str]:
+    """One broker on one host; the services for agents: their groups, one per type and host,
+    on a managed host, beside a broker; the release in shape; the names the tools refuse for
+    a person; on a local site, every admitted person's account. Nothing for a site that
+    binds neither."""
+    brokers = [s for _, s in sorted(site.services.items()) if s.type == APPROVAL_BROKER]
+    agents = agent_services(site)
+    if not brokers and not agents:
+        return []
+    problems: list[str] = []
+    if len(brokers) > 1:
+        problems.append(f"services {', '.join(s.name for s in brokers)}: one {APPROVAL_BROKER} "
+                        "per site")
+    for svc in brokers:
+        if len(providers(site, svc.name)) != 1:
+            problems.append(f"service {svc.name}: one host provides the broker "
+                            "(provided_by: {host: ...})")
+        group = svc.params["administrators_group"]
+        problems += _groups(site, svc, [group] if group else [], "administrators_group")
+        problems += _release(svc)
+    for name in sorted({a.service for a in agents}):
+        svc = site.services[name]
+        if not svc.params["groups"]:
+            problems.append(f"service {name}: groups is empty; name the identity groups whose "
+                            "agents use it")
+        problems += _groups(site, svc, svc.params["groups"], "group")
+        problems += _release(svc)
+        if not brokers:
+            problems.append(f"service {name}: a service for agents and no {APPROVAL_BROKER} on "
+                            "the site; its requests reach nobody")
+    seen: dict[tuple[str, str], str] = {}
+    for a in agents:
+        other = seen.setdefault((a.type, a.host), a.service)
+        if other != a.service:
+            problems.append(f"host {a.host}: services {other} and {a.service} are both of type "
+                            f"{a.type}; a host provides at most one, the type's name is the "
+                            "service's name in a call")
+        if not converged(site, a.host):
+            problems.append(f"service {a.service}: host {a.host} is not managed; a service for "
+                            "agents runs where the product converges and holds the host's key")
+    for name in RESERVED_NAMES:
+        person = site.persons.get(name)
+        if person is not None and person.approval_keys:
+            problems.append(f"person {name}: the approval tools refuse {name} as a person's "
+                            "name; a person with approval_keys takes another login")
+    if not problems and backend(site) == "local":
+        problems += _local_accounts(site, agents, brokers[0] if brokers else None)
+    return problems
+
+
+def approval_findings(site: Site) -> list[str]:
+    """A host that runs a service for agents and whose host key's public half the store has
+    not written: the site file leaves it out until it has."""
+    return [f"host {h}: public/host/{h}/ssh-host-key.pub is missing; the broker's site file "
+            "leaves the host out until `fundament secret init` writes it"
+            for h in sorted({a.host for a in agent_services(site)})
+            if h not in site.host_key_public]

@@ -1,0 +1,189 @@
+"""Approvals: the broker and the services for agents, the two files the broker reads, the
+approvals CA's slot, and the checks a site binding them meets (doc/model/approvals.md)."""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+
+from fundament_model import ModelError, approval_directory, approval_view
+from fundament_model.secret_slots import derive
+
+SHA = "0" * 64
+TLS = {"tls_key": "/etc/page/tls/host.key", "tls_cert": "/etc/page/tls/host.pem",
+       "tls_root": "/etc/page/tls/ca.pem"}
+AS_OF = "2026-11-24T10:15:00Z"
+
+# The shape of the approval tools' example site file and directory.json (their stage 2
+# form): member -> type, nested as the examples nest them.
+SITE_FILE = {"v": int, "persons": list, "hosts": list, "groups": list}
+PERSON = {"name": str, "keys": dict}
+PURPOSES = {"confirmed", "automatic", "delegation", "connection"}
+KEY_ROW = {"key": str, "verified_on": str}  # verified_on optional
+HOST = {"name": str, "key": str}
+DIRECTORY = {"v": int, "source": str, "as_of": str, "active": list, "members": dict}
+
+
+def _public(kind: str = "ed25519") -> str:
+    """A throwaway key's public line; the private half never leaves memory."""
+    private = (ed25519.Ed25519PrivateKey.generate() if kind == "ed25519"
+               else ec.generate_private_key(ec.SECP256R1()))
+    return private.public_key().public_bytes(serialization.Encoding.OpenSSH,
+                                             serialization.PublicFormat.OpenSSH).decode()
+
+
+def _keys(verified: bool = True) -> dict:
+    return {p: {"key": _public("p256" if p != "confirmed" else "ed25519")}
+            | ({"verified_on": "2026-11-10"} if verified else {})
+            for p in ("confirmed", "automatic", "delegation", "connection")}
+
+
+def _bind(copy, broker: str, player: str, groups: list[str], **broker_params) -> None:
+    services = copy.data("services.yml")
+    services["approvals"] = {"type": "approval-broker", "provided_by": {"host": broker},
+                             "params": {**TLS, "release": {"path": "/srv/tools.tar.gz",
+                                                           "sha256": SHA}, **broker_params}}
+    services["agents"] = {"type": "player", "provided_by": {"host": player},
+                          "params": {"groups": groups, "release": {
+                              "url": "https://releases.example.net/tools.tar.gz",
+                              "sha256": SHA}}}
+    copy.write("services.yml", services)
+
+
+def _approver(copy, login: str, **keys_kw) -> None:
+    persons = copy.data("persons.yml")
+    persons[login]["approval_keys"] = _keys(**keys_kw)
+    copy.write("persons.yml", persons)
+
+
+def fails(copy, problem: str) -> None:
+    with pytest.raises(ModelError, match=re.escape(problem)):
+        copy.load()
+
+
+def _shape(value, expected: dict, optional: tuple[str, ...] = ()) -> None:
+    assert isinstance(value, dict)
+    assert set(expected) - set(optional) <= set(value) <= set(expected), sorted(value)
+    for member, kind in expected.items():
+        if member in value:
+            assert isinstance(value[member], kind), member
+
+
+def test_the_two_views_have_the_shape_of_the_tools_stage_2_files(copy_two):
+    _bind(copy_two, "jump", "quorum", ["team"], administrators_group="team")
+    _approver(copy_two, "carol")
+    _approver(copy_two, "dave", verified=False)
+    site = copy_two.load()
+    view = approval_view(site)
+    _shape(view, SITE_FILE)
+    assert view["v"] == 1 and view["groups"] == ["team"]
+    assert [p["name"] for p in view["persons"]] == ["carol", "dave"]
+    for person in view["persons"]:
+        _shape(person, PERSON)
+        assert set(person["keys"]) == PURPOSES
+        for row in person["keys"].values():
+            _shape(row, KEY_ROW, optional=("verified_on",))
+            assert len(row["key"].split()) == 2  # type and blob; a comment may name a person
+    assert "verified_on" not in view["persons"][1]["keys"]["confirmed"]
+    # The agents' host by its model name with its host key; the broker's host is no member.
+    assert [h["name"] for h in view["hosts"]] == ["quorum"]
+    _shape(view["hosts"][0], HOST)
+    directory = approval_directory(site, AS_OF)
+    _shape(directory, DIRECTORY)
+    assert (directory["v"], directory["source"], directory["as_of"]) == (1, "model", AS_OF)
+    assert directory["active"] == ["carol", "dave"]
+    assert directory["members"] == {"team": ["carol"]}
+    assert set(directory["members"]["team"]) <= set(directory["active"])
+    # Pure and byte-stable: the same model gives the same bytes.
+    assert json.dumps(approval_view(copy_two.load()), sort_keys=True) == json.dumps(
+        view, sort_keys=True)
+    with pytest.raises(ModelError, match="not a UTC time to the second"):
+        approval_directory(site, "2026-11-24 10:15")
+
+
+def test_the_approvals_ca_derives_without_the_site_ca(copy):
+    from collection_loader import init_collections
+
+    from fundament_secrets.generators import generator
+
+    init_collections()
+    from ansible_collections.fundament.core.plugins.action import site_ca_sign
+
+    _bind(copy, "anchor1", "store", ["admins"])
+    site = copy.load()
+    assert not site.info.site_ca
+    slots = {d.ref: d.slot for d in derive(site)[0]}
+    ca = slots["site/ca/approvals"]
+    assert (ca.generator, ca.pinned) == ("ssh-key", True)
+    assert "service/approvals/signing-key" in slots
+    assert not {"site/ca/ssh", "site/ca/x509"} & set(slots)
+
+    class Store:  # the store calls the action makes, over the fixture's derived refs
+        values = {"site/ca/approvals": generator("ssh-key").generate()[0]}
+
+        def derived(self, ref):
+            if ref not in slots:
+                raise LookupError(f"{ref}: no slot derives this ref")
+            return ref
+
+        def get(self, ref, kind):
+            return self.values[ref]
+
+    args = {"kind": "ssh_user", "ca": "site/ca/approvals", "names": ["alice:confirmed"],
+            "key_id": "alice-confirmed", "public_key": _public(), "current": "", "days": 90,
+            "renew_days": 60, "person": "", "common_name": ""}
+    out = site_ca_sign.ActionModule.act(None, Store(), args, {})
+    assert out["changed"] and out["certificate"].startswith("ssh-ed25519-cert-v01@openssh.com")
+
+
+def test_a_person_an_agents_service_admits_has_an_account_on_its_hosts(copy_two):
+    # dave is in family, which jump's and quorum's classes do not admit.
+    _bind(copy_two, "jump", "quorum", ["family"])
+    _approver(copy_two, "dave")
+    fails(copy_two, "service agents: person dave (group family) has no account on quorum")
+    identity = copy_two.data("identity.yml")
+    identity["access"]["managed"] = ["family"]
+    copy_two.write("identity.yml", identity)
+    copy_two.load()
+
+
+def test_the_names_the_tools_refuse_are_no_approvers_login(copy_two):
+    persons = copy_two.data("persons.yml")
+    persons["broker"] = {**persons["carol"], "uid": 1990, "approval_keys": _keys()}
+    copy_two.write("persons.yml", persons)
+    copy_two.load()  # inert on a site that binds no broker
+    _bind(copy_two, "jump", "quorum", ["team"])
+    fails(copy_two, "person broker: the approval tools refuse broker as a person's name")
+
+
+def test_an_agents_type_runs_once_per_host(copy_two):
+    _bind(copy_two, "jump", "quorum", ["team"])
+    services = copy_two.data("services.yml")
+    services["agents-two"] = services["agents"]
+    copy_two.write("services.yml", services)
+    fails(copy_two, "host quorum: services agents and agents-two are both of type player")
+
+
+@pytest.mark.parametrize("change, problem", [
+    ({"agents": {"groups": []}}, "service agents: groups is empty"),
+    ({"agents": {"groups": ["nobody-here"]}},
+     "service agents: group nobody-here is no identity group of the site"),
+    ({"approvals": {"administrators_group": "nobody-here"}},
+     "service approvals: administrators_group nobody-here is no identity group"),
+    ({"approvals": {"release": {"path": "/srv/a.tar.gz", "url": "https://example.net/a",
+                                "sha256": SHA}}},
+     "service approvals param release: exactly one of path (on the controller) and url"),
+    ({"agents": {"release": {"url": "https://example.net/a", "sha256": "abc"}}},
+     "service agents param release: sha256 is the archive's digest"),
+])
+def test_a_binding_states_its_groups_and_release(copy_two, change, problem):
+    _bind(copy_two, "jump", "quorum", ["team"])
+    services = copy_two.data("services.yml")
+    for name, params in change.items():
+        services[name]["params"].update(params)
+    copy_two.write("services.yml", services)
+    fails(copy_two, problem)
