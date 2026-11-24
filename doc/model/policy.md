@@ -195,6 +195,15 @@ so a renumbering follows. The word is the same in two places:
   appliance's entry it is a route toward that one address, like a segment behind a peer
   (`peer_routed_addresses`), not a routed segment: nothing behind it is a source.
 
+## A class as a source
+
+`from: {class: <name>}` is every address of every host with the class, implied classes
+followed and parked hosts left out (`query.hosts_with_class`): the hosts a class's roles run
+on, without naming the segments they sit on. A class the catalogue does not hold is refused.
+The implicit `syslog`, `directory` and `license` flows use it, so their proposed rows state
+them exactly. It is a source only; the Aerleon export names it `class-<name>`, a set of its
+hosts' sets.
+
 ## Portal clients
 
 `from: {portal: <segment>}` is the clients the segment's captive portal signed
@@ -208,8 +217,9 @@ a host name, out: neither has a rendering there.
 
 One flow is both the appliance's rule and the firewall of each host it reaches.
 `at: [router]` or `at: [host]` keeps it to one: "the management segment passes
-everything" is a router row above narrow host rows. Such a row covers no derived
-flow and is no twin of one, since the other place would lose the rule. A flow at
+everything" is a router row above narrow host rows. Such a row covers a derived flow, or
+is its twin, only where the derived flow renders at that place alone (a forward through
+the appliance, a public self-publication); elsewhere the other place would lose the rule. A flow at
 `host` toward `internet` or a foreign row is refused: it would render nowhere.
 
 ## Foreign prefixes
@@ -293,6 +303,12 @@ cannot forget or contradict them:
 | `ca-<signer>-<segment or host>` | the vpn segments' people and every host with a host certificate | the signer's `https` endpoint ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)) |
 | `share-<share>` | a share's `clients`; shares with the same clients on one service are one flow, named after the first | the exporting service on its provider ([storage.md](storage.md)) |
 | `jump-<parent>-<guest>` | the parent's address on a segment both hold (`{host, segment}`) | the `ssh` endpoint of a guest whose every address is on a segment the controller's path does not route ([virt.md#connection](virt.md#connection)) |
+| `syslog-<sink>-<class>` | the classes whose profiles run the syslog client (`{class}`) | the first `syslog` service with a provider, as the client's binding reads it, on the endpoint of its `transport` (`plain-tcp`: `plain`, `tls`: `tls`; `pull` derives none, the sink fetches) |
+| `directory-<service>-<class>` | the classes with `realm: true` (`{class}`) | each directory service on its type's `client_endpoints` ([services.md](services.md)) |
+| `license-<license>-<seat class or host>` | a `dcv` service's providers (`{class}` or `{host}`) | the `dcv-license` service its `license` names, on its providers and the forwards that publish it |
+| `forward-<service>-<source>` | a forward's `from` (kind `forward`; `forward-internet` where it holds `any` or a foreign row) | the service's provider on the forwarded endpoints; through an appliance at `host` only, since the appliance's forward passes it; none where the provider is the appliance itself ([services.md#forwards](services.md#forwards)) |
+| `publication-<service>` | `any` | a service published `via: self` without `listen` whose provider carries one of its names as a public name (`names: [{name, public: true}]`), on the published endpoint, at `host` only: its public address may be its provider's and cross no appliance |
+| `listener-<service>` | `any` | an appliance's `wireguard` or `ikev2` listener service |
 | `egress-<segment>` | a routed segment with `egress: allow` | `internet`, last ([Egress](#egress)) |
 
 Each is `allow`, order class `normal`, sorted after the declared flows,
@@ -303,6 +319,9 @@ beside it ([Duplicates and coverage](#duplicates-and-coverage)).
 `all_flows(site)` lists every declared and derived flow; `rendered_flows(site)`
 is what the rules are made from: the derived flows that are applied
 ([Policy modes](#policy-modes)).
+
+An appliance's WireGuard interface with a `listen_port` and no `wireguard` service on the
+appliance is a check finding: no listener flow states it until the service exists.
 
 A client flow (dhcp, pxe, dns, ntp) is one per provider host, `<provider>`
 being the host; the service is appended only where one host serves two of
@@ -331,7 +350,7 @@ segment, and an ICMP flow narrowed to some types never holds one that
 admits all.
 
 - A declared allow with the derived flow's effect, order class `normal`
-  (`derived.DERIVED_ORDER`), no `log` and both places, whose atoms all lie
+  (`derived.DERIVED_ORDER`), no `log` and the derived flow's places, whose atoms all lie
   within one derived flow's is a twin: it loads, renders, and is a check
   finding naming the derived flow ("flow X equals implicit Y; delete X", or
   "lies within"). An equal twin takes the derived flow's place; a narrower
@@ -347,9 +366,10 @@ admits all.
   site logs one host's egress or one segment's DNS without turning the
   derived flow off.
 - A declared allow broader than a derived flow, in order class `early` or
-  `normal`, loads and covers every derived flow whose atoms it holds
-  whole, each of the derived flow's per-family atoms inside the declared
-  flow's. `derived.implicit_flows(site)` names the covering flow.
+  `normal`, at every place the derived flow renders, loads and covers every
+  derived flow whose atoms it holds whole, each of the derived flow's
+  per-family atoms inside the declared flow's. `derived.implicit_flows(site)`
+  names the covering flow.
 - A `late` declared flow covers nothing: it renders after the derived
   flows, so it cannot stand in for one.
 - The DHCP and gateway echo flows are never covered
@@ -403,17 +423,21 @@ the boot provider.
 Implicit flows are the derived flows; a kind is a derived flow's origin
 (`derived.KINDS`): `dhcp`, `pxe`, `dns`, `ntp`, `gateway-echo`, `scrape`,
 `command-account`, `proxy`, `idp-federation`, `oidc`, `dns-zone`, `ca`,
-`share`, `jump`, `egress`. site.yml `policy` sets how a kind applies:
+`share`, `jump`, `syslog`, `directory`, `license`, `forward`, `forward-internet`,
+`publication`, `listener`, `egress`. site.yml `policy` sets how a kind applies:
 
 ```yaml
 policy: {mode: auto, kinds: {scrape: manual, proxy: check}}
 ```
 
 - `auto`: the kind's flows render as above. Without `mode`, a kind not in
-  `kinds` takes its product default (`derived.DEFAULT_MODES`): `auto` for every kind
-  derived today. A kind whose implicit flows admit a source from the internet
-  defaults to `check`; none of today's kinds does. A site's `mode` applies over the
-  defaults.
+  `kinds` takes its product default (`derived.DEFAULT_MODES`): `check` for the kinds
+  whose implicit flows admit a source from the internet (`derived.INTERNET_KINDS`:
+  `forward-internet`, `publication`, `listener`), `auto` for every other. So an
+  internet-facing relation is applied only by a declared row or a site setting. A
+  forward is `forward-internet` where its `from` holds `any` or a foreign row and
+  `forward` (auto) where it names the site's own segments, since a mode is per kind,
+  never per flow. A site's `mode` applies over the defaults.
 - `manual`: the kind's flows render nowhere; the site writes its own. One
   check finding per kind with relations no declared allow holds ("policy:
   kind scrape is manual, 3 relations have no flow").
@@ -452,7 +476,8 @@ flow: the check finding prints it, and `fundament flows` writes it. The row is n
 `explicit-<flow>`: a declared flow cannot carry a derived name (that refusal stays,
 since two flows cannot share one), the implicit flow stays readable in the name, and a
 kind set back to auto makes an accepted row a twin finding, never a load refusal. It
-states the flow's `from` and `to` and its description, under a comment line `implicit
+states the flow's `from` and `to`, its `at` where it renders at one place, and its
+description, under a comment line `implicit
 <flow> (<kind>)`. Where the flow narrows a service to some providers, endpoints or
 segments, the row's `to` carries the narrowing that changes what it admits
 ([Targets](#targets)), so the row admits exactly the flow. Should a row still admit

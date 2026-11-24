@@ -587,6 +587,8 @@ such a type, the product's `reverse-proxy` or a site's own), `own_auth`
 `self`, and a declared `allow` flow from a foreign row or `any` to it is refused
 at load, naming the publication to write), `private_endpoints` (endpoints never
 published and never opened to a foreign source; the `idp` type's `management`),
+`client_endpoints` (the endpoints a consumer relation reaches, the realm's members at the
+directory; absent: every endpoint),
 `oidc_gate` (gates an `auth: oidc` publication on its serving host; the
 proxy adds no authentication), `certificate: {key, chain, reload}` (where a
 provider's server reads a pushed or site-CA certificate, and what reloads),
@@ -696,7 +698,8 @@ connection projection); its members are the site's. `foreign`: name ->
 site; they may overlap one. `flows`: name ->
 `{from, to, action, log?, order?, description?, category?, at?, ports?}`. `from` is a
 group name, `{segment: <name>}`, `{host: <name>}` (every address of the host), `{host:
-<name>, segment: <name>}` (its address on that segment alone), `{foreign: <name>}` or
+<name>, segment: <name>}` (its address on that segment alone), `{class: <name>}` (every
+address of every host with the class, implied ones followed), `{foreign: <name>}` or
 `{portal: <segment>}` (the clients the segment's captive portal signed in; router only);
 `to` is `{service:
 <name>, hosts?, endpoints?, segments?}` (the service narrowed to some of its providers,
