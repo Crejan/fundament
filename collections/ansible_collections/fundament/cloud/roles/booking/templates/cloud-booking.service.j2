@@ -4,6 +4,12 @@
 Description=fundament: cloud booking queue
 After=network-online.target
 Wants=network-online.target
+{% if booking_state_mount %}
+# The state lies on a mount: without it the service would read the bare directory beneath as an
+# empty state. An assert, not a condition, so a missing mount fails the start visibly.
+RequiresMountsFor={{ booking_state_dir }}
+AssertPathIsMountPoint={{ booking_state_mount }}
+{% endif %}
 
 [Service]
 Type=simple
@@ -13,6 +19,8 @@ RuntimeDirectory={{ booking_socket_path | dirname | basename }}
 RuntimeDirectoryMode=0755
 Environment=FUNDAMENT_BOOKING_CONFIG={{ booking_config_dir }}/config.toml
 SyslogIdentifier=cloud-booking
+# Run as the service account: a state directory it does not own is not this service's state.
+ExecStartPre=/usr/bin/test -O {{ booking_state_dir }}
 ExecStart={{ booking_env_bin }}/fundament-booking-service
 # SIGHUP re-reads the account table in place, so an onboard or offboard does not
 # restart the service and strand a booking mid-preparation.

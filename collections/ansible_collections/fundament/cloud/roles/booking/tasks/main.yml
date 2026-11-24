@@ -54,6 +54,74 @@
     - "{{ booking_asset_dir }}/lib"
     - "{{ booking_asset_dir }}/units"
 
+# The service reads a missing state.yaml as an empty state: started on the bare directory beneath
+# an absent mount it runs with an empty queue under the live service id, and a directory made
+# there is hidden once the mount comes. So nothing touches the state directory, and nothing
+# starts, until the mount it is expected on is there. The unit asserts the same at every start.
+- name: Check that the state directory's mount point is mounted
+  ansible.builtin.command:
+    argv: [mountpoint, "{{ booking_state_mount }}"]
+  register: booking_state_mounted
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: booking_state_mount | length > 0
+
+- name: Name whether the state directory's mount is missing
+  ansible.builtin.set_fact:
+    booking_state_unmounted: "{{ booking_state_mount | length > 0
+                                 and booking_state_mounted.rc | default(0) != 0 }}"
+
+# A dry run on a guest whose node adds the mount in the same converge sees it missing: it says
+# so and goes on, the real run refuses.
+- name: Refuse to start the service on an unmounted state directory
+  ansible.builtin.assert:
+    that: not booking_state_unmounted | bool
+    fail_msg: &booking_unmounted_msg >-
+      {{ booking_state_dir }} is expected on the mount {{ booking_state_mount }}, which is not
+      mounted ({{ booking_state_mounted.stdout | default('') or booking_state_mounted.stderr
+      | default('') }}): the service would start on the bare directory beneath it with an empty
+      queue. Mount it (the node's converge adds the guest's mounts), then converge again.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Say that the real run refuses to start the service on an unmounted state directory
+  ansible.builtin.debug:
+    msg: *booking_unmounted_msg
+  when: ansible_check_mode and booking_state_unmounted | bool
+  changed_when: true
+
+- name: Look at the state directory
+  ansible.builtin.stat:
+    path: "{{ booking_state_dir }}"
+  register: booking_state_stat
+  when: not booking_state_unmounted | bool
+
+- name: Look for state in the directory
+  ansible.builtin.find:
+    paths: "{{ booking_state_dir }}"
+    file_type: any
+    hidden: true
+  register: booking_state_content
+  when:
+    - not booking_state_unmounted | bool
+    - booking_state_stat.stat.isdir | default(false)
+
+# An empty directory is a first install (a fresh mount among them): the role makes it the
+# service's. State another account owns is not this service's to take over silently.
+- name: Refuse state the service account does not own
+  ansible.builtin.assert:
+    that: >-
+      booking_state_content.matched | default(0) == 0
+      or booking_state_stat.stat.pw_name | default('') == booking_user
+    fail_msg: >-
+      {{ booking_state_dir }} holds state owned by
+      {{ booking_state_stat.stat.pw_name | default(booking_state_stat.stat.uid | default('?')) }},
+      not by the service account {{ booking_user }}: change the owner of the whole tree to
+      {{ booking_user }}, then converge again.
+    quiet: true
+  when: not booking_state_unmounted | bool
+
 - name: Create the service-owned state directory
   ansible.builtin.file:
     path: "{{ booking_state_dir }}"
@@ -61,6 +129,7 @@
     owner: "{{ booking_user }}"
     group: "{{ booking_user }}"
     mode: "0750"
+  when: not booking_state_unmounted | bool
 
 # The kit's own build: beside the live environment, proved, switched; a new build only when
 # the lock or the wheel changed. Under the kit's prefix, with the kit's uv and interpreter.

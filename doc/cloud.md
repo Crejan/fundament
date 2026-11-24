@@ -188,7 +188,9 @@ types without regard to case); warm pool, poll, concurrency and retention; the a
 local site; on a directory site empty, and the group is read live through SSSD); the zone
 `<zone>.<base domain>` of the login line; the node tunnel (`node_tunnel`: endpoint, the anchor's
 address, pool, destinations, and `booking_tunnel_reserved`, the segment's own row addresses no booking is given) with the forced-command account `cloud-booking` callers have on the anchor
-and its caller key ([node_anchor](#node_anchor) is the anchor's side). The site sets the tunnel peer's WireGuard public key (`booking_tunnel_public_key`;
+and its caller key ([node_anchor](#node_anchor) is the anchor's side); `booking_state_mount`, the mount the
+state directory lies on (the host's own volume or a mount into the guest, the deepest that is the directory
+or a parent of it), empty when there is none. The site sets the tunnel peer's WireGuard public key (`booking_tunnel_public_key`;
 empty leaves the tunnel off), the login line's ssh tag and the chat options. The chat topic names are
 inputs too (`booking_zulip_command_topic`, `booking_zulip_general_topic`,
 `booking_zulip_legacy_command_suffix`); a site whose users already have topics under other names sets them
@@ -198,7 +200,15 @@ Traps: the socket is the only user surface, open by mode, the caller is its peer
 credential. The service deletes only an instance whose description carries its marker and service id; the
 marker's words are what live instances carry. The unit names the environment build, so a new build
 restarts it; the account table alone reloads in place (SIGHUP). `max_wait_ceiling` is not bound: the
-service keeps its own 14 days.
+service keeps its own 14 days. The service reads a missing `state.yaml` as an empty state, so it must never start on the bare
+directory beneath an absent mount: where `booking_state_mount` is set the role refuses (in a dry run: says)
+before it touches the directory or starts anything when that path is not a mount point, and never creates
+the directory there; the unit carries `RequiresMountsFor=` the state directory and
+`AssertPathIsMountPoint=` the mount, so a later boot without it fails the start visibly. A state directory
+that holds anything and is owned by another account is refused at converge, and `ExecStartPre=test -O`
+(as the service account) refuses it at every start; an empty directory, a fresh mount among them, is a
+first install and becomes the service's. A mount the model moves leaves the old one in the guest's config
+(the container role names it a stray and removes nothing).
 
 ## node_anchor
 

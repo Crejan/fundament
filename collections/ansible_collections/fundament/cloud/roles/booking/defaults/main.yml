@@ -22,6 +22,7 @@ booking_tunnel_key_ref: ""
 booking_tunnel_pool: ""
 booking_tunnel_allowed: []
 booking_tunnel_reserved: []
+booking_state_mount: ""
 booking_tunnel_public_key: ""
 booking_login_ssh_tag: ""
 booking_users_uid_floor: 0

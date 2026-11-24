@@ -31,3 +31,4 @@ bound:
   - booking_tunnel_pool
   - booking_tunnel_allowed
   - booking_tunnel_reserved
+  - booking_state_mount

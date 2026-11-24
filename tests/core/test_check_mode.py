@@ -38,6 +38,8 @@ WRITTEN = WRITERS | {"get_url", "unarchive"}
 
 # (<collection>.<role>, task name): why its unit or program exists before the role runs.
 EXEMPT: dict[tuple[str, str], str] = {
+    ("cloud.booking", "Check that the state directory's mount point is mounted"):
+        "mountpoint ships with util-linux, part of the base system",
     ("linux.base", "Read the volume group of the root device"):
         "lvm2 is on a host whose root is a logical volume",
     ("linux.base", "Read the free bytes of the root volume group"):

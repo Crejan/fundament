@@ -138,6 +138,12 @@ argument_specs:
         elements: str
         default: []
         description: The tunnel segment's own row addresses, which no node is given. Bound.
+      booking_state_mount:
+        type: str
+        default: ""
+        description: The mount point the state directory lies on (the guest's mount that is the
+          directory or a parent of it), empty when none is expected. Where set, the role and the
+          unit refuse to start the service unless it is mounted. Bound.
       booking_tunnel_public_key:
         type: str
         default: ""

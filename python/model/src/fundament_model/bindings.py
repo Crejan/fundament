@@ -14,6 +14,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -57,7 +58,16 @@ from .entities import (
     Site,
 )
 from .errors import ModelError
-from .guests import TUNNEL_ROLES, GuestSpec, Nic, backup_nodes, cluster_of, guest, reach_hop
+from .guests import (
+    TUNNEL_ROLES,
+    GuestSpec,
+    Nic,
+    backup_nodes,
+    cluster_of,
+    guest,
+    guest_mounts,
+    reach_hop,
+)
 from .hosted import external_issuer, hosted_ldap
 from .hostnet import accept_ra, default_of, default_route, routes, uplink_of
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
@@ -1437,6 +1447,8 @@ def bind_cloud_node_image(site: Site, host: str) -> dict[str, Any]:
 
 
 BOOKING_TYPE = "cloud-booking"
+# The service's state directory, a product constant (the role's vars, fundament_booking.settings).
+BOOKING_STATE_DIR = "/var/lib/fundament-booking"
 # The one notifier the booking service speaks.
 BOOKING_NOTIFIER = ("chat", "zulip")
 
@@ -1463,11 +1475,24 @@ def _tunnel_reserved(site: Site, segment: str) -> list[str]:
                   key=ipaddress.ip_address)
 
 
+def booking_state_mount(site: Site, host: str) -> str:
+    """The mount the booking state directory lies on (the host's own volume or a mount into the
+    guest; the deepest that is the directory or a parent of it), or empty: a host whose state
+    comes from a mount must never start the service on the bare directory beneath it."""
+    paths = [v.mount for v in site.storage.volumes.values() if v.host == host]
+    if site.hosts[host].placement is not None:
+        paths += [m.path for m in guest_mounts(site, host)]
+    under = [str(PurePosixPath(p)) for p in paths
+             if PurePosixPath(BOOKING_STATE_DIR).is_relative_to(p)]
+    return max(under, key=len, default="")
+
+
 def bind_booking(site: Site, host: str) -> dict[str, Any]:
     """The estate's booking service: its account's credential and API switches, the node key
     and the notifier, the group, the registry map, the pool and timing, the account table
     (the group's persons on a local site; the group itself, read live, on a directory site),
-    the instances' zone and the node tunnel with the account its peer set is applied as."""
+    the instances' zone, the node tunnel with the account its peer set is applied as, and the
+    mount its state directory lies on."""
     require_host(site, host)
     estate = booking_estate(site, host)
     if estate is None:
@@ -1518,6 +1543,7 @@ def bind_booking(site: Site, host: str) -> dict[str, Any]:
         "booking_tunnel_pool": tunnel.prefix,
         "booking_tunnel_allowed": list(tunnel.destinations),
         "booking_tunnel_reserved": _tunnel_reserved(site, estate.tunnel),
+        "booking_state_mount": booking_state_mount(site, host),
     }
 
 
