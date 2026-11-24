@@ -304,7 +304,7 @@ def _import_public(store: Store, ref, path: Path, apply: bool) -> str:
     data = path.read_bytes().rstrip(b"\n") + b"\n"
     present = store.read_public(target)
     if present is not None:
-        if present == data:
+        if store.same_public(ref, present, data):
             return f"{ref}: public file present, skipped"
         raise SecretExists(f"{ref}: {target} exists and differs")
     if not apply:

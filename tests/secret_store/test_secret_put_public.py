@@ -68,6 +68,20 @@ def test_a_different_public_file_stops_the_put_and_replace_swaps_both(store):
     assert "AAAAother" not in store.public_path(REF).read_text()
 
 
+def test_an_imported_key_matches_its_committed_public_half_whatever_the_comment(store):
+    key, line = _key(), generator("ssh-key").public_of(_key()).public_half.decode()
+    committed = f"{line.split()[0]} {line.split()[1]} runner@example  \n".encode()
+    store.public_path(REF).parent.mkdir(parents=True, exist_ok=True)
+    store.public_path(REF).write_bytes(committed)
+    other = ssh_key(bytes(range(1, 33)))[0]
+    with pytest.raises(SecretExists, match="holds another public key"):
+        store.put(REF, other)
+    assert not store.exists(REF)
+    store.put(REF, key)
+    assert store.get(REF) == key
+    assert store.public_path(REF).read_bytes() == committed
+
+
 def test_a_failed_put_leaves_no_public_file(store):
     store.put(REF, _key())
     store.public_path(REF).unlink()

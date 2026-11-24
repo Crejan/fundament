@@ -53,6 +53,11 @@ class Generator:
         does. A pair overrides it; GeneratorError when the value is not of its kind."""
         return Public()
 
+    def same_public(self, a: bytes, b: bytes) -> bool:
+        """Whether two public halves are the same key; bytewise unless the format carries
+        parts that are not the key."""
+        return a == b
+
     def stored(self, value: bytes) -> bytes:
         """An imported value in the form the store keeps; the value itself by default."""
         return value
@@ -264,6 +269,14 @@ class SshKey(Generator):
     def stored(self, value):
         # ssh-keygen -y refuses a file without its final newline or with blank lines first.
         return value.strip() + b"\n"
+
+    def same_public(self, a, b):
+        """Equal bytes, or the same key type and blob: the comment and trailing whitespace
+        are the site's."""
+        if a == b:
+            return True
+        keys = [ssh_public_key(half.decode("utf-8", "replace")) for half in (a, b)]
+        return None not in keys and ssh_line(keys[0]) == ssh_line(keys[1])
 
     def public_of(self, value, params=None):
         """The public line of an unencrypted OpenSSH private key with the comment the slot

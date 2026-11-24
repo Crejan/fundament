@@ -195,7 +195,7 @@ class Store:
             if half is not None:
                 want = half.rstrip(b"\n") + b"\n"
                 present = None if fresh else self.read_public(public_file)
-                if present == want:
+                if present is not None and self.same_public(ref, present, want):
                     half = None  # in place already: nothing written, nothing to undo
                 elif present is not None and not replace:
                     raise SecretExists(f"{ref}: {public_file} holds another public key; "
@@ -215,6 +215,14 @@ class Store:
                 if old is not None:
                     self.write_public(public_file, old)
             raise
+
+    def same_public(self, ref: Ref, a: bytes, b: bytes) -> bool:
+        """Whether two public halves are one key, as the slot's generator judges; bytewise
+        for a slot without one."""
+        slot = self.slot(ref)
+        if slot is None or not slot.generator:
+            return a == b
+        return generator(slot.generator).same_public(a, b)
 
     @staticmethod
     def _stored(provider: Provider, ref: Ref, secret: bytes) -> bool:
