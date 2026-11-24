@@ -3,3 +3,4 @@
 bound:
   - incus_host_bridge
   - incus_host_volumes
+  - incus_host_forward_limits

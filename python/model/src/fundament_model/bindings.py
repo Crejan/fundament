@@ -1054,8 +1054,9 @@ def bind_proxmox_vm(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_incus_host(site: Site, host: str) -> dict[str, Any]:
-    """The bridge its guests sit on (the host-only segment it gateways, IPv4 and NAT), and
-    its LUKS volumes with their slots (refs: only the volume block resolves them)."""
+    """The bridge its guests sit on (the host-only segment it gateways, IPv4 and NAT), its
+    LUKS volumes with their slots (refs: only the volume block resolves them), and the forwards
+    through it that admit only some sources, each with its IPv4 prefixes."""
     h = require_host(site, host)
     addrs = host_addresses(site_addresses(site), host)
     bridges = [a for a in addrs if next(
@@ -1071,6 +1072,9 @@ def bind_incus_host(site: Site, host: str) -> dict[str, Any]:
                      "slot": f"host/{host}/luks-{v.name}",
                      "subdirs": sorted({r.subdir for r in v.mounts if r.subdir})}
             for v in site.storage.volumes.values() if v.host == host},
+        "incus_host_forward_limits": [
+            {"address": r.address, "proto": r.proto, "port": r.port, "sources": list(r.sources)}
+            for r in nat(site, host) if r.kind == "dnat" and r.sources],
     }
 
 

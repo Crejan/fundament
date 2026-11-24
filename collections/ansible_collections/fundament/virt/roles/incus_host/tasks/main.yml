@@ -69,6 +69,11 @@
       - "ipv6.address={{ incus_host_bridge_ipv6 }}"
   changed_when: true
 
+- name: The source limit of the forwards through the host
+  ansible.builtin.include_tasks: forward_limit.yml
+  vars:
+    _incus_host_limit_rules: "{{ incus_host_forward_limits | fundament.virt.forward_limit_rules }}"
+
 - name: The host side of a LUKS volume
   ansible.builtin.include_tasks: encrypted_volume.yml
   loop: "{{ incus_host_volumes | dict2items }}"

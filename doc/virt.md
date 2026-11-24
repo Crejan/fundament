@@ -246,10 +246,27 @@ mailer.
 
 ## incus_host
 
-The runtime, one pool, one managed NAT bridge re-applied every run, and the host side of each LUKS volume.
+The runtime, one pool, one managed NAT bridge re-applied every run, the host side of each LUKS volume, and
+the source limit of each forward through the host.
 
 Inputs, bound: `incus_host_bridge` (the bridge on the host's `backend` segment; none refuses the host),
-`incus_host_volumes`.
+`incus_host_volumes`, `incus_host_forward_limits` (each forward through the host whose `from` is not `any`:
+its listen address, protocol, port and IPv4 source prefixes).
+
+A forward's limit. Incus implements a `nat=true` proxy device as a DNAT in its own nftables table, at the
+prerouting hook with priority -100 (the xtables driver of Incus 6.0, chosen only on a host whose `iptables`
+is the legacy one with rules in use: the nat table's `PREROUTING`); the device takes no source match. The
+role keeps the chain `fundament-forward` in the mangle table, jumped to from `PREROUTING` (priority -150), so
+it meets the packet before the DNAT, with its original destination: per forward one `RETURN` per source
+prefix, then a `DROP` of everyone else to that address, protocol and port. The chain is the role's alone,
+compared with `iptables-save -t mangle` and rebuilt whole by one `iptables-restore --noflush` where it
+differs, so a forward or a source that left the model leaves the host; `netfilter-persistent save` then
+writes it to `rules.v4`, restored at boot before Incus starts. It runs before `incus_container`, so a
+limited port is never published open. A forward with `from: any` writes no rule.
+
+IPv6: the proxy device listens on the host's IPv4 address on the segment, so nothing reaches the guest over
+IPv6 through a forward; a source's IPv6 prefixes are left out, and a source with none is refused at load.
+The host's own connections to the listener take `OUTPUT`, not `PREROUTING`, and are not limited.
 
 Traps: a device that is LUKS is opened, never reformatted; a foreign signature aborts; one fact gates
 `luksFormat` and `mkfs`. The key is on the root disk, so the volume protects a detached or snapshotted disk,
@@ -350,6 +367,7 @@ Role options a site may set; every other input is bound:
 | `incus_host_storage_pool` | str | `default` | class | The pool's name |
 | `incus_host_storage_driver` | str | `dir` | class | The pool's driver |
 | `incus_host_bridge_ipv6` | str | `none` | class | The bridge's `ipv6.address` |
+| `incus_host_limit_packages` | list | `iptables`, `netfilter-persistent`, `iptables-persistent` | class | The packet filter of a forward's source limit |
 | `incus_container_storage` | str | `default` | class | The pool where a placement names none |
 | `incus_container_cores` | int | `2` | class | `limits.cpu` where a chassis names none |
 | `incus_container_memory` | int | `2048` | class | `limits.memory` MiB where a chassis names none |

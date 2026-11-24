@@ -10,7 +10,7 @@ import re
 import pytest
 
 from fundament_model import ModelError, connection, flows_between_segments, flows_to
-from fundament_model.bindings import bind_proxmox
+from fundament_model.bindings import bind_incus_host, bind_proxmox
 from fundament_model.guests import guest, reach_hop
 from fundament_model.hostnet import carried, in_use
 from fundament_model.opnsense import reservations, rules_and_aliases
@@ -24,6 +24,11 @@ _spec = importlib.util.spec_from_file_location(
     ROOT / "collections/ansible_collections/fundament/virt/plugins/filter/nat_reconcile.py")
 _nat = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_nat)
+_spec = importlib.util.spec_from_file_location(
+    "forward_limit",
+    ROOT / "collections/ansible_collections/fundament/virt/plugins/filter/forward_limit.py")
+_limit = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_limit)
 
 BRIDGE = "  - {name: vmbr3, type: bridge, carries: guest}\n"
 
@@ -273,6 +278,30 @@ COMMIT
 def test_the_binding_writes_one_forward_per_source(site):
     (row,) = bind_proxmox(site, "hv1")["proxmox_nat"]["forwards"]
     assert row == WANT
+
+
+def through_incus(copy, source: str = "{segment: office}"):
+    copy.replace("hosts/anchor1.yml", "classes: [managed]", "classes: [managed, incus-host]")
+    copy.replace("services.yml", "via: hv1, segment: admin, port: 16514, from: {segment: office}",
+                 f"via: anchor1, segment: admin, port: 16514, from: {source}")
+    return bind_incus_host(copy.load(), "anchor1")["incus_host_forward_limits"]
+
+
+def test_a_limit_through_an_incus_host_admits_only_its_sources(copy):
+    """A proxy device takes no source, so the host drops everyone else before its DNAT; the
+    office's IPv6 prefix is left out, as the listener is IPv4."""
+    limits = through_incus(copy)
+    assert limits == [{"address": "192.0.2.20", "proto": "tcp", "port": 16514,
+                       "sources": ["192.0.2.64/26"]}]
+    match = "-d 192.0.2.20/32 -p tcp -m tcp --dport 16514"
+    assert _limit.forward_limit_rules(limits) == [
+        f"-A fundament-forward -s 192.0.2.64/26 {match} -j RETURN",
+        f"-A fundament-forward {match} -j DROP"]
+
+
+def test_a_forward_from_any_through_an_incus_host_writes_no_limit(copy):
+    assert through_incus(copy, "any") == []
+    assert not _limit.forward_limit_plan("", _limit.forward_limit_rules([]))["changed"]
 
 
 def test_a_forward_in_place_stays_and_a_changed_one_is_replaced():

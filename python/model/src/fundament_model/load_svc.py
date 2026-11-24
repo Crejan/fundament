@@ -250,16 +250,12 @@ def check_forwards(c: Check, site: Site, addresses: list) -> None:
                 continue  # refused by validate_services
             ep = next(e for e in svc.endpoints if e.name == fwd.endpoint)
             here = f"service {svc.name} forward {fwd.endpoint}"
-            # A limit no rule can state must not read as one: rules.v4 is IPv4, and an Incus
-            # proxy device listens for everybody.
+            # A limit no rule can state must not read as one: the rules are IPv4.
             limited = fwd.source.name in {"segment": site.segments, "foreign": site.foreign,
                                           "group": ()}[fwd.source.kind]
             if limited and not any(s.network.version == 4
                                    for s in ref_sources(site, fwd.source)):
                 c.add(f"{here}: from {fwd.source.name} holds no IPv4 prefix")
-            if limited and "incus-host" in site.hosts[fwd.via].classes:
-                c.add(f"{here}: {fwd.via} forwards by a proxy device, which takes no source "
-                      f"limit; say from: {ANY}")
             for segment in (fwd.segment, *fwd.entries):
                 for other in site.services.values():
                     if fwd.via not in query_providers(site, other.name):

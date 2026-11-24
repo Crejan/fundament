@@ -63,8 +63,12 @@ forward needs none (its `pass`).
 `from` is required: a segment, a foreign row or `any`, so nobody publishes a
 port to everyone by leaving a key out. The node writes one DNAT rule per IPv4
 prefix, and retires a rule that left the model or changed its source or port.
-Refused: a source with no IPv4 prefix, since the rules are IPv4, and a limit
-through an Incus host, whose proxy device takes none.
+An Incus host forwards by a `nat=true` proxy device, which takes no source;
+there the limit is a chain in the mangle table the packet meets before the
+device's DNAT, admitting each IPv4 prefix and dropping everyone else
+(`doc/virt.md`, incus_host). Refused: a source with no IPv4 prefix, since the
+rules are IPv4. IPv6 is not forwarded: the listener is the via host's IPv4
+address.
 
 The forwarded port must be free on the `via` host's address on the
 segment: a forward whose protocol and port fall inside an endpoint (port

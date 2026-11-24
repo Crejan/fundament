@@ -1,0 +1,62 @@
+---
+# A proxy device (nat=true) is a DNAT Incus writes itself and takes no source; the limit is a
+# chain in mangle PREROUTING, which the packet meets before that DNAT (forward_limit.py). It
+# runs before incus_container, so a limited port is never published open.
+- name: Install the packet filter that holds a forward's source limit
+  ansible.builtin.apt:
+    name: "{{ incus_host_limit_packages }}"
+    state: present
+  register: _incus_host_limit_install
+  when: _incus_host_limit_rules | length > 0
+
+- name: Say what the real run does after the filter's install
+  ansible.builtin.debug:
+    msg: "check mode: iptables is not installed yet; the real run builds the forward limit chain"
+  when: ansible_check_mode and _incus_host_limit_install is changed
+
+# A missing iptables-save reads as no chain: nothing of this role's to retire.
+- name: Read the forward limit chain as it stands
+  ansible.builtin.command:
+    argv: [iptables-save, -t, mangle]
+  register: _incus_host_limit_saved
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and _incus_host_limit_install is changed)
+
+- name: Decide whether the chain changes
+  ansible.builtin.set_fact:
+    _incus_host_limit_plan: >-
+      {{ _incus_host_limit_saved.stdout | default('')
+         | fundament.virt.forward_limit_plan(_incus_host_limit_rules) }}
+
+- name: Say how the real run rebuilds the forward limit chain
+  ansible.builtin.debug:
+    msg: "{{ ['iptables-restore --noflush: mangle chain fundament-forward'
+               ~ ('' if _incus_host_limit_plan.jump else ', jumped to from PREROUTING')]
+             + (_incus_host_limit_plan.current | map('regex_replace', '^', 'was: ') | list)
+             + (_incus_host_limit_rules | map('regex_replace', '^', 'now: ') | list) }}"
+  when: [ansible_check_mode, &limit_when _incus_host_limit_plan.changed]
+  changed_when: true
+
+# One restore: the chain is never half built, so no limited port stands open between rules.
+- name: Rebuild the forward limit chain
+  ansible.builtin.command:
+    argv: [iptables-restore, -w, --noflush]
+    stdin: >-
+      {{ _incus_host_limit_rules
+         | fundament.virt.forward_limit_restore(_incus_host_limit_plan.jump) }}
+  when: *limit_when
+  changed_when: true
+
+- name: Say that the real run persists the chain
+  ansible.builtin.debug:
+    msg: "netfilter-persistent save: the chain holds after a reboot, before Incus starts"
+  when: [ansible_check_mode, *limit_when]
+  changed_when: true
+
+- name: Persist the forward limit chain
+  ansible.builtin.command:
+    argv: [netfilter-persistent, save]
+  when: *limit_when
+  changed_when: true
