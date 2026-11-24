@@ -20,6 +20,7 @@ from fundament_model import (
 )
 from fundament_model.masquerade import host_rules
 from fundament_model.policy import Nat
+from fundament_model.query import addresses
 
 
 def fails(copy, expected: str) -> None:
@@ -234,6 +235,32 @@ def test_a_source_behind_a_derived_masquerade_is_admitted_by_the_nat_address(sit
     """store scrapes from its office address and its backend one; hv1 masquerades backend out
     of its admin port, so anchor1 on admin sees hv1's admin address, never the backend one."""
     assert _scrape_sources(site, "anchor1") == ("192.0.2.10/32", "192.0.2.66/32")
+
+
+@pytest.mark.parametrize("at", ["", ", at: [host]"])
+def test_a_service_published_on_the_hosts_own_address_admits_its_declared_source(
+        copy_two, at):
+    """probe sits behind the appliance's tunnel and publishes board itself: the internet
+    reaches it on probe's own address, never through the appliance, whether the flow renders
+    at the router or not; a remote prefix the appliance does route into the tunnel is still
+    translated, and the internet swallows no other source toward probe."""
+    copy_two.append("services.yml", (
+        "board:\n  type: dashboards\n  provided_by: {host: probe}\n  segments: [remote]\n"
+        "  publish:\n    - {names: [board], via: self, endpoint: http, auth: none}\n"))
+    copy_two.append("policy.yml", (
+        f"  public-board: {{from: {{foreign: anywhere}}, to: {{service: board}}, "
+        f"action: allow{at}}}\n"
+        "  lab-board: {from: {foreign: lab}, to: {service: board}, action: allow}\n"
+        "  lab-remote: {from: {foreign: lab}, to: {segment: remote}, action: allow}\n"
+        "foreign:\n  anywhere: {prefixes: [0.0.0.0/0]}\n  lab: {prefixes: [203.0.113.0/24]}\n"))
+    two = copy_two.load()
+    tunnel = next(f"{a.address}/32" for a in addresses(two, "fw") if a.segment == "remote")
+    rules = {r.flow: r.sources for r in host_rules(two, "probe") if r.family == 4}
+    assert rules["public-board"] == ("0.0.0.0/0",)
+    assert rules["lab-remote"] == (tunnel,)
+    assert rules["lab-board"] == (tunnel, "203.0.113.0/24")
+    assert rules["admin-metrics"] == ("198.51.100.0/26",)
+    assert rules["clients-metrics"] == (tunnel,)
 
 
 def test_a_source_the_gateway_does_not_translate_keeps_its_address(site):

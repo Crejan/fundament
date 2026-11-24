@@ -451,7 +451,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     """The load's check findings: the text lines of `unreachable_targets` and of
     `refused_inputs`, the grants of every command (`people.full_root`) and the plain
     `sec=sys` shares (`load_storage.open_nfs_shares`) and the limited forwards no flow
-    admits (`policy.unadmitted_forwards`)."""
-    return tuple(f.line for f in unreachable_targets(site).values()) + tuple(
-        why for found in refused_inputs(site).values() for why in found.values()) + tuple(
+    admits (`policy.unadmitted_forwards`). One fact a role refuses several of its inputs
+    for is one line."""
+    return tuple(f.line for f in unreachable_targets(site).values()) + tuple(dict.fromkeys(
+        why for found in refused_inputs(site).values() for why in found.values())) + tuple(
         full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site))

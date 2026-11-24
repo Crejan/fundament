@@ -40,7 +40,12 @@ derives its own: every segment it gateways with a pass out of the site leaves
 masqueraded on its public interfaces (the OPNsense area `outbound`), and a
 pass into its WireGuard star from a prefix the spokes do not route back leaves
 masqueraded on the tunnel: what a spoke routes back is the tunnel segment and
-its peer entry's `allowed`, so no fact beside the peers says it.
+its peer entry's `allowed`, so no fact beside the peers says it. A source that
+covers what the spokes route back, the internet as `0.0.0.0/0`, gets no such
+NAT: the appliance matches the row on prefixes, so it would translate the
+spokes' own traffic toward that destination too, and the internet does not
+reach a tunnel address through the appliance. A remote prefix that does route
+through the appliance into the tunnel stays translated.
 
 A destination's own firewall admits a source as it arrives, not as it left:
 `host_rules(site, host)` is `flows_to` with each IPv4 source replaced, per
@@ -52,7 +57,13 @@ itself and inside the segment it stays. That address, or an untranslated
 source, then arrives as the appliance's tunnel address where the appliance's
 NAT into a tunnel matches it: the NAT matches on source and destination
 prefixes, whichever flow the packet passed by. A source that reaches one
-destination of the rule translated and another not is admitted as both. The
+destination of the rule translated and another not is admitted as both. A
+service the host publishes itself (`publish` with `via: self`) is reached on
+the host's own public address, in front of which the model knows no NAT: a
+source outside the site's prefixes keeps its declared prefix there, beside what
+it arrives as through the appliance, whether the flow renders at the router
+or at the host alone. A source inside the site's prefixes reaches the host
+through the appliance and is translated as above. The
 host and guest ufw rows, the hub firewall's metrics sources and the
 allow-lists built from flow sources read `host_rules`; the appliance's own
 rule set does not, and still needs a pass for the translated address (a flow

@@ -62,7 +62,10 @@ def _segment_of(site: Site, network: str) -> str | None:
 def tunnel_sources(site: Site, host: str) -> list[tuple[str, str, str, str]]:
     """(flow, tunnel key, source, destination) of every IPv4 pass into a WireGuard tunnel
     whose spokes do not route the source back: the far side knows only the tunnel's
-    prefix and its peer's allowed ranges, so the source leaves on the tunnel address."""
+    prefix and its peer's allowed ranges, so the source leaves on the tunnel address.
+    A source that covers what the spokes route back (the internet as 0.0.0.0/0) is none: a
+    NAT row matched on it would translate the spokes' own traffic too, and the internet does
+    not reach a tunnel address through the appliance."""
     out = []
     for rule in flows_between_segments(site, own=host):
         if rule.family != 4 or rule.action != "allow" or rule.portal or not rule.sources:
@@ -74,7 +77,7 @@ def tunnel_sources(site: Site, host: str) -> list[tuple[str, str, str, str]]:
                 continue
             key = tunnel_toward(site, host, segment) or ""
             out += [(rule.flow, key, src, dest) for src in rule.sources
-                    if not any(ipaddress.ip_network(src).subnet_of(p) for p in back)]
+                    if not any(ipaddress.ip_network(src).overlaps(p) for p in back)]
     return list(dict.fromkeys(out))
 
 
@@ -132,20 +135,36 @@ def _arrives(site: Site, host: str, source: Any, dest: Any) -> set[Any]:
     return hits or {at}
 
 
+def _outside(site: Site, source: Any) -> bool:
+    """The source lies in none of the site's own IPv4 prefixes: the internet or a remote one."""
+    return not any(source.subnet_of(s.prefix) for s in site.segments.values()
+                   if s.prefix is not None and source.version == 4)
+
+
+def _self_published(site: Site, service: str | None) -> bool:
+    svc = site.services.get(service) if service is not None else None
+    return svc is not None and any(p.via == "self" for p in svc.publish)
+
+
 @per_site
 def host_rules(site: Site, host: str) -> list[Rule]:
     """The host's inbound rule set as its own firewall sees it: `flows_to`, each IPv4 source
     replaced by what it arrives as at each of the rule's destinations, a source the model
     derives a source NAT for on the way as the translated address (`_arrives`), on exactly
     the flow's ports. A source that reaches one destination translated and another not
-    keeps both."""
+    keeps both. A service the host publishes itself (`via: self`) is reached on the host's
+    own public address, which no NAT of the model sits in front of: a source outside the
+    site's prefixes keeps its declared prefix beside what it arrives as through the
+    appliance."""
     out = []
     for rule in flows_to(site, host):
         if rule.family != 4 or rule.action != "allow" or not rule.destinations:
             out.append(rule)
             continue
         mine = [ipaddress.ip_network(d) for d in rule.destinations]
-        sources = {n for s in rule.sources for d in mine
-                   for n in _arrives(site, host, ipaddress.ip_network(s), d)}
+        declared = [ipaddress.ip_network(s) for s in rule.sources]
+        sources = {n for s in declared for d in mine for n in _arrives(site, host, s, d)}
+        if _self_published(site, rule.service):
+            sources |= {s for s in declared if _outside(site, s)}
         out.append(replace(rule, sources=tuple(str(n) for n in sorted(sources))))
     return out
