@@ -100,6 +100,20 @@ install: wheels ## Install the CLI from the built wheels as a uv tool: `fundamen
 .PHONY: check
 check: wheels lint test ## Everything agent/main must pass once branches have landed, and before main follows
 
+# The docratchet plugin's linter against docslint.toml. The plugin is a checkout of the
+# workspace, not a dependency: the default finds it beside the beads database BEADS_DIR names;
+# DOCRATCHET=<plugin checkout> overrides. The warn report goes to .cache/ (docslint.toml).
+# Not part of `check` while the warn backlog is red.
+DOCRATCHET ?= $(if $(BEADS_DIR),$(abspath $(BEADS_DIR)/..)/plugins/docratchet)
+
+.PHONY: docs/check
+docs/check: ## Lint the docs with the docratchet plugin's docslint (DOCRATCHET=<plugin checkout>, default from BEADS_DIR)
+	@test -f "$(DOCRATCHET)/docslint/__main__.py" || { \
+	  echo "docs/check: no docratchet plugin at '$(DOCRATCHET)'; set DOCRATCHET=<plugin checkout> or BEADS_DIR" >&2; \
+	  exit 2; }
+	PYTHONPATH="$(DOCRATCHET)" $(PYTHON) -m docslint generate --root . --config docslint.toml
+	PYTHONPATH="$(DOCRATCHET)" $(PYTHON) -m docslint check --root . --config docslint.toml
+
 .PHONY: worktree/%/add
 worktree/%/add: ## Operator only, unsandboxed: create .claude/worktrees/<slug> on agent/<slug> (from agent/main; BASE=<branch> to stack)
 	$(PYTHON) tools/worktree.py add $* $(if $(BASE),--base $(BASE))

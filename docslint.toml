@@ -1,0 +1,69 @@
+# docslint (the docratchet plugin's linter): `make docs/check`.
+
+extensions = []
+
+[tree]
+docs_root = "doc"
+exclude = []
+# The role READMEs wait for globs in extra_pages.
+extra_pages = [
+  "README.md",
+  "CLAUDE.md",
+  "model/README.md",
+  "tools/probe/README.md",
+  "collections/ansible_collections/fundament/cloud/README.md",
+  "collections/ansible_collections/fundament/core/README.md",
+  "collections/ansible_collections/fundament/edge/README.md",
+  "collections/ansible_collections/fundament/enroll/README.md",
+  "collections/ansible_collections/fundament/identity/README.md",
+  "collections/ansible_collections/fundament/linux/README.md",
+  "collections/ansible_collections/fundament/network/README.md",
+  "collections/ansible_collections/fundament/observability/README.md",
+  "collections/ansible_collections/fundament/storage/README.md",
+  "collections/ansible_collections/fundament/virt/README.md",
+  "collections/ansible_collections/fundament/workstation/README.md",
+]
+
+[homes]
+# Off until the operator decides whether the project keeps ADRs.
+adr = ""
+concepts = "doc"
+incidents = ""
+# Off until the operator decides whether generated pages are tracked.
+generated = ""
+
+[adr]
+ids = "named"
+
+[links]
+anchors = "github"
+
+[paths]
+prefixes = ["doc/", "model/", "python/", "collections/", "tests/", "tools/"]
+skip_after = ["make"]
+ignore = ['(^|/)secrets/']
+search_under = ["collections/ansible_collections/fundament/*"]
+
+[report]
+# Generated output, and nothing generated is tracked.
+path = ".cache/docslint/warn-report.md"
+
+[checks]
+# A check with a red backlog is warn and flips to enforce when its section of
+# the report is empty. The cited-path findings are anchors the linter does not
+# strip yet.
+concept_marker_names_only_its_purpose = "warn"
+every_cited_path_exists = "warn"
+every_doc_file_is_adr_concept_incident_or_generated = "enforce"
+generated_docs_match_generator_output = "enforce"
+accepted_adr_is_not_modified = "enforce"
+every_adr_is_well_formed = "enforce"
+accepted_adr_carries_no_test_status = "enforce"
+every_adr_draft_link_resolves = "enforce"
+every_incident_record_is_well_formed = "enforce"
+incident_record_is_not_rewritten = "enforce"
+published_tree_matches_site_nav = "enforce"
+every_page_link_resolves = "enforce"
+no_citation_names_a_line_number = "enforce"
+every_suppression_states_its_reason = "enforce"
+page_stays_within_its_budget = "enforce"
