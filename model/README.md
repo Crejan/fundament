@@ -868,7 +868,7 @@ prefixes.
 ### persons.yml
 
 login -> `{given, family, display?, mail?, uid?, keys?, login?, profile?,
-quotas?, deliveries?, left?, root?, groups?, enabled?}`: one row per person,
+quotas?, deliveries?, left?, root?, groups?, enabled?, approval_keys?}`: one row per person,
 for both backends. `display` defaults to "given family" and is the gecos;
 `keys` are `[{key, verified_on?}]` (an SSH public key line, the date its
 owner compared it in person: recorded, never proven), exact on both
@@ -891,7 +891,12 @@ admit); on a directory site `groups` are refused (memberships are the
 directory's) and `uid` only pins. uids are unique across persons and
 accounts, and on a site without a directory no uid equals a group's gid
 (the user's private group would take it). Every date (`left`,
-`verified_on`, `retired_on`) is a calendar date.
+`verified_on`, `retired_on`) is a calendar date. `approval_keys` is
+`{confirmed, automatic, delegation, connection}`, all four or the field absent,
+each `{key, verified_on?}` with an `ssh-ed25519` or `ecdsa-sha2-nistp256` key:
+four different keys, none a login key, an account's `pubkey`, another person's
+approval key or a public half the site holds; no login path reads them
+([../doc/model/people.md#approval-keys](../doc/model/people.md#approval-keys)).
 
 ### people.yml
 

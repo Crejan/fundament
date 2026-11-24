@@ -7,12 +7,16 @@ import posixpath
 import re
 from typing import Any
 
+from fundament_secrets.generators import ssh_line, ssh_public_key
+
 from ._check import LOGIN, LOGIN_RULE, NAME, Check, ref_entity
 from ._parse import named, pointers_of, table
 from .entities import (
     ACCESS_ALL,
     ACCOUNT_AUTH,
     ACCOUNT_KINDS,
+    APPROVAL_KEY_TYPES,
+    APPROVAL_PURPOSES,
     BIND_AUTH,
     BIND_KIND,
     COMMAND_AT,
@@ -372,7 +376,7 @@ def date_of(c: Check, data: dict, key: str, where: str) -> str | None:
 
 
 PERSON_KEYS = ("display", "mail", "uid", "keys", "login", "profile", "quotas", "deliveries",
-               "left", "root", "groups", "enabled", "secrets")
+               "left", "root", "groups", "enabled", "secrets", "approval_keys")
 QUOTA_KEYS = ("home", "offsite")
 
 
@@ -401,6 +405,36 @@ def _person_keys(c: Check, raw: Any, where: str) -> tuple[PersonKey, ...]:
     for key in sorted({k for k in keys if keys.count(k) > 1}):
         c.add(f"{where}: key {key[:24]!r}... is listed twice")
     return tuple(out)
+
+
+def _approval_keys(c: Check, raw: Any, where: str) -> dict[str, PersonKey]:
+    """A person's approval keys: every purpose once, each of a type the approval system
+    certifies, no two the same key (a service tells a confirmed approval from an automatic
+    one only by the name the key is certified under)."""
+    here = f"{where} approval_keys"
+    if raw is None or not c.mapping(raw, here, APPROVAL_PURPOSES):
+        return {}
+    out: dict[str, PersonKey] = {}
+    held: dict[str, str] = {}
+    for purpose in APPROVAL_PURPOSES:
+        row = raw[purpose]
+        at = f"{here} {purpose}"
+        if not c.mapping(row, at, ("key",), ("verified_on",)):
+            continue
+        key = c.text(row, "key", at) or ""
+        kind = key.split(" ", 1)[0]
+        parsed = ssh_public_key(key) if SSH_KEY.fullmatch(key) else None
+        if parsed is None:
+            c.add(f"{at}: {key[:24]!r}... is not an OpenSSH public key line")
+        elif kind not in APPROVAL_KEY_TYPES:
+            c.add(f"{at}: type {kind} is not one the approval system certifies "
+                  f"({', '.join(APPROVAL_KEY_TYPES)})")
+        else:
+            other = held.setdefault(ssh_line(parsed), purpose)
+            if other != purpose:
+                c.add(f"{at}: the same key as {other}; each purpose has a key of its own")
+        out[purpose] = PersonKey(key, date_of(c, row, "verified_on", at))
+    return out
 
 
 def persons_of(c: Check, data: Any) -> dict[str, Person]:
@@ -433,7 +467,8 @@ def persons_of(c: Check, data: Any) -> dict[str, Person]:
             enabled=enabled, secrets=pointers_of(c, raw.get("secrets"), where),
             login_method=c.text(raw, "login", where, default="key", choices=LOGIN_METHODS),
             profile=c.text(raw, "profile", where, default=None, pattern=NAME),
-            quotas=_quotas(c, raw.get("quotas"), where), deliveries=dict(deliveries), left=left)
+            quotas=_quotas(c, raw.get("quotas"), where), deliveries=dict(deliveries), left=left,
+            approval_keys=_approval_keys(c, raw.get("approval_keys"), where))
     return out
 
 

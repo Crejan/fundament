@@ -6,10 +6,14 @@ from __future__ import annotations
 import re
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 
 from fundament_model import (
     ModelError,
     active_deliveries,
+    approval_principals,
+    approval_signers,
     estate_persons,
     person_profile,
     realm,
@@ -192,6 +196,74 @@ def test_estate_persons(site, second_copy):
     assert estate_persons(site, "lab") is None  # a directory site: the directory answers
     with pytest.raises(ModelError, match="no estate desk"):
         estate_persons(site, "desk")
+
+
+def _public(kind: str = "ed25519", comment: str = "") -> str:
+    """A throwaway key's public line; the private half never leaves memory."""
+    private = {"ed25519": lambda: ed25519.Ed25519PrivateKey.generate(),
+               "p256": lambda: ec.generate_private_key(ec.SECP256R1()),
+               "rsa": lambda: rsa.generate_private_key(65537, 2048)}[kind]()
+    line = private.public_key().public_bytes(serialization.Encoding.OpenSSH,
+                                             serialization.PublicFormat.OpenSSH).decode()
+    return f"{line} {comment}".rstrip()
+
+
+def _approval_keys(*lines: str) -> dict:
+    return {p: {"key": k, "verified_on": "2026-11-10"} for p, k in zip(
+        ("confirmed", "automatic", "delegation", "connection"), lines, strict=False)}
+
+
+def test_a_persons_approval_keys_are_four_different_keys_and_no_login_key(copy):
+    persons = copy.data("persons.yml")
+    login = _public()
+    persons["alice"]["keys"] = [{"key": login}]
+    four = [_public(), _public("p256"), _public(), _public("p256")]
+    cases = [
+        (_approval_keys(*four[:3]), "person alice approval_keys: missing connection"),
+        ({**_approval_keys(*four), "signing": {"key": _public()}},
+         "person alice approval_keys: unknown key(s) signing"),
+        (_approval_keys(*four[:3], _public("rsa")),
+         "person alice approval_keys connection: type ssh-rsa is not one the approval system "
+         "certifies"),
+        (_approval_keys(*four[:3], "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey"),
+         "person alice approval_keys connection: 'ssh-ed25519 AAAAC3NzaC1l'... "
+         "is not an OpenSSH public key line"),
+        # One key under two purposes, told apart by type and blob, not by the comment.
+        (_approval_keys(*four[:3], four[0] + " laptop"),
+         "person alice approval_keys connection: the same key as confirmed"),
+        (_approval_keys(*four[:3], login + " other"),
+         "person alice approval_keys connection: the same key as person alice's login key"),
+    ]
+    for keys, problem in cases:
+        persons["alice"]["approval_keys"] = keys
+        copy.write("persons.yml", persons)
+        fails(copy, problem)
+    # A disabled person's keys count; and so does a public half the site holds.
+    persons["alice"]["approval_keys"] = _approval_keys(*four)
+    persons["bob"]["approval_keys"] = _approval_keys(_public(), _public(), _public(), four[2])
+    copy.write("persons.yml", persons)
+    fails(copy, "person bob approval_keys connection: the same key as person alice's approval "
+                "key delegation")
+    persons["bob"]["approval_keys"] = _approval_keys(*[_public() for _ in range(4)])
+    copy.write("persons.yml", persons)
+    held = copy.root / "public" / "site" / "automation-key.pub"
+    held.parent.mkdir(parents=True)
+    held.write_text(four[3] + "\n")
+    fails(copy, "person alice approval_keys connection: the same key as the automation key")
+
+
+def test_approval_signers_give_each_enabled_persons_certified_keys_by_login(copy):
+    persons = copy.data("persons.yml")
+    alice = [_public(), _public("p256"), _public(), _public()]
+    persons["alice"]["approval_keys"] = _approval_keys(*alice)
+    persons["bob"]["approval_keys"] = _approval_keys(*[_public() for _ in range(4)])
+    copy.write("persons.yml", persons)
+    site = copy.load()
+    assert site.persons["alice"].approval_keys["connection"].verified_on == "2026-11-10"
+    # bob has left: his keys load and are certified no more.
+    assert approval_signers(site) == [
+        {"login": "alice", "keys": {"confirmed": alice[0], "automatic": alice[1]}}]
+    assert approval_principals("alice") == ("alice:confirmed", "alice:automatic")
 
 
 def test_hbac_is_refused_without_a_directory(second_copy):

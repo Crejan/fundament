@@ -151,6 +151,37 @@ What a row says of the person:
 queries. A person's secret slots depend on the backend
 ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)).
 
+## Approval keys
+
+`approval_keys` holds the four keys a person approves with, one per purpose:
+`confirmed` and `automatic` (the two the issuer certifies, under the principals
+`<login>:confirmed` and `<login>:automatic`), `delegation` and `connection`.
+Each is a `keys` row, `{key, verified_on?}`. The field is optional; a row
+carries all four or none, and a replaced machine replaces the block. It is a
+field of its own so that no login path (`local_users`, `root_keys`, the
+directory's or the provider's key list) can reach it. Refused at load:
+
+- a purpose other than the four, or a partial set;
+- a key that is not one OpenSSH public key line of type `ssh-ed25519` or
+  `ecdsa-sha2-nistp256`, the two the approval system certifies;
+- two purposes of one person with one key: a service tells a confirmed approval
+  from an automatic one only by the name in the certificate;
+- an approval key that is a login key of any person, an account's `pubkey`,
+  another person's approval key, or a public half the site holds (automation,
+  account, node, config push, cluster, SSH host and carrier keys, the site's SSH
+  CA). Keys compare by type and blob, so a comment changes nothing; a leaver's
+  row counts.
+
+The login method plays no part: a `login: none` person still has an account
+the approval system can act as. On a hosted site the provider's login keys are
+outside the model; that they never equal an approval key is the rule of whoever
+enters them.
+
+`approval_signers(site)` (`approvals.py`) is what the issuer certifies: per
+enabled person with the field, sorted by login, `{login, keys: {confirmed,
+automatic}}` with the key lines. `approval_principals(login)` gives the two
+certificate names from the login alone.
+
 ## Person profiles
 
 A person profile is what onboarding applies: groups, which deliveries run,

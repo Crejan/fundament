@@ -24,6 +24,7 @@ from fundament_secrets.store import PUBLIC_DIR
 
 from ._check import DOTTED, NAME, Check
 from ._parse import data_of, named, ref_of, table, tables_of
+from .approvals import check_approval_keys
 from .bindings import REALM_CA
 from .ca import check_ca
 from .catalogue import (
@@ -540,6 +541,8 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
                        h: key for h in sorted(site.hosts)
                        if "firewall" in site.hosts[h].classes and (key := _automation_public(
                            c, site_dir, f"host/{h}/config-push-key"))})
+    if not c.problems:  # the public halves are read just above
+        c.problems += check_approval_keys(site)
     if c.problems:
         raise ModelError(c.problems)
     loaded = replace(site, findings=check_findings(site))

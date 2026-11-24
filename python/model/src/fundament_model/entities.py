@@ -169,6 +169,9 @@ LOGIN_METHODS = frozenset({"key", "password", "key+password", "none"})
 # The people events a delivery takes part in.
 DELIVERY_EVENTS = frozenset({"onboard", "offboard", "retire"})
 DELIVERY_KEYS = frozenset({"login", "mail"})  # what a delivery addresses a person by
+# A person's approval keys, one per purpose, and the key types the approval system certifies.
+APPROVAL_PURPOSES = ("confirmed", "automatic", "delegation", "connection")
+APPROVAL_KEY_TYPES = ("ssh-ed25519", "ecdsa-sha2-nistp256")
 HBAC = frozenset({"enforced", "allow-all"})  # the directory's built-in allow-all rule
 RP_PROTOCOLS = frozenset({"saml", "oidc"})  # an external relying party's protocol
 REVOKE_BY = frozenset({"mail", "login"})  # what a consumer's session revoke addresses
@@ -904,6 +907,8 @@ class Person:
     quotas: dict[str, str] = field(default_factory=dict)  # home, offsite
     deliveries: dict[str, dict[str, Any]] = field(default_factory=dict)  # delivery -> params
     left: str | None = None  # the departure date; set exactly when not enabled
+    # purpose -> key, all of APPROVAL_PURPOSES or none; read by no login path
+    approval_keys: dict[str, PersonKey] = field(default_factory=dict)
 
     @property
     def keys(self) -> tuple[str, ...]:
