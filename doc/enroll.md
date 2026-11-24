@@ -163,7 +163,9 @@ was handed that passphrase at install (`secret_slots._host_slots`).
 
 A new machine on the wire becomes a host in the model without typing a MAC. The package is
 `python/intake` (`fundament_intake`); its commands are `fundament names|discover|adopt|boot`, and `fundament flows`, which keeps
-the site's `policy.lock` ([model/policy.md#policylock](model/policy.md#policylock)).
+the site's `policy.lock` ([model/policy.md#policylock](model/policy.md#policylock)) and its
+`policy.proposed.yml`, and moves proposed rows into `policy.yml` with `--accept`
+([model/policy.md#proposed-rows](model/policy.md#proposed-rows)).
 
 ### The chain
 

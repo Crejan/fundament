@@ -195,7 +195,10 @@ elsewhere (`bootstrap`). In order:
    segment an appliance gateways; a node's host-only bridge, an Incus host's
    bridge are neither), ssh to its address on a segment its parent holds, with
    the parent as the jump, where the guest's own rules admit the parent's
-   address there to its ssh endpoint;
+   address there to its ssh endpoint; the implicit `jump-<parent>-<guest>` flow
+   admits exactly that ([policy.md#derived-flows](policy.md#derived-flows)), so in
+   auto this step holds without a declared flow, and with the kind `jump` in check or
+   manual a container falls back to `pct`;
 5. else, for a container on an `incus-host`, ssh to its first address through
    that host; for any other container, `pct` through its parent's connection; where
    the node is unreachable too, the refusal names the node and carries

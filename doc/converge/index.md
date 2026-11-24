@@ -48,8 +48,10 @@ converge checks the commit). Code: `fundament_cli.check`. In order:
 4. The release pin, a `release:` line when it differs.
 5. The site's `policy.lock` ([../model/policy.md#policylock](../model/policy.md#policylock)):
    one `finding:` line while it differs from the rule set the model gives (`policy.lock: N
-   rules added, M removed, K sources changed; ...`), and one where the site has none. No
-   converge refuses on it; the load does not read it.
+   rules added, M removed, K sources changed; ...`), and one where the site has none; one
+   while `policy.proposed.yml` lacks a row the model proposes or holds one it no longer
+   does ([../model/policy.md#proposed-rows](../model/policy.md#proposed-rows)). No
+   converge refuses on them; the load reads neither file.
 
 The last line, on stderr, is `check <site>: ok`, `N finding(s)` or `refused`. Exit 0 with
 nothing to report, 1 with findings, 2 refused (the model, usage, no such directory). A

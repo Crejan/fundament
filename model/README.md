@@ -250,6 +250,7 @@ observability.yml          alert routing, retention, dashboard roles, rule pack 
 dns-records.yml            declared public records and the withdrawn ones
 names.yml                  the name pools new machines draw from, retired names
 policy.lock                the applied rule set, as `fundament flows` writes it (never read)
+policy.proposed.yml        rows that would admit what a check or manual kind leaves out (never read)
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
 
@@ -264,7 +265,8 @@ nested ones included. `public/` belongs to the layout but is never read:
 the secret store writes the public halves there
 (`doc/secret-store/index.md`). `policy.lock` belongs to the layout and is never read
 either: `fundament flows` writes it, `fundament check` compares it
-(`doc/model/policy.md#policylock`). Dot files are ignored. Every name is a slug (lower
+(`doc/model/policy.md#policylock`). So does `policy.proposed.yml`, which `fundament flows
+--apply` writes and `--accept` moves rows out of (`doc/model/policy.md#proposed-rows`). Dot files are ignored. Every name is a slug (lower
 case, digits, hyphens).
 
 ### site.yml
@@ -683,8 +685,10 @@ connection projection); its members are the site's. `foreign`: name ->
 `{prefix | prefixes, description?}`, IPv4 or IPv6 prefixes that are no segment of the
 site; they may overlap one. `flows`: name ->
 `{from, to, action, log?, order?, description?, category?, at?, ports?}`. `from` is a
-group name, `{segment: <name>}`, `{host: <name>}`, `{foreign: <name>}` or `{portal: <segment>}`
-(the clients the segment's captive portal signed in; router only); `to` is `{service:
+group name, `{segment: <name>}`, `{host: <name>}` (every address of the host), `{host:
+<name>, segment: <name>}` (its address on that segment alone), `{foreign: <name>}` or
+`{portal: <segment>}` (the clients the segment's captive portal signed in; router only);
+`to` is `{service:
 <name>}`, `{segment: <name>}`, `internet` (every address outside the site's
 prefixes), `{foreign: <name>}`, `{interface: {host, name}}` (a host's port, attached or not),
 `{multicast: <group address>}` (on the source's own segment) or `{fqdn: <name>}` (a host

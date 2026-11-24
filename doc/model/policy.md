@@ -142,6 +142,16 @@ icmp_types?}`: every host's port on that segment, for what lands on whichever
 machine the day decides. A service says its own through its endpoints, and a
 service-less target otherwise means every port.
 
+## One address of a host
+
+`from: {host: <name>, segment: <name>}` is the host's address on that segment alone, both
+families; `{host: <name>}` is every address it has. The host must have an address there.
+A flow that means the address a host uses toward one segment (a parent reaching its
+guests, a gateway host's address on a backend) says so, rather than admitting the host
+from all its segments. The implicit `jump` flows use it, so their proposed rows state
+them exactly. It is a source only; the Aerleon export names it
+`address-<host>-<segment>`.
+
 ## Portal clients
 
 `from: {portal: <segment>}` is the clients the segment's captive portal signed
@@ -236,6 +246,8 @@ cannot forget or contradict them:
 | `ping-<segment>-<appliance>` | a routed segment | its gateway's echo ([The appliance's own inbound set](#the-appliances-own-inbound-set)) |
 | `dns-zone-<zone>-<resolver>` | every resolver host | each zone's host on its DNS endpoints ([../network.md#dynamic-zones](../network.md#dynamic-zones)) |
 | `ca-<signer>-<segment or host>` | the vpn segments' people and every host with a host certificate | the signer's `https` endpoint ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)) |
+| `share-<share>` | a share's `clients`; shares with the same clients on one service are one flow, named after the first | the exporting service on its provider ([storage.md](storage.md)) |
+| `jump-<parent>-<guest>` | the parent's address on a segment both hold (`{host, segment}`) | the `ssh` endpoint of a guest whose every address is on a segment the controller's path does not route ([virt.md#connection](virt.md#connection)) |
 | `egress-<segment>` | a routed segment with `egress: allow` | `internet`, last ([Egress](#egress)) |
 
 Each is `allow`, order class `normal`, sorted after the declared flows,
@@ -346,7 +358,7 @@ the boot provider.
 Implicit flows are the derived flows; a kind is a derived flow's origin
 (`derived.KINDS`): `dhcp`, `pxe`, `dns`, `ntp`, `gateway-echo`, `scrape`,
 `command-account`, `proxy`, `idp-federation`, `oidc`, `dns-zone`, `ca`,
-`egress`. site.yml `policy` sets how a kind applies:
+`share`, `jump`, `egress`. site.yml `policy` sets how a kind applies:
 
 ```yaml
 policy: {mode: auto, kinds: {scrape: manual, proxy: check}}
@@ -358,8 +370,7 @@ policy: {mode: auto, kinds: {scrape: manual, proxy: check}}
   check finding per kind with relations no declared allow holds ("policy:
   kind scrape is manual, 3 relations have no flow").
 - `check`: rendered as in manual; one check finding per such relation,
-  naming the policy.yml row that would admit it. The row is named
-  `explicit-<flow>`, since a declared flow cannot carry a derived name.
+  naming the policy.yml row that would admit it ([Proposed rows](#proposed-rows)).
 - `dhcp` and `egress` are always auto: the broadcast rules of a pool cannot be
   stated by a flow, and `egress: allow` is the site's own statement already. A
   `kinds` entry setting either to another mode is refused, as is an unknown
@@ -385,6 +396,37 @@ The rule to remember:
 `fundament doc` lists every implicit flow on `flows/implicit.md` with its
 kind, what it follows from, its kind's mode and its state, and a column
 Source ("explicit" or "implicit <kind>") on each firewall page.
+
+### Proposed rows
+
+`relations.proposal` is the one text of the policy.yml row that admits an implicit
+flow: the check finding prints it, and `fundament flows` writes it. The row is named
+`explicit-<flow>`: a declared flow cannot carry a derived name (that refusal stays,
+since two flows cannot share one), the implicit flow stays readable in the name, and a
+kind set back to auto makes an accepted row a twin finding, never a load refusal. It
+states the flow's `from` and `to` and its description, under a comment line `implicit
+<flow> (<kind>)`. Where the flow narrows its target (some providers, endpoints or
+segments of a service) and no row can say so, the row admits more, and the comment and
+the finding end in `wider than it, also admits <address> <proto>/<port>, ...`. The
+gateway echo has no row: no flow states its rules.
+
+`<site>/policy.proposed.yml` holds one row per implicit flow not applied (its kind in
+check or manual, neither covered nor off), sorted by name, under `flows:`. The loader's
+layout names it and never reads it: a proposed row applies only once it is in
+policy.yml. `fundament flows` prints the rows; `--apply` writes the file whole beside
+the lock; where the model proposes nothing, a file left over is reported and `--prune`
+removes it. `fundament check` has one finding while the file lacks a proposed row or
+holds one the model no longer proposes (rows compared by text, comments aside).
+
+`fundament flows --accept NAME...` appends the named rows to policy.yml's `flows`,
+each under its comment, through the round-trip YAML of intake (`yamledit`), so the
+file's comments, order and quoting stay. It refuses a name the model does not propose
+(a kind in auto: nothing to accept), a name policy.yml has, a policy.yml with
+uncommitted changes or outside a git work tree, and a site that does not load with the
+rows (policy.yml is written back as it was). It never commits, prints what it wrote,
+and rewrites the proposed file, removing it where nothing is left. The accepted row is
+a hand row: it holds its relation, so the check finding goes. Wider than its flow, it
+renders wider than auto would.
 
 ## Admin sources
 
