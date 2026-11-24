@@ -74,6 +74,14 @@ uid a certificate names.
   back to the row's key. One address is therefore one row: two persons whose address
   (`mail`, else `<login>@<base domain>`, and on a hosted directory the primary address)
   is one are refused at load (`load_identity.person_addresses`).
+- A person's login is never a system login: not root nor another login, group or prefix
+  of the targeted distributions, not an account or command account any catalogue entry
+  declares (whether or not the site activates it), and not a user the product's roles
+  create by a fixed name (`system-accounts.yml` `product`). All are refused at load
+  ([System logins and groups](#system-logins-and-groups)); the uid floor
+  `entities.FIRST_ID` keeps persons off system uids on every backend, a row without a pin
+  included (the directory's and the provider's ranges start at the floor). A user a
+  distribution package creates is outside the model's view.
 - What the model cannot see is the directory's own content: a realm or a provider user
   created by hand under another name. The hosted estate projection refuses a provider user
   that holds a row's address under another POSIX username, or a row's username under
@@ -447,6 +455,10 @@ packages' system users and groups), read by
   these names renames it.
 - The checks run on both backends: a directory user or group shadowed by a
   local one on a host is as broken as a local clash.
+- Its `product` list names the users the product's own roles create by a fixed
+  name or a role default (the observability roles' users, `step`, `keycloak`,
+  `oauth2-proxy`, ...). It binds persons only, as do the accounts and command
+  accounts of inactive catalogue entries (`load_identity.product_accounts`).
 
 Forced-command accounts are no system accounts: they are command accounts,
 checked against persons, accounts and groups like any other.

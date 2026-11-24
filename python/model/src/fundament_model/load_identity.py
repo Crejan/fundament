@@ -690,6 +690,15 @@ def check_identity(site: Site, backend: str) -> list[str]:
         problems.append(f"account {name}: named like the command account of {commanded[name]}")
     for name in sorted(set(site.persons) & set(commanded)):
         problems.append(f"person {name}: named like the command account of {commanded[name]}")
+    # A person's login is never a product's account, active on this site or not: the
+    # active ones are refused above, by their entry.
+    contributed_names = {n for _, block in account_blocks(site) for n in block}
+    product = product_accounts(site)
+    for name in sorted(set(site.persons) & (set(product) | system.product)):
+        if name not in commanded and name not in contributed_names:
+            owner = product.get(name, "a product role (catalogue/system-accounts.yml)")
+            problems.append(f"person {name}: {name} is an account of {owner}; a person's "
+                            "login is never one")
     for name in sorted(set(groups) & set(commanded)):
         problems.append(f"identity group {name}: named like the command account of "
                         f"{commanded[name]}")
@@ -731,6 +740,19 @@ def check_identity(site: Site, backend: str) -> list[str]:
                                 "catalogue")
     problems += _realm_names(site, directory)
     return problems
+
+
+def product_accounts(site: Site) -> dict[str, str]:
+    """Every account and command account a catalogue entry declares, active or not, with
+    its entry."""
+    cat = site.catalogue
+    entries = [(f"service type {n}", t) for n, t in sorted(cat.service_types.items())]
+    entries += [(f"class {n}", k) for n, k in sorted(cat.classes.items())]
+    out: dict[str, str] = {}
+    for entry, spec in entries:
+        for name in (*spec.accounts, *spec.command_accounts):
+            out.setdefault(name, entry)
+    return out
 
 
 def person_addresses(site: Site, login: str) -> set[str]:

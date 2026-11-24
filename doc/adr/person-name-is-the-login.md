@@ -23,12 +23,20 @@ The key of a person's row in `persons.yml` is the person's login on every host, 
 realm, at the hosted provider and in the person's certificates. A row has no second
 name. The login keeps its spelling; the only derived form is a secret ref's entity
 segment, `ref_entity(login)`, because a ref is no login and reaches no host as a name.
-Where the model maps an address back to a person, one address is one row.
+Where the model maps an address back to a person, one address is one row. A person's
+login is never a system login: not root, not a login or group of the targeted
+distributions, not an account the product declares or its roles create.
 
 ## Consequences
 
 - `load_identity.person_addresses` and the check beside it refuse two persons with one
   address at load; `persons_of` refuses any key outside the row's fields.
+- `load_identity.check_identity` refuses a person named like a system login
+  (`catalogue/system-accounts.yml`: the distributions' logins, groups and prefixes, and
+  the `product` list of users the roles create) or like any catalogue entry's account or
+  command account (`load_identity.product_accounts`). The uid floor `entities.FIRST_ID`
+  keeps persons off system uids. Users a distribution package creates stay outside the
+  model's view.
 - `fundament_model.hosted.onboard_inputs` writes the row's key as the provider's POSIX
   username and derives the initial password's ref through `ref_entity`.
 - `fundament_model.people.estate_persons` refuses a provider user whose POSIX username

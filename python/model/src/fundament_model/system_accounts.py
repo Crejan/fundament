@@ -19,6 +19,7 @@ class SystemAccounts:
     logins: frozenset[str]
     groups: frozenset[str]
     prefixes: tuple[str, ...]  # a package's system users and groups (systemd-*, _*)
+    product: frozenset[str]  # users the product's roles create by a fixed name
 
     def login(self, name: str) -> bool:
         """A user of that name exists on the hosts, or its private group would clash."""
@@ -34,11 +35,12 @@ def system_accounts() -> SystemAccounts:
     c = Check()
     where = f"catalogue/{FILE}"
     data = read_yaml(resources.files(__package__) / "catalogue" / FILE)
-    if not c.mapping(data, where, ("logins", "groups", "prefixes")):
+    if not c.mapping(data, where, ("logins", "groups", "prefixes", "product")):
         raise ModelError(c.problems)
     out = SystemAccounts(frozenset(c.names(data, "logins", where, pattern=LOGIN)),
                          frozenset(c.names(data, "groups", where, pattern=LOGIN)),
-                         c.names(data, "prefixes", where))
+                         c.names(data, "prefixes", where),
+                         frozenset(c.names(data, "product", where, pattern=LOGIN)))
     if c.problems:
         raise ModelError(c.problems)
     return out

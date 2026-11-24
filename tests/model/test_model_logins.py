@@ -77,6 +77,14 @@ def test_a_person_name_is_the_login_on_every_host(copy, copy_two, copy_hosted):
     on = onboard_inputs(copy_hosted.load(), "ann_s")
     assert (on["login"], on["home"], on["password_ref"]) == (
         "ann_s", "/home/ann_s", "person/ann-s/initial-password")
+    # A person's login is never root nor an account the product creates, active or not.
+    copy_hosted.write("persons.yml", {n: {"given": "A", "family": "B"}
+                                      for n in ("root", "log-pull")})
+    with pytest.raises(ModelError) as refused:
+        copy_hosted.load()
+    said = "\n".join(refused.value.problems)
+    assert "person root: root is a system login" in said
+    assert "person log-pull: log-pull is an account of service type log-source" in said
     # directory: a row has no second name to give the realm.
     copy.replace("persons.yml", "alice:\n", "alice:\n  username: alice2\n")
     with pytest.raises(ModelError, match="username"):
