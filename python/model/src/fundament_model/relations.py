@@ -5,8 +5,10 @@ A flow's effect is a list of atoms, the same destinations the rule layer renders
 helper `holds` says whether one flow's atoms lie within another's: the derived flows'
 coverage, the twin finding and the forward finding read it. `proposal` is the one text of the
 policy.yml row that admits an implicit flow: the check finding prints it and `fundament
-flows` writes it to policy.proposed.yml, which the loader never reads. `share` and `jump`
-are relations other files state (a share's clients, a guest's parent), derived here.
+flows` writes it to policy.proposed.yml, which the loader never reads. The relations other
+files state are derived here: a share's clients, a guest's parent, the syslog clients, the
+realm's members, a DCV seat's license, a forward's `from`, a public self-publication and an
+appliance's listener.
 """
 
 from __future__ import annotations
@@ -16,11 +18,22 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from .destinations import destinations
-from .entities import CLASS_INTERFACE, ICMP_FAMILY, INTERNET, Flow, PortRange, Ref, Site
+from .entities import (
+    ANY,
+    AT_HOST,
+    CLASS_INTERFACE,
+    FLOW_PLACES,
+    ICMP_FAMILY,
+    INTERNET,
+    Flow,
+    PortRange,
+    Ref,
+    Site,
+)
 from .errors import ModelError
-from .query import endpoint_segments, ssh_service
+from .query import endpoint_segments, hosts_with_class, providers, services_on, ssh_service
 from .resolve import Address, host_addresses
-from .sources import Network, ref_sources
+from .sources import Network, leaves, ref_sources
 
 # The file `fundament flows --apply` writes beside policy.yml: the rows that would admit what
 # is not applied. Named in the loader's layout, never read.
@@ -114,6 +127,156 @@ def jumps(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
             description=f"The controller reaches {host.name} by ssh through {parent}.")
 
 
+SYSLOG_TYPE = "syslog"
+SYSLOG_CLIENT_ROLE = "fundament.observability.syslog_client"
+# The sink's endpoint per transport; with `pull` the sink fetches (a command account's flow).
+SYSLOG_ENDPOINTS = {"plain-tcp": "plain", "tls": "tls"}
+DCV_TYPE, DCV_LICENSE_TYPE = "dcv", "dcv-license"
+LISTENER_TYPES = ("wireguard", "ikev2")  # the appliance's own listeners on an uplink
+FORWARD_INTERNET = "forward-internet"  # a forward from `any` or a foreign row
+
+
+def _widest(site: Site, classes: list[str]) -> list[str]:
+    """The classes whose hosts no other class of the list holds as well (equal sets: the
+    first by name), so one flow per distinct client set."""
+    found = {c: set(hosts_with_class(site, c)) for c in classes}
+    return [c for c in sorted(found) if found[c] and not any(
+        d != c and (found[c] < found[d] or (found[c] == found[d] and d < c)) for d in found)]
+
+
+def role_classes(site: Site, role: str) -> list[str]:
+    """The classes whose profiles run the role: where its clients are, as a flow source."""
+    cat = site.catalogue
+    profiles = {p for p, rows in cat.profiles.items() if any(r.role == role for r in rows)}
+    return _widest(site, [c for c, spec in cat.classes.items() if profiles & {
+        *spec.profiles, *(p for ps in spec.os_profiles.values() for p in ps)}])
+
+
+def syslogs(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """The hosts that run the syslog client, by their class, to the sink they deliver to (the
+    first syslog service with a provider, as the client's binding reads it) on the endpoint
+    of its transport."""
+    sink = next((s for s in site.services.values()
+                 if s.type == SYSLOG_TYPE and providers(site, s.name)), None)
+    endpoint = SYSLOG_ENDPOINTS.get(sink.params.get("transport")) if sink else None
+    if sink is None or endpoint is None:
+        return
+    server = providers(site, sink.name)[0]
+    for cls in role_classes(site, SYSLOG_CLIENT_ROLE):
+        yield f"syslog-{sink.name}-{cls}", dict(
+            source=Ref("class", cls), target=Ref("service", sink.name), origin="syslog",
+            hosts=(server,), endpoints=(endpoint,),
+            description=f"The {cls} hosts deliver their logs to {sink.name}.")
+
+
+def directories(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """The realm's members, by their class (`realm: true`), to each directory service on the
+    endpoints its type names for clients (`client_endpoints`; none named: every one)."""
+    from .people import directory_services
+    cat = site.catalogue
+    members = _widest(site, [c for c, spec in cat.classes.items() if spec.realm])
+    for svc in directory_services(site):
+        endpoints = cat.service_types[site.services[svc].type].client_endpoints
+        for cls in members:
+            yield f"directory-{svc}-{cls}", dict(
+                source=Ref("class", cls), target=Ref("service", svc), origin="directory",
+                hosts=tuple(providers(site, svc)), endpoints=endpoints,
+                description=f"The realm members of {cls} reach the directory {svc}.")
+
+
+def licenses(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """A DCV seat's providers (its class or host) to the license service it names."""
+    seen: set[str] = set()
+    for svc in site.services.values():
+        name = svc.params.get("license") if svc.type == DCV_TYPE else None
+        lic = site.services.get(name) if name else None
+        if lic is None or lic.type != DCV_LICENSE_TYPE or not providers(site, lic.name):
+            continue  # refused by the seat's binding
+        source = Ref("host", svc.provider_host) if svc.provider_host is not None \
+            else Ref("class", svc.provider_class)
+        flow = f"license-{lic.name}-{source.name}"
+        if flow in seen:
+            continue
+        seen.add(flow)
+        yield flow, dict(
+            source=source, target=Ref("service", lic.name), origin="license",
+            hosts=tuple(providers(site, lic.name)),
+            description=f"The DCV seats of {source.name} check out from {lic.name}.")
+
+
+def from_outside(site: Site, source: Ref) -> bool:
+    """A source that holds `any` or a foreign row: what comes from beyond the site."""
+    return any(leaf == Ref("group", ANY) or leaf.kind == "foreign"
+               for leaf in leaves(site, source))
+
+
+def forwards(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """A forward's `from` to the service it publishes, on the forwarded endpoints of its
+    provider; one flow per service and source. Through an appliance it renders on the
+    provider's firewall alone, since the appliance's forward passes it; an appliance's own
+    port remap has no firewall to open. From `any` or a foreign row the kind is
+    `forward-internet`, else `forward`."""
+    found: dict[tuple[str, Ref, tuple[str, ...]], list[str]] = {}
+    for svc in site.services.values():
+        provider = site.hosts.get(svc.provider_host or "")
+        if provider is None or provider.kind == "appliance":
+            continue  # no provider: refused by the forward check
+        for fwd in svc.forwards:
+            at = (AT_HOST,) if site.hosts[fwd.via].kind == "appliance" else FLOW_PLACES
+            found.setdefault((svc.name, fwd.source, at), []).append(fwd.endpoint)
+    names: set[str] = set()
+    for (svc, source, at), endpoints in found.items():
+        name = f"forward-{svc}-{source.name}"
+        name = f"{name}-{'-'.join(at)}" if name in names else name
+        names.add(name)
+        yield name, dict(
+            source=source, target=Ref("service", svc),
+            origin=FORWARD_INTERNET if from_outside(site, source) else "forward",
+            hosts=(site.services[svc].provider_host,), endpoints=tuple(dict.fromkeys(endpoints)),
+            at=at, description=f"The forward of {svc} admits {source.name}.")
+
+
+def publications(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """A service that publishes itself (`via: self`, no `listen`) under a public name of its
+    provider: the internet to the published endpoint, on that host's firewall alone (its
+    public address may be its provider's, never crossing the appliance)."""
+    for svc in site.services.values():
+        for n, pub in enumerate(p for p in svc.publish if p.via == "self" and p.listen is None):
+            hosts = tuple(h for h in providers(site, svc.name) if any(
+                extra.public and not extra.retired and extra.name in pub.names
+                for extra in site.hosts[h].names))
+            if hosts:
+                yield f"publication-{svc.name}" + (f"-{n}" if n else ""), dict(
+                    source=Ref("group", ANY), target=Ref("service", svc.name),
+                    origin="publication", hosts=hosts, endpoints=(pub.endpoint or "http",),
+                    at=(AT_HOST,),
+                    description=f"{svc.name} is public under {pub.names[0]}.")
+
+
+def listeners(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """The internet to an appliance's IKEv2 or WireGuard listener service."""
+    for svc in site.services.values():
+        if svc.type in LISTENER_TYPES and providers(site, svc.name):
+            yield f"listener-{svc.name}", dict(
+                source=Ref("group", ANY), target=Ref("service", svc.name),
+                origin="listener", description=f"The internet reaches {svc.name}.")
+
+
+def unlistened(site: Site) -> list[str]:
+    """The check findings of an appliance's WireGuard interface with a listen port and no
+    `wireguard` service on the appliance: no listener flow can state it."""
+    out = []
+    for host in sorted((h for h in site.hosts.values() if h.kind == "appliance"),
+                       key=lambda h: h.name):
+        if any(site.services[s].type == "wireguard" for s in services_on(site, host.name)):
+            continue
+        out += [f"host {host.name}: interface {i.name} listens on udp {i.listen_port} and no "
+                f"service of type wireguard runs on {host.name}; no listener flow states it "
+                "until one does" for i in host.interfaces or ()
+                if i.type == "wireguard" and i.listen_port]
+    return out
+
+
 # --- the row that states an implicit flow ---------------------------------------------------
 
 def ref_text(ref: Ref) -> str:
@@ -177,7 +340,8 @@ def _target_text(flow: Flow) -> str:
 def proposal(site: Site, flow: Flow) -> Proposal | None:
     """The row for a derived flow; None where its rules hold more than any row can state
     (ports on a segment: the gateway echo; the DHCP broadcast). A flow to a service keeps
-    the narrowing that changes what it admits and drops the rest."""
+    the narrowing that changes what it admits and drops the rest; one kept to a place says
+    `at`."""
     if flow.ports or flow.target.kind not in ("service", "segment", "internet"):
         return None
     mine = atoms(site, flow)
@@ -186,7 +350,7 @@ def proposal(site: Site, flow: Flow) -> Proposal | None:
 
     def stated_as(narrow: dict) -> Flow:
         return Flow(ROW_PREFIX + flow.name, flow.source, flow.target, "allow", False,
-                    flow.order, flow.position, flow.description, **narrow)
+                    flow.order, flow.position, flow.description, at=flow.at, **narrow)
 
     def extra(f: Flow) -> list[Atom]:
         return [a for a in atoms(site, f) if not within(a, mine)]
@@ -197,6 +361,7 @@ def proposal(site: Site, flow: Flow) -> Proposal | None:
             narrowing[key] = None
     stated = stated_as(narrowing)
     row = (f"{{from: {ref_text(flow.source)}, to: {_target_text(stated)}, action: allow"
+           + (f", at: [{', '.join(flow.at)}]" if flow.at != FLOW_PLACES else "")
            + (f", description: {json.dumps(flow.description)}" if flow.description else "")
            + "}")
     return Proposal(stated.name, flow, row,

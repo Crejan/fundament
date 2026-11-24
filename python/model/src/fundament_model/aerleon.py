@@ -1,7 +1,8 @@
 """The Aerleon export: a site as Aerleon's definitions and policies.
 
 A pure function of the model. Networks: one named set per segment, per host
-(all its own addresses), per source group (naming its members) and per
+(all its own addresses), per source group and class source (`class-<name>`,
+naming its member sets) and per
 service (its providers' addresses on its endpoint segments). Services: one
 set per site service and protocol, ranges included. Policies: one input
 policy per host the flows reach, from `flows_to`, and one forward policy per
@@ -124,6 +125,10 @@ def _networks(site: Site) -> dict[str, Any]:
         out["site"] = {"values": _addresses(
             [str(p) for s in site.segments.values() for p in (s.prefix, s.prefix6) if p])}
     for flow in flows:
+        if flow.source.kind == "class":
+            out[token("class", flow.source.name)] = {"values": [
+                {"name": token("host", leaf.name)} for leaf in leaves(site, flow.source)
+                if token("host", leaf.name) in out]}
         if flow.source.kind == "address":
             host, _, seg = flow.source.name.partition("/")
             out[token("address", flow.source.name)] = {"values": _addresses(

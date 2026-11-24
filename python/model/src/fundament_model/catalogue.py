@@ -70,7 +70,8 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy",
-             "tls_front", "private_endpoints", "certificate", "agents", "entitlements")
+             "tls_front", "private_endpoints", "certificate", "agents", "entitlements",
+             "client_endpoints")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts", "kernel",
               "resolver", "entitlements")
@@ -159,6 +160,10 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             boot_files = None
         units = c.names(spec, "units", here)
         agents = c.flag(spec, "agents", here)
+        client_endpoints = c.names(spec, "client_endpoints", here) or None
+        for ep_name in client_endpoints or ():
+            if ep_name not in spec["endpoints"]:
+                c.add(f"{here} client_endpoints: {ep_name} is not one of the type's endpoints")
         if agents and not AGENTS_NAME.fullmatch(str(name)):
             c.add(f"{here}: a type flagged agents is named on the wire: a letter, then "
                   "lowercase letters, digits or -")
@@ -190,7 +195,8 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             proxy=c.flag(spec, "proxy", here),
             tls_front=c.flag(spec, "tls_front", here),
             private_endpoints=c.names(spec, "private_endpoints", here),
-            certificate=_certificate(c, spec.get("certificate"), here), agents=agents)
+            certificate=_certificate(c, spec.get("certificate"), here), agents=agents,
+            client_endpoints=client_endpoints)
     return out
 
 

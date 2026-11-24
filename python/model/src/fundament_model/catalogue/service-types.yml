@@ -88,6 +88,8 @@ identity:
     https: {port: 443, proto: tcp}
     # The access exporter, on the server because it reads the CA's own files.
     access-metrics: {port: 9105, proto: tcp}
+  # What a realm member reaches: tickets, password changes, lookups, enrolment and certmonger.
+  client_endpoints: [kerberos-tcp, kerberos-udp, kpasswd-tcp, ldaps, https]
   units: [ipa.service]
   monitoring: {exporter: ipa-access, endpoint: access-metrics, path: /metrics}
   # A provider makes the site a directory site: persons become directory users. Users

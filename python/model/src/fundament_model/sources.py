@@ -1,5 +1,5 @@
-"""Source expansion: a source group, segment, host or one host address as the prefixes it
-stands for."""
+"""Source expansion: a source group, segment, host, one host address or a class as the
+prefixes it stands for."""
 
 from __future__ import annotations
 
@@ -21,12 +21,17 @@ class Source:
 
 def leaves(site: Site, ref: Ref, _stack: tuple[str, ...] = ()) -> list[Ref]:
     """The segments, hosts, foreign rows and portals a source stands for, groups flattened;
-    `any` stays a group reference. Declaration order, no repeats."""
+    `any` stays a group reference; a class is its hosts (`query.hosts_with_class`: implied
+    classes followed, parked hosts left out). Declaration order, no repeats."""
     if ref.kind in ("segment", "host", "address", "foreign", "portal"):
         return [ref]
+    if ref.kind == "class":
+        from .query import hosts_with_class  # query expands sources
+
+        return [Ref("host", h) for h in hosts_with_class(site, ref.name)]
     if ref.kind != "group":
         raise ModelError([f"a source is a group, a segment, a host, a host's address on a "
-                          f"segment, a foreign row or a portal, not a {ref.kind}"])
+                          f"segment, a class, a foreign row or a portal, not a {ref.kind}"])
     if ref.name == ANY:
         return [ref]
     if ref.name not in site.groups:

@@ -316,6 +316,9 @@ class ServiceType:
     tls_front: bool = False
     # lab-fix-d: endpoints never published and never opened to a foreign source.
     private_endpoints: tuple[str, ...] = ()
+    # The endpoints a consumer relation reaches (the realm's clients at the directory); None:
+    # every endpoint.
+    client_endpoints: tuple[str, ...] | None = None
     # Where a provider's server reads its certificate: {key, chain, reload}; None: the type
     # takes no delivered certificate (cert_receive).
     certificate: dict[str, Any] | None = None

@@ -229,7 +229,7 @@
 
 ## Flows
 
-- In: command-diag-agent-dir1, idp-federation, scrape, scrape-store-directory, scrape-store-node-metrics, visitors-demo
+- In: command-diag-agent-dir1, directory-directory-directory-client, idp-federation, scrape, scrape-store-directory, scrape-store-node-metrics, visitors-demo
 <!-- hosts/fw.md -->
 # fw
 
@@ -472,7 +472,7 @@
 
 ## Flows
 
-- In: admin-bastion, nodes-to-wiki, oidc-handbook, ping-wiki, scrape, scrape-store-node-metrics, visitors-demo, visitors-to-bastion
+- In: admin-bastion, explicit-forward-proxy-any, nodes-to-wiki, oidc-handbook, ping-wiki, scrape, scrape-store-node-metrics, visitors-demo, visitors-to-bastion
 - Out: proxy-proxy-handbook, proxy-proxy-login
 
 ## Backups
@@ -628,7 +628,7 @@
 
 ## Flows
 
-- In: command-diag-agent-store, office-logs, proxy-proxy-handbook, proxy-proxy-login, scrape, scrape-store-metrics, scrape-store-node-metrics, staff-to-files, visitors-demo
+- In: command-diag-agent-store, office-logs, proxy-proxy-handbook, proxy-proxy-login, scrape, scrape-store-metrics, scrape-store-node-metrics, staff-to-files, syslog-logs-managed, visitors-demo
 - Out: idp-federation, oidc-handbook, scrape-store-directory, scrape-store-metrics, scrape-store-node-metrics
 <!-- hosts/sw1.md -->
 # sw1

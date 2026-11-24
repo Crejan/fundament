@@ -243,6 +243,30 @@ filters:
     destination-port: flow-command-diag-agent-store-tcp
     protocol: tcp
     action: accept
+  - name: syslog-logs-managed-admin-tcp
+    comment: The managed hosts deliver their logs to logs.
+    source-interface: vlan10
+    source-address: host-anchor1 host-hv1
+    destination-address: flow-syslog-logs-managed
+    destination-port: flow-syslog-logs-managed-tcp
+    protocol: tcp
+    action: accept
+  - name: syslog-logs-managed-office-tcp
+    comment: The managed hosts deliver their logs to logs.
+    source-interface: vlan20
+    source-address: host-desk1 host-dir1 host-hv1 host-jump host-store
+    destination-address: flow-syslog-logs-managed
+    destination-port: flow-syslog-logs-managed-tcp
+    protocol: tcp
+    action: accept
+  - name: syslog-logs-managed-remote-tcp
+    comment: The managed hosts deliver their logs to logs.
+    source-interface: wg0
+    source-address: host-spoke1
+    destination-address: flow-syslog-logs-managed
+    destination-port: flow-syslog-logs-managed-tcp
+    protocol: tcp
+    action: accept
   - name: egress-office
     comment: office reaches the internet; its egress is allow.
     source-interface: vlan20
@@ -428,6 +452,22 @@ filters:
     source-address: segment-admin
     destination-address: flow-command-diag-agent-store
     destination-port: flow-command-diag-agent-store-tcp
+    protocol: tcp
+    action: accept
+  - name: syslog-logs-managed-admin-tcp
+    comment: The managed hosts deliver their logs to logs.
+    source-interface: vlan10
+    source-address: host-anchor1 host-hv1
+    destination-address: flow-syslog-logs-managed
+    destination-port: flow-syslog-logs-managed-tcp
+    protocol: tcp
+    action: accept
+  - name: syslog-logs-managed-remote-tcp
+    comment: The managed hosts deliver their logs to logs.
+    source-interface: wg0
+    source-address: host-spoke1
+    destination-address: flow-syslog-logs-managed
+    destination-port: flow-syslog-logs-managed-tcp
     protocol: tcp
     action: accept
   - name: egress-office

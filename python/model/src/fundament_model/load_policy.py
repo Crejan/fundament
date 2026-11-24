@@ -58,7 +58,7 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
                 ("log", "order", "description", "category", "at", "ports")):
             continue
         source = ref_of(c, raw["from"], f"{where} from",
-                        ("group", "segment", "host", "address", "foreign", "portal"))
+                        ("group", "segment", "host", "address", "class", "foreign", "portal"))
         to, narrowing = _narrowing(c, raw["to"], f"{where} to")
         target = ref_of(c, to, f"{where} to",
                         ("service", "segment", "class", "internet", "interface", "foreign",
@@ -254,7 +254,11 @@ def _check_narrowing(c: Check, site: Site, flow: Flow) -> None:
             if name not in allowed:
                 c.add(f"{where}: {what} {name}")
                 bad = True
-    if not bad and not destinations(site, flow):
+    try:
+        empty = not bad and not destinations(site, flow)
+    except ModelError:
+        return  # the address plan's own problem, reported with the others
+    if empty:
         c.add(f"{where}: {svc.name} narrowed to hosts, endpoints and segments that meet "
               "nowhere; it admits nothing")
 

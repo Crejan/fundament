@@ -210,7 +210,7 @@
 
 ## Flows
 
-- In: admin-ssh, clients-resolve, clients-time, roam-resolve
+- In: admin-ssh, clients-resolve, clients-time, roam-resolve, syslog-logs-managed
 - Out: dns-zone-cloud-names-hv1, dns-zone-lab-names-hv1
 
 ## Backups
@@ -341,6 +341,10 @@
 | fundament.linux.unattended_updates | harden |
 | fundament.linux.ssh_server | harden |
 | fundament.linux.ssh_host_cert | harden |
+
+## Flows
+
+- Out: license-cloud-license-jump
 <!-- hosts/lab1.md -->
 # lab1
 

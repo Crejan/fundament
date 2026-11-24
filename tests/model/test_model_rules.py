@@ -89,7 +89,9 @@ def test_derived_flows_follow_the_declared_ones(site):
         "command-diag-agent-jump",
         "command-diag-agent-spoke1", "command-diag-agent-store", "proxy-proxy-handbook",
         "proxy-proxy-login", "idp-federation", "oidc-handbook", "share-homes", "share-scratch",
-        "egress-office", "egress-guest"]
+        "syslog-logs-managed", "directory-directory-directory-client", "forward-logs-office",
+        "forward-proxy-any", "forward-pages-partner", "listener-wg-listen", "egress-office",
+        "egress-guest"]
     assert all(f.position >= len(site.flows) and f.order == "normal" for f in derived)
     pxe = next(f for f in derived if f.name == "pxe-admin-hv1")
     assert (pxe.hosts, pxe.segments, pxe.origin) == (("hv1",), ("admin",), "pxe")
@@ -254,7 +256,7 @@ def test_a_masqueraded_source_opens_nothing_in_the_reverse_direction(site):
     toward hv1's admin address from where the scrape goes, or into the backend segment."""
     rules = [r for r in flows_between_segments(site, own="fw") if r.action == "allow"]
     assert {r.flow for r in rules if "192.0.2.10/32" in r.sources} == {
-        "scrape-store-node-metrics"}
+        "scrape-store-node-metrics", "syslog-logs-managed"}
     backend = ipaddress.ip_network("198.51.100.0/26")
     assert not [r for r in rules if any(
         (n := ipaddress.ip_network(v)).version == 4 and n.subnet_of(backend)

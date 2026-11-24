@@ -43,9 +43,12 @@ rules in sequence, first match wins.
 | 26 | pass | enc0 (roam) | inet | TCP | 192.0.2.128/27 | 198.51.100.12/32 | 443 |  | implicit ca | [fundament] ca-signer-roam roam tcp-443 |
 | 27 | pass | opt2 (office) | inet46 | TCP | ca_signer_desk1_d9e645c8 | ca_signer_desk1_8d26866a | 443 |  | implicit ca | [fundament] ca-signer-desk1 office tcp-443 |
 | 28 | pass | opt2 (office) | inet46 | TCP | ca_signer_store_7bf68bc5 | ca_signer_store_8d26866a | 443 |  | implicit ca | [fundament] ca-signer-store office tcp-443 |
-| 29 | pass | opt1 (admin) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | implicit egress | [fundament] egress-admin admin any |
-| 30 | pass | opt2 (office) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | implicit egress | [fundament] egress-office office any |
-| 31 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | implicit egress | [fundament] egress-remote remote any |
+| 29 | pass | opt2 (office) | inet46 | TCP | syslog_logs_managed_003e0c9b | syslog_logs_managed_7358064a | 514 |  | implicit syslog | [fundament] syslog-logs-managed office tcp-514 |
+| 30 | pass | opt1 (admin) | inet | TCP | 198.51.100.10/32 | 192.0.2.74/32 | license_cloud_license_j_2be2a2bb |  | implicit license | [fundament] license-cloud-license-jump admin tcp-5053,5054 |
+| 31 | pass | opt2 (office) | inet | TCP | 198.51.100.67/32 | 192.0.2.74/32 | license_cloud_license_j_2be2a2bb |  | implicit license | [fundament] license-cloud-license-jump office tcp-5053,5054 |
+| 32 | pass | opt1 (admin) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | implicit egress | [fundament] egress-admin admin any |
+| 33 | pass | opt2 (office) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | implicit egress | [fundament] egress-office office any |
+| 34 | pass | opt4 (remote) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | implicit egress | [fundament] egress-remote remote any |
 
 ## Aliases
 
@@ -71,7 +74,10 @@ rules in sequence, first match wins.
 | egress_office_not_1d6eb5c2 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26, 2001:db8:1:10::/64, 2001:db8:1:20::/64 |
 | egress_remote_not_86ce9a48 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/27, 192.0.2.160/28, 192.0.2.192/28, 198.51.100.0/26, 198.51.100.64/26, 198.51.100.128/26 |
 | ike_in_ports_3793056c | port | 500, 4500 |
+| license_cloud_license_j_2be2a2bb | port | 5053, 5054 |
 | seat_license_ports_2be2a2bb | port | 5053, 5054 |
+| syslog_logs_managed_003e0c9b | network | 198.51.100.66/32, 198.51.100.67/32, 198.51.100.69/32, 198.51.100.84/32, 2001:db8:1:20::a/128, 2001:db8:1:20::66/128, 2001:db8:1:20::69/128, 2001:db8:1:20::84/128 |
+| syslog_logs_managed_7358064a | network | 198.51.100.10/32, 2001:db8:1:10::10/128 |
 
 ## Outbound NAT
 
@@ -82,6 +88,7 @@ rules in sequence, first match wins.
 | 3 | wan (uplink) | any | 192.0.2.64/26 | any | [fundament] remote out uplink |
 | 4 | opt4 (remote) | any | 198.51.100.128/26 | 192.0.2.74/32 | [fundament] clients-metrics 198.51.100.128/26 into opt4 |
 | 5 | opt4 (remote) | any | 198.51.100.64/26 | 192.0.2.74/32 | [fundament] clients-metrics 198.51.100.64/26 into opt4 |
+| 6 | opt4 (remote) | any | 198.51.100.67/32 | 192.0.2.74/32 | [fundament] license-cloud-license-jump 198.51.100.67/32 into opt4 |
 
 ## Port forwards
 
@@ -110,6 +117,8 @@ Not enforced: no role writes this host's firewall. `policy.lock` leaves these ru
 | roam-resolve | allow | 4 | udp | 53 | 192.0.2.128/27 | 198.51.100.10/32 | normal | explicit |
 | admin-ssh | allow | 4 | any |  | 198.51.100.0/26 | 198.51.100.10/32 | normal | explicit |
 | admin-ssh | allow | 6 | any |  | 2001:db8:1:10::/64 | 2001:db8:1:10::10/128 | normal | explicit |
+| syslog-logs-managed | allow | 4 | tcp | 514 | 192.0.2.1/32, 192.0.2.2/32, 192.0.2.3/32, 198.51.100.10/32, 198.51.100.12/32, 198.51.100.50/32, 198.51.100.66/32, 198.51.100.67/32, 198.51.100.69/32, 198.51.100.84/32 | 198.51.100.10/32 | normal | implicit syslog |
+| syslog-logs-managed | allow | 6 | tcp | 514 | 2001:db8:1:10::10/128, 2001:db8:1:10::12/128, 2001:db8:1:10::50/128, 2001:db8:1:20::a/128, 2001:db8:1:20::66/128, 2001:db8:1:20::69/128, 2001:db8:1:20::84/128 | 2001:db8:1:10::10/128 | normal | implicit syslog |
 
 ## NAT
 

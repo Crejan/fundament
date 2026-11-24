@@ -55,6 +55,16 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | command-diag-agent-dir1 | allow | 6 | tcp | 22 | 2001:db8:0:10::/64 | 2001:db8:0:20::68/128 | normal | implicit command-account |
 | idp-federation | allow | 4 | tcp | 636 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.68/32 | normal | implicit idp-federation |
 | idp-federation | allow | 6 | tcp | 636 | 2001:db8:0:20::66/128 | 2001:db8:0:20::68/128 | normal | implicit idp-federation |
+| directory-directory-directory-client | allow | 4 | tcp | 88 | 192.0.2.66/32, 192.0.2.67/32, 192.0.2.84/32, 198.51.100.2/32, 198.51.100.3/32 | 192.0.2.68/32 | normal | implicit directory |
+| directory-directory-directory-client | allow | 4 | tcp | 443 | 192.0.2.66/32, 192.0.2.67/32, 192.0.2.84/32, 198.51.100.2/32, 198.51.100.3/32 | 192.0.2.68/32 | normal | implicit directory |
+| directory-directory-directory-client | allow | 4 | tcp | 464 | 192.0.2.66/32, 192.0.2.67/32, 192.0.2.84/32, 198.51.100.2/32, 198.51.100.3/32 | 192.0.2.68/32 | normal | implicit directory |
+| directory-directory-directory-client | allow | 4 | tcp | 636 | 192.0.2.66/32, 192.0.2.67/32, 192.0.2.84/32, 198.51.100.2/32, 198.51.100.3/32 | 192.0.2.68/32 | normal | implicit directory |
+| directory-directory-directory-client | allow | 4 | udp | 88 | 192.0.2.66/32, 192.0.2.67/32, 192.0.2.84/32, 198.51.100.2/32, 198.51.100.3/32 | 192.0.2.68/32 | normal | implicit directory |
+| directory-directory-directory-client | allow | 6 | tcp | 88 | 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::84/128 | 2001:db8:0:20::68/128 | normal | implicit directory |
+| directory-directory-directory-client | allow | 6 | tcp | 443 | 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::84/128 | 2001:db8:0:20::68/128 | normal | implicit directory |
+| directory-directory-directory-client | allow | 6 | tcp | 464 | 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::84/128 | 2001:db8:0:20::68/128 | normal | implicit directory |
+| directory-directory-directory-client | allow | 6 | tcp | 636 | 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::84/128 | 2001:db8:0:20::68/128 | normal | implicit directory |
+| directory-directory-directory-client | allow | 6 | udp | 88 | 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::84/128 | 2001:db8:0:20::68/128 | normal | implicit directory |
 <!-- firewall/fw.md -->
 # Firewall: fw
 
@@ -121,8 +131,12 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | 52 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_hv1_6b8e326e | command_diag_agent_hv1_b3795dec | 22 |  |  | implicit command-account | [fundament] command-diag-agent-hv1 admin tcp-22 |
 | 53 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_spok_6b8e326e | command_diag_agent_spok_825a8a86 | 22 |  |  | implicit command-account | [fundament] command-diag-agent-spoke1 admin tcp-22 |
 | 54 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_stor_6b8e326e | command_diag_agent_stor_30869ebe | 22 |  |  | implicit command-account | [fundament] command-diag-agent-store admin tcp-22 |
-| 55 | pass | opt2 (office) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | implicit egress | [fundament] egress-office office any |
-| 56 | pass | opt3 (guest) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | implicit egress | [fundament] egress-guest guest any |
+| 55 | pass | opt1 (admin) | inet46 | TCP | syslog_logs_managed_cf68e462 | syslog_logs_managed_30869ebe | 6514 |  |  | implicit syslog | [fundament] syslog-logs-managed admin tcp-6514 |
+| 56 | pass | opt2 (office) | inet | TCP | syslog_logs_managed_90ece8a9 | 192.0.2.10/32 | 16514 |  |  | implicit syslog | [fundament] syslog-logs-managed office tcp-16514 |
+| 57 | pass | opt4 (remote) | inet46 | TCP | syslog_logs_managed_825a8a86 | syslog_logs_managed_30869ebe | 6514 |  |  | implicit syslog | [fundament] syslog-logs-managed remote tcp-6514 |
+| 58 | pass | opt4 (remote) | inet | TCP | 198.51.100.138/32 | 192.0.2.10/32 | 16514 |  |  | implicit syslog | [fundament] syslog-logs-managed remote tcp-16514 |
+| 59 | pass | opt2 (office) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | implicit egress | [fundament] egress-office office any |
+| 60 | pass | opt3 (guest) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | implicit egress | [fundament] egress-guest guest any |
 
 ## Aliases
 
@@ -177,6 +191,10 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | staff_to_files_30869ebe | network | 192.0.2.66/32, 2001:db8:0:20::66/128 |
 | staff_to_files_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
 | staff_to_files_8ece0a6c | network | 198.51.100.128/26, 2001:db8:0:40::/64 |
+| syslog_logs_managed_30869ebe | network | 192.0.2.66/32, 2001:db8:0:20::66/128 |
+| syslog_logs_managed_825a8a86 | network | 198.51.100.138/32, 2001:db8:0:40::138/128 |
+| syslog_logs_managed_90ece8a9 | network | 192.0.2.66/32, 192.0.2.67/32, 192.0.2.68/32, 192.0.2.69/32, 192.0.2.84/32 |
+| syslog_logs_managed_cf68e462 | network | 192.0.2.10/32, 192.0.2.20/32, 2001:db8:0:10::10/128, 2001:db8:0:10::20/128 |
 | visitors_not_partner_16e00420 | network | 192.0.2.128/26, ::/0 |
 | visitors_not_partner_ecc80801 | network | 203.0.113.128/25, 2001:db8:ff::/48 |
 | visitors_not_tracker_38d1d7ec | host | tracker.example.net |
@@ -248,6 +266,8 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | nodes-to-wiki | allow | 4 | icmp |  | 198.51.100.64/27 | 192.0.2.67/32 | normal | explicit |
 | nodes-to-wiki | allow | 4 | tcp | 8443 | 198.51.100.64/27 | 192.0.2.67/32 | normal | explicit |
 | visitors-demo | allow | 4 | tcp | 8443 | 192.0.2.128/26 | 192.0.2.67/32 | normal | explicit |
+| explicit-forward-proxy-any | allow | 4 | tcp | 443 | 0.0.0.0/0 | 192.0.2.67/32 | normal | explicit |
+| explicit-forward-proxy-any | allow | 6 | tcp | 443 | ::/0 | 2001:db8:0:20::a/128 | normal | explicit |
 | scrape-store-node-metrics | allow | 4 | tcp | 9100 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.67/32 | normal | implicit scrape |
 | scrape-store-node-metrics | allow | 6 | tcp | 9100 | 2001:db8:0:20::66/128 | 2001:db8:0:20::a/128 | normal | implicit scrape |
 | oidc-handbook | allow | 4 | tcp | 443 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.67/32 | normal | implicit oidc |
@@ -295,3 +315,5 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | command-diag-agent-store | allow | 6 | tcp | 22 | 2001:db8:0:10::/64 | 2001:db8:0:20::66/128 | normal | implicit command-account |
 | proxy-proxy-handbook | allow | 4 | tcp | 8445 | 192.0.2.67/32, 198.51.100.3/32 | 198.51.100.2/32 | normal | implicit proxy |
 | proxy-proxy-login | allow | 4 | tcp | 8080 | 192.0.2.67/32, 198.51.100.3/32 | 198.51.100.2/32 | normal | implicit proxy |
+| syslog-logs-managed | allow | 4 | tcp | 6514 | 192.0.2.10/32, 192.0.2.20/32, 192.0.2.66/32, 192.0.2.67/32, 192.0.2.68/32, 192.0.2.69/32, 192.0.2.84/32, 198.51.100.1/32, 198.51.100.2/32, 198.51.100.3/32, 198.51.100.65/32, 198.51.100.66/32, 198.51.100.138/32 | 192.0.2.66/32 | normal | implicit syslog |
+| syslog-logs-managed | allow | 6 | tcp | 6514 | 2001:db8:0:10::10/128, 2001:db8:0:10::20/128, 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::68/128, 2001:db8:0:20::69/128, 2001:db8:0:20::84/128, 2001:db8:0:40::138/128 | 2001:db8:0:20::66/128 | normal | implicit syslog |

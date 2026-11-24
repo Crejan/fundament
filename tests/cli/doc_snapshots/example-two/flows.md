@@ -204,9 +204,22 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | ca-signer-store | ca | host store | service signer | tcp/443 | store reaches the signer signer. | auto | applied |
 | share-family | share | segment office | service smbfiles | tcp/445 | The clients of family mount from store. | auto | applied |
 | share-family-nfs | share | segment office | service nfsfiles | tcp/2049 | The clients of family-nfs, scratch mount from store. | auto | applied |
+| syslog-logs-managed | syslog | class managed | service logs | tcp/514 | The managed hosts deliver their logs to logs. | auto | applied |
+| license-cloud-license-jump | license | host jump | service cloud-license | tcp/5053 tcp/5054 | The DCV seats of jump check out from cloud-license. | auto | applied |
+| forward-cloud-license-any | forward-internet | group any | service cloud-license | tcp/5053 tcp/5054 | The forward of cloud-license admits any. | check | not applied (check) |
+| listener-ike | listener | group any | service ike | esp udp/4500 udp/500 | The internet reaches ike. | check | covered by ike-in |
 | egress-admin | egress | segment admin | internet | any | admin reaches the internet; its egress is allow. | auto | applied |
 | egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | egress-remote | egress | segment remote | internet | any | remote reaches the internet; its egress is allow. | auto | applied |
+
+## Admits the internet
+
+Implicit flows whose source is every address.
+
+| Flow | Kind | To | Ports | State |
+|---|---|---|---|---|
+| forward-cloud-license-any | forward-internet | service cloud-license | tcp/5053 tcp/5054 | not applied (check) |
+| listener-ike | listener | service ike | esp udp/4500 udp/500 | covered by ike-in |
 <!-- flows/index.md -->
 # Flows
 
@@ -216,7 +229,9 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 - [egress](egress.md): 3
 - [gateway-echo](gateway-echo.md): 5
 - [general](general.md): 9
+- [license](license.md): 1
 - [share](share.md): 2
+- [syslog](syslog.md): 1
 
 ## Every rendered flow
 
@@ -248,8 +263,10 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | clients-metrics | general | group clients | service spoke-metrics | allow | tcp/9100 | normal | router, host |
 | admin-metrics | general | group admin-sources | service spoke-metrics | allow | tcp/9100 | normal | router, host |
 | seat-license | general | segment office | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
+| license-cloud-license-jump | license | host jump | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
 | share-family | share | segment office | service smbfiles | allow | tcp/445 | normal | router, host |
 | share-family-nfs | share | segment office | service nfsfiles | allow | tcp/2049 | normal | router, host |
+| syslog-logs-managed | syslog | class managed | service logs | allow | tcp/514 | normal | router, host |
 
 ## Covered, rendered nowhere
 
@@ -258,6 +275,27 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | pxe-admin-hv1 | segment admin | service netboot | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | pxe |
 | dns-admin-hv1 | segment admin | service resolver | tcp/53 udp/53 | dns |
 | ntp-admin-hv1 | segment admin | service time | udp/123 | ntp |
+| forward-cloud-license-any | group any | service cloud-license | tcp/5053 tcp/5054 | forward-internet |
+| listener-ike | group any | service ike | esp udp/4500 udp/500 | listener |
+<!-- flows/license.md -->
+# Flows: license
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  host_jump["jump<br/>host"]
+  service_cloud_license_cbcf7d["cloud-license<br/>dcv-license on rlm"]
+  host_jump -->|"license-cloud-license-jump: tcp/5053 tcp/5054"| service_cloud_license_cbcf7d
+  classDef host fill:#f5f5f4,stroke:#57534e
+  classDef service fill:#ecfdf5,stroke:#059669
+  class host_jump host
+  class service_cloud_license_cbcf7d service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| license-cloud-license-jump | host jump | service cloud-license | allow | tcp/5053 tcp/5054 | router, host | license | The DCV seats of jump check out from cloud-license. |
 <!-- flows/share.md -->
 # Flows: share
 
@@ -280,3 +318,22 @@ flowchart LR
 |---|---|---|---|---|---|---|---|
 | share-family | segment office | service smbfiles | allow | tcp/445 | router, host | share | The clients of family mount from store. |
 | share-family-nfs | segment office | service nfsfiles | allow | tcp/2049 | router, host | share | The clients of family-nfs, scratch mount from store. |
+<!-- flows/syslog.md -->
+# Flows: syslog
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  external_class_managed_b3b65d["managed<br/>class"]
+  service_logs["logs<br/>syslog on hv1"]
+  external_class_managed_b3b65d -->|"syslog-logs-managed: tcp/514"| service_logs
+  classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
+  classDef service fill:#ecfdf5,stroke:#059669
+  class external_class_managed_b3b65d external
+  class service_logs service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| syslog-logs-managed | class managed | service logs | allow | tcp/514 | router, host | syslog | The managed hosts deliver their logs to logs. |

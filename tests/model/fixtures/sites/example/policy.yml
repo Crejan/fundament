@@ -115,6 +115,8 @@ flows:
     action: allow
     at: [host]
     description: The provider admits the partner; the appliance's forward passes it there.
+  # implicit forward-proxy-any (forward-internet): accepted, the kind is check by default.
+  explicit-forward-proxy-any: {from: any, to: {service: proxy, endpoints: [https]}, action: allow, at: [host], description: "The forward of proxy admits any."}
   portal-wiki:
     from: {portal: guest}
     to: {service: wiki}

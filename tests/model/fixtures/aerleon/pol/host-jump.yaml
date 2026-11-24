@@ -69,6 +69,12 @@ filters:
     destination-port: flow-visitors-demo-tcp
     protocol: tcp
     action: accept
+  - name: explicit-forward-proxy-any-tcp
+    comment: The forward of proxy admits any.
+    destination-address: flow-explicit-forward-proxy-any
+    destination-port: flow-explicit-forward-proxy-any-tcp
+    protocol: tcp
+    action: accept
   - name: scrape-store-node-metrics-tcp
     comment: The metrics server scrapes node-metrics.
     source-address: host-store
@@ -108,6 +114,12 @@ filters:
     source-address: group-admin-sources
     destination-address: service-bastion
     destination-port: bastion-tcp
+    protocol: tcp
+    action: accept
+  - name: explicit-forward-proxy-any-tcp
+    comment: The forward of proxy admits any.
+    destination-address: flow-explicit-forward-proxy-any
+    destination-port: flow-explicit-forward-proxy-any-tcp
     protocol: tcp
     action: accept
   - name: scrape-store-node-metrics-tcp

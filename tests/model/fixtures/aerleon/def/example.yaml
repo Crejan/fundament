@@ -245,6 +245,24 @@ networks:
     - address: 2001:db8:0:40::/64
     - address: 198.51.100.192/28
     - address: 198.51.100.64/27
+  class-managed:
+    values:
+    - name: host-anchor1
+    - name: host-desk1
+    - name: host-dir1
+    - name: host-hv1
+    - name: host-jump
+    - name: host-spoke1
+    - name: host-store
+  class-directory-client:
+    values:
+    - name: host-desk1
+    - name: host-jump
+    - name: host-store
+  flow-explicit-forward-proxy-any:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
   flow-dhcp-admin-fw:
     values:
     - address: 192.0.2.1/32
@@ -306,16 +324,16 @@ networks:
     values:
     - address: 192.0.2.68/32
     - address: 2001:db8:0:20::68/128
-  flow-command-anchor-sync-anchor1-spoke1:
-    values:
-    - address: 192.0.2.20/32
-    - address: 198.51.100.65/32
-    - address: 2001:db8:0:10::20/128
   flow-command-cert-push-spoke1-acme1:
     values:
     - address: 198.51.100.66/32
     - address: 198.51.100.138/32
     - address: 2001:db8:0:40::138/128
+  flow-command-anchor-sync-anchor1-spoke1:
+    values:
+    - address: 192.0.2.20/32
+    - address: 198.51.100.65/32
+    - address: 2001:db8:0:10::20/128
   flow-command-diag-agent-anchor1:
     values:
     - address: 192.0.2.20/32
@@ -360,6 +378,15 @@ networks:
     values:
     - address: 192.0.2.67/32
     - address: 2001:db8:0:20::a/128
+  flow-syslog-logs-managed:
+    values:
+    - address: 192.0.2.66/32
+    - address: 2001:db8:0:20::66/128
+    - address: 192.0.2.10/32
+  flow-directory-directory-directory-client:
+    values:
+    - address: 192.0.2.68/32
+    - address: 2001:db8:0:20::68/128
   unspecified:
     values:
     - address: 0.0.0.0/32
@@ -456,6 +483,9 @@ services:
   flow-visitors-demo-tcp:
   - port: 8443
     protocol: tcp
+  flow-explicit-forward-proxy-any-tcp:
+  - port: 443
+    protocol: tcp
   flow-dhcp-admin-fw-udp:
   - port: 67
     protocol: udp
@@ -489,10 +519,10 @@ services:
   flow-scrape-store-directory-tcp:
   - port: 9105
     protocol: tcp
-  flow-command-anchor-sync-anchor1-spoke1-tcp:
+  flow-command-cert-push-spoke1-acme1-tcp:
   - port: 22
     protocol: tcp
-  flow-command-cert-push-spoke1-acme1-tcp:
+  flow-command-anchor-sync-anchor1-spoke1-tcp:
   - port: 22
     protocol: tcp
   flow-command-diag-agent-anchor1-tcp:
@@ -525,3 +555,20 @@ services:
   flow-oidc-handbook-tcp:
   - port: 443
     protocol: tcp
+  flow-syslog-logs-managed-tcp:
+  - port: 6514
+    protocol: tcp
+  - port: 16514
+    protocol: tcp
+  flow-directory-directory-directory-client-tcp:
+  - port: 88
+    protocol: tcp
+  - port: 443
+    protocol: tcp
+  - port: 464
+    protocol: tcp
+  - port: 636
+    protocol: tcp
+  flow-directory-directory-directory-client-udp:
+  - port: 88
+    protocol: udp

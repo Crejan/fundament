@@ -301,9 +301,11 @@ def test_a_limit_through_an_incus_host_admits_only_its_sources(copy):
 
 def test_a_limited_forward_no_flow_covers_is_a_finding(copy):
     """The fixture's flows admit both limited forwards at their providers; a flow from one
-    office host covers part of the office only, and a forward from any is never one."""
+    office host covers part of the office only, and a forward from any is never one. The
+    kind `forward` in check, so its implicit flow does not admit the source itself."""
     def unadmitted() -> list[str]:
         return [f for f in copy.load().findings if "its source is not admitted to" in f]
+    copy.append("site.yml", "policy: {kinds: {forward: check}}\n")
     assert unadmitted() == []
     copy.replace("policy.yml", "  office-logs:\n    from: {segment: office}\n",
                  "  office-logs:\n    from: {host: desk1}\n")
