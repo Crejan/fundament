@@ -14,7 +14,8 @@ The roles of a person's machine and what serves it. Rows, phases, predicates and
 | `camera-host` | `managed` | `gige_camera`: a GigE Vision SDK's packages and the camera ports' tuning |
 | `license-server` | `managed` | `dcv_license_server` |
 
-`seat_manager` runs where a `seat-manager` service row says, by no class of its own.
+`seat_manager` runs where a `seat-manager` service row says, and `player` where a `player` service
+row says, each by no class of its own.
 
 `workstation` admits `machine` and `vm`. `realtime` and `camera-host` admit `machine`.
 
@@ -118,6 +119,19 @@ ticket and the seats' GSSAPI logins need the realm's client. Without `shared_acc
 program's own default applies. It reads the metrics server's `http` endpoint and logs in at the
 seats over SSH: on a host firewall both need a flow the site states. A check run builds nothing and
 says so.
+
+## player
+
+The root daemon `player serve` of p-layer, on the provider of a `player` service; a row of the
+base profile, phase `service`, Debian only, bound by `bind_player` (the release only). It is the
+daemon's half; the service process that listens with TLS and talks to the broker is not built in
+the tools yet. The release comes through [linux.md#release_archive](linux.md#release_archive);
+`bin/player` and the unit are copied by content, `/etc/p-layer.toml` is written with `socket` and
+`sample_interval` and validated by `player check`; after a restart a handler asks `GET /api/host`
+on the view socket until it answers 200 and fails the host with the unit's journal otherwise.
+The unit makes `/run/p-layer`, the daemon its socket; the role makes neither and does not
+install the optional hardening drop-in. Order of work, the two converges and the hand check:
+[model/approvals.md](model/approvals.md#the-root-daemons-role).
 
 ## dcv_license_server
 

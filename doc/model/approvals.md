@@ -165,10 +165,13 @@ the tools' install document's (section 9):
    (missing, not a regular file, or owner and mode, and whether `page-svc`
    can read it), and ends "Place them, then converge this host again". It
    reads the files' metadata only, never the key's content.
-3. The release: a `path` is copied from the controller, a `url` fetched on
-   the host, both to `/usr/local/lib/page/<archive>` and checked against the
-   sha256 there; unpacked beside it into the directory the archive names
-   (`BUILD-INFO` stays there); `bin/page` copied to `/usr/local/bin/page` and
+3. The release, through `fundament.linux.release_archive` (its shape is
+   refused at the start, in step 1): a `path` is copied from the controller, a
+   `url` fetched on the host, both to `/usr/local/lib/releases/<archive>` and
+   checked against the sha256 there; unpacked beside it into the directory the
+   archive names (`BUILD-INFO` stays there and marks it unpacked); a host that
+   also runs the root daemon of p-layer from the same archive keeps one copy
+   and one unpack; `bin/page` copied to `/usr/local/bin/page` and
    `contrib/p-age/page.service` to `/etc/systemd/system/` unchanged, each by
    content, so either notifies the chain exactly when its bytes differ.
 4. `/etc/page`, `/etc/page/certificates` (root, 0755), `/etc/page/private`
@@ -207,6 +210,44 @@ onto files it refuses.
 A dry run on a fresh host announces the archive, the files, the register and
 the unit, and writes none of them; it needs no binary.
 
+## The root daemon's role
+
+`fundament.workstation.player` runs on the provider of a `player` binding in
+phase `service`, on Debian, bound by `bind_player`, which states only the
+release. It is the root daemon's half; the service process beside it (TLS,
+the broker, the change socket) does not exist in the tools yet. Its order of
+work is the tools' install document's (section 10):
+
+1. The release through `fundament.linux.release_archive`: a malformed one is
+   refused before anything is installed; then copied or fetched to
+   `/usr/local/lib/releases/<archive>`, the sha256 checked there, unpacked
+   once. On a host that also runs the broker from the same archive the second
+   role finds it in place.
+2. `bin/player` to `/usr/local/bin/player` and
+   `contrib/p-layer/p-layer.service` to `/etc/systemd/system/` unchanged, by
+   content.
+3. `/etc/p-layer.toml` (root, 0644) with the keys the daemon reads today,
+   `socket` and `sample_interval`, written through `validate:` with
+   `player check --config`: the file stands alone and root runs the check,
+   so a refused file never replaces the old one. No key of the service
+   process, the change socket or its group: the reader refuses an unknown
+   key.
+4. No directory: the unit's `RuntimeDirectory=` makes `/run/p-layer`, and the
+   daemon its view socket at mode 0666; the role states neither. The
+   optional hardening drop-in is not installed.
+5. The unit enabled; a daemon not running is started through the handlers.
+
+A changed binary, unit or settings file notifies one chain: restart, then
+`GET /api/host` on `/run/p-layer/p-layer.sock` (Host `localhost`, which the
+daemon requires), retried until it answers 200; otherwise the host fails with
+the unit's last journal lines. The journal line `serving on` comes before the
+bind, so only the answer says the daemon serves. The persons the daemon acts
+for have their accounts through `local_accounts` and `access`; the role
+checks nothing about them.
+
+A dry run on a fresh host announces the archive and the unit and needs no
+binary; `validate:` does not run in check mode.
+
 ## Two converges
 
 The TLS key must be owned by `page-svc`, which the broker's first converge
@@ -228,6 +269,12 @@ start. So the runs go in this order:
 5. Converge the service guest; commit the host key public half its converge
    reports.
 6. Converge the broker guest again: it rewrites `site.json` and restarts.
+
+The service guest's converge needs only the release in its `player` binding:
+the root daemon reads no TLS file and holds no key. It installs and starts the
+daemon whether or not the broker is up, since nothing of this half calls the
+broker; the guest's host key it reports is what the broker's last converge
+(step 6) puts into `hosts`.
 
 ## A hand check
 
@@ -254,3 +301,16 @@ On the broker guest, as root, after the first converge of the broker:
    administrators' group where one is set, else `drwx------`.
 6. A second `fundament converge --limit <broker> --no-hubs` from the same
    commit: the role reports no change and no handler runs.
+
+On the service guest, as root, after its converge:
+
+1. `systemctl status p-layer.service --no-pager`: `active (running)`.
+2. `curl --unix-socket /run/p-layer/p-layer.sock http://localhost/api/host`:
+   one JSON object with `schema_version` and `cpus`.
+3. `ls -ld /run/p-layer /run/p-layer/p-layer.sock`: `drwxr-xr-x root root`
+   and `srw-rw-rw- root root`.
+4. `/usr/local/bin/player check; echo "exit $?"`: the line
+   ``player check: `player serve` would start with /etc/p-layer.toml or the
+   defaults``, the line `player check: not checked: ...`, and `exit 0`.
+5. A second `fundament converge --limit <service guest> --no-hubs` from the
+   same commit: the role reports no change and no handler runs.
