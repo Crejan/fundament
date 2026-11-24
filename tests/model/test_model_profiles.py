@@ -242,6 +242,14 @@ def test_a_required_option_no_level_sets_loads_and_refuses_its_host_at_preflight
     assert not any("edge_agent_token_file" in r for r in refusals("anchor1"))
 
 
+def test_a_hardware_module_without_a_package_row_is_a_finding_at_load(copy):
+    copy.replace("catalogue/hardware/generic-desktop.yml", "modules: [example-nic-oot]",
+                 "modules: [example-nic-oot, example-nic-two]")
+    assert ("host desk1: hardware generic-desktop lists the module(s) example-nic-two; "
+            "fundament.linux.dkms_module.dkms_module_packages has no row for it"
+            ) in copy.load().findings
+
+
 def test_values_equal_to_a_default_are_reported(site):
     assert params_redundant(site) == [
         "profiles.yml site class rack-server: example.site.realtime.realtime_governor is the "

@@ -20,4 +20,4 @@ argument_specs:
           Per module name, its package {dkms, version, url, sha256, blacklist}: the DKMS module
           name `dkms status` reports, the package version with its Debian revision, the .deb's
           URL, its sha256 (a package outside apt's signed sources is checked by its digest alone),
-          the in-tree modules to blacklist. A listed module without a row fails the run.
+          the in-tree modules to blacklist. A listed module without a row is a finding at load and fails the run.

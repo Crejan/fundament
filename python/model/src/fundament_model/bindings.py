@@ -657,10 +657,17 @@ def bind_zulip(site: Site, host: str) -> dict[str, Any]:
 
 # site-roles: the out-of-tree modules the board needs.
 def bind_dkms_module(site: Site, host: str) -> dict[str, Any]:
-    """The hardware row's `modules`; their packages are the row's params."""
+    """The hardware row's `modules`; their packages are the row's params. A module without
+    a package row is refused here, not by the role's assert at converge."""
     require_host(site, host)
     hw = _hardware(site, host)
-    return {"dkms_module_modules": list(hw.modules) if hw else []}
+    modules = list(hw.modules) if hw else []
+    packages = _level_value(site, host, "fundament.linux.dkms_module.dkms_module_packages")
+    missing = [m for m in modules if m not in (packages or {})]
+    return {"dkms_module_modules": Refusal(
+        f"host {host}: hardware {site.hosts[host].hardware} lists the module(s) "
+        f"{', '.join(missing)}; fundament.linux.dkms_module.dkms_module_packages has no "
+        "row for it") if missing else modules}
 
 
 # --- fundament.virt ---------------------------------------------------------------------
