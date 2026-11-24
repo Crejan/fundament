@@ -151,7 +151,9 @@ the tools' install document's (section 9):
    (outside a converge); a host whose clock is more than
    `approval_broker_clock_slack` (5) seconds behind `as_of`, since the broker
    would refuse `directory.json` and admit nobody.
-2. Makes the group and account `page-svc`, then refuses before anything is
+2. Installs `sudo` (Ansible's way to run a command as the account; the
+   baseline installs it only for a grant), makes the group and account
+   `page-svc`, then refuses before anything is
    installed or started: a TLS file that is missing or not a regular file, a
    key with a bit for group or others or owned by neither `page-svc` nor root,
    a file `page-svc` cannot read (`test -r` as the account). It reads the

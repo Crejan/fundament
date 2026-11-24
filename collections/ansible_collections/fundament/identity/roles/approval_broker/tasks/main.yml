@@ -53,6 +53,16 @@
       the host's time (its time sync), then converge again.
     quiet: true
 
+# Ansible's become runs a command as the broker's account through sudo; the managed baseline
+# installs it only where a grant needs it.
+- name: Install sudo, through which the checks run as the broker's account
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: approval_broker_sudo
+
 - name: Create the broker's group
   ansible.builtin.group:
     name: "{{ approval_broker_account }}"
@@ -103,8 +113,8 @@
 
 - name: Say that the real run asks whether the broker's account can read the TLS files
   ansible.builtin.debug:
-    msg: "check mode: {{ approval_broker_account }} is new; the real run checks it can read {{ approval_broker_tls_files | join(', ') }}"
-  when: ansible_check_mode and approval_broker_user is changed
+    msg: "check mode: {{ approval_broker_account }} or sudo is new; the real run checks it can read {{ approval_broker_tls_files | join(', ') }}"
+  when: ansible_check_mode and (approval_broker_user is changed or approval_broker_sudo is changed)
 
 - name: Ask whether the broker's account can read the TLS files
   ansible.builtin.command:
@@ -116,7 +126,7 @@
   changed_when: false
   failed_when: false
   check_mode: false
-  when: not (ansible_check_mode and approval_broker_user is changed)
+  when: not (ansible_check_mode and (approval_broker_user is changed or approval_broker_sudo is changed))
 
 - name: Refuse TLS files the broker's account cannot read
   ansible.builtin.assert:
@@ -125,7 +135,7 @@
       {{ approval_broker_account }} cannot read
       {{ approval_broker_tls_read.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}
     quiet: true
-  when: not (ansible_check_mode and approval_broker_user is changed)
+  when: not (ansible_check_mode and (approval_broker_user is changed or approval_broker_sudo is changed))
 
 # The release: kept and unpacked under a directory named by the archive, its digest checked on
 # the host before anything of it is used.

@@ -1,7 +1,7 @@
 # approval_broker
 
 The approval broker `page` on the provider of the site's `approval-broker` service, in the order
-of the tools' install document: refusals, the release (a controller path or https url, sha256
+of the tools' install document: refusals, `sudo` (for `become_user`), the release (a controller path or https url, sha256
 checked on the host, unpacked under `/usr/local/lib/page/<archive>`, `bin/page` and the unit
 copied by content), the account `page-svc`, `/etc/page`, the state directory once, the settings
 (`"log": "stderr"`), `site.json`, `directory.json`, the approvals CA's public half, the broker's

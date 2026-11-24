@@ -120,6 +120,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "it loops over unit links found on the host, so each unit exists",
     ("network.ptp", "Restart chrony"):
         "chrony is the base role's, installed before this role",
+    ("identity.approval_broker", "Read the host's clock"):
+        "date ships with coreutils, part of the base system",
     ("observability.alertmanager", "Read the installed alertmanager version"):
         "failed_when false: a missing program reads as not installed",
     ("observability.diag", "Read the effective sshd configuration"):
