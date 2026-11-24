@@ -39,7 +39,7 @@ def test_the_product_table(site):
     assert cat.phases == PHASES
     assert [r.role for r in cat.profiles["base"]] == [f"fundament.linux.{r}" for r in (
         "base", "host_kit", "boot", "udev_rules", "admin_keys", "local_accounts", "ldap_client",
-        "ca_trust",
+        "host_tls", "ca_trust",
         "unattended_updates",
         "monitored_job", "ufw_base", "ssh_server", "ssh_host_cert", "fail2ban", "auditd",
         "disk_encryption")] + [
@@ -139,8 +139,8 @@ def test_predicates_select_rows(site, second, copy):
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "fundament.network.network_interfaces", "example.site.journal",
         "fundament.linux.admin_keys", "fundament.linux.local_accounts",
-        # site-ca: the family share is NFS inside mutual TLS.
-        "fundament.storage.nfs_tls", "fundament.storage.nfs_client",
+        # site-ca: the family share is NFS inside mutual TLS, on the host's certificate.
+        "fundament.linux.host_tls", "fundament.storage.nfs_tls", "fundament.storage.nfs_client",
         "fundament.linux.app_updates", "fundament.workstation.developer",
         "fundament.workstation.user_proxy", "fundament.network.workstation_network",
         "fundament.network.ptp", "fundament.network.lldp", "fundament.linux.unattended_updates",

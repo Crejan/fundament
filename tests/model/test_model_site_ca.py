@@ -7,7 +7,7 @@ import re
 import pytest
 
 from fundament_model import ModelError, vpn_identity
-from fundament_model.bindings import bind_nfs_client, bind_nfs_server, bind_nfs_tls
+from fundament_model.bindings import bind_host_tls, bind_nfs_client, bind_nfs_server
 from fundament_model.secret_slots import derive, host_slots
 
 
@@ -30,7 +30,7 @@ def test_mtls_share_binds_both_ends(second):
     opts = bind_nfs_client(second, "desk1")["nfs_client_mounts"]["/srv/family"]["opts"]
     assert opts.startswith("sec=sys,xprtsec=mtls,x-systemd.requires=tlshd.service")
     # The client checks the server's certificate against the name it mounts.
-    assert "store.office.example.net" in bind_nfs_tls(second, "store")["nfs_tls_names"]
+    assert "store.office.example.net" in bind_host_tls(second, "store")["host_tls_names"]
 
 
 def test_sys_without_kerberos_needs_mtls(copy_two):

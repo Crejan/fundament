@@ -52,6 +52,7 @@
 | example.site.journal | os |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
+| fundament.linux.host_tls | identity |
 | fundament.storage.nfs_tls | storage |
 | fundament.storage.nfs_client | storage |
 | fundament.linux.app_updates | service |
@@ -497,6 +498,7 @@
 | fundament.linux.udev_rules | os |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
+| fundament.linux.host_tls | identity |
 | fundament.storage.nfs_tls | storage |
 | fundament.storage.nfs_server | storage |
 | fundament.storage.nfs_scratch | service |

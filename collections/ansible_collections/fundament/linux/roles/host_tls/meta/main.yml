@@ -1,0 +1,15 @@
+---
+# Ordering lives in the profile table, never here: include_role runs meta dependencies.
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: The host's TLS certificate from the site CA, its renewal and the root
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Debian
+      versions:
+        - all
+    - name: Ubuntu
+      versions:
+        - all

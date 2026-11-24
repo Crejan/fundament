@@ -5,7 +5,7 @@ One `ca` service per site, on one host, on a site whose CA is on. Its provisione
 (step-ca's own, nothing to state), `acme` (on, unused until a site points a client at it) and
 `revoke` (a key on the CA host that signs revocation tokens and nothing else). Its CRL reaches
 every relying party the model knows: the appliance's trust area at converge, the NFS-over-TLS
-servers by converge and a timer.
+servers by converge and a timer. A host certificate (fundament.linux.host_tls) renews there.
 """
 
 from __future__ import annotations
@@ -84,11 +84,11 @@ def admitted(site: Site) -> dict[str, str]:
 
 
 def tls_hosts(site: Site) -> list[str]:
-    """Every host of an xprtsec share, either end: the ones that may renew at the signer
-    (nfs_tls_renewal daemon, a role option the site sets per class)."""
-    from .bindings import tls_shares
+    """Every host that holds a host certificate (fundament.linux.host_tls): the ones that may
+    renew at the signer (host_tls_renewal daemon, set per class)."""
+    from .bindings import host_tls
 
-    return [h for h in sorted(site.hosts) if any(tls_shares(site, h))]
+    return [h for h in sorted(site.hosts) if host_tls(site, h)]
 
 
 def crl_parties(site: Site) -> list[str]:
@@ -154,7 +154,7 @@ def check_ca(site: Site) -> list[str]:
 
 def flows(site: Site) -> list[tuple[str, dict]]:
     """Who reaches the signer on https: the vpn segments' people (first certificate,
-    renewal) and the hosts of xprtsec shares (the servers' CRL, a host's own renewal). The
+    renewal) and the hosts with a host certificate (the servers' CRL, a host's own renewal). The
     appliance fetches its CRL itself, and its own traffic leaves it unfiltered."""
     found = signer(site)
     if found is None:

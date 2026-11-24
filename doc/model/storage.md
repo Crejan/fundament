@@ -176,9 +176,9 @@ clients): it loads, and `fundament check` lists each such share as a finding,
 may mount as any uid.
 
 `bindings.tls_shares(site, host)` gives the xprtsec shares a host serves and mounts;
-`bind_nfs_tls` the names of its one certificate, a server's with every name its clients mount
+`bind_host_tls` the names of its one certificate, a server's with every name its clients mount
 it by (`share_server`), since tlshd on the client checks the server's certificate against that
-name.
+name; `bind_nfs_tls` the CRL a server checks its clients against.
 
 ## Backups
 

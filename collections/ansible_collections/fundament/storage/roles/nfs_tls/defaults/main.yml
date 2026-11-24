@@ -1,11 +1,4 @@
 ---
-nfs_tls_days: 365
 nfs_tls_crl_url: ""
 nfs_tls_kit_prefix: ""
 nfs_tls_crl_interval: 1h
-nfs_tls_renewal: converge
-nfs_tls_ca_url: ""
-nfs_tls_ca_days: 30
-nfs_tls_step_apt_uri: https://packages.smallstep.com/stable/debian
-nfs_tls_step_apt_key_url: https://packages.smallstep.com/keys/apt/repo-signing-key.gpg
-nfs_tls_renew_days: 30

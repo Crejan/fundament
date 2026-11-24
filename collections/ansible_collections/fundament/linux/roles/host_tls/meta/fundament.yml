@@ -1,0 +1,6 @@
+---
+bound:
+- host_tls_names
+- host_tls_ca_url
+- host_tls_ca_days
+- host_tls_reload

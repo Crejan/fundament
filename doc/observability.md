@@ -161,7 +161,7 @@ sudo rule for people (step 9) is the site's. The catalogue's `verbs` are the pac
 
 Every managed host runs the slow-tier collector `fundament-cert-expiry` (class `managed`). It reads
 `/etc/fundament/certs.d/*.paths`, one path per line, which the roles that install a site-CA leaf drop
-(`ssh_host_cert`, `nfs_tls`, `step_ca`), and writes `fundament_cert_not_after_seconds{path, kind,
+(`ssh_host_cert`, `host_tls`, `nfs_tls` its CRL, `step_ca`), and writes `fundament_cert_not_after_seconds{path, kind,
 source}` (kind `x509` or `ssh`), `fundament_crl_next_update_seconds{path, source}` and
 `fundament_cert_unreadable` for a listed file it cannot read. The dates are openssl's and
 ssh-keygen's. The rule pack `certificates` alerts `CertificateExpiring` (warning, under 21 days),

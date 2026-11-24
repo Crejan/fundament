@@ -16,7 +16,7 @@ site's file server is a container, another's the pool host.
 | `zfs_pool` | `zfs_pools` (a file-keyed pool, or a `key: none` pool with a layout), `storage` | [zfs_pool](#zfs_pool) |
 | `nfs_server` | `nfs_server` (the host serves an NFS share), `storage` | [nfs_server](#nfs_server) |
 | `nfs_client` | `nfs_client` (a class of the host mounts an NFS share), `storage` | [nfs_client](#nfs_client) |
-| `nfs_tls` | `nfs_tls` (the host serves or mounts an `xprtsec` share), `storage`, before both | [nfs_tls](#nfs_tls) |
+| `nfs_tls` | `nfs_tls` (the host serves or mounts an `xprtsec` share), `storage`, before both, after `host_tls` | [nfs_tls](#nfs_tls) |
 | `backup` | `backups` (an entry names the host), `storage` | [backup](#backup) |
 | `nfs_scratch` | `nfs_scratch` (the pool's host of a scratch dataset, or its share's server), `service` | [nfs_scratch](#nfs_scratch) |
 
@@ -108,12 +108,12 @@ Traps:
 
 ## nfs_tls
 
-RPC-with-TLS for an `xprtsec` share, on its server and every client: `tlshd` from ktls-utils, the
-host's P-256 key made on the host (`community.crypto.openssl_privatekey`), a CSR
-(`openssl_csr_pipe`) signed on the controller by `fundament.core.site_ca_sign` with the site CA,
-the certificate, the CA certificate and `/etc/tlshd.conf` under `/etc/fundament/tls/`. One
-certificate per host, server and client usage, both ends of tlshd. The export carries
-`xprtsec=mtls` (`tls:mtls` for a `tls` share), the mount `xprtsec=<mode>` with
+RPC-with-TLS for an `xprtsec` share, on its server and every client: `tlshd` from ktls-utils and
+`/etc/tlshd.conf`, on the host's key, certificate and site CA certificate under
+`/etc/fundament/tls/`, which [`fundament.linux.host_tls`](linux.md#host_tls) installs and renews
+before this role (an end of an xprtsec share is a `host_tls` host). One certificate per host,
+server and client usage, both ends of tlshd; host_tls restarts tlshd when it changes. The export
+carries `xprtsec=mtls` (`tls:mtls` for a `tls` share), the mount `xprtsec=<mode>` with
 `x-systemd.requires=tlshd.service`; the model's rules are
 [model/storage.md#transport-security](model/storage.md#transport-security).
 
@@ -121,20 +121,13 @@ With a `ca` service (step-ca, [identity.md](identity.md#the-online-signer-step_c
 checks its clients against the online signer's CRL: `x509.crl` in tlshd's server section, the
 file fetched at converge and by `fundament-crl-fetch.timer` (`nfs_tls_crl_interval`, default
 hourly) with the kit's `fundament-crl-fetch`, which keeps the old file on a failed fetch and
-restarts tlshd on a new one. `nfs_tls_renewal: daemon` (a role option, per class or host) issues
-the first certificate at converge for the signer's `host_days` and leaves the renewal to
-`step ca renew --daemon` at the signer (step-cli from smallstep's repository), which restarts
-tlshd; the converge re-issues only a certificate that lapsed.
+restarts tlshd on a new one.
 
 Traps:
 
 - Linux 6.5 or later on both ends (the handshake upcall), asserted with the kernel named.
 - A client checks the server's certificate against the name it mounts: the server's names carry
   every `share_server` name, an address where the segment has no names.
-- Renewal is the next converge within `nfs_tls_renew_days`; a lapsed certificate fails every
-  mount. The certificate is kept while it is the CA's, for the same key, names and usage.
-- Only a CSR and a certificate cross: the host key stays on the host, the CA key in the
-  controller process.
 - The CRL covers what the online signer issued; a certificate the controller signed has no CRL.
   tlshd must know `x509.crl` (ktls-utils' current man page has it): check the distribution's
   ktls-utils before relying on revocation.

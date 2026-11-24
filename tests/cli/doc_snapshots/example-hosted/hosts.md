@@ -37,6 +37,7 @@
 | fundament.network.network_interfaces | os |
 | fundament.linux.admin_keys | access |
 | fundament.linux.ldap_client | identity |
+| fundament.linux.host_tls | identity |
 | fundament.storage.nfs_tls | storage |
 | fundament.storage.nfs_client | storage |
 | fundament.linux.app_updates | service |
@@ -106,6 +107,7 @@
 | fundament.linux.udev_rules | os |
 | fundament.linux.admin_keys | access |
 | fundament.linux.ldap_client | identity |
+| fundament.linux.host_tls | identity |
 | fundament.storage.nfs_tls | storage |
 | fundament.storage.nfs_server | storage |
 | fundament.edge.docs_portal | service |

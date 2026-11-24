@@ -266,7 +266,8 @@ case, digits, hyphens).
 of the `fundament-cli` version, quoted, `"0.6"`; a number is refused, since
 YAML reads `0.10` as `0.1`; `doc/converge/index.md#the-release-pin`),
 optional `site_ca` (false; true: the site's own X.509 and SSH CA in the secret
-store, `../doc/model/secrets.md#the-site-ca`), `timezone` (default `Etc/UTC`), `locale` (default `C.UTF-8`),
+store, `../doc/model/secrets.md#the-site-ca`; a host of the product class `tls-host`
+gets a TLS certificate for its DNS name from it, `../doc/linux.md#host_tls`), `timezone` (default `Etc/UTC`), `locale` (default `C.UTF-8`),
 `contact` (the site's role address: the ACME account, vendor installers that
 ask for an administrator), `mirrors` (OS family `debian` or `rhel` -> package
 mirror URL; none: the distribution's own), `providers` (name -> `{type,

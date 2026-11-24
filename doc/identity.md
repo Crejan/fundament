@@ -202,14 +202,14 @@ offboarding (`identity.offboard`) revokes every certificate still valid issued t
 A person's certificates are found in the signer's journal (one JSON line per issued
 certificate): journald on that host must keep at least the longest validity it issues.
 
-**Expiry.** Every site-CA leaf on a host (SSH host certificate, NFS TLS certificate, the
+**Expiry.** Every site-CA leaf on a host (SSH host certificate, host TLS certificate, the
 signer's own) is watched by `fundament-cert-expiry` and alerts at 21 and 7 days
 ([observability.md](observability.md)).
 
-**A host's self-renewal**, optional: `fundament.storage.nfs_tls_renewal: daemon` (a role option,
-set per class or host) issues the first certificate at converge and leaves it to
-`step ca renew --daemon` at the signer, which restarts tlshd. SSH host certificates renew at
-converge only.
+**A host's self-renewal**: `fundament.linux.host_tls_renewal: daemon` (the class `tls-host`'s
+value, a role option set per class or host) issues the first host certificate at converge and
+leaves it to `step ca renew --daemon` at the signer ([linux.md#host_tls](linux.md#host_tls)).
+SSH host certificates renew at converge only.
 
 **What a person's device does** (built outside the product): `step ca bootstrap` with the CA URL
 and the root's fingerprint, `step ca certificate --provisioner login` once, then `step ca renew`

@@ -10,7 +10,7 @@ what the model says the host holds.
 | `zfs_pool` | storage | The pool key, the load-key drop-in; creates a pool only from the playbook |
 | `nfs_server` | storage | NFSv4-only server, exports, the GSS stack, the snapshot primer |
 | `nfs_client` | storage | Share mounts as systemd automounts |
-| `nfs_tls` | storage | RPC-with-TLS: tlshd and the host's certificate from the site CA |
+| `nfs_tls` | storage | RPC-with-TLS: tlshd on the host's certificate (`fundament.linux.host_tls`) |
 | `backup` | storage | The `fundament-backup` jobs, restic, sanoid, the collectors, reprovision |
 | `nfs_scratch` | service | A NAS scratch dataset: per-person directories, dedup, quotas, usage |
 

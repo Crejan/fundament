@@ -9,9 +9,9 @@
       {{ ansible_facts['kernel'] }}: upgrade the kernel or take the host off the share
     quiet: true
 
-- name: Install tlshd and the key tools
+- name: Install tlshd
   ansible.builtin.apt:
-    name: [ktls-utils, python3-cryptography]
+    name: [ktls-utils]
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -20,100 +20,9 @@
 - name: Say what the real run does after the install
   ansible.builtin.debug:
     msg: >-
-      check mode: ktls-utils is not installed yet; the real run makes the host's key, has it
-      signed and starts tlshd
+      check mode: ktls-utils is not installed yet; the real run starts tlshd
   when: ansible_check_mode and nfs_tls_install is changed
 
-- name: Create the TLS directory
-  ansible.builtin.file:
-    path: "/etc/fundament/tls"
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-
-# P-256: GnuTLS, which tlshd links, and every NFS peer take it.
-- name: Make the host's key
-  community.crypto.openssl_privatekey:
-    path: "/etc/fundament/tls/host.key"
-    type: ECC
-    curve: secp256r1
-    owner: root
-    group: root
-    mode: '0600'
-  register: nfs_tls_key
-  when: not (ansible_check_mode and nfs_tls_install is changed)
-
-# step-ca: under daemon renewal the converge issues only a first certificate, or replaces
-# one that lapsed; step ca renew keeps it current in between.
-- name: Refuse daemon renewal without an online signer
-  ansible.builtin.assert:
-    that: nfs_tls_renewal == 'converge' or nfs_tls_ca_url | length > 0
-    fail_msg: "nfs_tls_renewal daemon renews at the site's ca service; this site has none"
-    quiet: true
-
-- name: Check whether the held certificate is still valid for a day
-  ansible.builtin.command:
-    argv: [openssl, x509, -checkend, "86400", -noout, -in, /etc/fundament/tls/host.pem]
-  register: nfs_tls_daemon_held
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  when:
-    - nfs_tls_renewal == 'daemon'
-    - not (ansible_check_mode and nfs_tls_install is changed)
-
-- name: Sign and install the certificate
-  when:
-    - not (ansible_check_mode and (nfs_tls_install is changed or nfs_tls_key is changed))
-    - not (nfs_tls_renewal == 'daemon' and (nfs_tls_daemon_held.rc | default(1)) == 0)
-  block:
-    # The signer sets names and usage itself; the request proves the key.
-    - name: Make the signing request
-      community.crypto.openssl_csr_pipe:
-        privatekey_path: "/etc/fundament/tls/host.key"
-        common_name: "{{ nfs_tls_names[0] }}"
-      register: nfs_tls_csr
-      check_mode: false
-      changed_when: false
-
-    - name: Read the certificate the host holds
-      ansible.builtin.slurp:
-        src: "/etc/fundament/tls/host.pem"
-      register: nfs_tls_held
-      failed_when: false
-
-    - name: Sign with the site CA on the controller
-      fundament.core.site_ca_sign:
-        kind: x509
-        csr: "{{ nfs_tls_csr.csr }}"
-        current: "{{ (nfs_tls_held.content | default('')) | b64decode }}"
-        names: "{{ nfs_tls_names }}"
-        usage: [server, client]
-        days: "{{ nfs_tls_ca_days if nfs_tls_renewal == 'daemon' else nfs_tls_days }}"
-        renew_days: "{{ nfs_tls_renew_days }}"
-      register: nfs_tls_signed
-
-    - name: Install the certificate
-      ansible.builtin.copy:
-        content: "{{ nfs_tls_signed.certificate }}"
-        dest: "/etc/fundament/tls/host.pem"
-        owner: root
-        group: root
-        mode: '0644'
-      notify: Restart tlshd
-
-    - name: Install the site CA certificate
-      ansible.builtin.copy:
-        content: "{{ nfs_tls_signed.ca }}"
-        dest: "/etc/fundament/tls/ca.pem"
-        owner: root
-        group: root
-        mode: '0644'
-      notify: Restart tlshd
-
-# step-ca: the CRL before tlshd's configuration names it; a server whose first fetch fails
-# fails here rather than start tlshd on a file that is not there.
 - name: Install the CRL fetch
   ansible.builtin.template:
     src: fundament-crl-fetch.j2
@@ -182,86 +91,18 @@
     state: absent
   loop: [/etc/systemd/system/fundament-crl-fetch.service,
          /etc/systemd/system/fundament-crl-fetch.timer, /etc/fundament/tls/crl.pem,
-         /usr/local/sbin/fundament-crl-fetch]
+         /usr/local/sbin/fundament-crl-fetch, /etc/fundament/certs.d/nfs-tls.paths]
   when: nfs_tls_crl_url | length == 0
 
-- name: Add smallstep's repository for step-cli
-  ansible.builtin.include_role:
-    name: fundament.linux.apt_source
-  vars:
-    apt_source_name: smallstep
-    apt_source_uris: ["{{ nfs_tls_step_apt_uri }}"]
-    apt_source_suites: [debs]
-    apt_source_components: [main]
-    apt_source_key_url: "{{ nfs_tls_step_apt_key_url }}"
-  when: nfs_tls_renewal == 'daemon'
-
-- name: Install step-cli
-  ansible.builtin.apt:
-    name: step-cli
-    state: present
-    update_cache: "{{ apt_source_changed | default(false) }}"
-  register: nfs_tls_step_install
-  when: nfs_tls_renewal == 'daemon'
-
-- name: Install the renewal daemon
-  ansible.builtin.template:
-    src: fundament-cert-renew.service.j2
-    dest: /etc/systemd/system/fundament-cert-renew.service
-    owner: root
-    group: root
-    mode: '0644'
-  register: nfs_tls_renew_unit
-  when: nfs_tls_renewal == 'daemon'
-
-- name: Say that the real run starts the renewal daemon
-  ansible.builtin.debug:
-    msg: >-
-      check mode: step-cli or the renewal unit is not in place yet; the real run starts the
-      renewal daemon
-  when: ansible_check_mode and (nfs_tls_step_install is changed or nfs_tls_renew_unit is changed)
-
-- name: Run the renewal daemon
-  ansible.builtin.systemd_service:
-    name: fundament-cert-renew.service
-    enabled: true
-    state: "{{ 'restarted' if nfs_tls_renew_unit is changed else 'started' }}"
-    daemon_reload: "{{ nfs_tls_renew_unit is changed }}"
-  when:
-    - nfs_tls_renewal == 'daemon'
-    - not (ansible_check_mode and (nfs_tls_step_install is changed or nfs_tls_renew_unit is changed))
-
-- name: Stop a renewal daemon the host no longer runs
-  ansible.builtin.systemd_service:
-    name: fundament-cert-renew.service
-    enabled: false
-    state: stopped
-  failed_when: false
-  when:
-    - nfs_tls_renewal == 'converge'
-    - not (ansible_check_mode and nfs_tls_install is changed)
-
-- name: Remove its unit
-  ansible.builtin.file:
-    path: /etc/systemd/system/fundament-cert-renew.service
-    state: absent
-  when: nfs_tls_renewal == 'converge'
-
-- name: Create the watch directory
-  ansible.builtin.file:
-    path: /etc/fundament/certs.d
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Watch the certificate and the CRL for expiry
+# The certificate is host_tls's to watch.
+- name: Watch the CRL for expiry
   ansible.builtin.template:
     src: certs.paths.j2
     dest: /etc/fundament/certs.d/nfs-tls.paths
     owner: root
     group: root
     mode: '0644'
+  when: nfs_tls_crl_url | length > 0
 
 - name: Configure tlshd
   ansible.builtin.template:

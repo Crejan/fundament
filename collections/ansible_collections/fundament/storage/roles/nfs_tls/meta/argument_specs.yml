@@ -3,15 +3,10 @@ argument_specs:
   main:
     short_description: RPC-with-TLS for NFS through tlshd
     description:
-    - Installs ktls-utils, makes the host's key, has its certificate signed by the site CA on
-      the controller, installs it with the CA certificate and runs tlshd for both ends.
+    - Installs ktls-utils and runs tlshd for both ends with the host's certificate and the
+      site CA certificate that fundament.linux.host_tls installs; a server checks its clients
+      against the online signer's CRL.
     options:
-      nfs_tls_names:
-        type: list
-        elements: str
-        required: true
-        description: The certificate's names, first the subject; a server's include what its
-          clients mount it by. Bound.
       nfs_tls_crl_url:
         type: str
         default: ""
@@ -21,40 +16,7 @@ argument_specs:
         type: str
         default: ""
         description: The host kit's prefix; the CRL fetch is its entry point. Bound.
-      nfs_tls_renewal:
-        type: str
-        choices: [converge, daemon]
-        default: converge
-        description: step-ca, how the certificate renews. converge re-signs it on the
-          controller inside nfs_tls_renew_days; daemon issues a first one there and leaves
-          it to step ca renew --daemon at the online signer, which restarts tlshd. Set per
-          class or host.
-      nfs_tls_ca_url:
-        type: str
-        default: ""
-        description: The online signer's URL; empty without a ca service. Bound.
-      nfs_tls_ca_days:
-        type: int
-        default: 30
-        description: Validity of a first certificate under daemon renewal, the signer's host
-          validity (its renewals keep it). Bound.
-      nfs_tls_step_apt_uri:
-        type: str
-        default: https://packages.smallstep.com/stable/debian
-        description: smallstep's apt repository, for step-cli under daemon renewal.
-      nfs_tls_step_apt_key_url:
-        type: str
-        default: https://packages.smallstep.com/keys/apt/repo-signing-key.gpg
-        description: Its signing key.
       nfs_tls_crl_interval:
         type: str
         default: 1h
         description: How often the timer fetches the CRL; well inside its validity.
-      nfs_tls_days:
-        type: int
-        default: 365
-        description: Validity of a new certificate.
-      nfs_tls_renew_days:
-        type: int
-        default: 30
-        description: A certificate with fewer days left is renewed at converge.

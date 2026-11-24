@@ -22,6 +22,7 @@ variables, so no site value replaces them.
 | `disk_encryption` | `base`, predicate `encrypted_layout`, last | [disk_encryption](#disk_encryption) |
 | `ca_trust` | `base`, predicate `realm_ca_consumer`, `identity` | [ca_trust](#ca_trust) |
 | `ssh_host_cert` | `base`, predicate `site_ca`, `harden`, after `ssh_server` | [ssh_host_cert](#ssh_host_cert) |
+| `host_tls` | `base`, predicate `host_tls`, `identity` | [host_tls](#host_tls) |
 | `identity_client` | `directory-client`, predicate `realm_member`, `identity` | [identity_client](#identity_client) |
 | `login_gate` | `directory-client`, predicate `realm_member`, `identity` | [login_gate](#login_gate) |
 | `ticket_sync` | `directory-client`, predicate `realm_member`, `service` | [ticket_sync](#ticket_sync) |
@@ -761,6 +762,42 @@ converge's own host key pinning is unchanged.
 Traps: renewal only at converge, within `ssh_host_cert_renew_days`; a lapsed certificate, or a
 name the client typed that is no principal, falls back to the plain host key. The drop-in is
 validated with `sshd -t` after the certificate is written.
+
+## host_tls
+
+A host's TLS certificate for its own DNS name from the site's authority, for every service on the
+host that listens with TLS and every client that must verify it. Turned on by the class
+`tls-host` (per host: give the host the class; per class: a site class implies it), and on every
+end of an `xprtsec` share, whose tlshd presents it ([storage.md#nfs_tls](storage.md#nfs_tls)).
+Predicate `host_tls`, binding `bind_host_tls`.
+
+| File | Owner, mode | What |
+|---|---|---|
+| `/etc/fundament/tls/host.key` | `root:<host_tls_group>` 0640 | P-256, made on the host, never leaves it |
+| `/etc/fundament/tls/host.pem` | `root:root` 0644 | the certificate, server and client usage, subject the host's DNS name |
+| `/etc/fundament/tls/ca.pem` | `root:root` 0644 | the site root (`public/site/ca/x509.pub`), what a client verifies the host's listeners by |
+
+The first certificate is signed on the controller (`fundament.core.site_ca_sign`). Renewal,
+`host_tls_renewal`: `daemon`, the class `tls-host`'s value, leaves it to `step ca renew --daemon`
+at the online signer ([identity.md](identity.md#the-online-signer-step_ca)), at two thirds of the
+signer's `host_days`, no converge needed; `converge`, the default for an NFS end, re-signs it on
+the controller within `host_tls_renew_days`. Either way `fundament-cert-expiry` watches it and
+alerts at 21 and 7 days ([observability.md](observability.md)), since a service does not judge
+its own certificate's dates.
+
+A service reads the pair as files, its account a member of `host_tls_group` (default
+`fundament-tls`, a system group the role makes; the service's role adds the account), or takes it
+by systemd `LoadCredential=` with `host_tls_group: root`. A service that re-reads the files on
+its own needs nothing on renewal; one that reads them only at start is named in
+`host_tls_reload` (bound: `tlshd.service` on an NFS end) and try-restarted at converge and by the
+renewal hook.
+
+Refusals, not half values: `host_tls_names` on a site without `site_ca`, and on a `tls-host`
+without a DNS name (an NFS end without one keeps its model name as subject);
+`host_tls_ca_url` under `daemon` renewal on a site without a `ca` service.
+
+Traps: the renewal hook (`/usr/local/sbin/fundament-host-tls-renewed`) restores the
+certificate's mode, since what step writes back is not the converge's concern.
 
 ## apt_source
 

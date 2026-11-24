@@ -69,6 +69,7 @@ from .people import (
     active_accounts,
     active_grants,
     admitted,
+    converged,
     directory_services,
     estate_persons,
     grants_on,
@@ -3073,22 +3074,60 @@ def tls_shares(site: Site, host: str) -> tuple[list[Any], list[Any]]:
 
 
 def bind_nfs_tls(site: Site, host: str) -> dict[str, Any]:
-    """One certificate per host for both ends: its names, and on a server the names its
-    clients mount it by (an address where the segment has no names), which tlshd on the
-    client checks the server's certificate against."""
-    from .ca import crl_parties, crl_url, signer
+    """tlshd on the host: a server checks its clients against the signer's CRL. The pair
+    is host_tls's."""
+    from .ca import crl_parties, crl_url
 
-    served, _ = tls_shares(site, host)
-    mounted_by = [share_server(site, s) for s in served]
-    found = signer(site)
-    return {"nfs_tls_names": list(dict.fromkeys([*ca_names(site, host), *mounted_by])),
-            # step-ca: a server checks its clients against the signer's CRL; a host under
-            # daemon renewal renews there.
-            "nfs_tls_crl_url": crl_url(site) if host in crl_parties(site) else "",
-            "nfs_tls_ca_url": found.url if found else "",
-            "nfs_tls_ca_days": site.services[found.service].params["host_days"]
-            if found else 30,
+    require_host(site, host)
+    return {"nfs_tls_crl_url": crl_url(site) if host in crl_parties(site) else "",
             "nfs_tls_kit_prefix": _level_value(site, host, KIT_PREFIX)}
+
+
+# --- host-tls: the host's TLS certificate from the site's authority (fundament.linux.host_tls) ---
+HOST_TLS_ROLE = "fundament.linux.host_tls"
+TLS_HOST_CLASS = "tls-host"
+
+
+def host_tls(site: Site, host: str) -> bool:
+    """A converged host that holds a TLS certificate from the site's authority: one of the
+    class tls-host, or an end of an xprtsec share, whose tlshd presents it."""
+    return converged(site, host) and (
+        TLS_HOST_CLASS in classes_of(site, host) or any(tls_shares(site, host)))
+
+
+def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
+    """The certificate's names, the host's DNS name its subject (a server of an xprtsec
+    share adds what its clients mount it by); the signer a host renews at; tlshd restarted
+    on a new pair where it runs."""
+    from .ca import signer
+
+    require_host(site, host)
+    dns = fqdn(site, host)
+    served, mounted = tls_shares(site, host)
+    names: list[str] | Refusal
+    if not site.info.site_ca:
+        names = Refusal(f"host {host}: a host certificate is signed by the site CA; "
+                        "site.yml site_ca: true")
+    elif dns is None and TLS_HOST_CLASS in classes_of(site, host):
+        names = Refusal(f"host {host}: a tls-host's certificate names the host's DNS name and "
+                        "the host has none (an address on a segment with a zone)")
+    else:
+        # An NFS end without a DNS name keeps its model name: tlshd checks a client's
+        # certificate against the CA alone.
+        mounted_by = [share_server(site, s) for s in served]
+        names = list(dict.fromkeys([*([dns] if dns else []), *ca_names(site, host),
+                                    *mounted_by]))
+    found = signer(site)
+    renewal = _level_value(site, host, f"{HOST_TLS_ROLE}.host_tls_renewal")
+    url: str | Refusal = found.url if found else ""
+    if renewal == "daemon" and found is None:
+        url = Refusal(f"host {host}: host_tls_renewal daemon renews at the site's ca service "
+                      "and the site has none")
+    return {"host_tls_names": names,
+            "host_tls_ca_url": url,
+            "host_tls_ca_days": site.services[found.service].params["host_days"]
+            if found else 30,
+            "host_tls_reload": ["tlshd.service"] if served or mounted else []}
 
 
 # --- dns-zone: names a source fills, served by the zone's host, forwarded by the resolvers ---

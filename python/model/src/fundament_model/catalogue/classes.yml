@@ -151,6 +151,12 @@ file-server:
   description: Serves shares from datasets mounted into it.
   implies: [directory-client]
 
+# A host whose services listen with TLS for clients that verify them by the site root: its
+# certificate for its DNS name, renewed at the online signer (fundament.linux.host_tls).
+tls-host:
+  description: Holds a TLS certificate for its DNS name from the site's authority.
+  implies: [managed]
+
 # identity
 directory-server:
   description: Provides the site's directory; a provider never joins its own realm as a client.

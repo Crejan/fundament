@@ -1,0 +1,8 @@
+#!/bin/sh
+# {{ ansible_managed }}: run by step ca renew after each renewal.
+set -e
+chown root:root /etc/fundament/tls/host.pem
+chmod 0644 /etc/fundament/tls/host.pem
+{% for unit in host_tls_reload %}
+systemctl try-restart '{{ unit }}'
+{% endfor %}
