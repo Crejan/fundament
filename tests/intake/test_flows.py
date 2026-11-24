@@ -48,3 +48,12 @@ def test_baseline_refuses_over_an_existing_lock(site_dir, capsys):
 def test_the_layout_accepts_the_lock_and_the_loader_ignores_its_content(site_dir):
     (site_dir / LOCK_FILE).write_text("flows: [not yaml\n")
     load_site(site_dir)
+
+
+def test_a_kind_not_applied_has_no_lock_line(site_dir):
+    """The lock reads the rendered rule set (`derived.rendered_flows`): a kind in check or
+    manual renders nothing, so it writes no line."""
+    assert " implicit scrape" in lock_text(load_site(site_dir))
+    with (site_dir / "site.yml").open("a") as handle:
+        handle.write("policy: {kinds: {scrape: check}}\n")
+    assert " implicit scrape" not in lock_text(load_site(site_dir))

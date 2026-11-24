@@ -446,7 +446,9 @@ The lines (`lock_lines`), each `<kind> <host> ... from <sources> ...`:
 | `masquerade` | a host's source NAT of a backend segment | `nat()` |
 
 `host` and `router` lines end in `flow <name>` and `explicit` or `implicit <kind>`, the
-kind being the derived flow's origin. Ports are `tcp/22`, `tcp/8000-8100`, a bare protocol
+kind being the derived flow's origin. Both read the rendered flows
+(`derived.rendered_flows`), so an implicit flow that is covered, in `implicit_off` or of a
+kind in check or manual writes no line. Ports are `tcp/22`, `tcp/8000-8100`, a bare protocol
 for every port, `icmp/echo-request` for ICMP types; prefixes are normalised and in
 address order; a captive portal's source is `portal:<segment>`. Lines that differ only in
 their sources are one line with the union, so the sources are what a comparison pairs
