@@ -1,0 +1,7 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+approval_broker_clock_slack: 5
+approval_broker_certificate_days: 90
+approval_broker_certificate_renew_days: 60
+approval_broker_ready_retries: 30
+approval_broker_ready_delay: 2

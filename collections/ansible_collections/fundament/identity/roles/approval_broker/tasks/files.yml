@@ -1,0 +1,161 @@
+---
+# The broker's files, each with the owner and mode of the tools' install document (section 2).
+# Destinations are literal: the tools fix them, and vars/main.yml names the same paths for the
+# settings.
+
+- name: Write the settings
+  ansible.builtin.template:
+    src: page.json.j2
+    dest: /etc/page.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "approval_broker: check and restart"
+
+- name: Write the site file
+  ansible.builtin.template:
+    src: site.json.j2
+    dest: /etc/page/site.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "approval_broker: check and restart"
+
+- name: Write directory.json
+  ansible.builtin.template:
+    src: directory.json.j2
+    dest: /etc/page/directory.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "approval_broker: check and restart"
+
+- name: Write the approvals CA's public half
+  ansible.builtin.template:
+    src: site-ca.pub.j2
+    dest: /etc/page/site-ca.pub
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "approval_broker: check and restart"
+
+# A blob, placed without its bytes passing through a variable.
+- name: Place the broker's signing key
+  fundament.core.secret_file:
+    ref: "{{ approval_broker_key_ref }}"
+    dest: /etc/page/private/broker
+    owner: "{{ approval_broker_account }}"
+    group: "{{ approval_broker_account }}"
+    mode: "0600"
+    on_differ: replace
+  no_log: true
+  notify: "approval_broker: check and restart"
+
+- name: Write the broker's public half
+  ansible.builtin.template:
+    src: broker.pub.j2
+    dest: /etc/page/private/broker.pub
+    owner: "{{ approval_broker_account }}"
+    group: "{{ approval_broker_account }}"
+    mode: "0644"
+  notify: "approval_broker: check and restart"
+
+- name: Read the broker's certificate
+  ansible.builtin.slurp:
+    src: /etc/page/private/broker-cert.pub
+  register: approval_broker_cert_held
+  failed_when: false
+
+# Kept while it is the CA's for this key, principal and key id with more than the renewal
+# window left; otherwise signed again.
+- name: Sign the broker's key with the approvals CA on the controller
+  fundament.core.site_ca_sign:
+    kind: ssh_user
+    ca: "{{ approval_broker_ca_ref }}"
+    public_key: "{{ approval_broker_key_public }}"
+    current: "{{ (approval_broker_cert_held.content | default('')) | b64decode }}"
+    names: ["{{ approval_broker_principal }}"]
+    key_id: "{{ approval_broker_principal }}"
+    days: "{{ approval_broker_certificate_days }}"
+    renew_days: "{{ approval_broker_certificate_renew_days }}"
+  register: approval_broker_cert
+
+- name: Install the broker's certificate
+  ansible.builtin.copy:
+    content: "{{ approval_broker_cert.certificate }}"
+    dest: /etc/page/private/broker-cert.pub
+    owner: "{{ approval_broker_account }}"
+    group: "{{ approval_broker_account }}"
+    mode: "0644"
+  notify: "approval_broker: check and restart"
+
+# The persons' approval certificates: held by the broker, which carries them to the person's
+# pledge; the running broker reads them again within a minute, so no restart.
+- name: Read the persons' certificates
+  ansible.builtin.slurp:
+    src: "/etc/page/certificates/{{ item.file }}"
+  loop: "{{ approval_broker_certified }}"
+  loop_control:
+    label: "{{ item.file }}"
+  register: approval_broker_person_held
+  failed_when: false
+
+- name: Sign the persons' approval keys with the approvals CA on the controller
+  fundament.core.site_ca_sign:
+    kind: ssh_user
+    ca: "{{ approval_broker_ca_ref }}"
+    public_key: "{{ item.item.key }}"
+    current: "{{ (item.content | default('')) | b64decode }}"
+    names: ["{{ item.item.principal }}"]
+    key_id: "{{ item.item.key_id }}"
+    days: "{{ approval_broker_certificate_days }}"
+    renew_days: "{{ approval_broker_certificate_renew_days }}"
+  loop: "{{ approval_broker_person_held.results }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+  register: approval_broker_person_cert
+
+- name: Install the persons' certificates
+  ansible.builtin.copy:
+    content: "{{ item.certificate }}"
+    dest: "/etc/page/certificates/{{ item.item.item.file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ approval_broker_person_cert.results }}"
+  loop_control:
+    label: "{{ item.item.item.file }}"
+
+- name: Find the certificates the broker holds
+  ansible.builtin.find:
+    paths: /etc/page/certificates
+    patterns: "*-cert.pub"
+    file_type: any
+  register: approval_broker_person_found
+
+- name: Remove the certificates of persons the CA no longer certifies
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ approval_broker_person_found.files | map(attribute='path')
+       | reject('in', approval_broker_certified | map(attribute='file')
+                      | map('regex_replace', '^', '/etc/page/certificates/') | list)
+       | list }}
+
+- name: Give the broker the administrators' group
+  ansible.builtin.template:
+    src: administrators.conf.j2
+    dest: /etc/systemd/system/page.service.d/administrators.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "approval_broker: check and restart"
+  when: approval_broker_administrators_group | length > 0
+
+- name: Remove the drop-in of a group the settings no longer name
+  ansible.builtin.file:
+    path: /etc/systemd/system/page.service.d/administrators.conf
+    state: absent
+  notify: "approval_broker: check and restart"
+  when: approval_broker_administrators_group | length == 0

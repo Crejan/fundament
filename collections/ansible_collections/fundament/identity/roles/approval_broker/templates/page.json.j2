@@ -1,0 +1,15 @@
+{{ {
+  "site": approval_broker_site_file,
+  "listen": approval_broker_listen,
+  "tls_cert": approval_broker_tls_cert,
+  "tls_key": approval_broker_tls_key,
+  "broker_key": approval_broker_key_file,
+  "site_ca": approval_broker_ca_file,
+  "certificates": approval_broker_certificates_dir,
+  "state_dir": approval_broker_state_dir,
+  "log": "stderr",
+  "waiting_per_agent": approval_broker_waiting_per_agent | int,
+  "max_connections": approval_broker_max_connections | int,
+  "max_connections_per_address": approval_broker_max_connections_per_address | int,
+} | combine({"administrators_group": approval_broker_administrators_group}
+            if approval_broker_administrators_group else {}) | to_nice_json(indent=2) }}

@@ -191,6 +191,7 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "host_tls": bindings.host_tls,
     # step-ca: the host of the site's one ca service.
     "ca_provider": lambda site, host: _provides_type(site, host, "ca"),
+    "approval_broker_provider": lambda site, host: _provides_type(site, host, "approval-broker"),
     "diag": lambda site, host: bool(diag_nouns(site, host)),
     "realm_member": realm_member,
     "realm_ca_consumer": realm_ca_consumer,

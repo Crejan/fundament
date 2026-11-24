@@ -1,0 +1,47 @@
+---
+# One chain on one topic, in this order. The converge forces handlers, so a restart notified
+# beside a failed task would still run; as the chain's first handler, a failed check ends it for
+# the host before the broker is restarted onto files it refuses. The running broker keeps what
+# it read at its last start.
+- name: "approval_broker: check the files as the broker's account"
+  listen: "approval_broker: check and restart"
+  ansible.builtin.command:
+    argv: [/usr/local/bin/page, check, --config, "{{ approval_broker_settings_file }}"]
+    chdir: /
+  become: true
+  become_user: "{{ approval_broker_account }}"
+  changed_when: false
+
+- name: "approval_broker: restart the broker"
+  listen: "approval_broker: check and restart"
+  ansible.builtin.systemd_service:
+    name: "{{ approval_broker_unit }}"
+    state: restarted
+    daemon_reload: true
+  when: not (ansible_check_mode and (approval_broker_unit_file | default({})) is changed)
+
+# Type=exec: systemd reports the start as soon as the program runs. Exit 3 is "no broker
+# answers" (not yet up); 0 is in order; 5, 6 and 7 name what is missing.
+- name: "approval_broker: wait until the broker answers"
+  listen: "approval_broker: check and restart"
+  ansible.builtin.command:
+    argv: [/usr/local/bin/page, status, --config, "{{ approval_broker_settings_file }}"]
+    chdir: /
+  register: approval_broker_status
+  changed_when: false
+  failed_when: false
+  until: approval_broker_status.rc != 3
+  retries: "{{ approval_broker_ready_retries }}"
+  delay: "{{ approval_broker_ready_delay }}"
+
+- name: "approval_broker: assert the broker serves with its directory loaded"
+  listen: "approval_broker: check and restart"
+  ansible.builtin.assert:
+    that:
+      - approval_broker_status.rc == 0
+      - "approval_broker_status.stdout is search('(?m)^directory: source model, as of ')"
+    fail_msg: >-
+      page status exits {{ approval_broker_status.rc }} (3 no broker answers, 5 no valid
+      directory.json or register, 6 a person without a valid certificate, 7 no valid certificate
+      of its own): {{ approval_broker_status.stdout_lines + approval_broker_status.stderr_lines }}
+  when: not ansible_check_mode

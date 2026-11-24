@@ -1,0 +1,121 @@
+---
+# Every input of approval_broker; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: The approval broker page, its files, keys and certificates
+    description:
+      - The broker of the approval tools on the provider of the site's approval-broker service,
+        in the order of the tools' install document. Refuses before it starts anything when the
+        hand-made TLS files are missing or open to others, or the host's clock is behind the
+        pinned site commit. Installs the binary and the unit from the checksummed archive,
+        writes the settings, the site file, directory.json, the approvals CA's public half, the
+        broker's key and certificate and the persons' certificates, and makes the state
+        directory and the register once. Every change is checked by `page check` as the
+        broker's account before the restart.
+    options:
+      approval_broker_release:
+        type: dict
+        required: true
+        description: >-
+          The archive: exactly one of `path` (on the controller, copied) and `url` (https,
+          fetched on the host), and its `sha256`. Bound; a binding that leaves it out refuses
+          the host.
+        options:
+          path:
+            type: str
+            default: ""
+            description: The archive on the controller.
+          url:
+            type: str
+            default: ""
+            description: The archive's https address.
+          sha256:
+            type: str
+            required: true
+            description: The archive's digest, 64 lowercase hex digits.
+      approval_broker_listen:
+        type: list
+        elements: str
+        required: true
+        description: The broker's listeners, `host:port`, from the service's https endpoint. Bound.
+      approval_broker_tls_key:
+        type: path
+        required: true
+        description: >-
+          The TLS key, placed by hand: owned by the broker's account or root, no bit for group or
+          others. Never read by the role. Bound.
+      approval_broker_tls_cert:
+        type: path
+        required: true
+        description: The TLS certificate chain, placed by hand. Bound.
+      approval_broker_tls_root:
+        type: path
+        required: true
+        description: The TLS root, placed by hand; the broker does not read it. Bound.
+      approval_broker_administrators_group:
+        type: str
+        required: true
+        description: >-
+          The identity group whose members administer the broker; empty for none. The settings
+          name it and the unit's drop-in gives it to the process. Bound.
+      approval_broker_waiting_per_agent:
+        type: int
+        required: true
+        description: The tool's limit of waiting requests per agent. Bound.
+      approval_broker_max_connections:
+        type: int
+        required: true
+        description: The tool's limit of connections. Bound.
+      approval_broker_max_connections_per_address:
+        type: int
+        required: true
+        description: The tool's limit of connections per address. Bound.
+      approval_broker_site:
+        type: dict
+        required: true
+        description: The site file, `approval_view`. Bound.
+      approval_broker_directory:
+        type: dict
+        required: true
+        description: >-
+          directory.json, `approval_directory` at the time of the site commit the converge pins;
+          empty outside a converge, which the role refuses. Bound.
+      approval_broker_ca_public:
+        type: str
+        required: true
+        description: The approvals CA's public key line. Bound.
+      approval_broker_key_ref:
+        type: str
+        required: true
+        description: The broker's signing key's slot, `service/<broker>/signing-key`. Bound.
+      approval_broker_key_public:
+        type: str
+        required: true
+        description: The broker's signing key's public line, which the CA certifies. Bound.
+      approval_broker_certified:
+        type: list
+        elements: dict
+        required: true
+        description: >-
+          The persons' certificates the CA issues: per entry `file`, `principal`, `key_id` and
+          the certified `key`. Bound.
+      approval_broker_clock_slack:
+        type: int
+        default: 5
+        description: Seconds the host's clock may lag the pinned site commit's time.
+      approval_broker_certificate_days:
+        type: int
+        default: 90
+        description: Validity of a new certificate; the tools demand none.
+      approval_broker_certificate_renew_days:
+        type: int
+        default: 60
+        description: A certificate with fewer days left is renewed at the converge.
+      approval_broker_ready_retries:
+        type: int
+        default: 30
+        description: How often the handler asks `page status` while no broker answers.
+      approval_broker_ready_delay:
+        type: int
+        default: 2
+        description: Seconds between those questions.

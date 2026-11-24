@@ -1,0 +1,124 @@
+"""The approval broker's role: the files it renders from the binding against the shape of the
+approval tools' examples, and the binding (doc/model/approvals.md)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import yaml
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+
+from fundament_model import load_site
+from fundament_model.bindings import Refusal
+from fundament_model.profile_table import bound_values
+
+ROOT = Path(__file__).resolve().parents[2]
+ROLE = (ROOT / "collections" / "ansible_collections" / "fundament" / "identity" / "roles"
+        / "approval_broker")
+SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
+PREFIX = "fundament.identity.approval_broker."
+AS_OF = "2026-11-24T10:15:00Z"
+SHA = "0" * 64
+
+# The members of the tools' examples (crates/p-age/contrib: page.json, site.json,
+# directory.json), written here rather than vendored.
+SETTINGS = {"site", "listen", "tls_cert", "tls_key", "broker_key", "site_ca", "certificates",
+            "state_dir", "log", "administrators_group", "waiting_per_agent", "max_connections",
+            "max_connections_per_address"}
+SITE_FILE = {"v", "persons", "hosts", "groups"}
+PERSON = {"name", "keys"}
+PURPOSES = {"confirmed", "automatic", "delegation", "connection"}
+DIRECTORY = {"v", "source", "as_of", "active", "members"}
+
+
+def _public(kind: str = "ed25519") -> str:
+    """A throwaway key's public line; the private half never leaves memory."""
+    private = (ed25519.Ed25519PrivateKey.generate() if kind == "ed25519"
+               else ec.generate_private_key(ec.SECP256R1()))
+    return private.public_key().public_bytes(serialization.Encoding.OpenSSH,
+                                             serialization.PublicFormat.OpenSSH).decode()
+
+
+def _site(tmp_path: Path, release: bool = True, group: str = "team") -> Path:
+    """A copy of the local fixture site binding a broker on jump, a service for agents on
+    quorum, carol with approval keys, and the two public halves the store writes."""
+    site = tmp_path / "example-two"
+    shutil.copytree(SITES / "example-two", site)
+    services = yaml.safe_load((site / "services.yml").read_text())
+    broker: dict = {"administrators_group": group}
+    if release:
+        broker["release"] = {"path": "/srv/tools.tar.gz", "sha256": SHA}
+    services["approvals"] = {"type": "approval-broker", "provided_by": {"host": "jump"},
+                             "params": broker}
+    services["agents"] = {"type": "player", "provided_by": {"host": "quorum"},
+                          "params": {"groups": ["team"], "release": {
+                              "url": "https://releases.example.net/tools.tar.gz", "sha256": SHA}}}
+    (site / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    persons = yaml.safe_load((site / "persons.yml").read_text())
+    persons["carol"]["approval_keys"] = {
+        p: {"key": _public("p256" if p != "confirmed" else "ed25519")} for p in PURPOSES}
+    (site / "persons.yml").write_text(yaml.safe_dump(persons, sort_keys=False))
+    for ref in ("site/ca/approvals", "service/approvals/signing-key"):
+        half = site / "public" / f"{ref}.pub"
+        half.parent.mkdir(parents=True, exist_ok=True)
+        half.write_text(_public() + "\n")
+    return site
+
+
+def _bound(site_dir: Path, as_of: str | None = AS_OF) -> dict:
+    values, problems = bound_values(load_site(site_dir, as_of=as_of), "jump")
+    assert problems == []
+    return {k.removeprefix(PREFIX): p.value for k, p in values.items() if k.startswith(PREFIX)}
+
+
+def _render(name: str, bound: dict) -> dict:
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar, trust_as_template
+
+    variables = {**yaml.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+                 **yaml.safe_load((ROLE / "vars" / "main.yml").read_text()), **bound}
+    text = Templar(loader=DataLoader(), variables=variables).template(
+        trust_as_template((ROLE / "templates" / name).read_text()))
+    return json.loads(text)
+
+
+def test_the_files_the_role_renders_have_the_shape_of_the_tools_examples(tmp_path):
+    bound = _bound(_site(tmp_path))
+    settings = _render("page.json.j2", bound)
+    assert set(settings) == SETTINGS
+    assert settings["log"] == "stderr" and settings["listen"] == ["0.0.0.0:8443"]
+    assert settings["administrators_group"] == "team"
+    assert all(type(settings[k]) is int for k in ("waiting_per_agent", "max_connections",
+                                                  "max_connections_per_address"))
+    view = _render("site.json.j2", bound)
+    assert set(view) == SITE_FILE
+    assert [set(p) for p in view["persons"]] == [PERSON]
+    assert set(view["persons"][0]["keys"]) == PURPOSES
+    assert [h["name"] for h in view["hosts"]] == ["quorum"]
+    directory = _render("directory.json.j2", bound)
+    assert set(directory) == DIRECTORY
+    assert (directory["as_of"], directory["active"], directory["members"]) == (
+        AS_OF, ["carol"], {"team": ["carol"]})
+    # The settings name the administrators' group only where the binding sets one.
+    assert set(_render("page.json.j2", _bound(_site(tmp_path / "none", group="")))) == (
+        SETTINGS - {"administrators_group"})
+
+
+def test_the_broker_binding_carries_the_converges_as_of_and_refuses_a_left_out_release(tmp_path):
+    bound = _bound(_site(tmp_path))
+    assert bound["approval_broker_directory"]["as_of"] == AS_OF
+    assert bound["approval_broker_key_ref"] == "service/approvals/signing-key"
+    certified = bound["approval_broker_certified"]
+    assert [(c["file"], c["principal"], c["key_id"]) for c in certified] == [
+        ("carol-confirmed-cert.pub", "carol:confirmed", "carol-confirmed"),
+        ("carol-automatic-cert.pub", "carol:automatic", "carol-automatic")]
+    # Outside a converge no time is stated: the role refuses the empty map, nothing stands in.
+    assert _bound(_site(tmp_path / "check"), as_of=None)["approval_broker_directory"] == {}
+    # A release left out refuses the role's input with the one line the host's finding says.
+    site = load_site(_site(tmp_path / "unstated", release=False), as_of=AS_OF)
+    release = bound_values(site, "jump")[0][f"{PREFIX}approval_broker_release"].value
+    assert isinstance(release, Refusal) and release.why in site.findings
+    assert sum("leaves out param release" in f and "jump" in f for f in site.findings) == 1

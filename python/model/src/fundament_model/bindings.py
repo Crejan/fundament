@@ -20,6 +20,16 @@ from urllib.parse import quote, urlsplit
 
 from . import backup_plan, opnsense
 from ._check import DOTTED, ref_entity
+from .approvals import (
+    APPROVAL_BROKER,
+    APPROVAL_CA,
+    BROKER_KEY,
+    CERTIFIED,
+    approval_directory,
+    approval_principals,
+    approval_signers,
+    approval_view,
+)
 from .cloud import estate_templates, node_tunnel, provider_credential
 from .datasets import (
     backups_on,
@@ -79,6 +89,7 @@ from .people import (
     active_accounts,
     active_grants,
     admitted,
+    backend,
     converged,
     directory_services,
     estate_persons,
@@ -3284,4 +3295,54 @@ def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
         "step_ca_intermediate_days": params["intermediate_days"],
         "step_ca_intermediate_renew_days": params["intermediate_renew_days"],
         "step_ca_kit_prefix": _level_value(site, host, KIT_PREFIX),
+    }
+
+
+# --- approvals: the broker page (fundament.identity.approval_broker) ---
+
+
+def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
+    """The broker's release, listeners, TLS paths and limits, the site file and directory.json,
+    the approvals CA's and its own key's public halves, its key's slot, and the persons'
+    certificates the CA issues (doc/model/approvals.md)."""
+    # profile_table imports the catalogue, which imports us
+    from .profile_table import unstated_params
+
+    require_host(site, host)
+    svc = _service_on(site, host, APPROVAL_BROKER)
+    params = svc.params
+    key_ref = f"service/{svc.name}/{BROKER_KEY}"
+    release: Any = (Refusal(unstated_params(site, host)[f"{svc.name}.release"])
+                    if "release" in svc.unstated else dict(params["release"]))
+    directory: Any = {}
+    if backend(site) != "local":
+        directory = Refusal(f"host {host}: on a {backend(site)} site directory.json comes from "
+                            "the directory, which the product does not sync yet")
+    elif site.as_of:  # the converge's; outside one the role refuses the empty map
+        directory = approval_directory(site, site.as_of)
+    return {
+        "approval_broker_release": release,
+        "approval_broker_listen": [f"0.0.0.0:{_port(svc, 'https')}"],
+        "approval_broker_tls_key": params["tls_key"],
+        "approval_broker_tls_cert": params["tls_cert"],
+        "approval_broker_tls_root": params["tls_root"],
+        "approval_broker_administrators_group": params["administrators_group"],
+        "approval_broker_waiting_per_agent": params["waiting_per_agent"],
+        "approval_broker_max_connections": params["max_connections"],
+        "approval_broker_max_connections_per_address": params["max_connections_per_address"],
+        "approval_broker_site": approval_view(site),
+        "approval_broker_directory": directory,
+        "approval_broker_ca_public": site.approval_ca_public or Refusal(
+            f"host {host}: public/{APPROVAL_CA}.pub is missing; `fundament secret init "
+            f"{APPROVAL_CA}` writes it; commit the file"),
+        "approval_broker_key_ref": key_ref,
+        "approval_broker_key_public": site.broker_key_public or Refusal(
+            f"host {host}: public/{key_ref}.pub is missing; `fundament secret init {key_ref}` "
+            "writes it; commit the file"),
+        "approval_broker_certified": [
+            {"file": f"{s['login']}-{purpose}-cert.pub", "principal": principal,
+             "key_id": f"{s['login']}-{purpose}", "key": s["keys"][purpose]}
+            for s in approval_signers(site)
+            for purpose, principal in zip(CERTIFIED, approval_principals(s["login"]),
+                                          strict=True)],
     }

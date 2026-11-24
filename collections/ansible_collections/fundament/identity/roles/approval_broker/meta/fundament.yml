@@ -1,0 +1,18 @@
+---
+# Options the profile row's binding (bind_approval_broker) alone sets; no level may.
+bound:
+  - approval_broker_release
+  - approval_broker_listen
+  - approval_broker_tls_key
+  - approval_broker_tls_cert
+  - approval_broker_tls_root
+  - approval_broker_administrators_group
+  - approval_broker_waiting_per_agent
+  - approval_broker_max_connections
+  - approval_broker_max_connections_per_address
+  - approval_broker_site
+  - approval_broker_directory
+  - approval_broker_ca_public
+  - approval_broker_key_ref
+  - approval_broker_key_public
+  - approval_broker_certified

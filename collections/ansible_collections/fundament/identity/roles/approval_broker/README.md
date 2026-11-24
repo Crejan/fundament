@@ -1,0 +1,19 @@
+# approval_broker
+
+The approval broker `page` on the provider of the site's `approval-broker` service, in the order
+of the tools' install document: refusals, the release (a controller path or https url, sha256
+checked on the host, unpacked under `/usr/local/lib/page/<archive>`, `bin/page` and the unit
+copied by content), the account `page-svc`, `/etc/page`, the state directory once, the settings
+(`"log": "stderr"`), `site.json`, `directory.json`, the approvals CA's public half, the broker's
+key and certificate, the persons' certificates, the drop-in, `page init` once. One handler
+chain: `page check` as `page-svc`, restart, `page status` until it answers, exit 0 with the
+directory loaded.
+
+Inputs: all bound by `bind_approval_broker` (release, listeners, TLS paths, limits, the two
+files, the public halves, the key's slot, the certificates); mechanism defaults for the clock
+slack, certificate days and the readiness wait.
+
+Traps: the three TLS files are the operator's, made by hand; the role only asserts them, and a
+replaced pair needs `systemctl restart page.service` by hand. The run refuses outside a
+converge (no `as_of`) and on a host whose clock is behind the pinned site commit. The state
+directory is never touched once made. A dry run on a fresh host writes nothing under `/etc/page`.

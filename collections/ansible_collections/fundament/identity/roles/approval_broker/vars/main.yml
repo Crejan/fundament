@@ -1,0 +1,34 @@
+---
+# The tools' own names (their install document, section 2), not inputs: the shipped unit names
+# the account and the binary, and the administrators' verbs read the settings at this path.
+approval_broker_unit: page.service
+approval_broker_account: page-svc
+approval_broker_settings_file: /etc/page.json
+approval_broker_config_dir: /etc/page
+approval_broker_site_file: /etc/page/site.json
+approval_broker_ca_file: /etc/page/site-ca.pub
+approval_broker_certificates_dir: /etc/page/certificates
+approval_broker_private_dir: /etc/page/private
+approval_broker_key_file: /etc/page/private/broker
+approval_broker_state_dir: /var/lib/page
+approval_broker_register_file: /var/lib/page/register.json
+# Where each archive is kept and unpacked, under a directory named by the archive; BUILD-INFO
+# stays there. Not the tools' name: their document leaves it to the roll-out.
+approval_broker_release_root: /usr/local/lib/page
+# The approvals CA's slot (doc/model/approvals.md); no host scope holds it, site_ca_sign signs
+# with it on the controller.
+approval_broker_ca_ref: site/ca/approvals
+# The broker's own certificate: its one principal and key id (install document, section 5).
+approval_broker_principal: broker
+# The one time form directory.json carries; the host's clock is read in it.
+approval_broker_time_format: "%Y-%m-%dT%H:%M:%SZ"
+
+approval_broker_archive_name: >-
+  {{ (approval_broker_release.path or approval_broker_release.url) | urlsplit('path') | basename }}
+# The name less `.tar.gz`, which the first assert requires: the archive's top directory.
+approval_broker_unpacked: "{{ approval_broker_release_root }}/{{ approval_broker_archive_name[:-7] }}"
+approval_broker_archive_file: "{{ approval_broker_release_root }}/{{ approval_broker_archive_name }}"
+approval_broker_tls_files:
+  - "{{ approval_broker_tls_key }}"
+  - "{{ approval_broker_tls_cert }}"
+  - "{{ approval_broker_tls_root }}"

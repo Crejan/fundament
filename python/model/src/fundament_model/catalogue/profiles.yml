@@ -80,6 +80,10 @@ profiles:
     - {role: fundament.identity.step_ca, phase: service, when: ca_provider,
        os: [debian, ubuntu], bind: step_ca, after: [fundament.linux.host_kit],
        why: "the revoke program is a kit program"}
+    # approvals: the broker, where an approval-broker service row says; its archive is built
+    # on Debian.
+    - {role: fundament.identity.approval_broker, phase: service, when: approval_broker_provider,
+       os: [debian], bind: approval_broker}
     # fundament.enroll: each row's predicate selects it.
     - {role: fundament.enroll.pxe_server, phase: service, when: pxe_provider,
        os: [debian, ubuntu], bind: pxe_server}
