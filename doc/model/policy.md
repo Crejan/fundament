@@ -76,7 +76,8 @@ through the appliance and is translated as above. The
 host and guest ufw rows, the hub firewall's metrics sources and the
 allow-lists built from flow sources read `host_rules`.
 
-The appliance sees the same address. A flow, declared or derived, whose source
+The appliance sees the same address. A rendered flow (`rendered_flows`: an implicit
+flow in check or manual, or in `implicit_off`, is none), declared or derived, whose source
 lies on a `masquerade` segment no appliance gateways renders on the appliance
 from the address the source leaves its gateway host with toward each
 destination (the same `gateway_nat` the host admits), on the interface of the
