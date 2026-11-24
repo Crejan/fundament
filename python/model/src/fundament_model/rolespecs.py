@@ -175,6 +175,11 @@ def role_entry(name: str, specs: Any, extra: Any, problems: list[str]) -> dict[s
     return entry
 
 
+def _hidden(path: Path, base: Path) -> bool:
+    """A dot name between `base` and `path`: tooling leaves such directories, never a role."""
+    return any(part.startswith(".") for part in path.relative_to(base).parts)
+
+
 def _vendored(collection: Path) -> bool:
     """Installed by ansible-galaxy, which alone writes MANIFEST.json: what a release vendors
     under the product's root is no product content."""
@@ -192,6 +197,8 @@ def _read(roots: tuple[Path, ...], problems: list[str],
             continue
         for meta in sorted(base.glob("*/*/roles/*/meta/argument_specs.yml")):
             role_dir = meta.parent.parent
+            if _hidden(meta, base):
+                continue
             namespace, collection = role_dir.parts[-4], role_dir.parts[-3]
             if skip_vendored and _vendored(role_dir.parent.parent):
                 continue
@@ -229,8 +236,10 @@ def collect(*roots: Path, skip_vendored: bool = True) -> dict[str, Any]:
     for name, (_, root, role_dir) in out.items():
         problems += surface_problems(root, role_dir, name)
     for root in roots:
-        for playbook in sorted((Path(root) / "ansible_collections").glob("*/*/playbooks/*.yml")):
-            if not (skip_vendored and _vendored(playbook.parent.parent)):
+        base = Path(root) / "ansible_collections"
+        for playbook in sorted(base.glob("*/*/playbooks/*.yml")):
+            if not _hidden(playbook, base) and not (
+                    skip_vendored and _vendored(playbook.parent.parent)):
                 problems += surface_problems(Path(root), playbook, None)
     if problems:
         raise ModelError(problems)

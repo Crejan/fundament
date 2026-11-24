@@ -22,8 +22,10 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 PRODUCT = ROOT / "collections" / "ansible_collections" / "fundament"
-ROLES = tuple(sorted(p for c in PRODUCT.iterdir() if (c / "roles").is_dir()
-                     for p in (c / "roles").iterdir() if p.is_dir()))
+ROLES = tuple(sorted(p for c in PRODUCT.iterdir()
+                     if not c.name.startswith(".") and (c / "roles").is_dir()
+                     for p in (c / "roles").iterdir()
+                     if p.is_dir() and not p.name.startswith(".")))
 
 INSTALL = {"apt", "package", "dnf", "pip", "community.general.npm"}
 SERVICE = {"systemd", "service", "systemd_service"}

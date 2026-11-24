@@ -61,3 +61,28 @@ def test_a_template_read_as_apt_text_names_the_computed_dest(tmp_path):
     (role / "templates" / "x.j2").write_text("{{ value | to_json }}\n")
     problem = next(p for p in surface_problems(tmp_path, role, "a.b.r") if "apt-insecure" in p)
     assert "computed `dest`" in problem and "this template's own task" in problem
+
+
+def test_a_dot_directory_under_roles_is_no_role(tmp_path):
+    spec = "argument_specs:\n  main:\n    options: {}\n"
+    play = "- hosts: all\n  tasks: []\n"
+
+    def tree(name: str) -> Path:
+        coll = tmp_path / name / "ansible_collections" / "ns" / "coll"
+        (coll / "roles" / "r" / "meta").mkdir(parents=True)
+        (coll / "roles" / "r" / "meta" / "argument_specs.yml").write_text(spec)
+        (coll / "playbooks").mkdir()
+        (coll / "playbooks" / "p.yml").write_text(play)
+        return coll
+
+    tree("plain")
+    coll = tree("hidden")
+    (coll / "roles" / ".hidden" / "meta").mkdir(parents=True)
+    (coll / "roles" / ".hidden" / "meta" / "argument_specs.yml").write_text(spec)
+    (coll / ".hidden" / "roles" / "r" / "meta").mkdir(parents=True)
+    (coll / ".hidden" / "roles" / "r" / "meta" / "argument_specs.yml").write_text(spec)
+    (coll / ".hidden" / "playbooks").mkdir()
+    (coll / ".hidden" / "playbooks" / "q.yml").write_text("- hosts: all\n  tasks: [{shell: x}]\n")
+    found = collect(tmp_path / "hidden", skip_vendored=False)
+    assert found == collect(tmp_path / "plain", skip_vendored=False)
+    assert list(found) == ["ns.coll.r"]

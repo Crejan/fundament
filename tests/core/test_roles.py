@@ -13,8 +13,10 @@ ROOT = Path(__file__).resolve().parents[2]
 PRODUCT = ROOT / "collections" / "ansible_collections" / "fundament"
 CORE = ROOT / "collections" / "ansible_collections" / "fundament" / "core"
 # Every role of every product collection, as <collection>.<role>: a new collection is held too.
-ROLES = tuple(sorted(f"{c.name}.{p.name}" for c in PRODUCT.iterdir() if (c / "roles").is_dir()
-                     for p in (c / "roles").iterdir() if p.is_dir()))
+ROLES = tuple(sorted(f"{c.name}.{p.name}" for c in PRODUCT.iterdir()
+                     if not c.name.startswith(".") and (c / "roles").is_dir()
+                     for p in (c / "roles").iterdir()
+                     if p.is_dir() and not p.name.startswith(".")))
 
 
 def _yaml(path: Path):
