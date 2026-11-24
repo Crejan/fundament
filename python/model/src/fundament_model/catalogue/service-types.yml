@@ -737,11 +737,19 @@ player:
   tier: client
   endpoints:
     https: {port: 8444, proto: tcp}
-  units: [p-layer.service]
+  # The root daemon; the service process `player service serve`; its certificate's daily renewal.
+  units: [p-layer.service, p-layer-agents.service, p-layer-agents-setup.timer]
   agents: true
   params:
     # Whose agents may use it: identity groups, declared, never defaulted.
     groups: {type: list}
+    # The service process's TLS files, placed by hand until the site has a TLS authority; the
+    # tool's own paths.
+    tls_key: {type: path, default: /etc/player/tls/host.key}
+    tls_cert: {type: path, default: /etc/player/tls/host.pem}
+    tls_root: {type: path, default: /etc/player/tls/ca.pem}
+    # Calls rated, waiting or performed at once; the tool's default.
+    max_waiting: {type: int, default: 16}
     release:
       type: record
       role_only: true
