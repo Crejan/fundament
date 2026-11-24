@@ -3,6 +3,7 @@ ICMP types, categories, derived flows, admin sources, NAT, and their Aerleon ter
 
 from __future__ import annotations
 
+import ipaddress
 import re
 
 import pytest
@@ -18,7 +19,8 @@ from fundament_model import (
     nat,
     rendered_flows,
 )
-from fundament_model.masquerade import host_rules
+from fundament_model.bindings import bind_cloud_hub_firewall
+from fundament_model.masquerade import host_rules, tunnel_sources
 from fundament_model.policy import Nat
 from fundament_model.query import addresses
 
@@ -277,3 +279,66 @@ def test_a_source_the_gateway_does_not_translate_keeps_its_address(site):
     # desk1's office is hv1's own port, not the masquerade's out interface; hv1 is the gateway.
     assert _scrape_sources(site, "desk1") == ("192.0.2.66/32", "198.51.100.2/32")
     assert _scrape_sources(site, "hv1") == ("192.0.2.66/32", "198.51.100.2/32")
+
+
+def _path_behind_spoke(site, box: str) -> tuple:
+    """The scrape of `box` as each hop renders it: the appliance's passes, its tunnel NAT rows,
+    spoke1's forward row, the guest's own rule."""
+    passes = [(r.interface, r.sources) for r in flows_between_segments(site, own="fw")
+              if r.flow == "scrape-store-node-metrics" and box in r.destinations]
+    rows = [(s, d) for flow, key, s, d in tunnel_sources(site, "fw")
+            if flow == "scrape-store-node-metrics" and d == box and key == "opt4"]
+    hub = [p["from"] for p in bind_cloud_hub_firewall(site, "spoke1")[
+        "cloud_hub_firewall_forward_allow"] if p["dest"] == box.removesuffix("/32")]
+    guest = next(r.sources for r in host_rules(site, "box1")
+                 if r.flow == "scrape-store-node-metrics" and r.family == 4)
+    return passes, rows, hub, guest
+
+
+def _admits_from(site, bridge) -> tuple[list, set]:
+    """(the appliance's passes, the hosts' allow rules) whose source lies in the bridge."""
+    def inside(r):
+        return r.action == "allow" and any((n := ipaddress.ip_network(s)).version == 4
+                                           and n.subnet_of(bridge) for s in r.sources)
+    return ([r for r in flows_between_segments(site, own="fw") if inside(r)],
+            {(h, r) for h in site.hosts for r in host_rules(site, h) if inside(r)})
+
+
+def test_a_segment_behind_a_tunnel_peer_is_reached_by_flows_and_opens_nothing_back(copy):
+    """A bridge behind the spoke spoke1 with one scraped machine. The appliance's peer entry
+    for spoke1 routes the bridge: the derived scrape then crosses the appliance, leaves into
+    the tunnel on the appliance's tunnel address, passes the spoke's forward chain and is
+    admitted at the guest. With the route or without, nothing admits the bridge back."""
+    copy.append("segments.yml", "edge-bridge:\n  masquerade: true\n  role: backend\n"
+                "  prefix: 198.51.100.224/28\n  gateway: 1\n")
+    copy.write("attachments/edge-bridge.yml", {
+        1: {"owner": "spoke1", "interface": "brx", "static": True},
+        10: {"owner": "box1", "static": True}})
+    copy.replace("hosts/spoke1.yml", "  - {name: wgb, type: wireguard}\n",
+                 "  - {name: wgb, type: wireguard}\n  - {name: brx, type: bridge}\n")
+    copy.replace("hosts/spoke1.yml", "classes: [edge-node]", "classes: [edge-node, cloud-hub]")
+    copy.write("hosts/box1.yml", {"kind": "machine", "os": "debian-12", "classes": ["managed"],
+                                  "interfaces": [{"name": "eth0", "type": "ethernet",
+                                                  "mac": "02:00:00:00:0b:01"}]})
+    copy.replace("services.yml", "monitoring: {via: [admin, office, remote]}",
+                 "monitoring: {via: [admin, office, remote, edge-bridge]}")
+    bridge = ipaddress.ip_network("198.51.100.224/28")
+    # store scrapes from office and, behind hv1's masquerade, as hv1's admin address.
+    store, nat, box = "192.0.2.66/32", "192.0.2.10/32", "198.51.100.234/32"
+    unrouted = copy.load()
+    assert _path_behind_spoke(unrouted, box) == ([], [], [], (nat, store))
+    passes, hosts = _admits_from(unrouted, bridge)
+    assert not passes
+    copy.replace("hosts/fw.yml", "{host: spoke1, allowed: [remote]}",
+                 "{host: spoke1, allowed: [remote, edge-bridge]}")
+    routed = copy.load()
+    tunnel = next(f"{a.address}/32" for a in addresses(routed, "fw") if a.segment == "remote")
+    passes, rows, hub, guest = _path_behind_spoke(routed, box)
+    assert passes == [("office", (store,))]
+    assert rows == [(store, box)]
+    assert len(hub) == 1 and {store, tunnel} <= set(hub[0])
+    assert not any(ipaddress.ip_network(s).overlaps(bridge) for s in hub[0])
+    assert set(guest) == {nat, store, tunnel}
+    # spoke1's own bridge address stays a source of its derived command at anchor1, as before
+    # the route; the appliance renders nothing from the bridge.
+    assert _admits_from(routed, bridge) == ([], hosts)

@@ -157,6 +157,17 @@ A block also reaches the appliance toward a segment it does not gateway, since
 a client's default route crosses it; an allow toward one does not, since the way
 there is another host's.
 
+A segment behind a WireGuard peer is the exception: a segment no appliance gateways
+that the appliance's own peer entry allows (`hosts/<appliance>.yml`, `peers: [{host,
+allowed: [<segment>]}]` on its `wireguard` interface; `peer_routed_segments`). The
+entry is a route and a NAT hint, never a pass. Toward the segment the appliance
+counts as crossed: a flow, declared or derived, renders on the ingress segment's
+interface as any pass into the tunnel does, and the tunnel NAT follows (see NAT).
+From the segment nothing is derived: only a declared flow renders, entering on the
+tunnel segment's interface; a derived flow whose source lies there renders nothing
+on the appliance. A route that no allow rule of the appliance crosses into is a
+check finding (`idle_peer_routes`).
+
 A flow to a service the appliance itself provides on a segment it does not
 gateway (an uplink: the IKE, ESP and WireGuard listeners, types `ikev2` and
 `wireguard`) renders on the appliance's interface there, allow or block; a

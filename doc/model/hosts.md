@@ -22,7 +22,9 @@ Load-bearing rules:
   group policy-based tunnels arrive on) is unique; the appliance's NIC order is the list order.
 - A WireGuard interface's `peers` name hosts that have a WireGuard
   interface themselves; `allowed` segments route to the peer, `endpoint` is
-  the segment it is dialled on (`wireguard_peers(site, host, iface)`).
+  the segment it is dialled on (`wireguard_peers(site, host, iface)`). On an
+  appliance `allowed` may name a segment another host gateways (a hub's
+  bridge): a route, never a pass ([policy.md](policy.md#the-appliances-own-inbound-set)).
 - A tunnel interface (`wireguard`, `ipsec`; `TUNNEL_TYPES`) has no NIC and no
   MAC: the host dials it itself. On an appliance it takes a `key` like a port
   and its attachment is the VPN segment's gateway row, so the policy can name

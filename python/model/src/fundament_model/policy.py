@@ -252,6 +252,29 @@ def routed_segments(site: Site) -> list[str]:
     return out
 
 
+def peer_routed_segments(site: Site) -> dict[str, str]:
+    """Segment -> the tunnel segment it lies behind: a segment no appliance gateways that an
+    appliance's WireGuard peer entry allows, reached through the tunnel the appliance gateways
+    on that interface. A route and a NAT hint, never a pass: flows decide what crosses."""
+    routed = set(routed_segments(site))
+    addrs = site_addresses(site)
+    out: dict[str, str] = {}
+    for box in (h for h in site.hosts.values() if h.kind == "appliance"):
+        for iface in box.interfaces or ():
+            if iface.type != "wireguard":
+                continue
+            tunnel = next((a.segment for a in addrs if a.owner == box.name
+                           and a.interface == iface.name and a.segment in routed
+                           and router(site, addrs, a.segment) == a), None)
+            if tunnel is None:
+                continue
+            for peer in iface.peers:
+                for seg in peer.allowed:
+                    if seg not in routed:
+                        out.setdefault(seg, tunnel)
+    return out
+
+
 def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
                            own: str | None = None) -> list[Rule]:
     """The appliance's rule set: every flow narrowed to the traffic that
@@ -261,6 +284,10 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     addresses to it on the client's own segment. An allow toward a segment the
     appliance does not gateway is left out, since the way there is another
     host's; a block renders, since a client's default route still crosses here.
+    A segment behind a WireGuard peer (`peer_routed_segments`) is crossed toward like one
+    the appliance gateways. A source there renders only from a declared flow, entering on
+    the tunnel segment's interface; a derived flow from it renders nothing: the route admits
+    nothing back.
     With `own`, a flow to the appliance's own service on a segment it does not gateway (an
     uplink's listener) renders on its interface there, or on a client's segment the
     appliance gateways, where the client enters; a flow to a multicast group renders on
@@ -273,6 +300,7 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     crosses it like one to the host's address there. `flows`: a subset of
     rendered_flows to read instead."""
     routed = set(routed_segments(site))
+    behind = peer_routed_segments(site)
     addrs = site_addresses(site)
     mine = {s for s in routed if own is not None and router(site, addrs, s).owner == own}
     selves = _originated(site, addrs)
@@ -288,7 +316,7 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
         listening = [d for d in found if own is not None and d.host == own
                      and d.segment not in mine]
         dests = [d for d in found if d not in listening and (
-            d.segment in routed or d.segment == INTERNET
+            d.segment in routed or d.segment in behind or d.segment == INTERNET
             or (d.segment == MULTICAST and own is not None)
             or (flow.action != "allow" and d.segment not in (None, MULTICAST)))]
         by_interface: dict[str | None, list[Source]] = defaultdict(list)
@@ -303,17 +331,20 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
             rules += [replace(r, outbound=True) for r in _rules(
                 site, flow, outgoing, [d for d in found if d.host != own], None)]
         for interface, sources in by_interface.items():
+            if interface in behind and flow.origin is not None:
+                continue  # nothing is derived from behind a peer toward the site
             at: dict[str | None, list[Dest]] = defaultdict(list)
             for d in listening:
                 at[interface if interface in mine else d.segment].append(d)
             for where, here in at.items():
                 rules += _rules(site, flow, sources, here, where)
-            if interface is not None and interface not in routed:
+            entry = behind.get(interface, interface) if interface is not None else None
+            if entry is not None and entry not in routed:
                 continue
             crossing = [d for d in dests if d.segment != interface or (
                 own is not None and d.host == own and (
                     flow.origin != DHCP_ORIGIN or d.network.version == 4))]
-            rules += _rules(site, flow, sources, crossing, interface)
+            rules += _rules(site, flow, sources, crossing, entry)
     return _ordered(site, rules)
 
 
@@ -412,6 +443,28 @@ def unadmitted_forwards(site: Site) -> list[str]:
                            "not admitted on "
                            f"{provider}); the forward publishes a port its source is not "
                            "admitted to")
+    return out
+
+
+def idle_peer_routes(site: Site) -> list[str]:
+    """The check findings of a segment an appliance's WireGuard peer routes toward that no
+    allow rule of that appliance crosses into: a route with nothing to carry."""
+    behind = peer_routed_segments(site)
+    out = []
+    for box in sorted(h.name for h in site.hosts.values() if h.kind == "appliance"):
+        reached = {d for r in flows_between_segments(site, own=box) if r.action == "allow"
+                   for d in r.destinations}
+        for iface in site.hosts[box].interfaces or ():
+            for peer in iface.peers if iface.type == "wireguard" else ():
+                for seg in peer.allowed:
+                    nets = [p for p in (site.segments[seg].prefix, site.segments[seg].prefix6)
+                            if p is not None]
+                    if seg in behind and not any(
+                            ipaddress.ip_network(d).overlaps(n) for d in reached for n in nets
+                            if ipaddress.ip_network(d).version == n.version):
+                        out.append(f"host {box}: interface {iface.name} peer {peer.host} "
+                                   f"allowed: {seg}, which no flow reaches through {box}; a "
+                                   "route with nothing to carry")
     return out
 
 

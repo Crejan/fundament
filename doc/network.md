@@ -101,6 +101,14 @@ container alike: the guest's attachment on its `wireguard` interface is its own,
 ([virt.md](virt.md#lxc_container)). `wg_fallback_ssh` opens
 public SSH while one peer's handshake is absent, enforced on every tick against the firewall's own answer.
 
+A peer's `allowed` is a route, never a pass. On the appliance's side it says which segments lie behind
+that peer: a segment there that no appliance gateways (a hub's container bridge) is then reached by the
+flows toward it, its passes render, the tunnel NAT and the hub's forward chain follow, and nothing is
+derived back toward the site ([model/policy.md](model/policy.md#the-appliances-own-inbound-set)).
+On a spoke's side it is what the spoke routes back into the tunnel. The product renders the
+appliance's WireGuard on neither end yet: the GUI peer's allowed addresses are the operator's edit,
+and stating a segment in the model does not install the route.
+
 Inputs. `wireguard_spoke`: bound `_config`; `_interface`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
 bound `_kit_prefix`, `_textfile_dir`; `_grace`, `_interval`, `_port`, `_comment` and the paths by level.
 Metrics: `wg_fallback_open{interface,port}`, `wg_fallback_handshake_age_seconds{interface}`.
@@ -437,6 +445,7 @@ refreshes it, and nothing alerts on the box's copy.
 | an `ikev2` or `wireguard` service `provided_by` the appliance on its uplink, and a flow to it | `services.yml`, `policy.yml` | model | the WAN listeners, on the uplink's interface |
 | a forward with `via: <fw>` | `services.yml` | model | a port forward; into a tunnel also a source NAT on it; on a service `provided_by` the box, its own port remap (another `port` than the endpoint's); `segment` as a list takes it on each segment's interface |
 | a spoke's wireguard peer entry for the box, `allowed` | `hosts/<spoke>.yml` | model | what the spoke routes back; a pass from any other prefix is masqueraded on the tunnel, and the spoke's own firewall admits the box's tunnel address for that flow |
+| the box's wireguard peer entry for a spoke, `allowed` | `hosts/<box>.yml` | model | the segments behind the spoke (a hub's bridge): flows toward them cross the box and are masqueraded on the tunnel; nothing from them is derived toward the site. The GUI peer's allowed addresses stay the operator's edit |
 | a `public` segment the appliance holds an address on | `segments.yml`, `attachments/` | model | where `outbound` masquerades |
 | `portal.zone_id` | `segments.yml` | int | the zone whose table a `{portal}` source names; default 0 |
 

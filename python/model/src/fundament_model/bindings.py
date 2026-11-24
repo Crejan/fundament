@@ -86,7 +86,7 @@ from .people import (
     unrendered_grants,
     watched_groups,
 )
-from .policy import admin_sources, flows_to, group_prefixes, nat
+from .policy import admin_sources, flows_to, group_prefixes, nat, peer_routed_segments
 from .query import (
     ResolverChoice,
     classes_of,
@@ -109,7 +109,7 @@ from .query import (
     share_server,
     shares_for_class,
 )
-from .resolve import host_addresses, site_addresses, site_names
+from .resolve import host_addresses, router, site_addresses, site_names
 from .servers import resolvers, search_list, time_servers
 
 
@@ -1355,6 +1355,36 @@ def _hub_estate(site: Site, host: str) -> Any:
                 None)
 
 
+def _hub_forwards(site: Site, host: str, tunnel: Any) -> list[dict[str, Any]]:
+    """The paths through the hub: the node pool to its destinations; and, on a bridge the hub
+    gateways that an appliance's WireGuard peer routes, each guest address from the site's
+    sources its flows admit, as they arrive there (`host_rules`). Tunnel to bridge only: the
+    bridge's own prefix is never a source, and the reply rides the established rule."""
+    paths: dict[str, list[str]] = {
+        d: [tunnel.prefix] for d in (tunnel.destinations if tunnel is not None else ())}
+    addrs = site_addresses(site)
+    own = {f"{a.address}/32" for a in host_addresses(addrs, host) if a.address}
+    site4 = [s.prefix for s in site.segments.values() if s.prefix is not None]
+    for seg in peer_routed_segments(site):
+        gate = router(site, addrs, seg)
+        if gate is None or gate.owner != host:
+            continue
+        bridge = site.segments[seg].prefix
+        for member in sorted({a.owner for a in addrs if a.segment == seg and a.owner != host}):
+            for rule in host_rules(site, member):
+                if rule.family != 4 or rule.action != "allow":
+                    continue
+                sources = [s for s in rule.sources if s not in own and (
+                    n := ipaddress.ip_network(s)).version == 4 and not n.overlaps(bridge)
+                    and any(n.subnet_of(p) for p in site4 if p.version == 4)]
+                for d in rule.destinations:
+                    if sources and ipaddress.ip_network(d).subnet_of(bridge):
+                        paths.setdefault(d, []).extend(
+                            s for s in sources if s not in paths.get(d, ()))
+    return [{"dest": d.removesuffix("/32"), "from": paths[d]}
+            for d in sorted(paths, key=ipaddress.ip_network)]
+
+
 def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
@@ -1381,9 +1411,7 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
         "cloud_hub_firewall_spoke_subnet": tunnel.prefix if tunnel is not None else Refusal(
             f"host {host}: no estate anchors on this host; the node pool has no prefix"),
         "cloud_hub_firewall_admin_sources": [p for p in admin_sources(site) if ":" not in p],
-        "cloud_hub_firewall_forward_allow": [
-            {"dest": d.removesuffix("/32"), "from": [tunnel.prefix]}
-            for d in (tunnel.destinations if tunnel is not None else ())],
+        "cloud_hub_firewall_forward_allow": _hub_forwards(site, host, tunnel),
         "cloud_hub_firewall_metrics_sources": sorted(p for p in sources if ":" not in p),
     }
 

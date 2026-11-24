@@ -440,7 +440,9 @@ container or VM `placement`, and:
   order) and on a `wireguard` interface `listen_port` and `peers` (`[{host,
   allowed: [segment], endpoint?: {segment}, keepalive?}]`: the peer host has
   a wireguard interface, `allowed` segments route to it, `endpoint` is the
-  segment it is dialled on).
+  segment it is dialled on). `allowed` is a route, never a pass: on an
+  appliance it lets flows toward a segment behind the peer cross it, and
+  derives nothing back.
 - `names`: list of `{name, at?, retired?, public?}`: extra names under the
   base domain, at one of the host's attachments, by default its only one on
   a segment with a pool. `retired` keeps a name so nobody takes it; nobody
