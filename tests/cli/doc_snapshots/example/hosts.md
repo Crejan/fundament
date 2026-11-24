@@ -184,6 +184,7 @@
 | OS | rhel-9 |
 | Placement | on [hv1](hv1.md), id 203; disk 16, memory 4096, vcpus 2; storage guests |
 | Provides | directory, node-metrics, sshd |
+| Firewall | [rule set](../firewall/dir1.md) |
 
 ## Interfaces
 
@@ -295,6 +296,7 @@
 | Hardware | generic-server: Example Systems ES-1100, example-cpu16, 65536 MiB |
 | Guests | [store](store.md), [jump](jump.md), [dir1](dir1.md), [acme1](acme1.md), [vm1](vm1.md) |
 | Provides | netboot, node-metrics, sshd |
+| Firewall | [rule set](../firewall/hv1.md), not enforced: no role writes this host's firewall |
 
 ## Interfaces
 
@@ -410,6 +412,7 @@
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 202; disk 4, memory 512, vcpus 1; storage guests |
 | Provides | bastion, node-metrics, proxy, seats, sshd, wiki |
+| Firewall | [rule set](../firewall/jump.md) |
 
 ## Interfaces
 
@@ -574,6 +577,7 @@
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 201; disk 8, memory 2048, startup {'order': 1, 'up': 30, 'down': None}, swap 512, vcpus 2; storage guests; image debian-ct |
 | Provides | files, handbook, login, logs, metrics, node-metrics, sshd |
+| Firewall | [rule set](../firewall/store.md) |
 
 ## Interfaces
 

@@ -21,7 +21,7 @@
 | Provides | {{ h.services | join(", ") }} |
 {% endif %}
 {% if h.firewall %}
-| Firewall | [rule set](../firewall/{{ h.name }}.md) |
+| Firewall | [rule set](../firewall/{{ h.name }}.md){% if h.unenforced %}, not enforced: {{ h.unenforced }}{% endif %} |
 {% endif %}
 {% if h.interfaces %}
 

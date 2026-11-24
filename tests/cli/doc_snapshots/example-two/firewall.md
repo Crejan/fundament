@@ -94,7 +94,9 @@ rules in sequence, first match wins.
 # Firewall: hv1
 
 The host's inbound rule set as `policy.flows_to` derives it for every host firewall
-(the host's own renderer); ICMP stays with the firewall's own defaults where the renderer has them.
+(no role); ICMP stays with the firewall's own defaults where the renderer has them.
+
+Not enforced: no role writes this host's firewall. `policy.lock` leaves these rules out.
 
 | Flow | Action | Family | Proto | Ports | From | To | Order | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -118,7 +120,9 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 # Firewall: hv2
 
 The host's inbound rule set as `policy.flows_to` derives it for every host firewall
-(the host's own renderer); ICMP stays with the firewall's own defaults where the renderer has them.
+(no role); ICMP stays with the firewall's own defaults where the renderer has them.
+
+Not enforced: no role writes this host's firewall. `policy.lock` leaves these rules out.
 
 | Flow | Action | Family | Proto | Ports | From | To | Order | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -142,14 +146,14 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 # Firewall: jump
 
 The host's inbound rule set as `policy.flows_to` derives it for every host firewall
-(the host's own renderer); ICMP stays with the firewall's own defaults where the renderer has them.
+(fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the renderer has them.
 
 No flow reaches this host.
 <!-- firewall/quorum.md -->
 # Firewall: quorum
 
 The host's inbound rule set as `policy.flows_to` derives it for every host firewall
-(the host's own renderer); ICMP stays with the firewall's own defaults where the renderer has them.
+(fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the renderer has them.
 
 | Flow | Action | Family | Proto | From | To | Order | Source |
 |---|---|---|---|---|---|---|---|
@@ -159,7 +163,7 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 # Firewall: store
 
 The host's inbound rule set as `policy.flows_to` derives it for every host firewall
-(the host's own renderer); ICMP stays with the firewall's own defaults where the renderer has them.
+(fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the renderer has them.
 
 | Flow | Action | Family | Proto | Ports | From | To | Order | Source |
 |---|---|---|---|---|---|---|---|---|

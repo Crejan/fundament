@@ -147,6 +147,7 @@
 | Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
 | Guests | [store](store.md), [jump](jump.md), [quorum](quorum.md) |
 | Provides | logs, mesh, netboot, resolver, sshd, time |
+| Firewall | [rule set](../firewall/hv1.md), not enforced: no role writes this host's firewall |
 
 ## Interfaces
 
@@ -227,6 +228,7 @@
 | OS | debian-12 |
 | Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
 | Provides | cloud-names, lab-names, signer, sshd |
+| Firewall | [rule set](../firewall/hv2.md), not enforced: no role writes this host's firewall |
 
 ## Interfaces
 
@@ -302,6 +304,7 @@
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 202; disk 4, memory 512, vcpus 1 |
 | Provides | jump-seat, sshd |
+| Firewall | [rule set](../firewall/jump.md) |
 
 ## Interfaces
 
@@ -403,6 +406,7 @@
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 250; disk 2, memory 256, vcpus 1; storage local |
 | Provides | quorum, sshd |
+| Firewall | [rule set](../firewall/quorum.md) |
 
 ## Interfaces
 
@@ -466,6 +470,7 @@
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 201; disk 8, memory 2048, vcpus 2 |
 | Provides | chat, nfsfiles, smbfiles, sshd |
+| Firewall | [rule set](../firewall/store.md) |
 
 ## Interfaces
 

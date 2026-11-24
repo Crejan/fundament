@@ -25,6 +25,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from fundament_model import ModelError, load_site
 from fundament_model.entities import Site
+from fundament_model.firewalls import firewall_role
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import site_directory
 
@@ -115,10 +116,9 @@ def firewall(env: Environment, site: Site) -> Pages:
                                          plan=views.appliance_plan(site, h))
              for h in appliances}
     for h in others:
-        roles = {r["role"] for r in views.host_page(site, h)["roles"]}
-        renderer = views.HOST_FIREWALL_ROLE if views.HOST_FIREWALL_ROLE in roles \
-            else "the host's own renderer"
-        pages[f"firewall/{h}.md"] = _render(env, "hostfw.md.j2", host=h, renderer=renderer,
+        pages[f"firewall/{h}.md"] = _render(env, "hostfw.md.j2", host=h,
+                                            renderer=firewall_role(site, h) or "no role",
+                                            unenforced=views.firewall_state(site, h),
                                             rules=views.host_rules(site, h))
     return pages
 

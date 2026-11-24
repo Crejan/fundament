@@ -10,6 +10,8 @@ One line per fact, every line `<kind> <host> ... from <sources> ...`:
 
 - `host`: an inbound rule of a host firewall, its sources as they arrive there
   (`masquerade.host_rules`); `to` only where a destination is not the host's own address.
+  Only a host on which a role writes the firewall has these; `host <name> firewall off`
+  where that role leaves it off, so switching it on is a difference of the lock.
 - `router`: a rule of an appliance's own rule set (`flows_between_segments(own=...)`), `in`
   its ingress segment, `out` for the box's own traffic, `any` for every interface.
 - `snat`: an appliance's outbound NAT row (`opnsense.outbound`), where the outbound area
@@ -34,6 +36,7 @@ from typing import Any
 from . import opnsense
 from .derived import proposed
 from .entities import Site
+from .firewalls import firewall_off, firewall_role
 from .masquerade import host_rules
 from .policy import Rule, flows_between_segments, nat
 from .profile_table import converge_areas, role_list
@@ -139,8 +142,9 @@ def _nat_lines(site: Site, host: str, kinds: tuple[str, ...]) -> list[tuple[str,
 
 
 def lock_lines(site: Site) -> list[str]:
-    """The site's applied rule set as lock lines, sorted: the hosts whose firewall the
-    converge writes (as the firewall pages list them), the appliances it configures."""
+    """The site's applied rule set as lock lines, sorted: the hosts on which a role writes the
+    firewall (`firewalls.firewall_role`), one line more where
+    it leaves that firewall off, and the appliances the converge configures."""
     parts: list[tuple[str, str, str]] = []
     for name in sorted(site.hosts):
         roles = {r.role for r in role_list(site, name)}
@@ -150,11 +154,15 @@ def lock_lines(site: Site) -> list[str]:
             parts += _snat_lines(site, name) if "outbound" in areas else []
             parts += _nat_lines(site, name, ("dnat",)) if "forward" in areas else []
         elif roles and site.hosts[name].kind not in ("appliance", "device"):
-            parts += _host_lines(site, name) + _nat_lines(site, name, ("masquerade", "dnat"))
+            if firewall_role(site, name) is not None:
+                parts += _host_lines(site, name)
+                if firewall_off(site, name) is not None:
+                    parts.append((f"host {name} firewall off", "", ""))
+            parts += _nat_lines(site, name, ("masquerade", "dnat"))
     merged: dict[tuple[str, str], set[str]] = {}
     for head, sources, tail in parts:
-        merged.setdefault((head, tail), set()).update(sources.split(","))
-    return sorted(f"{head} from {_merge(sources)}{tail}"
+        merged.setdefault((head, tail), set()).update(sources.split(",") if sources else ())
+    return sorted(f"{head} from {_merge(sources)}{tail}" if sources else head
                   for (head, tail), sources in merged.items())
 
 

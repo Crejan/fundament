@@ -3,6 +3,7 @@ site roles' check and the release pin as findings (exit 1), nothing to report (e
 
 from __future__ import annotations
 
+import importlib
 import shutil
 from pathlib import Path
 
@@ -20,10 +21,15 @@ ROLE = Path("collections", "ansible_collections", "example", "site", "roles")
 
 
 @pytest.fixture
-def site(tmp_path: Path) -> Path:
-    """The fixture site without its three findings: the automation key's public half written,
+def site(tmp_path: Path, monkeypatch) -> Path:
+    """The fixture site without its four findings: the automation key's public half written,
     the laptop no rule reaches (the unreachable-host contract's) parked, the policy.lock
-    written."""
+    written, and the hypervisor's unenforced rules (no role writes a hypervisor's firewall,
+    so no site value removes that finding) left out."""
+    inventory = importlib.import_module("fundament_model.inventory")
+    found = inventory.firewall_findings
+    monkeypatch.setattr(inventory, "firewall_findings",
+                        lambda s: [x for x in found(s) if not x.startswith("host hv1: ")])
     shutil.copytree(EXAMPLE, tmp_path / "example")
     half = tmp_path / "example" / "public" / "site" / "automation-key.pub"
     half.parent.mkdir(parents=True)
@@ -64,7 +70,7 @@ def test_a_lock_the_model_differs_from_is_a_finding(site, capsys):
                             if " flow scrape " not in line))
     assert check_cmd.main([str(site)]) == 1
     out = capsys.readouterr().out
-    assert out.startswith("finding: policy.lock: 10 rules added, 0 removed, 0 sources changed")
+    assert out.startswith("finding: policy.lock: 9 rules added, 0 removed, 0 sources changed")
 
 
 def test_every_model_problem_at_once_is_exit_2(site, capsys):

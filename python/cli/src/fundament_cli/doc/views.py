@@ -34,6 +34,7 @@ from fundament_model.derived import APPLIED, COVERED, OFF, implicit_flows
 from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import AT_HOST, Flow, Ref, Site
 from fundament_model.errors import ModelError
+from fundament_model.firewalls import firewall_off, firewall_role
 from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
 from fundament_model.people import active_grants
@@ -44,7 +45,6 @@ from fundament_model.sources import ref_sources
 from .mermaid import Diagram
 
 APPLIANCE_ROLE = "fundament.network.opnsense_converge"
-HOST_FIREWALL_ROLE = "fundament.linux.ufw_base"
 # A flow without a `category` is drawn under its derivation's origin, a declared one here.
 UNCATEGORISED = "general"
 
@@ -324,7 +324,8 @@ def host_page(site: Site, name: str) -> dict[str, Any]:
                     "sec": m.sec} for m in sorted(mounts.values(), key=lambda m: m.path)],
         "backups": [{"name": b.name, "target": f"{b.target[0]} {b.target[1]}",
                      "schedule": b.schedule} for b in backups_on(site, name)],
-        "firewall": any(r.role in (APPLIANCE_ROLE, HOST_FIREWALL_ROLE) for r in roles),
+        "firewall": name in (pages := firewall_hosts(site))[0] or name in pages[1],
+        "unenforced": firewall_state(site, name),
     }
 
 
@@ -394,7 +395,7 @@ def host_rules(site: Site, host: str) -> dict[str, Any]:
 
 
 def firewall_hosts(site: Site) -> tuple[list[str], list[str]]:
-    """(appliances the converge configures, hosts with a host firewall of their own)."""
+    """(appliances the converge configures, converged hosts with a host rule set)."""
     appliances, hosts = [], []
     for name in sorted(site.hosts):
         roles = {r.role for r in role_list(site, name)}
@@ -404,6 +405,15 @@ def firewall_hosts(site: Site) -> tuple[list[str], list[str]]:
                 and site.hosts[name].kind not in ("appliance", "device"):
             hosts.append(name)
     return appliances, hosts
+
+
+def firewall_state(site: Site, host: str) -> str:
+    """Why the host's rule set is not enforced; empty where a role writes it and it is on."""
+    if site.hosts[host].kind in ("appliance", "device"):
+        return ""
+    if firewall_role(site, host) is None:
+        return "no role writes this host's firewall"
+    return "the firewall is off" if firewall_off(site, host) is not None else ""
 
 
 # --- services and people -------------------------------------------------------------------

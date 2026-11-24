@@ -22,6 +22,7 @@ from .derived import implicit_findings
 from .entities import HOST_KINDS, MANAGED, Site
 from .entitlements import entitlement_findings
 from .errors import ModelError
+from .firewalls import class_port_surplus, firewall_findings
 from .guests import connection, operator_run
 from .load_storage import open_nfs_shares
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
@@ -472,8 +473,10 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`derived.implicit_findings`), the agents' hosts without their host key's public half
     (`approvals.approval_findings`), the appliances whose tunnel source NAT nothing configures
     (`masquerade.tunnel_nat_unconfigured`), the rights in force that admit nobody
-    (`entitlements.entitlement_findings`). One fact a role refuses several of its inputs for, or
-    a binding refuses with a finding's own text, is one line."""
+    (`entitlements.entitlement_findings`), the hosts whose rendered rules no firewall enforces
+    (`firewalls.firewall_findings`) and the service ports a flow to a class opens wider than the
+    service's flows (`firewalls.class_port_surplus`). One fact a role refuses several of its
+    inputs for, or a binding refuses with a finding's own text, is one line."""
     return tuple(dict.fromkeys(
         tuple(f.line for f in unreachable_targets(site).values()) + tuple(
             why for found in refused_inputs(site).values() for why in found.values()) + tuple(
@@ -481,7 +484,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
         + tuple(idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site)) + tuple(
             carrier_key_findings(site).values()) + tuple(implicit_findings(site)) + tuple(
             approval_findings(site)) + tuple(tunnel_nat_unconfigured(site))
-        + tuple(entitlement_findings(site))))
+        + tuple(entitlement_findings(site)) + tuple(firewall_findings(site))
+        + tuple(class_port_surplus(site))))
 
 
 def carrier_key_findings(site: Site) -> dict[str, str]:
