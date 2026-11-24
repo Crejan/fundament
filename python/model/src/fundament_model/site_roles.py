@@ -40,7 +40,8 @@ COLLECTIONS = "collections"
 # fix-3: the site.yml key naming a collections directory the sites of one repository share.
 SITE_ROLES = "site_roles"
 ANSIBLE_COLLECTIONS = "ansible_collections"
-# A path component: plain, so no `{{` reaches a controller-side path, never a dot file.
+# A path component: plain, so no `{{` reaches a controller-side path. A name with a leading
+# dot is a tool's or an editor's and is skipped by every walk here, never read as a role.
 COMPONENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 COLLECTION_FILES = frozenset({"galaxy.yml", "README.md"})
 ROLE_FILES = frozenset({"README.md"})
@@ -89,8 +90,9 @@ def _dir_allowed(parts: tuple[str, ...]) -> bool:
 
 def _path_problems(root: Path) -> Iterator[str]:
     for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
         here = Path(folder).relative_to(root).parts
-        for name in sorted(dirs + files):
+        for name in sorted(dirs + [f for f in files if not f.startswith(".")]):
             parts, rel = (*here, name), "/".join((*here, name))
             path = Path(folder) / name
             if not COMPONENT.fullmatch(name):
@@ -176,6 +178,8 @@ def _tree(root: Path) -> list[str]:
     if problems:  # the role checks read files; nothing outside the allow-list is opened
         return problems
     for role_dir in sorted(root.glob(f"{ANSIBLE_COLLECTIONS}/*/*/roles/*")):
+        if any(part.startswith(".") for part in role_dir.relative_to(root).parts):
+            continue
         namespace, collection, short = role_dir.parts[-4], role_dir.parts[-3], role_dir.name
         name = f"{namespace}.{collection}.{short}"
         if not ROLE.fullmatch(name):

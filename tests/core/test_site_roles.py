@@ -146,6 +146,18 @@ def test_the_tree_check_refuses_by_path_and_content(copy, rel, text, problem):
     assert any(problem in p for p in problems), problems
 
 
+def test_a_dot_directory_under_the_site_roles_is_not_a_role(copy):
+    for rel in (ROLES / ".claude" / ".cc-writes", ROLES / "realtime" / ".cache",
+                ROLES.parent / ".x"):
+        (copy / rel).mkdir(parents=True)
+    _write(_role(copy) / "tasks" / ".swp", "")
+    before = tree_problems(copy / "collections")
+    assert before == [], before
+    (copy / ROLES / "Bad Name").mkdir()
+    assert any("Bad Name" in p and "more than letters" in p
+               for p in tree_problems(copy / "collections"))
+
+
 def test_the_tree_check_requires_an_argument_spec(copy):
     (_role(copy, "site_diag") / "meta" / "argument_specs.yml").unlink()
     assert any("no meta/argument_specs.yml" in p for p in tree_problems(copy / "collections"))
