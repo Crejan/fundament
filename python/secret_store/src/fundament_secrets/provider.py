@@ -108,6 +108,11 @@ class Provider(ABC):
         the store's path rule. A provider without a local path has none."""
         return ()
 
+    def prepare_write(self) -> None:
+        """Repair what an interrupted write left, as `put` would, so that the reads a caller
+        runs ahead of a write (`exists`, `list`) see the repaired store; none by default."""
+        return None
+
     @abstractmethod
     def status(self, *, remote: bool = False) -> Status: ...
 

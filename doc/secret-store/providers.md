@@ -4,6 +4,10 @@ A provider type is a class registered in `fundament.secrets.providers`
 (`fundament_secrets.provider`). It moves bytes and nothing else: `status`,
 `get`, `exists`, `put(replace=) -> bool` (`False` when a replace met
 identical bytes and nothing changed), `list`, `delete`, and its `limits`.
+`prepare_write` (a no-op unless the provider overrides it) repairs what
+an interrupted write left, as its `put` would: `Store.put`, `init` and
+`put_minted` call it before the reads they run ahead of the write, so
+those reads see the repaired store.
 A `put` that raises did not complete; that does not say whether the value
 was stored (an interrupt after the push leaves it on the remote,
 `NotPushed(committed=True)` leaves it committed locally). A caller that
@@ -371,8 +375,9 @@ git dir and for a detached HEAD, and when one is there it takes the lock.
 A live transaction rebases only under the exclusive lock, so a state still
 seen under the lock is no live run's:
 
-- the store's own dead rebase: a write takes the lock exclusive, aborts
-  it, removes the marker and goes on; a read is denied naming `git rebase
+- the store's own dead rebase: a write (`put`, `rm`, `init`, a minted
+  value, each through `prepare_write` or the transaction) takes the lock
+  exclusive, aborts it, removes the marker and goes on; a read is denied naming `git rebase
   --abort` and the marker's removal, or the next write, which does both;
 - an unbound rebase: never aborted; reads and writes are denied naming
   `git rebase --abort` and the marker's removal, or, for an operator who

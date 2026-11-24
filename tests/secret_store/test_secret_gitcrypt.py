@@ -270,6 +270,77 @@ def test_store_over_git_crypt(world, tmp_path):
     assert {f.ref for f in store.check() if "missing" in f.problem} == {"account/svc-a/keytab"}
 
 
+def test_a_put_after_an_interrupted_write_repairs_and_stores(world, tmp_path):
+    """Each state a dead write leaves that a write repairs (the store's own rebase, a
+    marker without a rebase, a commit not pushed), then a write through the Store: put,
+    init and put_minted each repair it and land, where a read is still refused."""
+    from secret_fakes import SLOTS
+
+    from fundament_secrets import SiteView, Store, StoreConfig, gitcrypt
+
+    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"),
+                    {"host": frozenset({"h1"}), "service": frozenset({"idp"}),
+                     "account": None}, SLOTS)
+    provider = world.provider(world.a)
+    store = Store(view, {"git-crypt": provider})
+    gitdir = Path(f"{world.a}.gitdir")
+    editor = tmp_path / "killed-editor"
+    stand_in(editor, "#!/bin/sh\nprintf '%s\\n' \"$NONCE\" > \"$STATE\"\n"
+             "printf 'break\\n' > \"$1\"\n")
+
+    def dead_rebase() -> None:
+        """A run killed inside its rebase: marker, nonce in the state directory, stopped."""
+        world.provider(world.b).put(R(f"site/other-{len(world.log())}"), b"o")
+        world.git(world.a, "fetch", "-q")
+        nonce = gitcrypt._mark(gitcrypt._Git(world.a))
+        subprocess.run(["git", "rebase", "-q", "-i", "@{upstream}"], cwd=world.a, check=True,
+                       capture_output=True,
+                       env={**os.environ, "GIT_SEQUENCE_EDITOR": str(editor), "NONCE": nonce,
+                            "STATE": str(gitdir / "rebase-merge" / gitcrypt.NONCE)})
+        assert provider._interrupted(gitcrypt._Git(world.a)) == "ours"
+        with pytest.raises(StoreDenied, match="the next write"):
+            store.list()
+
+    def stale_marker() -> None:
+        gitcrypt._mark(gitcrypt._Git(world.a))
+
+    def unpushed() -> None:
+        """A run whose push failed after its commit (the remote went down meanwhile)."""
+        down = world.root / "down.git"
+        ref = R(f"site/pending-{len(world.log())}")
+        push = provider._push
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(provider, "_push", lambda git, branch: (world.remote.rename(down),
+                                                                  push(git, branch))[1])
+            with pytest.raises(NotPushed, match="committed, not pushed"):
+                provider.put(ref, b"p")
+        down.rename(world.remote)
+
+    writes = {
+        "put": lambda: store.put("host/h1/bmc-login", b'{"user": "u", "password": "p"}\n',
+                                 replace=True),
+        "init": lambda: store.init("host/h1/ssh-host-key"),
+        "put_minted": lambda: store.put_minted("account/svc-a/keytab", b"k", replace=False),
+    }
+    for state in (dead_rebase, stale_marker, unpushed):
+        for name, write in writes.items():
+            state()
+            write()
+            assert not (gitdir / "rebase-merge").exists(), (state.__name__, name)
+            assert not (gitdir / gitcrypt.REBASING).exists(), (state.__name__, name)
+            assert clean(world, world.a) and head(world, world.a) == world.tip(), \
+                (state.__name__, name)
+            if name != "put":
+                store.delete({"init": "host/h1/ssh-host-key",
+                              "put_minted": "account/svc-a/keytab"}[name])
+    tree = world.git(world.root, "--git-dir", str(world.remote), "ls-tree", "-r",
+                     "--name-only", "main").stdout.split()
+    for ref in (p for p in tree if p.startswith(("host/", "site/", "account/"))):
+        blob = subprocess.run(["git", "--git-dir", str(world.remote), "cat-file", "blob",
+                               f"main:{ref}"], capture_output=True, check=True).stdout
+        assert blob[:len(HEADER)] == HEADER, ref
+
+
 def head(world, clone: Path) -> str:
     return world.git(clone, "rev-parse", "HEAD").stdout.strip()
 

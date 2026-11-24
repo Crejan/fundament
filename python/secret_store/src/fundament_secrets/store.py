@@ -114,9 +114,13 @@ class Store:
         """A ref may not be a prefix of another: a file store holds `a` as a file and `a/b`
         under a directory `a`, and the two cannot both exist. Only the provider the ref is
         routed to is asked: a ref's provider depends on the ref alone, so a routed provider
-        that is unconfigured on this controller never blocks a write elsewhere."""
+        that is unconfigured on this controller never blocks a write elsewhere. A write's
+        check: the provider first repairs what an interrupted write left, which its list, a
+        read, would refuse."""
         first = "/".join(ref.parts[:2])
-        for other in self.provider(ref).list(first):
+        provider = self.provider(ref)
+        provider.prepare_write()
+        for other in provider.list(first):
             if other != ref and (under(other, ref) or under(ref, other)):
                 raise RefError(f"{ref}: collides with {other}; a ref cannot be a prefix of "
                                "another")
@@ -164,10 +168,9 @@ class Store:
         if gen.kind != slot.kind:
             raise KindError(f"{ref}: generator {gen.name} stores {gen.kind}, the slot is "
                             f"{slot.kind}")
-        provider = self.provider(ref)
-        if provider.exists(ref):
-            raise SecretExists(f"{ref}: exists; init is create-only")
         self._collision(ref)
+        if self.provider(ref).exists(ref):
+            raise SecretExists(f"{ref}: exists; init is create-only")
         public_file = self.public_path(ref)
         if public_file.exists():
             raise SecretExists(f"{ref}: {public_file} exists without its private ref; "

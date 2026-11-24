@@ -506,6 +506,9 @@ class GitCrypt(Provider):
 
     # -- writes -------------------------------------------------------------------------
 
+    def prepare_write(self) -> None:
+        self._ready(write=True)
+
     def put(self, ref: Ref, data: bytes, *, replace: bool = False) -> bool:
         return self._transaction("replace" if replace else "put", ref, data)
 
