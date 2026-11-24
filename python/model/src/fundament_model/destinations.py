@@ -6,9 +6,19 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from .entities import FQDN, INTERNET, MULTICAST, Flow, FlowPort, PortRange, Site
+from .entities import (
+    CLASS_INTERFACE,
+    FQDN,
+    INTERNET,
+    MULTICAST,
+    Flow,
+    FlowPort,
+    PortRange,
+    Ref,
+    Site,
+)
 from .memo import per_site
-from .query import endpoint_segments, providers
+from .query import endpoint_segments, hosts_with_class, providers
 from .resolve import host_addresses, site_addresses
 from .sources import Network
 
@@ -57,6 +67,25 @@ def segment_dests(site: Site, flow: Flow, host: str) -> list[Dest]:
             for d in host_dests(site, host, [flow.target.name], p.ports, p.proto, p.icmp_types)]
 
 
+def interface_dests(site: Site, flow: Flow, host: str, name: str) -> list[Dest]:
+    """A host's port narrowed to the flow's ports: its addresses, or the port alone where it
+    has none."""
+    return [d for p in flow_ports(flow) for d in (
+        host_dests(site, host, None, p.ports, p.proto, p.icmp_types, interface=name)
+        or [Dest(None, net, p.ports, p.proto, host, p.icmp_types, anywhere=True)
+            for net in (ANY4, ANY6)])]
+
+
+def class_interfaces(site: Site, ref: Ref, host: str) -> list[str]:
+    """The host's interfaces a `{interface: {class, role}}` target names: of that role, on a
+    host of that class, not sealed."""
+    cls, _, role = ref.name.partition("/")
+    if host not in hosts_with_class(site, cls):
+        return []
+    return [i.name for i in site.hosts[host].interfaces or ()
+            if i.role == role and not i.sealed]
+
+
 @dataclass(frozen=True)
 class ForwardPath:
     published: Dest  # the via host's address on the forward's segment, on the forward's port
@@ -101,7 +130,8 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
     """Every destination of the flow, its narrowing (hosts, endpoints, segments, ports)
     applied: a service's provider addresses per endpoint and its non-appliance forwards' published
     addresses, a segment's prefixes (a narrowed
-    flow's hosts' addresses there), an interface's addresses (or the interface alone), the
+    flow's hosts' addresses there), every address of a class's hosts, an interface's
+    addresses (or the interface alone; a class's interfaces of a role alone), the
     internet per family, a foreign row's prefixes, a multicast group, a host name per family
     (outside the site, its addresses the appliance's to resolve)."""
     target = flow.target
@@ -123,9 +153,14 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
         return [Dest(INTERNET, net, None, "any", None) for net in (ANY4, ANY6)]
     if target.kind == "interface":
         host, _, name = target.name.partition("/")
-        found = host_dests(site, host, None, None, "any", interface=name)
-        return found or [Dest(None, net, None, "any", host, anywhere=True)
-                         for net in (ANY4, ANY6)]
+        return interface_dests(site, flow, host, name)
+    if target.kind == "class":
+        return [d for host in hosts_with_class(site, target.name) for p in flow_ports(flow)
+                for d in host_dests(site, host, None, p.ports, p.proto, p.icmp_types)]
+    if target.kind == CLASS_INTERFACE:
+        return [d for host in hosts_with_class(site, target.name.partition("/")[0])
+                for name in class_interfaces(site, target, host)
+                for d in interface_dests(site, flow, host, name)]
     if target.kind == FQDN:
         return [Dest(INTERNET, net, p.ports, p.proto, None, p.icmp_types, fqdn=target.name)
                 for net in (ANY4, ANY6) for p in flow_ports(flow)]

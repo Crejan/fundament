@@ -14,6 +14,7 @@ from .entities import (
     ANY,
     AT_HOST,
     AT_ROUTER,
+    CLASS_INTERFACE,
     FLOW_PLACES,
     ORDERS,
     SITE_CALLERS,
@@ -60,8 +61,8 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
                         ("group", "segment", "host", "address", "foreign", "portal"))
         to, narrowing = _narrowing(c, raw["to"], f"{where} to")
         target = ref_of(c, to, f"{where} to",
-                        ("service", "segment", "internet", "interface", "foreign", "multicast",
-                         "fqdn"))
+                        ("service", "segment", "class", "internet", "interface", "foreign",
+                         "multicast", "fqdn"))
         action = c.text(raw, "action", where, choices=ACTIONS)
         order = c.text(raw, "order", where, default="normal", choices=ORDERS)
         if source and target and action and order:
@@ -115,13 +116,15 @@ def _places(c: Check, raw: dict, where: str, source: Ref | None) -> tuple[str, .
 
 
 def _flow_ports(c: Check, raw: dict, target: Ref | None, where: str) -> tuple[FlowPort, ...]:
-    """fix-a: `ports`, a flow to a whole segment, a foreign row, a multicast group or a host
-    name narrowed; a service has its endpoints for that."""
+    """fix-a: `ports`, a flow to a whole segment, a class, an interface, a foreign row, a
+    multicast group or a host name narrowed; a service has its endpoints for that."""
     if "ports" not in raw:
         return ()
-    if target is not None and target.kind not in ("segment", "foreign", "multicast", "fqdn"):
-        c.add(f"{where}: ports narrow a flow to a segment, a foreign row, a multicast group "
-              f"or a host name; a {target.kind} says its own")
+    if target is not None and target.kind not in ("segment", "class", "interface",
+                                                  CLASS_INTERFACE, "foreign", "multicast",
+                                                  "fqdn"):
+        c.add(f"{where}: ports narrow a flow to a segment, a class, an interface, a foreign "
+              f"row, a multicast group or a host name; a {target.kind} says its own")
         return ()
     rows = raw["ports"]
     if not isinstance(rows, list) or not rows:

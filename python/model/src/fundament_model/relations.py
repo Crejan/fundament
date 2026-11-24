@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from .destinations import destinations
-from .entities import ICMP_FAMILY, INTERNET, Flow, PortRange, Ref, Site
+from .entities import CLASS_INTERFACE, ICMP_FAMILY, INTERNET, Flow, PortRange, Ref, Site
 from .errors import ModelError
 from .query import endpoint_segments, ssh_service
 from .resolve import Address, host_addresses
@@ -128,6 +128,9 @@ def ref_text(ref: Ref) -> str:
     if ref.kind == "address":
         host, _, seg = ref.name.partition("/")
         return f"{{host: {host}, segment: {seg}}}"
+    if ref.kind == CLASS_INTERFACE:
+        cls, _, role = ref.name.partition("/")
+        return f"{{interface: {{class: {cls}, role: {role}}}}}"
     return f"{{{ref.kind}: {ref.name}}}"
 
 

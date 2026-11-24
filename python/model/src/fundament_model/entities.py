@@ -588,6 +588,9 @@ class Interface:
     # (a licence hostid on two L2 domains), and the reason; never a default
     shared_mac: bool = False
     why: str | None = None
+    # A field port with an isolated foreign device behind it: a flow to the class's field
+    # interfaces passes it by, so only a row to this interface admits anything there.
+    sealed: bool = False
 
 
 @dataclass(frozen=True)
@@ -760,11 +763,16 @@ class Service:
 
 @dataclass(frozen=True)
 class Ref:
-    """A reference by kind: group, segment, host, service, internet, foreign, interface
-    (name `<host>/<interface>`), multicast (a group address), fqdn (a host name), or portal
-    (a segment whose captive portal signed the client in)."""
+    """A reference by kind: group, segment, host, service, class, internet, foreign, interface
+    (name `<host>/<interface>`), class-interface (`<class>/<role>`), multicast (a group
+    address), fqdn (a host name), or portal (a segment whose captive portal signed the client
+    in)."""
     kind: str
     name: str
+
+
+# A flow target: every interface of one role on the hosts of one class (name `<class>/<role>`).
+CLASS_INTERFACE = "class-interface"
 
 
 # fix-a: where a flow renders: on the segment appliance, on the hosts' own firewalls.

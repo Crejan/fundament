@@ -17,12 +17,21 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 
 from .derived import DERIVED_ORDER, rendered_flows
-from .destinations import ANY4, ANY6, Dest, destinations, segment_dests
+from .destinations import (
+    ANY4,
+    ANY6,
+    Dest,
+    class_interfaces,
+    destinations,
+    interface_dests,
+    segment_dests,
+)
 from .entities import (
     ADMIN_SOURCES,
     ANY,
     AT_HOST,
     AT_ROUTER,
+    CLASS_INTERFACE,
     ICMP_FAMILY,
     INTERNET,
     MULTICAST,
@@ -202,8 +211,9 @@ def _ordered(site: Site, rules: list[Rule]) -> list[Rule]:
 def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> list[Rule]:
     """The host's inbound rule set: every flow to a service the host provides
     (narrowed to its endpoints), to a segment it is on (every port, to its
-    address there) or to one of its interfaces (every port, matched on the
-    interface; `Rule.interface` names it). A guest's set is the same. The BMC
+    address there), to a class it carries (every address), or to one of its interfaces
+    (every port, matched on the interface; `Rule.interface` names it), a class's
+    interfaces of a role included. A guest's set is the same. The BMC
     is no part of the host. `flows`: a subset of rendered_flows to read instead."""
     if host not in site.hosts:
         raise ModelError([f"no host {host} in site {site.info.name}"])
@@ -219,6 +229,14 @@ def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> li
         elif flow.target.kind == "interface" and flow.target.name.split("/")[0] == host:
             dests = destinations(site, flow)
             interface = flow.target.name.split("/", 1)[1]
+        elif flow.target.kind == "class":
+            dests = [d for d in destinations(site, flow) if d.host == host]
+        elif flow.target.kind == CLASS_INTERFACE:
+            sources = ref_sources(site, flow.source)
+            rules += [r for name in class_interfaces(site, flow.target, host)
+                      for r in _rules(site, flow, sources,
+                                      interface_dests(site, flow, host, name), name)]
+            continue
         else:
             continue
         if not dests:

@@ -11,7 +11,7 @@ from fundament_secrets.errors import RefError
 from fundament_secrets.refs import parse_ref
 
 from ._check import DOTTED, NAME, Check
-from .entities import ANY, INTERNET, KernelBlock, Ref, Site
+from .entities import ANY, CLASS_INTERFACE, INTERFACE_ROLES, INTERNET, KernelBlock, Ref, Site
 from .resolve import site_addresses
 from .yamlio import read_yaml
 
@@ -70,6 +70,10 @@ def ref_of(c: Check, value: Any, where: str, kinds: tuple[str, ...]) -> Ref | No
     if isinstance(value, dict) and len(value) == 1:
         ((kind, name),) = value.items()
         if kind == "interface" and "interface" in kinds:
+            if isinstance(name, dict) and "class" in name and "class" in kinds:
+                if c.mapping(name, f"{where} interface", ("class", "role")):
+                    return Ref(CLASS_INTERFACE, f"{name['class']}/{name['role']}")
+                return None
             if c.mapping(name, f"{where} interface", ("host", "name")):
                 return Ref("interface", f"{name['host']}/{name['name']}")
             return None
@@ -111,6 +115,14 @@ def check_ref(c: Check, site: Site, ref: Ref, where: str) -> None:
         elif not any(i.name == name for i in site.hosts[host].interfaces or ()):
             c.add(f"{where}: {host} has no interface {name}")
         return
+    if ref.kind == CLASS_INTERFACE:
+        cls, _, role = ref.name.partition("/")
+        if cls not in site.catalogue.classes:
+            c.add(f"{where}: no such class {cls}")
+        if role not in INTERFACE_ROLES:
+            c.add(f"{where}: interface role {role!r} is not one of "
+                  f"{', '.join(sorted(INTERFACE_ROLES))}")
+        return
     if ref.kind == "address":
         host, _, seg = ref.name.partition("/")
         if host not in site.hosts:
@@ -121,7 +133,8 @@ def check_ref(c: Check, site: Site, ref: Ref, where: str) -> None:
             c.add(f"{where}: {host} has no address on {seg}")
         return
     known = {"group": site.groups, "segment": site.segments, "host": site.hosts,
-             "service": site.services, "foreign": site.foreign}[ref.kind]
+             "service": site.services, "foreign": site.foreign,
+             "class": site.catalogue.classes}[ref.kind]
     if ref.name not in known and not (ref.kind == "group" and ref.name == ANY):
         c.add(f"{where}: no such {ref.kind} {ref.name}")
 

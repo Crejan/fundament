@@ -253,7 +253,7 @@ _PCI = re.compile(r"([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 INTERFACE_KEYS = ("name", "type", "mac", "members", "parent", "bridge", "description", "mtu",
                   "dhcp", "coalesce", "match", "mode", "primary", "uplink", "role", "far_end",
                   "key", "listen_port", "peers", "static", "carries",
-                  "mac_from", "shared_mac", "why")  # lab-fix-a
+                  "mac_from", "shared_mac", "why", "sealed")  # lab-fix-a
 
 
 def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
@@ -366,7 +366,7 @@ def _interface(c: Check, spec: dict, here: str) -> Interface | None:
         carries=c.text(spec, "carries", here, default=None, pattern=NAME),
         mac_from=c.text(spec, "mac_from", here, default=None, pattern=NAME),
         shared_mac=c.flag(spec, "shared_mac", here),
-        why=c.text(spec, "why", here, default=None))
+        why=c.text(spec, "why", here, default=None), sealed=c.flag(spec, "sealed", here))
 
 
 def _beneath(by_name: dict[str, Interface], bridge: str) -> set[str]:
@@ -442,6 +442,8 @@ def _interfaces(c: Check, raw: Any, where: str, rendered: bool = True
                   "segment")
         if iface.carries and (iface.dhcp or iface.static or iface.role):
             c.add(f"{here}: carries {iface.carries}, so it holds no address and has no role")
+        if iface.sealed and iface.role != "field":
+            c.add(f"{here}: sealed closes a field port; this interface has no role field")
         # lab-fix-a
         if iface.mac_from and iface.type != "bridge":
             c.add(f"{here}: mac_from on a {iface.type}; only a bridge takes a port's MAC")

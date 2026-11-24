@@ -38,7 +38,7 @@ from typing import Any
 import yaml
 
 from .derived import rendered_flows
-from .entities import ANY, INTERNET, PORT_PROTOS, Flow, Ref, Site
+from .entities import ANY, CLASS_INTERFACE, INTERNET, PORT_PROTOS, Flow, Ref, Site
 from .errors import ModelError
 from .policy import (
     BROADCAST,
@@ -48,7 +48,7 @@ from .policy import (
     flows_to,
     routed_segments,
 )
-from .query import endpoint_segments, providers
+from .query import endpoint_segments, hosts_with_class, providers
 from .resolve import host_addresses, router, site_addresses
 from .sources import leaves, ref_sources
 
@@ -128,6 +128,11 @@ def _networks(site: Site) -> dict[str, Any]:
             host, _, seg = flow.source.name.partition("/")
             out[token("address", flow.source.name)] = {"values": _addresses(
                 _host_values(site, host, [seg]))}
+        if flow.target.kind == "class":
+            values = [v for host in hosts_with_class(site, flow.target.name)
+                      for v in _host_values(site, host)]
+            if values:
+                out[token("class", flow.target.name)] = {"values": _addresses(values)}
         if flow.target.kind == "interface":
             host, _, name = flow.target.name.partition("/")
             values = [v for rec in host_addresses(addrs, host) if rec.interface == name
@@ -268,7 +273,7 @@ def _term(site: Site, flow: Flow, rule: Rule, iface_name: str | None,
     elif flow.target.kind == "internet":
         term["destination-address"] = INTERNET
         term["destination-exclude"] = "site"
-    elif flow.target.kind == "interface":
+    elif flow.target.kind in ("interface", CLASS_INTERFACE):
         if rule.destinations:
             term["destination-address"] = _interface_token(flow)
     elif narrowed:
