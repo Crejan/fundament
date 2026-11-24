@@ -146,6 +146,18 @@ icmp_types?}`: every host's port on that segment, for what lands on whichever
 machine the day decides. A service says its own through its endpoints, and a
 service-less target otherwise means every port.
 
+A service target narrows to part of the service, as a derived flow's target does:
+
+```yaml
+to: {service: node-metrics, hosts: [hv1, store], endpoints: [metrics], segments: [office]}
+```
+
+`hosts` are some of its providers, `endpoints` some of its endpoints, `segments` the
+segments its providers are reached on; each is optional, none may be empty. A host that
+does not provide the service, an endpoint it lacks, an unknown segment, or a narrowing
+that meets nowhere is refused. One such row states any implicit flow to a service
+exactly ([Proposed rows](#proposed-rows)).
+
 ## One address of a host
 
 `from: {host: <name>, segment: <name>}` is the host's address on that segment alone, both
@@ -368,8 +380,11 @@ Implicit flows are the derived flows; a kind is a derived flow's origin
 policy: {mode: auto, kinds: {scrape: manual, proxy: check}}
 ```
 
-- `auto`, the default where the key is absent: the kind's flows render as
-  above.
+- `auto`: the kind's flows render as above. Without `mode`, a kind not in
+  `kinds` takes its product default (`derived.DEFAULT_MODES`): `auto` for every kind
+  derived today. A kind whose implicit flows admit a source from the internet
+  defaults to `check`; none of today's kinds does. A site's `mode` applies over the
+  defaults.
 - `manual`: the kind's flows render nowhere; the site writes its own. One
   check finding per kind with relations no declared allow holds ("policy:
   kind scrape is manual, 3 relations have no flow").
@@ -409,10 +424,13 @@ flow: the check finding prints it, and `fundament flows` writes it. The row is n
 since two flows cannot share one), the implicit flow stays readable in the name, and a
 kind set back to auto makes an accepted row a twin finding, never a load refusal. It
 states the flow's `from` and `to` and its description, under a comment line `implicit
-<flow> (<kind>)`. Where the flow narrows its target (some providers, endpoints or
-segments of a service) and no row can say so, the row admits more, and the comment and
-the finding end in `wider than it, also admits <address> <proto>/<port>, ...`. The
-gateway echo has no row: no flow states its rules.
+<flow> (<kind>)`. Where the flow narrows a service to some providers, endpoints or
+segments, the row's `to` carries the narrowing that changes what it admits
+([Targets](#targets)), so the row admits exactly the flow. Should a row still admit
+more, the comment and the finding end in `wider than it, also admits <address>
+<proto>/<port>, ...`. The gateway echo has no row: no flow states its rules. An accepted
+row whose implicit flow the model no longer derives is a check finding ("policy: flow
+explicit-X stands for implicit X, which the model no longer derives; delete it").
 
 `<site>/policy.proposed.yml` holds one row per implicit flow not applied (its kind in
 check or manual, neither covered nor off), sorted by name, under `flows:`. The loader's
@@ -429,8 +447,8 @@ file's comments, order and quoting stay. It refuses a name the model does not pr
 uncommitted changes or outside a git work tree, and a site that does not load with the
 rows (policy.yml is written back as it was). It never commits, prints what it wrote,
 and rewrites the proposed file, removing it where nothing is left. The accepted row is
-a hand row: it holds its relation, so the check finding goes. Wider than its flow, it
-renders wider than auto would.
+a hand row: it holds its relation, so the check finding goes, and it renders the rules
+auto would.
 
 ## Admin sources
 
@@ -545,8 +563,8 @@ review, `fundament flows --apply`, commit the lock with the pin.
 
 `aerleon_export(site, targets)` adds: `internet` is a
 network `internet` with the network `site` as `destination-exclude`; a
-derived flow's term names a network and service set of its own
-(`flow-<name>`), so its narrowing survives; a flow to an interface matches
+derived flow's term, and a declared flow's to a narrowed service, names a network and
+service set of its own (`flow-<name>`), so its narrowing survives; a flow to an interface matches
 `source-interface` on the host, and an addressed interface's forward term on
 the appliance names the interface network; `icmp-type` where an endpoint
 narrows. The DHCP `init` broadcast is the term `<flow>-broadcast-udp`

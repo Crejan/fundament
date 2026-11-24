@@ -313,8 +313,8 @@ has members and lying inside them; `connection` checks the rules from it) and
 the base domain, for a domain that is no segment's zone) and `site_roles` (a relative path
 to the collections directory the sites of one repository share, in place of the site's own
 `collections/`; `doc/model/site-roles.md`) and `policy` (`{mode?, kinds?}`: how the
-implicit (derived) flows of a kind apply; `mode` `auto` (default), `check` or `manual`;
-`kinds` a kind (a derived flow's origin, `derived.KINDS`) -> its mode where it differs;
+implicit (derived) flows of a kind apply; `mode` `auto`, `check` or `manual`, absent:
+each kind's product default, `derived.DEFAULT_MODES`; `kinds` a kind (a derived flow's origin, `derived.KINDS`) -> its mode where it differs;
 `dhcp` and `egress` are always auto; an unknown kind or mode is refused;
 `doc/model/policy.md#policy-modes`). The site has no name prefix: paths, unit, metric and
 environment names are the product's own (`fundament_host.names`)
@@ -693,7 +693,8 @@ group name, `{segment: <name>}`, `{host: <name>}` (every address of the host), `
 <name>, segment: <name>}` (its address on that segment alone), `{foreign: <name>}` or
 `{portal: <segment>}` (the clients the segment's captive portal signed in; router only);
 `to` is `{service:
-<name>}`, `{segment: <name>}`, `internet` (every address outside the site's
+<name>, hosts?, endpoints?, segments?}` (the service narrowed to some of its providers,
+endpoints and the segments they are reached on), `{segment: <name>}`, `internet` (every address outside the site's
 prefixes), `{foreign: <name>}`, `{interface: {host, name}}` (a host's port, attached or not),
 `{multicast: <group address>}` (on the source's own segment) or `{fqdn: <name>}` (a host
 name the appliance resolves); the last two render on the appliance only;
