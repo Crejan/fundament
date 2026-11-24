@@ -136,6 +136,15 @@ A flow's `to` takes, besides a service and a segment:
   from another segment also crosses the appliance like a flow to the host's
   address there (`flows_between_segments`); a flow to an unaddressed
   interface stays host-only, since only its host can match it.
+- `{class: <name>}`: every address of every host that carries the class, implied
+  classes included (`query.hosts_with_class`; a parked host has none). Each host's
+  firewall matches it like a flow to the host; at the appliance it crosses toward those
+  addresses. The way to say "these hosts, whatever their number" without a segment, which
+  would reach every other host there too.
+- `{interface: {class: <name>, role: <role>}}`: every interface of that `role` (`field`,
+  `test-pair`) on the hosts of the class, matched on the interface alone, as a flow to
+  that one interface would be on each; an interface marked `sealed` is passed by
+  ([The firewall on the endpoints](#the-firewall-on-the-endpoints)).
 - `{foreign: <name>}`: a row of `foreign`, prefixes that are no segment of the
   site ([Foreign prefixes](#foreign-prefixes)).
 - `{multicast: <group address>}`: a group on the source's own segment (mDNS,
@@ -146,7 +155,8 @@ A flow's `to` takes, besides a service and a segment:
   renders on the appliance only; `Rule.fqdn` names it and `destinations` stays
   empty, which here never means any address.
 
-A flow to a segment, a foreign row, a multicast group or a host name takes `ports`, a list of `{proto, port?,
+A flow to a segment, a class, an interface (one host's or a class's), a foreign row, a
+multicast group or a host name takes `ports`, a list of `{proto, port?,
 icmp_types?}`: every host's port on that segment, for what lands on whichever
 machine the day decides. A service says its own through its endpoints, and a
 service-less target otherwise means every port.
@@ -541,7 +551,7 @@ The lines (`lock_lines`), each `<kind> <host> ... from <sources> ...`:
 
 | Kind | From | Read from |
 |---|---|---|
-| `host` | the inbound rules of a host whose firewall the converge writes (a host with roles, neither appliance nor device; the firewall pages' list) | `masquerade.host_rules`: sources as they arrive; `to` only where a destination is not the host's own address (`self`) |
+| `host` | the inbound rules of a host on which a role writes the firewall (`firewalls.firewall_role`), and `host <name> firewall off` where that role leaves it off | `masquerade.host_rules`: sources as they arrive; `to` only where a destination is not the host's own address (`self`) |
 | `router` | the rule set of an appliance that runs `opnsense_converge` with the `rule` area | `flows_between_segments(own=)`; `in` the ingress segment, `out` the box's own traffic, `any` every interface; `to internet`, `to name:<fqdn>` |
 | `snat` | its outbound NAT rows, with the `outbound` area | `opnsense.outbound`, an alias resolved to its prefixes |
 | `dnat` | its forwards, with the `forward` area; a host's forwards | `nat()` |
@@ -577,6 +587,82 @@ lock differs and one while the site has none; no converge refuses on it.
 
 At a repin: `fundament flows` shows per host what the release adds, removes or widens;
 review, `fundament flows --apply`, commit the lock with the pin.
+
+## The firewall on the endpoints
+
+Which role writes a host's inbound firewall (`firewalls.firewall_role`): `ufw_base` on a
+machine, VM or cloud VM of the apt family that carries no guests; `cloud_hub_firewall` on a
+tunnel hub; for a container, `lxc_container` or `incus_container` on its node. A
+hypervisor's firewall is its cluster manager's, so no role writes it. A host without one
+has no `host` lines in `policy.lock`, and the load reports it while flows reach it:
+
+```
+host hv1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
+```
+
+`ufw_base_enabled: false` applies the rules and leaves the firewall off: the lock keeps
+the host's lines and adds `host <name> firewall off`, so switching it on is a difference
+of the lock, and the load reports one line per class or host that sets it:
+
+```
+class workstation sets the firewall off (fundament.linux.ufw_base.ufw_base_enabled false): 2 hosts (desk1, desk2), the rules the model renders for them are not enforced
+```
+
+A host page marks a host whose rules are not enforced, either way, and its firewall page
+says why.
+
+User ports: an endpoint's users start their own listeners (notebooks, ROS and DDS, remote
+debuggers, ad hoc servers), which no service names. The site states them as a flow to the
+class, from the segment the hosts live on, on the unprivileged range in both protocols;
+every other segment reaches the hosts only through a flow that names a service:
+
+```yaml
+user-ports:
+  from: {segment: office}
+  to: {class: workstation}
+  ports: [{proto: tcp, port: 1024-65535}, {proto: udp, port: 1024-65535}]
+  action: allow
+  at: [host]
+```
+
+The range covers the product's own listeners on the hosts too (a metrics exporter, a remote
+desktop). Splitting it around them would not hold, since `ufw_base` only adds rules, so the
+load reports instead, one line per flow, service and port, the sources the class flow
+admits beyond the service's own flows (`firewalls.class_port_surplus`). A deny to the
+service, which sorts first, narrows one port again:
+
+```
+flow user-ports admits 192.0.2.64/26, 2001:db8:0:20::/64 to service node-metrics tcp/9100 on 1 hosts (desk1); the flows of node-metrics admit 192.0.2.66/32, ... there
+```
+
+Field ports: a camera, a robot or a 1:1 link on an interface of role `field` sends from
+addresses of no segment, so a segment source never admits it. One row passes the class's
+field ports whole:
+
+```yaml
+field-ports:
+  from: any
+  to: {interface: {class: workstation, role: field}}
+  action: allow
+  at: [host]
+```
+
+An interface with an isolated foreign device behind it (a robot of another maker) is
+marked `sealed: true` in the host file, beside `role: field`. The class row then passes it
+by, and only a row naming that interface admits anything there, narrowed to what the rig
+needs:
+
+```yaml
+rig-modbus:
+  from: any
+  to: {interface: {host: desk1, name: fb0}}
+  ports: [{proto: tcp, port: 502}]
+  action: allow
+  at: [host]
+```
+
+Not covered by these rows: IGMP (ufw's own before.rules), IPv6 link-local senders, ports
+below 1024, and what Docker publishes past ufw.
 
 ## Aerleon
 

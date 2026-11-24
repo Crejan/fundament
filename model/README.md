@@ -451,7 +451,9 @@ container or VM `placement`, and:
   Optional: `description`, `mtu`, `dhcp` (the port leases IPv4 itself,
   optional at boot), `coalesce` (`{rx_usecs, tx_usecs}`), `uplink` (needed
   only on a host that leases on two segments), `role` (`field` or
-  `test-pair`, only on an interface no attachment uses), `far_end`
+  `test-pair`, only on an interface no attachment uses), `sealed` (false; on a `field`
+  interface with an isolated foreign device behind it: a flow to the class's field
+  interfaces passes it by, see doc/model/policy.md), `far_end`
   (`{switch, port, bundle?}`, the switch a `device` or `appliance`), `key`
   (an appliance's `wan`, `lan` or `opt<N>`, unique; NIC order is list
   order) and on a `wireguard` interface `listen_port` and `peers` (`[{host,

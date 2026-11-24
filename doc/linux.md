@@ -937,7 +937,7 @@ default applies where a row is left unset.
 | Input | Set in | What it is | In the source |
 |---|---|---|---|
 | Flows to each host's ssh service and other ports | `policy.yml` `flows` | `ufw_base_rules` derives from them (bound). `ufw_base` refuses to enable without a NIC-wide port 22 rule or an all-ports rule | A hand-written rule list per host and class, composed from named source sets |
-| `ufw_base_enabled` (bool, default true) | class or host | Enable the firewall; false applies the rules and leaves it off | Off on workstations, realtime and camera hosts and the directory server; on elsewhere, and on one travelling endpoint |
+| `ufw_base_enabled` (bool, default true) | class or host | Enable the firewall; false applies the rules and leaves it off, and the load reports each class or host that sets it (doc/model/policy.md, The firewall on the endpoints) | Off on workstations, realtime and camera hosts and the directory server; on elsewhere, and on one travelling endpoint |
 | Group `ssh-forwarding-open` | `policy.yml` `groups` | Segments whose sessions keep `-R`; absent, no host writes the Match block | The lab's IPv4 aggregate and IPv6 prefix, without the backend segment |
 | Group `ssh-forwarding-closed` | `policy.yml` `groups` | Segments or hosts negated out of the open set; hosts of class `bastion` are negated without being listed | The VPN pools, which reach port 22 without passing the bastion, and the bastion |
 | Class `bastion` on the jump hosts | `hosts/<name>.yml` | Their addresses become `ssh_server_boundary_sources` (bound), pinned to one session | The bastion's addresses |
