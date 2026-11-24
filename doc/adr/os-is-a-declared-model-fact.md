@@ -2,7 +2,7 @@
 id: os-is-a-declared-model-fact
 title: The OS is a declared model fact; rows select by family and a gate proves model and host agree
 date: 2026-11-02
-status: proposed
+status: accepted
 ---
 
 # The OS is a declared model fact; rows select by family and a gate proves model and host agree

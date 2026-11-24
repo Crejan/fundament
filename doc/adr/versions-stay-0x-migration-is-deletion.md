@@ -2,7 +2,7 @@
 id: versions-stay-0x-migration-is-deletion
 title: Versions stay 0.x until the first release, and a migration deletes what it replaces
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # Versions stay 0.x until the first release, and a migration deletes what it replaces

@@ -2,7 +2,7 @@
 id: site-adds-rows-never-redefines
 title: A site adds catalogue rows under its own names and never redefines a product row
 date: 2026-10-27
-status: proposed
+status: accepted
 ---
 
 # A site adds catalogue rows under its own names and never redefines a product row

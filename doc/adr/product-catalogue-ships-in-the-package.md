@@ -2,7 +2,7 @@
 id: product-catalogue-ships-in-the-package
 title: The product catalogue ships in the model package; hardware and CPU rows are site rows
 date: 2026-10-27
-status: proposed
+status: accepted
 ---
 
 # The product catalogue ships in the model package; hardware and CPU rows are site rows

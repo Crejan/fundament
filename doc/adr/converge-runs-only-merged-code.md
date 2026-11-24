@@ -2,7 +2,7 @@
 id: converge-runs-only-merged-code
 title: The converge runs only committed code from a clean checkout on main, never agent-written code
 date: 2026-10-28
-status: proposed
+status: accepted
 ---
 
 # The converge runs only committed code from a clean checkout on main, never agent-written code

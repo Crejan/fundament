@@ -2,7 +2,7 @@
 id: one-host-kit-per-host
 title: Host programs run in one pinned Python environment per host; only its prefix is an input
 date: 2026-10-26
-status: proposed
+status: accepted
 ---
 
 # Host programs run in one pinned Python environment per host; only its prefix is an input

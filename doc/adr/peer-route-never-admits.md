@@ -2,7 +2,7 @@
 id: peer-route-never-admits
 title: A segment behind a tunnel peer is reached by flows, and the route admits nothing back
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # A segment behind a tunnel peer is reached by flows, and the route admits nothing back

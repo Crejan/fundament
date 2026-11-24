@@ -2,7 +2,7 @@
 id: missing-required-option-is-a-host-finding
 title: A required option no level sets is a finding on its host, not a refusal of the site load
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # A required option no level sets is a finding on its host, not a refusal of the site load

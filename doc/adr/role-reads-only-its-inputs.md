@@ -2,7 +2,7 @@
 id: role-reads-only-its-inputs
 title: A role reads its inputs and the host's facts, never the model; the binding lives in the profile layer
 date: 2026-10-28
-status: proposed
+status: accepted
 ---
 
 # A role reads its inputs and the host's facts, never the model; the binding lives in the profile layer

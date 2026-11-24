@@ -2,7 +2,7 @@
 id: cloud-vm-public-name-derives-no-site-name
 title: A publication under a cloud VM's public name derives no site name
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # A publication under a cloud VM's public name derives no site name

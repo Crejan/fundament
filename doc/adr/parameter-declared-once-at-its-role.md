@@ -2,7 +2,7 @@
 id: parameter-declared-once-at-its-role
 title: A parameter is declared once, at its role; the catalogue's roles.yml is built, never written
 date: 2026-10-27
-status: proposed
+status: accepted
 ---
 
 # A parameter is declared once, at its role; the catalogue's roles.yml is built, never written

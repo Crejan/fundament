@@ -2,7 +2,7 @@
 id: release-pin-is-major-minor
 title: A site pins the product's major.minor, a mismatch is refused, and the pin moves by hand
 date: 2026-10-28
-status: proposed
+status: accepted
 ---
 
 # A site pins the product's major.minor, a mismatch is refused, and the pin moves by hand

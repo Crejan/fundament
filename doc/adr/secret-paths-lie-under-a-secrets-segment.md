@@ -2,7 +2,7 @@
 id: secret-paths-lie-under-a-secrets-segment
 title: Every path the secret store trusts lies below a secrets directory under the passwd home
 date: 2026-10-27
-status: proposed
+status: accepted
 ---
 
 # Every path the secret store trusts lies below a secrets directory under the passwd home

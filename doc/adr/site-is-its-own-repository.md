@@ -2,7 +2,7 @@
 id: site-is-its-own-repository
 title: A site is a separate repository pinned to a release, and the product names no site
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # A site is a separate repository pinned to a release, and the product names no site

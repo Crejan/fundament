@@ -2,7 +2,7 @@
 id: captive-portal-admits-the-issuer-domain
 title: Under an external issuer without groups in its token, the captive portal admits the issuer's domain
 date: 2026-11-18
-status: proposed
+status: accepted
 ---
 
 # Under an external issuer without groups in its token, the captive portal admits the issuer's domain

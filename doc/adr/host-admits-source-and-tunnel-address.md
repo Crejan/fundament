@@ -2,7 +2,7 @@
 id: host-admits-source-and-tunnel-address
 title: Where the appliance may translate a source into a tunnel, a host admits both the source and the tunnel address
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # Where the appliance may translate a source into a tunnel, a host admits both the source and the tunnel address

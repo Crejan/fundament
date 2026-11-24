@@ -2,7 +2,7 @@
 id: tiers-derive-from-provided-services
 title: A host's tier derives from its kind, its guests and the services it provides
 date: 2026-10-27
-status: proposed
+status: accepted
 ---
 
 # A host's tier derives from its kind, its guests and the services it provides

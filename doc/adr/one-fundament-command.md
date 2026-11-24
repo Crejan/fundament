@@ -2,7 +2,7 @@
 id: one-fundament-command
 title: One operator command, fundament, dispatches over an entry-point group
 date: 2026-10-27
-status: proposed
+status: accepted
 ---
 
 # One operator command, fundament, dispatches over an entry-point group

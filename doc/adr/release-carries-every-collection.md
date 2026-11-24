@@ -2,7 +2,7 @@
 id: release-carries-every-collection
 title: The CLI wheel carries every collection, and the release root is the only collection path
 date: 2026-10-28
-status: proposed
+status: accepted
 ---
 
 # The CLI wheel carries every collection, and the release root is the only collection path

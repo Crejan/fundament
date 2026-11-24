@@ -2,7 +2,7 @@
 id: port-not-redesign
 title: A mechanism is ported as it is and changed only where a site name must become an input
 date: 2026-11-02
-status: proposed
+status: accepted
 ---
 
 # A mechanism is ported as it is and changed only where a site name must become an input

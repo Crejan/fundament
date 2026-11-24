@@ -2,7 +2,7 @@
 id: established-tools-over-own-code
 title: Established tools over own code; a missing tool is a refusal, never a fallback
 date: 2026-10-29
-status: proposed
+status: accepted
 ---
 
 # Established tools over own code; a missing tool is a refusal, never a fallback

@@ -2,7 +2,7 @@
 id: site-roles-run-on-their-host
 title: A site role runs on the host it configures, in a child run, ansible.builtin only, behind an allow-list
 date: 2026-10-30
-status: proposed
+status: accepted
 ---
 
 # A site role runs on the host it configures, in a child run, ansible.builtin only, behind an allow-list
