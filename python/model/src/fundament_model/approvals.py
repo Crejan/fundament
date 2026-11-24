@@ -161,6 +161,15 @@ def approval_view(site: Site) -> dict[str, Any]:
             "groups": approval_groups(site)}
 
 
+def as_of_problem(as_of: Any) -> str | None:
+    """Why `as_of` is no UTC time to the second, the one form the broker reads, or None."""
+    try:
+        datetime.strptime(as_of, _AS_OF)
+    except (TypeError, ValueError):
+        return f"as_of {as_of!r} is not a UTC time to the second (YYYY-MM-DDTHH:MM:SSZ)"
+    return None
+
+
 def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
     """`directory.json` of a local site: the persons of the site file active, and per group
     the site file names its members among them; the tools ignore a name the site file lacks,
@@ -170,11 +179,8 @@ def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
     if backend(site) != "local":
         raise ModelError([f"approval_directory: a {backend(site)} site's directory.json is "
                           "read from its directory, not derived from the model"])
-    try:
-        datetime.strptime(as_of, _AS_OF)
-    except (TypeError, ValueError):
-        raise ModelError([f"approval_directory: as_of {as_of!r} is not a UTC time to the "
-                          "second (YYYY-MM-DDTHH:MM:SSZ)"]) from None
+    if problem := as_of_problem(as_of):
+        raise ModelError([f"approval_directory: {problem}"])
     enabled = _approvers(site)
     return {"v": SITE_FILE_VERSION, "source": DIRECTORY_SOURCE, "as_of": as_of,
             "active": [p.login for p in enabled],

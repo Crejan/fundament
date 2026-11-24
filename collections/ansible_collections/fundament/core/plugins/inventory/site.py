@@ -29,6 +29,10 @@ options:
     description: The site directory, absolute and its own real path.
     required: true
     type: str
+  as_of:
+    description: The time of the site commit the run pins, UTC to the second; the bindings
+      read it as C(Site.as_of). Absent outside a converge.
+    type: str
 """
 
 EXAMPLES = r"""
@@ -160,8 +164,9 @@ class InventoryModule(BaseInventoryPlugin):
         from fundament_model import ModelError, load_site
         from fundament_model.inventory import inventory as project
 
+        as_of = config.get("as_of")
         try:
-            site = load_site(site_dir)
+            site = load_site(site_dir, as_of=str(as_of) if as_of is not None else None)
             inv = project(site)
         except ModelError as exc:
             raise AnsibleParserError(f"{self.NAME}: {site_dir}: the model does not load:\n"

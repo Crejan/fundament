@@ -1383,6 +1383,9 @@ class Site:
     # key's (public/service/<broker>/signing-key.pub); None until the store writes them.
     approval_ca_public: str | None = None
     broker_key_public: str | None = None
+    # The commit time of the site commit a converge pins (UTC, `YYYY-MM-DDTHH:MM:SSZ`), given by
+    # the runner to the inventory source; None outside a converge. A load reads no clock.
+    as_of: str | None = None
     foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
     names: NamePools = field(default_factory=lambda: NamePools({}, {}, None))  # intake
     # Derived views, memoised per loaded site; never part of equality, and never carried by

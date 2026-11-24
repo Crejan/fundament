@@ -263,14 +263,16 @@ def write_connection(run: Path, site, target: str) -> Path:
 
 
 def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],
-                    chosen: Targets) -> None:
+                    chosen: Targets, as_of: str | None = None) -> None:
     """The runner-owned inputs of the play (B4): `run.yml` (untrusted, see the module),
     the limit, and the inventory source, which the plugin reads as its own trust boundary
-    (it sets the site path as plain data)."""
+    (it sets the site path as plain data). `as_of`, the pinned commit's time, goes into the
+    source: the plugin loads the site with it (`Site.as_of`)."""
     hosts = sorted(set(chosen.hosts) | set(chosen.hub_only))
     if bad := [h for h in hosts if not isinstance(h, str) or not NAME.fullmatch(h)]:
         raise Refused(f"limit: {bad[0]!r} is not a model host name; the limit file holds "
                       "names only")
     (run / RUN_VARS).write_text(unsafe_yaml(RUN_VAR, variables[RUN_VAR]))
     (run / LIMIT).write_text("".join(f"{h}\n" for h in hosts))
-    (run / INVENTORY).write_text(json.dumps({"plugin": PLUGIN, "site": str(site_dir)}) + "\n")
+    source = {"plugin": PLUGIN, "site": str(site_dir)} | ({"as_of": as_of} if as_of else {})
+    (run / INVENTORY).write_text(json.dumps(source) + "\n")

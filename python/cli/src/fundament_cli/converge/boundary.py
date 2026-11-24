@@ -26,6 +26,7 @@ import signal
 import stat
 import subprocess
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fundament_model.loader import layout_reads
@@ -388,6 +389,18 @@ def checked_commit(path: str | os.PathLike, role: str = "site", *,
     if problem := pinned(before, after, branch):
         raise Refused(f"the {role} checkout {text} is refused: {problem}; {_GUARD}")
     return before
+
+
+def commit_time(path: str | os.PathLike, commit: str) -> str:
+    """The committer time of `commit`, UTC to the second (`YYYY-MM-DDTHH:MM:SSZ`): what the
+    run hands its bindings as `Site.as_of`, stable while the pinned commit stays."""
+    try:
+        seconds = _out(os.fspath(path), "log", "-1", "--format=%ct", commit)
+    except _Hung as exc:
+        raise Refused(f"the time of the site commit {commit}: {exc}") from None
+    if seconds is None or not seconds.isdigit():
+        raise Refused(f"the time of the site commit {commit} is unreadable ({seconds!r})")
+    return datetime.fromtimestamp(int(seconds), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def prefix(path: str | os.PathLike) -> str | None:

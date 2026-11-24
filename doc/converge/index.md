@@ -476,6 +476,11 @@ before any host is added: a relative or linked site, `host_vars/` or `group_vars
 beside the source, a second source. A `ModelError` is a parser error listing every
 problem. SSH options are the run's `ssh_config`, never inventory variables.
 
+The source also carries `as_of`, the committer time of the pinned site commit, UTC to the
+second (`boundary.commit_time`); the plugin loads the site with it, and a binding reads it
+as `Site.as_of`. It moves only with the commit, so a value derived from it makes no change
+on its own ([../model/approvals.md#directoryjson](../model/approvals.md#directoryjson)).
+
 `ansible-core` treats inventory values as data. Only the secret lookups the projection
 recorded (the lazy become password, a product role's bound secret) render, and only where
 the value equals `lookup_expression(ref)` byte for byte. A site role's secret is none of

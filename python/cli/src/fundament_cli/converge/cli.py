@@ -294,6 +294,7 @@ class Context:
     run_id: str
     run: Path
     root: Path  # the release's collections
+    as_of: str = ""  # the commit's time (`boundary.commit_time`), the bindings' `Site.as_of`
 
 
 @dataclass(frozen=True)
@@ -331,6 +332,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     # The commit every reader of the run reads (decision 46, ruling 4): pinned by the check.
     commit = boundary.checked_commit(site_dir, "site", shared=shared)
     facts["commit"] = commit
+    as_of = boundary.commit_time(site_dir, commit)
     if product is not None and (refusal := boundary.checkout_refusal(product, "product")):
         raise Refused(refusal)
     outside = tuple(Path(p) for p in (top, product) if p)
@@ -371,7 +373,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             if problems := release.kit_refusals(root):
                 facts.setdefault("refusals", []).extend(problems)
                 raise Refused("the release lacks the host kit; nothing ran")
-            plan = plan_of(Context(site, inv, site_dir, snap, commit, rid, run, root))
+            plan = plan_of(Context(site, inv, site_dir, snap, commit, rid, run, root, as_of))
             keys = host_keys(site)
             out.mkdir(mode=0o700)
             facts.update(run_id=rid, output=str(out), log=str(out / LOG))
@@ -468,7 +470,7 @@ def converge(args, facts: dict[str, Any]) -> int:
             variables = targets.run_vars(
                 ctx.snapshot, ctx.site_dir, ctx.commit, ctx.run_id, chosen, roles, tiers, slots,
                 targets.site_role_sources(ctx.site, ctx.snapshot), run / targets.SITE_PARAMS)
-            targets.write_run_files(run, ctx.snapshot, variables, chosen)
+            targets.write_run_files(run, ctx.snapshot, variables, chosen, as_of=ctx.as_of)
             targets.write_site_params(run, ctx.site, chosen.hosts)
 
         return Plan(chosen.hosts, run_hosts, write,

@@ -28,6 +28,7 @@ from .approvals import (
     APPROVAL_CA,
     BROKER_KEY,
     approval_broker,
+    as_of_problem,
     check_approval_keys,
     check_approvals,
 )
@@ -430,16 +431,20 @@ def _layout(c: Check, site_dir: Path) -> None:
                 c.add(f"{where}: {name} is no model file ({', '.join(files)})")
 
 
-def load_site(site_dir: Path | str, *, product: Catalogue | None = None) -> Site:
+def load_site(site_dir: Path | str, *, product: Catalogue | None = None,
+              as_of: str | None = None) -> Site:
     """The site under `site_dir`, validated against the product catalogue
     (`product`, for tests; the package's own by default) with the site's
-    `catalogue/` merged on top. Raises ModelError naming every problem."""
+    `catalogue/` merged on top. `as_of` is the converge's, the time of the site commit it
+    pins (`Site.as_of`). Raises ModelError naming every problem."""
     site_dir = Path(site_dir).resolve()
+    if as_of is not None and (problem := as_of_problem(as_of)):
+        raise ModelError([f"site {site_dir.name}: {problem}"])
     with load_budget(site_dir):
-        return _load_site(site_dir, product)
+        return _load_site(site_dir, product, as_of)
 
 
-def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
+def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> Site:
     if not site_dir.is_dir():
         raise ModelError([f"site {site_dir}: no such directory"])
     if links := _links(site_dir):
@@ -539,7 +544,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
                        and (key := _automation_public(c, site_dir, f"host/{h}/ssh-host-key"))}
     broker = approval_broker(site)
     # A replaced site starts a fresh cache: the bindings memoised above read these halves.
-    site = replace(site, automation_public=_automation_public(c, site_dir),
+    site = replace(site, as_of=as_of, automation_public=_automation_public(c, site_dir),
                    account_public=_account_public(c, site_dir),
                    cluster_keys=cluster_keys, host_key_public=host_key_public,
                    carrier_keys=carrier_keys,
