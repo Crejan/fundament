@@ -308,6 +308,8 @@ CATALOGUE_DIR = "catalogue"
 # The layout the loader reads: a directory -> (the files it names, or None for one file per
 # entity; its subdirectories). Nothing else under a site directory is read. PUBLIC_DIR is
 # the secret store's (the public halves it writes on init): named, never read or checked.
+# The top level's `policy.lock` (`policy_lock.LOCK_FILE`) is `fundament flows`'s: no YAML
+# suffix, so the layout check passes it, and the loader never reads it.
 # COLLECTIONS has its own check (`site_role_problems`), run by the converge, not here.
 LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
     "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR, COLLECTIONS)),

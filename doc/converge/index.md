@@ -46,6 +46,10 @@ converge checks the commit). Code: `fundament_cli.check`. In order:
    `fundament-catalogue-roles --site --out` does; that program stays for the product's
    own checks.
 4. The release pin, a `release:` line when it differs.
+5. The site's `policy.lock` ([../model/policy.md#policylock](../model/policy.md#policylock)):
+   one `finding:` line while it differs from the rule set the model gives (`policy.lock: N
+   rules added, M removed, K sources changed; ...`), and one where the site has none. No
+   converge refuses on it; the load does not read it.
 
 The last line, on stderr, is `check <site>: ok`, `N finding(s)` or `refused`. Exit 0 with
 nothing to report, 1 with findings, 2 refused (the model, usage, no such directory). A
@@ -122,7 +126,9 @@ opens, naming the pin and the installed version; `check` lists it as a finding. 
 major.minor with another patch passes.
 
 A site moves its pin by hand: install the release, read its changes, adapt the site,
-run `fundament check`, then edit the field to the new major.minor and commit. Nothing
+run `fundament check`, then `fundament flows` to see what the new release changes in the
+applied rules ([../model/policy.md#policylock](../model/policy.md#policylock)) and
+`fundament flows --apply`, then edit the field to the new major.minor and commit. Nothing
 moves it for you, and no older release is accepted by flag.
 
 ## Installing the CLI

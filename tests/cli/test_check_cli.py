@@ -10,6 +10,8 @@ import pytest
 
 from fundament_cli import check as check_cmd
 from fundament_cli.converge import release
+from fundament_model import load_site
+from fundament_model.policy_lock import LOCK_FILE, lock_text
 from fundament_secrets.generators import SshKey
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,14 +21,16 @@ ROLE = Path("collections", "ansible_collections", "example", "site", "roles")
 
 @pytest.fixture
 def site(tmp_path: Path) -> Path:
-    """The fixture site without its two findings: the automation key's public half written,
-    the laptop no rule reaches (the unreachable-host contract's) parked."""
+    """The fixture site without its three findings: the automation key's public half written,
+    the laptop no rule reaches (the unreachable-host contract's) parked, the policy.lock
+    written."""
     shutil.copytree(EXAMPLE, tmp_path / "example")
     half = tmp_path / "example" / "public" / "site" / "automation-key.pub"
     half.parent.mkdir(parents=True)
     half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
     with (tmp_path / "example" / "hosts" / "desk1.yml").open("a") as handle:
         handle.write("parked: true\n")
+    (tmp_path / "example" / LOCK_FILE).write_text(lock_text(load_site(tmp_path / "example")))
     return tmp_path / "example"
 
 
@@ -45,6 +49,22 @@ def test_the_loads_findings_are_listed_and_exit_1(capsys):
     assert lines and all(line.startswith("finding: ") for line in lines)
     assert any("automation-key.pub is missing" in line for line in lines)
     assert err.strip() == f"check example: {len(lines)} finding(s)"
+
+
+def test_a_missing_lock_is_a_finding(site, capsys):
+    (site / LOCK_FILE).unlink()
+    assert check_cmd.main([str(site)]) == 1
+    out = capsys.readouterr().out
+    assert out.startswith("finding: policy.lock is missing; `fundament flows --baseline`")
+
+
+def test_a_lock_the_model_differs_from_is_a_finding(site, capsys):
+    lock = site / LOCK_FILE
+    lock.write_text("".join(line for line in lock.read_text().splitlines(True)
+                            if " flow scrape " not in line))
+    assert check_cmd.main([str(site)]) == 1
+    out = capsys.readouterr().out
+    assert out.startswith("finding: policy.lock: 10 rules added, 0 removed, 0 sources changed")
 
 
 def test_every_model_problem_at_once_is_exit_2(site, capsys):

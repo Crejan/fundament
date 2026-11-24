@@ -22,6 +22,7 @@ dependencies = [
 names = "fundament_intake.cli:names_main"
 discover = "fundament_intake.cli:discover_main"
 adopt = "fundament_intake.cli:adopt_main"
+flows = "fundament_intake.cli:flows_main"
 boot = "fundament_intake.cli:boot_main"
 
 [build-system]

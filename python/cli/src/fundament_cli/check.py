@@ -2,7 +2,8 @@
 
 One command over what the site Makefiles glued together: the load, every model problem at
 once (exit 2, one `model:` line each on stderr); then, one line each on stdout, the load's
-findings (what loads but a converge refuses, `finding:`), the problems of the site's own
+findings (what loads but a converge refuses, `finding:`; and a `policy.lock` that is missing
+or differs from the model's rule set, which no converge refuses), the problems of the site's own
 roles (the tree and surface check the converge runs, over `<site>/collections` or the shared
 `site_roles` directory, `role:`) and the release pin (`release:`). Exit 0 with no finding, 1
 with findings, 2 refused. `--roles-out` writes the site's role catalogue, as
@@ -20,6 +21,7 @@ import sys
 from pathlib import Path
 
 from fundament_model import ModelError, load_site, site_roles_root
+from fundament_model.policy_lock import lock_finding
 from fundament_model.rolespecs import collect, render
 from fundament_model.site_roles import tree_problems
 from fundament_secrets.errors import SettingsError
@@ -67,6 +69,8 @@ def check(site_dir: Path, roles_out: Path | None) -> tuple[list[str], list[str]]
     except ModelError as exc:
         return [f"model: {p}" for p in exc.problems], []
     findings = [f"finding: {f}" for f in site.findings]
+    if lock := lock_finding(site, site_dir):
+        findings.append(f"finding: {lock}")
     try:
         findings += [f"role: {p}" for p in role_problems(site_dir, roles_out)]
     except ModelError as exc:  # the roles directory itself (site_roles) is refused

@@ -1,0 +1,252 @@
+"""`policy.lock`: the site's applied firewall policy as sorted text lines, tracked in the site.
+
+One installed product cannot render the previous product's rules, so a committed file is
+what shows, in `git diff`, what a product upgrade or a model edit changes in the applied
+rules before any converge. It is a pin like `release`: it changes only when the applied
+policy does. The loader never reads it; `fundament flows` writes it, `fundament check`
+reports while it differs.
+
+One line per fact, every line `<kind> <host> ... from <sources> ...`:
+
+- `host`: an inbound rule of a host firewall, its sources as they arrive there
+  (`masquerade.host_rules`); `to` only where a destination is not the host's own address.
+- `router`: a rule of an appliance's own rule set (`flows_between_segments(own=...)`), `in`
+  its ingress segment, `out` for the box's own traffic, `any` for every interface.
+- `snat`: an appliance's outbound NAT row (`opnsense.outbound`), where the outbound area
+  is the model's.
+- `dnat`: a forward, on an appliance where the forward area is the model's, or on a host.
+- `masquerade`: a host's source NAT of a backend segment.
+
+`host` and `router` lines end in `flow <name>` and `explicit` or `implicit <kind>`, the kind
+being the flow's origin. Lines that differ only in their sources are one line with the union,
+so a line's sources are the one thing a comparison pairs on.
+"""
+
+from __future__ import annotations
+
+import difflib
+import ipaddress
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from . import opnsense
+from .entities import Site
+from .masquerade import host_rules
+from .policy import Rule, flows_between_segments, nat
+from .profile_table import level_values, role_list
+from .resolve import host_addresses, site_addresses
+
+LOCK_FILE = "policy.lock"
+HEADER = "# policy.lock: the applied firewall policy; `fundament flows --apply` rewrites it\n"
+APPLIANCE_ROLE = "fundament.network.opnsense_converge"
+_AREAS = f"{APPLIANCE_ROLE}.opnsense_converge_areas"
+
+
+def _key(net: Any) -> tuple[int, int, int]:
+    return net.version, int(net.network_address), net.prefixlen
+
+
+def _nets(values: Any) -> str:
+    """Prefixes normalised and in address order, joined without spaces."""
+    nets = {ipaddress.ip_network(v, strict=False) for v in values}
+    return ",".join(str(n) for n in sorted(nets, key=_key))
+
+
+def _what(rule: Rule) -> str:
+    if rule.icmp_types:
+        return f"{rule.proto}/{','.join(rule.icmp_types)}"
+    if rule.ports is None:
+        return rule.proto
+    first, last = rule.ports.first, rule.ports.last
+    return f"{rule.proto}/{first}" if first == last else f"{rule.proto}/{first}-{last}"
+
+
+def _truth(rule: Rule) -> str:
+    return f"flow {rule.flow} " + ("explicit" if rule.origin is None else f"implicit {rule.origin}")
+
+
+def _sources(rule: Rule) -> str:
+    return f"portal:{rule.portal}" if rule.portal else _nets(rule.sources) or "any"
+
+
+def _own(site: Site, host: str) -> set[Any]:
+    return {ipaddress.ip_network(ipaddress.ip_interface(v).ip)
+            for a in host_addresses(site_addresses(site), host)
+            for v in (a.address, a.address6) if v}
+
+
+def _host_lines(site: Site, host: str) -> list[tuple[str, str, str]]:
+    own = _own(site, host)
+    out = []
+    for r in host_rules(site, host):
+        dests = {ipaddress.ip_network(d) for d in r.destinations}
+        others = _nets(dests - own)
+        to = "" if not others else f" to {'self,' if dests & own else ''}{others}"
+        on = f" on {r.interface}" if r.interface else ""
+        out.append((f"host {host} {r.action} {_what(r)}{on}", _sources(r),
+                    f"{to} {_truth(r)}"))
+    return out
+
+
+def _router_lines(site: Site, box: str) -> list[tuple[str, str, str]]:
+    out = []
+    for r in flows_between_segments(site, own=box):
+        where = "out" if r.outbound else r.interface or "any"
+        to = ("internet" if r.exclude else f"name:{r.fqdn}" if r.fqdn
+              else _nets(r.destinations) or "any")
+        out.append((f"router {box} {r.action} {_what(r)} in {where}", _sources(r),
+                    f" to {to} {_truth(r)}"))
+    return out
+
+
+def _snat_lines(site: Site, box: str) -> list[tuple[str, str, str]]:
+    aliases: dict[str, dict[str, Any]] = {}
+    out = []
+    for item in opnsense.outbound(site, box, "", "", aliases):
+        f = item["fields"]
+
+        def net(value: str) -> str:
+            if value in ("", "any"):
+                return "any"
+            alias = aliases.get(value)
+            return _nets(alias["fields"]["content"] if alias else (value,))
+
+        what = f["protocol"].lower() + (f"/{f['destination_port']}"
+                                        if f.get("destination_port") else "")
+        target = f" as {f['target']}" if f["target"] else ""
+        out.append((f"snat {box} on {f['interface']} {what}", net(f["source_net"]),
+                    f" to {net(f['destination_net'])}{target}"))
+    return out
+
+
+def _nat_lines(site: Site, host: str, kinds: tuple[str, ...]) -> list[tuple[str, str, str]]:
+    out = []
+    for n in nat(site, host):
+        if n.kind not in kinds:
+            continue
+        if n.kind == "masquerade":
+            out.append((f"masquerade {host} {n.segment}", _nets([n.source]),
+                        f" out {n.out_interface or 'default'}"))
+        else:
+            out.append((f"dnat {host} on {n.segment} {n.proto}/{n.port}",
+                        _nets(n.sources) or "any",
+                        f" to {n.address} forward {n.to_address}:{n.to_port} "
+                        f"service {n.service}"))
+    return out
+
+
+def _areas(site: Site, box: str) -> list[str]:
+    found = level_values(site, box)[0].get(_AREAS)
+    return list(found.value) if found is not None and isinstance(found.value, list) else []
+
+
+def lock_lines(site: Site) -> list[str]:
+    """The site's applied rule set as lock lines, sorted: the hosts whose firewall the
+    converge writes (as the firewall pages list them), the appliances it configures."""
+    parts: list[tuple[str, str, str]] = []
+    for name in sorted(site.hosts):
+        roles = {r.role for r in role_list(site, name)}
+        if APPLIANCE_ROLE in roles:
+            areas = _areas(site, name)
+            parts += _router_lines(site, name) if "rule" in areas else []
+            parts += _snat_lines(site, name) if "outbound" in areas else []
+            parts += _nat_lines(site, name, ("dnat",)) if "forward" in areas else []
+        elif roles and site.hosts[name].kind not in ("appliance", "device"):
+            parts += _host_lines(site, name) + _nat_lines(site, name, ("masquerade", "dnat"))
+    merged: dict[tuple[str, str], set[str]] = {}
+    for head, sources, tail in parts:
+        merged.setdefault((head, tail), set()).update(sources.split(","))
+    return sorted(f"{head} from {_merge(sources)}{tail}"
+                  for (head, tail), sources in merged.items())
+
+
+def _merge(sources: set[str]) -> str:
+    if "any" in sources:
+        return "any"
+    portals = sorted(s for s in sources if s.startswith("portal:"))
+    nets = sources - set(portals)
+    return ",".join(portals + ([_nets(nets)] if nets else []))
+
+
+def lock_text(site: Site) -> str:
+    return HEADER + "".join(f"{line}\n" for line in lock_lines(site))
+
+
+def read_lock(site_dir: Path) -> list[str] | None:
+    """The committed lock's lines, None where the site has none."""
+    path = Path(site_dir) / LOCK_FILE
+    if not path.is_file():
+        return None
+    return [line for line in path.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#")]
+
+
+def _split(line: str) -> tuple[str, str, set[str]]:
+    """(host, the line without its sources, its sources); a line without `from` is its own
+    key."""
+    tokens = line.split(" ")
+    host = tokens[1] if len(tokens) > 1 else ""
+    if "from" not in tokens[:-1]:
+        return host, line, set()
+    at = tokens.index("from")
+    return host, " ".join([*tokens[:at + 1], "*", *tokens[at + 2:]]), set(tokens[at + 1].split(","))
+
+
+@dataclass
+class LockDiff:
+    """The model's lines against the lock's: lines only one side has, and the pairs that
+    differ in their sources alone (widened, narrowed or both)."""
+    added: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    changed: list[tuple[str, str, str]] = field(default_factory=list)  # (how, old, new)
+    diff: str = ""
+
+    @property
+    def equal(self) -> bool:
+        return not (self.added or self.removed or self.changed)
+
+    def per_host(self) -> dict[str, Counter[str]]:
+        out: dict[str, Counter[str]] = {}
+        for what, lines in (("added", self.added), ("removed", self.removed)):
+            for line in lines:
+                out.setdefault(_split(line)[0], Counter())[what] += 1
+        for how, old, _ in self.changed:
+            out.setdefault(_split(old)[0], Counter())[f"sources {how}"] += 1
+        return dict(sorted(out.items()))
+
+    def summary(self) -> str:
+        return (f"{len(self.added)} rules added, {len(self.removed)} removed, "
+                f"{len(self.changed)} sources changed")
+
+
+def compare(lock: list[str], model: list[str]) -> LockDiff:
+    old, new = sorted(set(lock)), sorted(set(model))
+    out = LockDiff(diff="".join(difflib.unified_diff(
+        [f"{x}\n" for x in old], [f"{x}\n" for x in new], LOCK_FILE, "the model", n=0)))
+    gone = {_split(x)[1]: x for x in set(old) - set(new)}
+    for line in sorted(set(new) - set(old)):
+        _, key, sources = _split(line)
+        if key in gone:
+            before = _split(gone[key])[2]
+            how = ("widened" if sources > before else "narrowed" if sources < before
+                   else "replaced")
+            out.changed.append((how, gone.pop(key), line))
+        else:
+            out.added.append(line)
+    out.removed = sorted(gone.values())
+    return out
+
+
+def lock_finding(site: Site, site_dir: Path) -> str | None:
+    """The check finding of a lock that differs from the model, or of a site without one."""
+    lock = read_lock(site_dir)
+    if lock is None:
+        return (f"{LOCK_FILE} is missing; `fundament flows --baseline` writes it, and every "
+                "change of the applied rules shows in it from then on")
+    found = compare(lock, lock_lines(site))
+    if found.equal:
+        return None
+    return (f"{LOCK_FILE}: {found.summary()}; `fundament flows` shows them, "
+            "`fundament flows --apply` accepts them")

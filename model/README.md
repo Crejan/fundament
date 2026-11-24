@@ -249,6 +249,7 @@ maintenance.yml            update windows, scope, reboot tiers
 observability.yml          alert routing, retention, dashboard roles, rule pack parameters
 dns-records.yml            declared public records and the withdrawn ones
 names.yml                  the name pools new machines draw from, retired names
+policy.lock                the applied rule set, as `fundament flows` writes it (never read)
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
 
@@ -261,7 +262,9 @@ files above at the top level; any but `service-types.yml` and
 `classes.yml` in `catalogue/`) and a directory the layout does not name,
 nested ones included. `public/` belongs to the layout but is never read:
 the secret store writes the public halves there
-(`doc/secret-store/index.md`). Dot files are ignored. Every name is a slug (lower
+(`doc/secret-store/index.md`). `policy.lock` belongs to the layout and is never read
+either: `fundament flows` writes it, `fundament check` compares it
+(`doc/model/policy.md#policylock`). Dot files are ignored. Every name is a slug (lower
 case, digits, hyphens).
 
 ### site.yml

@@ -1,4 +1,4 @@
-"""`fundament names|discover|adopt|boot`: thin layers over the library. Every command takes
+"""`fundament names|discover|adopt|flows|boot`: thin layers over the library. Every command takes
 --site (default: the nearest site.yml at or above .) and --json: progress events and the
 result as JSON lines on stdout, an error as `{"error": <code>, ...}`. Nothing prompts: a
 model write is shown as a plan and applied with --apply.
@@ -25,6 +25,7 @@ from fundament_secrets.site import site_directory
 from . import adopt as adoption
 from . import boot as booting
 from . import discover as discovery
+from . import flows as lock
 from . import names as pools
 from .errors import MODEL, STORE, USAGE, IntakeError
 from .events import Event
@@ -316,6 +317,30 @@ def adopt_main(argv: list[str] | None = None) -> int:
         return _apply(result.plan, out, args.apply)
 
     return _run("adopt", p, argv, body)
+
+
+# --- flows ------------------------------------------------------------------------------
+
+def flows_main(argv: list[str] | None = None) -> int:
+    p = _base("flows", "The site's policy.lock against the rule set the model gives now: "
+              "exit 0 equal, 1 different, 2 the site does not load.")
+    write = p.add_mutually_exclusive_group()
+    write.add_argument("--apply", action="store_true", help="rewrite policy.lock from the model")
+    write.add_argument("--baseline", action="store_true",
+                       help="write the first policy.lock; refused where one exists")
+
+    def body(args: argparse.Namespace, out: Output) -> int:
+        site_dir, site = _site(args.site)
+        r = lock.report(site, site_dir)
+        if not (args.apply or args.baseline):
+            out.result(r.to_dict(), lock.text(r))
+            return OK if r.lock and r.diff.equal else FAILED
+        path = lock.write(site, site_dir, baseline=args.baseline)
+        out.result({**r.to_dict(), "written": path.name},
+                   f"{lock.text(r)}\nwritten: {path.name}")
+        return OK
+
+    return _run("flows", p, argv, body)
 
 
 # --- boot -------------------------------------------------------------------------------

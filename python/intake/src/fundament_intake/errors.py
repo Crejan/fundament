@@ -26,6 +26,8 @@ RECORD_EXISTS = "record-exists"      # the new host's BMC login is in the store 
 NO_BMC_INTERFACE = "no-bmc-interface"
 BOOT = "boot"                        # the BMC refused the boot
 STORE = "store"                      # the secret store could not be read or written
+LOCK_EXISTS = "lock-exists"          # flows --baseline over a policy.lock the site has
+NO_LOCK = "no-lock"                  # flows --apply where the site has no policy.lock
 
 
 class IntakeError(Exception):

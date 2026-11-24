@@ -425,6 +425,55 @@ no other set (the Aerleon forward policy included) renders it.
 `esp` is a protocol without ports, in both families, beside `tcp`, `udp`,
 `icmp` and `icmpv6`.
 
+## policy.lock
+
+`<site>/policy.lock` is the site's applied firewall policy as sorted text lines, one fact
+per line, tracked in the site. One installed product cannot render the previous product's
+rules, so this committed file is what shows, in `git diff`, what a product upgrade or a
+model edit changes in the applied rules before any converge. It is a pin like `release`,
+not a status file: it changes only when the applied policy does. It is generated, and
+tracked on purpose: in the site, never in the product. The loader never reads it.
+Code: `policy_lock.py`.
+
+The lines (`lock_lines`), each `<kind> <host> ... from <sources> ...`:
+
+| Kind | From | Read from |
+|---|---|---|
+| `host` | the inbound rules of a host whose firewall the converge writes (a host with roles, neither appliance nor device; the firewall pages' list) | `masquerade.host_rules`: sources as they arrive; `to` only where a destination is not the host's own address (`self`) |
+| `router` | the rule set of an appliance that runs `opnsense_converge` with the `rule` area | `flows_between_segments(own=)`; `in` the ingress segment, `out` the box's own traffic, `any` every interface; `to internet`, `to name:<fqdn>` |
+| `snat` | its outbound NAT rows, with the `outbound` area | `opnsense.outbound`, an alias resolved to its prefixes |
+| `dnat` | its forwards, with the `forward` area; a host's forwards | `nat()` |
+| `masquerade` | a host's source NAT of a backend segment | `nat()` |
+
+`host` and `router` lines end in `flow <name>` and `explicit` or `implicit <kind>`, the
+kind being the derived flow's origin. Ports are `tcp/22`, `tcp/8000-8100`, a bare protocol
+for every port, `icmp/echo-request` for ICMP types; prefixes are normalised and in
+address order; a captive portal's source is `portal:<segment>`. Lines that differ only in
+their sources are one line with the union, so the sources are what a comparison pairs
+on. For example:
+
+```
+host web1 allow tcp/443 from 192.0.2.0/26,2001:db8:0:10::/64 flow staff-web explicit
+host web1 allow tcp/9100 from 192.0.2.66/32 flow scrape-mon1-node-metrics implicit scrape
+router fw allow udp/53 in office from 192.0.2.64/26 to 192.0.2.65/32 flow dns-office-fw implicit dns
+snat fw on wan any from 192.0.2.64/26 to any
+dnat fw on uplink tcp/443 from any to 198.51.100.194 forward 192.0.2.67:443 service proxy
+```
+
+The lock is a set: it carries no rule order, sequence, log flag or order class, so a flow
+moved in `policy.yml` changes nothing in it; nor a product version or a date.
+
+`fundament flows [--site DIR] [--json]` (`fundament_intake`) prints the difference between
+the committed lock and the model: the lines removed and added (`-`/`+`), per host the rules
+added, removed and those whose sources widened, narrowed or were replaced, and a summary.
+Exit 0 equal, 1 different or no lock, 2 the site does not load. `--apply` rewrites the
+lock (only that file, never a commit; refused where there is none), `--baseline` writes
+the first one (refused where there is one). `fundament check` has one finding while the
+lock differs and one while the site has none; no converge refuses on it.
+
+At a repin: `fundament flows` shows per host what the release adds, removes or widens;
+review, `fundament flows --apply`, commit the lock with the pin.
+
 ## Aerleon
 
 `aerleon_export(site, targets)` adds: `internet` is a
