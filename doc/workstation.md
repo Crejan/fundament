@@ -232,3 +232,7 @@ What a site provides: `gige_camera_nics` per host (the ports a camera streams in
 `gige_camera_packages` on its camera class, the ports' addresses and jumbo MTU in the host's
 interfaces. A port absent at boot is skipped; a setting the driver refuses is logged, not fatal.
 
+`fundament-ptp-offset`, linked into `/usr/local/sbin`, is the probe run by hand as root: each camera's
+PTP offset and drift against the host's CLOCK_TAI, and the ports' ptp4l state, through the SDK sample
+named by `gige_camera_events_sample`.
+

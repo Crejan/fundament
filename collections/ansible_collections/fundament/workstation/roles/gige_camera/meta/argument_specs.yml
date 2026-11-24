@@ -48,3 +48,10 @@ argument_specs:
         type: bool
         default: false
         description: Link-local addressing for a camera subnet without DHCP; off, the ports carry static addresses.
+      gige_camera_events_sample:
+        type: str
+        default: ids_remote_device_events_cpp
+        description: >-
+          The vendor SDK's remote_device_events sample that `fundament-ptp-offset` drives. A bare
+          name is looked up on the PATH of whoever runs the probe; the SDK is unpacked by hand, so
+          set the absolute path per host once it is installed.

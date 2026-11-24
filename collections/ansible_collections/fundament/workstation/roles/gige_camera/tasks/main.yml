@@ -114,3 +114,19 @@
     enabled: true
     daemon_reload: true
   when: not (ansible_check_mode and gige_camera_unit is changed)
+
+# Run by hand, as root: the program is the kit's, its default ports are this host's own list.
+- name: Tell the PTP offset probe which ports carry a camera and which sample drives them
+  ansible.builtin.template:
+    src: ptp-offset.json.j2
+    dest: /etc/fundament/ptp-offset.json
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Put the PTP offset probe on root's path
+  ansible.builtin.file:
+    src: "{{ gige_camera_kit_prefix }}/current/venv/bin/fundament-ptp-offset"
+    dest: /usr/local/sbin/fundament-ptp-offset
+    state: link
+    force: true

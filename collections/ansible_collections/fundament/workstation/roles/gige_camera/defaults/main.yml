@@ -8,3 +8,4 @@ gige_camera_nic_coalesce_usecs: 1
 gige_camera_nic_ring_max: true
 gige_camera_nic_rps: true
 gige_camera_install_avahi_autoipd: false
+gige_camera_events_sample: ids_remote_device_events_cpp

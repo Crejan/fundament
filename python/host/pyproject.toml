@@ -33,6 +33,7 @@ fundament-crl-fetch = "fundament_host.certs:crl_main"
 fundament-ca-revoke = "fundament_host.certs:revoke_main"
 # fundament.workstation
 fundament-nic-tune = "fundament_host.nictune:main"
+fundament-ptp-offset = "fundament_host.ptpprobe:main"
 
 [build-system]
 requires = ["hatchling"]
