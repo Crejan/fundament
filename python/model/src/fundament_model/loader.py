@@ -59,7 +59,7 @@ from .load_virt import check_guests, check_mounts, virt_of
 from .machine import check_kernels
 from .people import backend as backend_of
 from .people import converged
-from .profile_table import check_table
+from .profile_table import CARRIER_KEY, carried_targets, check_table
 from .resolve import resolve_addresses, resolve_names
 from .secret_slots import derive
 from .servers import check_resolvers, check_servers
@@ -508,6 +508,8 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
                       if m in site.hosts})
     cluster_keys = {h: key for h in members
                     if (key := _automation_public(c, site_dir, f"host/{h}/cluster-key"))}
+    carrier_keys = {h: key for h in sorted(site.hosts) if carried_targets(site, h)
+                    and (key := _automation_public(c, site_dir, f"host/{h}/{CARRIER_KEY}"))}
     host_key_public = {h: key for h in sorted(site.hosts)
                        if converged(site, h)
                        and (key := _automation_public(c, site_dir, f"host/{h}/ssh-host-key"))}
@@ -515,6 +517,7 @@ def _load_site(site_dir: Path, product: Catalogue | None) -> Site:
     site = replace(site, automation_public=_automation_public(c, site_dir),
                    account_public=_account_public(c, site_dir),
                    cluster_keys=cluster_keys, host_key_public=host_key_public,
+                   carrier_keys=carrier_keys,
                    realm_ca=_realm_ca(c, site_dir),
                    site_ca_cert=_site_ca_cert(c, site_dir),
                    site_ca_intermediate=_site_ca_cert(c, site_dir, SITE_CA_INTERMEDIATE,

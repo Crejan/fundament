@@ -76,6 +76,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "sshd is the base system's; the role installs sudo for the grants, not sshd",
     ("linux.site_role", "Run the role in check mode"):
         "its block carries the guard over site_role_package",
+    ("linux.site_role", "Run the role against the play target in check mode"):
+        "its block carries the guard over site_role_package",
     ("linux.unattended_updates", "Ask whether update-notifier-common has a candidate"):
         "apt-cache ships with apt",
     ("storage.backup", "Read the installed restic version"):
@@ -438,6 +440,8 @@ SILENT: dict[tuple[str, str], str] = {
     ("linux.host_kit", "Publish the build-info metric"):
         "writes only when the text differs; it follows the environment build the dry run announces",
     ("linux.site_role", "Run the role"):
+        "its counterpart is the task before it, the inner play run with --check",
+    ("linux.site_role", "Run the role against the play target"):
         "its counterpart is the task before it, the inner play run with --check",
     ("workstation.seat_manager", "Unpack the build, sync it and switch to it"):
         "a dry run builds nothing to compare; the debug before the build says the real run "

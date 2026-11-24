@@ -1,2 +1,4 @@
 ---
 site_role_short: "{{ site_role_name | split('.') | last }}"
+# A play target named: the role runs from this host against it over ssh.
+site_role_remote: "{{ site_role_target | length > 0 }}"

@@ -53,7 +53,7 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
-             "param", "protocol", "target", "realm_member", "cluster_member",
+             "param", "protocol", "target", "realm_member", "cluster_member", "carrier",
              # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
              # groups_api, a provider entry's field
              "issuer", "groups_api")
@@ -127,6 +127,10 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
             ok = (entity.login or {}).get("become") == value
         elif key == "target":  # a play target: a host with its own login
             ok = (entity.login is not None) == value
+        elif key == "carrier":  # runs the site roles of a play target behind it
+            from .profile_table import carried_targets  # profile_table reads this module
+
+            ok = bool(carried_targets(site, entity.name)) == value
         elif key == "password":
             ok = _uses_password(site, entity) == value
         elif key == "estate":
@@ -596,7 +600,8 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
     return False
 
 
-def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[str]:
+def _host_slots(site: Site, host: str, derived: tuple[list, dict],
+                carried: bool = True) -> frozenset[str]:
     slots, shared = derived
     services, command = _host_scope(site, host)
     machine = site.hosts[host].kind == "machine"
@@ -610,9 +615,11 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[
     # home-fix-a: the per-person slots of the host's services, and what its site roles declare
     # beyond its own scope (`provider:`, `persons:` in meta/fundament.yml), each a relation the
     # model states, never a wildcard.
-    from .profile_table import site_role_refs  # profile_table reads this module's scope
+    from .profile_table import carried_refs, site_role_refs  # profile_table reads this scope
 
     declared = person_type_refs(site, host) | site_role_refs(site, host)
+    if carried:  # a carrier renders what the play targets behind it need, during the play
+        declared |= carried_refs(site, host)
     out = set()
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
@@ -647,7 +654,9 @@ def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
     identity = set(active_accounts(site))
     out = set()
     for host in set(hosts):
-        out |= {str(shared.get(ref, ref)) for ref in _host_slots(site, host, (slots, shared))}
+        # A carrier's converge gates nothing of the play targets behind it.
+        out |= {str(shared.get(ref, ref))
+                for ref in _host_slots(site, host, (slots, shared), carried=False)}
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity

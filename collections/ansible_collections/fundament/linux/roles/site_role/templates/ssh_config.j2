@@ -1,0 +1,24 @@
+# Written by fundament.linux.site_role for one run: this host's way to the play target, read
+# through -F, so neither root's nor the system's configuration applies.
+Host {{ site_role_target.host }}
+  HostName {{ site_role_target.address }}
+  User {{ site_role_target.user }}
+  HostKeyAlias {{ site_role_target.host }}
+  IdentityFile {{ site_role_stage }}/key
+  IdentitiesOnly yes
+  IdentityAgent none
+  ForwardAgent no
+  ClearAllForwardings yes
+  StrictHostKeyChecking yes
+  UserKnownHostsFile {{ site_role_stage }}/known_hosts
+  GlobalKnownHostsFile /dev/null
+  UpdateHostKeys no
+  CheckHostIP no
+  BatchMode yes
+  PasswordAuthentication no
+  KbdInteractiveAuthentication no
+  ProxyCommand none
+
+Host *
+  ForwardAgent no
+  BatchMode yes

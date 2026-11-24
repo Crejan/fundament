@@ -26,7 +26,14 @@ from .operations import tier_of
 from .params import SECRET_PLUGIN
 from .people import converged, directory_services, full_root, realm_member
 from .policy import idle_peer_routes, routed_segments, unadmitted_forwards
-from .profile_table import input_refusals, params_for, profiles, role_list
+from .profile_table import (
+    CARRIER_KEY,
+    carried_targets,
+    input_refusals,
+    params_for,
+    profiles,
+    role_list,
+)
 
 # Every name this module writes for a host is in PROJECTED, which no role option may take.
 from .projected import PROJECTED as PROJECTED
@@ -269,8 +276,11 @@ def _host_vars(site: Site, host: str
         "fundament_classes": sorted(expand_classes(site.catalogue, h.classes)),
         "fundament_profiles": list(profiles(site, host)),
         "fundament_tier": tier_of(site, host),
+        # A play target's site rows run on its carrier by `fundament play linux.site_roles`;
+        # none reaches converge.yml's row loop, a --limit naming the target included.
         "fundament_roles": [{"role": e.role, "phase": e.phase, "tags": list(e.tags)}
-                            for e in role_list(site, host)]})
+                            for e in role_list(site, host) if h.login is None
+                            or not site.catalogue.roles[e.role].site]})
     if h.hardware:
         out["fundament_hardware"] = h.hardware
     definition = os_of(site, host)
@@ -453,10 +463,26 @@ def check_findings(site: Site) -> tuple[str, ...]:
     `refused_inputs`, the grants of every command (`people.full_root`) and the plain
     `sec=sys` shares (`load_storage.open_nfs_shares`), the limited forwards no flow
     admits (`policy.unadmitted_forwards`), the peer routes no flow uses
-    (`policy.idle_peer_routes`) and the host ports a source NAT into a tunnel opens to
-    senders no flow gives them (`masquerade.tunnel_nat_surplus`). One fact a role refuses
-    several of its inputs for is one line."""
+    (`policy.idle_peer_routes`), the host ports a source NAT into a tunnel opens to
+    senders no flow gives them (`masquerade.tunnel_nat_surplus`) and the carriers without
+    their key's public half (`carrier_key_findings`). One fact a role refuses several of
+    its inputs for is one line."""
     return tuple(f.line for f in unreachable_targets(site).values()) + tuple(dict.fromkeys(
         why for found in refused_inputs(site).values() for why in found.values())) + tuple(
         full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site)) + tuple(
-        idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site))
+        idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site)) + tuple(
+        carrier_key_findings(site).values())
+
+
+def carrier_key_findings(site: Site) -> dict[str, str]:
+    """Carrier -> why `fundament play linux.site_roles` refuses its targets: its key's public
+    half, which the operator installs on each target's login, is not in the site yet."""
+    out = {}
+    for host in sorted(site.hosts):
+        targets = carried_targets(site, host)
+        if targets and host not in site.carrier_keys:
+            rel = f"public/host/{host}/{CARRIER_KEY}.pub"
+            out[host] = (f"host {host}: {rel} is missing; `fundament secret init "
+                         f"host/{host}/{CARRIER_KEY}` writes it; commit it and add its line to "
+                         f"the authorized_keys of the login of {', '.join(targets)}")
+    return out

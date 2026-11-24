@@ -82,6 +82,51 @@
       check_mode: false
       changed_when: false
 
+    # A play target's run: this host's key toward it, its host key lines from the runner's seed
+    # (its host-key slot), its become password where its sudo asks for one, each 0600 in the
+    # stage for the time of the run. No agent: the key is the one identity offered.
+    - name: Stage the way to the play target
+      when: site_role_remote
+      block:
+        - name: Deliver the carrier's key to the stage
+          fundament.core.secret_file:
+            ref: "{{ site_role_target.key_ref }}"
+            dest: "{{ site_role_stage }}/key"
+            owner: root
+            group: root
+            mode: "0600"
+            on_differ: replace
+          check_mode: false
+          changed_when: false
+
+        # The runner's seed holds `<host> <type> <key>` lines, from the target's host-key slot.
+        - name: Pin the play target's host key lines
+          ansible.builtin.known_hosts:
+            path: "{{ site_role_stage }}/known_hosts"
+            name: "{{ site_role_target.host }}"
+            key: "{{ site_role_host_key }}"
+            hash_host: false
+          loop: "{{ lookup('ansible.builtin.file', site_role_target.known_hosts).splitlines() }}"
+          loop_control: {loop_var: site_role_host_key, label: "{{ site_role_target.host }}"}
+          when: site_role_host_key.split(' ', 1)[0] == site_role_target.host
+          check_mode: false
+          changed_when: false
+
+        - name: Write the ssh configuration toward the play target
+          ansible.builtin.template:
+            src: ssh_config.j2
+            dest: "{{ site_role_stage }}/ssh_config"
+            mode: "0600"
+          check_mode: false
+          changed_when: false
+
+        - name: Copy the play target's connection secrets to the stage
+          fundament.core.site_params:
+            src: "{{ site_role_target.connection }}"
+            dest: "{{ site_role_stage }}/connection.yml"
+          check_mode: false
+          changed_when: false
+
     - name: Write the inner configuration
       ansible.builtin.template:
         src: ansible.cfg.j2
@@ -119,7 +164,7 @@
       environment:
         ANSIBLE_CONFIG: "{{ site_role_stage }}/ansible.cfg"
       check_mode: false
-      when: ansible_check_mode
+      when: [not site_role_remote, ansible_check_mode]
       register: site_role_run
       changed_when: &site_role_changed >-
         (site_role_run.stdout.rpartition('PLAY RECAP')[2].splitlines() + ['', ''])[1]
@@ -131,7 +176,28 @@
         chdir: "{{ site_role_stage }}"
       environment:
         ANSIBLE_CONFIG: "{{ site_role_stage }}/ansible.cfg"
-      when: not ansible_check_mode
+      when: [not site_role_remote, not ansible_check_mode]
+      register: site_role_run
+      changed_when: *site_role_changed
+
+    - name: Run the role against the play target in check mode
+      ansible.builtin.command:
+        argv: [ansible-playbook, -i, "{{ site_role_target.host }},", -c, ssh, -e, "@params.yml", -e, "@connection.yml", --check, play.yml]
+        chdir: "{{ site_role_stage }}"
+      environment:
+        ANSIBLE_CONFIG: "{{ site_role_stage }}/ansible.cfg"
+      check_mode: false
+      when: [site_role_remote, ansible_check_mode]
+      register: site_role_run
+      changed_when: *site_role_changed
+
+    - name: Run the role against the play target
+      ansible.builtin.command:
+        argv: [ansible-playbook, -i, "{{ site_role_target.host }},", -c, ssh, -e, "@params.yml", -e, "@connection.yml", play.yml]
+        chdir: "{{ site_role_stage }}"
+      environment:
+        ANSIBLE_CONFIG: "{{ site_role_stage }}/ansible.cfg"
+      when: [site_role_remote, not ansible_check_mode]
       register: site_role_run
       changed_when: *site_role_changed
   always:

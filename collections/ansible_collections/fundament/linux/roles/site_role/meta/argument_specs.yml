@@ -2,7 +2,7 @@
 # Every input of site_role; converge.yml sets the first three for a site role's row.
 argument_specs:
   main:
-    short_description: Stage one site role on its host and run it there
+    short_description: Stage one site role on its host, or a play target's carrier, and run it there
     description:
       - Installs ansible-core from the host's package sources, copies the one role and its
         params to a stage, runs ansible-playbook on the host with a local connection and
@@ -30,3 +30,14 @@ argument_specs:
         type: path
         default: /var/log/fundament-site-role.log
         description: The inner run's log on the host, kept across runs, root only.
+      site_role_target:
+        type: dict
+        default: {}
+        description:
+          - Empty, the role runs on this host. A play target this host carries, set by
+            the playbook linux.site_roles from the runner's plan; the inner run then connects
+            to it with ssh and this host's key, never an agent.
+          - Keys host (its model name, the HostKeyAlias), address (on the segment both hold),
+            user and become (none, sudo, sudo-password; its login), key_ref (this host's
+            carrier-key slot), known_hosts (the runner's seed file, on the controller) and
+            connection (its become password's params file, on the controller).

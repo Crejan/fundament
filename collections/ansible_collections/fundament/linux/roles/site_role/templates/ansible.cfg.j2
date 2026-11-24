@@ -13,3 +13,14 @@ log_path = {{ site_role_log }}
 interpreter_python = auto_silent
 # The recap line the outer task reads comes from this callback.
 stdout_callback = default
+{% if site_role_remote %}
+
+# A play target, from this host over ssh: the stage's configuration alone, no control master.
+[ssh_connection]
+ssh_args = -F {{ site_role_stage }}/ssh_config
+pipelining = True
+
+[privilege_escalation]
+become = {{ site_role_target.become != 'none' }}
+become_method = sudo
+{% endif %}

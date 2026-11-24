@@ -1341,6 +1341,9 @@ class Site:
     # the store has not written the file yet.
     cluster_keys: dict[str, str] = field(default_factory=dict)
     host_key_public: dict[str, str] = field(default_factory=dict)
+    # A carrier of play targets with site rows -> the public half of its carrier key
+    # (public/host/<name>/carrier-key.pub), which each target's login authorizes.
+    carrier_keys: dict[str, str] = field(default_factory=dict)
     # The realm CA (public/realm-ca.pem), each certificate's DER as one base64 string; None
     # where the site holds no such file. The bindings that need it refuse without.
     realm_ca: tuple[str, ...] | None = None

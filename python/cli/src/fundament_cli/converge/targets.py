@@ -245,6 +245,23 @@ def write_site_params(run: Path, site, hosts: Iterable[str]) -> None:
             secret_refs_path(params).write_text(json.dumps(refs))
 
 
+CONNECTION = "connection.yml"
+
+
+def write_connection(run: Path, site, target: str) -> Path:
+    """`<run>/site-params/<target>/connection.yml` and its refs: the inner run's become
+    password where the target's sudo asks for one, resolved by `fundament.core.site_params`
+    on the carrier's stage like a site role's secret, never on a command line."""
+    folder = run / SITE_PARAMS / target
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / CONNECTION
+    path.write_text("{}\n")
+    refs = ({"ansible_become_password": f"host/{target}/become-password"}
+            if site.hosts[target].login["become"] == "sudo-password" else {})
+    secret_refs_path(path).write_text(json.dumps(refs))
+    return path
+
+
 def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],
                     chosen: Targets) -> None:
     """The runner-owned inputs of the play (B4): `run.yml` (untrusted, see the module),

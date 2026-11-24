@@ -844,7 +844,18 @@ row that does. Its inputs are bound to the outer loop's `fundament_row`, never `
 looped task here or in any role cannot shadow them (fix-11).
 
 Inputs: `site_role_name`, `site_role_source`, `site_role_params` (from `converge.yml`),
-`site_role_stage`, `site_role_log` (role defaults).
+`site_role_stage`, `site_role_log` (role defaults), `site_role_target` (empty; set by the
+playbook `linux.site_roles`).
+
+With `site_role_target` the host is a play target's carrier and the inner run reaches the
+target over ssh ([model/site-roles.md#on-a-play-target](model/site-roles.md#on-a-play-target)):
+after the params the stage gets the carrier key (`fundament.core.secret_file`, 0600 root), the
+target's host-key lines (`known_hosts`, the lines of the runner's seed file for the target), an
+`ssh_config` (`HostName`, `User`, `HostKeyAlias`, the staged key, `IdentityAgent none`,
+`ForwardAgent no`, strict on the staged lines) and `connection.yml` (the become password where the
+login asks for one, through `fundament.core.site_params`). `ansible.cfg` adds `ssh_args = -F
+<stage>/ssh_config`, pipelining and `become` as the login says; the inner run is `-i "<target>,"
+-c ssh -e @params.yml -e @connection.yml`.
 
 Order: assert the source's shape (an empty source would make the copy walk the controller
 from `/`); install `ansible-core`, without recommends; a fresh stage, 0700; copy the one role
@@ -868,6 +879,8 @@ Traps:
 - `--tags` selects the role whole; no tags go to the inner run. A `hub_only` host runs no site role.
 - `site_role_log` grows without rotation; a site rotates it from a role of its own.
 - In check mode with the package missing the role reports `not evaluated` and stops.
+- On a play target: Python on the target, the carrier's `ansible-core` for the target's
+  modules; pipelining fails where the target's sudo sets `requiretty`.
 
 ## What a site provides
 

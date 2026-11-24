@@ -2,8 +2,9 @@
 
 What a site may put in a role of its own and what it may not. A site role
 runs on the host it configures, through the product role
-`fundament.linux.site_role` ([../linux.md#site_role](../linux.md#site_role));
-the controller child never loads it
+`fundament.linux.site_role` ([../linux.md#site_role](../linux.md#site_role)),
+or for a play target on its carrier, against the target over ssh
+([On a play target](#on-a-play-target)); the controller child never loads it
 ([../converge/index.md#roles-from-the-release](../converge/index.md#roles-from-the-release)).
 Code: `fundament_model.site_roles` (the tree check, the shared directory),
 `catalogue._site_rules` (the load rules), `rolespecs.read_roles` (the read
@@ -228,6 +229,77 @@ the product's own tree. Problems go to stdout and stderr raw: the escaping of
   ([../linux.md#site_role](../linux.md#site_role)). Beyond
   that: the host's own facts, `ansible_facts[...]` included.
 
+## On a play target
+
+A play target (a host with `login`, outside the converge,
+[../../model/README.md](../../model/README.md)) takes site rows the way a managed
+host does: a site class the target carries names a profile with the rows, and the
+same rows, `bind`, `bound` and `secrets` apply. A class that only the target carries
+is the per-host form. Its rows run on its carrier (`reach: {via: <host>}`), a managed
+host, from `fundament play linux.site_roles -e host=<target>`, never from a converge.
+
+The load refuses (`profile_table._site_row_problems`, in `check_table`):
+
+- a site row whose selection reaches a host that is neither managed nor a play
+  target;
+- a play target with site rows that names no carrier, a carrier that is not
+  managed, or one that holds no segment in common with it (the hop
+  `guests.reach_hop` derives, the same the controller's jump uses).
+
+A play target's product rows (an appliance's) are its own playbooks', unchanged.
+Phase and tier mean nothing for the converge here: `targets.tier_roles` reads managed
+hosts only, and the projection leaves a play target's site rows out of its
+`fundament_roles`, so `converge.yml`'s row loop never meets one, a `--limit` naming
+the target included. The phase still orders the target's rows in the play, as on a
+managed host. The carrier's own converge does not run them either: they are not its
+rows.
+
+**The play.** `fundament play linux.site_roles -e host=<target>` writes
+`fundament_play` (`play.site_role_plan`): the carrier, the target's address on the
+segment both hold, its login user and `become`, the carrier's key ref, and the rows
+with their snapshot directories; the target's params as for a converge
+(`targets.write_site_params`). The play's hosts are the carrier; it includes
+`fundament.linux.site_role` once per row with `site_role_target` set: the inner
+`ansible-playbook` connects `-c ssh` to the target, with the stage's own
+`ssh_config` ([../linux.md#site_role](../linux.md#site_role)). The tree check runs
+first, as for a converge. The play runs no secret gate: the target's host-key slot
+must hold its lines (an empty one is scanned through the carrier and refused, exit 3,
+as for any play target), and a site role secret of the target holds a value already.
+
+**The carrier key.** `host/<carrier>/carrier-key`, a `generate` ssh-key slot, derives
+only for a managed host that a play target with site rows names as its carrier
+(`profile_table.carried_targets`). The store writes its public half
+`public/host/<carrier>/carrier-key.pub` on `fundament secret init
+host/<carrier>/carrier-key`, or the carrier's converge gate does; the site commits
+it. Without the file the load reports a finding and the play refuses, naming it.
+
+**The one hand step.** Append the line of `public/host/<carrier>/carrier-key.pub` to
+`~<user>/.ssh/authorized_keys` on the target, `<user>` being the target's
+`login.user` (directory 0700, file 0600, owned by that user). The product never
+writes to the target's account. After a rotation of the slot, replace the line.
+
+**Trust, as built.**
+
+- The carrier's root holds the target's credentials for the time of one row's run:
+  the carrier key at `<stage>/key` (0600 root, in the 0700 root stage), the target's
+  host-key lines at `<stage>/known_hosts`, and, where `login.become` is
+  `sudo-password`, the target's become password in `<stage>/connection.yml` (0600),
+  written by `fundament.core.site_params` over pipelining like a site role's secret,
+  never on a command line or in the log. The stage goes at the end of the row; a
+  killed run leaves it until the next run's first step.
+- The carrier's scope (`secret_slots.host_slots`) holds the target's become password
+  and its site roles' secret slots (`profile_table.carried_refs`), so the lookup
+  renders them for the carrier. Its converge gates none of them
+  (`secret_slots.run_slots`), and no site role of the carrier reaches them by slot
+  key (`profile_table._secret_ref`). The carrier key itself is the carrier's own
+  slot: a site role of the carrier could name it, being root there anyway.
+- No agent. The inner ssh offers the one key (`IdentitiesOnly`, `IdentityAgent
+  none`), `ForwardAgent no` on the hop, strict on the staged lines
+  (`StrictHostKeyChecking yes`, `UpdateHostKeys no`). The controller's agent never
+  reaches the carrier: the outer run's `ForwardAgent no` stays.
+- No line a site wrote runs on the controller: the site role runs on the carrier,
+  as a site role of the carrier would, and its tasks act on the target.
+
 ## Values from the model
 
 A site role reads no model, so two rows of `meta/fundament.yml` hand it what its
@@ -309,6 +381,10 @@ log is on the host. A `blob` arrives as text and fails if it is not UTF-8.
   the reader's limits and the load's budget
   ([index.md#loading](index.md#loading)); text under `templates/` and `files/`
   within the `size` ceiling.
+- For a play target with site rows: a site class on it naming their profile, its
+  `reach` carrier, `public/host/<carrier>/carrier-key.pub` committed and its line in
+  the target login's `authorized_keys` ([On a play target](#on-a-play-target)),
+  Python on the target, and its host-key slot imported.
 - `ansible-core` reachable from each such host's package sources: `universe`
   on Ubuntu, which `base_apt_components_ubuntu` includes by default. The host
   keeps the package after it drops its site roles: a stated limit, no cleanup

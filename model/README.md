@@ -189,7 +189,11 @@ the row runs on and is refused, not skipped, on any other (its `like` and
 then table position (product rows in file order, then the site's); the
 loader refuses an `after` that some host's sort could break (every row of
 the earlier role must sort ahead of every row of the later one) and a class
-naming a profile no layer has.
+naming a profile no layer has. A site role's row reaches a managed host or
+a play target, by a site class the target carries; on a play target it
+needs a managed `reach` carrier sharing a segment with it, and runs there
+from `fundament play linux.site_roles`, never in a converge
+(`doc/model/site-roles.md`).
 
 `role_list(site, host)`: the profiles of the host's classes (implied
 included; `profiles(site, host)` in table order), their rows whose
@@ -1214,7 +1218,9 @@ Python:
   site, and per play target, a `stop` text slot whose value is the host's
   public key lines, imported by the operator (`when: {target: true}`: a host
   with a `login`); `become-password` where `login.become` is
-  `sudo-password`), `cloud-account` (`site/provider/<provider>/<account>/token`
+  `sudo-password`; `carrier-key`, generated with its public half, on a
+  managed host that a play target with site rows names as its carrier
+  (`when: {carrier: true}`)), `cloud-account` (`site/provider/<provider>/<account>/token`
   per account of a cloud provider), `estate` (`node-key`, `notifier`), `pool`
   (a file-keyed
   pool's `host/<host>/zfs-key-<pool>`), `volume`, `wireguard` and

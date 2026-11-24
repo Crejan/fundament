@@ -3,3 +3,6 @@
 site_role_stage: /var/lib/fundament/site-role
 # Outside the stage: it outlives the run that wrote it.
 site_role_log: /var/log/fundament-site-role.log
+# Empty: the role runs on this host. A play target (fundament play linux.site_roles): it runs
+# from this host, its carrier, against the target over ssh.
+site_role_target: {}

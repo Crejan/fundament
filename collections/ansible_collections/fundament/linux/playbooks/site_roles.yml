@@ -1,0 +1,33 @@
+---
+# Runs the site roles of one play target on its carrier, against the target over ssh.
+# fundament play linux.site_roles -e host=<play target> [--check]
+# The rows are the target's (`fundament_play`, written by the runner); the carrier's converge
+# never runs them, and nothing of the site's roles runs on the controller.
+- name: Run the site roles of a play target on its carrier
+  hosts: >-
+    {{ fundament_play.site_roles[host].carrier
+       if fundament_play is defined and host in fundament_play.site_roles else host }}
+  gather_facts: false
+  tasks:
+    - name: Refuse anything but one play target that site rows select
+      ansible.builtin.assert:
+        that:
+          - fundament_play is defined
+          - host in fundament_play.site_roles
+          - ansible_play_hosts_all | length == 1
+        fail_msg: host names one play target that a site row selects; its carrier runs the rows
+        quiet: true
+
+    - name: Gather the carrier's facts
+      ansible.builtin.setup:
+
+    - name: Run the target's site roles from its carrier
+      ansible.builtin.include_role:
+        name: fundament.linux.site_role
+      vars:
+        site_role_name: "{{ fundament_row.role }}"
+        site_role_source: "{{ fundament_row.source }}"
+        site_role_params: "{{ fundament_play.site_params }}/{{ host }}/{{ fundament_row.role }}.yml"
+        site_role_target: "{{ fundament_play.site_roles[host].target }}"
+      loop: "{{ fundament_play.site_roles[host].rows }}"
+      loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}

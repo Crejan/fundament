@@ -18,6 +18,11 @@ host:
      when: {realm_member: true}}
   # A play target that gains root by sudo with a password: the operator imports it.
   - {ns: host, key: become-password, kind: text, gate: stop, when: {become: sudo-password}}
+  # A carrier's identity toward the play targets behind it whose site rows it runs
+  # (`fundament play linux.site_roles`): the operator installs its public half
+  # (public/host/<carrier>/carrier-key.pub) in each target login's authorized_keys once.
+  - {ns: host, key: carrier-key, kind: blob, gate: generate, generator: ssh-key,
+     when: {carrier: true}}
   # hosted-dir: the hosted directory's LDAP client certificate and key, issued per client
   # in the provider's console: a record {certificate, key}, imported.
   - {ns: host, key: ldap-client, kind: record, gate: stop,

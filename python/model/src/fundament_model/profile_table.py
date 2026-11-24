@@ -26,7 +26,7 @@ from .dns_zone import forwards as zone_forwards
 from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .errors import ModelError
-from .guests import cluster_of
+from .guests import cluster_of, reach_hop
 from .idp import idp_service
 from .machine import isolated_flavour
 from .memo import per_site
@@ -397,8 +397,10 @@ def _control(value: Any) -> bool:
 
 def _secret_ref(site: Site, host: str, key: str) -> str | None:
     """The ref of the slot `key` in the host's scope: its own, else the one other of that key;
-    None when there is none, or several and none is its own."""
-    hits = sorted(r for r in host_slots(site, host) if parse_ref(r).key == key)
+    None when there is none, or several and none is its own. What a carrier holds for the
+    play targets behind it (`carried_refs`) is never one: it reaches only their roles."""
+    scope = host_slots(site, host) - carried_refs(site, host)
+    hits = sorted(r for r in scope if parse_ref(r).key == key)
     own = f"host/{host}/{key}"
     return own if own in hits else hits[0] if len(hits) == 1 else None
 
@@ -479,6 +481,73 @@ def site_role_refs(site: Site, host: str) -> set[str]:
                 out |= {f"person/{ref_entity(u.name)}/{key}" for u in local_users(site, host)
                         if u.kind == "person"}
     return out
+
+
+# A carrier's identity toward the play targets behind it whose site roles it runs.
+CARRIER_KEY = "carrier-key"
+
+
+def carried_targets(site: Site, carrier: str) -> tuple[str, ...]:
+    """The play targets reached via the managed host `carrier` that a site row selects: their
+    site roles run on it, against them over ssh (`fundament play linux.site_roles`)."""
+    if carrier not in site.hosts or not converged(site, carrier):
+        return ()
+    return tuple(h for h in sorted(site.hosts) if site.hosts[h].reach == carrier
+                 and site.hosts[h].login is not None and role_list(site, h))
+
+
+@per_site
+def carried_refs(site: Site, carrier: str) -> frozenset[str]:
+    """What the carrier's root holds during the play for each target it carries: the target's
+    become password where its sudo asks for one, and its site roles' secrets. Never gated by
+    the carrier's converge (`secret_slots.run_slots`)."""
+    out: set[str] = set()
+    for target in carried_targets(site, carrier):
+        if site.hosts[target].login["become"] == "sudo-password":
+            out.add(f"host/{target}/become-password")
+        for param in bound_values(site, target)[0].values():
+            value = param.value
+            values = value.values() if isinstance(value, dict) else (value,)
+            out |= {v.ref for v in values if isinstance(v, bindings.Lookup)}
+    return frozenset(out)
+
+
+def site_role_reach(site: Site, target: str) -> dict[str, Any]:
+    """How the carrier reaches a play target for its site roles: the carrier, the target's
+    address on the segment both hold, its login and the carrier's key slot. The load refused
+    a target with site rows that has no such hop (`_site_row_problems`)."""
+    h = site.hosts[target]
+    hop = reach_hop(site, target)
+    if h.login is None or h.reach is None or hop is None:
+        raise ModelError([f"host {target}: no play target a carrier reaches"])
+    return {"host": target, "carrier": h.reach, "address": str(hop[0].address),
+            "user": h.login["user"], "become": h.login["become"],
+            "key_ref": f"host/{h.reach}/{CARRIER_KEY}"}
+
+
+def _site_row_problems(site: Site, host: str) -> list[str]:
+    """A site row reaches a managed host or a play target, and a play target's site rows a
+    managed carrier that reaches it on a segment both hold. A play target's product rows (an
+    appliance's) are its own playbooks', as before."""
+    h = site.hosts[host]
+    if converged(site, host):
+        return []
+    cat = site.catalogue
+    own = [e.role for e in _input_roles(site, host) if cat.roles[e.role].site]
+    if not own:
+        return []
+    if h.login is None:
+        return [f"host {host}: site role {role} reaches a host that is neither managed nor a "
+                "play target" for role in own]
+    if h.reach is None:
+        return [f"host {host}: its site roles run on its carrier, and it names none "
+                "(reach: {via: <host>})"]
+    if h.reach in site.hosts and not converged(site, h.reach):
+        return [f"host {host}: its site roles run on carrier {h.reach}, which is not managed"]
+    if h.reach in site.hosts and reach_hop(site, host) is None:
+        return [f"host {host}: carrier {h.reach} does not reach it: they hold no segment in "
+                "common"]
+    return []
 
 
 @per_site
@@ -586,7 +655,8 @@ def _os_problems(site: Site, host: str) -> list[str]:
 def check_table(site: Site) -> list[str]:
     """Every host's role list and values resolve; run once by the loader."""
     return [p for host in sorted(site.hosts)
-            for p in (*_os_problems(site, host), *resolve(site, host)[1])]
+            for p in (*_os_problems(site, host), *_site_row_problems(site, host),
+                      *resolve(site, host)[1])]
 
 
 def params_redundant(site: Site) -> list[str]:

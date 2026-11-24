@@ -240,7 +240,17 @@ Code: `cli.run_playbook`, which the converge runs too, and `play.py`, a `Plan` o
 
 The same as a converge, in the same order: the boundary, settings, the lock, the snapshot,
 `load_site`, the release's dependencies, the store, the agent, the host-key files and `ssh_config`,
-the report, the teardown, the exit codes. A playbook loads no site role, so neither role check runs.
+the report, the teardown, the exit codes. A playbook loads no site role, so neither role check runs,
+but for `linux.site_roles`.
+
+**A play target's site roles.** `fundament play linux.site_roles -e host=<play target>` runs the
+target's site rows on its carrier, against the target over ssh
+([../model/site-roles.md#on-a-play-target](../model/site-roles.md#on-a-play-target)). A `-e` value
+naming such a target makes the plan (`play.site_role_plan`) run the site roles' tree check, refuse a
+carrier without `public/host/<carrier>/carrier-key.pub`, write the target's params under
+`<run>/site-params/<target>/` and add `fundament_play` to `<run>/play.yml`: the carrier, the target's
+reach and its rows. The play's hosts are the carrier; the target's host-key lines reach the carrier
+from the seed file. `fundament_play` is the runner's: `-e fundament_play=...` is refused.
 
 What it does not do:
 
@@ -444,7 +454,8 @@ of these stops the run with exit 2.
 A site's own role lives under its `collections/` and runs on its host, never in the
 child: [../model/site-roles.md](../model/site-roles.md) says what it may hold,
 [../linux.md#site_role](../linux.md#site_role) how it runs. A host that runs one needs
-`ansible-core` from its distribution.
+`ansible-core` from its distribution. A play target's site roles run on its carrier
+from [`fundament play linux.site_roles`](#fundament-play), never in a converge.
 
 ## The inventory plugin
 

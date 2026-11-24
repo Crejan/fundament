@@ -6,6 +6,8 @@ Runs a lifecycle playbook of a product collection the way the converge runs `con
 same boundary and exit codes. One verb, no per-playbook wrapper. `-e` outranks every projected
 variable, so a key the model or Ansible owns is refused and every value is data, never a template.
 The hosts are the playbook's: unlike a converge's limit, a value it reads may be any pattern.
+A value naming a play target that site rows select gives the play `fundament_play`: how its
+carrier runs them (`site_role_plan`), what `linux.site_roles` reads.
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ NAMESPACE = "fundament"
 RESERVED = "core"
 PLAYBOOK = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
+# The runner's own variable of a play: data the playbook reads, never an `-e` key.
+PLAY_VAR = "fundament_play"
 
 
 def parser() -> argparse.ArgumentParser:
@@ -69,6 +73,8 @@ def extra_vars(pairs: list[str]) -> dict[str, str]:
             raise Refused(f"-e {pair!r}: key=value, the key a lower-case variable name")
         if key.startswith("ansible_") or key in MAGIC or is_reserved_name(key):
             raise Refused(f"-e {key}: Ansible's own variable; a run's connection is the model's")
+        if key == PLAY_VAR:
+            raise Refused(f"-e {key}: the runner's own variable")
         out[key] = value
     return out
 
@@ -79,8 +85,44 @@ def _projected(extra: dict[str, str], inv: Any) -> list[str]:
     return sorted(set(extra) & owned)
 
 
+def site_role_plan(ctx: Context, named: tuple[str, ...]) -> dict[str, dict[str, Any]]:
+    """Each named play target that site rows select -> how its carrier runs them: the
+    carrier, the target's reach (`profile_table.site_role_reach`, its words checked as the
+    run's ssh configuration checks them) and its rows in converge order. The site roles' tree
+    check runs first, as for a converge; a carrier whose key's public half the site lacks
+    refuses."""
+    from fundament_model import site_role_problems, site_roles_root
+    from fundament_model.inventory import carrier_key_findings
+    from fundament_model.profile_table import carried_targets, role_list, site_role_reach
+
+    from . import ssh, targets
+
+    site = ctx.site
+    chosen = [h for h in named if site.hosts[h].reach
+              and h in carried_targets(site, site.hosts[h].reach)]
+    if not chosen:
+        return {}
+    if problems := site_role_problems(ctx.snapshot, site_roles_root(ctx.snapshot)):
+        raise Refused("the site's roles: " + "; ".join(problems))
+    missing = carrier_key_findings(site)
+    sources = targets.site_role_sources(site, ctx.snapshot)
+    out = {}
+    for host in chosen:
+        reach = site_role_reach(site, host)
+        if reach["carrier"] in missing:
+            raise Refused(missing[reach["carrier"]])
+        ssh.alias_word(reach["host"], "play target")
+        ssh.address_word(reach["address"], f"{host}'s address from its carrier")
+        ssh.config_word(reach["user"], f"{host}'s login")
+        out[host] = {"carrier": reach["carrier"], "target": reach,
+                     "rows": [{"role": e.role, "source": sources[e.role]}
+                              for e in role_list(site, host)]}
+    return out
+
+
 def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
-    from .targets import params_yaml
+    from .ssh import SEED_HOSTS
+    from .targets import SITE_PARAMS, params_yaml, write_connection, write_site_params
 
     if not PLAYBOOK.fullmatch(args.playbook):
         raise Refused(f"{args.playbook!r}: <collection>.<playbook>, see fundament play --list")
@@ -99,9 +141,20 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
         # strict blocks and fail at their first task.
         named = tuple(dict.fromkeys(v for v in extra.values() if v in ctx.inv.hosts))
         facts["targets"] = list(named)
+        carried = site_role_plan(ctx, named)
 
         def write(run: Path) -> None:
-            (run / PLAY_VARS).write_text(params_yaml(extra))
+            variables: dict[str, Any] = dict(extra)
+            if carried:
+                write_site_params(run, ctx.site, carried)
+                for host, entry in carried.items():
+                    # The seed the runner wrote from the targets' host-key slots.
+                    entry["target"] |= {
+                        "known_hosts": str(run / SEED_HOSTS),
+                        "connection": str(write_connection(run, ctx.site, host))}
+                variables[PLAY_VAR] = {"site_params": str(run / SITE_PARAMS),
+                                       "site_roles": carried}
+            (run / PLAY_VARS).write_text(params_yaml(variables))
 
         return Plan(named, named, write, lambda run: playbook_argv(
             run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff))
