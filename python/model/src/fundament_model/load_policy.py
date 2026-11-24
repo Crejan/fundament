@@ -7,6 +7,7 @@ from typing import Any
 from ._check import NAME, Check
 from ._parse import check_ref, named, prefix_of, ref_of, table
 from .derived import FIXED_KINDS, KINDS, MODES, check_derived, derive_flows
+from .destinations import destinations
 from .entities import (
     ACTIONS,
     ADMIN_SOURCES,
@@ -24,7 +25,6 @@ from .entities import (
     Site,
     SourceGroup,
 )
-from .destinations import destinations
 from .errors import ModelError
 from .query import providers
 from .relations import NARROWING
