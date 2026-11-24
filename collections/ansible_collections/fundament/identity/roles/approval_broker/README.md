@@ -16,4 +16,6 @@ slack, certificate days and the readiness wait.
 Traps: the three TLS files are the operator's, made by hand; the role only asserts them, and a
 replaced pair needs `systemctl restart page.service` by hand. The run refuses outside a
 converge (no `as_of`) and on a host whose clock is behind the pinned site commit. The state
-directory is never touched once made. A dry run on a fresh host writes nothing under `/etc/page`.
+directory is never touched once made. The broker runs `/usr/bin/ssh-keygen` by that path, never
+from PATH: the role installs `openssh-client` and refuses the host unless that file is executable;
+without it the broker starts and vouches for nothing (`page status`: ssh-keygen-unusable, exit 7). A dry run on a fresh host writes nothing under `/etc/page`.

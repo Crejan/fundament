@@ -63,6 +63,43 @@
     cache_valid_time: 3600
   register: approval_broker_sudo
 
+# The broker signs and verifies with /usr/bin/ssh-keygen by that fixed path, never from PATH;
+# without it the broker starts and vouches for nothing (page status: ssh-keygen-unusable, 7).
+- name: Install the package that ships ssh-keygen
+  ansible.builtin.apt:
+    name: "{{ approval_broker_ssh_keygen_package[ansible_facts['os_family']] }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: approval_broker_ssh_keygen_install
+
+- name: Say that the real run checks the broker's ssh-keygen
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ approval_broker_ssh_keygen_package[ansible_facts['os_family']] }} is not
+      installed yet; the real run installs it and refuses the host unless
+      {{ approval_broker_ssh_keygen }} is an executable file
+  when: ansible_check_mode and approval_broker_ssh_keygen_install is changed
+
+- name: Look at the broker's ssh-keygen
+  ansible.builtin.stat:
+    path: "{{ approval_broker_ssh_keygen }}"
+    get_checksum: false
+    get_mime: false
+  register: approval_broker_ssh_keygen_stat
+  when: not (ansible_check_mode and approval_broker_ssh_keygen_install is changed)
+
+- name: Refuse a host without an executable ssh-keygen at the broker's fixed path
+  ansible.builtin.assert:
+    that:
+      - approval_broker_ssh_keygen_stat.stat.isreg | default(false)
+      - approval_broker_ssh_keygen_stat.stat.executable | default(false)
+    fail_msg: >-
+      {{ approval_broker_ssh_keygen }} is missing or not an executable file: the broker runs it
+      by that path, never from PATH, and without it can verify and sign nothing
+    quiet: true
+  when: not (ansible_check_mode and approval_broker_ssh_keygen_install is changed)
+
 - name: Create the broker's group
   ansible.builtin.group:
     name: "{{ approval_broker_account }}"

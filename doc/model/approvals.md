@@ -152,7 +152,9 @@ the tools' install document's (section 9):
    `approval_broker_clock_slack` (5) seconds behind `as_of`, since the broker
    would refuse `directory.json` and admit nobody.
 2. Installs `sudo` (Ansible's way to run a command as the account; the
-   baseline installs it only for a grant), makes the group and account
+   baseline installs it only for a grant) and `openssh-client`, and refuses a
+   host whose `/usr/bin/ssh-keygen` is not an executable file (the broker runs
+   it by that path, never from PATH), makes the group and account
    `page-svc`, then refuses before anything is
    installed or started: a TLS file that is missing or not a regular file, a
    key with a bit for group or others or owned by neither `page-svc` nor root,
@@ -222,7 +224,8 @@ On the broker guest, as root, after the first converge of the broker:
 2. `/usr/local/bin/page status; echo "exit $?"` (as an administrator, or as
    root): `exit 0`, a line `administrators: group <the group> (gid N)` where
    one is set, a line `directory: source model, as of <the pinned commit's
-   time>`, the broker's certificate with its days left.
+   time>`, the broker's certificate with its days left, and no line saying
+   `ssh-keygen-unusable`.
 3. `journalctl -u page.service -o cat --no-pager -n 50`: the line
    `page: ready: the administrators' socket and the listeners are up`; every
    other line either a JSON entry starting with `{` or an operator line

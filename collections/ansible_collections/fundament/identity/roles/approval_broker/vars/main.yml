@@ -12,6 +12,11 @@ approval_broker_private_dir: /etc/page/private
 approval_broker_key_file: /etc/page/private/broker
 approval_broker_state_dir: /var/lib/page
 approval_broker_register_file: /var/lib/page/register.json
+# The broker runs ssh-keygen by this fixed path (install document, section 2), and the package
+# that ships it per OS family.
+approval_broker_ssh_keygen: /usr/bin/ssh-keygen
+approval_broker_ssh_keygen_package:
+  Debian: openssh-client
 # Where each archive is kept and unpacked, under a directory named by the archive; BUILD-INFO
 # stays there. Not the tools' name: their document leaves it to the roll-out.
 approval_broker_release_root: /usr/local/lib/page
