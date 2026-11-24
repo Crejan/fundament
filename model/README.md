@@ -175,7 +175,8 @@ reads only the active ones (`active_types`, `active_classes`).
 site adds new names only) and `classes: <class> -> {params}`: in the
 product layer the product's class values (product classes), in a site
 layer the site's class values (any class), `<role>.<option>` keys. A row's
-`role` is in the role catalogue; `when` is a predicate (`hardware_gpu`,
+`role` is in the role catalogue; `when` is a key of `PREDICATES` in
+`fundament_model.profile_table` (among them `hardware_gpu`,
 `hardware_module`, `hardware_psu_sensors`, `backups`: the host runs backup
 entries, `diag`: its blocks carry diag verbs, `realm_member`); `after`
 lists roles the row follows on one host and needs `why` (and `why` needs

@@ -151,16 +151,15 @@ certificates and VPN clients.
 
 ## Product credentials
 
-The product's types and classes declare, as `secrets` blocks, exactly the
-credentials the area specifications name, so no site invents a slot for a
-product mechanism: the directory's admin and directory manager passwords,
+The product's types and classes declare, as `secrets` blocks, the
+credentials of the product's own mechanisms, so no site invents a slot
+for one; among them the directory's admin and directory manager passwords,
 the dashboards' admin password, the installer's disk passphrase and root
 hash (site), the controller's automation key (class `managed`, site) and
 the appliance's API pair, root hash, config push key and optional
 firmware subscription (class `firewall`). The rows, each commented with
 the specification it comes from, are `catalogue/service-types.yml` and
-`catalogue/classes.yml`; the list with its sources is,
-its mail receiver row revised by.
+`catalogue/classes.yml`.
 
 ## Person and account slots
 

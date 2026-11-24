@@ -465,8 +465,8 @@ Mount a dataset at `freeipa_server_backup_dir`, so a lost server leaves its arch
 `freeipa.ansible_freeipa` (the `ipa*` modules), `community.general` from 12.5.0 (`keycloak_*`, the
 `keycloak_authentication_v2` module), `community.postgresql` and `ansible.posix` (`firewalld`) are pinned in
 `fundament.core`'s `galaxy.yml`. The runner's only collection path is the release's own root
-([converge/index.md#hermetic-ansible](converge/index.md#hermetic-ansible)), and no build step puts them there
-yet: until one does, a converge of these roles fails on the module name.
+([converge/index.md#hermetic-ansible](converge/index.md#hermetic-ansible)), and the release carries them there
+([converge/index.md#what-the-release-carries](converge/index.md#what-the-release-carries)).
 
 The directory host needs the package `ansible-freeipa`, which the role installs, and `openssl` on the host for
 `ipa_cert`, which FreeIPA brings.

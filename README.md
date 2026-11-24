@@ -8,8 +8,9 @@ separate repository holding the model data, pinned to a fundament release.
 
 ## What is where
 
-- [doc/model/index.md](doc/model/index.md) - the site file reference: what a site
-  writes, file by file, and what the load refuses. Schema: [model/README.md](model/README.md).
+- [doc/model/index.md](doc/model/index.md) - the site model's mechanism: what the
+  loader checks and what each query derives. Schema, every site file and field:
+  [model/README.md](model/README.md).
 - [doc/converge/index.md](doc/converge/index.md) - the operator's guide: `fundament
   converge`, the runner, the gate, site roles.
 - [doc/secret-store/index.md](doc/secret-store/index.md) - the secret store, with
