@@ -1,6 +1,7 @@
 # docslint (the docratchet plugin's linter): `make docs/check`.
 
-extensions = []
+# The pages fundament_cli.doc renders; it imports in the project environment only.
+extensions = ["docslint_fundament"]
 
 [tree]
 docs_root = "doc"
@@ -25,15 +26,19 @@ extra_pages = [
 ]
 
 [homes]
-# Off until the operator decides whether the project keeps ADRs.
-adr = ""
+# Named ADRs; the directory may be absent while there is none.
+adr = "doc/adr"
 concepts = "doc"
 incidents = ""
-# Off until the operator decides whether generated pages are tracked.
-generated = ""
+# Untracked: built by `make docs` and `make docs/check`, never committed.
+generated = "doc/generated"
 
 [adr]
 ids = "named"
+
+[generated]
+# The role reference is read by following its index.
+link_checked = ["reference"]
 
 [links]
 anchors = "github"

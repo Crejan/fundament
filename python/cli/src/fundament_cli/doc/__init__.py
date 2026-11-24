@@ -148,6 +148,14 @@ def product_reference(env: Environment, collections: Path, doc: Path | None) -> 
     return pages
 
 
+def checkout_reference(checkout: Path) -> Pages:
+    """The product reference of a source checkout, its own `doc/` as the drift source: the
+    pages docslint's generated home holds."""
+    doc = checkout / "doc"
+    return product_reference(environment(), checkout / "collections",
+                             doc if doc.is_dir() else None)
+
+
 def _title(text: str, fallback: str) -> str:
     return next((line[2:].strip() for line in text.splitlines() if line.startswith("# ")),
                 fallback)

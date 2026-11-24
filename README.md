@@ -45,6 +45,15 @@ separate repository holding the model data, pinned to a fundament release.
 `make install` installs the CLI from the built wheels as a tool. `CLAUDE.md` holds the
 working rules.
 
+`make docs` builds the generated reference into `doc/generated/`, untracked: one page
+per product role with its inputs from `meta/argument_specs.yml`, under
+`doc/generated/reference/roles/` with an index at `reference/roles/index.md`, the
+playbooks and the drift of the hand-written "What a site provides" tables, and the
+concepts and ADR indexes. `make docs/check` builds it, then lints the docs; the warn
+findings go to `.cache/docslint/warn-report.md`. Both need the docratchet plugin's
+checkout (`DOCRATCHET=<path>`, by default found beside `BEADS_DIR`) and the project
+environment of `make sync`.
+
 A site's interface is the `fundament` command, the site directory first:
 
 ```

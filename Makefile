@@ -56,7 +56,7 @@ test: catalogue/roles collections/vendor kit ## Run the unit tests
 
 .PHONY: lint
 lint: ## Lint the Python sources
-	uv run --locked ruff check tools tests python collections
+	uv run --locked ruff check tools tests python collections docslint_fundament.py
 
 # The wheel the host_kit role ships; untracked, built by every consumer first.
 WHEELS := collections/ansible_collections/fundament/linux/roles/host_kit/files/wheels
@@ -102,17 +102,28 @@ check: wheels lint test ## Everything agent/main must pass once branches have la
 
 # The docratchet plugin's linter against docslint.toml. The plugin is a checkout of the
 # workspace, not a dependency: the default finds it beside the beads database BEADS_DIR names;
-# DOCRATCHET=<plugin checkout> overrides. The warn report goes to .cache/ (docslint.toml).
-# Not part of `check` while the warn backlog is red.
+# DOCRATCHET=<plugin checkout> overrides. docslint runs in the project environment: its
+# extension (docslint_fundament.py) renders through fundament_cli. The generated home
+# doc/generated is untracked and rebuilt whole; the warn report goes to .cache/
+# (docslint.toml). Not part of `check` while the warn backlog is red.
 DOCRATCHET ?= $(if $(BEADS_DIR),$(abspath $(BEADS_DIR)/..)/plugins/docratchet)
+DOCS_PYTHON ?= uv run --locked python
+DOCSLINT = PYTHONPATH="$(DOCRATCHET)$(if $(PYTHONPATH),:$(PYTHONPATH))" $(DOCS_PYTHON) -m docslint
+
+.PHONY: docs/plugin
+docs/plugin:
+	@test -f "$(DOCRATCHET)/docslint/__main__.py" || { \
+	  echo "docs: no docratchet plugin at '$(DOCRATCHET)'; set DOCRATCHET=<plugin checkout> or BEADS_DIR" >&2; \
+	  exit 2; }
+
+.PHONY: docs
+docs: docs/plugin ## Build doc/generated (untracked): the role reference and the indexes (DOCRATCHET=<plugin checkout>)
+	rm -rf doc/generated
+	$(DOCSLINT) generate --root . --config docslint.toml
 
 .PHONY: docs/check
-docs/check: ## Lint the docs with the docratchet plugin's docslint (DOCRATCHET=<plugin checkout>, default from BEADS_DIR)
-	@test -f "$(DOCRATCHET)/docslint/__main__.py" || { \
-	  echo "docs/check: no docratchet plugin at '$(DOCRATCHET)'; set DOCRATCHET=<plugin checkout> or BEADS_DIR" >&2; \
-	  exit 2; }
-	PYTHONPATH="$(DOCRATCHET)" $(PYTHON) -m docslint generate --root . --config docslint.toml
-	PYTHONPATH="$(DOCRATCHET)" $(PYTHON) -m docslint check --root . --config docslint.toml
+docs/check: docs ## Build doc/generated, then lint the docs with the docratchet plugin's docslint
+	$(DOCSLINT) check --root . --config docslint.toml
 
 .PHONY: worktree/%/add
 worktree/%/add: ## Operator only, unsandboxed: create .claude/worktrees/<slug> on agent/<slug> (from agent/main; BASE=<branch> to stack)
