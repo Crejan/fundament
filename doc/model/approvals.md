@@ -32,10 +32,20 @@ TLS files by hand, the key owned by the service account at 0600.
 A type flagged `agents: true` offers actions to agents. Its name is the
 service's name on the wire (`<name>@<host>` in a call), so it matches
 `[a-z][a-z0-9-]*`, checked when the catalogue loads, and a host provides at
-most one service of each such type. The product's one is `player`: unit
-`p-layer.service`, endpoint `https` on 8444, the required parameter
-`groups` (identity groups whose agents use it, never defaulted) and
-`release` as above. Its TLS parameters come with its service process.
+most one service of each such type. The product's one is `player`: units
+`p-layer.service` (the root daemon), `p-layer-agents.service` (the service
+process) and `p-layer-agents-setup.timer` (its certificate's renewal),
+endpoint `https` on 8444. Parameters:
+
+| Param | Type | Meaning |
+|---|---|---|
+| `groups` | list, required | identity groups whose agents use it, never defaulted |
+| `tls_key`, `tls_cert`, `tls_root` | path, `/etc/player/tls/host.key`, `host.pem`, `ca.pem` | the service process's TLS files, the tool's own paths; `tls_root` is the root the broker's certificate is verified with |
+| `max_waiting` | int, 16 | calls rated, waiting or performed at once, the tool's default |
+| `release` | record, required, `role_only` | as above |
+
+The service's key, its used-identifier directory, the daemon's socket and
+the host key it is certified with are the tool's defaults, not parameters.
 
 ## Before the archive exists
 
@@ -50,9 +60,13 @@ site file and `directory.json` derive from it.
 
 ## Which commit a release names
 
-The archive is built from the approval tools' commit the site pins: `ccc563d`
-or later, which enforces the name rule for persons that the product's load
-checks enforce too. The archive's `BUILD-INFO` and the binaries' `page
+The archive is built from the approval tools' commit the site pins: `ab530d0`
+or later, the first that carries the service process (`player` built with
+the feature `service`, its units in `contrib/p-layer`), on top of the name
+rule for persons from `ccc563d` that the product's load checks enforce too.
+The `player` role refuses an archive whose `BUILD-INFO` does not list
+`player` with the feature `service`, or that lacks the service's units. The
+archive's `BUILD-INFO` and the binaries' `page
 --version` and `player --version` (`... (built from <commit12>)`) show that
 commit. The roles decide by the archive's sha256 alone, so the operator checks
 the commit once, when building the archive and stating `release` with its
@@ -146,7 +160,11 @@ cannot say who of a group has an account on a host, and checks neither.
 A provider of a binding without `release` ([above](#before-the-archive-exists)).
 A host that runs a service for agents and whose host key's public half the
 store has not written is left out of the site file, and the load says so,
-naming the import of the host's live key (not `init`).
+naming the import of the host's live key (not `init`). `bind_player` refuses
+the service's input with the same line, so the host is refused its converge
+and the load shows it once. The binding also refuses the host while
+`public/site/ca/approvals.pub` is missing, and while the broker's host has no
+DNS name.
 
 ## Queries
 
@@ -225,19 +243,24 @@ onto files it refuses.
 A dry run on a fresh host announces the archive, the files, the register and
 the unit, and writes none of them; it needs no binary.
 
-## The root daemon's role
+## The player role
 
 `fundament.workstation.player` runs on the provider of a `player` binding in
-phase `service`, on Debian, bound by `bind_player`, which states only the
-release. It is the root daemon's half; the service process beside it (TLS,
-the broker, the change socket) does not exist in the tools yet. Its order of
-work is the tools' install document's (section 10):
+phase `service`, on Debian, bound by `bind_player`. It installs the root
+daemon and, beside it, the service process `player service serve`. The
+change socket, its group and the tools that change threads are not built.
+Its order of work is the tools' install document's (section 10):
 
-1. The release through `fundament.linux.release_archive`: a malformed one is
-   refused before anything is installed; then copied or fetched to
+1. Refuses inputs the service cannot run on (a host name outside the tools'
+   rule, a broker address that is no `host:port`, a malformed CA or host key
+   line). The release through `fundament.linux.release_archive`: a malformed
+   one is refused before anything is installed; then copied or fetched to
    `/usr/local/lib/releases/<archive>`, the sha256 checked there, unpacked
-   once. On a host that also runs the broker from the same archive the second
-   role finds it in place.
+   once, refused unless it holds `bin/player`, `BUILD-INFO` and the four
+   units. On a host that also runs the broker from the same archive the
+   second role finds it in place. Then a `player` built without the service
+   is refused, read from `BUILD-INFO` (`binary: player (package p-layer,
+   features: service)`), so no binary runs before it is checked.
 2. `bin/player` to `/usr/local/bin/player` and
    `contrib/p-layer/p-layer.service` to `/etc/systemd/system/` unchanged, by
    content.
@@ -253,49 +276,114 @@ work is the tools' install document's (section 10):
    optional hardening drop-in is not installed.
 5. The unit enabled; a daemon not running is started through the handlers.
 
-A changed binary, unit or settings file notifies one chain: restart, then
-`GET /api/host` on `/run/p-layer/p-layer.sock` (Host `localhost`, which the
-daemon requires), retried until it answers 200; otherwise the host fails with
-the unit's last journal lines. The journal line `serving on` comes before the
-bind, so only the answer says the daemon serves. The persons the daemon acts
-for have their accounts through `local_accounts` and `access`; the role
+A changed binary, unit or settings file notifies the daemon's chain: restart,
+then `GET /api/host` on `/run/p-layer/p-layer.sock` (Host `localhost`, which
+the daemon requires), retried until it answers 200; otherwise the host fails
+with the unit's last journal lines. The journal line `serving on` comes before
+the bind, so only the answer says the daemon serves. The persons the daemon
+acts for have their accounts through `local_accounts` and `access`; the role
 checks nothing about them.
 
-A dry run on a fresh host announces the archive and the unit and needs no
-binary; `validate:` does not run in check mode.
+Then the service, in the order of the install document's section 10, step 4:
+
+6. `sudo` (Ansible's way to run a command as the account) and
+   `openssh-client`; a host whose `/usr/bin/ssh-keygen` is not an executable
+   file is refused (the service signs and setup certifies by that path). The
+   group and account `player-svc`: system, no shell, no home.
+7. The TLS stop, before anything of the service is written: the three bound
+   paths exist as regular files, the key is owned by `player-svc` with no bit
+   for group or others (0600), and `player-svc` can read all three (`test -r`
+   as the account). One message names the three paths, what is needed, what
+   it found per file, that the role never writes them, and ends "Place them,
+   then converge this host again". Only metadata is read, never the key.
+8. The host key: the public half of `/etc/ssh/ssh_host_ed25519_key` (the
+   `.pub` beside it, never the key) is compared by type and blob with the
+   committed half the binding states. On a difference the host is refused
+   with both SHA256 fingerprints (`ssh-keygen -l -E sha256`), that the
+   committed half must be the key the host presents, and the import command.
+9. `/etc/player` and `/var/lib/player` (root, 0755); `/var/lib/player/used`
+   as `player-svc`, 0700, only where it is absent (serve sets 0700 itself and
+   cannot make it under a root-owned parent).
+10. `/etc/player/site-ca.pub` (the approvals CA's line) and `/etc/player.json`,
+    root 0644, with exactly the members of the tools' example: `host` (the
+    model's host name), `service_key`, `used_dir`, `listen`
+    (`0.0.0.0:<https port>`), `tls_cert`, `tls_key`, `max_waiting`, `broker`
+    (`address` the broker host's DNS name and its https port, `server_name`
+    that DNS name, `tls_root`, `site_ca`), `daemon_socket`, `host_key`. No
+    `validate:`: check needs the key setup makes, and setup reads this file.
+11. `player service setup --if-due --config /etc/player.json` as root: the
+    key and a certificate of 30 days as `player@<host>` on the first run, a
+    renewal at 10 or fewer days left; it reports a change unless it prints
+    `Not due`. Then the key (0600) and its certificate (0644) are given to
+    `player-svc`; setup makes both root's, and a renewal gives the
+    certificate to the key's owner, so this holds afterwards.
+12. `p-layer-agents.service`, `p-layer-agents-setup.service` and
+    `p-layer-agents-setup.timer` from the release unchanged, by content; the
+    timer enabled and started, the service's unit enabled. The two hardening
+    drop-ins are not installed. A service not running is started through its
+    chain.
+
+The settings, the CA file, the binary, the service's unit and a new key
+(the ownership task changes exactly then) notify the service's chain, in
+order: `player service check` as `player-svc`; restart; `player service
+status` as `player-svc` until exit 0, else the host fails with the tool's
+lines (exit 3 names the first thing not ready). A renewal notifies nothing:
+the service reads its certificate at every signature. Handlers run in file
+order, so on a new binary the daemon restarts first; the service's unit is
+`After=` the daemon's.
+
+The converge forces handlers. A fresh guest's first converge installs and
+starts the daemon (its chain runs although the play stops), makes the account
+and stops at the TLS files; the service's chain is skipped, since no file of
+it was written. The host then holds the release, the daemon running with its
+settings, `sudo`, `openssh-client`, the account and group `player-svc`, and
+nothing of the service.
+
+A dry run on a fresh host announces the archive, the units, the account, the
+service's files and the setup, and needs no binary; `validate:` does not run
+in check mode. On a host stopped at the TLS files it announces the same and
+stops again at the TLS check.
 
 ## Two converges
 
-The TLS key must be owned by `page-svc`, which the broker's first converge
-makes; and the site file's `hosts` holds the service guests with their host
-keys, which the product does not install on a guest: the operator imports the
-guest's live key. So the runs go in this order:
+Each guest's TLS key must be owned by its service account (`page-svc`,
+`player-svc`), which that guest's first converge makes; and the site file's
+`hosts` holds the service guests with their host keys, which the product does
+not install on a guest: the operator imports the guest's live key. So the
+runs go in this order:
 
 1. `fundament secret init site/ca/approvals` and
    `fundament secret init service/<broker>/signing-key`; commit both public
-   halves (the binding refuses the host without them).
+   halves (both bindings refuse their host without the CA's).
 2. The node's run that creates the guests.
-3. State the one release on both bindings.
+3. State the one release on both bindings (built from `ab530d0` or later).
 4. Import the service guest's live host key into its slot (`fundament secret
    <site> put host/<h>/ssh-host-key --from-file <key file>`) and commit the
-   half.
-5. Converge the service guest.
+   half (`bind_player` refuses the host without it).
+5. Converge the service guest. It installs and starts the root daemon, makes
+   the group and account `player-svc`, and stops at the TLS files, naming the
+   three paths: the expected end of this run.
 6. Converge the broker guest. It installs `sudo` and `openssh-client`, makes
    the group and account `page-svc`, and stops at the TLS files, naming the
    three paths. That is the expected end of this run: the host then holds
    the account, its group and the two packages, nothing else of the role.
 7. Place the hand-made TLS files on the broker guest: the key owned by
    `page-svc`, 0600; the certificate and the root root-owned, 0644.
-8. Converge the broker guest again: it rewrites `site.json` and restarts.
+8. Converge the broker guest again: it writes `site.json` with the service
+   guest and starts.
+9. Place the hand-made TLS files on the service guest under `/etc/player/tls`:
+   `host.key` owned by `player-svc`, 0600; `host.pem` (naming the guest's DNS
+   name, the one a person's machine dials) and `ca.pem` (the same root as the
+   broker's) root-owned, 0644.
+10. Converge the service guest again: it compares its live host key with the
+    committed half, writes the service's files, runs setup, installs the
+    units and starts the service.
 
 The broker may also be converged first with an empty `hosts` list, and again
-after the half is committed.
-
-The service guest's converge needs only the release in its `player` binding:
-the root daemon reads no TLS file and holds no key. It installs and starts the
-daemon whether or not the broker is up, since nothing of this half calls the
-broker; the guest's imported host key is what the broker's last converge
-(step 8) puts into `hosts`.
+after the half is committed; the service does not reach the broker before a
+call, so its readiness does not wait on the broker either. A service guest
+whose live host key differs from the committed half stops before its files
+are written, naming both fingerprints and the import.
 
 ## A hand check
 
@@ -325,7 +413,7 @@ On the broker guest, as root, after the first converge of the broker:
 7. `/usr/local/bin/page --version`: `page 0.0.0 (built from <commit12>)`,
    the tools' commit the release was built from (`ccc563d` or later).
 
-On the service guest, as root, after its converge:
+On the service guest, as root, after its second converge (step 10 above):
 
 1. `systemctl status p-layer.service --no-pager`: `active (running)`.
 2. `curl --unix-socket /run/p-layer/p-layer.sock http://localhost/api/host`:
@@ -335,8 +423,26 @@ On the service guest, as root, after its converge:
 4. `/usr/local/bin/player check; echo "exit $?"`: the line
    ``player check: `player serve` would start with /etc/p-layer.toml or the
    defaults``, the line `player check: not checked: ...`, and `exit 0`.
-5. A second `fundament converge --limit <service guest> --no-hubs` from the
-   same commit: the role reports no change and no handler runs.
-6. `/usr/local/bin/player --version`: `player 0.0.0 (built from
-   <commit12>)`, the tools' commit the release was built from (`ccc563d` or
-   later).
+5. `systemctl status p-layer-agents.service --no-pager`: `active (running)`.
+6. `sudo -u player-svc /usr/local/bin/player service status --config
+   /etc/player.json; echo "exit $?"`: a line `player service status: ready:
+   ...` and `exit 0`.
+7. `ssh-keygen -L -f /etc/player/service-key-cert.pub`: `Type:
+   ssh-ed25519-cert-v01@openssh.com user certificate`, `Principals:` with
+   exactly `player@<host>` (the model's host name), `Critical Options:
+   (none)`, `Extensions: (none)`, a validity of 30 days.
+8. `ls -l /etc/player/service-key /etc/player/service-key-cert.pub
+   /etc/player/tls/host.key`: the key `-rw------- player-svc player-svc`, the
+   certificate `-rw-r--r-- player-svc player-svc`, the TLS key
+   `-rw------- player-svc`.
+9. `ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub` and the same on the
+   committed `public/host/<host>/ssh-host-key.pub` in the site: one
+   fingerprint.
+10. `systemctl list-timers p-layer-agents-setup.timer --no-pager`: the timer
+    listed with its next run within a day.
+11. A second `fundament converge --limit <service guest> --no-hubs` from the
+    same commit: the role reports no change and no handler runs.
+12. `/usr/local/bin/player --version`: `player 0.0.0 (built from
+    <commit12>)`, the tools' commit the release was built from (`ab530d0` or
+    later); `grep '^binary: player' /usr/local/lib/releases/<archive less
+    .tar.gz>/BUILD-INFO` shows `features: service`.

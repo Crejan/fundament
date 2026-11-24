@@ -122,16 +122,19 @@ says so.
 
 ## player
 
-The root daemon `player serve` of p-layer, on the provider of a `player` service; a row of the
-base profile, phase `service`, Debian only, bound by `bind_player` (the release only). It is the
-daemon's half; the service process that listens with TLS and talks to the broker is not built in
-the tools yet. The release comes through [linux.md#release_archive](linux.md#release_archive);
-`bin/player` and the unit are copied by content, `/etc/p-layer.toml` is written with `socket` and
-`sample_interval` and validated by `player check`; after a restart a handler asks `GET /api/host`
-on the view socket until it answers 200 and fails the host with the unit's journal otherwise.
-The unit makes `/run/p-layer`, the daemon its socket; the role makes neither and does not
-install the optional hardening drop-in. Order of work, the two converges and the hand check:
-[model/approvals.md](model/approvals.md#the-root-daemons-role).
+p-layer on the provider of a `player` service: the root daemon `player serve` and the service
+process `player service serve` beside it; a row of the base profile, phase `service`, Debian
+only, bound by `bind_player` (the release, the host's model name, the listener, the broker's DNS
+name and port, the approvals CA's and the host key's public halves, the TLS paths). The release
+comes through [linux.md#release_archive](linux.md#release_archive) and is refused without the
+service's units or when `BUILD-INFO` does not list `player` with the feature `service`;
+`bin/player` and the units are copied by content, `/etc/p-layer.toml` is validated by `player
+check`. The service half makes `player-svc`, stops until the hand-made TLS files are in place,
+refuses a host whose live host key is not the committed half, writes `/etc/player.json` and the
+CA's public half, runs `player service setup --if-due`, and enables the service and its renewal
+timer; its handler chain checks as `player-svc`, restarts and waits for `player service status`.
+The hardening drop-ins are not installed. Order of work, the converges and the hand check:
+[model/approvals.md](model/approvals.md#the-player-role).
 
 ## dcv_license_server
 
