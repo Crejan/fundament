@@ -91,6 +91,13 @@ caller's: the time of the site commit the converge pins, so the file stays
 while the model stays; the function reads no clock. On a directory or
 hosted site the file comes from the directory, not from the model.
 
+How the time reaches the binding: the runner reads the committer time of the
+commit its boundary pinned (`boundary.commit_time`, UTC to the second) and
+writes it as `as_of` into the run's inventory source; the inventory plugin
+loads the site with it, `load_site(site_dir, as_of=...)`, and it is
+`Site.as_of`. Outside a converge it is `None` and the binding gives the role
+an empty map, which the role refuses: no stand-in time is ever written.
+
 ## Names
 
 A person's name is the login in both files and in the certificates. The
@@ -132,3 +139,98 @@ store has not written is left out of the site file, and the load says so.
 type and host the binding and its groups; `approval_groups(site)` the groups
 of the site file; `approval_hosts(site)` the hosts with their keys;
 `approval_signers(site)` what the CA certifies per person.
+
+## The broker's role
+
+`fundament.identity.approval_broker` runs on the broker's provider in phase
+`service`, on Debian, bound by `bind_approval_broker`. Its order of work is
+the tools' install document's (section 9):
+
+1. Refuses, before it makes anything: a release without exactly one of path
+   and https url, a malformed sha256 or archive name; a run without `as_of`
+   (outside a converge); a host whose clock is more than
+   `approval_broker_clock_slack` (5) seconds behind `as_of`, since the broker
+   would refuse `directory.json` and admit nobody.
+2. Makes the group and account `page-svc`, then refuses before anything is
+   installed or started: a TLS file that is missing or not a regular file, a
+   key with a bit for group or others or owned by neither `page-svc` nor root,
+   a file `page-svc` cannot read (`test -r` as the account). It reads the
+   files' metadata only, never the key's content.
+3. The release: a `path` is copied from the controller, a `url` fetched on
+   the host, both to `/usr/local/lib/page/<archive>` and checked against the
+   sha256 there; unpacked beside it into the directory the archive names
+   (`BUILD-INFO` stays there); `bin/page` copied to `/usr/local/bin/page` and
+   `contrib/p-age/page.service` to `/etc/systemd/system/` unchanged, each by
+   content, so either notifies the chain exactly when its bytes differ.
+4. `/etc/page`, `/etc/page/certificates` (root, 0755), `/etc/page/private`
+   (`page-svc`, 0700), the drop-in directory; `/var/lib/page` as `page-svc`,
+   0700, only where it is absent, and never stated again.
+5. The settings `/etc/page.json` (paths, the listener from the `https`
+   endpoint on `0.0.0.0`, `"log": "stderr"`, the limits, the administrators'
+   group where set), `site.json`, `directory.json` and `site-ca.pub`, all
+   root 0644.
+6. The broker's key from `service/<broker>/signing-key` (`page-svc`, 0600,
+   `secret_file`, no_log), its public half beside it and its certificate
+   `broker-cert.pub`: principal and key id `broker`, 90 days, renewed under 60
+   left, the held one kept while it is valid for that key.
+7. Per person of `approval_signers`, `<login>-confirmed-cert.pub` and
+   `<login>-automatic-cert.pub` in `/etc/page/certificates` (root 0644),
+   principals `<login>:confirmed` and `<login>:automatic`, key id
+   `<login>-<purpose>`; a certificate of a person no longer certified is
+   removed. The broker holds them and carries them to the person's pledge;
+   nothing is written to the person's machine. The running broker reads them
+   again within a minute, so they notify nothing.
+8. `page.service.d/administrators.conf` with `SupplementaryGroups=` where the
+   binding sets `administrators_group`, removed where it does not.
+9. `page init` as `page-svc` where `register.json` is absent (it reads the
+   settings, so it comes after them); the unit enabled. A broker that is not
+   running is started through the chain.
+
+Every write of 3, 5, 6 and 8 notifies one handler chain, in order: `page
+check` as `page-svc`; restart; `page status` until it no longer exits 3 (no
+broker answers); then exit 0 and the line `directory: source model, as of`
+are asserted, and a failure prints the tool's lines (5 no valid
+`directory.json` or register, 6 a person without a valid certificate, 7 no
+valid certificate of its own). Handlers, because the converge forces them: a
+failed check ends the chain for that host before a restart puts the broker
+onto files it refuses.
+
+A dry run on a fresh host announces the archive, the files, the register and
+the unit, and writes none of them; it needs no binary.
+
+## Two converges
+
+The site file's `hosts` holds the service guests with their host keys, and
+the broker reads it at start. A service guest's host key is made at its first
+converge, so the order is: the broker first, with an empty `hosts` list; the
+service guest; commit the public halves its converge reports; the broker
+again, which rewrites `site.json` and restarts. Before the broker's first
+converge: `fundament secret init site/ca/approvals` and
+`fundament secret init service/<broker>/signing-key`, and commit both public
+halves, since the binding refuses the host without them; and the three TLS
+files by hand.
+
+## A hand check
+
+Prepared for the operator, not run by any agent. It is valid for the one
+commit it is run on; record property, date, commit, environment and result.
+On the broker guest, as root, after the first converge of the broker:
+
+1. `systemctl status page.service --no-pager`: `active (running)`.
+2. `/usr/local/bin/page status; echo "exit $?"` (as an administrator, or as
+   root): `exit 0`, a line `administrators: group <the group> (gid N)` where
+   one is set, a line `directory: source model, as of <the pinned commit's
+   time>`, the broker's certificate with its days left.
+3. `journalctl -u page.service -o cat --no-pager -n 50`: the line
+   `page: ready: the administrators' socket and the listeners are up`; every
+   other line either a JSON entry starting with `{` or an operator line
+   starting with `page`.
+4. `ssh-keygen -L -f /etc/page/private/broker-cert.pub`: `Type:
+   ssh-ed25519-cert-v01@openssh.com user certificate`, `Principals:` with
+   exactly `broker`, `Critical Options: (none)`, `Extensions: (none)`. The
+   same for each file in `/etc/page/certificates`, with the one principal
+   `<login>:confirmed` or `<login>:automatic`.
+5. `ls -ld /var/lib/page`: `page-svc`, mode `drwx--x---` with the
+   administrators' group where one is set, else `drwx------`.
+6. A second `fundament converge --limit <broker> --no-hubs` from the same
+   commit: the role reports no change and no handler runs.

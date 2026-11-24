@@ -16,6 +16,7 @@ role: `meta/argument_specs.yml`; bound options: `meta/fundament.yml`.
 | `ipa_access_exporter` | `directory-server`, predicate `directory_provider`, `observe` | [ipa_access_exporter](#ipa_access_exporter) |
 | `keycloak` | `idp-server`, predicate `idp_provider`, `service` | [keycloak](#keycloak) |
 | `step_ca` | `base`, predicate `ca_provider`, `service` | [The online signer](#the-online-signer-step_ca) |
+| `approval_broker` | `base`, predicate `approval_broker_provider`, `service` | [The approval broker](#the-approval-broker-approval_broker) |
 
 Classes: `directory-server` and `idp-server` both imply `managed`. The class joins a host to the rows;
 the predicate holds only where the host provides the service, so a class without its service runs no
@@ -223,6 +224,17 @@ command: `fundament ca client-config SITE` prints JSON with `ca_url`, `root_fing
 unit, `fundament play SITE identity.ca_intermediate`, commit `public/site/ca/`, register the
 client at an external issuer by hand (`fundament clients`), converge. The controller path
 (`site_ca_sign`, `vpn_client_cert`) stays for sites without a `ca` service and for bootstrap.
+
+## The approval broker (approval_broker)
+
+The broker `page` of the approval tools on the provider of the site's `approval-broker` service,
+on Debian: it weighs a person's approval and vouches for it in its own name. It sits here
+because it is an authority over persons: it holds their approval certificates, issued by the
+approvals CA on the controller (`site_ca_sign` kind `ssh_user`), beside its own. What the model
+says of it, the files it reads, its order of work and the hand check:
+[model/approvals.md](model/approvals.md). Every input is bound by `bind_approval_broker`; a
+binding without `release` refuses the host, and so does a missing public half of the approvals CA
+or of the broker's key until `fundament secret init` writes it and the site commits it.
 
 ## People on a hosted directory
 

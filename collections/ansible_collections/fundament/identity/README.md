@@ -16,6 +16,7 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `ipa_access_exporter` | `directory-server`, phase `observe` | access state as metrics |
 | `keycloak` | `idp-server`, phase `service` | the engine and its realm |
 | `step_ca` | `base`, predicate `ca_provider`, phase `service` | the online signer under the site CA (step-ca) |
+| `approval_broker` | `base`, predicate `approval_broker_provider`, phase `service` | the approval tools' broker, its files and certificates |
 
 | Playbook | Variables | What |
 |---|---|---|
