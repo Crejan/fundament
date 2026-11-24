@@ -102,6 +102,17 @@ flows:
     to: {service: wg-listen}
     action: allow
     description: Peers dial the appliance's WireGuard listener on the uplink.
+  office-logs:
+    from: {segment: office}
+    to: {service: logs}
+    action: allow
+    description: Office hosts ship their logs, through the forward on hv1 too.
+  partner-pages:
+    from: {foreign: partner}
+    to: {service: pages}
+    action: allow
+    at: [host]
+    description: The provider admits the partner; the appliance's forward passes it there.
   portal-wiki:
     from: {portal: guest}
     to: {service: wiki}

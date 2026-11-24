@@ -299,6 +299,22 @@ def test_a_limit_through_an_incus_host_admits_only_its_sources(copy):
         f"-A fundament-forward {match} -j DROP"]
 
 
+def test_a_limited_forward_no_flow_covers_is_a_finding(copy):
+    """The fixture's flows admit both limited forwards at their providers; a flow from one
+    office host covers part of the office only, and a forward from any is never one."""
+    def unadmitted() -> list[str]:
+        return [f for f in copy.load().findings if "its source is not admitted to" in f]
+    assert unadmitted() == []
+    copy.replace("policy.yml", "  office-logs:\n    from: {segment: office}\n",
+                 "  office-logs:\n    from: {host: desk1}\n")
+    assert unadmitted() == [
+        "service logs: forward tls via hv1 port 16514: no flow from segment office reaches "
+        "service logs tls (192.0.2.64/26 not admitted on store); the forward publishes a port "
+        "its source is not admitted to"]
+    copy.replace("services.yml", "port: 16514, from: {segment: office}}", "port: 16514, from: any}")
+    assert unadmitted() == []
+
+
 def test_a_forward_from_any_through_an_incus_host_writes_no_limit(copy):
     assert through_incus(copy, "any") == []
     assert not _limit.forward_limit_plan("", _limit.forward_limit_rules([]))["changed"]

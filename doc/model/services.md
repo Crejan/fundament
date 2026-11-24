@@ -68,7 +68,10 @@ there the limit is a chain in the mangle table the packet meets before the
 device's DNAT, admitting each IPv4 prefix and dropping everyone else
 (`doc/virt.md`, incus_host). Refused: a source with no IPv4 prefix, since the
 rules are IPv4. IPv6 is not forwarded: the listener is the via host's IPv4
-address.
+address. A forward only publishes; admission at the provider is a flow, and a
+forward whose `from` (not `any`) has an IPv4 prefix no allow rule of the
+provider's rule set admits on the forwarded endpoint is a finding naming that
+prefix, until a flow from the source to the service is declared.
 
 The forwarded port must be free on the `via` host's address on the
 segment: a forward whose protocol and port fall inside an endpoint (port

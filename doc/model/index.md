@@ -117,7 +117,9 @@ is a site every query can answer. In order:
    ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)) and
    the inputs a host gets no value for: a binding refuses them, or they are
    required and no level sets them
-   ([inventory.md#refused-inputs](inventory.md#refused-inputs)). A finding
+   ([inventory.md#refused-inputs](inventory.md#refused-inputs)); and, which
+   no converge refuses, a forward limited to a source no flow admits at the
+   provider ([services.md#forwards](services.md#forwards)). A finding
    is no problem: the load succeeds and carries it.
 
 Every problem is collected and raised together as one `ModelError`, each

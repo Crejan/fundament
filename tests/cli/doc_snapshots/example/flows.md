@@ -171,10 +171,13 @@ flowchart LR
   segment_office["office<br/>192.0.2.64/26"]
   service_bastion["bastion<br/>ssh-bastion on jump"]
   service_files["files<br/>nfs on store"]
+  service_logs["logs<br/>syslog on store"]
   service_node_metrics_02d67b["node-metrics<br/>node-exporter on anchor1, desk1, dir1, hv1, jump, spoke1, store"]
+  service_pages["pages<br/>static-site on spoke1"]
   service_time["time<br/>ntp on fw"]
   service_wg_listen_369ee4["wg-listen<br/>wireguard on fw"]
   service_wiki["wiki<br/>wiki on jump"]
+  external_foreign_partner_4d9353 -->|"partner-pages: tcp/8080"| service_pages
   group_admin_sources_3812d0 -->|"admin-ssh: any"| segment_admin
   group_admin_sources_3812d0 -->|"admin-bastion: icmp icmpv6 tcp/22"| service_bastion
   group_any -->|"wg-in: udp/51820"| service_wg_listen_369ee4
@@ -193,6 +196,7 @@ flowchart LR
   segment_nodes -->|"nodes-to-wiki: icmp echo-request tcp/8443"| service_wiki
   segment_office -->|"office-mirror: tcp/443"| external_fqdn_mirror_example_org_9ee039
   segment_office -->|"mdns-office: udp/5353"| external_multicast_224_0_0_251_f58849
+  segment_office -->|"office-logs: tcp/514 tcp/6514"| service_logs
   classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
   classDef group fill:#fefce8,stroke:#ca8a04
   classDef segment fill:#eef6ff,stroke:#3b82f6
@@ -200,7 +204,7 @@ flowchart LR
   class external_foreign_partner_4d9353,external_fqdn_mirror_example_org_9ee039,external_fqdn_tracker_example_net_83e0d2,external_multicast_224_0_0_251_f58849 external
   class group_admin_sources_3812d0,group_any,group_operators,group_staff,group_visitors group
   class segment_admin,segment_guest,segment_nodes,segment_office segment
-  class service_bastion,service_files,service_node_metrics_02d67b,service_time,service_wg_listen_369ee4,service_wiki service
+  class service_bastion,service_files,service_logs,service_node_metrics_02d67b,service_pages,service_time,service_wg_listen_369ee4,service_wiki service
 ```
 
 | Flow | From | To | Action | Ports | At | Why |
@@ -222,6 +226,8 @@ flowchart LR
 | visitors-not-tracker | group visitors | fqdn tracker.example.net | deny | any | router, host | Late, yet ahead of the guests' egress pass it overlaps. |
 | office-mirror | segment office | fqdn mirror.example.org | allow | tcp/443 | router, host |  |
 | wg-in | group any | service wg-listen | allow | udp/51820 | router, host | Peers dial the appliance's WireGuard listener on the uplink. |
+| office-logs | segment office | service logs | allow | tcp/514 tcp/6514 | router, host | Office hosts ship their logs, through the forward on hv1 too. |
+| partner-pages | foreign partner | service pages | allow | tcp/8080 | host | The provider admits the partner; the appliance's forward passes it there. |
 | portal-wiki | portal guest | service wiki | allow | icmp echo-request tcp/8443 | router | Guests the portal signed in reach the wiki; the rest of the segment does not. |
 <!-- flows/idp-federation.md -->
 # Flows: idp-federation
@@ -251,7 +257,7 @@ flowchart LR
 - [egress](egress.md): 3
 - [field](field.md): 1
 - [gateway-echo](gateway-echo.md): 4
-- [general](general.md): 18
+- [general](general.md): 20
 - [idp-federation](idp-federation.md): 1
 - [ntp](ntp.md): 1
 - [oidc](oidc.md): 1
@@ -300,6 +306,8 @@ flowchart LR
 | visitors-not-tracker | general | group visitors | fqdn tracker.example.net | deny | any | late | router, host |
 | office-mirror | general | segment office | fqdn mirror.example.org | allow | tcp/443 | normal | router, host |
 | wg-in | general | group any | service wg-listen | allow | udp/51820 | normal | router, host |
+| office-logs | general | segment office | service logs | allow | tcp/514 tcp/6514 | normal | router, host |
+| partner-pages | general | foreign partner | service pages | allow | tcp/8080 | normal | host |
 | portal-wiki | general | portal guest | service wiki | allow | icmp echo-request tcp/8443 | normal | router |
 | idp-federation | idp-federation | host store | service directory | allow | tcp/636 | normal | router, host |
 | ntp-office-fw | ntp | segment office | service time | allow | udp/123 | normal | router, host |

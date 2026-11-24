@@ -163,6 +163,14 @@ filters:
     destination-port: flow-visitors-demo-tcp
     protocol: tcp
     action: accept
+  - name: office-logs-office-tcp
+    comment: Office hosts ship their logs, through the forward on hv1 too.
+    source-interface: vlan20
+    source-address: segment-office
+    destination-address: service-logs
+    destination-port: logs-tcp
+    protocol: tcp
+    action: accept
   - name: scrape-store-node-metrics-office-tcp
     comment: The metrics server scrapes node-metrics.
     source-interface: vlan20

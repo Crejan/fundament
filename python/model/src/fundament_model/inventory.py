@@ -24,7 +24,7 @@ from .load_storage import open_nfs_shares
 from .operations import tier_of
 from .params import SECRET_PLUGIN
 from .people import converged, directory_services, full_root, realm_member
-from .policy import routed_segments
+from .policy import routed_segments, unadmitted_forwards
 from .profile_table import input_refusals, params_for, profiles, role_list
 
 # Every name this module writes for a host is in PROJECTED, which no role option may take.
@@ -450,7 +450,8 @@ def refused_inputs(site: Site) -> dict[str, dict[str, str]]:
 def check_findings(site: Site) -> tuple[str, ...]:
     """The load's check findings: the text lines of `unreachable_targets` and of
     `refused_inputs`, the grants of every command (`people.full_root`) and the plain
-    `sec=sys` shares (`load_storage.open_nfs_shares`)."""
+    `sec=sys` shares (`load_storage.open_nfs_shares`) and the limited forwards no flow
+    admits (`policy.unadmitted_forwards`)."""
     return tuple(f.line for f in unreachable_targets(site).values()) + tuple(
         why for found in refused_inputs(site).values() for why in found.values()) + tuple(
-        full_root(site)) + tuple(open_nfs_shares(site))
+        full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site))

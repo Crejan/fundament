@@ -96,31 +96,32 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | 27 | pass | opt2 (office) | inet | UDP | 192.0.2.64/26 | 224.0.0.251/32 | 5353 |  |  | [fundament] mdns-office office udp-5353 |
 | 28 | pass | opt2 (office) | inet46 | TCP | office_mirror_522db19a | office_mirror_87f81c02 | 443 |  |  | [fundament] office-mirror office tcp-443 |
 | 29 | pass | wan (uplink) | inet | UDP | 0.0.0.0/0 | 198.51.100.194/32 | 51820 |  |  | [fundament] wg-in uplink udp-51820 |
-| 30 | pass | opt3 (guest) | inet | ICMP | __captiveportal_zone_0 | 192.0.2.67/32 |  | echoreq |  | [fundament] portal-wiki guest icmp |
-| 31 | pass | opt3 (guest) | inet | TCP | __captiveportal_zone_0 | 192.0.2.67/32 | 8443 |  |  | [fundament] portal-wiki guest tcp-8443 |
-| 32 | pass | opt1 (admin) | inet | UDP | 192.0.2.0/26 | 192.0.2.1/32 | 67 |  |  | [fundament] dhcp-admin-fw admin udp-67 |
-| 33 | pass | opt2 (office) | inet | UDP | 192.0.2.64/26 | 192.0.2.65/32 | 67 |  |  | [fundament] dhcp-office-fw office udp-67 |
-| 34 | pass | opt2 (office) | inet46 | TCP/UDP | dns_office_fw_522db19a | dns_office_fw_001f13e9 | 53 |  |  | [fundament] dns-office-fw office tcp/udp-53 |
-| 35 | pass | opt2 (office) | inet46 | UDP | ntp_office_fw_522db19a | ntp_office_fw_001f13e9 | 123 |  |  | [fundament] ntp-office-fw office udp-123 |
-| 36 | pass | opt3 (guest) | inet | UDP | 192.0.2.128/26 | 192.0.2.129/32 | 67 |  |  | [fundament] dhcp-guest-fw guest udp-67 |
-| 37 | pass | opt3 (guest) | inet | TCP/UDP | 192.0.2.128/26 | 192.0.2.129/32 | 53 |  |  | [fundament] dns-guest-fw guest tcp/udp-53 |
-| 38 | pass | opt1 (admin) | inet | ICMP | 192.0.2.0/26 | 192.0.2.1/32 |  | echoreq |  | [fundament] ping-admin-fw admin icmp |
-| 39 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:0:10::/64 | 2001:db8:0:10::1/128 |  | echoreq |  | [fundament] ping-admin-fw admin icmpv6 |
-| 40 | pass | opt2 (office) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq |  | [fundament] ping-office-fw office icmp |
-| 41 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:0:20::/64 | 2001:db8:0:20::65/128 |  | echoreq |  | [fundament] ping-office-fw office icmpv6 |
-| 42 | pass | opt3 (guest) | inet | ICMP | 192.0.2.128/26 | 192.0.2.129/32 |  | echoreq |  | [fundament] ping-guest-fw guest icmp |
-| 43 | pass | opt4 (remote) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq |  | [fundament] ping-remote-fw remote icmp |
-| 44 | pass | opt4 (remote) | inet6 | IPV6-ICMP | 2001:db8:0:40::/64 | 2001:db8:0:40::129/128 |  | echoreq |  | [fundament] ping-remote-fw remote icmpv6 |
-| 45 | pass | opt2 (office) | inet46 | TCP | scrape_store_node_metri_30869ebe | scrape_store_node_metri_eda871fc | 9100 |  |  | [fundament] scrape-store-node-metrics office tcp-9100 |
-| 46 | pass | opt1 (admin) | inet46 | TCP | command_cert_push_spoke_abf77250 | command_cert_push_spoke_825a8a86 | 22 |  |  | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
-| 47 | pass | opt4 (remote) | inet46 | TCP | command_anchor_sync_anc_825a8a86 | command_anchor_sync_anc_a61ba924 | 22 |  |  | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
-| 48 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_desk_6b8e326e | command_diag_agent_desk_3a2100ad | 22 |  |  | [fundament] command-diag-agent-desk1 admin tcp-22 |
-| 49 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_dir1_6b8e326e | command_diag_agent_dir1_d5cbf3b4 | 22 |  |  | [fundament] command-diag-agent-dir1 admin tcp-22 |
-| 50 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_hv1_6b8e326e | command_diag_agent_hv1_b3795dec | 22 |  |  | [fundament] command-diag-agent-hv1 admin tcp-22 |
-| 51 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_spok_6b8e326e | command_diag_agent_spok_825a8a86 | 22 |  |  | [fundament] command-diag-agent-spoke1 admin tcp-22 |
-| 52 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_stor_6b8e326e | command_diag_agent_stor_30869ebe | 22 |  |  | [fundament] command-diag-agent-store admin tcp-22 |
-| 53 | pass | opt2 (office) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | [fundament] egress-office office any |
-| 54 | pass | opt3 (guest) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | [fundament] egress-guest guest any |
+| 30 | pass | opt2 (office) | inet | TCP | 192.0.2.64/26 | 192.0.2.10/32 | 16514 |  |  | [fundament] office-logs office tcp-16514 |
+| 31 | pass | opt3 (guest) | inet | ICMP | __captiveportal_zone_0 | 192.0.2.67/32 |  | echoreq |  | [fundament] portal-wiki guest icmp |
+| 32 | pass | opt3 (guest) | inet | TCP | __captiveportal_zone_0 | 192.0.2.67/32 | 8443 |  |  | [fundament] portal-wiki guest tcp-8443 |
+| 33 | pass | opt1 (admin) | inet | UDP | 192.0.2.0/26 | 192.0.2.1/32 | 67 |  |  | [fundament] dhcp-admin-fw admin udp-67 |
+| 34 | pass | opt2 (office) | inet | UDP | 192.0.2.64/26 | 192.0.2.65/32 | 67 |  |  | [fundament] dhcp-office-fw office udp-67 |
+| 35 | pass | opt2 (office) | inet46 | TCP/UDP | dns_office_fw_522db19a | dns_office_fw_001f13e9 | 53 |  |  | [fundament] dns-office-fw office tcp/udp-53 |
+| 36 | pass | opt2 (office) | inet46 | UDP | ntp_office_fw_522db19a | ntp_office_fw_001f13e9 | 123 |  |  | [fundament] ntp-office-fw office udp-123 |
+| 37 | pass | opt3 (guest) | inet | UDP | 192.0.2.128/26 | 192.0.2.129/32 | 67 |  |  | [fundament] dhcp-guest-fw guest udp-67 |
+| 38 | pass | opt3 (guest) | inet | TCP/UDP | 192.0.2.128/26 | 192.0.2.129/32 | 53 |  |  | [fundament] dns-guest-fw guest tcp/udp-53 |
+| 39 | pass | opt1 (admin) | inet | ICMP | 192.0.2.0/26 | 192.0.2.1/32 |  | echoreq |  | [fundament] ping-admin-fw admin icmp |
+| 40 | pass | opt1 (admin) | inet6 | IPV6-ICMP | 2001:db8:0:10::/64 | 2001:db8:0:10::1/128 |  | echoreq |  | [fundament] ping-admin-fw admin icmpv6 |
+| 41 | pass | opt2 (office) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq |  | [fundament] ping-office-fw office icmp |
+| 42 | pass | opt2 (office) | inet6 | IPV6-ICMP | 2001:db8:0:20::/64 | 2001:db8:0:20::65/128 |  | echoreq |  | [fundament] ping-office-fw office icmpv6 |
+| 43 | pass | opt3 (guest) | inet | ICMP | 192.0.2.128/26 | 192.0.2.129/32 |  | echoreq |  | [fundament] ping-guest-fw guest icmp |
+| 44 | pass | opt4 (remote) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq |  | [fundament] ping-remote-fw remote icmp |
+| 45 | pass | opt4 (remote) | inet6 | IPV6-ICMP | 2001:db8:0:40::/64 | 2001:db8:0:40::129/128 |  | echoreq |  | [fundament] ping-remote-fw remote icmpv6 |
+| 46 | pass | opt2 (office) | inet46 | TCP | scrape_store_node_metri_30869ebe | scrape_store_node_metri_eda871fc | 9100 |  |  | [fundament] scrape-store-node-metrics office tcp-9100 |
+| 47 | pass | opt1 (admin) | inet46 | TCP | command_cert_push_spoke_abf77250 | command_cert_push_spoke_825a8a86 | 22 |  |  | [fundament] command-cert-push-spoke1-acme1 admin tcp-22 |
+| 48 | pass | opt4 (remote) | inet46 | TCP | command_anchor_sync_anc_825a8a86 | command_anchor_sync_anc_a61ba924 | 22 |  |  | [fundament] command-anchor-sync-anchor1-spoke1 remote tcp-22 |
+| 49 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_desk_6b8e326e | command_diag_agent_desk_3a2100ad | 22 |  |  | [fundament] command-diag-agent-desk1 admin tcp-22 |
+| 50 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_dir1_6b8e326e | command_diag_agent_dir1_d5cbf3b4 | 22 |  |  | [fundament] command-diag-agent-dir1 admin tcp-22 |
+| 51 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_hv1_6b8e326e | command_diag_agent_hv1_b3795dec | 22 |  |  | [fundament] command-diag-agent-hv1 admin tcp-22 |
+| 52 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_spok_6b8e326e | command_diag_agent_spok_825a8a86 | 22 |  |  | [fundament] command-diag-agent-spoke1 admin tcp-22 |
+| 53 | pass | opt1 (admin) | inet46 | TCP | command_diag_agent_stor_6b8e326e | command_diag_agent_stor_30869ebe | 22 |  |  | [fundament] command-diag-agent-store admin tcp-22 |
+| 54 | pass | opt2 (office) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | [fundament] egress-office office any |
+| 55 | pass | opt3 (guest) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | [fundament] egress-guest guest any |
 
 ## Aliases
 
@@ -258,6 +259,8 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 |---|---|---|---|---|---|---|---|
 | scrape | allow | 4 | tcp | 9100 | 192.0.2.0/26, 198.51.100.128/26 | 198.51.100.66/32, 198.51.100.138/32 | normal |
 | scrape | allow | 6 | tcp | 9100 | 2001:db8:0:10::/64, 2001:db8:0:40::/64 | 2001:db8:0:40::138/128 | normal |
+| partner-pages | allow | 4 | tcp | 8080 | 203.0.113.128/25 | 198.51.100.138/32 | normal |
+| partner-pages | allow | 6 | tcp | 8080 | 2001:db8:ff::/48 | 2001:db8:0:40::138/128 | normal |
 | scrape-store-node-metrics | allow | 4 | tcp | 9100 | 192.0.2.10/32, 192.0.2.66/32 | 198.51.100.138/32 | normal |
 | scrape-store-node-metrics | allow | 6 | tcp | 9100 | 2001:db8:0:20::66/128 | 2001:db8:0:40::138/128 | normal |
 | command-cert-push-spoke1-acme1 | allow | 4 | tcp | 22 | 192.0.2.42/32 | 198.51.100.66/32, 198.51.100.138/32 | normal |
@@ -277,6 +280,10 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | scrape | allow | 4 | tcp | 9100 | 192.0.2.0/26, 198.51.100.128/26 | 192.0.2.66/32, 198.51.100.2/32 | normal |
 | scrape | allow | 6 | tcp | 9100 | 2001:db8:0:10::/64, 2001:db8:0:40::/64 | 2001:db8:0:20::66/128 | normal |
 | visitors-demo | allow | 4 | tcp | 8443 | 192.0.2.128/26 | 192.0.2.66/32 | normal |
+| office-logs | allow | 4 | tcp | 514 | 192.0.2.64/26 | 192.0.2.66/32 | normal |
+| office-logs | allow | 4 | tcp | 6514 | 192.0.2.64/26 | 192.0.2.66/32 | normal |
+| office-logs | allow | 6 | tcp | 514 | 2001:db8:0:20::/64 | 2001:db8:0:20::66/128 | normal |
+| office-logs | allow | 6 | tcp | 6514 | 2001:db8:0:20::/64 | 2001:db8:0:20::66/128 | normal |
 | scrape-store-node-metrics | allow | 4 | tcp | 9100 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.66/32 | normal |
 | scrape-store-node-metrics | allow | 6 | tcp | 9100 | 2001:db8:0:20::66/128 | 2001:db8:0:20::66/128 | normal |
 | scrape-store-metrics | allow | 4 | tcp | 9090 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.66/32 | normal |

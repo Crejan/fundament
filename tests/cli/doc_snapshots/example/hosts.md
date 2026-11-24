@@ -562,7 +562,7 @@
 
 ## Flows
 
-- In: command-cert-push-spoke1-acme1, command-diag-agent-spoke1, scrape, scrape-store-node-metrics
+- In: command-cert-push-spoke1-acme1, command-diag-agent-spoke1, partner-pages, scrape, scrape-store-node-metrics
 - Out: command-anchor-sync-anchor1-spoke1
 <!-- hosts/store.md -->
 # store
@@ -624,7 +624,7 @@
 
 ## Flows
 
-- In: command-diag-agent-store, proxy-proxy-handbook, proxy-proxy-login, scrape, scrape-store-metrics, scrape-store-node-metrics, staff-to-files, visitors-demo
+- In: command-diag-agent-store, office-logs, proxy-proxy-handbook, proxy-proxy-login, scrape, scrape-store-metrics, scrape-store-node-metrics, staff-to-files, visitors-demo
 - Out: idp-federation, oidc-handbook, scrape-store-directory, scrape-store-metrics, scrape-store-node-metrics
 <!-- hosts/sw1.md -->
 # sw1

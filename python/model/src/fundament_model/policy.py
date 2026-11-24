@@ -28,8 +28,10 @@ from .entities import (
     MULTICAST,
     ORDERS,
     Flow,
+    Forward,
     PortRange,
     Ref,
+    Service,
     Site,
 )
 from .errors import ModelError
@@ -356,20 +358,60 @@ def nat(site: Site, host: str) -> list[Nat]:
         for fwd in svc.forwards:
             if fwd.via != host:
                 continue
-            ep = next(e for e in svc.endpoints if e.name == fwd.endpoint)
-            own = next(a for a in host_addresses(addrs, host) if a.segment == fwd.segment)
-            (provider,) = providers(site, svc.name)
-            segs = endpoint_segments(addrs, ep, provider)
-            # The appliance remapping a port of its own: to its own address on the segment.
-            target = own if provider == host else next(
-                a for a in host_addresses(addrs, provider) if a.segment in segs)
+            ep, own, _, target = _forward_ends(site, svc, fwd)
             sources = () if fwd.source == Ref("group", ANY) else _sorted(
-                s.network for s in ref_sources(site, fwd.source) if s.network.version == 4)
+                _forward_sources(site, fwd))
             # net-rest: on each further segment the appliance takes the same address, on that
             # segment's interface, so its clients reach the listener as the first segment's do.
             out += [Nat("dnat", seg, None, None, own.address, ep.proto, fwd.port,
                         target.address, ep.ports.first, svc.name, sources)
                     for seg in (fwd.segment, *fwd.entries)]
+    return out
+
+
+def _forward_ends(site: Site, svc: Service, fwd: Forward):
+    """A forward's endpoint, the via host's address it is taken on, the provider and the
+    provider's address it goes to."""
+    addrs = site_addresses(site)
+    ep = next(e for e in svc.endpoints if e.name == fwd.endpoint)
+    own = next(a for a in host_addresses(addrs, fwd.via) if a.segment == fwd.segment)
+    (provider,) = providers(site, svc.name)
+    segs = endpoint_segments(addrs, ep, provider)
+    # The appliance remapping a port of its own: to its own address on the segment.
+    target = own if provider == fwd.via else next(
+        a for a in host_addresses(addrs, provider) if a.segment in segs)
+    return ep, own, provider, target
+
+
+def _forward_sources(site: Site, fwd: Forward) -> list[Network]:
+    return [s.network for s in ref_sources(site, fwd.source) if s.network.version == 4]
+
+
+def unadmitted_forwards(site: Site) -> list[str]:
+    """The check findings of a forward limited to a source (not `any`) whose IPv4 prefixes
+    no allow rule of the provider's own rule set (`flows_to`: declared and derived flows,
+    to the service or to the provider's segment) admits on the forwarded endpoint."""
+    out = []
+    for svc in sorted(site.services.values(), key=lambda s: s.name):
+        for fwd in svc.forwards:
+            if fwd.source == Ref("group", ANY):
+                continue
+            ep, _, provider, target = _forward_ends(site, svc, fwd)
+            to, port = ipaddress.ip_address(target.address), ep.ports.first
+            admitted = [n for r in flows_to(site, provider) if r.action == "allow"
+                        and r.family == 4 and r.proto in (ep.proto, "any")
+                        and (r.ports is None or r.ports.first <= port <= r.ports.last)
+                        and (not r.destinations or any(to in n for n in _nets(r.destinations)))
+                        for n in _nets(r.sources)]
+            missing = [str(p) for p in sorted(set(_forward_sources(site, fwd)))
+                       if not any(p.subnet_of(n) for n in admitted)]
+            if missing:
+                out.append(f"service {svc.name}: forward {fwd.endpoint} via {fwd.via} port "
+                           f"{fwd.port}: no flow from {fwd.source.kind} {fwd.source.name} "
+                           f"reaches service {svc.name} {fwd.endpoint} ({', '.join(missing)} "
+                           "not admitted on "
+                           f"{provider}); the forward publishes a port its source is not "
+                           "admitted to")
     return out
 
 
