@@ -1,3 +1,4 @@
-# fundament.workstation.player: the keys player serve reads today; the reader refuses another.
+# fundament.workstation.player: the reader accepts six keys, three take effect (socket, listen,
+# sample_interval). `listen` is left out on purpose: no TCP listener opens.
 socket = {{ player_socket | to_json }}
 sample_interval = {{ player_sample_interval | to_json }}

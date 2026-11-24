@@ -86,9 +86,13 @@ certificate. Pure and byte-stable.
 The host name in the `hosts` list is the model's host name; the later roles
 write the same string as the service's own host setting and into the service
 key certificate's principal, and the tools match it byte for byte,
-independent of DNS and TLS names. The `hosts` list may be empty (the member
-is always present), so a broker can be converged before the service guest's
-host key public half is committed, and converged again after.
+independent of DNS and TLS names. The service guest's host key is imported,
+not generated: the service certifies itself with the key the host presents,
+so the slot `host/<h>/ssh-host-key` holds the host's live key (`fundament
+secret <site> put host/<h>/ssh-host-key --from-file <key file>`) and its
+public half is committed before the service's certificate is made. The
+`hosts` list may be empty (the member is always present), so a broker can be
+converged before the half is committed, and converged again after.
 
 ## directory.json
 
@@ -141,7 +145,8 @@ cannot say who of a group has an account on a host, and checks neither.
 
 A provider of a binding without `release` ([above](#before-the-archive-exists)).
 A host that runs a service for agents and whose host key's public half the
-store has not written is left out of the site file, and the load says so.
+store has not written is left out of the site file, and the load says so,
+naming the import of the host's live key (not `init`).
 
 ## Queries
 
@@ -240,8 +245,9 @@ work is the tools' install document's (section 10):
    `socket` and `sample_interval`, written through `validate:` with
    `player check --config`: the file stands alone and root runs the check,
    so a refused file never replaces the old one. No key of the service
-   process, the change socket or its group: the reader refuses an unknown
-   key.
+   process, the change socket or its group; the reader accepts six keys,
+   three take effect (`socket`, `listen`, `sample_interval`), and `listen`
+   is left out on purpose so no TCP listener opens.
 4. No directory: the unit's `RuntimeDirectory=` makes `/run/p-layer`, and the
    daemon its view socket at mode 0666; the role states neither. The
    optional hardening drop-in is not installed.
@@ -262,29 +268,34 @@ binary; `validate:` does not run in check mode.
 
 The TLS key must be owned by `page-svc`, which the broker's first converge
 makes; and the site file's `hosts` holds the service guests with their host
-keys, which each guest's first converge makes, and the broker reads it at
-start. So the runs go in this order:
+keys, which the product does not install on a guest: the operator imports the
+guest's live key. So the runs go in this order:
 
 1. `fundament secret init site/ca/approvals` and
    `fundament secret init service/<broker>/signing-key`; commit both public
    halves (the binding refuses the host without them).
-2. Converge the broker guest. It installs `sudo` and `openssh-client`, makes
+2. The node's run that creates the guests.
+3. State the one release on both bindings.
+4. Import the service guest's live host key into its slot (`fundament secret
+   <site> put host/<h>/ssh-host-key --from-file <key file>`) and commit the
+   half.
+5. Converge the service guest.
+6. Converge the broker guest. It installs `sudo` and `openssh-client`, makes
    the group and account `page-svc`, and stops at the TLS files, naming the
    three paths. That is the expected end of this run: the host then holds
    the account, its group and the two packages, nothing else of the role.
-3. Place the hand-made TLS files on the broker guest: the key owned by
+7. Place the hand-made TLS files on the broker guest: the key owned by
    `page-svc`, 0600; the certificate and the root root-owned, 0644.
-4. Converge the broker guest again: it goes through, with an empty `hosts`
-   list.
-5. Converge the service guest; commit the host key public half its converge
-   reports.
-6. Converge the broker guest again: it rewrites `site.json` and restarts.
+8. Converge the broker guest again: it rewrites `site.json` and restarts.
+
+The broker may also be converged first with an empty `hosts` list, and again
+after the half is committed.
 
 The service guest's converge needs only the release in its `player` binding:
 the root daemon reads no TLS file and holds no key. It installs and starts the
 daemon whether or not the broker is up, since nothing of this half calls the
-broker; the guest's host key it reports is what the broker's last converge
-(step 6) puts into `hosts`.
+broker; the guest's imported host key is what the broker's last converge
+(step 8) puts into `hosts`.
 
 ## A hand check
 

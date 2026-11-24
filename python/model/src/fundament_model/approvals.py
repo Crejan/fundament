@@ -283,8 +283,13 @@ def check_approvals(site: Site) -> list[str]:
 
 def approval_findings(site: Site) -> list[str]:
     """A host that runs a service for agents and whose host key's public half the store has
-    not written: the site file leaves it out until it has."""
+    not written: the site file leaves it out until it has. The service certifies itself with
+    the key the host presents, so the slot must hold that key, imported; init would make
+    another."""
     return [f"host {h}: public/host/{h}/ssh-host-key.pub is missing; the broker's site file "
-            "leaves the host out until `fundament secret init` writes it"
+            f"leaves the host out until the host's live ssh host key is imported "
+            f"(`fundament secret <site> put host/{h}/ssh-host-key --from-file <key file>`) "
+            "and its public half committed; the service certifies itself with the key the "
+            "host presents, which a key made by `init` is not"
             for h in sorted({a.host for a in agent_services(site)})
             if h not in site.host_key_public]
