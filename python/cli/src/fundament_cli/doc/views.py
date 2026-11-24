@@ -30,6 +30,7 @@ from fundament_model import (
     wireguard_peers,
 )
 from fundament_model.bindings import Refusal, bind_opnsense_converge
+from fundament_model.derived import APPLIED, COVERED, OFF, implicit_flows
 from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import AT_HOST, Flow, Ref, Site
 from fundament_model.errors import ModelError
@@ -38,6 +39,7 @@ from fundament_model.opnsense import attached_segments, ipsec_segments
 from fundament_model.people import active_grants
 from fundament_model.policy import routed_segments
 from fundament_model.query import share_clients
+from fundament_model.sources import ref_sources
 
 from .mermaid import Diagram
 
@@ -164,6 +166,35 @@ def unrendered(site: Site) -> list[Flow]:
     """Declared or derived flows that render nowhere: covered by another flow."""
     rendered = {f.name for f in rendered_flows(site)}
     return [f for f in all_flows(site) if f.name not in rendered]
+
+
+def source_text(origin: str | None) -> str:
+    """Where a rule comes from: a declared flow, or an implicit one of a kind."""
+    return f"implicit {origin}" if origin else "explicit"
+
+
+def _state_text(i: Any) -> str:
+    if i.state == APPLIED:
+        return f"applied, blocked by {i.blocked} in whole" if i.blocked else "applied"
+    if i.state == COVERED:
+        return f"covered by {i.by}"
+    if i.state == OFF:
+        return "off (implicit_off)"
+    return f"not applied ({i.mode})"
+
+
+def _admits_internet(site: Site, flow: Flow) -> bool:
+    return any(s.network.prefixlen == 0 for s in ref_sources(site, flow.source))
+
+
+def implicit_rows(site: Site) -> dict[str, list[dict[str, Any]]]:
+    """Every implicit flow with its kind, what it follows from, its kind's mode and state;
+    apart, the ones whose source is every address."""
+    rows = [{"name": i.flow.name, "kind": i.flow.origin, "source": ref_text(i.flow.source),
+             "target": ref_text(i.flow.target), "ports": ports_text(site, i.flow),
+             "statement": i.flow.description or "", "mode": i.mode, "state": _state_text(i),
+             "internet": _admits_internet(site, i.flow)} for i in implicit_flows(site)]
+    return {"rows": rows, "internet": [r for r in rows if r["internet"]]}
 
 
 def tunnel_diagram(site: Site) -> str | None:
@@ -322,10 +353,15 @@ def appliance_plan(site: Site, host: str) -> dict[str, Any]:
     if isinstance(items, Refusal):
         return {"refusal": items.why}
     keys = {k: f"{k} ({s})" for s, k in attached_segments(site, host).items()}
+    origins = {f.name: f.origin for f in all_flows(site)}
 
     def readable(fields: dict[str, Any]) -> dict[str, Any]:
         out = dict(fields, interface=",".join(keys.get(k, k) for k in
                                               fields.get("interface", "").split(",")))
+        # An item's description is "<tag> <flow> ...": the rule's flow names its source.
+        words = fields.get("description", "").split()
+        if len(words) > 1 and words[1] in origins:
+            out["source"] = source_text(origins[words[1]])
         for net, negated in (("source_net", "source_not"),
                              ("destination_net", "destination_not")):
             if out.get(negated) == "1":
@@ -348,7 +384,8 @@ def host_rules(site: Site, host: str) -> dict[str, Any]:
     rules = [{"flow": r.flow, "action": r.action, "family": r.family, "proto": r.proto,
               "ports": str(r.ports) if r.ports else "", "interface": r.interface or "",
               "sources": ", ".join(r.sources), "destinations": ", ".join(r.destinations),
-              "order": r.order} for r in arriving_rules(site, host)]
+              "order": r.order, "source": source_text(r.origin)}
+             for r in arriving_rules(site, host)]
     nats = [{"kind": n.kind, "segment": n.segment,
              "match": n.source if n.kind == "masquerade" else f"{n.address} {n.proto}/{n.port}",
              "to": n.out_interface or "" if n.kind == "masquerade"

@@ -1,0 +1,16 @@
+# Flows: implicit
+
+Every flow the model derives, with its kind (site.yml `policy`), what it follows from, the
+mode of its kind and its state: applied, covered by a declared flow, off (policy.yml
+`implicit_off`), or not applied (its kind in check or manual). A declared allow that holds
+an implicit one takes its place; a declared deny is matched before any implicit allow.
+
+{{ rows | table([("name", "Flow"), ("kind", "Kind"), ("source", "From"), ("target", "To"), ("ports", "Ports"), ("statement", "Follows from"), ("mode", "Mode"), ("state", "State")]) }}
+{% if internet %}
+
+## Admits the internet
+
+Implicit flows whose source is every address.
+
+{{ internet | table([("name", "Flow"), ("kind", "Kind"), ("target", "To"), ("ports", "Ports"), ("state", "State")]) }}
+{% endif %}

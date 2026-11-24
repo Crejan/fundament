@@ -93,6 +93,7 @@ def flows(env: Environment, site: Site) -> Pages:
         env, "flow-index.md.j2", categories=[(n, len(m)) for n, m in cats.items()],
         rows=views.flow_rows(site, [f for m in cats.values() for f in m]),
         covered=views.flow_rows(site, views.unrendered(site)))
+    pages["flows/implicit.md"] = _render(env, "implicit.md.j2", **views.implicit_rows(site))
     return pages
 
 

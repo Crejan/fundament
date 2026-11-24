@@ -248,6 +248,48 @@ flowchart LR
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
 | idp-federation | host store | service directory | allow | tcp/636 | router, host | idp-federation | The IdP reads the directory it federates. |
+<!-- flows/implicit.md -->
+# Flows: implicit
+
+Every flow the model derives, with its kind (site.yml `policy`), what it follows from, the
+mode of its kind and its state: applied, covered by a declared flow, off (policy.yml
+`implicit_off`), or not applied (its kind in check or manual). A declared allow that holds
+an implicit one takes its place; a declared deny is matched before any implicit allow.
+
+| Flow | Kind | From | To | Ports | Follows from | Mode | State |
+|---|---|---|---|---|---|---|---|
+| dhcp-admin-fw | dhcp | segment admin | service dhcp | udp/67 | Clients on admin reach their dhcp provider. | auto | applied |
+| pxe-admin-hv1 | pxe | segment admin | service netboot | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | Clients on admin reach their pxe provider. | auto | covered by manage |
+| dns-admin-fw | dns | segment admin | service resolver | tcp/53 udp/53 | Clients on admin reach their dns provider. | auto | covered by manage |
+| ntp-admin-fw | ntp | segment admin | service time | udp/123 | Clients on admin reach their ntp provider. | auto | covered by manage |
+| dhcp-office-fw | dhcp | segment office | service dhcp | udp/67 | Clients on office reach their dhcp provider. | auto | applied |
+| dns-office-fw | dns | segment office | service resolver | tcp/53 udp/53 | Clients on office reach their dns provider. | auto | applied |
+| ntp-office-fw | ntp | segment office | service time | udp/123 | Clients on office reach their ntp provider. | auto | applied |
+| dhcp-guest-fw | dhcp | segment guest | service dhcp | udp/67 | Clients on guest reach their dhcp provider. | auto | applied |
+| dns-guest-fw | dns | segment guest | service resolver | tcp/53 udp/53 | Clients on guest reach their dns provider. | auto | applied |
+| ping-admin-fw | gateway-echo | segment admin | segment admin | icmp echo-request icmpv6 echo-request | Clients on admin ping their gateway. | auto | applied |
+| ping-office-fw | gateway-echo | segment office | segment office | icmp echo-request icmpv6 echo-request | Clients on office ping their gateway. | auto | applied |
+| ping-guest-fw | gateway-echo | segment guest | segment guest | icmp echo-request icmpv6 echo-request | Clients on guest ping their gateway. | auto | applied |
+| ping-remote-fw | gateway-echo | segment remote | segment remote | icmp echo-request icmpv6 echo-request | Clients on remote ping their gateway. | auto | applied |
+| scrape-store-node-metrics | scrape | host store | service node-metrics | tcp/9100 | The metrics server scrapes node-metrics. | auto | applied |
+| scrape-store-metrics | scrape | host store | service metrics | tcp/9090 | The metrics server scrapes metrics. | auto | applied |
+| scrape-store-directory | scrape | host store | service directory | tcp/9105 | The metrics server scrapes directory. | auto | applied |
+| command-cert-push-spoke1-acme1 | command-account | host acme1 | service sshd | tcp/22 | Callers of cert-push reach spoke1. | auto | applied |
+| command-anchor-sync-anchor1-spoke1 | command-account | host spoke1 | service sshd | tcp/22 | Callers of anchor-sync reach anchor1. | auto | applied |
+| command-wiki-mirror-jump | command-account | group operators | service bastion | tcp/22 | Callers of wiki-mirror reach jump. | auto | covered by admin-bastion |
+| command-diag-agent-anchor1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach anchor1. | auto | applied |
+| command-diag-agent-desk1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach desk1. | auto | applied |
+| command-diag-agent-dir1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach dir1. | auto | applied |
+| command-diag-agent-hv1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach hv1. | auto | applied |
+| command-diag-agent-jump | command-account | segment admin | service bastion | tcp/22 | Callers of diag-agent reach jump. | auto | covered by admin-bastion |
+| command-diag-agent-spoke1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach spoke1. | auto | applied |
+| command-diag-agent-store | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach store. | auto | applied |
+| proxy-proxy-handbook | proxy | host jump | service handbook | tcp/8445 | The proxy proxy reaches handbook. | auto | applied |
+| proxy-proxy-login | proxy | host jump | service login | tcp/8080 | The proxy proxy reaches login. | auto | applied |
+| idp-federation | idp-federation | host store | service directory | tcp/636 | The IdP reads the directory it federates. | auto | applied |
+| oidc-handbook | oidc | host store | service proxy | tcp/443 | handbook reaches the IdP's public front. | auto | applied |
+| egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
+| egress-guest | egress | segment guest | internet | any | guest reaches the internet; its egress is allow. | auto | applied |
 <!-- flows/index.md -->
 # Flows
 

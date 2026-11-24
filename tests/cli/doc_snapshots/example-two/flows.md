@@ -175,6 +175,36 @@ flowchart LR
 | clients-metrics | group clients | service spoke-metrics | allow | tcp/9100 | router, host |
 | admin-metrics | group admin-sources | service spoke-metrics | allow | tcp/9100 | router, host |
 | seat-license | segment office | service cloud-license | allow | tcp/5053 tcp/5054 | router, host |
+<!-- flows/implicit.md -->
+# Flows: implicit
+
+Every flow the model derives, with its kind (site.yml `policy`), what it follows from, the
+mode of its kind and its state: applied, covered by a declared flow, off (policy.yml
+`implicit_off`), or not applied (its kind in check or manual). A declared allow that holds
+an implicit one takes its place; a declared deny is matched before any implicit allow.
+
+| Flow | Kind | From | To | Ports | Follows from | Mode | State |
+|---|---|---|---|---|---|---|---|
+| dhcp-admin-fw | dhcp | segment admin | service dhcp | udp/67 | Clients on admin reach their dhcp provider. | auto | applied |
+| pxe-admin-hv1 | pxe | segment admin | service netboot | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | Clients on admin reach their pxe provider. | auto | covered by admin-ssh |
+| dns-admin-hv1 | dns | segment admin | service resolver | tcp/53 udp/53 | Clients on admin reach their dns provider. | auto | covered by admin-ssh |
+| ntp-admin-hv1 | ntp | segment admin | service time | udp/123 | Clients on admin reach their ntp provider. | auto | covered by admin-ssh |
+| dhcp-office-fw | dhcp | segment office | service dhcp | udp/67 | Clients on office reach their dhcp provider. | auto | applied |
+| dhcp-guest-fw | dhcp | segment guest | service dhcp | udp/67 | Clients on guest reach their dhcp provider. | auto | applied |
+| ping-admin-fw | gateway-echo | segment admin | segment admin | icmp echo-request icmpv6 echo-request | Clients on admin ping their gateway. | auto | applied |
+| ping-office-fw | gateway-echo | segment office | segment office | icmp echo-request icmpv6 echo-request | Clients on office ping their gateway. | auto | applied |
+| ping-guest-fw | gateway-echo | segment guest | segment guest | icmp echo-request icmpv6 echo-request | Clients on guest ping their gateway. | auto | applied |
+| ping-remote-fw | gateway-echo | segment remote | segment remote | icmp echo-request icmpv6 echo-request | Clients on remote ping their gateway. | auto | applied |
+| ping-roam-fw | gateway-echo | segment roam | segment roam | icmp echo-request icmpv6 echo-request | Clients on roam ping their gateway. | auto | applied |
+| dns-zone-cloud-names-hv1 | dns-zone | host hv1 | service cloud-names | tcp/53 udp/53 | The resolver on hv1 asks cloud-names for its zone. | auto | applied |
+| dns-zone-lab-names-hv1 | dns-zone | host hv1 | service lab-names | tcp/53 udp/53 | The resolver on hv1 asks lab-names for its zone. | auto | applied |
+| ca-signer-remote | ca | segment remote | service signer | tcp/443 | remote reaches the signer signer. | auto | applied |
+| ca-signer-roam | ca | segment roam | service signer | tcp/443 | roam reaches the signer signer. | auto | applied |
+| ca-signer-desk1 | ca | host desk1 | service signer | tcp/443 | desk1 reaches the signer signer. | auto | applied |
+| ca-signer-store | ca | host store | service signer | tcp/443 | store reaches the signer signer. | auto | applied |
+| egress-admin | egress | segment admin | internet | any | admin reaches the internet; its egress is allow. | auto | applied |
+| egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
+| egress-remote | egress | segment remote | internet | any | remote reaches the internet; its egress is allow. | auto | applied |
 <!-- flows/index.md -->
 # Flows
 

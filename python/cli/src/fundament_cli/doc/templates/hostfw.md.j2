@@ -4,7 +4,7 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 ({{ renderer }}); ICMP stays with the firewall's own defaults where the renderer has them.
 {% if rules.rules %}
 
-{{ rules.rules | table([("flow", "Flow"), ("action", "Action"), ("family", "Family"), ("proto", "Proto"), ("ports", "Ports"), ("interface", "Interface"), ("sources", "From"), ("destinations", "To"), ("order", "Order")]) }}
+{{ rules.rules | table([("flow", "Flow"), ("action", "Action"), ("family", "Family"), ("proto", "Proto"), ("ports", "Ports"), ("interface", "Interface"), ("sources", "From"), ("destinations", "To"), ("order", "Order"), ("source", "Source")]) }}
 {% else %}
 
 No flow reaches this host.

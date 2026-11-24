@@ -17,6 +17,15 @@ flowchart LR
 | Flow | From | To | Action | Ports | At |
 |---|---|---|---|---|---|
 | admin-ssh | group admin-sources | segment office | allow | any | router, host |
+<!-- flows/implicit.md -->
+# Flows: implicit
+
+Every flow the model derives, with its kind (site.yml `policy`), what it follows from, the
+mode of its kind and its state: applied, covered by a declared flow, off (policy.yml
+`implicit_off`), or not applied (its kind in check or manual). A declared allow that holds
+an implicit one takes its place; a declared deny is matched before any implicit allow.
+
+None.
 <!-- flows/index.md -->
 # Flows
 
