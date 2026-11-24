@@ -161,7 +161,11 @@ attachment's own name, and is refused at a segment without a zone. A
 on a cloud VM: there it names the provider's address, which no attachment
 of the site holds, so it takes no `at` and no zone, no resolver of the site
 answers it, and it is a dynamic record of the public zone the provider
-driver's play writes ([edge.md#public-records](edge.md#public-records)). The
+driver's play writes ([edge.md#public-records](edge.md#public-records)). A
+publication the VM serves under that name derives no site name either (no
+appliance override, no principal); the VM's own names under its tunnel zone
+stay. A site that wants the name internal leaves `public` off, and loses the
+public record with it ([edge.md](edge.md#what-a-publication-contributes)). The
 realm's CA name stays unzoned, the directory's convention. Under a `dns`
 suffix every name answers as its first label
 ([services.md#names](services.md#names)).

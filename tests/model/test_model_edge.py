@@ -102,6 +102,29 @@ def test_a_cloud_vms_public_name_is_a_dynamic_record_at_no_attachment(copy):
                 "address; it sits at no attachment and in no zone")
 
 
+def test_a_self_published_name_on_a_public_host_is_answered_publicly(copy):
+    """A publication under a cloud VM's public name derives no site name: the resolvers
+    recurse to the public record. The VM's tunnel name and a `listen` publication stay."""
+    from fundament_model import opnsense
+    from fundament_model.query import live_names
+
+    copy.replace("segments.yml", "  role: vpn\n", "  role: vpn\n  zone: remote\n")
+    copy.append("hosts/spoke1.yml", "names:\n  - {name: book, public: true}\n")
+    copy.replace("services.yml", "    - {names: [pages], via: self, auth: none, listen: remote}\n",
+                 "    - {names: [pages], via: self, auth: none, listen: remote}\n"
+                 "    - {names: [book], via: self, auth: {oidc: {groups: [team]}}}\n")
+    site = copy.load()
+    overrides = {i["fields"]["hostname"] + "." + i["fields"]["domain"]
+                 for i in opnsense.hosts(site, "t", "p")}
+    live = {n.fqdn for n in live_names(site)}
+    assert "book.example.org" not in live | overrides
+    assert Record("book", "A", (), dynamic="spoke1") in public_records(site).records
+    assert {"spoke1.remote.example.org", "pages.example.org"} <= live & overrides
+    copy.replace("hosts/spoke1.yml", "names:\n  - {name: book, public: true}\n", "")
+    site = copy.load()
+    assert next(n for n in live_names(site) if n.fqdn == "book.example.org").owner == "spoke1"
+
+
 def test_a_proxy_reaches_an_upstream_on_another_host(copy):
     copy.replace("services.yml", "  type: wiki\n  provided_by: {host: jump}",
                  "  type: wiki\n  provided_by: {host: store}")

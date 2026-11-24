@@ -174,7 +174,8 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
     """Every name the site answers. An attachment on a segment with a zone is
     <label>.<zone>.<base>; `plain` adds <label>.<base>; a host's extra names
     are <name>.<base> at one of its attachments, flagged when retired or
-    public. Each name also answers under every suffix of the `dns` service.
+    public; a cloud VM's public names and its publications under them are left to public
+    DNS. Each name also answers under every suffix of the `dns` service.
     A name written twice, case aside, fails naming both homes."""
     base = site.info.base_domain
     problems: list[str] = []
@@ -256,7 +257,14 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
             own = host_addresses(addresses, host) if host else []
             if not own:
                 continue  # the edge check names the publication
+            # A cloud VM's live public name is answered by public DNS (the dynamic record),
+            # so a publication under it at the VM derives no site name either; `listen`
+            # binds the publication to a segment and keeps its name.
+            public = {e.name for e in site.hosts[host].names if e.public and not e.retired
+                      } if site.hosts[host].kind == "cloud_vm" and pub.listen is None else set()
             for name in (*pub.names, *pub.aliases):
+                if name in public:
+                    continue
                 fqdn = f"{name}.{base}"
                 # cli-iface: the proxy serves its own name, so a publication at a `path`
                 # under a name the serving host already holds at this address is admitted;

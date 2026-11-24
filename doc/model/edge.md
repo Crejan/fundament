@@ -61,7 +61,24 @@ named, once each; the product's proxy renders its allow list from it and
 
 - Every published name, alias and redirect name answers at the proxy's
   address in `names()` ([services.md#names](services.md#names)), so every
-  name the certificate covers resolves.
+  name the certificate covers resolves. One exception: a name (or alias)
+  that is a live `public` name of the cloud VM serving the publication (the
+  provider for `via: self`, the proxy's host for `via: <proxy>`) derives no
+  site name, unless the publication has a `listen` segment. Public DNS answers
+  it with the VM's dynamic record ([hosts.md](hosts.md#the-fqdn-and-a-hosts-name-on-a-segment)), and a
+  site client reaches the provider's address like any other client. The VM's
+  own names under its tunnel zone stay. The certificate, the proxy's server
+  names, the IdP's redirect URIs, the certificate probes and the public records
+  are built from the publication's names and do not change. The site-CA and
+  SSH host certificate principals (`ca_names`) do: they lose the name.
+- To keep such a name internal, the VM does not mark it `public`. The
+  publication's name is then a site name at the VM's first address, as for
+  any publication, and the VM gets no dynamic public record for it. A name
+  that public DNS answers with the provider's address while the site's
+  resolvers answer the tunnel address (split horizon on purpose) cannot be
+  stated today. A `listen` publication keeps its name at the segment's
+  address, but it is bound to that segment only, so the public record would
+  lead nowhere for it.
 - Where the proxy (or the self-publishing service) has an `exposure`, those
   names are public records at the exposed address
   ([Public records](#public-records)).
