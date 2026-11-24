@@ -12,6 +12,8 @@ import ipaddress
 from dataclasses import replace
 from typing import Any
 
+from .derived import rendered_flows
+from .destinations import forward_paths
 from .entities import TUNNEL_TYPES, Site
 from .memo import per_site
 from .policy import Rule, flows_between_segments, flows_to, gateway_nat
@@ -102,15 +104,32 @@ def _tunnel_nat(site: Site) -> list[tuple[Any, Any, Any]]:
     return list(dict.fromkeys(out))
 
 
-def _arrives(site: Site, host: str, source: Any, dest: Any) -> set[Any]:
+def _arrives(site: Site, host: str, source: Any, dest: Any,
+             forwards: tuple[tuple[str, Any], ...] = ()) -> set[Any]:
     """What a source arrives as at a destination address of the host: through its gateway
     host's masquerade, then through an appliance's NAT into a tunnel. The tunnel NAT is
     inferred from peer lists the product renders on neither end, so the address before it
-    stays beside the appliance's tunnel address: both arrive only through the tunnel."""
+    stays beside the appliance's tunnel address: both arrive only through the tunnel.
+    `forwards`, (via host, published address) of the forwards that take the packet to this
+    address, adds what it arrives as at the published address: the DNAT keeps the source,
+    and the via host's masquerade matches only its backend's own prefix (`nat`)."""
     at = gateway_nat(site, host, source, dest)
     hits = {address for src, dst, address in _tunnel_nat(site)
             if at.version == 4 and at.subnet_of(src) and dest.subnet_of(dst)}
-    return hits | {at}
+    return hits | {at} | {n for via, published in forwards
+                          for n in _arrives(site, via, source, published)}
+
+
+def _forwards_to(site: Site, rule: Rule, dest: Any) -> tuple[tuple[str, Any], ...]:
+    """(via host, published address) of the forwards the rule's flow reaches its service
+    through that end at this address of the provider, on the rule's protocol and port."""
+    if rule.service is None:
+        return ()
+    flow = next(f for f in rendered_flows(site) if f.name == rule.flow)
+    return tuple((p.via, p.published.network) for p in forward_paths(site, flow)
+                 if p.target == dest and p.published.proto == rule.proto and (
+                     rule.ports is None or p.port is not None
+                     and rule.ports.first <= p.port <= rule.ports.last))
 
 
 def _outside(site: Site, source: Any) -> bool:
@@ -129,7 +148,8 @@ def host_rules(site: Site, host: str) -> list[Rule]:
     """The host's inbound rule set as its own firewall sees it: `flows_to`, each IPv4 source
     replaced by what it arrives as at each of the rule's destinations, a source the model
     derives a source NAT for on the way as the translated address (`_arrives`; through the
-    appliance's tunnel NAT as both), on exactly the flow's ports. A source that reaches one
+    appliance's tunnel NAT as both; through a forward as it arrives at the forward's published
+    address), on exactly the flow's ports. A source that reaches one
     destination translated and another not keeps both. A service the host publishes itself
     (`via: self`) is reached on the host's own public address, which no NAT of the model
     sits in front of: a source outside the site's prefixes keeps its declared prefix beside
@@ -141,7 +161,8 @@ def host_rules(site: Site, host: str) -> list[Rule]:
             continue
         mine = [ipaddress.ip_network(d) for d in rule.destinations]
         declared = [ipaddress.ip_network(s) for s in rule.sources]
-        sources = {n for s in declared for d in mine for n in _arrives(site, host, s, d)}
+        sources = {n for d in mine for through in (_forwards_to(site, rule, d),)
+                   for s in declared for n in _arrives(site, host, s, d, through)}
         if _self_published(site, rule.service):
             sources |= {s for s in declared if _outside(site, s)}
         out.append(replace(rule, sources=tuple(str(n) for n in sorted(sources))))

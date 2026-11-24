@@ -57,13 +57,22 @@ def segment_dests(site: Site, flow: Flow, host: str) -> list[Dest]:
             for d in host_dests(site, host, [flow.target.name], p.ports, p.proto, p.icmp_types)]
 
 
-def _forwarded(site: Site, flow: Flow) -> list[Dest]:
+@dataclass(frozen=True)
+class ForwardPath:
+    published: Dest  # the via host's address on the forward's segment, on the forward's port
+    via: str
+    target: Network | None  # the provider's address the DNAT sends it to
+    port: int | None  # the endpoint's port there
+
+
+def forward_paths(site: Site, flow: Flow) -> list[ForwardPath]:
     """net-rest: a flow to a service, declared or derived, reaches it where a forward
     publishes it too: the via host's address on the forward's segment, on the forward's port.
     Not the via host's own firewall (no `host`), since the DNAT takes the traffic past it; not
     an appliance's forward, whose `pass` lets it through."""
     svc = site.services[flow.target.name]
     serving = providers(site, svc.name)
+    addrs = site_addresses(site)
     out = []
     for fwd in svc.forwards:
         if site.hosts[fwd.via].kind == "appliance" or (
@@ -72,11 +81,19 @@ def _forwarded(site: Site, flow: Flow) -> list[Dest]:
                 flow.hosts is not None and not set(serving) & set(flow.hosts)):
             continue
         ep = next(e for e in svc.endpoints if e.name == fwd.endpoint)
-        out += [Dest(fwd.segment, ipaddress.ip_network(rec.address), PortRange(fwd.port, fwd.port),
-                     ep.proto, None)
-                for rec in host_addresses(site_addresses(site), fwd.via)
+        target = next((ipaddress.ip_network(a.address) for p in serving[:1]
+                       for a in host_addresses(addrs, p)
+                       if a.segment in endpoint_segments(addrs, ep, p) and a.address), None)
+        out += [ForwardPath(Dest(fwd.segment, ipaddress.ip_network(rec.address),
+                                 PortRange(fwd.port, fwd.port), ep.proto, None),
+                            fwd.via, target, ep.ports.first if ep.ports else None)
+                for rec in host_addresses(addrs, fwd.via)
                 if rec.segment == fwd.segment and rec.address]
     return out
+
+
+def _forwarded(site: Site, flow: Flow) -> list[Dest]:
+    return [p.published for p in forward_paths(site, flow)]
 
 
 @per_site

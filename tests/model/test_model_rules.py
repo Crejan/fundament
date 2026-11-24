@@ -406,3 +406,46 @@ def test_a_segment_behind_a_tunnel_peer_is_reached_by_flows_and_opens_nothing_ba
     # spoke1's own bridge address stays a source of its derived command at anchor1, as before
     # the route; the appliance renders nothing from the bridge.
     assert _admits_from(routed, bridge) == ([], hosts)
+
+
+def test_a_provider_behind_a_forward_admits_the_source_as_the_tunnel_delivers_it(copy):
+    """box1 on spoke1's bridge serves depot, which spoke1 forwards from its tunnel address.
+    spoke1 routes office back no more, so the appliance translates office into the tunnel;
+    the forward keeps the source, so box1 admits office and the tunnel address. The
+    appliance's pass and spoke1's own rules stay what they were."""
+    copy.append("segments.yml", "edge-bridge:\n  masquerade: true\n  role: backend\n"
+                "  prefix: 198.51.100.224/28\n  gateway: 1\n")
+    copy.write("attachments/edge-bridge.yml", {
+        1: {"owner": "spoke1", "interface": "brx", "static": True},
+        10: {"owner": "box1", "static": True}})
+    copy.replace("hosts/spoke1.yml", "  - {name: wgb, type: wireguard}\n",
+                 "  - {name: wgb, type: wireguard}\n  - {name: brx, type: bridge}\n")
+    copy.replace("hosts/spoke1.yml", "classes: [edge-node]", "classes: [edge-node, cloud-hub]")
+    copy.replace("hosts/spoke1.yml", "allowed: [admin, office]", "allowed: [admin]")
+    copy.write("hosts/box1.yml", {"kind": "machine", "os": "debian-12", "classes": ["managed"],
+                                  "interfaces": [{"name": "eth0", "type": "ethernet",
+                                                  "mac": "02:00:00:00:0b:01"}]})
+    copy.replace("services.yml", "monitoring: {via: [admin, office, remote]}",
+                 "monitoring: {via: [admin, office, remote, edge-bridge]}")
+    copy.append("policy.yml", "  office-depot: {from: {segment: office}, to: {service: depot},"
+                " action: allow}\n")
+    copy.append("services.yml", "depot:\n  type: static-site\n  provided_by: {host: box1}\n"
+                "  segments: [edge-bridge]\n")
+    direct = copy.load()
+    copy.replace("services.yml", "  segments: [edge-bridge]\n", "  segments: [edge-bridge]\n"
+                 "  forwards:\n    - {endpoint: http, via: spoke1, segment: remote, port: 8081, "
+                 "from: {segment: office}}\n")
+    forwarded = copy.load()
+    tunnel = next(f"{a.address}/32" for a in addresses(forwarded, "fw") if a.segment == "remote")
+    office = str(forwarded.segments["office"].prefix)
+
+    def depot(site, host):
+        return [set(r.sources) for r in host_rules(site, host)
+                if r.flow == "office-depot" and r.family == 4]
+
+    assert depot(direct, "box1") == [{office}]
+    assert depot(forwarded, "box1") == [{office, tunnel}]
+    assert not depot(forwarded, "spoke1")
+    passes = [r.sources for r in flows_between_segments(forwarded, own="fw")
+              if r.flow == "office-depot" and r.family == 4]
+    assert passes == [(office,)]

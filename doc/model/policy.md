@@ -66,7 +66,11 @@ switched on or not live. A host that admitted the tunnel address alone would
 lock out the real source. Both arrive only through the tunnel and only past
 the appliance's pass, so the wider set admits nothing new from elsewhere. A
 source that reaches one destination of the rule translated and another not is
-admitted as both. A
+admitted as both. A provider a flow reaches through a host's forward (not an
+appliance's) admits on the forwarded endpoint also what the source arrives as at the
+forward's published address, the tunnel address included: the DNAT keeps the
+source, and the via host's `masquerade` matches only its backend's own prefix. The
+surplus finding below does not follow a forward. A
 service the host publishes itself (`publish` with `via: self`) is reached on
 the host's own public address, in front of which the model knows no NAT: a
 source outside the site's prefixes keeps its declared prefix there, beside what
