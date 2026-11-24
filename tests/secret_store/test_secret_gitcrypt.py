@@ -25,6 +25,7 @@ from fundament_secrets import (
     StoreDenied,
     StoreLocked,
     TransactionConflict,
+    gitcrypt,
     parse_ref,
 )
 from fundament_secrets.gitcrypt import HEADER, LOCK, GitCrypt
@@ -276,7 +277,7 @@ def test_a_put_after_an_interrupted_write_repairs_and_stores(world, tmp_path):
     init and put_minted each repair it and land, where a read is still refused."""
     from secret_fakes import SLOTS
 
-    from fundament_secrets import SiteView, Store, StoreConfig, gitcrypt
+    from fundament_secrets import SiteView, Store, StoreConfig
 
     view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"),
                     {"host": frozenset({"h1"}), "service": frozenset({"idp"}),
@@ -284,20 +285,9 @@ def test_a_put_after_an_interrupted_write_repairs_and_stores(world, tmp_path):
     provider = world.provider(world.a)
     store = Store(view, {"git-crypt": provider})
     gitdir = Path(f"{world.a}.gitdir")
-    editor = tmp_path / "killed-editor"
-    stand_in(editor, "#!/bin/sh\nprintf '%s\\n' \"$NONCE\" > \"$STATE\"\n"
-             "printf 'break\\n' > \"$1\"\n")
 
     def dead_rebase() -> None:
-        """A run killed inside its rebase: marker, nonce in the state directory, stopped."""
-        world.provider(world.b).put(R(f"site/other-{len(world.log())}"), b"o")
-        world.git(world.a, "fetch", "-q")
-        nonce = gitcrypt._mark(gitcrypt._Git(world.a))
-        subprocess.run(["git", "rebase", "-q", "-i", "@{upstream}"], cwd=world.a, check=True,
-                       capture_output=True,
-                       env={**os.environ, "GIT_SEQUENCE_EDITOR": str(editor), "NONCE": nonce,
-                            "STATE": str(gitdir / "rebase-merge" / gitcrypt.NONCE)})
-        assert provider._interrupted(gitcrypt._Git(world.a)) == "ours"
+        kill_in_rebase(world, tmp_path)
         with pytest.raises(StoreDenied, match="the next write"):
             store.list()
 
@@ -339,6 +329,50 @@ def test_a_put_after_an_interrupted_write_repairs_and_stores(world, tmp_path):
         blob = subprocess.run(["git", "--git-dir", str(world.remote), "cat-file", "blob",
                                f"main:{ref}"], capture_output=True, check=True).stdout
         assert blob[:len(HEADER)] == HEADER, ref
+
+
+def kill_in_rebase(world, tmp_path: Path) -> None:
+    """A run killed inside its rebase: marker, nonce in the state directory, stopped."""
+    editor = tmp_path / "killed-editor"
+    stand_in(editor, "#!/bin/sh\nprintf '%s\\n' \"$NONCE\" > \"$STATE\"\n"
+             "printf 'break\\n' > \"$1\"\n")
+    world.provider(world.b).put(R(f"site/other-{len(world.log())}"), b"o")
+    world.git(world.a, "fetch", "-q")
+    nonce = gitcrypt._mark(gitcrypt._Git(world.a))
+    subprocess.run(["git", "rebase", "-q", "-i", "@{upstream}"], cwd=world.a, check=True,
+                   capture_output=True,
+                   env={**os.environ, "GIT_SEQUENCE_EDITOR": str(editor), "NONCE": nonce,
+                        "STATE": str(Path(f"{world.a}.gitdir") / "rebase-merge" / gitcrypt.NONCE)})
+    assert world.provider(world.a)._interrupted(gitcrypt._Git(world.a)) == "ours"
+
+
+def test_a_gate_after_an_interrupted_write_repairs_and_generates(world, tmp_path):
+    """The gate is a write when it has a slot to generate: the store's own dead rebase is
+    repaired before its reads and the slot is created. A gate that cannot generate stays a
+    read and is refused as any read is."""
+    from secret_fakes import SLOTS
+
+    from fundament_secrets import SiteView, Store, StoreConfig
+
+    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"),
+                    {"host": frozenset({"h1"}), "service": frozenset({"idp"}),
+                     "account": None}, SLOTS)
+    store = Store(view, {"git-crypt": world.provider(world.a)})
+    key, login = (next(d for d in SLOTS if d.ref == ref)
+                  for ref in ("host/h1/ssh-host-key", "host/h1/bmc-login"))
+    gitdir = Path(f"{world.a}.gitdir")
+    store.put("host/h1/bmc-login", b'{"user": "u", "password": "p"}\n')
+
+    kill_in_rebase(world, tmp_path)
+    with pytest.raises(StoreDenied, match="the next write"):
+        store.gate([login])
+    assert (gitdir / "rebase-merge").exists()
+
+    result = store.gate([key, login])
+    assert list(result.generated) == ["host/h1/ssh-host-key"] and not result.missing
+    assert not (gitdir / "rebase-merge").exists()
+    assert not (gitdir / gitcrypt.REBASING).exists()
+    assert clean(world, world.a) and head(world, world.a) == world.tip()
 
 
 def head(world, clone: Path) -> str:

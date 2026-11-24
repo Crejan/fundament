@@ -7,7 +7,9 @@ identical bytes and nothing changed), `list`, `delete`, and its `limits`.
 `prepare_write` (a no-op unless the provider overrides it) repairs what
 an interrupted write left, as its `put` would: `Store.put`, `init` and
 `put_minted` call it before the reads they run ahead of the write, so
-those reads see the repaired store.
+those reads see the repaired store; `Store.gate` calls it only when a read
+is refused on a provider that one of its `generate` slots routes to (a gate
+with none stays a read).
 A `put` that raises did not complete; that does not say whether the value
 was stored (an interrupt after the push leaves it on the remote,
 `NotPushed(committed=True)` leaves it committed locally). A caller that
@@ -377,8 +379,10 @@ seen under the lock is no live run's:
 
 - the store's own dead rebase: a write (`put`, `rm`, `init`, a minted
   value, each through `prepare_write` or the transaction) takes the lock
-  exclusive, aborts it, removes the marker and goes on; a read is denied naming `git rebase
-  --abort` and the marker's removal, or the next write, which does both;
+  exclusive, aborts it, removes the marker and goes on, and so does a
+  converge's secret gate that has a `generate` slot (check mode included);
+  a read is denied naming `git rebase --abort` and the marker's removal, or
+  the next write, which does both;
 - an unbound rebase: never aborted; reads and writes are denied naming
   `git rebase --abort` and the marker's removal, or, for an operator who
   started that rebase, the marker's removal alone;

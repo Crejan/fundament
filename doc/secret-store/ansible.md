@@ -180,6 +180,8 @@ so the halves land where they are committed.
   run_once: true
 ```
 
+0. A gate with a `generate` slot may write: a lookup refused for the store's own
+   interrupted write is repaired and retried once ([providers.md#interrupted-runs](providers.md#interrupted-runs)).
 1. Every absent required `stop` slot is collected first; if there is any,
    the gate fails once naming all of them, with no remote check and no
    change, so a down remote never hides what is missing.

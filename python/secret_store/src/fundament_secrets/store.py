@@ -460,10 +460,26 @@ class Store:
         The missing stop refs are named before anything else, so a failure lists all of
         them whatever the remote's state; the remote is checked once per provider before
         the first generate or mint, and a down remote stops the gate before any change.
+
+        A gate with a `generate` slot may write, which it cannot know before it reads: a
+        read refused on a provider such a slot routes to is retried once after the
+        provider's `prepare_write`, as `init` would have done. A gate with none stays a read.
         """
         slots = list(self.view.slots if slots is None else slots)
         result = GateResult()
-        absent = [d for d in slots if not self.exists(d.ref)]
+        writes = {self.view.config.provider_for(d.ref) for d in slots if d.slot.gate == "generate"}
+
+        def present(ref: str) -> bool:
+            try:
+                return self.exists(ref)
+            except StoreDenied:
+                type_ = self.view.config.provider_for(ref)
+                if type_ not in writes:
+                    raise
+                self.providers[type_].prepare_write()
+                return self.exists(ref)
+
+        absent = [d for d in slots if not present(d.ref)]
         for d in absent:
             if d.slot.gate == "stop" and d.slot.required:
                 result.missing.append(d.ref)
