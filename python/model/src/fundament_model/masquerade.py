@@ -172,3 +172,105 @@ def host_rules(site: Site, host: str) -> list[Rule]:
             sources |= {s for s in declared if _outside(site, s)}
         out.append(replace(rule, sources=tuple(str(n) for n in sorted(sources))))
     return out
+
+
+def _port(rule: Rule) -> str:
+    if rule.ports is None:
+        return f"{rule.proto} every port"
+    first, last = rule.ports.first, rule.ports.last
+    return f"{rule.proto}/{first}" if first == last else f"{rule.proto}/{first}-{last}"
+
+
+def _gives(rule: Rule, port: Rule) -> bool:
+    """The rule carries the port's protocol and every port of it."""
+    return rule.proto in (port.proto, "any") and (rule.ports is None or (
+        port.ports is not None and rule.ports.first <= port.ports.first
+        and port.ports.last <= rule.ports.last))
+
+
+def _reaches(rule: Rule, port: Rule) -> bool:
+    """The rule carries the port's protocol and some port of it."""
+    return (rule.proto == "any" or port.proto in (rule.proto, "any")) and (
+        rule.ports is None or port.ports is None or (
+            rule.ports.first <= port.ports.last and port.ports.first <= rule.ports.last))
+
+
+def _minus(nets: list[Any], cut: list[Any]) -> list[Any]:
+    """What of `nets` no prefix of `cut` covers, as prefixes."""
+    left = list(ipaddress.collapse_addresses(nets))
+    for c in ipaddress.collapse_addresses(cut):
+        left = [p for n in left for p in (
+            () if n.subnet_of(c) else n.address_exclude(c) if c.subnet_of(n) else (n,))]
+    return list(ipaddress.collapse_addresses(left))
+
+
+def tunnel_nat_surplus(site: Site) -> list[str]:
+    """The check findings of a host port that admits an appliance's tunnel address (the source
+    NAT into the tunnel, `host_rules`) where the appliance's passes it translates to that
+    address carry senders no flow to that port gives: behind the NAT the host cannot tell
+    them apart, so the appliance's pass is the admission. Intended: the declared sources of the
+    flows that give the port (`flows_to`), after their gateway's masquerade. Passed: the
+    sources of the appliance's allow rules toward that destination and some port of it that
+    arrive there as the tunnel address. A prefix partly intended counts for its rest. TCP, UDP
+    and `any` rules only; ICMP has no port to separate."""
+    hidden = {address for _, _, address in _tunnel_nat(site)}
+    if not hidden:
+        return []
+    boxes = [h.name for h in site.hosts.values() if h.kind == "appliance"]
+    passes = [r for box in boxes for r in flows_between_segments(site, own=box)
+              if r.family == 4 and r.action == "allow" and r.sources and r.destinations]
+    behind = [dst for _, dst, _ in _tunnel_nat(site)]
+    # (host, port, tunnel address) -> passed source -> (its flows, its surplus prefixes)
+    found: dict[tuple[str, str, str], dict[Any, tuple[list[str], list[Any]]]] = {}
+    for host in sorted(site.hosts):
+        if not any(ipaddress.ip_address(a.address) in dst for a in host_addresses(
+                site_addresses(site), host) if a.address for dst in behind):
+            continue
+        declared = flows_to(site, host)
+        for rule in host_rules(site, host):
+            if (rule.family != 4 or rule.action != "allow" or not rule.destinations
+                    or rule.proto not in ("tcp", "udp", "any")):
+                continue
+            for tunnel in hidden & {ipaddress.ip_network(s) for s in rule.sources}:
+                for d in (ipaddress.ip_network(n) for n in rule.destinations):
+                    intended = [_gateway_nat(site, host, ipaddress.ip_network(s), d)
+                                for r in declared if r.family == 4 and r.action == "allow"
+                                and _gives(r, rule) and _toward(r, d) for s in r.sources]
+                    for p in passes:
+                        if not _reaches(p, rule) or not _toward(p, d):
+                            continue
+                        for s in _nets(p.sources):
+                            rest = _minus([s], intended)
+                            if not rest or tunnel not in _arrives(site, host, s, d):
+                                continue
+                            flows, left = found.setdefault(
+                                (host, _port(rule), str(tunnel)), {}).setdefault(s, ([], []))
+                            flows += [] if p.flow in flows else [p.flow]
+                            left += rest
+    out = []
+    for (host, port, tunnel), surplus in found.items():
+        parts = [f"flow {', '.join(flows)} passes {_named(site, s, left)}"
+                 for s, (flows, left) in sorted(surplus.items())]
+        names = sorted({f for flows, _ in surplus.values() for f in flows})
+        out.append(f"host {host} {port} admits {tunnel}, the appliance's source NAT into the "
+                   f"tunnel; behind it {'; '.join(parts)} to this port, which no flow to it "
+                   f"gives; narrow {', '.join(names)} or state the port")
+    return out
+
+
+def _nets(values: tuple[str, ...]) -> list[Any]:
+    return [ipaddress.ip_network(v) for v in values]
+
+
+def _toward(rule: Rule, dest: Any) -> bool:
+    """The rule's destinations hold the address and its exclusions do not."""
+    return (not rule.destinations or any(dest.subnet_of(n) for n in _nets(rule.destinations))
+            ) and not any(dest.subnet_of(n) for n in _nets(rule.exclude))
+
+
+def _named(site: Site, source: Any, left: list[Any]) -> str:
+    """The passed source by its segment (else its prefix), less what flows to the port give."""
+    given = ", ".join(str(n) for n in _minus([source], left))
+    prefix = f"{source} less {given}" if given else str(source)
+    segment = _segment_of(site, str(source))
+    return f"{segment} ({prefix})" if segment is not None else prefix

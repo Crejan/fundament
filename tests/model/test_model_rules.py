@@ -275,6 +275,30 @@ def test_a_source_the_appliance_may_translate_into_a_tunnel_is_admitted_as_both(
     assert rules["clients-metrics"] == (tunnel, "198.51.100.64/26", "198.51.100.128/26")
 
 
+WIDE = "  roam-remote: {from: roamers, to: {segment: remote}, action: allow, at: [router]}\n"
+
+
+@pytest.mark.parametrize("flow, peers, finding", [
+    (WIDE, "[admin]", True),
+    (WIDE.replace("}\n", ", ports: [{proto: tcp, port: 443}]}\n"), "[admin]", False),
+    (WIDE, "[admin, roam]", False),
+])
+def test_a_source_nat_into_a_tunnel_that_hides_senders_a_port_is_not_given_is_a_finding(
+        copy_two, flow, peers, finding):
+    """probe admits the appliance's tunnel address on 9100 for the client pools; a router flow
+    from roam to the whole tunnel segment leaves on that address too, so roam reaches 9100.
+    Narrowed to another port, or routed back by the spoke (no NAT), it does not."""
+    copy_two.append("policy.yml", flow)
+    copy_two.replace("hosts/probe.yml", "allowed: [admin]", f"allowed: {peers}")
+    two = copy_two.load()
+    tunnel = next(f"{a.address}/32" for a in addresses(two, "fw") if a.segment == "remote")
+    lines = [f for f in two.findings if "source NAT into the tunnel" in f]
+    assert lines == ([
+        f"host probe tcp/9100 admits {tunnel}, the appliance's source NAT into the tunnel; "
+        "behind it flow roam-remote passes roam (192.0.2.128/27) to this port, which no flow "
+        "to it gives; narrow roam-remote or state the port"] if finding else [])
+
+
 def test_a_source_the_gateway_does_not_translate_keeps_its_address(site):
     # desk1's office is hv1's own port, not the masquerade's out interface; hv1 is the gateway.
     assert _scrape_sources(site, "desk1") == ("192.0.2.66/32", "198.51.100.2/32")

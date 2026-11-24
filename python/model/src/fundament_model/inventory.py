@@ -21,6 +21,7 @@ from .entities import HOST_KINDS, MANAGED, Site
 from .errors import ModelError
 from .guests import connection, operator_run
 from .load_storage import open_nfs_shares
+from .masquerade import tunnel_nat_surplus
 from .operations import tier_of
 from .params import SECRET_PLUGIN
 from .people import converged, directory_services, full_root, realm_member
@@ -451,10 +452,11 @@ def check_findings(site: Site) -> tuple[str, ...]:
     """The load's check findings: the text lines of `unreachable_targets` and of
     `refused_inputs`, the grants of every command (`people.full_root`) and the plain
     `sec=sys` shares (`load_storage.open_nfs_shares`), the limited forwards no flow
-    admits (`policy.unadmitted_forwards`) and the peer routes no flow uses
-    (`policy.idle_peer_routes`). One fact a role refuses several of its inputs
-    for is one line."""
+    admits (`policy.unadmitted_forwards`), the peer routes no flow uses
+    (`policy.idle_peer_routes`) and the host ports a source NAT into a tunnel opens to
+    senders no flow gives them (`masquerade.tunnel_nat_surplus`). One fact a role refuses
+    several of its inputs for is one line."""
     return tuple(f.line for f in unreachable_targets(site).values()) + tuple(dict.fromkeys(
         why for found in refused_inputs(site).values() for why in found.values())) + tuple(
         full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site)) + tuple(
-        idle_peer_routes(site))
+        idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site))

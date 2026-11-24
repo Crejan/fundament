@@ -119,7 +119,10 @@ is a site every query can answer. In order:
    required and no level sets them
    ([inventory.md#refused-inputs](inventory.md#refused-inputs)); and, which
    no converge refuses, a forward limited to a source no flow admits at the
-   provider ([services.md#forwards](services.md#forwards)). A finding
+   provider ([services.md#forwards](services.md#forwards)) and a host port
+   that admits an appliance's tunnel address where the passes it translates
+   to that address carry senders no flow gives the port
+   ([policy.md#nat](policy.md#nat)). A finding
    is no problem: the load succeeds and carries it.
 
 Every problem is collected and raised together as one `ModelError`, each

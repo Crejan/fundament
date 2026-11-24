@@ -74,7 +74,27 @@ through the appliance and is translated as above. The
 host and guest ufw rows, the hub firewall's metrics sources and the
 allow-lists built from flow sources read `host_rules`; the appliance's own
 rule set does not, and still needs a pass for the translated address (a flow
-from the gateway host's segment). `nat(site, host)` lists
+from the gateway host's segment).
+
+Behind the tunnel NAT a host cannot tell senders apart: every source the
+appliance passes into the tunnel and translates arrives as its tunnel address,
+so a port that admits that address for one flow admits every such pass to it.
+The load's finding `masquerade.tunnel_nat_surplus` names each such port: per
+host, IPv4 allow rule that admits a tunnel address (TCP, UDP or any; ICMP has
+no port to separate) and destination address of the rule, it compares what is
+intended, the declared sources of every flow that gives the host that
+protocol and the whole port, after their gateway's masquerade, with what is
+passed, the sources of every allow rule of the appliance's set toward that
+address and some port of it (`flows_between_segments`; one without ports
+covers every port, an exclusion such as the site's own prefixes on a flow to
+the internet is honoured) that the NAT translates to that address. What is
+passed and not intended is the surplus. A passed prefix that flows to the port
+cover in part is reported once, by its segment, as the prefix less the part
+they give. One line per host, port and tunnel address names each surplus
+prefix with the flows that pass it; the cure is to narrow those flows at the
+router or state the port. No converge refuses on it, and it changes no rule.
+
+`nat(site, host)` lists
 the masquerade segments a host gateways and the forwards that name it as
 `via` ([services.md#forwards](services.md#forwards)).
 
