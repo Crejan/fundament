@@ -1,7 +1,8 @@
-"""The appliance's source NAT into a WireGuard tunnel and what it does to the far side: a
-spoke routes back only the tunnel segment and what its peer entry for the appliance allows,
-so a pass from any other prefix leaves on the appliance's tunnel address, and the
-destination's own firewall sees that address, never the source."""
+"""The source NAT the model derives and what it does to the far side. A gateway host's
+`masquerade` hides its backend segment behind its own address; the appliance's NAT into a
+WireGuard tunnel: a spoke routes back only the tunnel segment and what its peer entry for
+the appliance allows, so a pass from any other prefix leaves on the appliance's tunnel
+address. The destination's own firewall sees the translated address, never the source."""
 
 from __future__ import annotations
 
@@ -10,8 +11,9 @@ from dataclasses import replace
 from typing import Any
 
 from .entities import TUNNEL_TYPES, Site
+from .hostnet import default_of
 from .memo import per_site
-from .policy import Rule, flows_between_segments, flows_to
+from .policy import Rule, flows_between_segments, flows_to, nat
 from .resolve import host_addresses, router, site_addresses
 
 
@@ -84,27 +86,66 @@ def _tunnel_address(site: Site, host: str, key: str) -> str | None:
 
 
 @per_site
-def host_rules(site: Site, host: str) -> list[Rule]:
-    """The host's inbound rule set as its own firewall sees it: `flows_to`, where an
-    appliance masquerades a flow's source into a tunnel toward the host, that rule from the
-    appliance's tunnel address instead, on exactly the flow's ports."""
-    hidden: dict[tuple[str, str], list[tuple[Any, str]]] = {}
+def _tunnel_nat(site: Site) -> list[tuple[Any, Any, Any]]:
+    """(source, destination, tunnel address) of every appliance's NAT into a tunnel. The
+    appliance matches it on prefixes, whichever flow the packet passed by."""
+    out = []
     for box in (h.name for h in site.hosts.values() if h.kind == "appliance"):
-        for flow, key, source, dest in tunnel_sources(site, box):
+        for _, key, source, dest in tunnel_sources(site, box):
             address = _tunnel_address(site, box, key)
             if address is not None:
-                hidden.setdefault((flow, source), []).append(
-                    (ipaddress.ip_network(dest), address))
+                out.append(tuple(ipaddress.ip_network(n) for n in (source, dest, address)))
+    return list(dict.fromkeys(out))
+
+
+def _gateway_nat(site: Site, host: str, source: Any, dest: Any) -> Any:
+    """The address a source on a `masquerade` segment leaves its gateway host with toward
+    a destination: the gateway's address on the interface the packet leaves by (attached to
+    the destination's segment, else its default route) where the masquerade's out interface
+    is that one. The source itself where it is not translated: the destination on the same
+    segment or the gateway itself."""
+    addrs = site_addresses(site)
+    seg = next((s for s in site.segments.values() if s.masquerade
+                and source.version == 4 and source.subnet_of(s.prefix)), None)
+    rec = None if seg is None or dest.subnet_of(seg.prefix) else router(site, addrs, seg.name)
+    if rec is None or rec.owner == host:
+        return source
+    gate = rec.owner
+    own = host_addresses(addrs, gate)
+    leaving = next((a for a in own if a.address
+                    and dest.subnet_of(site.segments[a.segment].prefix)), None) \
+        or default_of(site, site.hosts[gate], addrs)
+    outs = [n.out_interface for n in nat(site, gate)
+            if n.kind == "masquerade" and n.segment == seg.name]
+    if leaving is None or not leaving.address or not any(
+            o in (None, leaving.interface) for o in outs):
+        return source
+    return ipaddress.ip_network(f"{leaving.address}/32")
+
+
+def _arrives(site: Site, host: str, source: Any, dest: Any) -> set[Any]:
+    """What a source arrives as at a destination address of the host: through its gateway
+    host's masquerade, then through an appliance's NAT into a tunnel."""
+    at = _gateway_nat(site, host, source, dest)
+    hits = {address for src, dst, address in _tunnel_nat(site)
+            if at.version == 4 and at.subnet_of(src) and dest.subnet_of(dst)}
+    return hits or {at}
+
+
+@per_site
+def host_rules(site: Site, host: str) -> list[Rule]:
+    """The host's inbound rule set as its own firewall sees it: `flows_to`, each IPv4 source
+    replaced by what it arrives as at each of the rule's destinations, a source the model
+    derives a source NAT for on the way as the translated address (`_arrives`), on exactly
+    the flow's ports. A source that reaches one destination translated and another not
+    keeps both."""
     out = []
     for rule in flows_to(site, host):
-        if rule.family != 4 or rule.action != "allow":
+        if rule.family != 4 or rule.action != "allow" or not rule.destinations:
             out.append(rule)
             continue
         mine = [ipaddress.ip_network(d) for d in rule.destinations]
-        sources: set[Any] = set()
-        for source in rule.sources:
-            masked = {ipaddress.ip_network(via) for dest, via in hidden.get((rule.flow, source), ())
-                      if any(d.subnet_of(dest) for d in mine)}
-            sources |= masked or {ipaddress.ip_network(source)}
+        sources = {n for s in rule.sources for d in mine
+                   for n in _arrives(site, host, ipaddress.ip_network(s), d)}
         out.append(replace(rule, sources=tuple(str(n) for n in sorted(sources))))
     return out

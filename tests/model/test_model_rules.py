@@ -18,6 +18,7 @@ from fundament_model import (
     nat,
     rendered_flows,
 )
+from fundament_model.masquerade import host_rules
 from fundament_model.policy import Nat
 
 
@@ -222,3 +223,20 @@ def test_a_declared_flow_narrower_than_a_derived_one_is_refused(copy):
     fails(copy, "flow desk-out: says what the derived flow egress-office (egress) says; drop it")
 
 
+
+
+def _scrape_sources(site, host):
+    return next(r.sources for r in host_rules(site, host)
+                if r.flow == "scrape-store-node-metrics" and r.family == 4)
+
+
+def test_a_source_behind_a_derived_masquerade_is_admitted_by_the_nat_address(site):
+    """store scrapes from its office address and its backend one; hv1 masquerades backend out
+    of its admin port, so anchor1 on admin sees hv1's admin address, never the backend one."""
+    assert _scrape_sources(site, "anchor1") == ("192.0.2.10/32", "192.0.2.66/32")
+
+
+def test_a_source_the_gateway_does_not_translate_keeps_its_address(site):
+    # desk1's office is hv1's own port, not the masquerade's out interface; hv1 is the gateway.
+    assert _scrape_sources(site, "desk1") == ("192.0.2.66/32", "198.51.100.2/32")
+    assert _scrape_sources(site, "hv1") == ("192.0.2.66/32", "198.51.100.2/32")

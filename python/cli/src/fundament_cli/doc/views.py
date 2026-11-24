@@ -33,6 +33,7 @@ from fundament_model.bindings import Refusal, bind_opnsense_converge
 from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import AT_HOST, Flow, Ref, Site
 from fundament_model.errors import ModelError
+from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
 from fundament_model.people import active_grants
 from fundament_model.policy import routed_segments
@@ -347,7 +348,7 @@ def host_rules(site: Site, host: str) -> dict[str, Any]:
     rules = [{"flow": r.flow, "action": r.action, "family": r.family, "proto": r.proto,
               "ports": str(r.ports) if r.ports else "", "interface": r.interface or "",
               "sources": ", ".join(r.sources), "destinations": ", ".join(r.destinations),
-              "order": r.order} for r in flows_to(site, host)]
+              "order": r.order} for r in arriving_rules(site, host)]
     nats = [{"kind": n.kind, "segment": n.segment,
              "match": n.source if n.kind == "masquerade" else f"{n.address} {n.proto}/{n.port}",
              "to": n.out_interface or "" if n.kind == "masquerade"

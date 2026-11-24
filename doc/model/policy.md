@@ -40,12 +40,23 @@ derives its own: every segment it gateways with a pass out of the site leaves
 masqueraded on its public interfaces (the OPNsense area `outbound`), and a
 pass into its WireGuard star from a prefix the spokes do not route back leaves
 masqueraded on the tunnel: what a spoke routes back is the tunnel segment and
-its peer entry's `allowed`, so no fact beside the peers says it. The
-destination's own firewall sees such a flow from the appliance's tunnel
-address: `host_rules(site, host)` is `flows_to` with each masqueraded source
-replaced by that address, on that flow's rule alone, and is what the host and
-guest ufw rows, the hub firewall's metrics sources and the allow-lists built
-from flow sources read. `nat(site, host)` lists
+its peer entry's `allowed`, so no fact beside the peers says it.
+
+A destination's own firewall admits a source as it arrives, not as it left:
+`host_rules(site, host)` is `flows_to` with each IPv4 source replaced, per
+destination address of the rule, by what the model's NAT on the way makes of it.
+A source on a `masquerade` segment arrives as its gateway host's address on
+the interface it leaves by (the one on the destination's segment, else the
+default route), where that is the masquerade's out interface; to the gateway
+itself and inside the segment it stays. That address, or an untranslated
+source, then arrives as the appliance's tunnel address where the appliance's
+NAT into a tunnel matches it: the NAT matches on source and destination
+prefixes, whichever flow the packet passed by. A source that reaches one
+destination of the rule translated and another not is admitted as both. The
+host and guest ufw rows, the hub firewall's metrics sources and the
+allow-lists built from flow sources read `host_rules`; the appliance's own
+rule set does not, and still needs a pass for the translated address (a flow
+from the gateway host's segment). `nat(site, host)` lists
 the masquerade segments a host gateways and the forwards that name it as
 `via` ([services.md#forwards](services.md#forwards)).
 

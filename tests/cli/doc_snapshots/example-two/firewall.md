@@ -124,19 +124,19 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 |---|---|---|---|---|---|---|---|
 | admin-ssh | allow | 4 | any |  | 198.51.100.0/26 | 198.51.100.12/32 | normal |
 | admin-ssh | allow | 6 | any |  | 2001:db8:1:10::/64 | 2001:db8:1:10::12/128 | normal |
-| dns-zone-cloud-names-hv1 | allow | 4 | tcp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
-| dns-zone-cloud-names-hv1 | allow | 4 | udp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
+| dns-zone-cloud-names-hv1 | allow | 4 | tcp | 53 | 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
+| dns-zone-cloud-names-hv1 | allow | 4 | udp | 53 | 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
 | dns-zone-cloud-names-hv1 | allow | 6 | tcp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
 | dns-zone-cloud-names-hv1 | allow | 6 | udp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
-| dns-zone-lab-names-hv1 | allow | 4 | tcp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
-| dns-zone-lab-names-hv1 | allow | 4 | udp | 53 | 192.0.2.1/32, 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
+| dns-zone-lab-names-hv1 | allow | 4 | tcp | 53 | 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
+| dns-zone-lab-names-hv1 | allow | 4 | udp | 53 | 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal |
 | dns-zone-lab-names-hv1 | allow | 6 | tcp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
 | dns-zone-lab-names-hv1 | allow | 6 | udp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal |
 | ca-signer-remote | allow | 4 | tcp | 443 | 192.0.2.64/26 | 198.51.100.12/32 | normal |
 | ca-signer-roam | allow | 4 | tcp | 443 | 192.0.2.128/27 | 198.51.100.12/32 | normal |
 | ca-signer-desk1 | allow | 4 | tcp | 443 | 198.51.100.84/32 | 198.51.100.12/32 | normal |
 | ca-signer-desk1 | allow | 6 | tcp | 443 | 2001:db8:1:20::84/128 | 2001:db8:1:10::12/128 | normal |
-| ca-signer-store | allow | 4 | tcp | 443 | 192.0.2.2/32, 198.51.100.66/32 | 198.51.100.12/32 | normal |
+| ca-signer-store | allow | 4 | tcp | 443 | 198.51.100.10/32, 198.51.100.66/32 | 198.51.100.12/32 | normal |
 | ca-signer-store | allow | 6 | tcp | 443 | 2001:db8:1:20::66/128 | 2001:db8:1:10::12/128 | normal |
 <!-- firewall/jump.md -->
 # Firewall: jump

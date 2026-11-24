@@ -13,7 +13,7 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | scrape | allow | 6 | tcp | 9100 | 2001:db8:0:10::/64, 2001:db8:0:40::/64 | 2001:db8:0:10::20/128 | normal |
 | admin-ssh | allow | 4 | any |  | 192.0.2.0/26, 198.51.100.128/26 | 192.0.2.20/32 | normal |
 | admin-ssh | allow | 6 | any |  | 2001:db8:0:10::/64, 2001:db8:0:40::/64 | 2001:db8:0:10::20/128 | normal |
-| scrape-store-node-metrics | allow | 4 | tcp | 9100 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.20/32 | normal |
+| scrape-store-node-metrics | allow | 4 | tcp | 9100 | 192.0.2.10/32, 192.0.2.66/32 | 192.0.2.20/32 | normal |
 | scrape-store-node-metrics | allow | 6 | tcp | 9100 | 2001:db8:0:20::66/128 | 2001:db8:0:10::20/128 | normal |
 | command-anchor-sync-anchor1-spoke1 | allow | 4 | tcp | 22 | 198.51.100.66/32, 198.51.100.138/32 | 192.0.2.20/32, 198.51.100.65/32 | normal |
 | command-anchor-sync-anchor1-spoke1 | allow | 6 | tcp | 22 | 2001:db8:0:40::138/128 | 2001:db8:0:10::20/128 | normal |
@@ -258,7 +258,7 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 |---|---|---|---|---|---|---|---|
 | scrape | allow | 4 | tcp | 9100 | 192.0.2.0/26, 198.51.100.128/26 | 198.51.100.66/32, 198.51.100.138/32 | normal |
 | scrape | allow | 6 | tcp | 9100 | 2001:db8:0:10::/64, 2001:db8:0:40::/64 | 2001:db8:0:40::138/128 | normal |
-| scrape-store-node-metrics | allow | 4 | tcp | 9100 | 192.0.2.66/32, 198.51.100.2/32 | 198.51.100.138/32 | normal |
+| scrape-store-node-metrics | allow | 4 | tcp | 9100 | 192.0.2.10/32, 192.0.2.66/32 | 198.51.100.138/32 | normal |
 | scrape-store-node-metrics | allow | 6 | tcp | 9100 | 2001:db8:0:20::66/128 | 2001:db8:0:40::138/128 | normal |
 | command-cert-push-spoke1-acme1 | allow | 4 | tcp | 22 | 192.0.2.42/32 | 198.51.100.66/32, 198.51.100.138/32 | normal |
 | command-cert-push-spoke1-acme1 | allow | 6 | tcp | 22 | 2001:db8:0:10::42/128 | 2001:db8:0:40::138/128 | normal |
