@@ -196,7 +196,7 @@ so the halves land where they are committed.
    listed in `to_mint` for the play, and each absent optional slot of the
    other gates in `disabled`, so its feature goes off visibly.
 
-Check mode does the same (fix-8). A `generate` slot is the product's own and the
+Check mode does the same. A `generate` slot is the product's own and the
 same whenever it is created, and a dry run without it would fail at its first lookup:
 the gate creates it, the run's summary names it on a `generated:` line, and its public
 half lands in `public/` to commit. A missing `stop` slot fails the dry run with exit 3,

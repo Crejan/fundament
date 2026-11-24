@@ -52,7 +52,7 @@ firewall pin, the web certificate, then inside one admin ticket: ticket policy, 
 certificate issuance, groups, RBAC scaffold, accounts, grants, members, HBAC. The ticket is removed in
 `always`, because one left behind is valid for the ticket life.
 
-**The name on an LXC guest** (fix-18). `ipa-server-install` needs `hostname` to answer the FQDN. A
+**The name on an LXC guest**. `ipa-server-install` needs `hostname` to answer the FQDN. A
 Proxmox start writes the guest's config hostname, which `lxc_container` sets to the realm name, whole
 into `/etc/hostname` on the RHEL family and maps it in its section of `/etc/hosts`; the role's hostname
 task is then a no-op and it writes no hosts line (`freeipa_server_names_by_node`), since every start

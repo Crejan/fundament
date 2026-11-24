@@ -32,7 +32,7 @@ The product renders inbound rules only: a host's firewall admits what the
 flows reach on it and the appliance's forward set says what crosses it; no
 renderer writes a host's own egress fence (what a host may open toward
 others or the internet). A site that fences a host's egress does so by a
-site role until the model carries the relation (home-fix-b, deferred).
+site role until the model carries the relation.
 
 ## NAT
 

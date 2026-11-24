@@ -92,7 +92,7 @@ A `public` extra name on a cloud VM and an estate's anchor endpoint are the dyna
 
 ## hetzner_dns_zone, hetzner_dns_record
 
-The second `public-dns` driver (home-fix-b), through `community.dns`'s Hetzner record-set modules on
+The second `public-dns` driver, through `community.dns`'s Hetzner record-set modules on
 the Cloud API (`hetzner_api_token`; the retired DNS console API is not used). `hetzner_dns_zone` plans
 against one snapshot of the zone's record sets (`hetzner_dns_record_set_info`, filter
 `hetzner_dns_plan`, the IONOS contract over sets): A, AAAA and CNAME replace their set with the
@@ -104,7 +104,7 @@ dynamic names. The token is `site/provider/<provider>/token`, the project's Clou
 
 ## web_deploy
 
-A controller play (home-fix-b): `fundament play SITE cloud.web_deploy -e service=<name>` for a
+A controller play: `fundament play SITE cloud.web_deploy -e service=<name>` for a
 `static-site` service whose one targeted site declares a `source` ([model/edge.md](model/edge.md#providers)).
 Inside a temporary directory of the run: a shallow clone at the ref; `make <build>` in it where the
 site names a target (the repository's Makefile owns the build); `<dist>/index.html` must exist; the
@@ -223,7 +223,7 @@ interface's own peers are never touched, so the management peer stays in the int
 
 ## What a controller needs
 
-`community.dns` (the Hetzner record-set modules, home-fix-b) is pinned in `fundament.core`'s
+`community.dns` (the Hetzner record-set modules) is pinned in `fundament.core`'s
 `galaxy.yml` and ships in the release beside the other vendored collections
 ([converge/index.md#what-the-release-carries](converge/index.md#what-the-release-carries)); `lftp`
 or `rsync` and `git` and `make` on the controller for `web_deploy`.

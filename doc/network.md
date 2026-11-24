@@ -126,7 +126,7 @@ Traps:
 
 ## The mesh peer
 
-`mesh_peer` (home-fix-b) is the client of the site's `mesh` provider on every host that provides a
+`mesh_peer` is the client of the site's `mesh` provider on every host that provides a
 `mesh-peer` service whose provider names a `driver`; the product ships `netbird`, another driver is a
 `Refusal`. The vendor's client comes from its signed apt repository through `fundament.linux.apt_source`
 (which retires the installer's `netbird.list` and its keyring, [linux.md](linux.md#apt_source)), runs as a service, and is enrolled once
@@ -138,7 +138,7 @@ to the peer in the mesh's management. The peer's mesh address is the client's: t
 `foreign` row of `policy.yml` ([model/policy.md](model/policy.md#foreign-prefixes)) until the product
 derives it from the provider.
 
-DNS has one owner (fix-11, [model/services.md](model/services.md#several-dns-services-one-choice)).
+DNS has one owner ([model/services.md](model/services.md#several-dns-services-one-choice)).
 `mesh_peer_dns` is true only where the host's `resolver` is this mesh; the client then writes
 `/etc/resolv.conf` and every product writer leaves it. Elsewhere the client runs with
 `--disable-dns`, so the product's file stands. The vendor stores the switch in the client's profile
@@ -149,7 +149,7 @@ A client switched from managing DNS to not puts back, on that `down`, the file i
 the resolver over: the one from before the mesh. Where a product role writes the host's resolver file
 (the node role `fundament.virt.proxmox`, in phase os), `mesh_peer_resolver_servers` and `_search` carry
 its values, and the role writes the file again after the switch through the same template
-(`fundament.linux.resolver_file`), so one run ends with the model's file (fix-15). The other order,
+(`fundament.linux.resolver_file`), so one run ends with the model's file. The other order,
 the switch before the node's write, would need the client in phase os, ahead of the node's
 repositories.
 
@@ -395,15 +395,15 @@ refreshes it, and nothing alerts on the box's copy.
 | `static` | interface | cidr | an address without a segment; never with `dhcp` |
 | `role` | interface | enum | a port lldp leaves out, however it is addressed |
 | `mac` on a bond | interface | str | member 0's; refused without |
-| `mac_from: <port>` on a bridge | interface | str | the bridge's MAC pinned to a port beneath it; the kernel's choice without (lab-fix-a) |
-| `shared_mac: true`, `why` on a NIC | interface | bool, str | one MAC on two hosts that share no segment, both rows flagged: the operator's acknowledgement (lab-fix-a) |
+| `mac_from: <port>` on a bridge | interface | str | the bridge's MAC pinned to a port beneath it; the kernel's choice without |
+| `shared_mac: true`, `why` on a NIC | interface | bool, str | one MAC on two hosts that share no segment, both rows flagged: the operator's acknowledgement |
 | `network_managed: false` | host | bool | a spare that keeps its installer's network |
 | `network_interfaces_bond_parameters` | class | map | when the switch wants another set |
 | `network_interfaces_unmanage_bmc_nic` | hardware row or class | bool | a board's USB gadget NIC |
 | `workstation_network_group` | class | str | default `netdev`; membership is the directory's |
-| `mesh-peer` service: `provided_by`, `params.provider`, `routes` (segments), `exit_node` | `services.yml` | model | which hosts peer, what they forward for (home-fix-b) |
+| `mesh-peer` service: `provided_by`, `params.provider`, `routes` (segments), `exit_node` | `services.yml` | model | which hosts peer, what they forward for |
 | `mesh` provider: `driver: netbird`, `management` | `site.yml` `providers` | str, url | the client the product installs and where it enrols; no driver, no role |
-| `mesh` provider `dns: {domain}`; host or class `resolver` | `site.yml`; `hosts/`, `classes.yml` | map; name | the client brings a resolver; which DNS service a host uses (fix-11) |
+| `mesh` provider `dns: {domain}`; host or class `resolver` | `site.yml`; `hosts/`, `classes.yml` | map; name | the client brings a resolver; which DNS service a host uses |
 | `site/provider/<mesh>/setup-key` | secret store | text, imported | the reusable setup key from the mesh's management |
 | `foreign` row of the mesh's prefix | `policy.yml` | prefix | the mesh as a flow source; the product derives none yet |
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
@@ -425,7 +425,7 @@ refreshes it, and nothing alerts on the box's copy.
 | a `public: true` name of the appliance | `hosts/<fw>.yml` `names` | model | what IKEv2 clients dial and the server certificate's names; the first is its identity |
 | `site_ca: true`, `public/site/ca/x509.pub` | `site.yml`, site | flag, file | the authority `trust` imports and IPsec admits by |
 | `opnsense_converge_cert_days`, `_cert_renew_days` | level | int | the server certificate's validity and renewal |
-| `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway (fix-17) |
+| `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |
 | `disposable: true` | host | bool | written without confirmation |
 | `placement` | host | model | a router VM; enables `opnsense_bootstrap` |

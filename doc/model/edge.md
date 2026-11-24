@@ -50,7 +50,7 @@ typed parameters of their types. The `map` type checks only that
 README's ([model/README.md#servicesyml](../../model/README.md#servicesyml)).
 
 An `auth: network` publication names its sources: `segments` of the site,
-`foreign` rows of `policy.yml` ([policy.md](policy.md)), or both (fix-3), so
+`foreign` rows of `policy.yml` ([policy.md](policy.md)), or both, so
 a mesh whose prefixes are a foreign row can reach a published name. A
 segment or foreign name that does not exist is refused at load. What the
 publication admits is one derivation, `edge.network_allow(site, auth)`: the
@@ -127,7 +127,7 @@ public zone answers for a publication, on port 443.
 [cloud.md#the-provider-entry](cloud.md#the-provider-entry). Each provider type
 has its own secret slots ([secrets.md#entity-slots](secrets.md#entity-slots)).
 
-A `web-hosting` provider (home-fix-b) states `host` (a DNS name), `account`
+A `web-hosting` provider states `host` (a DNS name), `account`
 (a login), `docroot` (a relative path of plain segments), `transport` (`sftp`
 or `rsync`), `keep` (plain names under the docroot that are another
 publisher's) and `known_hosts`, the host's key lines as `ssh-keyscan` prints

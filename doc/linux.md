@@ -82,7 +82,7 @@ Traps:
   `base_hosts_loopback` false (`hypervisor`) the address is the model's: a cluster
   node's name on a loopback line breaks the cluster stack's lookup. No address
   derives: a `Refusal`, never a fallback to `127.0.1.1`.
-- An LXC guest's name is its node's (fix-18): `pct` rewrites `/etc/hostname` and its
+- An LXC guest's name is its node's: `pct` rewrites `/etc/hostname` and its
   section of `/etc/hosts` from the guest's config at every start (`base_fqdn` and that
   hostname: a realm member's or directory server's realm name, else the FQDN), so with
   `base_names_by_node` base writes neither, nor any other hosts line (the node's
@@ -284,8 +284,8 @@ PCR 7, so on an encrypted host the report says the first boot may stop at the pa
 
 Makes `/etc/ssh/admin_keys/%u` sshd's first key source and writes root's file: the
 automation key the runner logs in with, then the break-glass keys of root persons, then
-on a cluster member or a quorum device every member's cluster key (home-fix-b;
-[virt.md](virt.md#proxmox_cluster)). Hosts are converged as root, so a wrong file locks the
+on a cluster member or a quorum device every member's cluster key
+([virt.md](virt.md#proxmox_cluster)). Hosts are converged as root, so a wrong file locks the
 run out.
 
 Inputs bound by `bind_admin_keys`: `admin_keys_automation_key`
@@ -634,7 +634,7 @@ and the probe, from loopback and each own address), the reload marker put down, 
 file renamed into place. `rescue`: the PAM line out, `05-` removed, the role fails naming
 the likely cause. Then test and reload, inline; last the PAM line
 `auth [success=done default=ignore] pam_exec.so quiet <prefix>/current/venv/bin/python -I -m fundament_host.identity.gate`
-before `@include common-auth`. Then a previous gate goes (lab-fix-d): the files of the
+before `@include common-auth`. Then a previous gate goes: the files of the
 product's list (`05-ipa-mfa.conf`, `/usr/local/sbin/pam-check-tgt.py`, `.sh`, the PAM block
 marked `pam-check-tgt`) and the site's `login_gate_previous_dropins`, `_files`,
 `_pam_markers`: its marked block and any `pam_exec` line running one of its files leave
@@ -803,7 +803,7 @@ certificate's mode, since what step writes back is not the converge's concern.
 
 ## apt_source
 
-One mechanism for every product apt repository (fix-11): a role that adds one includes
+One mechanism for every product apt repository: a role that adds one includes
 `fundament.linux.apt_source` with the repository (`apt_source_name`, `_uris`, `_suites`,
 `_components`, `_architectures`, and `_key_url` or a packaged `_keyring`). It reads
 `/etc/apt/sources.list` and every `.list` and `.sources` under `sources.list.d` in both formats
@@ -829,7 +829,7 @@ archive pattern, since a mirror replaces the URI.
 
 ## resolver_file
 
-The host's `/etc/resolv.conf` from the model (fix-15): `resolver_file_servers` and `_search`,
+The host's `/etc/resolv.conf` from the model: `resolver_file_servers` and `_search`,
 one template. Included by `fundament.virt.proxmox` where the node's resolver owner is the product,
 and by `fundament.network.mesh_peer` after the client's DNS switch, whose `netbird down` puts the
 pre-mesh file back; the two writes render the same bytes, so a run ends with the model's file
@@ -843,7 +843,7 @@ own `ansible-core`, so the role's Jinja and modules run on the host, never in th
 process that holds the store. What a site role may hold:
 [model/site-roles.md](model/site-roles.md). No profile names this role and the load refuses a
 row that does. Its inputs are bound to the outer loop's `fundament_row`, never `item`, so a
-looped task here or in any role cannot shadow them (fix-11).
+looped task here or in any role cannot shadow them.
 
 Inputs: `site_role_name`, `site_role_source`, `site_role_params` (from `converge.yml`),
 `site_role_stage`, `site_role_log` (role defaults), `site_role_target` (empty; set by the

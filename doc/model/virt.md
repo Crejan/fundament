@@ -27,7 +27,7 @@ node loads the kernel module instead (`GuestSpec.tunnels`,
 `passthrough`.
 
 `onboot` left out reads true, except for a container of presence
-`on-demand`, whose run state is the operator's (fix-20: `GuestSpec.operator_run`,
+`on-demand`, whose run state is the operator's (`GuestSpec.operator_run`,
 the inventory's `fundament_operator_run`; there it derives false and an explicit
 `onboot: true` is refused), and for a guest on a pool keyed by
 `prompt`: there it derives false and an explicit `onboot: true` is refused,
@@ -73,7 +73,7 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
 - **Clusters**: every member holds an address on the `link` segment and is
   in one cluster only; the `master` is the member that creates the cluster
   and holds its datacenter-wide jobs, every other member joins it; `ha` says
-  whether the HA services run. `quorum_device` (home-fix-b) names the host
+  whether the HA services run. `quorum_device` names the host
   that votes with the cluster: a managed host that provides a `qnetd`
   service (the product's `qnetd` row runs on it), holding an address on the
   link, and no member, since the device votes from outside. Each member
@@ -86,7 +86,7 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
 
 ## Guest backups
 
-`guest_backups` (home-fix-b) is the hypervisor's own backup of its guests,
+`guest_backups` is the hypervisor's own backup of its guests,
 vzdump: one entry per job, `{host, storage, schedule, keep, guests,
 exclude?, mode?, compress?, mail?, bandwidth?, content?}`. `host` is the
 node that holds the job: a cluster member must be its master (the job is
@@ -99,7 +99,7 @@ calendar grammar, unchecked. `keep` names at least one of `last`, `hourly`,
 is `all` with an optional `exclude`, or `{classes: [...]}` or `{hosts:
 [...]}`; every named host or exclusion is a guest of the job's nodes, every
 class is in the catalogue. `exclude` lists guest names and, beside them,
-guest ids of the hypervisor for guests the model does not hold (fix-3; the
+guest ids of the hypervisor for guests the model does not hold (the
 tool excludes by id either way; `GuestBackup.exclude_ids`); an id that is a
 modelled guest's is refused naming both, since that guest goes by name and
 a renumbering would otherwise silently drop the exclusion. `mode`
@@ -128,7 +128,7 @@ Mount rows are a container's: a dataset mount or a share bind on a VM is
 refused, naming the dataset or share and the VM. A VM reaches storage
 through its own `storage`.
 
-A mount is its guest and its `path` (fix-16): a path twice on one guest
+A mount is its guest and its `path`: a path twice on one guest
 is refused. `guest_mounts(site, host)` gives the rows in the order of their
 source's name and no number: the mount number (`mpN`) is the hypervisor's,
 and the container role keeps the one the live config holds for each path,
@@ -191,7 +191,7 @@ elsewhere (`bootstrap`). In order:
    first (`servers.verdict`,
    [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers));
 4. else, for a guest whose every address sits on a segment the controller's path
-   does not route (fix-17: its own segment and, where that one is routed, every
+   does not route (its own segment and, where that one is routed, every
    segment an appliance gateways; a node's host-only bridge, an Incus host's
    bridge are neither), ssh to its address on a segment its parent holds, with
    the parent as the jump, where the guest's own rules admit the parent's

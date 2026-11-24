@@ -83,8 +83,8 @@ Load-bearing rules:
   holds the node tunnel's second row, the WireGuard peer the anchor keeps for
   management. Default the booking host; a live estate whose tunnel runs on the
   standby names it there. Anything but the booking host or the standby is
-  refused, and so is a second row of another host. The row is optional
-  (fix-20): a booking host that reaches the anchor routed (through the site's
+  refused, and so is a second row of another host. The row is optional:
+  a booking host that reaches the anchor routed (through the site's
   VPN) or on the anchor's own bridge needs none; a `management_peer` the estate
   names needs it.
 - **The group has a gid**: it is the booked nodes' primary group on both
@@ -109,7 +109,7 @@ and are the README's.
 A segment of role `node-tunnel` carries the nodes' /32s, allocated at run
 time by the booking service, so the model holds one or two rows: the first
 host index is the anchor's, the next, where there is one, the active booking
-host's, the one management peer (fix-20: optional, `node_tunnel`'s
+host's, the one management peer (optional, `node_tunnel`'s
 `management_peer` is then None; nothing reads it yet). A third row is refused
 (one management peer per anchor, the assumption the node-push contract and the
 reconciler state). The rows sit on WireGuard interfaces; the segment has no

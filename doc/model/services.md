@@ -22,7 +22,7 @@ type's units are named, they are the software's own unit names.
 every binding states it: a safety-relevant attribute is declared, never
 defaulted, the pattern of a publication's `auth` and a segment's `egress`.
 
-`mesh-peer` (home-fix-b) names its `mesh` provider, the segments the peer
+`mesh-peer` names its `mesh` provider, the segments the peer
 `routes` for the mesh (each a segment of the site; forwarding follows their
 families) and whether it is the mesh's `exit_node`; the routes are assigned
 in the mesh's management, the peer's mesh address is the client's and no
@@ -120,8 +120,8 @@ appliance's are its own.
 `servers.verdict` is that rule evaluation: `None` where the rules admit,
 else the reason (the flow that denied it, or that no rule matches). An
 address on another segment than the client's that no appliance routes (a
-host-only bridge) is reached by nobody off it, whatever the rules say
-(fix-17); the way out of such a segment, through its gateway host, stays
+host-only bridge) is reached by nobody off it, whatever the rules say;
+the way out of such a segment, through its gateway host, stays
 judged by the rules alone;
 `servers.admits` is the verdict as a bool. The connection projection
 reports the verdict ([virt.md#connection](virt.md#connection)). A server the model's own
@@ -136,7 +136,7 @@ A site may run several DNS services: every `dns` service, and every `mesh`
 provider with `dns: {domain}`, whose client brings a resolver at its own
 address (the model holds none). A host or a class says which one it uses
 (`resolver: <service or provider>`, `query.resolver_choice`); without it the
-rule above runs over every `dns` service, as before (fix-11). A chosen `dns`
+rule above runs over every `dns` service. A chosen `dns`
 service narrows the rule to that service; a chosen mesh gives no resolvers,
 since the client writes the file.
 

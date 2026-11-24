@@ -361,8 +361,8 @@ the site and product checkouts. They hold no secret, so they lie outside the sto
 state under `~/.local/state/fundament/secrets/`, and a site named `secrets` must set
 `state`.
 
-Releases before fix-8 kept the default state under `~/.local/state/fundament/secrets/<site>`.
-That directory is left alone: each run names it in one `warning:` line, and copies its
+A state under `~/.local/state/fundament/secrets/<site>`, the default of earlier releases, is
+left alone: each run names it in one `warning:` line, and copies its
 `known_hosts` into a new state that has none, so a host trusted on first use there is not
 trusted on first use again. Remove it once nothing in it is needed.
 
@@ -608,10 +608,10 @@ Around a release upgrade the gate refuses rather than warns:
   or neither, a parked host and an empty class are refused.
 - Every limit adds the managed hosts `hubs_of` names as `hub_only`, unless `--no-hubs`. A hub
   the product does not manage is dropped and reported. So is a managed hub no connection derives
-  for (fix-17), with the finding that says why: the summary names it before any play runs, never
+  for, with the finding that says why: the summary names it before any play runs, never
   as an unreachable host mid-run. A hub-only host runs no role yet, so leaving it out loses no
   refresh. The summary's `hub <name>: <reasons> (for <targets>)` line says each added hub and why.
-- A container guest of presence `on-demand` (fix-20) is the operator's to run. Each tier play asks
+- A container guest of presence `on-demand` is the operator's to run. Each tier play asks
   its node first (`incus info` or `pct status`, before facts are gathered): a guest that is stopped
   or absent is left out of the run with the line `<guest>: on-demand guest of <node>, stopped; left
   out of this run. Start it with fundament play virt.guest_state ...`, instead of failing as

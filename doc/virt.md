@@ -76,7 +76,7 @@ Traps:
 
 ## proxmox_cluster
 
-Membership as `virt.yml clusters` states it (home-fix-b). On every member, in the storage phase after
+Membership as `virt.yml clusters` states it. On every member, in the storage phase after
 `admin_keys`: the cluster state is read; a node in another cluster is refused by name; every member's
 name is resolved and must give its link address (corosync and the join go by name; `base` writes
 `/etc/hosts` from the model); root's cluster identity, the member's `cluster-key` slot (an `ssh-key`
@@ -149,7 +149,7 @@ Traps:
 
 - **Create-only values.** A changed privilege or a vmid holding another hostname is refused. A changed
   template, storage or disk size is ignored on an existing guest, without a message; rebuild it.
-- **One owner of the name** (fix-18). At every start `pct` writes the config's `hostname` into the
+- **One owner of the name**. At every start `pct` writes the config's `hostname` into the
   guest: to `/etc/hostname` its first label on the Debian family (`Setup/Base.pm`) and the whole name
   on the RHEL family (`Setup/CentOS.pm`, which also sets `HOSTNAME=` in an existing
   `/etc/sysconfig/network`), and `<net0 address> <hostname> <label>` (with the localhost lines where
@@ -167,29 +167,29 @@ Traps:
   realm name `freeipa_server_hostname` holds, keeps `/etc/hostname` the FQDN across every start; the
   role's own hostname task is a no-op there.
 - **Proxmox re-serialises `netN`,** so NICs are compared marker by marker.
-- **A mount is its path, not its number** (fix-16). `pct set -mpN` replaces whatever holds `mpN`
+- **A mount is its path, not its number**. `pct set -mpN` replaces whatever holds `mpN`
   silently, so the role reads `pct config` first: a path the guest holds keeps its `mpN`, a new path takes
   the lowest number nobody holds (a fresh guest: in the rows' order), a pinned `slot` is taken as it is
   and refused where another path holds it or its path sits under another number. A number whose path
   the model no longer has is named in every run and left as it is; removing it (`pct set <vmid> -delete
   mpN`) is by hand. Each number and its reason is a debug line of the run, the dry run's too.
 - **`resolv.conf` is regenerated at start only,** so a changed resolver is also written live.
-- **One owner of the resolver** (fix-11): a guest record's `resolver_owner` is `mesh` where the guest
+- **One owner of the resolver**: a guest record's `resolver_owner` is `mesh` where the guest
   uses its mesh client's resolver; then neither the container nor the VM role sets a nameserver or
   search line, and the node's `proxmox` role leaves the node's `resolv.conf` the same way
   (`proxmox_resolver_owner`, [model/services.md](model/services.md#several-dns-services-one-choice)).
   The node's file is written through `fundament.linux.resolver_file`, which `mesh_peer` includes again
-  after its DNS switch (fix-15, [network.md](network.md)).
+  after its DNS switch ([network.md](network.md)).
 - **Features and device lines apply at start,** so the role reboots a running guest when they changed.
   A running guest is not started (the status read says so); the dry run announces each `pct set`
   with the config line before and after, the start or the reboot and its reason, the bootstrap
-  steps and the firewall commands in order (fix-15).
+  steps and the firewall commands in order.
 - **A bind mount with a missing source fails `pct start`.** A dataset's own mountpoint is never created
   here, which would hide a missing dataset; other sources are, and an empty one is legitimate.
 - **Firewall.** The rule set is applied in one `pct exec`, so an abort cannot strand it half-open, and a
   hash in the guest decides whether it runs. A flow to an interface is refused. ICMP is left to ufw's own
   rules. A guest with no flows admits nothing inbound and is reached through `pct`.
-- **The previous state file is adopted** (fix-17). A guest that holds only `/var/lib/ansible-ufw-state.sha1`,
+- **The previous state file is adopted**. A guest that holds only `/var/lib/ansible-ufw-state.sha1`,
   an earlier generation's name, keeps its live firewall: the run records the model's hash under
   `/var/lib/fundament-ufw-state.sha1` instead of resetting it, and the dry run says so. That hash is of
   another rule structure and never matches, so the model's rules apply at the guest's next rule change;
@@ -234,7 +234,7 @@ share a job dumps to becomes a Proxmox storage (`pvesm add nfs` / `pvesm set`, w
 server on a segment every node holds, its export, the content, the nodes and the retention as
 `prune-backups`), and the job itself goes through `pvesh create|set /cluster/backup` with the
 selection as vmids; an `exclude` names modelled guests and, as ids, guests of the hypervisor
-the model does not hold (fix-3), and both reach the job as ids. Both are planned by a filter
+the model does not hold, and both reach the job as ids. Both are planned by a filter
 against one read of the live state
 (`pve_storage_plan`, `vzdump_job_plan`, tested in `tests/core`): a second run plans nothing, a key the
 model dropped (a selection the job moved away from, a mail that went) is deleted by name.
@@ -283,13 +283,13 @@ Inputs, bound: `incus_container_guests`, `incus_container_automation_key`. A `fo
 becomes a `nat=true` proxy device, so the guest sees the client's own address.
 
 Traps: the MAC is authoritative and re-applied; a licence hostid can be it. A disk device `mpN` is numbered
-as in `lxc_container`, from `incus config device show` (fix-16); a proxy's index is its position. A dir pool has no quota: leave `disk` out, or Incus errors at creation. Only the first
+as in `lxc_container`, from `incus config device show`; a proxy's index is its position. A dir pool has no quota: leave `disk` out, or Incus errors at creation. Only the first
 NIC is attached.
 
 ## An on-demand container
 
-A container guest of `presence: on-demand` (its own or its classes') is the operator's to run
-(fix-20), for a standby that must never run beside its active twin. Its node creates it with
+A container guest of `presence: on-demand` (its own or its classes') is the operator's to run,
+for a standby that must never run beside its active twin. Its node creates it with
 autostart off and starts it once, when it creates it, for its first bootstrap; after that a converge
 neither starts nor stops it, and the dry run says which of the two it does. A stopped one keeps its
 config reconciled; its resolver, bootstrap and firewall (all through the guest) wait for a converge
@@ -322,7 +322,7 @@ of `presence: always` keeps the old contract (started on every run).
   members to the `qnetd` service. A `backend` segment with `masquerade` for host-only guests, and a flow
   from the parent to the `ssh` service of a guest that sits on host-only segments alone: the controller
   reaches it with its parent as the jump; without that flow a container is reached by `pct` and a VM
-  not at all (fix-17, [model/virt.md](model/virt.md#connection)).
+  not at all ([model/virt.md](model/virt.md#connection)).
 - Per cluster member, committed: `public/host/<member>/cluster-key.pub` and
   `public/host/<member>/ssh-host-key.pub`, the device's host key too: `fundament secret init
   host/<member>/cluster-key` (a new member) or `put ... --from-file /root/.ssh/id_rsa` (an existing

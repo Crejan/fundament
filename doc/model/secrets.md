@@ -87,7 +87,7 @@ login. Further:
   with a `sudo-password` login, its become password, both imported
   ([inventory.md#host-keys](inventory.md#host-keys));
 - per member of a `virt.yml` cluster its cluster key `host/<h>/cluster-key`
-  (home-fix-b; the `slots.yml` WHEN key `cluster_member`), generated as an
+  (the `slots.yml` WHEN key `cluster_member`), generated as an
   `ssh-key` of `type: rsa` (4096 bits; an import takes any rsa key of 2048 or
   more, since pvecm makes that file as rsa and an existing member's key is
   imported with `put`): root's identity toward the other members and the
@@ -301,9 +301,9 @@ role: by refs or a ref prefix of one entity kind, never a site-wide
 wildcard. A role that needs a site-wide slot on a host is a model
 decision then, not a widening of the lookup.
 The relations so far: the directory server's, the IdP's, the alerting
-provider's receivers, and (home-fix-b) a mesh peer's provider: a host that
+provider's receivers, and a mesh peer's provider: a host that
 provides a `mesh-peer` service reads `site/provider/<its provider>/` refs,
-the setup key it enrols with, and no other provider's; and (dns-zone) a
+the setup key it enrols with, and no other provider's; and a
 zone's host: the one account token
 `site/provider/<source>/<account>/token` its cloud source reads.
 
@@ -335,8 +335,8 @@ limited run so creates values and public halves for its own hosts only.
 - A mail receiver's SMTP AUTH record where the relay asks for one; the
   gate passes without it.
 - A token a third party mints on the controller (a CI runner's registration
-  token, minted by the forge for an hour) is a `stop` slot by design
-  (fix-3): the product mints nothing it does not own, and a value that
+  token, minted by the forge for an hour) is a `stop` slot by design:
+  the product mints nothing it does not own, and a value that
   cannot be derived from the model is the site's to put, right before the
   run that registers. Nothing in the product fetches it.
 - `shared_slots` where it wants one value for many entities, on catalogue

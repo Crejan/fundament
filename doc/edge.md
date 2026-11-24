@@ -53,7 +53,7 @@ Inputs bound by `bind_nginx_reverse_proxy` from `edge.publications` and the prox
   the duplicate: nothing else takes a host's name whole.
 - A redirect: a hidden `301` server, its name on the certificate.
 - `auth`: `none` adds nothing; `network` renders `allow` per prefix of its segments and foreign rows
-  (`edge.network_allow`, v4 and v6; fix-3: the same list `site_publications` hands a site's proxy as
+  (`edge.network_allow`, v4 and v6; the same list `site_publications` hands a site's proxy as
   `auth_allow`) and `deny all` in every location; `oidc` is the upstream's gate (a type flagged
   `oidc_gate`; refused at load otherwise); `basic` is refused by the binding, since no renderer exists.
 - `listen`: the server binds the proxy's address on that segment. `default`: the root and every

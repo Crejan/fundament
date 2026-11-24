@@ -289,11 +289,11 @@ directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
   whether the CA file exists is the binding's to refuse
   ([../identity/ca_trust.md](../linux.md#ca_trust)).
 
-- `cluster_member`, `qnetd_provider`, `guest_backup_jobs`, `mesh_peer`
-  (home-fix-b): a member of a `virt.yml` cluster; a provider of a `qnetd`
+- `cluster_member`, `qnetd_provider`, `guest_backup_jobs`, `mesh_peer`:
+  a member of a `virt.yml` cluster; a provider of a `qnetd`
   service; the host that holds a `guest_backups` job; a provider of a
   `mesh-peer` service whose provider names a `driver`.
-- `dns_zone_provider`, `zone_resolver` (dns-zone): a provider of a
+- `dns_zone_provider`, `zone_resolver`: a provider of a
   `dns-zone` service; a converged host, no appliance, that provides a
   `dns` service on a site with zones.
 - `network_homes`: a converged host whose classes mount a share at `/home`
@@ -415,7 +415,7 @@ the first level that sets it (`profile_table.LEVELS`):
 
 Values are keyed `<role>.<option>` on every level. The hardware levels sit
 above the classes because a board's need (a driver, a console) is a fact a
-class cannot know. A host may set any option of its roles (lab-fix-a; the
+class cannot know. A host may set any option of its roles (the
 `per_host` list of `meta/fundament.yml` is gone): a host value is the
 deviation from its classes and its board, and it outranks both. The kernel
 command line merges its levels in another order, hardware lowest

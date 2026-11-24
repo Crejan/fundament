@@ -15,7 +15,7 @@ host's own `presence`, else its declared classes', else its implied
 classes', else `always`. `expected_up(site)` lists the hosts whose absence
 is an incident. The product's workstation class is `on-demand`: a missing
 scrape there is no incident. On a container guest `on-demand` also hands its
-run state to the operator (fix-20, [virt.md](virt.md)): its node never starts or
+run state to the operator ([virt.md](virt.md)): its node never starts or
 stops it after creating it, and a converge leaves it out while it is down.
 
 ## Install layout
