@@ -435,7 +435,9 @@ catalogue merge, since a default lands as a host variable too. A required
 option no level sets is no load problem but a `Refusal` at level `default`,
 a finding like a binding's
 ([inventory.md#refused-inputs](inventory.md#refused-inputs)): the site
-loads and the pre-flight refuses that host as a target.
+loads and the pre-flight refuses that host as a target. The same holds for
+a service type's required param the model does not read, marked
+`role_only` ([catalogue.md#typed-parameters](catalogue.md#typed-parameters)).
 
 ### Lookup-shaped values
 

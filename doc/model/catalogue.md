@@ -208,7 +208,14 @@ One declaration form and one validator for every parameter of the model
 (`params.py`, K2): name -> `{type, choices?, default?, fields?}`. Binding
 returns every declared parameter with defaults filled in; an unknown name,
 a wrong type or a value outside `choices` is refused, and a parameter
-without a default is required. `map` joins the scalar types because some
+without a default is required. A service type's required parameter that the
+model never reads, only the role it is handed to, is marked `role_only:
+true`: a binding may leave it out, the site loads, and every host providing
+the service carries a finding and is refused as a converge target
+([inventory.md#refused-inputs](inventory.md#refused-inputs)). A value that
+is stated is checked as any other. A parameter the model reads (a view, a
+slot, a flow or a check derives from it) carries no marker and stays a load
+refusal when left out. `map` joins the scalar types because some
 parameters are tables (a proxy's redirects, a static site's sites);
 `record` because some are structures with named fields (the IdP's WebAuthn
 and session settings), each field declared in the same form and defaulted

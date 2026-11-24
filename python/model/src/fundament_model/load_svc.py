@@ -137,6 +137,7 @@ def services_of(c: Check, data: Any, catalogue: Catalogue) -> dict[str, Service]
                 index = c.integer(raw["exposure"], "index", f"{where} exposure", low=1)
                 if segment and index:
                     exposure = Exposure(segment, index)
+        unstated: list[str] = []
         out[name] = Service(
             name=name, type=type_name or "", provider_host=provider_host,
             provider_class=provider_class, endpoints=tuple(endpoints), exposure=exposure,
@@ -145,11 +146,11 @@ def services_of(c: Check, data: Any, catalogue: Catalogue) -> dict[str, Service]
                                    stype.monitoring if stype else None, f"{where} monitoring"),
             units=(c.names(raw, "units", where) if "units" in raw
                    else stype.units if stype else ()),
-            params=bind(c, stype.params, raw.get("params"), where) if stype else {},
+            params=bind(c, stype.params, raw.get("params"), where, unstated) if stype else {},
             forwards=_forwards(c, raw.get("forwards"), endpoints, where),
             backup=c.text(raw, "backup", where, default=None, pattern=NAME),
             publish=publish_of(c, raw.get("publish"), where), delivery=tls[1],
-            secrets=pointers_of(c, raw.get("secrets"), where))
+            secrets=pointers_of(c, raw.get("secrets"), where), unstated=tuple(unstated))
     return out
 
 

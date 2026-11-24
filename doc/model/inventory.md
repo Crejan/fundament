@@ -240,7 +240,11 @@ no finding.
 `refused_inputs(site)` maps every converged host (not a device, not
 parked) with an input it gets no value for to `{<role>.<option>: why}`
 (`profile_table.input_refusals`): a binding returns a `Refusal`, or the
-option is required and no level sets it. Like an unreachable host it loads: `Site.findings` carries each line, the projection writes no
+option is required and no level sets it. A service type's required param
+marked `role_only` (one the model never reads, only the role it is handed
+to) takes the same path: a binding that leaves it out loads, and every host
+providing the service carries `{<service>.<param>: why}`
+(`profile_table.unstated_params`). Like an unreachable host it loads: `Site.findings` carries each line, the projection writes no
 value for the input, and the runner's pre-flight refuses the host as a
 target ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)).
 The role stops on its own as well: the input is required, or its guard

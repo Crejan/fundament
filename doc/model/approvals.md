@@ -20,8 +20,8 @@ callers itself (`own_auth`). Parameters:
 |---|---|---|
 | `waiting_per_agent`, `max_connections`, `max_connections_per_address` | int, 5, 512, 64 | the tool's limits, its own defaults |
 | `administrators_group` | str, empty | an identity group whose members administer the broker |
-| `tls_key`, `tls_cert`, `tls_root` | path, required | the TLS files on the provider; the role reads the paths, never the key |
-| `release` | record, required | the archive: exactly one of `path` (on the controller) and `url` (https), and its `sha256` |
+| `tls_key`, `tls_cert`, `tls_root` | path, `/etc/page/tls/host.key`, `host.pem`, `ca.pem` | the TLS files on the provider, the tool's own paths; the role reads the paths, never the key |
+| `release` | record, required, `role_only` | the archive: exactly one of `path` (on the controller) and `url` (https), and its `sha256` |
 
 Neither approval type implies the class `tls-host`, and nothing here needs
 `site_ca`: until a site has a TLS authority the operator places the three
@@ -36,6 +36,17 @@ most one service of each such type. The product's one is `player`: unit
 `p-layer.service`, endpoint `https` on 8444, the required parameter
 `groups` (identity groups whose agents use it, never defaulted) and
 `release` as above. Its TLS parameters come with its service process.
+
+## Before the archive exists
+
+A site may bind either type without `release` (`role_only`: the model reads
+nothing from it, only the later role). The site then loads, with its service
+rows, flows, slots and views; each provider host carries the finding
+`host <host>: service <service> (type <type>) leaves out param release,
+required and read by its role only`, and the pre-flight refuses a converge
+that targets that host with the same line. Other hosts converge. A `release`
+that is stated is checked in full (below). `groups` is never left out: the
+site file and `directory.json` derive from it.
 
 ## The slots
 
@@ -111,6 +122,7 @@ cannot say who of a group has an account on a host, and checks neither.
 
 ## Findings
 
+A provider of a binding without `release` ([above](#before-the-archive-exists)).
 A host that runs a service for agents and whose host key's public half the
 store has not written is left out of the site file, and the load says so.
 

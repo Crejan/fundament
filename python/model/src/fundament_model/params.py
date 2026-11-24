@@ -23,6 +23,10 @@ _MISSING = object()
 # Parameter names are keys a role reads, so snake case like a role input.
 _PARAM = re.compile(r"[a-z][a-z0-9_]*")
 SPEC_KEYS = ("choices", "default", "description", "fields", "signed")
+# A service type's required param only its role reads: the model derives nothing from it, so
+# a binding may leave it out and each provider host carries a finding instead (the accepted
+# rule for a required role option no level sets).
+ROLE_ONLY = "role_only"
 # What makes a param value a lookup once a role renders it: a secret is bound by the slot
 # model (the projection's own lookups), never by a site value (decision 46, ruling 3).
 # The value is tokenized by Jinja's own lexer, so a region ends where Jinja ends it (a `}}`
@@ -264,11 +268,11 @@ def check_value(c: Check, spec: ParamSpec, value: Any, where: str) -> Any:
     return out
 
 
-def _spec(c: Check, name: Any, spec: Any, here: str) -> ParamSpec | None:
+def _spec(c: Check, name: Any, spec: Any, here: str, role_only: bool) -> ParamSpec | None:
     if not (isinstance(name, str) and _PARAM.fullmatch(name)):
         c.add(f"{here}: not a valid parameter name")
         return None
-    if not c.mapping(spec, here, ("type",), SPEC_KEYS):
+    if not c.mapping(spec, here, ("type",), SPEC_KEYS + ((ROLE_ONLY,) if role_only else ())):
         return None
     kind = c.text(spec, "type", here, choices=PARAM_TYPES)
     if kind is None:
@@ -293,7 +297,11 @@ def _spec(c: Check, name: Any, spec: Any, here: str) -> ParamSpec | None:
     if signed is not False and (kind != "url" or signed is not True):
         c.add(f"{here}: signed: true belongs to a url")
         return None
-    out = ParamSpec(name, kind, choices, None, True, fields, signed)
+    marked = spec.get(ROLE_ONLY, False)
+    if marked is not False and (marked is not True or "default" in spec):
+        c.add(f"{here}: {ROLE_ONLY}: true belongs to a param without a default")
+        return None
+    out = ParamSpec(name, kind, choices, None, True, fields, signed, marked)
     default = spec.get("default", _MISSING)
     if default is _MISSING:
         return out
@@ -306,8 +314,9 @@ def _spec(c: Check, name: Any, spec: Any, here: str) -> ParamSpec | None:
     return ParamSpec(name, kind, choices, filled, False, fields, signed)
 
 
-def parse_specs(c: Check, raw: Any, where: str) -> dict[str, ParamSpec]:
-    """The declarations of a `params` block (or a record's `fields`)."""
+def parse_specs(c: Check, raw: Any, where: str, role_only: bool = False) -> dict[str, ParamSpec]:
+    """The declarations of a `params` block (or a record's `fields`); `role_only` admits the
+    marker, a service type's."""
     out: dict[str, ParamSpec] = {}
     if raw is None:
         return out
@@ -315,14 +324,16 @@ def parse_specs(c: Check, raw: Any, where: str) -> dict[str, ParamSpec]:
         c.add(f"{where} params: a mapping of name to {{type, choices?, default?, fields?}}")
         return out
     for name, spec in raw.items():
-        parsed = _spec(c, name, spec, f"{where} param {name}")
+        parsed = _spec(c, name, spec, f"{where} param {name}", role_only)
         if parsed is not None:
             out[name] = parsed
     return out
 
 
-def bind(c: Check, specs: dict[str, ParamSpec], given: Any, where: str) -> dict[str, Any]:
-    """A binding's `params` against the declarations: every declared one, defaults filled in."""
+def bind(c: Check, specs: dict[str, ParamSpec], given: Any, where: str,
+         unstated: list[str] | None = None) -> dict[str, Any]:
+    """A binding's `params` against the declarations: every declared one, defaults filled in.
+    A `role_only` param left out is appended to `unstated` and has no value."""
     if given is None:
         given = {}
     if not isinstance(given, dict):
@@ -335,7 +346,9 @@ def bind(c: Check, specs: dict[str, ParamSpec], given: Any, where: str) -> dict[
     out: dict[str, Any] = {}
     for name, spec in specs.items():
         if name not in given:
-            if spec.required:
+            if spec.required and spec.role_only and unstated is not None:
+                unstated.append(name)
+            elif spec.required:
                 c.add(f"{where}: param {name} is required ({spec.type}, no default)")
             else:
                 out[name] = spec.default

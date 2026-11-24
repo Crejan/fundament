@@ -118,8 +118,9 @@ is a site every query can answer. In order:
 8. The loaded site's `findings`: what loads but a converge refuses: the
    hosts no connection derives for
    ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)) and
-   the inputs a host gets no value for: a binding refuses them, or they are
-   required and no level sets them
+   the inputs a host gets no value for: a binding refuses them, they are
+   required and no level sets them, or a service the host provides leaves
+   out a `role_only` param
    ([inventory.md#refused-inputs](inventory.md#refused-inputs)); and, which
    no converge refuses, a forward limited to a source no flow admits at the
    provider ([services.md#forwards](services.md#forwards)) and a host port

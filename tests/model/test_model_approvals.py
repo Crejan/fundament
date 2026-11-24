@@ -14,8 +14,6 @@ from fundament_model import ModelError, approval_directory, approval_view
 from fundament_model.secret_slots import derive
 
 SHA = "0" * 64
-TLS = {"tls_key": "/etc/page/tls/host.key", "tls_cert": "/etc/page/tls/host.pem",
-       "tls_root": "/etc/page/tls/ca.pem"}
 AS_OF = "2026-11-24T10:15:00Z"
 
 # The shape of the approval tools' example site file and directory.json (their stage 2
@@ -42,15 +40,19 @@ def _keys(verified: bool = True) -> dict:
             for p in ("confirmed", "automatic", "delegation", "connection")}
 
 
-def _bind(copy, broker: str, player: str, groups: list[str], **broker_params) -> None:
+def _bind(copy, broker: str, player: str, groups: list[str], release: bool = True,
+          **broker_params) -> None:
     services = copy.data("services.yml")
     services["approvals"] = {"type": "approval-broker", "provided_by": {"host": broker},
-                             "params": {**TLS, "release": {"path": "/srv/tools.tar.gz",
-                                                           "sha256": SHA}, **broker_params}}
+                             "params": {"release": {"path": "/srv/tools.tar.gz", "sha256": SHA},
+                                        **broker_params}}
     services["agents"] = {"type": "player", "provided_by": {"host": player},
                           "params": {"groups": groups, "release": {
                               "url": "https://releases.example.net/tools.tar.gz",
                               "sha256": SHA}}}
+    if not release:
+        for name in ("approvals", "agents"):
+            del services[name]["params"]["release"]
     copy.write("services.yml", services)
 
 
@@ -196,3 +198,45 @@ def test_a_binding_states_its_groups_and_release(copy_two, change, problem):
         services[name]["params"].update(params)
     copy_two.write("services.yml", services)
     fails(copy_two, problem)
+
+
+class _Store:
+    def exists(self, ref):
+        return True
+
+    def walk_warnings(self):
+        return []
+
+
+def test_a_required_param_only_its_role_reads_is_a_finding_that_refuses_its_hosts_converge(
+        copy_two):
+    from fundament_cli.converge import preflight
+    from fundament_model.inventory import inventory
+    from fundament_model.secret_slots import run_slots
+
+    _bind(copy_two, "jump", "quorum", ["team"], release=False)
+    site = copy_two.load()
+    for host, svc, kind in (("jump", "approvals", "approval-broker"),
+                            ("quorum", "agents", "player")):
+        assert (f"host {host}: service {svc} (type {kind}) leaves out param release, required "
+                "and read by its role only") in site.findings
+    inv = inventory(site)
+
+    def refusals(target):
+        tier = inv.hosts[target]["fundament_tier"]
+        run = {"site_dir": str(copy_two.root), "targets": [target], "hub_only": [],
+               "tiers": {tier: [target]}, "slots": list(run_slots(site, [target]))}
+        return preflight.check(site, inv, [target], run, site_dirs={str(copy_two.root)},
+                               host_tiers={target: tier}, snapshot=None, checkouts=[],
+                               store=_Store()).refusals
+
+    assert any(r.startswith("host jump: service approvals (type approval-broker) leaves out "
+                            "param release") for r in refusals("jump"))
+    other = next(h for h in inv.hosts if h not in ("jump", "quorum")
+                 and "fundament_tier" in inv.hosts[h])
+    assert not any("param release" in r for r in refusals(other))
+    # Stated but malformed is still a load refusal.
+    services = copy_two.data("services.yml")
+    services["agents"]["params"]["release"] = {"url": "https://example.net/a", "sha256": "abc"}
+    copy_two.write("services.yml", services)
+    fails(copy_two, "service agents param release: sha256 is the archive's digest")

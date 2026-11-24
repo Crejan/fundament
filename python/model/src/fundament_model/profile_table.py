@@ -631,9 +631,24 @@ def resolve(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
 
 def input_refusals(site: Site, host: str) -> dict[str, str]:
     """`<role>.<option>` -> why, for every input the host gets no value for: a binding
-    refuses to render it, or it is required and no level sets it."""
-    return {k: p.value.why for k, p in params_for(site, host).items()
-            if isinstance(p.value, bindings.Refusal)}
+    refuses to render it, or it is required and no level sets it; and
+    `<service>.<param>` -> why for a required param a service the host provides leaves
+    out, one only its role reads (`role_only`)."""
+    return {**{k: p.value.why for k, p in params_for(site, host).items()
+               if isinstance(p.value, bindings.Refusal)}, **unstated_params(site, host)}
+
+
+def unstated_params(site: Site, host: str) -> dict[str, str]:
+    """`<service>.<param>` -> why, for every `role_only` param a service the host provides
+    leaves out: the site loads, the host does not converge."""
+    out = {}
+    for name, svc in sorted(site.services.items()):
+        if svc.unstated and host in providers(site, name):
+            for param in svc.unstated:
+                out[f"{name}.{param}"] = (
+                    f"host {host}: service {name} (type {svc.type}) leaves out param {param}, "
+                    "required and read by its role only")
+    return out
 
 
 def params_for(site: Site, host: str) -> dict[str, Param]:

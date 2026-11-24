@@ -166,7 +166,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             units=units, monitoring=monitoring,
             exports=c.text(spec, "exports", here, default=None, choices=SHARE_PROTOCOLS),
             leases=c.flag(spec, "leases", here), boot_files=boot_files,
-            params=parse_specs(c, spec.get("params"), here),
+            params=parse_specs(c, spec.get("params"), here, role_only=True),
             secrets=_slots(c, spec.get("secrets"), here, TYPE_SLOT_NS),
             restore=_restore(c, spec.get("restore"), here),
             directory=_directory(c, spec.get("directory"), here),

@@ -151,7 +151,10 @@ reads only the active ones (`active_types`, `active_classes`).
   `meta/fundament.yml`), `path` (a canonical absolute path, checked at load) or
   `record` (with `fields`, each
   declared in the same form; a record value names declared fields only, the
-  rest take their defaults). Without a default the parameter is required. A
+  rest take their defaults). Without a default the parameter is required; a
+  service type's required parameter only its role reads is marked
+  `role_only: true`, and a binding that leaves it out loads with a finding on
+  each provider host ([doc/model/catalogue.md#typed-parameters](../doc/model/catalogue.md#typed-parameters)). A
   binding sets `params:` (a service in `services.yml`, by bare name); every
   declared parameter comes back, defaults filled in, and nothing undeclared
   passes. Role parameters use the same form (`roles.yml`); their values are

@@ -212,6 +212,7 @@ class ParamSpec:
     # A url the role fetches signature-checked (meta/fundament.yml `signed`): http admitted
     # (decision 51).
     signed: bool = False
+    role_only: bool = False  # a service type's required param the model never reads
 
 
 # What runs a site role on its host. Its input is a controller path the runner writes, so the
@@ -750,6 +751,7 @@ class Service:
     publish: tuple[Publication, ...] = ()
     delivery: str | None = None  # `self` where the service obtains its own ACME certificate
     secrets: dict[str, str] = field(default_factory=dict)  # slot key -> the ref it points at
+    unstated: tuple[str, ...] = ()  # the type's `role_only` params the binding leaves out
 
 
 @dataclass(frozen=True)

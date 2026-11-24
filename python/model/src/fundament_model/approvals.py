@@ -185,6 +185,8 @@ def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
 def _release(svc: Service) -> list[str]:
     """`release: {path | url, sha256}`, in shape only: the role fetches and checks."""
     where = f"service {svc.name} param release"
+    if "release" in svc.unstated:  # a finding on its hosts (`unstated_params`)
+        return []
     rel = svc.params["release"]
     out = []
     if bool(rel["path"]) == bool(rel["url"]):
