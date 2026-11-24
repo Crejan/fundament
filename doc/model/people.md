@@ -169,7 +169,7 @@ directory's or the provider's key list) can reach it. Refused at load:
 - an approval key that is a login key of any person, an account's `pubkey`,
   another person's approval key, or a public half the site holds (automation,
   account, node, config push, cluster, SSH host and carrier keys, the site's SSH
-  CA). Keys compare by type and blob, so a comment changes nothing; a leaver's
+  CA, the approvals CA, the broker's signing key). Keys compare by type and blob, so a comment changes nothing; a leaver's
   row counts.
 
 The login method plays no part: a `login: none` person still has an account

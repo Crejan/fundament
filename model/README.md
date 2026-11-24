@@ -583,7 +583,11 @@ at load, naming the publication to write), `private_endpoints` (endpoints never
 published and never opened to a foreign source; the `idp` type's `management`),
 `oidc_gate` (gates an `auth: oidc` publication on its serving host; the
 proxy adds no authentication), `certificate: {key, chain, reload}` (where a
-provider's server reads a pushed or site-CA certificate, and what reloads). A type's `publish_defaults:
+provider's server reads a pushed or site-CA certificate, and what reloads),
+`agents` (offers actions to agents: the type's name, `[a-z][a-z0-9-]*`, is the
+service's name on the wire, a host provides at most one service of it, and a
+binding names its `groups`;
+[../doc/model/approvals.md](../doc/model/approvals.md)). A type's `publish_defaults:
 {locations?, rate_limit?: {paths, class}, root_redirect?, listen_only?:
 [path]}` applies to every publication of it unless the publication says
 otherwise: its locations where the publication names no such path, each
@@ -900,7 +904,11 @@ accounts, and on a site without a directory no uid equals a group's gid
 each `{key, verified_on?}` with an `ssh-ed25519` or `ecdsa-sha2-nistp256` key:
 four different keys, none a login key, an account's `pubkey`, another person's
 approval key or a public half the site holds; no login path reads them
-([../doc/model/people.md#approval-keys](../doc/model/people.md#approval-keys)).
+([../doc/model/people.md#approval-keys](../doc/model/people.md#approval-keys)). On a
+site that binds an `approval-broker` or an `agents` type, a person with the field
+is never `broker` or `hosts`, and on a local site has an account on every host of
+a service for agents whose `groups` admit them
+([../doc/model/approvals.md#checks](../doc/model/approvals.md#checks)).
 
 ### people.yml
 

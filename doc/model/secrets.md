@@ -145,7 +145,13 @@ service (step-ca) derives a third slot (`slots.yml` `ca`): `site/ca/intermediate
 public half `public/site/ca/intermediate.pub`, read at load into `Site.site_ca_intermediate`
 ([../identity.md](../identity.md#the-online-signer-step_ca)).
 
-No host's scope holds either ref, so no lookup renders a CA key. The one reader is
+The approvals CA is no part of this: a site that binds an `approval-broker` derives
+`site/ca/approvals` (an Ed25519 key from the `ssh-key` generator, `pinned`, its public half
+the bare key line `public/site/ca/approvals.pub`) and `service/<broker>/signing-key` from the
+type's `secrets` block, with or without `site_ca`
+([approvals.md#the-slots](approvals.md#the-slots)).
+
+No host's scope holds a CA's ref, so no lookup renders a CA key. The one reader is
 `fundament.core.site_ca_sign`, which signs in the controller process and returns
 certificates only ([../core.md#site_ca_sign](../core.md#site_ca_sign)). A site without a
 directory has no realm CA; one with a directory may still switch it on for SSH host

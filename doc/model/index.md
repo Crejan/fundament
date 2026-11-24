@@ -24,6 +24,7 @@ from which entities, which assumption is load-bearing.
 | pools, datasets, snapshots, volumes, shares, `backups.yml` | [storage.md](storage.md) |
 | persons, person profiles, deliveries, the derived backend, grants, accounts, local users | [people.md](people.md) |
 | the `idp` type, `sso` blocks, relying parties, derived clients | [idp.md](idp.md) |
+| the approval broker, services for agents, the approvals CA, the broker's two files | [approvals.md](approvals.md) |
 | presence, install layout, maintenance, observability, jobs | [operations.md](operations.md) |
 | publications, TLS delivery, edge providers, public records | [edge.md](edge.md) |
 | the secret store's site view: slots, refs, pointers | [secrets.md](secrets.md) |
