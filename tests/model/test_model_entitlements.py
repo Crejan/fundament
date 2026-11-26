@@ -131,3 +131,22 @@ def test_limits_reach_the_entitlements_groups_with_the_sites_values_over_the_pro
     fails(copy_two, "identity entitlement realtime limits: rtprio")
     _identity(copy_two, entitlements={"realtime": {"limits": {"stack": 8192}}})
     fails(copy_two, "identity entitlement realtime limits: unknown key(s) stack")
+
+
+def test_where_an_entitlement_lands_is_one_answer(copy_two):
+    """A site class that takes the workstation profile without the workstation class: the
+    realtime limits land on its host through their anchor role, and the query that answers
+    where the entitlement lands names that host too."""
+    from fundament_model.entitlements import entitlement_hosts, entitlements, group_limits
+
+    copy_two.append("catalogue/classes.yml", "bench-node:\n  description: A bench machine.\n"
+                                             "  kinds: [machine]\n  implies: [managed]\n"
+                                             "  profiles: [workstation]\n")
+    copy_two.replace("hosts/probe.yml", "hardware: generic-server\n",
+                     "hardware: generic-server\nclasses: [bench-node]\n")
+    site = copy_two.load()
+    ent = entitlements(site)["realtime"]
+    landing = [h for h in sorted(site.hosts) if any(g == ent.group for g, _ in
+                                                    group_limits(site, h))]
+    assert "probe" in landing
+    assert entitlement_hosts(site, ent) == landing

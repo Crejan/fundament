@@ -156,6 +156,8 @@ the site, on every converged host that runs the right's delivering role, whateve
 the role there; its limits on every converged host that runs its anchor role (`at`); its
 other effects on the converged hosts of the contributing entry (a type's providers, a class's
 hosts); a site entitlement's effects on the hosts of the classes it names.
+`entitlements.entitlement_hosts(site, ent)` answers where any of its effects lands, so a
+host of a class that takes the anchor role's profile without the contributing class counts.
 
 **The group.** An entitlement in force puts its group into the site's groups with tier
 `entitlement` and no gid, without the site declaring it. A site states the gid by writing the

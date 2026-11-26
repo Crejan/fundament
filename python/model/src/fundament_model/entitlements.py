@@ -207,8 +207,16 @@ def entitlement_groups(site: Site) -> dict[str, Group]:
 
 
 def entitlement_hosts(site: Site, ent: Entitlement) -> list[str]:
-    """The converged hosts of the entitlement: a catalogue entry's hosts (a type's providers, a
-    class's hosts), or the hosts of the site entitlement's classes."""
+    """The hosts where some effect of the entitlement in force lands (`_lands`): its right where
+    the delivering role runs, its limits where the anchor role runs, whatever class put the
+    role there. The one answer to "where does it land"."""
+    return [h for h in sorted(site.hosts) if any(_lands(site, ent, e, h) for e in ent.brings)]
+
+
+def _entry_hosts(site: Site, ent: Entitlement) -> list[str]:
+    """The converged hosts of the entry that contributes the entitlement: a catalogue entry's
+    hosts (a type's providers, a class's hosts), or the hosts of the site entitlement's
+    classes; where an effect with no role of its own lands."""
     if ent.origin is not None:
         hosts = entry_hosts(site, ent.origin)
     else:
@@ -244,7 +252,7 @@ def _lands(site: Site, ent: Entitlement, effect: Effect, host: str) -> bool:
         from .profile_table import runs_row  # the profile table reads the bindings, they read us
 
         return converged(site, host) and runs_row(site, host, ent.at)
-    return host in entitlement_hosts(site, ent)
+    return host in _entry_hosts(site, ent)
 
 
 def entitlement_effects(site: Site, host: str) -> list[EntitlementEffect]:
