@@ -65,17 +65,22 @@ site file and `directory.json` derive from it.
 
 ## Which commit a release names
 
-The archive is built from the approval tools' commit the site pins: `44a747e`
-or later, the first whose daemon reads `change_socket_account` and
-`change_socket_group` and binds the change socket; it carries the service
-process of `ab530d0` (`player` built with the feature `service`, its units in
-`contrib/p-layer`) and the name rule for persons from `ccc563d` that the
-product's load checks enforce too. The `player` role refuses an archive whose
+The archive is built from the approval tools' commit the site pins: `c481cb5`
+or later, whose daemon knows every settings key the `player` role
+writes (`user_group`, `change_socket_account`, `change_socket_group`); it
+carries the service process (`player` built with the feature `service`, its
+units in `contrib/p-layer`) and the name rule for persons from `ccc563d` that
+the product's load checks enforce too. What a release at `c481cb5` has, as far
+as the role is concerned: the change socket exists and answers every request
+with `not_built`; `player check` prints one line about `user_group` (absent,
+empty or naming no group: no person may change anything) and exits 0; a
+malformed non-empty group name refuses the daemon's start. It has no change
+the socket carries out. The `player` role refuses an archive whose
 `BUILD-INFO` does not list `player` with the feature `service`, or that lacks
-the service's units. `BUILD-INFO` names the commit but not its order, so the
-change socket's floor is not read from it: an older daemon's `player check`
-refuses the settings with the two keys as unknown, on the converge that first
-writes them (once the account exists), and the old file stays. The
+the service's units. The role cannot check the floor: `BUILD-INFO` names the
+commit but neither its order nor the settings keys the daemon accepts, so an
+older release fails at `player check`, which refuses the settings with a key
+it does not know, without a reason that names the floor; the old file stays. The
 archive's `BUILD-INFO` and the binaries' `page
 --version` and `player --version` (`... (built from <commit12>)`) show that
 commit. The roles decide by the archive's sha256 alone, so the operator checks
@@ -317,7 +322,7 @@ Then the service, in the order of the install document's section 10, step 4:
    `/etc/p-layer.toml` again, now with the change socket's two keys, which
    notifies the daemon's chain: the daemon binds `/run/p-layer/change.sock`,
    root's, group `player-change`, 0660, and admits exactly `player-svc`'s uid.
-   Every request on it is answered 404 `not_built` at `44a747e`; the service
+   Every request on it is answered 404 `not_built` at `c481cb5`; the service
    process names no change socket in its settings.
 7. The TLS stop, before anything of the service is written: the three bound
    paths exist as regular files, the key is owned by `player-svc` with no bit
@@ -371,7 +376,7 @@ both sockets, the service's chain is skipped, since no file of it was written.
 The host then holds the release, the daemon running with its settings and the
 change socket, `sudo`, `openssh-client`, the account and group `player-svc`,
 the group `player-change`, and nothing of the service. A daemon whose start
-the keys would break (a release older than `44a747e`) fails that run at the
+the keys would break (a release older than `c481cb5`) fails that run at the
 second write and keeps running on the first.
 
 A dry run on a fresh host announces the archive, the units, the account, the
@@ -390,7 +395,7 @@ converge installs from the slot. So the runs go in this order:
    `fundament secret init service/<broker>/signing-key`; commit both public
    halves (both bindings refuse their host without the CA's).
 2. The node's run that creates the guests.
-3. State the one release on both bindings (built from `44a747e` or later).
+3. State the one release on both bindings (built from `c481cb5` or later).
 4. Make the service guest's host key (`fundament secret <site> init
    host/<h>/ssh-host-key`) and commit the half (`bind_player` refuses the
    host without it). No import: step 5 installs the key on the guest.
@@ -483,6 +488,6 @@ On the service guest, as root, after its second converge (step 10 above):
 11. A second `fundament converge --limit <service guest> --no-hubs` from the
     same commit: the role reports no change and no handler runs.
 12. `/usr/local/bin/player --version`: `player 0.0.0 (built from
-    <commit12>)`, the tools' commit the release was built from (`44a747e` or
+    <commit12>)`, the tools' commit the release was built from (`c481cb5` or
     later); `grep '^binary: player' /usr/local/lib/releases/<archive less
     .tar.gz>/BUILD-INFO` shows `features: service`.

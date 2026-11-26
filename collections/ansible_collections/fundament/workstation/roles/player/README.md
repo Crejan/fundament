@@ -35,7 +35,10 @@ TLS pair is read again by the service within a minute; a replaced root needs
 `systemctl restart p-layer-agents.service` by hand (the role cannot see either). The hardening
 drop-ins are not installed (they need nesting in a container). The timer renews the
 certificate (30 days, at 10 left) without a restart. The release is built from the tools'
-commit `44a747e` or later; the role decides by the sha256 and `BUILD-INFO`, which names no
-order of commits: an older daemon's `player check` refuses the settings with the change socket's
-keys as unknown, at their first write. Order of runs:
+commit `c481cb5` or later, which knows `user_group`, `change_socket_account` and
+`change_socket_group`; at that commit the change socket answers `not_built` to every request,
+`player check` prints one line about `user_group` (absent, empty or naming no group: nobody may
+change anything) and exits 0, and a malformed non-empty group refuses the daemon's start. The role
+cannot check the floor (`BUILD-INFO` lists no accepted keys): an older daemon's `player check`
+refuses the settings at their write, naming the unknown key, not the floor. Order of runs:
 `doc/model/approvals.md#two-converges`.
