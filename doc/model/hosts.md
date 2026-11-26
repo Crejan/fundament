@@ -1,12 +1,108 @@
-# Interfaces, hosts and hardware profiles
+# Hosts, interfaces and hardware profiles
 
 *Explanation.*
 
-What the network and virt renderers need of a host: its ports, routes and
-board. Fields: [model/README.md#hostshostyml](../../model/README.md#hostshostyml),
+What a host is, what its file needs, and what the network and virt renderers
+need of it: its ports, routes and board. Fields:
+[model/README.md#hostshostyml](../../model/README.md#hostshostyml),
 [model/README.md#segmentsyml](../../model/README.md#segmentsyml). Parsing is
 `load_net.py`; the checks that need resolved addresses and the queries are
-`hostnet.py`, each `(site, host, ...)`.
+`hostnet.py`, each `(site, host, ...)`. Addresses and names:
+[segments.md](segments.md).
+
+## What a host is
+
+A host is one file `hosts/<host>.yml`, named by its file: a machine, guest,
+appliance, device or cloud VM of the site. `kind` is its one required key; its
+classes say what it is for ([terms.md#base-terms](terms.md#base-terms)), its
+attachments where it sits ([segments.md#attachments](segments.md#attachments)).
+
+### The kinds
+
+| Kind | What it is | What the kind implies |
+|---|---|---|
+| `machine` | a physical box | may name `hardware`, a `bios` policy and `passthrough`; with a class that has `guests` it is a parent and its tier `hypervisor` |
+| `container` | a guest | needs a `placement` with container keys; reached by ssh, through its parent, or by `pct` ([virt.md#connection](virt.md#connection)) |
+| `vm` | a guest | needs a `placement` with VM keys |
+| `appliance` | the router and firewall | tier `appliance`; the segments whose gateway row it holds are routed ([segments.md#the-gateway-row-and-routing](segments.md#the-gateway-row-and-routing)); its interfaces carry a `key`; it may have a `placement` (a router VM); the product owns no sshd on it |
+| `device` | a switch, a UPS, a provider's router | never projected into the inventory, so no run reaches it; may lease a segment's device range ([segments.md#pools-and-dhcp](segments.md#pools-and-dhcp)) and be a port's `far_end`; never `disposable` |
+| `cloud_vm` | a rented VM | needs a `placement` naming provider and account ([cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement)); reached on its tunnel address; may be a parent |
+
+A class may name the kinds it applies to (`kinds`); a host of another kind is
+refused.
+
+### The states
+
+Whether a run reaches a host is a state, not a kind: it follows from the host's
+classes, `login`, `parked` and the kind `device`. Managed and converged name one
+state (`people.converged`).
+
+| State | Which host | Reached by | Runs roles | Tier | Slots | In the inventory |
+|---|---|---|---|---|---|---|
+| managed | the class `managed`, implied ones included; not parked, no device | `connection`: ssh as root where the flows admit the controller, else through its parent or by `pct`, a cloud VM on its tunnel address ([virt.md#connection](virt.md#connection)); none derives: a check finding | its role list, in the converge's tier plays | yes, `fundament_tier` | its own, its classes' and its services' (`ssh-host-key`, gate `generate`) | yes, in the group `managed`, with `fundament_os` |
+| unmanaged | no `managed`, no `login`, not parked, no device | the connection the projection carries, where one derives; a whole-site converge leaves it out | not by a whole-site converge, which targets the group `managed`; by a playbook `fundament play` runs against it, as the appliance's own ([../network.md#the-appliance](../network.md#the-appliance)) | `fundament_tier` is projected; a tier play reaches it only through a `--limit` naming it | its classes', its services', its interfaces' and BMC's; no host key | yes, its axis groups, not `managed` |
+| play target | `login` (and optionally `reach`), no `managed` | ssh with its own login, through its carrier where it names one ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)) | not by a whole-site converge; its site roles run on its carrier (`fundament play linux.site_roles`), never in a tier play | `fundament_tier` is projected; a tier play reaches it only through a `--limit` naming it | `ssh-host-key` (gate `stop`, its key lines, imported), `become-password` with `sudo-password` | yes, with its login; none derives: a check finding |
+| parked | `parked: true` | nothing; a `--limit` naming it is refused | none: its role list is empty | none | its host rows still derive (a managed one keeps its `ssh-host-key`); none of its classes', since it leaves every derived host set | only in the group `parked`, with name and kind ([inventory.md#parked-hosts](inventory.md#parked-hosts)) |
+| device | kind `device` | nothing; a `--limit` naming it is refused | none | none projected | what its classes, interfaces or hardware row declare (a BMC) | never |
+
+### Guests and placement
+
+A guest is a host with `placement` on a parent: a machine or cloud VM of a class
+with `guests`, which holds an attachment or a carried bridge on every segment the
+guest uses. The placement carries size and keys, the image follows the guest's
+`os`: [virt.md#placement](virt.md#placement), [virt.md#virtyml](virt.md#virtyml).
+A cloud VM's placement is its booking: [cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement).
+
+### Hardware and CPU rows
+
+A host names its board in `hardware`, a site row; the row names its CPU in `cpu`, a
+`cpus.yml` row the boards with that CPU share ([Hardware profiles and BIOS policy](#hardware-profiles-and-bios-policy)).
+Role values take the host's first, then the hardware row's, then the CPU row's, then
+the classes' ([roles.md#parameter-values](roles.md#parameter-values)); the board's
+selection facts pick profile rows ([roles.md#predicates](roles.md#predicates)); the
+kernel block merges the other way, hardware lowest ([../linux.md#the-kernel-block](../linux.md#the-kernel-block)).
+
+## What a host file needs
+
+For a host of a class the site already has:
+
+1. **Copy a sibling.** Take a host file of the same class and kind (`fundament doc`
+   lists hosts with their classes; or search `hosts/` for the class) and change what
+   is the new host's own: interfaces, hardware, placement, `params`.
+2. **The minimal keys.** `kind`, `classes`, and with `managed` (implied counts) `os`,
+   an OS definition's key ([The operating system](#the-operating-system)): a managed
+   host without it is refused. `interfaces` with each port's `mac` (or `match`)
+   where a row leases on a `dhcp` segment; a guest's `placement`; a board's `hardware`
+   where its values or a BIOS policy matter.
+3. **The attachment rows.** One row per segment in `attachments/<segment>.yml`:
+   `<index>: {owner: <host>, interface: <port>}`, at an index no row, gateway or device
+   range holds ([segments.md#attachments](segments.md#attachments)). A guest's parent
+   must hold the same segments.
+4. **What derives without being stated.** Addresses, names and the FQDN, the DHCP
+   reservation, the tier, the role list and its values, the flows to the services it
+   provides, and its slots. A managed host's `ssh-host-key` slot
+   (`host/<host>/ssh-host-key`) has gate `generate`: `fundament secret init` on that ref,
+   or phase 0 of the first converge that targets the host, creates it and writes the
+   public half to `public/host/<host>/ssh-host-key.pub` in the operator's checkout
+   ([../secret-store/ansible.md#secret_gate](../secret-store/ansible.md#secret_gate));
+   enrolment installs the private half ([inventory.md#host-keys](inventory.md#host-keys)).
+   The half must be committed: the runner seeds the run's known hosts from the pinned
+   commit's snapshot. A host with a committed half is checked strictly against it, or a
+   line carried from an earlier contact; without one it is trusted on first use
+   ([../converge/index.md#host-keys](../converge/index.md#host-keys)). A realm member
+   adds a `join-password` slot ([inventory.md#realm-members](inventory.md#realm-members)).
+
+After the edit, `fundament check`
+([../converge/index.md#fundament-check](../converge/index.md#fundament-check)) shows a
+wrong row or key as a `model:` line (exit 2), and as `finding:` lines a host no
+connection derives for (no flow admits the controller to its ssh,
+[inventory.md#unreachable-hosts](inventory.md#unreachable-hosts)), an input no level
+sets ([inventory.md#refused-inputs](inventory.md#refused-inputs)), and `policy.lock`
+while it differs: the host's own firewall rules and the derived flows to and from it
+change the rule set. `fundament flows` shows the lines added; review them, `fundament
+flows --apply`, commit the lock with the host
+([policy.md#policylock](policy.md#policylock)). A machine taken in from the wire gets
+its file and rows from `fundament adopt` ([../enroll.md#intake](../enroll.md#intake)).
 
 ## Interfaces
 

@@ -73,7 +73,7 @@ Field lists: [model/README.md](../../model/README.md).
 | account | a non-person account of kind `bind`, `service` or `shared` | [people.md#accounts](people.md#accounts) |
 | account backend | `directory`, `hosted-ldap` or `local`, derived, never declared | [people.md#the-backend-is-derived](people.md#the-backend-is-derived) |
 | active | a block whose type has a provider or whose class has a host | [catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule) |
-| attachment | a host's index on a segment | [Base terms](#base-terms) |
+| attachment | a host's index on a segment | [segments.md#attachments](segments.md#attachments) |
 | automation key | the key every run logs in with, slot of class `managed` | [loading.md#the-automation-keys-public-half](loading.md#the-automation-keys-public-half) |
 | binding (service) | a service: a type bound to providers | [services.md#types-and-bindings](services.md#types-and-bindings) |
 | binding (row) | a `bind_<name>(site, host)` function a profile row names | [roles.md#bindings](roles.md#bindings) |
@@ -87,7 +87,7 @@ Field lists: [model/README.md](../../model/README.md).
 | connection | how a play reaches a host | [virt.md#connection](virt.md#connection) |
 | controller | the operator's machine | [Base terms](#base-terms) |
 | converge | `fundament converge`: one run of `converge.yml` against a site | [../converge/index.md#fundament-converge](../converge/index.md#fundament-converge) |
-| converged host | a managed host | [Base terms](#base-terms) |
+| converged host | a managed host | [hosts.md#the-states](hosts.md#the-states) |
 | declared, derived | what a site writes against what the package computes | [model/README.md#declared-and-derived](../../model/README.md#declared-and-derived) |
 | delivery | what one people event does for a person, declared by a type | [people.md#deliveries](people.md#deliveries) |
 | derived flow, implicit flow | a flow the model derives; the two words name one thing | [policy.md#derived-flows](policy.md#derived-flows) |
@@ -100,8 +100,8 @@ Field lists: [model/README.md](../../model/README.md).
 | grant | a sudo rule: who may run which commands as whom, on which hosts | [people.md#grants](people.md#grants) |
 | group tier | `role`, `entitlement` or `builtin` | [groups.md#the-three-tiers](groups.md#the-three-tiers) |
 | hardware profile | a site row of board facts a host names in `hardware` | [catalogue.md#hardware-profiles-are-site-rows](catalogue.md#hardware-profiles-are-site-rows) |
-| host | one file under `hosts/` | [Base terms](#base-terms) |
-| host kind | `machine`, `container`, `vm`, `appliance`, `device`, `cloud_vm` | [Base terms](#base-terms) |
+| host | one file under `hosts/` | [hosts.md#what-a-host-is](hosts.md#what-a-host-is) |
+| host kind | `machine`, `container`, `vm`, `appliance`, `device`, `cloud_vm` | [hosts.md#the-kinds](hosts.md#the-kinds) |
 | hub | a host whose derived data includes another host | [inventory.md#hubs](inventory.md#hubs) |
 | `hub_only` | a hub a limited run adds: phase 0 and its tier play, no role | [../converge/index.md#targets-and-hubs](../converge/index.md#targets-and-hubs) |
 | identity group | a row of `identity.yml` `groups` | [groups.md](groups.md) |
@@ -109,7 +109,7 @@ Field lists: [model/README.md](../../model/README.md).
 | load problem, load refusal | a problem of load stages 0 to 7: the load fails; the two words name one thing, as does "refused at load" | [findings.md#the-three-outcomes](findings.md#the-three-outcomes) |
 | load stage | one of the nine named stages of `load_site` | [loading.md#the-stages](loading.md#the-stages) |
 | login | a person's name, the Unix login on every host | [people.md#a-persons-name-is-the-login](people.md#a-persons-name-is-the-login) |
-| managed host | a host with the class `managed` | [Base terms](#base-terms) |
+| managed host | a host with the class `managed` | [hosts.md#the-states](hosts.md#the-states) |
 | mount row | a directory mounted into a host from a dataset or a share | [virt.md#mount-rows](virt.md#mount-rows) |
 | OS definition, family | the key a host writes as `os`, and its family | [catalogue.md#operating-systems](catalogue.md#operating-systems) |
 | OS gate | the assert opening every tier play | [../converge/index.md#the-os-gate](../converge/index.md#the-os-gate) |
@@ -140,8 +140,8 @@ Field lists: [model/README.md](../../model/README.md).
 | role | an Ansible role of a collection, with its declared options | [roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role) |
 | role list | the roles a host runs, in order, from its classes' profiles | [roles.md#the-role-list](roles.md#the-role-list) |
 | runner | the `fundament converge` or `fundament play` process | [Base terms](#base-terms) |
-| segment | an address plan | [Base terms](#base-terms) |
-| segment role | the one role a segment has | [Base terms](#base-terms) |
+| segment | an address plan | [segments.md#a-segment](segments.md#a-segment) |
+| segment role | the one role a segment has | [segments.md#segment-roles](segments.md#segment-roles) |
 | service | a binding of a type to providers | [Base terms](#base-terms) |
 | service type | a catalogue row: endpoints, units, parameters, blocks | [catalogue.md#two-layers](catalogue.md#two-layers) |
 | site | one directory of a site repository | [Base terms](#base-terms) |

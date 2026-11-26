@@ -11,13 +11,14 @@ Parsing and checks are `load_virt.py`; queries `guests.py`.
 ## Placement
 
 A guest is a host with `placement` on a parent, a machine or cloud VM of a class with
-`guests`. Its hardware and options sit on the placement, beside `chassis`,
+`guests` ([hosts.md#what-a-host-is](hosts.md#what-a-host-is)). Its hardware and options sit on the placement, beside `chassis`,
 which stays the size (memory, swap, disk, vCPUs, onboot, startup). Each key
 has its product default; a VM key on a container or a container key on a
 VM is refused.
 
-The parent holds an attachment on every segment its guests use, or a bridge
-that `carries` it ([hosts.md#interfaces](hosts.md#interfaces)): that is the
+The parent holds an attachment
+([segments.md#attachments](segments.md#attachments)) on every segment its guests use,
+or a bridge that `carries` it ([hosts.md#interfaces](hosts.md#interfaces)): that is the
 bridge a guest's NIC joins, so a guest on any other segment is refused rather
 than left without one. The exception is an attachment on the guest's own
 tunnel interface (`wireguard`, `ipsec`): the guest dials it, the node forwards
@@ -168,7 +169,8 @@ cluster.
 
 `connection(site, host)` says how the controller reaches a host, with
 which user, through which carrier, and whether the first contact goes
-elsewhere (`bootstrap`). In order:
+elsewhere (`bootstrap`); which hosts a run reaches at all is the host's state
+([hosts.md#the-states](hosts.md#the-states)). In order:
 
 1. A play target outside the converge
    ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)):
@@ -179,7 +181,8 @@ elsewhere (`bootstrap`). In order:
    target a check finding
    ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)).
    Its reach is the site's declaration, not checked against the flows.
-2. A cloud VM: ssh to its address on a `vpn` or `node-tunnel` segment, with
+2. A cloud VM: ssh to its address on a `vpn` or `node-tunnel` segment
+   ([segments.md#segment-roles](segments.md#segment-roles)), with
    `bootstrap: provider-address`, since before the tunnel exists only the
    provider's address answers ([cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement)).
 3. `ssh` to the host's first address on its ssh endpoint (a service with
@@ -192,7 +195,8 @@ elsewhere (`bootstrap`). In order:
    [services.md#resolvers-and-time-servers](services.md#resolvers-and-time-servers));
 4. else, for a guest whose every address sits on a segment the controller's path
    does not route (its own segment and, where that one is routed, every
-   segment an appliance gateways; a node's host-only bridge, an Incus host's
+   segment an appliance gateways,
+   [segments.md#the-gateway-row-and-routing](segments.md#the-gateway-row-and-routing); a node's host-only bridge, an Incus host's
    bridge are neither), ssh to its address on a segment its parent holds, with
    the parent as the jump, where the guest's own rules admit the parent's
    address there to its ssh endpoint; the implicit `jump-<parent>-<guest>` flow
