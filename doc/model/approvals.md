@@ -160,6 +160,32 @@ loads the site with it, `load_site(site_dir, as_of=...)`, and it is
 `Site.as_of`. Outside a converge it is `None` and the binding gives the role
 an empty map, which the role refuses: no stand-in time is ever written.
 
+## A person's machine
+
+<!-- docs-lint: ignore doc/a-persons-approval-keys.md -- a path in the approval tools' repository, not in this one -->
+
+How a person makes the four approval keys with `pledge`, what each is for,
+and the whole `config.json` of `pledge` are the approval tools' document
+`doc/a-persons-approval-keys.md` in their repository, checked against their
+commit `4e7d0e7`; this page does not repeat it. What the site states for it:
+
+- The four public lines of each person, one per purpose, as the person's
+  `approval_keys` ([people.md#approval-keys](people.md#approval-keys)). The
+  broker's converge reads them, has the approvals CA certify `confirmed` and
+  `automatic` (the broker's role, step 7) and writes all four into the site
+  file.
+- What the person's `config.json` takes from the site, which the site's
+  operator hands over; the product writes none of that file. `person` is the
+  login. `hosts` holds, per host of the site file's `hosts`, its name and
+  key. `services` holds one entry per service for agents, `{host: <the
+  provider's model name>, name: player, url: https://<the provider's DNS
+  name>:<its https port>/mcp}`: the path `/mcp` is part of the URL, since the
+  agent's client posts to it as given and the service answers only there.
+  `broker.address` is the broker's DNS name and https port (`host:port`, no
+  path), `broker.server_name` that name, `broker.site_ca` the line of
+  `public/site/ca/approvals.pub`. `tls_root` and `broker.tls_root` are the
+  root the hand-made TLS files are issued from, as PEM text.
+
 ## Names
 
 A person's name is the login in both files and in the certificates. The
