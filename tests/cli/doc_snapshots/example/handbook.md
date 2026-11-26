@@ -400,8 +400,8 @@ a public segment).
 | Service | Endpoint | Port | Entered at | Segment | Who may come | Provider |
 |---|---|---|---|---|---|---|
 | bastion | ssh, echo, echo6 | tcp/22 | fw: 198.51.100.194 | uplink (public) | as the flows admit | jump |
-| logs | tls | tcp/16514 | hv1: 192.0.2.10 | admin (management) | segment office | store |
-| pages | http | tcp/8080 | fw: vpn.example.org | uplink (public) | foreign partner | spoke1 |
+| logs | tls | tcp/16514 | hv1: 192.0.2.10 | admin (management) | segment office; arrives as 192.0.2.69, hv1 translates it | store |
+| pages | http | tcp/8080 | fw: vpn.example.org | uplink (public) | foreign partner; arrives as 198.51.100.129, fw translates it | spoke1 |
 | proxy | https | tcp/443 | fw: vpn.example.org | uplink (public) | anyone | jump |
 | proxy | http, https | tcp/80, tcp/443 | fw: 198.51.100.194 | uplink (public) | as the flows admit | jump |
 

@@ -18,8 +18,9 @@ from fundament_model import (
     services_on,
 )
 from fundament_model.derived import COMMAND_ORIGIN
-from fundament_model.entities import Forward, Ref, Site
+from fundament_model.entities import Endpoint, Forward, Ref, Site
 from fundament_model.inventory import unreachable_targets
+from fundament_model.masquerade import forwarded_as
 from fundament_model.opnsense import public_names
 from fundament_model.people import converged, vpn_identities
 from fundament_model.query import endpoint_segments
@@ -37,7 +38,21 @@ VPN_PORTS = {"ipsec": "udp/500, udp/4500"}
 
 def forward_sources(fwd: Forward) -> tuple[Ref, ...]:
     """Who may come through a forward."""
-    return (fwd.source,)
+    return fwd.sources
+
+
+def _arrives_as(site: Site, service: str, fwd: Forward, ep: Endpoint | None) -> Any:
+    """The address a forwarded connection reaches the provider with where the forwarding host
+    translates it (`masquerade.forwarded_as`); None where the source is kept."""
+    hosts = providers(site, service)
+    if ep is None or not hosts:
+        return None
+    addrs = site_addresses(site)
+    provider = hosts[0]
+    segs = [fwd.segment] if provider == fwd.via else endpoint_segments(addrs, ep, provider)
+    target = next((a.address for a in host_addresses(addrs, provider) if a.segment in segs),
+                  None)
+    return forwarded_as(site, fwd.via, target) if target else None
 
 
 def ref_text(site: Site, ref: Ref) -> str:
@@ -204,12 +219,15 @@ def entries(site: Site) -> list[dict[str, Any]]:
         for fwd in svc.forwards:
             ep = eps.get(fwd.endpoint)
             proto = ep.proto if ep is not None else ""
+            who = ", ".join(ref_text(site, r) for r in forward_sources(fwd))
+            if (arrives := _arrives_as(site, svc.name, fwd, ep)) is not None:
+                who += f"; arrives as {arrives.network_address}, {fwd.via} translates it"
             out.append({"service": svc.name, "endpoint": fwd.endpoint,
                         "port": f"{proto}/{fwd.port}",
                         "at": f"{fwd.via}: {_entry_at(site, fwd.via, fwd.segment)}",
                         "segment": f"{fwd.segment} ({site.segments[fwd.segment].role})",
-                        "who": ", ".join(ref_text(site, r) for r in forward_sources(fwd)),
-                        "to": shorten(providers(site, svc.name)), "ssh": fwd.endpoint == "ssh"})
+                        "who": who, "to": shorten(providers(site, svc.name)),
+                        "ssh": fwd.endpoint == "ssh"})
         if svc.exposure is not None:
             exp = svc.exposure
             rec = next((a for a in addrs if a.segment == exp.segment and a.index == exp.index),
