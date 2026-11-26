@@ -1,11 +1,17 @@
-"""`fundament controller [SITE_DIR] check`: whether this controller is ready to converge a site.
+"""`fundament controller [SITE_DIR] check` and `fundament controller [SITE_DIR]
+import-known-hosts FILE`: a controller made ready to converge a site.
 
-Read-only: one line per prerequisite, `ok:` or `finding:` with its fix. It reads no secret
-value (the automation key by `exists` only) and writes nothing. The network: one ls-remote
-of the store's remote and one of the site's, no connection to a host. The store's clone and
-the site checkout are two clones of two remotes; each is reported from its own configuration,
-neither derived from the other. Exit 0 ready, 1 findings, 2 refused (usage, the site path,
-the site does not load).
+`check` is read-only: one line per prerequisite, `ok:` or `finding:` with its fix. It reads
+no secret value (the automation key by `exists` only) and writes nothing. The network: one
+ls-remote of the store's remote and one of the site's, no connection to a host. The store's
+clone and the site checkout are two clones of two remotes; each is reported from its own
+configuration, neither derived from the other. Exit 0 ready, 1 findings, 2 refused (usage,
+the site path, the site does not load).
+
+`import-known-hosts` merges the carried `known_hosts` of another controller into this one's
+(`ssh.import_carried`) under the site's run lock, and prints each merged key's alias and
+fingerprint. Exit 0 merged, 2 refused (a line that contradicts one carried here; nothing is
+written then), 4 a run holds the lock.
 """
 
 from __future__ import annotations
@@ -21,16 +27,18 @@ from typing import Any
 
 from .converge import boundary, release, report, ssh
 from .converge.cli import shared_prefix, site_path
-from .converge.errors import FAILED, OK, USAGE, Refused
+from .converge.errors import FAILED, OK, USAGE, ConvergeError, Refused
 from .converge.settings import (
+    RunLock,
     RunSettings,
+    holder,
     load_run_settings,
     settings_file,
     socket_dir,
     socket_refusal,
 )
 
-OPS = ("check",)
+OPS = ("check", "import-known-hosts")
 PENDING = "pending-delivery"
 # The trust a converge would give a host now, in the report's words (`report.ACCEPTED`).
 TRUST = {
@@ -62,9 +70,8 @@ class NotLoaded(Exception):
         self.problems = problems
 
 
-def check(site_dir: Path) -> list[Line]:
-    """Every prerequisite of a converge of `site_dir` on this controller, in the order a
-    converge meets them."""
+def _load(site_dir: Path) -> tuple[Any, str, Path | None]:
+    """The site, its checkout's top and the product checkout when run from source."""
     from fundament_model import ModelError, load_site
 
     try:
@@ -74,7 +81,28 @@ def check(site_dir: Path) -> list[Line]:
     top = boundary.toplevel(site_dir)
     if top is None:
         raise Refused(f"{site_dir}: git cannot name its checkout")
-    product = release.product_checkout()
+    return site, top, release.product_checkout()
+
+
+def import_known_hosts(site_dir: Path, file: Path) -> list[str]:
+    """FILE's plain lines of model hosts merged into this controller's carried file, under
+    the site's run lock: a converge's merge-back would otherwise overwrite them."""
+    site, top, product = _load(site_dir)
+    settings = load_run_settings(site_dir.name,
+                                 outside=(Path(top), *([product] if product else [])))
+    text = file.read_text(encoding="utf-8", errors="replace")
+    with RunLock(settings.state, holder("controller import-known-hosts")):
+        done = ssh.import_carried(settings.state, text, set(site.hosts))
+    skipped = ", ".join(f"{n} {why}" for why, n in sorted(done.skipped.items()))
+    return [*(f"merged: {alias} {print_}" for alias, print_ in done.merged),
+            f"{len(done.merged)} key(s) merged into {settings.state / ssh.KNOWN_HOSTS}, "
+            f"{done.present} carried already" + (f"; skipped: {skipped}" if skipped else "")]
+
+
+def check(site_dir: Path) -> list[Line]:
+    """Every prerequisite of a converge of `site_dir` on this controller, in the order a
+    converge meets them."""
+    site, top, product = _load(site_dir)
     store = _open(site_dir)
     types = [] if isinstance(store, str) else store.view.config.types
     lines = [_release(site), *_tools(types)]
@@ -268,10 +296,14 @@ def _trust(site, site_dir: Path, settings: RunSettings) -> list[Line]:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fundament controller", description=__doc__.splitlines()[0],
-                                usage="fundament controller [SITE_DIR] check", allow_abbrev=False)
+                                usage="fundament controller [SITE_DIR] check | "
+                                      "import-known-hosts FILE", allow_abbrev=False)
     ops = p.add_subparsers(dest="op", required=True)
     ops.add_parser("check", help="one line per prerequisite of a converge on this controller, "
                    "with its fix; read-only")
+    s = ops.add_parser("import-known-hosts", help="merge another controller's carried "
+                       "known_hosts (its <state>/known_hosts) into this one's")
+    s.add_argument("file", metavar="FILE", type=Path)
     return p
 
 
@@ -282,18 +314,22 @@ def main(argv: list[str] | None = None) -> int:
     if argv and not argv[0].startswith("-") and argv[0] not in OPS:
         site, argv = argv[0], argv[1:]
     try:
-        parser().parse_args(argv)
+        args = parser().parse_args(argv)
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
     try:
-        lines = check(site_path(site))
+        if args.op == "check":
+            lines = check(site_path(site))
+            code = FAILED if any(line.fix is not None for line in lines) else OK
+        else:
+            lines, code = import_known_hosts(site_path(site), args.file), OK
     except NotLoaded as exc:
         for problem in exc.problems:
             print(report.escaped(f"model: {problem}"), file=sys.stderr)
         return USAGE
-    except (Refused, OSError) as exc:
+    except (ConvergeError, OSError) as exc:
         print(report.escaped(f"refused: {exc}"), file=sys.stderr)
-        return USAGE
+        return exc.code if isinstance(exc, ConvergeError) else USAGE
     for line in lines:
         print(report.escaped(str(line)))
-    return FAILED if any(line.fix is not None for line in lines) else OK
+    return code

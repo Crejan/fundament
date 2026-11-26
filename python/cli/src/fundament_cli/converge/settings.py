@@ -250,12 +250,12 @@ def remove_run_dir(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
-def holder(verb: str, rid: str, now: datetime | None = None) -> str:
+def holder(verb: str, rid: str | None = None, now: datetime | None = None) -> str:
     """Who takes the run lock, as its file and a refusal name it."""
     now = now or datetime.now(UTC)
     return (f"pid {os.getpid()} on {socket.gethostname()}, user "
-            f"{pwd.getpwuid(os.getuid()).pw_name}: {verb} run {rid} since "
-            f"{now.strftime('%Y-%m-%dT%H:%M:%SZ')}")
+            f"{pwd.getpwuid(os.getuid()).pw_name}: {verb}{f' run {rid}' if rid else ''} "
+            f"since {now.strftime('%Y-%m-%dT%H:%M:%SZ')}")
 
 
 class RunLock:

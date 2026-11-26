@@ -13,6 +13,7 @@ from secret_fakes import MemoryProvider, build_store, derived, home_at, ssh_key
 
 from fundament_cli import controller
 from fundament_cli.converge import release
+from fundament_cli.converge.ssh import fingerprint, key_of
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
@@ -56,3 +57,22 @@ def test_controller_check_reads_no_secret_value(site, capsys):
     assert code in (0, 1), out
     assert "ok: automation key: site/automation-key is in the store" in out
     assert f"ok: site boundary: {site}: on main, clean" in out
+
+
+def test_an_import_contradicting_a_carried_line_writes_nothing(site, tmp_path, capsys):
+    """A host presents one key of a type: the carried line and the file's cannot both be
+    its key. Both fingerprints are named and nothing is merged, the other host's line
+    neither."""
+    carried_key, other_key, spoke_key = (ssh_key(bytes([n]) * 32)[1] for n in (1, 2, 3))
+    state = tmp_path / ".local" / "state" / "fundament" / "example"
+    state.mkdir(parents=True)
+    (state / "known_hosts").write_text(f"anchor1 {carried_key}\n")
+    before = (state / "known_hosts").read_bytes()
+    file = tmp_path / "other-controller-known_hosts"
+    file.write_text(f"spoke1 {spoke_key}\nanchor1 {other_key}\n|1|abc= {spoke_key}\n")
+    assert controller.main([str(site), "import-known-hosts", str(file)]) == 2
+    err = capsys.readouterr().err
+    assert (f"anchor1: {fingerprint(key_of(carried_key))} carried here, "
+            f"{fingerprint(key_of(other_key))} in the file") in err
+    assert "nothing was written" in err
+    assert (state / "known_hosts").read_bytes() == before

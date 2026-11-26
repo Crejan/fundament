@@ -311,16 +311,10 @@ class KnownHosts:
         path = self.run / KNOWN_HOSTS
         seen = _by_alias(path.read_text(encoding="utf-8"), model_hosts) if path.is_file() else {}
         seen = {alias: lines for alias, lines in seen.items() if alias not in drop}
-        source = self.state / KNOWN_HOSTS
-        text = source.read_text(encoding="utf-8") if source.is_file() else ""
+        text = carried_text(self.state)
         kept = [line for line in text.splitlines() if _host_field(line) not in model_hosts]
         kept += [line for a in sorted(seen) for line in seen[a]]
-        tmp = self.state / f".{KNOWN_HOSTS}.{os.getpid()}"
-        try:
-            _write(tmp, "".join(f"{line}\n" for line in kept))
-            os.replace(tmp, source)
-        finally:
-            tmp.unlink(missing_ok=True)
+        _replace(self.state, kept)
         contacts = []
         for alias in sorted(set(seen) - set(self.carried)):
             for line in seen[alias]:
@@ -349,6 +343,77 @@ def carried_lines(text: str, model_hosts: set[str]) -> tuple[dict[str, list[str]
     """A carried file's lines by model alias, and whether it holds a hashed line."""
     return (_by_alias(text, model_hosts),
             any(_host_field(line).startswith("|1|") for line in text.splitlines()))
+
+
+def _replace(state: Path, lines: list[str]) -> None:
+    """The carried file rewritten atomically: a private file renamed over it."""
+    tmp = state / f".{KNOWN_HOSTS}.{os.getpid()}"
+    try:
+        _write(tmp, "".join(f"{line}\n" for line in lines))
+        os.replace(tmp, state / KNOWN_HOSTS)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@dataclass(frozen=True)
+class Imported:
+    merged: list[tuple[str, str]]  # (alias, fingerprint) of each key added
+    present: int  # keys carried here already
+    skipped: dict[str, int]  # why -> how many lines
+
+
+def _not_imported(field: str, model_hosts: set[str]) -> str | None:
+    if field.startswith("|"):
+        return "hashed"
+    if field.startswith("@"):
+        return "marker"
+    if any(c in field for c in "*?!,[]"):
+        return "pattern"
+    return None if field in model_hosts else "not a model host"
+
+
+def import_carried(state: Path, text: str, model_hosts: set[str]) -> Imported:
+    """Another controller's carried lines (`text`) merged into this one's carried file:
+    plain lines whose host field is a model alias, as `<alias> <type> <key>`; every line
+    here stays. A key whose type is carried here (or earlier in `text`) for the same alias
+    with another key refuses the whole import, naming both fingerprints, and nothing is
+    written. Hashed lines, markers, patterns, other names and lines without a key are
+    skipped and counted."""
+    current = carried_text(state)
+    have = {alias: {k for line in lines if (k := key_of(line))}
+            for alias, lines in _by_alias(current, model_hosts).items()}
+    merged: list[tuple[str, str]] = []
+    skipped: dict[str, int] = {}
+    present, clashes = 0, []
+    for line in text.splitlines():
+        field = _host_field(line)
+        if not field or field.startswith("#"):
+            continue
+        why = _not_imported(field, model_hosts)
+        key = None if why else key_of(line)
+        if why is None and key is None:
+            why = "without a key"
+        if why is not None:
+            skipped[why] = skipped.get(why, 0) + 1
+            continue
+        mine = have.setdefault(field, set())
+        if key in mine:
+            present += 1
+            continue
+        other = sorted(k for k in mine if k.split()[0] == key.split()[0])
+        if other:
+            clashes.append(f"{field}: {fingerprint(other[0])} carried here, "
+                           f"{fingerprint(key)} in the file")
+            continue
+        mine.add(key)
+        merged.append((field, key))
+    if clashes:
+        raise Refused("; ".join(clashes) + "; a host presents one key of a type, so one of "
+                      "each pair is not the host's: check both out of band and drop the wrong "
+                      "line (ssh-keygen -R <alias> -f <file>); nothing was written")
+    if merged:
+        _replace(state, current.splitlines() + [f"{a} {k}" for a, k in merged])
+    return Imported([(a, fingerprint(k)) for a, k in merged], present, skipped)
 
 
 def _host_field(line: str) -> str:
