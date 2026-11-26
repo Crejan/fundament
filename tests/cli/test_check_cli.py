@@ -24,10 +24,10 @@ ROLE = Path("collections", "ansible_collections", "example", "site", "roles")
 
 @pytest.fixture
 def site(tmp_path: Path, monkeypatch) -> Path:
-    """The fixture site without its four findings: the automation key's public half written,
-    the laptop no rule reaches (the unreachable-host contract's) parked, the policy.lock
-    written, and the hypervisor's unenforced rules (no role writes a hypervisor's firewall,
-    so no site value removes that finding) left out."""
+    """The fixture site without its five findings: the automation key's and the managed hosts'
+    host key public halves written, the laptop no rule reaches (the unreachable-host
+    contract's) parked, the policy.lock written, and the hypervisor's unenforced rules (no
+    role writes a hypervisor's firewall, so no site value removes that finding) left out."""
     inventory = importlib.import_module("fundament_model.inventory")
     found = inventory.firewall_findings
 
@@ -40,6 +40,10 @@ def site(tmp_path: Path, monkeypatch) -> Path:
     half = tmp_path / "example" / "public" / "site" / "automation-key.pub"
     half.parent.mkdir(parents=True)
     half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
+    for host in inventory.host_key_findings(load_site(tmp_path / "example")):
+        path = tmp_path / "example" / "public" / "host" / host / "ssh-host-key.pub"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(SshKey().generate({})[1].public_half + b"\n")
     with (tmp_path / "example" / "hosts" / "desk1.yml").open("a") as handle:
         handle.write("parked: true\n")
     loaded = load_site(tmp_path / "example")

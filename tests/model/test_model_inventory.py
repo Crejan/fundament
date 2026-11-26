@@ -159,9 +159,10 @@ def test_a_managed_host_without_a_connection_is_listed(copy):
 
 
 def _reach(findings: tuple[str, ...]) -> tuple[str, ...]:
-    """The reach findings, without the binding refusals, the policy modes', the firewall's and
-    the entitlements'."""
+    """The reach findings, without the binding refusals, the host keys', the policy modes', the
+    firewall's and the entitlements'."""
     return tuple(f for f in findings if "automation-key.pub is missing" not in f
+                 and "ssh-host-key.pub is missing" not in f
                  and not f.startswith("policy: ") and "no role writes its firewall" not in f
                  and ": entitlement " not in f)
 

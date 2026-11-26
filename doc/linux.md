@@ -15,7 +15,7 @@ variables, so no site value replaces them.
 | `base` | `base`, every managed host, first | [base](#base) |
 | `host_kit` | `base`, every managed host | [host_kit](#host_kit) |
 | `boot` | `base`, predicate `own_kernel`, `os` | [boot](#boot) |
-| `ssh_host_key` | `base`, predicate `host_key_half`, `access`, first | [ssh_host_key](#ssh_host_key) |
+| `ssh_host_key` | `base`, predicate `host_key_half`, `os`, `access`, first | [ssh_host_key](#ssh_host_key) |
 | `admin_keys` | `base`, phase `access` | [admin_keys](#admin_keys) |
 | `local_accounts` | `base`, predicate `local_accounts`, `identity` | [local_accounts](#local_accounts) |
 | `ldap_client` | `base`, predicate `ldap_client`, `identity` | [ldap_client](#ldap_client) |
@@ -816,6 +816,20 @@ half, refused while it is missing or not Ed25519.
   keeps open sessions, the run's own master connection among them (`ControlPersist`); a new
   connection verifies against the seed, which holds the half.
 - A dry run reports the pending switch (`host key switch pending`) and skips the validation.
+
+From no half to delivered: `fundament check` prints a host without a committed half
+([model/findings.md#finding-host-key-half-missing](model/findings.md#finding-host-key-half-missing)).
+`fundament secret SITE init host/<host>/ssh-host-key` writes
+`public/host/<host>/ssh-host-key.pub` into the checkout (a converge targeting the host does
+the same in its secret gate, unless a refused input stops the run first); when init says the
+ref exists, the store holds the key without its half: `fundament secret SITE rm
+host/<host>/ssh-host-key`, then init. Commit the file. The next converge of the host reads
+`carried-pre-delivery`, installs the key, and the run after reads `half`.
+
+Families: the row runs on `debian`, `ubuntu` and `rhel` (Debian 12+, Ubuntu 22.04+, RHEL 9,
+whose stock `sshd_config` includes `sshd_config.d`); a host of another family, whose `like` is none of them either,
+is refused at load by the row's `os` list. The role refuses a stock file without that
+`Include` before the key moves.
 
 What is decided: every managed host with a committed half switches to its slot's key at its next
 converge; a guest whose live key was adopted into its slot (`put --from-file`) keeps it, and the

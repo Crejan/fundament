@@ -17,6 +17,13 @@ Explained in `model/findings.md#finding-full-root-grant`.
 
 - grant infra-root: group admins-it runs every command as root on docs
 
+## Managed hosts without their host key's half
+
+Explained in `model/findings.md#finding-host-key-half-missing`.
+
+- host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host docs: public/host/docs/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/docs/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/docs/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+
 ## policy.lock and proposed rows
 
 Explained in `model/findings.md#what-fundament-check-prints`; in depth: `model/policy.md#policylock`.
@@ -57,7 +64,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 8 |
+| [Findings](findings.md) | 10 |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -97,7 +104,7 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-8 findings, as `fundament check` lists them: [findings](findings.md).
+10 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

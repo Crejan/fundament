@@ -294,8 +294,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
     "carrier_key_findings": (("Carriers without their key's public half",
                               "carrier-key-missing", None),),
     "implicit_findings": (("Policy modes", "policy-mode", None),),
-    "approval_findings": (("Agents' hosts without their host key's half",
-                           "approval-host-key-missing", None),),
+    "host_key_findings": (("Managed hosts without their host key's half",
+                           "host-key-half-missing", None),),
     "tunnel_nat_unconfigured": (("Tunnel source NAT nothing configures",
                                  "tunnel-nat-unconfigured", None),),
     "entitlement_findings": (

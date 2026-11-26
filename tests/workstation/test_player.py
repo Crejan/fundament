@@ -120,6 +120,5 @@ def test_the_player_binding_refuses_what_is_not_committed(tmp_path):
     key = values[f"{PREFIX}player_host_key_public"].value
     assert isinstance(ca, Refusal) and f"public/{CA}.pub is missing" in ca.why
     assert isinstance(key, Refusal) and "init host/quorum/ssh-host-key" in key.why
-    assert sum("init host/quorum/ssh-host-key` writes it; commit it, and the host's converge"
-               in f for f in site.findings) == 1
+    assert sum("init host/quorum/ssh-host-key" in f for f in site.findings) == 1
     assert key.why in site.findings

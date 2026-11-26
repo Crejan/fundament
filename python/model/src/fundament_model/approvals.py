@@ -132,7 +132,7 @@ def _bare(line: str) -> str:
 
 def approval_hosts(site: Site) -> list[tuple[str, str]]:
     """The providers of `agents` types with their SSH host key's public half, by host name; a
-    host whose half the store has not written is left out (`approval_findings`)."""
+    host whose half the store has not written is left out (`inventory.host_key_findings`)."""
     hosts = sorted({a.host for a in agent_services(site)})
     return [(h, _bare(site.host_key_public[h])) for h in hosts if h in site.host_key_public]
 
@@ -282,18 +282,11 @@ def check_approvals(site: Site) -> list[str]:
 
 
 def host_key_missing(host: str) -> str:
-    """Why a host that runs a service for agents has no host key half yet: the one line its
-    finding and its service's binding share."""
-    return (f"host {host}: public/host/{host}/ssh-host-key.pub is missing; the broker's site "
-            f"file leaves the host out until it is committed: `fundament secret <site> init "
-            f"host/{host}/ssh-host-key` writes it; commit it, and the host's converge installs "
-            "the key (fundament.linux.ssh_host_key) before the service certifies itself with "
-            "it; converge the host first, then the broker")
-
-
-def approval_findings(site: Site) -> list[str]:
-    """A host that runs a service for agents and whose host key's public half the store has
-    not written: the site file leaves it out until it has. The service certifies itself with
-    the key the host presents, which the host's converge installs from the slot."""
-    return [host_key_missing(h) for h in sorted({a.host for a in agent_services(site)})
-            if h not in site.host_key_public]
+    """Why a managed host has no host key half yet: the one line of its finding
+    (`inventory.host_key_findings`) and of every binding that needs the half."""
+    return (f"host {host}: public/host/{host}/ssh-host-key.pub is missing, so no run, "
+            "cluster or broker pins the key the host presents and its host key delivery is "
+            f"pending: `fundament secret SITE init host/{host}/ssh-host-key` writes the file "
+            "(where init says the ref exists, the store holds it without its half: `fundament "
+            f"secret SITE rm host/{host}/ssh-host-key`, then init); commit the file, and the "
+            "host's next converge installs the key")

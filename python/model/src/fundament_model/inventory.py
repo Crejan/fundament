@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .approvals import approval_findings
+from .approvals import host_key_missing
 from .bindings import Lookup, Refusal
 from .datasets import pools_on
 from .derived import implicit_findings
@@ -470,8 +470,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`policy.idle_peer_routes`), the host ports a source NAT into a tunnel opens to
     senders no flow gives them (`masquerade.tunnel_nat_surplus`), the carriers without
     their key's public half (`carrier_key_findings`) and the policy modes'
-    (`derived.implicit_findings`), the agents' hosts without their host key's public half
-    (`approvals.approval_findings`), the appliances whose tunnel source NAT nothing configures
+    (`derived.implicit_findings`), the managed hosts without their host key's public half
+    (`host_key_findings`), the appliances whose tunnel source NAT nothing configures
     (`masquerade.tunnel_nat_unconfigured`), the rights in force that admit nobody
     (`entitlements.entitlement_findings`), the hosts whose rendered rules no firewall enforces
     (`firewalls.firewall_findings`) and the service ports a flow to a class opens wider than the
@@ -507,9 +507,21 @@ def carrier_key_findings(site: Site) -> dict[str, str]:
     return out
 
 
+def host_key_findings(site: Site) -> dict[str, str]:
+    """Managed, converged hosts that are not parked and whose generated host key has no
+    public half in the site: `ssh_host_key` does not run there (its row's predicate), so the
+    host keeps a key nothing pins until the half is committed."""
+    from .secret_slots import host_keys
+
+    keys = host_keys(site)
+    return {h: host_key_missing(h) for h in sorted(site.hosts)
+            if converged(site, h) and not site.hosts[h].parked and h in keys
+            and keys[h].public and h not in site.host_key_public}
+
+
 # What `check_findings` composes, in order; `fundament doc` names each source's page.
 FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shares,
                    unadmitted_forwards, idle_peer_routes, tunnel_nat_surplus,
-                   carrier_key_findings, implicit_findings, approval_findings,
+                   carrier_key_findings, implicit_findings, host_key_findings,
                    tunnel_nat_unconfigured, entitlement_findings, firewall_findings,
                    class_port_surplus)

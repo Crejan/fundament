@@ -853,9 +853,7 @@ def _host_key_line(site: Site, host: str) -> str | Refusal:
     """The `<type> <key>` of a host's SSH host key, for a known_hosts line."""
     line = site.host_key_public.get(host)
     if line is None:
-        return Refusal(f"host {host}: public/host/{host}/ssh-host-key.pub is missing; the "
-                       "store writes it (`fundament secret init host/" + host +
-                       "/ssh-host-key`, or a converge's secret gate); commit the file")
+        return Refusal(host_key_missing(host))
     return " ".join(line.split()[:2])
 
 

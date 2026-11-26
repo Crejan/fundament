@@ -25,6 +25,18 @@ Explained in [`model/findings.md#finding-refused-input`](product/model/findings.
 - host spoke1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 - host store: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 
+## Managed hosts without their host key's half
+
+Explained in [`model/findings.md#finding-host-key-half-missing`](product/model/findings.md#finding-host-key-half-missing).
+
+- host anchor1: public/host/anchor1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/anchor1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/anchor1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host dir1: public/host/dir1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/dir1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/dir1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host hv1: public/host/hv1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/hv1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/hv1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host jump: public/host/jump/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/jump/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/jump/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host spoke1: public/host/spoke1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/spoke1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/spoke1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host store: public/host/store/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/store/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/store/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+
 ## No role writes the firewall
 
 Explained in [`model/findings.md#finding-no-firewall-role`](product/model/findings.md#finding-no-firewall-role).
@@ -86,7 +98,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 31 |
+| [Findings](findings.md) | 38 |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -184,7 +196,7 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-31 findings, as `fundament check` lists them: [findings](findings.md).
+38 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

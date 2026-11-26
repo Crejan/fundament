@@ -151,13 +151,17 @@ row whose implicit flow is gone; a declared allow within, or a declared block ho
 of, an applied derived flow; per relation a derived flow not applied in `check`, per kind
 a count in `manual`. Listed only. [policy.md#policy-modes](policy.md#policy-modes).
 
-<a id="finding-approval-host-key-missing"></a>
-### Agents' host without its host key's half
+<a id="finding-host-key-half-missing"></a>
+### Managed host without its host key's half
 
-`approvals.approval_findings`: a host running a service for agents whose
-`ssh-host-key` public half the site lacks. The service's binding refuses its input with
-the same line, so the host also carries a refused input and the pre-flight refuses it.
-[approvals.md#findings](approvals.md#findings).
+`inventory.host_key_findings`: a managed, converged host, not parked, whose generated
+`ssh-host-key` slot has no public half in the site. Nothing pins the key it presents, and
+`fundament.linux.ssh_host_key` does not run there, so its host key delivery is pending. The
+line names the command that writes `public/host/<host>/ssh-host-key.pub` and says to commit
+it; the next converge installs the key. A binding that needs the half (the agents' service,
+a cluster's join) refuses its input with the same line, so the host shows it once and the
+pre-flight refuses it as a target. The run's `host key delivery pending` report line is a run
+line, not this finding: [../converge/index.md#host-keys](../converge/index.md#host-keys).
 
 <a id="finding-tunnel-nat-unconfigured"></a>
 ### Tunnel source NAT nothing configures
