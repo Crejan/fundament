@@ -13,6 +13,7 @@ from .entities import (
     Exposure,
     Forward,
     Monitoring,
+    Ref,
     Service,
     Site,
 )
@@ -35,6 +36,24 @@ def _monitoring(c: Check, raw: Any, base: dict | None, where: str) -> Monitoring
     return Monitoring(exporter=c.text(merged, "exporter", where, pattern=NAME) or "",
                       endpoint=str(merged["endpoint"]), path=str(merged["path"]),
                       via=c.names(merged, "via", where))
+
+
+def _forward_sources(c: Check, raw: Any, where: str) -> tuple[Ref, ...]:
+    """A forward's `from`: one form or a list of them, each a segment, a foreign row or a
+    source group; `any` only alone."""
+    listed = raw if isinstance(raw, list) else [raw]
+    refs = [ref_of(c, v, where, ("group", "segment", "foreign")) for v in listed]
+    if not listed or None in refs:
+        if not listed:
+            c.add(f"{where}: an empty list admits nobody; name a source or {ANY}")
+        return ()
+    if Ref("group", ANY) in refs and len(refs) > 1:
+        c.add(f"{where}: {ANY} stands alone, not in a list")
+        return ()
+    if len(set(refs)) != len(refs):
+        c.add(f"{where}: a source is listed twice")
+        return ()
+    return tuple(refs)
 
 
 def _forwards(c: Check, raw: Any, endpoints: list[Endpoint], where: str) -> tuple[Forward, ...]:
@@ -62,12 +81,9 @@ def _forwards(c: Check, raw: Any, endpoints: list[Endpoint], where: str) -> tupl
             c.add(f"{here}: segment is a segment or a list of distinct segments")
             segment = None
         port = c.integer(entry, "port", here, default=ep.ports.first, low=1, high=65535)
-        source = ref_of(c, entry["from"], f"{here} from", ("group", "segment", "foreign"))
-        if source is not None and source.kind == "group" and source.name != ANY:
-            c.add(f"{here} from: a segment, a foreign row or {ANY}, not group {source.name}")
-            source = None
-        if via and segment and port and source:
-            out.append(Forward(ep.name, via, segment, port, source, tuple(named[1:])))
+        sources = _forward_sources(c, entry["from"], f"{here} from")
+        if via and segment and port and sources:
+            out.append(Forward(ep.name, via, segment, port, sources, tuple(named[1:])))
     return tuple(out)
 
 
@@ -214,7 +230,8 @@ def validate_services(c: Check, site: Site, addresses: list) -> None:
                 for seg in fwd.entries if site.hosts[fwd.via].kind == "appliance" else ():
                     if not any(a.segment == seg for a in host_addresses(addresses, fwd.via)):
                         c.add(f"{here}: {fwd.via} holds no address on {seg}")
-            check_ref(c, site, fwd.source, f"{here} from")
+            for source in fwd.sources:
+                check_ref(c, site, source, f"{here} from")
         mesh = svc.params.get("provider") if svc.type == "mesh-peer" else None
         if mesh is not None and site.info.providers.get(mesh, {}).get("type") != "mesh":
             c.add(f"{where}: provider {mesh} is no provider of type mesh in site.yml")
@@ -252,11 +269,12 @@ def check_forwards(c: Check, site: Site, addresses: list) -> None:
             ep = next(e for e in svc.endpoints if e.name == fwd.endpoint)
             here = f"service {svc.name} forward {fwd.endpoint}"
             # A limit no rule can state must not read as one: the rules are IPv4.
-            limited = fwd.source.name in {"segment": site.segments, "foreign": site.foreign,
-                                          "group": ()}[fwd.source.kind]
-            if limited and not any(s.network.version == 4
-                                   for s in ref_sources(site, fwd.source)):
-                c.add(f"{here}: from {fwd.source.name} holds no IPv4 prefix")
+            for source in fwd.sources:
+                known = source.name in {"segment": site.segments, "foreign": site.foreign,
+                                        "group": site.groups}[source.kind]
+                if known and not any(s.network.version == 4
+                                     for s in ref_sources(site, source)):
+                    c.add(f"{here}: from {source.name} holds no IPv4 prefix")
             for segment in (fwd.segment, *fwd.entries):
                 for other in site.services.values():
                     if fwd.via not in query_providers(site, other.name):

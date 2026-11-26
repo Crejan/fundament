@@ -186,8 +186,16 @@ the appliance toward the hub's tunnel address. The via host's own firewall
 takes no rule (the DNAT passes the traffic by it), and an appliance's own
 forward needs none (its `pass`).
 
-`from` is required: a segment, a foreign row or `any`, so nobody publishes a
-port to everyone by leaving a key out. The node writes one DNAT rule per IPv4
+`from` is required, so nobody publishes a port to everyone by leaving a key out:
+a segment, a foreign row, a source group of `policy.yml` by name, a list of these,
+or `any`, which stands alone. A list publishes one port to several sources, which
+two forwards could not (the free-port rule refuses the second on the same address
+and port); a group says the same where the site names the set once for its flows
+too. The DNAT admits the union of their IPv4 prefixes. Each entry has its implicit
+flow (`forward-<service>-<source>`), and a list holding a foreign row is
+internet-facing as a whole: every entry's flow is of kind `forward-internet`, so
+the site's mode for that kind decides for the published port as one
+([policy.md#the-kinds](policy.md#the-kinds)). The node writes one DNAT rule per IPv4
 prefix, and retires a rule that left the model or changed its source or port.
 An Incus host forwards by a `nat=true` proxy device, which takes no source;
 there the limit is a chain in the mangle table the packet meets before the
@@ -197,7 +205,10 @@ rules are IPv4. IPv6 is not forwarded: the listener is the via host's IPv4
 address. A forward only publishes; admission at the provider is a flow, and a
 forward whose `from` (not `any`) has an IPv4 prefix no allow rule of the
 provider's rule set admits on the forwarded endpoint is a finding naming that
-prefix, until a flow from the source to the service is declared.
+prefix, until a flow from the source to the service is declared. The implicit
+`forward` and `forward-internet` flows are such allow rules: with the kind in auto the
+forward's own sources are admitted and the finding stays silent; with the kind in check
+or manual, or the flow in `implicit_off`, it returns.
 
 The forwarded port must be free on the `via` host's address on the
 segment: a forward whose protocol and port fall inside an endpoint (port

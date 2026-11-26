@@ -44,7 +44,7 @@ def test_bindings_take_params_and_forwards(site, second):
     assert site.services["resolver"].params == {"suffixes": ["intra.example"], "upstreams": []}
     assert site.services["dhcp"].params == {"reservations": True, "owns_subnets": True}
     assert site.services["logs"].forwards == (
-        Forward("tls", "hv1", "admin", 16514, Ref("segment", "office")),)
+        Forward("tls", "hv1", "admin", 16514, (Ref("segment", "office"),)),)
     assert second.services["logs"].params == {"transport": "plain-tcp"}
     assert second.services["mesh"].params == {"provider": "overlay", "routes": ["admin"],
                                               "exit_node": False}

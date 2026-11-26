@@ -175,8 +175,8 @@ the flow name and how the target is narrowed.
 | `syslog` | `syslog-<sink>-<class>` | the classes whose profiles run the syslog client (`{class}`) to the first `syslog` service with a provider, on the endpoint of its `transport` (`plain-tcp`: `plain`, `tls`: `tls`; `pull` derives none) |
 | `directory` | `directory-<service>-<class>` | the classes with `realm: true` (`{class}`) to each directory service on its type's `client_endpoints` ([services.md](services.md)) |
 | `license` | `license-<license>-<seat class or host>` | a `dcv` service's providers (`{class}` or `{host}`) to the `dcv-license` service its `license` names |
-| `forward` | `forward-<service>-<source>` | a forward's `from` of the site's own segments to the service's provider on the forwarded endpoints; through an appliance at `host` only; none where the provider is the appliance ([services.md#forwards](services.md#forwards)) |
-| `forward-internet` | `forward-<service>-<source>` | the same, where the forward's `from` holds `any` or a foreign row |
+| `forward` | `forward-<service>-<source>` | a forward's `from` of the site's own segments (or a source group of them) to the service's provider on the forwarded endpoints, one flow per entry of a list; through an appliance at `host` only; none where the provider is the appliance. So a forward the site states without a declared flow admits its source at the provider, and the unadmitted-forward finding is silent; delete the forward, set the kind to check or manual, or list the flow in `implicit_off` not to admit it, and the finding returns ([services.md#forwards](services.md#forwards)) |
+| `forward-internet` | `forward-<service>-<source>` | the same, where the forward's `from` holds `any` or a foreign row; a list that holds one is internet-facing as a whole, every entry's flow of this kind |
 | `publication` | `publication-<service>` | `any` to a service published `via: self` without `listen` under a public name of its provider, at `host` only |
 | `listener` | `listener-<service>` | `any` to an appliance's `wireguard` or `ikev2` listener service |
 | `egress` | `egress-<segment>` | a routed segment with `egress: allow` to `internet`, last ([Egress](#egress)) |
@@ -288,7 +288,8 @@ policy: {mode: auto, kinds: {scrape: manual, proxy: check}}
   the ones whose implicit flows admit a source from the internet (`forward-internet`,
   `publication`, `listener`) included. A site that wants those reviewed first sets them
   to `check` or `manual` in `kinds`. A forward is `forward-internet` where its `from`
-  holds `any` or a foreign row and `forward` where it names the site's own segments,
+  holds `any` or a foreign row (a list with one such entry as a whole, its other
+  entries' flows included) and `forward` where it names the site's own segments only,
   since a mode is per kind, never per flow: a site can set the two apart. A site's
   `mode` applies over the defaults.
 - `manual`: the kind's flows render nowhere; the site writes its own. One

@@ -251,13 +251,38 @@ def test_a_forward_names_its_sources(copy):
 
 
 @pytest.mark.parametrize("source, problem", [
-    ("staff", "a segment, a foreign row or any, not group staff"),
+    ("[any, {segment: office}]", "from: any stands alone, not in a list"),
+    ("[]", "from: an empty list admits nobody"),
     ("{foreign: nobody}", "no such foreign nobody"),
     ("{host: jump}", "forward 0 from: expected"),
 ])
 def test_a_forwards_sources_are_refused(copy, source, problem):
     copy.replace("services.yml", "from: {segment: office}}", f"from: {source}}}")
     fails(copy, problem)
+
+
+def test_a_forward_from_a_list_admits_each_source_and_is_internet_facing_as_a_whole(copy):
+    """One published port, several sources: the DNAT takes their union, each source has its
+    implicit flow, and a foreign row in the list makes every one `forward-internet`. Off,
+    the flow no longer admits its source and the unadmitted-forward finding names it."""
+    from fundament_model import all_flows
+    from fundament_model.policy import nat
+
+    copy.replace("services.yml", "port: 16514, from: {segment: office}}",
+                 "port: 16514, from: [{segment: office}, visitors, {foreign: partner}]}")
+    site = copy.load()
+    (dnat,) = [n for n in nat(site, "hv1") if n.kind == "dnat"]
+    assert dnat.sources == ("192.0.2.64/26", "192.0.2.128/26", "203.0.113.128/25")
+    assert {f.name: f.origin for f in all_flows(site) if f.name.startswith("forward-logs")} == {
+        "forward-logs-office": "forward-internet", "forward-logs-visitors": "forward-internet",
+        "forward-logs-partner": "forward-internet"}
+    assert not [f for f in site.findings if "its source is not admitted to" in f]
+    copy.replace("policy.yml", "implicit_off: [share-homes]",
+                 "implicit_off: [share-homes, forward-logs-partner]")
+    assert [f for f in copy.load().findings if "its source is not admitted to" in f] == [
+        "service logs: forward tls via hv1 port 16514: no flow from segment office, group "
+        "visitors, foreign partner reaches service logs tls (203.0.113.128/25 not admitted on "
+        "store); the forward publishes a port its source is not admitted to"]
 
 
 def test_a_forward_from_a_foreign_row_without_ipv4_is_refused(copy):

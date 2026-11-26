@@ -496,7 +496,7 @@ def nat(site: Site, host: str) -> list[Nat]:
             if fwd.via != host:
                 continue
             ep, own, _, target = _forward_ends(site, svc, fwd)
-            sources = () if fwd.source == Ref("group", ANY) else _sorted(
+            sources = () if Ref("group", ANY) in fwd.sources else _sorted(
                 _forward_sources(site, fwd))
             # net-rest: on each further segment the appliance takes the same address, on that
             # segment's interface, so its clients reach the listener as the first segment's do.
@@ -549,7 +549,12 @@ def _forward_ends(site: Site, svc: Service, fwd: Forward):
 
 
 def _forward_sources(site: Site, fwd: Forward) -> list[Network]:
-    return [s.network for s in ref_sources(site, fwd.source) if s.network.version == 4]
+    return [s.network for ref in fwd.sources for s in ref_sources(site, ref)
+            if s.network.version == 4]
+
+
+def _sources_text(fwd: Forward) -> str:
+    return ", ".join(f"{r.kind} {r.name}" for r in fwd.sources)
 
 
 def unadmitted_forwards(site: Site) -> list[str]:
@@ -561,7 +566,7 @@ def unadmitted_forwards(site: Site) -> list[str]:
     out = []
     for svc in sorted(site.services.values(), key=lambda s: s.name):
         for fwd in svc.forwards:
-            if fwd.source == Ref("group", ANY):
+            if Ref("group", ANY) in fwd.sources:
                 continue
             ep, _, provider, target = _forward_ends(site, svc, fwd)
             to = ("net", ipaddress.ip_network(f"{target.address}/32"))
@@ -570,7 +575,7 @@ def unadmitted_forwards(site: Site) -> list[str]:
                        if not within((p, to, ep.proto, port, ()), admitting)]
             if missing:
                 out.append(f"service {svc.name}: forward {fwd.endpoint} via {fwd.via} port "
-                           f"{fwd.port}: no flow from {fwd.source.kind} {fwd.source.name} "
+                           f"{fwd.port}: no flow from {_sources_text(fwd)} "
                            f"reaches service {svc.name} {fwd.endpoint} ({', '.join(missing)} "
                            "not admitted on "
                            f"{provider}); the forward publishes a port its source is not "

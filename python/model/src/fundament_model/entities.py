@@ -715,7 +715,8 @@ class Forward:
     via: str  # the host whose address takes the traffic
     segment: str  # the segment of that address
     port: int  # the port on `via`; the endpoint's own by default
-    source: Ref  # fix-a: who may come through: a segment, a foreign row, or the group `any`
+    # Who may come through: segments, foreign rows and source groups, or the group `any` alone.
+    sources: tuple[Ref, ...]
     # net-rest: further segments the appliance takes the published address on, each on its
     # own interface, so clients there reach the listener at the same address and port.
     entries: tuple[str, ...] = ()

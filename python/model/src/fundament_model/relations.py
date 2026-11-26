@@ -212,26 +212,29 @@ def from_outside(site: Site, source: Ref) -> bool:
 
 def forwards(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """A forward's `from` to the service it publishes, on the forwarded endpoints of its
-    provider; one flow per service and source. Through an appliance it renders on the
-    provider's firewall alone, since the appliance's forward passes it; an appliance's own
-    port remap has no firewall to open. From `any` or a foreign row the kind is
-    `forward-internet`, else `forward`."""
-    found: dict[tuple[str, Ref, tuple[str, ...]], list[str]] = {}
+    provider; one flow per service and source, a forward from a list giving one per entry.
+    Through an appliance it renders on the provider's firewall alone, since the appliance's
+    forward passes it; an appliance's own port remap has no firewall to open. A forward
+    whose `from` holds `any` or a foreign row is `forward-internet` as a whole, every entry
+    of its list included; else `forward`."""
+    found: dict[tuple[str, Ref, tuple[str, ...], str], list[str]] = {}
     for svc in site.services.values():
         provider = site.hosts.get(svc.provider_host or "")
         if provider is None or provider.kind == "appliance":
             continue  # no provider: refused by the forward check
         for fwd in svc.forwards:
             at = (AT_HOST,) if site.hosts[fwd.via].kind == "appliance" else FLOW_PLACES
-            found.setdefault((svc.name, fwd.source, at), []).append(fwd.endpoint)
+            outside = any(from_outside(site, s) for s in fwd.sources)
+            kind = FORWARD_INTERNET if outside else "forward"
+            for source in fwd.sources:
+                found.setdefault((svc.name, source, at, kind), []).append(fwd.endpoint)
     names: set[str] = set()
-    for (svc, source, at), endpoints in found.items():
+    for (svc, source, at, kind), endpoints in found.items():
         name = f"forward-{svc}-{source.name}"
         name = f"{name}-{'-'.join(at)}" if name in names else name
         names.add(name)
         yield name, dict(
-            source=source, target=Ref("service", svc),
-            origin=FORWARD_INTERNET if from_outside(site, source) else "forward",
+            source=source, target=Ref("service", svc), origin=kind,
             hosts=(site.services[svc].provider_host,), endpoints=tuple(dict.fromkeys(endpoints)),
             at=at, description=f"The forward of {svc} admits {source.name}.")
 
