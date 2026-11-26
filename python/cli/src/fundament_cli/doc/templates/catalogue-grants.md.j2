@@ -1,0 +1,23 @@
+# Grants and accounts
+
+What the catalogue ships beside the roles: privilege rules, accounts, and the accounts that
+exist to receive one forced command over SSH. Each lands with the class or service type that
+contributes it.
+{% if grants.grants %}
+
+## Grants
+
+{{ grants.grants | table([("name", "Grant"), ("what", "What for"), ("who", "Who"), ("commands", "Commands"), ("runas", "As"), ("where", "Where"), ("origin", "Contributed by")]) }}
+{% endif %}
+{% if grants.accounts %}
+
+## Accounts
+
+{{ grants.accounts | table([("name", "Account"), ("what", "What for"), ("kind", "Kind"), ("auth", "Auth"), ("where", "Where"), ("origin", "Contributed by")]) }}
+{% endif %}
+{% if grants.commands %}
+
+## Command accounts
+
+{{ grants.commands | table([("name", "Account"), ("command", "Command"), ("callers", "Callers"), ("where", "Where"), ("grant", "Grant"), ("origin", "Contributed by")]) }}
+{% endif %}

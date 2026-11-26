@@ -1,6 +1,7 @@
 """`fundament doc`: each generator's pages of the fixture sites equal their snapshot, every
-Mermaid block is well formed, the appliance page is its converge plan, and the drift check
-finds an input no role declares.
+Mermaid block is well formed, the appliance page is its converge plan, the drift check
+finds an input no role declares, and the catalogue reference of the fixture sites' own
+catalogue rows equals its snapshot.
 
 A changed model or template changes a snapshot on purpose: rebuild them with
 `FUNDAMENT_DOC_SNAPSHOTS=update make test` and read the diff.
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -18,9 +20,10 @@ from fundament_cli import doc
 from fundament_cli.check import check
 from fundament_cli.doc import reference
 from fundament_cli.doc.mermaid import label
-from fundament_model import load_site
+from fundament_model import load_site, product_catalogue
 from fundament_model.bindings import bind_opnsense_converge
 from fundament_model.inventory import FINDING_SOURCES
+from fundament_model.profile_table import PREDICATES
 
 ROOT = Path(__file__).resolve().parents[2]
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
@@ -133,7 +136,8 @@ def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
     assert (out / "docs" / "product" / "converge" / "index.md").is_file()
     for page in ("index.md", "secrets.md", "operations.md", "site/doc/handover.md",
                  "product/operate/index.md", "hosts/fw.md", "firewall/fw.md",
-                 "findings.md", "reference/roles/linux/base.md", "reference/drift.md"):
+                 "findings.md", "reference/roles/linux/base.md", "reference/drift.md",
+                 "reference/catalogue/index.md"):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page
     assert "None." in (out / "docs" / "reference" / "drift.md").read_text()
@@ -146,3 +150,30 @@ def test_drift_names_an_input_no_role_declares(tmp_path):
         "\n## Other\n\n| `fail2ban_elsewhere` |\n")
     assert reference.drift(tmp_path, roles) == [
         {"page": "x.md", "line": 5, "input": "fail2ban_nonesuch", "role": "fail2ban"}]
+
+
+# The pages a catalogue's own rows fill; the others list the model package's registries.
+CATALOGUE_PAGES = ("classes", "service-types", "profiles", "entitlements", "grants")
+
+
+@pytest.mark.parametrize("name", ("example", "example-two"))
+def test_the_catalogue_reference_renders_its_snapshot(sites, name):
+    """The site layer alone: classes, types and profiles the product does not ship."""
+    cat, product = sites[name].catalogue, product_catalogue()
+    own = replace(cat, classes={n: c for n, c in cat.classes.items() if c.site},
+                  service_types={n: t for n, t in cat.service_types.items()
+                                 if n not in product.service_types},
+                  profiles={n: r for n, r in cat.profiles.items() if n not in product.profiles},
+                  class_params={})
+    pages = reference.catalogue_pages(doc.environment(), own)
+    text = _joined({p: pages[f"reference/catalogue/{p}.md"] for p in CATALOGUE_PAGES})
+    snapshot = SNAPSHOTS / name / "catalogue.md"
+    if UPDATE:
+        snapshot.write_text(text)
+    assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
+
+
+def test_every_product_profile_and_predicate_says_what_it_is_for():
+    cat = product_catalogue()
+    assert sorted(cat.profile_descriptions) == sorted(cat.profiles)
+    assert [n for n, p in PREDICATES.items() if not p.description] == []

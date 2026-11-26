@@ -1,5 +1,6 @@
-"""The product reference: every role's inputs from its `meta/argument_specs.yml`, every
-playbook's plays, and the drift of the hand-written "What a site provides" tables.
+"""The product reference: every role's inputs from its `meta/argument_specs.yml` and the
+profiles that run it, every playbook's plays, the catalogue (`catalogue`), and the drift of
+the hand-written "What a site provides" tables.
 
 Read from the release's own collections, so the reference is the release a site converges
 with. The product's `doc/` exists in a source checkout only; elsewhere the drift is not
@@ -15,8 +16,12 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from jinja2 import Environment
 
 from fundament_model import entities, product_catalogue
+from fundament_model.entities import Catalogue
+
+from . import catalogue
 
 NAMESPACE = "fundament"
 PROVIDES = "## What a site provides"
@@ -35,7 +40,9 @@ def _cell(value: Any) -> str:
 
 
 def roles(collections: Path) -> list[dict[str, Any]]:
-    """Every role of the product's namespace with its entry points' options, sorted."""
+    """Every role of the product's namespace with its entry points' options and the profile
+    rows that run it, sorted."""
+    run_by = _run_by(product_catalogue())
     out = []
     for spec in sorted((collections / "ansible_collections" / NAMESPACE).glob(
             "*/roles/*/meta/argument_specs.yml")):
@@ -62,9 +69,32 @@ def roles(collections: Path) -> list[dict[str, Any]]:
             entries.append({"name": entry, "short": _cell(body.get("short_description")),
                             "description": _text(body.get("description")),
                             "options": options})
-        out.append({"collection": collection, "name": role_dir.name,
-                    "fqcn": f"{NAMESPACE}.{collection}.{role_dir.name}", "entries": entries})
+        fqcn = f"{NAMESPACE}.{collection}.{role_dir.name}"
+        out.append({"collection": collection, "name": role_dir.name, "fqcn": fqcn,
+                    "entries": entries, "run_by": run_by.get(fqcn, [])})
     return out
+
+
+def _run_by(cat: Catalogue) -> dict[str, list[dict[str, Any]]]:
+    """Role -> the profile rows that run it, each with the classes that name the profile."""
+    selectors: dict[str, list[str]] = {}
+    for name, cls in cat.classes.items():
+        for profile in dict.fromkeys((*cls.profiles, *(
+                p for ps in cls.os_profiles.values() for p in ps))):
+            selectors.setdefault(profile, []).append(name)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for profile, rows in cat.profiles.items():
+        for r in rows:
+            out.setdefault(r.role, []).append({
+                "profile": f"[{profile}](../../catalogue/profiles.md#{profile})",
+                "phase": r.phase, "when": r.when or "", "action": r.action,
+                "classes": ", ".join(selectors.get(profile, ()))})
+    return out
+
+
+def catalogue_pages(env: Environment, cat: Catalogue | None = None) -> dict[str, str]:
+    """The catalogue reference, of the product's catalogue unless `cat` names another."""
+    return catalogue.pages(env, cat if cat is not None else product_catalogue())
 
 
 def _leading_comment(text: str) -> str:

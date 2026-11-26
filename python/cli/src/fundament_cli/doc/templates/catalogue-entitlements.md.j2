@@ -1,0 +1,15 @@
+# Entitlements
+
+A right held person by person: the group that stands for it, what it brings on a host, the
+class or service type that contributes it and where it lands. A site maps an entitlement to a
+group of its own and states its own limits values in `identity.yml`.
+{% if entitlements %}
+
+{{ entitlements | table([("name", "Entitlement"), ("what", "What for"), ("group", "Group"), ("brings", "Brings"), ("origin", "Contributed by"), ("lands", "Lands")]) }}
+{% endif %}
+
+## Rights
+
+What a `right` effect names, and the role that delivers it.
+
+{{ rights | table([("name", "Right"), ("role", "Delivered by")]) }}

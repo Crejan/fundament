@@ -1,0 +1,20 @@
+# Service types
+
+A site's service names a type and inherits its endpoints, units, slots and contributions; the
+service sets the type's params. `Tier` places a provider in the converge order; `derived`
+follows from the type (the directory identity, a type that exports shares storage, else
+shared). A site adds its own types in its `catalogue/service-types.yml`.
+{% for t in types %}
+
+## {{ t.name }}
+
+{{ t.description }}
+
+{% for label, text in t.facts %}
+- {{ label }}: {{ text }}
+{% endfor %}
+{% if t.params %}
+
+{{ t.params | table([("name", "Param"), ("type", "Type"), ("default", "Default"), ("required", "Required"), ("role_only", "Role only")]) }}
+{% endif %}
+{% endfor %}

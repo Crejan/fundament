@@ -148,6 +148,7 @@ def product_reference(env: Environment, collections: Path, doc: Path | None) -> 
                                               playbooks=reference.playbooks(collections))
     pages["reference/drift.md"] = _render(
         env, "drift.md.j2", drift=reference.drift(doc, roles) if doc else None)
+    pages.update(reference.catalogue_pages(env))
     return pages
 
 
@@ -259,7 +260,9 @@ def navigation(all_pages: Pages) -> list[Any]:
         nav.append({"Operations guide": guide})
     roles = [{c: _section(paths, f"reference/roles/{c}/", titles)} for c in sorted(
         {p.split("/")[2] for p in paths if p.startswith("reference/roles/") and p.count("/") == 3})]
-    nav.append({"Product reference": [{"Roles": "reference/roles/index.md"}, *roles,
+    catalogue = _section(paths, "reference/catalogue/", titles)
+    nav.append({"Product reference": [{"Catalogue": catalogue},
+                                      {"Roles": "reference/roles/index.md"}, *roles,
                                       {"Playbooks": "reference/playbooks.md"},
                                       {"Drift": "reference/drift.md"}]})
     return nav

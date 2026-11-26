@@ -1,0 +1,21 @@
+# Profiles
+
+A profile is a list of rows: a role, the phase it runs in, the predicate that must hold on the
+host (`When`), the bindings that compute its inputs from the model, the OS families it runs
+on and the roles it follows. A class names its profiles; a host runs the rows of every
+profile its classes name, sorted by phase. An action row is run by its playbook, never by a
+converge.
+{% for p in profiles %}
+
+## {{ p.name }}
+{% if p.description %}
+
+{{ p.description }}
+{% endif %}
+{% if p.classes %}
+
+Selected by: {{ p.classes }}.
+{% endif %}
+
+{{ p.rows | table([("role", "Role"), ("phase", "Phase"), ("when", "When"), ("bind", "Binding"), ("os", "OS"), ("after", "After"), ("action", "Action")]) }}
+{% endfor %}

@@ -1,0 +1,16 @@
+# Classes
+
+A host lists its classes; a class says what the host is for. A class may imply others,
+restrict the host kinds it applies to, and name the profiles that bind it to roles; a host
+gets the profiles of every class it has, implied ones included. A site adds its own classes
+in its `catalogue/classes.yml` and never redefines one listed here.
+{% for c in classes %}
+
+## {{ c.name }}
+
+{{ c.description }}
+
+{% for label, text in c.facts %}
+- {{ label }}: {{ text }}
+{% endfor %}
+{% endfor %}

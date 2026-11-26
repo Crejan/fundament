@@ -1,0 +1,18 @@
+# Secret slots
+
+The secrets the model derives a slot for: the namespace its ref derives in, the value's kind,
+the gate (`generate` makes it, `mint` issues it at converge, `stop` waits for the operator to
+import it) and the generator. `fundament secret SITE slots` lists a site's slots with their
+refs.
+
+## By entity
+
+The entities no catalogue entry owns; `When` is the condition on the entity or the site.
+
+{{ slots.entity | table([("owner", "Entity"), ("ns", "Namespace"), ("key", "Key"), ("kind", "Kind"), ("gate", "Gate"), ("generator", "Generator"), ("when", "When"), ("notes", "Notes")]) }}
+{% if slots.declared %}
+
+## Declared by classes and service types
+
+{{ slots.declared | table([("owner", "Declared by"), ("ns", "Namespace"), ("key", "Key"), ("kind", "Kind"), ("gate", "Gate"), ("generator", "Generator"), ("notes", "Notes")]) }}
+{% endif %}

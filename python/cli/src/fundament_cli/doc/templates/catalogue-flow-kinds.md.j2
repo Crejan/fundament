@@ -1,0 +1,8 @@
+# Implicit flow kinds
+
+The flows the model derives, by kind: what a mechanism needs to reach that no site writes
+down. site.yml `policy` sets per kind whether its flows render (`auto`) or are reported for a
+declared flow to take their place (`check`, `manual`); policy.yml `implicit_off` switches one
+flow off by name.
+
+{{ kinds | table([("name", "Kind"), ("what", "Admits"), ("mode", "Default mode"), ("why", "Why fixed")]) }}

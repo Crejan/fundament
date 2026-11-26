@@ -1,0 +1,71 @@
+# Catalogue
+
+Look here first. These pages list every class, service type, profile, predicate, binding,
+implicit flow kind, secret slot, entitlement, grant and account the release ships, each with
+what it is for. A thing not found here is a question to the operator, not a design.
+
+The pages: [classes](classes.md), [service types](service-types.md),
+[profiles](profiles.md), [predicates](predicates.md), [bindings](bindings.md),
+[implicit flow kinds](flow-kinds.md), [secret slots](slots.md),
+[entitlements](entitlements.md), [grants and accounts](grants.md). The roles are under
+[Roles](../roles/index.md); each role page names the profiles and classes that run it.
+{% if classes %}
+
+## Classes
+
+| Class | What for |
+|---|---|
+{% for c in classes %}
+| [{{ c.name }}](classes.md#{{ c.name }}) | {{ c.what | cell }} |
+{% endfor %}
+{% endif %}
+{% if types %}
+
+## Service types
+
+| Type | What for |
+|---|---|
+{% for t in types %}
+| [{{ t.name }}](service-types.md#{{ t.name }}) | {{ t.what | cell }} |
+{% endfor %}
+{% endif %}
+{% if profiles %}
+
+## Profiles
+
+| Profile | What for |
+|---|---|
+{% for p in profiles %}
+| [{{ p.name }}](profiles.md#{{ p.name }}) | {{ p.what | cell }} |
+{% endfor %}
+{% endif %}
+
+## Predicates
+
+{{ predicates | table([("name", "Predicate"), ("what", "True for")]) }}
+
+## Bindings
+
+{{ bindings | table([("name", "Binding"), ("what", "Reads")]) }}
+
+## Implicit flow kinds
+
+{{ kinds | table([("name", "Kind"), ("what", "Admits")]) }}
+{% if entitlements %}
+
+## Entitlements
+
+{{ entitlements | table([("name", "Entitlement"), ("what", "What for")]) }}
+{% endif %}
+{% if grants.grants %}
+
+## Grants
+
+{{ grants.grants | table([("name", "Grant"), ("what", "What for")]) }}
+{% endif %}
+{% if grants.accounts or grants.commands %}
+
+## Accounts
+
+{{ (grants.accounts + grants.commands) | table([("name", "Account"), ("what", "What for"), ("command", "Forced command")]) }}
+{% endif %}

@@ -11,3 +11,15 @@
 
 {{ e.options | table([("name", "Input"), ("type", "Type"), ("required", "Required"), ("default", "Default"), ("choices", "Choices"), ("description", "Description")]) }}
 {% endfor %}
+
+## Run by
+{% if r.run_by %}
+
+The profile rows that name the role, and the classes that select each profile; a host of a
+class that implies one of them runs the row too.
+
+{{ r.run_by | table([("profile", "Profile"), ("phase", "Phase"), ("when", "When"), ("action", "Action"), ("classes", "Classes")]) }}
+{% else %}
+
+No profile row names this role: another role, a playbook or the runner runs it.
+{% endif %}
