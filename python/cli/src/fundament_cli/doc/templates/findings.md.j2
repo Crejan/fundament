@@ -9,10 +9,20 @@ them: {{ guide }}.
 
 Explained in {{ link(g.page) }}{% if g.more %}; in depth: {{ link(g.more) }}{% endif %}.
 {% endif %}
+{% if g.lines %}
 
 {% for f in g.lines %}
 - {{ f }}
 {% endfor %}
+{% endif %}
+{% if g.acknowledged %}
+
+Acknowledged in `acknowledged.yml`:
+
+{% for a in g.acknowledged %}
+- {{ a.text }} (reason: {{ a.reason }})
+{% endfor %}
+{% endif %}
 {% else %}
 
 None.

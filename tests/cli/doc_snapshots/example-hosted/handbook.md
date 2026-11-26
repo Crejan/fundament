@@ -15,7 +15,9 @@ Explained in `model/findings.md#finding-refused-input`.
 
 Explained in `model/findings.md#finding-full-root-grant`.
 
-- grant infra-root: group admins-it runs every command as root on docs
+Acknowledged in `acknowledged.yml`:
+
+- grant infra-root: group admins-it runs every command as root on docs (reason: the docs host is administered by the infrastructure group alone: [decision](site/doc/decisions.md#docs-host-root))
 
 ## Managed hosts without their host key's half
 
@@ -34,10 +36,19 @@ Explained in `model/findings.md#what-fundament-check-prints`; in depth: `model/p
 
 Explained in `model/findings.md#what-fundament-check-prints`; in depth: `operate/site-pages.md#the-fixed-layout`.
 
-- doc/handover.md is missing: contacts, contracts, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout)
 - doc/by-hand.md is missing: what is done by hand, outside any run (operate/site-pages.md#the-fixed-layout)
 - doc/decisions.md is missing: the site's dated decisions (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md is missing: per slot where its value comes from, no values (operate/site-pages.md#the-fixed-layout)
+
+Acknowledged in `acknowledged.yml`:
+
+- doc/handover.md is missing: contacts, contracts, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout) (reason: the hosting contract is the handover; it lives with the provider)
+
+## acknowledged.yml entries no line matches
+
+Explained in `model/findings.md#acknowledged-findings`.
+
+- host gone1: a finding no release prints any more
 <!-- index.md -->
 # example-hosted
 
@@ -64,7 +75,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 10 |
+| [Findings](findings.md) | 9 new, 2 acknowledged |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -104,7 +115,7 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-10 findings, as `fundament check` lists them: [findings](findings.md).
+9 new, 2 acknowledged, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

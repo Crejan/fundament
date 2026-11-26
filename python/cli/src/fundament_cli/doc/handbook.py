@@ -7,6 +7,7 @@ hand-written files; the secret store is never opened and no value is read.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from collections.abc import Iterable
 from pathlib import Path
@@ -34,11 +35,13 @@ from fundament_secrets.generators import generator
 from fundament_secrets.slots import GATES
 from fundament_secrets.store import PUBLIC_DIR
 
+from .. import acknowledged
 from ..layout import PAGE as LAYOUT_PAGE
 from ..layout import SOURCES_FILE, layout, sources
 from . import reference, views
 
-SITE_PAGES = "site/doc/"
+SITE_TREE = "site/"
+SITE_PAGES = f"{SITE_TREE}doc/"
 
 # The product's operations guide, one page per task; linked where the tree carries the
 # product's docs, else named.
@@ -323,12 +326,30 @@ LOCK_SOURCE = ("policy.lock and proposed rows", "model/policy.md#policylock")
 ROLE_SOURCE = ("The site's own roles", "model/site-roles.md#check-before-merging")
 RELEASE_SOURCE = ("The release pin", "converge/index.md#the-release-pin")
 LAYOUT_SOURCE = ("The site's hand-written pages", LAYOUT_PAGE)
+STALE_SOURCE = (f"{acknowledged.FILE} entries no line matches",
+                f"{FINDINGS_PAGE}#acknowledged-findings")
 OTHER = ("Other", "")
 
 
-def findings(site: Site, site_dir: Path, lines: list[str]) -> list[dict[str, Any]]:
+_LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def reason_markdown(reason: str) -> str:
+    """An acknowledged entry's reason as the findings page renders it: a link written
+    relative to the site directory (`doc/by-hand.md#a-heading`) points at the copy
+    `fundament doc` puts under `site/`; a URL or an anchor stays as written."""
+    def one(m: re.Match[str]) -> str:
+        target = m.group(1)
+        if target.startswith(("#", "/")) or re.match(r"[a-z][a-z0-9+.-]*:", target):
+            return m.group(0)
+        return f"]({SITE_TREE}{target})"
+    return _LINK.sub(one, reason)
+
+
+def findings(site: Site, site_dir: Path, found: acknowledged.Review) -> list[dict[str, Any]]:
     """`fundament check`'s lines grouped by the kind of line their source yields, each with
-    its anchor on the findings page; a line no source claims stays under Other."""
+    its anchor on the findings page, the new lines before the acknowledged ones with their
+    reasons; a line no source claims stays under Other."""
     by_line: dict[str, str] = {}
     for source in FINDING_SOURCES:
         for line in finding_lines(source(site)):
@@ -336,18 +357,29 @@ def findings(site: Site, site_dir: Path, lines: list[str]) -> list[dict[str, Any
     for line in (lock_finding(site, site_dir), proposed_finding(site, site_dir)):
         if line:
             by_line.setdefault(line, "lock")
-    groups: dict[str, list[str]] = {}
-    for line in lines:
+    groups: dict[str, dict[str, list[Any]]] = {}
+
+    def group(line: str) -> dict[str, list[Any]]:
         kind, _, text = line.partition(": ")
-        key = kind if kind in ("role", "release", "layout") else by_line.get(text, "other")
-        groups.setdefault(key, []).append(text)
+        key = kind if kind in ("role", "release", "layout") else \
+            "stale" if line.startswith(acknowledged.STALE) else by_line.get(text, "other")
+        return groups.setdefault(key, {"lines": [], "acknowledged": []})
+
+    for line in found.new:
+        group(line)["lines"].append(line.removeprefix(acknowledged.STALE)
+                                    if line.startswith(acknowledged.STALE)
+                                    else acknowledged.text(line))
+    for line, reason in found.acknowledged:
+        group(line)["acknowledged"].append({"text": acknowledged.text(line),
+                                            "reason": reason_markdown(reason)})
     order = [(anchor, title, f"{FINDINGS_PAGE}#finding-{anchor}", "")
              for kinds in SOURCES.values() for title, anchor, _ in kinds]
     order += [(key, title, PRINTS if key != "other" else "", more)
               for key, (title, more) in (("lock", LOCK_SOURCE), ("role", ROLE_SOURCE),
                                          ("release", RELEASE_SOURCE),
                                          ("layout", LAYOUT_SOURCE), ("other", OTHER))]
-    return [{"title": title, "page": page, "more": more, "lines": groups[key]}
+    order.append(("stale", STALE_SOURCE[0], STALE_SOURCE[1], ""))
+    return [{"title": title, "page": page, "more": more, **groups[key]}
             for key, title, page, more in order if key in groups]
 
 

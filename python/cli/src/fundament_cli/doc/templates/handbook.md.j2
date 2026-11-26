@@ -28,7 +28,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | {{ s.persons }} {{ "person" if s.persons == 1 else "persons" }} |
-| [Findings](findings.md) | {{ counts.findings }} |
+| [Findings](findings.md) | {{ counts.findings }}{% if counts.acknowledged %} new, {{ counts.acknowledged }} acknowledged{% endif %} |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -70,7 +70,9 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-{% if counts.findings %}
+{% if counts.acknowledged %}
+{{ counts.findings }} new, {{ counts.acknowledged }} acknowledged, as `fundament check` lists them: [findings](findings.md).
+{% elif counts.findings %}
 {{ counts.findings }} findings, as `fundament check` lists them: [findings](findings.md).
 {% else %}
 None: `fundament check` lists nothing.

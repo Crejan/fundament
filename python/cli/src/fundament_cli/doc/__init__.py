@@ -36,6 +36,7 @@ from fundament_model.firewalls import firewall_role
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import site_directory
 
+from .. import acknowledged
 from ..check import check
 from ..converge import play, release
 from ..converge.errors import OK, USAGE
@@ -267,6 +268,7 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
     """The administrator's pages: the start page, secrets, operations, findings by source.
     `own` is (title, path) of the site's copied pages."""
     secrets = handbook.secrets(site, site_dir)
+    found = acknowledged.review(findings, acknowledged.entries(site_dir))
     layout = {f["path"] for f in handbook.layout(site_dir)}
     shared = {"link": links, "failed": links.task("failed-converge.md"),
               "repin": links.task("repin.md"), "rotate": links.task("rotate-secret.md"),
@@ -277,7 +279,8 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
             entry=links.task("index.md"),
             counts={"hosts": len(site.hosts), "segments": len(site.segments),
                     "services": len(site.services), "flows": len(views.rendered_flows(site)),
-                    "findings": len(findings), "slots": secrets["count"]},
+                    "findings": len(found.new), "acknowledged": len(found.acknowledged),
+                    "slots": secrets["count"]},
             handwritten=[(t, p) for t, p in own if p not in layout]),
         "secrets.md": _render(env, "secrets.md.j2", sec=secrets, site=site_dir.name,
                               sources_file=handbook.SOURCES_FILE, **shared),
@@ -288,7 +291,7 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
             appliance_play=handbook.APPLIANCE_PLAY, site_roles_play=handbook.SITE_ROLES_PLAY,
             guest_play=handbook.GUEST_PLAY, **shared),
         "findings.md": _render(env, "findings.md.j2",
-                               groups=handbook.findings(site, site_dir, findings), **shared)}
+                               groups=handbook.findings(site, site_dir, found), **shared)}
 
 
 def pages(site: Site, site_dir: Path, findings: list[str],
@@ -444,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         site_dir = site_directory(args.site_dir).resolve()
         site = load_site(site_dir)
+        acknowledged.entries(site_dir)
     except (SettingsError, ModelError) as exc:
         for line in getattr(exc, "problems", None) or [str(exc)]:
             print(f"model: {line}", file=sys.stderr)
