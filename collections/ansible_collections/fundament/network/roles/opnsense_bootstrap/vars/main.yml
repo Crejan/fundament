@@ -2,11 +2,11 @@
 # Derived here, not in the template: the values that matter sit in one readable place.
 
 # OPNsense keeps an API secret only as a SHA-512 crypt hash, checked with PHP password_verify,
-# so the pair is made offline. Salt from the key, not random, so a re-render is byte-identical;
-# rounds=5000 is the `openssl passwd -6` form rather than passlib's 656000, which would cost 0.2s
-# per API call.
+# so the pair is made offline. Seeded by the key, not random, so a re-render is byte-identical on
+# every controller; the filter's 5000 rounds are the `openssl passwd -6` form rather than
+# passlib's 656000, which would cost 0.2s per API call.
 opnsense_bootstrap_api_secret_hash: >-
-  {{ opnsense_bootstrap_api_secret | password_hash("sha512", (opnsense_bootstrap_api_key | hash("sha256"))[:16], rounds=5000) }}
+  {{ opnsense_bootstrap_api_secret | fundament.core.sha512_crypt(opnsense_bootstrap_api_key) }}
 
 # fix-14: one key per line from a block literal; a `\n` inside a Jinja string stays two
 # characters in ansible-core, so the joined form wrote every key on one line.
