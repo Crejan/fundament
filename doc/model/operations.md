@@ -6,7 +6,11 @@ What the base and observability areas read of the model. Fields:
 [model/README.md#jobsyml](../../model/README.md#jobsyml),
 [model/README.md#maintenanceyml](../../model/README.md#maintenanceyml),
 [model/README.md#observabilityyml](../../model/README.md#observabilityyml).
-Parsing is `load_ops.py`; queries `operations.py`.
+Parsing is `load_ops.py`; queries `operations.py`. The collection side:
+[../observability.md](../observability.md).
+Decisions: [alerts-route-by-delivery-label](../adr/alerts-route-by-delivery-label.md),
+[certificate-expiry-by-a-kit-collector](../adr/certificate-expiry-by-a-kit-collector.md),
+[tiers-derive-from-provided-services](../adr/tiers-derive-from-provided-services.md).
 
 ## Presence
 
@@ -34,7 +38,7 @@ product reboots nothing automatically.
 `reboot_tiers(site)` is the converge tiers reversed
 ([roles.md#tiers](roles.md#tiers)) unless the site declares `tiers`, which
 then replace the derivation. Derived tiers hold converged hosts only
-([people.md#converged-hosts](people.md#converged-hosts)), grouped by
+([hosts.md#the-states](hosts.md#the-states)), grouped by
 `tier_of`, hubs and clients first and the appliance last: what everything
 else needs goes down last and comes back first. The hypervisor tier never
 reboots by the product (`operations.hypervisor`: a host that carries guests
@@ -48,7 +52,8 @@ model cannot derive" is a rule no loader check can run.
 
 ## Observability
 
-Two halves, following the hub rule of `.claude/rules/model-first.md`:
+Two halves, the catalogue's and the site's; the hub roles render both and name no domain
+([../observability.md#the-hub-mechanism](../observability.md#the-hub-mechanism)):
 
 - **Contributions** come from the entries that own a mechanism: the
   catalogue block `observability` on a type or class (collectors, rule
@@ -92,6 +97,24 @@ label cannot hold several). The scraper is the provider of the product type
 `prometheus`, and its flows derive ([policy.md#derived-flows](policy.md#derived-flows)).
 Which hosts a host's change must refresh, the scraper among them:
 [inventory.md#hubs](inventory.md#hubs).
+
+## Alert routing
+
+- **Receivers.** `observability.yml` `alerting.receivers`, each of kind `chat` (a bridge,
+  driver `zulip`), `mail` (persons' addresses) or `issues` (an issue bridge); the site sets
+  them, `alerting.digest.receiver` names the mail receiver of the digest, `alerting.relay`
+  the mail relay. A site without a receiver of a kind gets no route to it.
+- **The `delivery` label.** A rule pack sets it on the alerts that leave the default route:
+  `immediate` posts to chat at critical timing, `announce` at the root's timing, `person`
+  mails the person in the alert's `user` label and never reaches chat. The product packs
+  `node`, `backup` and `ups` set it; a site sets no label.
+- **Severity** routes the rest: `watchdog` to chat on its own timing; the digest severities
+  (`alertmanager_digest_severities`, by default `warning`, `info`, `notice`) to chat at
+  digest timing; `critical` and anything unclassified to chat, and also
+  to the issue bridge where one exists. Every alert but the watchdog and `person` ones also
+  goes to the mail digest where the digest has recipients. No route names an alert.
+- The template: `fundament.observability.alertmanager`
+  ([../observability.md#the-hub-mechanism](../observability.md#the-hub-mechanism)).
 
 ## Jobs
 
