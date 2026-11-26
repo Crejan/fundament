@@ -152,11 +152,12 @@ def site(tmp_path, monkeypatch):
 
 def short_deadline(monkeypatch, binary, word, seconds=0.5):
     """Only the call of `binary` carrying `word` gets the short deadline: every
-    other stand-in pays an interpreter start, which under load outlasts it."""
+    other stand-in pays an interpreter start, which under load outlasts it. A
+    stand-in is `<binary>/fake`: its directory, not its file, names the binary."""
     real = query.run
 
     def run(argv, *, timeout, **rest):
-        hung = os.path.basename(argv[0]) == binary and word in argv[1:]
+        hung = pathlib.Path(argv[0]).parent.name == binary and word in argv[1:]
         return real(argv, timeout=seconds if hung else timeout, **rest)
 
     monkeypatch.setattr(query, "run", run)
@@ -896,15 +897,21 @@ def test_a_pool_that_cannot_be_asked_or_exported_is_said_and_not_guessed(
 
 @pytest.mark.parametrize("finishes", [True, False])
 def test_a_scrub_is_cancelled_at_its_deadline_and_the_pool_keeps_the_completion_it_had(
-    drives, finishes
+    drives, finishes, monkeypatch
 ):
     """A paused scrub survives the export and nothing resumes it; and a pool
-    whose scrub was cancelled must age into the overdue alert, not vanish."""
+    whose scrub was cancelled must age into the overdue alert, not vanish.
+    The check's deadline also pays every stand-in's interpreter start, so it is
+    one no load reaches; the hung wait alone ends at a short one, long before
+    its stand-in would answer."""
     pathlib.Path(drives.entry["scrub_file"]).write_text(
         "# HELP zfs_pool_last_scrub_timestamp x\n# TYPE zfs_pool_last_scrub_timestamp gauge\n"
         f'zfs_pool_last_scrub_timestamp{{pool="{POOLS}"}} 1000\n'
     )
+    drives.entry["check"]["timeout_sec"] = 3600
     drives.answers["zpool"]["wait"] = {} if finishes else {"sleep": 30}
+    if not finishes:
+        short_deadline(monkeypatch, "zpool", "wait")
     assert drives.run("check") == (0 if finishes else 1)
     assert bool(drives.ran("zpool", "-s")) == (not finishes) and drives.ran("zpool", "export") == [
         ["export", POOLS]
