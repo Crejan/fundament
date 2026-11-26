@@ -12,3 +12,4 @@ bound:
   - player_tls_cert
   - player_tls_root
   - player_max_waiting
+  - player_user_group

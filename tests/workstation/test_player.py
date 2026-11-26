@@ -26,8 +26,8 @@ SHA = "0" * 64
 CA = "site/ca/approvals"
 
 # The keys of the tools' example daemon settings (crates/p-layer/contrib/p-layer.toml), written
-# here rather than vendored; the role writes these two of the six the reader accepts.
-EXAMPLE_KEYS = {"socket", "sample_interval"}
+# here rather than vendored, and `user_group` as the tools settled it; the role writes these.
+EXAMPLE_KEYS = {"socket", "sample_interval", "user_group"}
 # The members of the tools' example service settings (crates/p-layer/contrib/player.json at
 # ab530d0), written here rather than vendored; the reader refuses an unknown member.
 SERVICE = {"host", "service_key", "used_dir", "listen", "tls_cert", "tls_key", "max_waiting",
@@ -80,7 +80,8 @@ def test_the_settings_the_role_renders_carry_exactly_the_keys_of_the_tools_examp
     bound = _bound(_site(tmp_path))
     settings = tomllib.loads(_render("p-layer.toml.j2", bound))
     assert set(settings) == EXAMPLE_KEYS
-    assert settings == {"socket": "/run/p-layer/p-layer.sock", "sample_interval": "1s"}
+    assert settings == {"socket": "/run/p-layer/p-layer.sock", "sample_interval": "1s",
+                        "user_group": "ent-rt-tuning"}
     service = json.loads(_render("player.json.j2", bound))
     assert set(service) == SERVICE and set(service["broker"]) == BROKER
     assert type(service["max_waiting"]) is int

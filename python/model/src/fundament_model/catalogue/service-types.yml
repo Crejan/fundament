@@ -740,6 +740,11 @@ player:
   # The root daemon; the service process `player service serve`; its certificate's daily renewal.
   units: [p-layer.service, p-layer-agents.service, p-layer-agents-setup.timer]
   agents: true
+  entitlements:
+    rt-tuning:
+      description: Have the root daemon change the scheduling of one's own threads.
+      brings:
+        - right: thread-scheduling
   params:
     # Whose agents may use it: identity groups, declared, never defaulted.
     groups: {type: list}

@@ -10,9 +10,11 @@
       - player_broker_address is match('[A-Za-z0-9.-]+:[0-9]+\Z')
       - player_ca_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
       - player_host_key_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*\Z')
+      - player_user_group is match('([a-z0-9]([a-z0-9-]*[a-z0-9])?)?\Z')
     fail_msg: >-
-      the service needs a host name of 1 to 64 of [A-Za-z0-9._-], the broker as host:port, and
-      the approvals CA's and the host key's public lines (Ed25519 or P-256)
+      the service needs a host name of 1 to 64 of [A-Za-z0-9._-], the broker as host:port, the
+      approvals CA's and the host key's public lines (Ed25519 or P-256), and user_group empty
+      or a group name (the daemon refuses to start on any other)
     quiet: true
 
 # Refuses a malformed release before anything is installed, then takes the archive; on a host

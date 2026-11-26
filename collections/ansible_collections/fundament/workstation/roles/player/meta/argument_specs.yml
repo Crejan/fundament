@@ -8,7 +8,7 @@ argument_specs:
         provider of a service of type player, in the order of the tools' install document.
         Refuses a malformed release, one without the service's units or a player built without
         the service, before it installs anything. Installs the daemon, its unit and settings
-        (validated by `player check`) and starts it; then makes the account player-svc, stops
+        (`user_group` among them, validated by `player check`) and starts it; then makes the account player-svc, stops
         until the hand-made TLS files are in place, refuses a host whose live host key is not
         the committed half, writes the service's settings and the approvals CA's public half,
         runs `player service setup --if-due`, installs the service's units and the renewal
@@ -80,6 +80,13 @@ argument_specs:
         type: int
         required: true
         description: Calls rated, waiting or performed at once. Bound.
+      player_user_group:
+        type: str
+        required: true
+        description: >-
+          The settings' `user_group`: the group whose members may have the daemon change the
+          scheduling of their own threads, the group of the entitlement that brings it; empty,
+          nobody. Bound.
       player_sample_interval:
         type: str
         default: 1s

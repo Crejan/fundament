@@ -69,6 +69,7 @@ from .entities import (
     SSH_FORWARDING_OPEN,
     Site,
 )
+from .entitlements import right_group
 from .errors import ModelError
 from .guests import (
     TUNNEL_ROLES,
@@ -3361,8 +3362,9 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
 def bind_player(site: Site, host: str) -> dict[str, Any]:
     """The root daemon's release and the service process's settings: the host's model name
     (the site file's, byte for byte), its listener, the broker's DNS name and port, the TLS
-    paths, the approvals CA's public line and the host key half the role compares the live
-    key with (doc/model/approvals.md)."""
+    paths, the approvals CA's public line, the host key half the role compares the live
+    key with (doc/model/approvals.md), and the group whose entitlement brings the right to
+    have the daemon change the scheduling of one's own threads."""
     require_host(site, host)
     svc = _service_on(site, host, "player")
     broker = approval_broker(site)
@@ -3389,4 +3391,6 @@ def bind_player(site: Site, host: str) -> dict[str, Any]:
         "player_tls_cert": svc.params["tls_cert"],
         "player_tls_root": svc.params["tls_root"],
         "player_max_waiting": svc.params["max_waiting"],
+        # The tools read an empty value as nobody, as they read no entitlement in force here.
+        "player_user_group": right_group(site, host, "thread-scheduling") or "",
     }
