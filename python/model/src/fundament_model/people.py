@@ -607,6 +607,26 @@ def full_root(site: Site) -> list[str]:
     return out
 
 
+def passwordless_grants(site: Site) -> list[str]:
+    """On a site without a directory, a grant on a converged host that asks for a password
+    (no `!authenticate`) to a group with a member who logs in by key only: sudo asks that
+    person for a password the person has not got. One line per grant and person; a person
+    with `login: none` logs in nowhere and is left out."""
+    if backend(site) != "local":
+        return []
+    placed = {g.name for h in sorted(site.hosts) if converged(site, h) for g in grants_on(site, h)}
+    out = []
+    for g in sorted(active_grants(site).values(), key=lambda g: g.name):
+        if g.name not in placed or not g.group or "!authenticate" in g.options:
+            continue
+        for p in sorted(persons(site), key=lambda p: p.login):
+            if g.group in (p.groups or ()) and p.login_method == "key":
+                out.append(f"grant {g.name}: person {p.login} logs in by key only and cannot "
+                           f"use it; sudo asks for a password (add !authenticate to the "
+                           "grant, or give the person a password login)")
+    return out
+
+
 def vpn_identity(site: Site, login: str) -> tuple[str, list[str]]:
     """site-ca: a VPN client certificate's subject and names for an enabled person: the
     login, and the mail address the IPsec peer identifies the person by (the person's own,

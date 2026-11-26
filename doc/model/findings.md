@@ -208,6 +208,14 @@ host of the class admits sources the service's own flows do not; one line per fl
 service and port, with the hosts and the sources beyond. Listed only.
 [policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints).
 
+<a id="finding-grant-asks-key-only-person"></a>
+### Grant that asks a key-only person for a password
+
+`people.passwordless_grants`: on a site without a directory, a grant placed on a converged
+host, without `!authenticate` in its options, to a group with a member whose `login` is
+`key`: sudo asks that person for a password the person has not got. One line per grant and
+person. Listed only. [people.md#grants](people.md#grants).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

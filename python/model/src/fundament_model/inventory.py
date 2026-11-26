@@ -28,7 +28,7 @@ from .load_storage import open_nfs_shares
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
 from .operations import tier_of
 from .params import SECRET_PLUGIN
-from .people import converged, directory_services, full_root, realm_member
+from .people import converged, directory_services, full_root, passwordless_grants, realm_member
 from .policy import idle_peer_routes, routed_segments, unadmitted_forwards
 from .profile_table import (
     CARRIER_KEY,
@@ -483,8 +483,9 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`host_key_findings`), the appliances whose tunnel source NAT nothing configures
     (`masquerade.tunnel_nat_unconfigured`), the rights in force that admit nobody
     (`entitlements.entitlement_findings`), the hosts whose rendered rules no firewall enforces
-    (`firewalls.firewall_findings`) and the service ports a flow to a class opens wider than the
-    service's flows (`firewalls.class_port_surplus`). One fact a role refuses several of its
+    (`firewalls.firewall_findings`), the service ports a flow to a class opens wider than the
+    service's flows (`firewalls.class_port_surplus`) and the grants that ask a key-only person
+    for a password (`people.passwordless_grants`). One fact a role refuses several of its
     inputs for, or a binding refuses with a finding's own text, is one line. The sources are
     `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
@@ -533,4 +534,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    unadmitted_forwards, idle_peer_routes, tunnel_nat_surplus,
                    carrier_key_findings, implicit_findings, host_key_findings,
                    tunnel_nat_unconfigured, entitlement_findings, firewall_findings,
-                   class_port_surplus)
+                   class_port_surplus, passwordless_grants)

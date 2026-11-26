@@ -306,6 +306,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
         ("No role writes the firewall", "no-firewall-role", "no role writes its firewall"),
         ("Firewall set off", "firewall-off", None)),
     "class_port_surplus": (("Class port surplus", "class-port-surplus", None),),
+    "passwordless_grants": (("Grants that ask a key-only person for a password",
+                             "grant-asks-key-only-person", None),),
 }
 
 
