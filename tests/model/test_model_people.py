@@ -221,6 +221,11 @@ SYSTEM = "is a system login or group of the distributions the product targets"
      f"account www-data: www-data {SYSTEM}"),
     ("catalogue/service-types.yml", "    wiki-mirror:\n", "    nobody:\n",
      "service type wiki command account nobody: nobody is a system login or group"),
+    # The player role's change socket group: a site group of that name would be the socket's.
+    ("persons.yml", "bob:\n", "player-change:\n",
+     "person player-change: player-change is a group of a product role"),
+    ("identity.yml", "directory-admins: {tier: builtin,", "player-change: {tier: builtin,",
+     "identity group player-change: player-change is a group of a product role"),
 ])
 def test_a_reserved_login_is_refused(copy, rel, old, new, problem):
     copy.replace(rel, old, new)

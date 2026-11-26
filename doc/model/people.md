@@ -77,7 +77,8 @@ uid a certificate names.
 - A person's login is never a system login: not root nor another login, group or prefix
   of the targeted distributions, not an account or command account any catalogue entry
   declares (whether or not the site activates it), and not a user the product's roles
-  create by a fixed name (`system-accounts.yml` `product`). All are refused at load
+  create by a fixed name (`system-accounts.yml` `product`), nor a group they create
+  (`product_groups`). All are refused at load
   ([System logins and groups](#system-logins-and-groups)); the uid floor
   `entities.FIRST_ID` keeps persons off system uids on every backend, a row without a pin
   included (the directory's and the provider's ranges start at the floor). A user a
@@ -488,8 +489,12 @@ packages' system users and groups), read by
   local one on a host is as broken as a local clash.
 - Its `product` list names the users the product's own roles create by a fixed
   name or a role default (the observability roles' users, `step`, `keycloak`,
-  `oauth2-proxy`, ...). It binds persons only, as do the accounts and command
-  accounts of inactive catalogue entries (`load_identity.product_accounts`).
+  `oauth2-proxy`, ...). It binds persons, and identity groups through the
+  users' private groups; the accounts and command accounts of inactive catalogue
+  entries bind persons only (`load_identity.product_accounts`).
+- Its `product_groups` list names the groups the product's roles create by a
+  fixed name beside those private groups (`player-change`, the player role's
+  change socket group). Neither a person nor an identity group takes one.
 
 Forced-command accounts are no system accounts: they are command accounts,
 checked against persons, accounts and groups like any other.

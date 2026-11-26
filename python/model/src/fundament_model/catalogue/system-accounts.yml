@@ -27,3 +27,7 @@ prefixes: [systemd-, _]
 product: [alertmanager, fundament-booking, keycloak, loki, node_exporter, oauth2-proxy,
           opnsense-git, page-svc, player-svc, prometheus, promtail, rlm, step,
           topology_exporter]
+# The groups the product's own roles create under a fixed name beside their accounts' private
+# groups (the player role's change socket group). A person's private group or an identity
+# group of that name would be the role's group.
+product_groups: [player-change]

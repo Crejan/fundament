@@ -993,8 +993,10 @@ base-passwd, RHEL's setup, the base image's sysusers users, and the
 that name is refused by the layout). A person, an account or a command
 account whose login is a system login or group (its private group would
 clash), and an identity group named like a system group (`staff`, `users`,
-`wheel` among them), are refused. The product owns the list; there is no
-override, a site renames.
+`wheel` among them), are refused; so are a person and an identity group named
+like a group a product role creates (`product_groups`, the player role's
+`player-change`), and an identity group named like a product role's user
+(`product`). The product owns the list; there is no override, a site renames.
 
 ### storage.yml
 

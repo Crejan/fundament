@@ -737,6 +737,12 @@ def check_identity(site: Site, backend: str) -> list[str]:
             owner = product.get(name, "a product role (catalogue/system-accounts.yml)")
             problems.append(f"person {name}: {name} is an account of {owner}; a person's "
                             "login is never one")
+    for name in sorted(set(site.persons) & system.product_groups):
+        problems.append(f"person {name}: {name} is a group of a product role "
+                        "(catalogue/system-accounts.yml); a person's private group is never one")
+    for name in sorted(set(groups) & (system.product | system.product_groups)):
+        problems.append(f"identity group {name}: {name} is a group of a product role "
+                        "(catalogue/system-accounts.yml)")
     for name in sorted(set(groups) & set(commanded)):
         problems.append(f"identity group {name}: named like the command account of "
                         f"{commanded[name]}")
