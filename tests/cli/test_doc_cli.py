@@ -141,6 +141,9 @@ def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page
     assert "None." in (out / "docs" / "reference" / "drift.md").read_text()
+    # A link out of the site directory is its text and path, never a dead link.
+    assert "its by-hand page (`../../example-two/doc/by-hand.md`)" in (
+        out / "docs" / "site" / "doc" / "by-hand.md").read_text()
 
 
 def test_drift_names_an_input_no_role_declares(tmp_path):

@@ -223,6 +223,23 @@ def _relink(text: str, source: str, page: str, available: set[str]) -> str:
     return "".join(p if i % 2 else _LINK.sub(one, p) for i, p in enumerate(parts))
 
 
+def site_page(source: Path, site_dir: Path) -> str:
+    """A site's page as it is, but for a relative link out of the site directory (to another
+    site of the repository, say), which the tree cannot carry: its text and the path, plain."""
+    root = site_dir.resolve()
+
+    def one(m: re.Match[str]) -> str:
+        label, target = m.groups()
+        if target.startswith("#") or re.match(r"[a-z][a-z0-9+.-]*:", target):
+            return m.group(0)
+        path = target.partition("#")[0]
+        if (source.parent / path).resolve().is_relative_to(root):
+            return m.group(0)
+        return f"{label} (`{path}`)"
+    parts = _FENCE.split(source.read_text())
+    return "".join(p if i % 2 else _LINK.sub(one, p) for i, p in enumerate(parts))
+
+
 def product_docs(doc: Path | None, available: set[str]) -> Pages:
     """The product's docs under `product/`, so the handbook's links stay inside the tree, and
     the schema file they link; none where no product docs are at hand. `available` are the
@@ -311,7 +328,7 @@ def pages(site: Site, site_dir: Path, findings: list[str],
     out.update(product_reference(env, collections, doc))
     product = product_docs(doc, set(out))
     out.update(product)
-    own = {path: src.read_text() for path, src in handwritten(site_dir).items()}
+    own = {path: site_page(src, site_dir) for path, src in handwritten(site_dir).items()}
     out.update(own)
     links = handbook.Links(p.removeprefix(handbook.PRODUCT) for p in product)
     out.update(site_handbook(env, site, site_dir, findings, collections, links,
