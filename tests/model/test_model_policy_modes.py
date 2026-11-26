@@ -122,9 +122,24 @@ def test_a_twin_finding_says_what_deleting_the_row_changes(copy_two):
                                   "action: allow}\n")
     assert _policy(copy_two.load().findings) == [
         "policy: flow lab-licence lies within implicit forward-cloud-license-any "
-        "(forward-internet); deleting lab-licence narrows the tunnel source NAT of appliance "
-        "fw, as implicit license-cloud-license-jump (license) renders in its place; keep "
-        "lab-licence if that is not meant"]
+        "(forward-internet); keep lab-licence: deleting it narrows the tunnel source NAT of "
+        "appliance fw, as implicit license-cloud-license-jump (license) renders in its place"]
+
+
+def test_twin_deletion_effect_names_a_lost_node_tunnel_destination(copy):
+    """A hand row from the node segment to a service its hub forwards from `any`: the row lies
+    within the forward's implicit flow, and every host and appliance rule admits the same
+    without it (the hub keeps the source, `any` holds the node pool). But a node tunnel takes
+    the flows whose source names its segment, and `any` names none: deleting the row takes the
+    service's address out of the booked nodes' routes, so the finding keeps the row."""
+    copy.replace("hosts/anchor1.yml", "classes: [managed]", "classes: [managed, incus-host]")
+    copy.replace("services.yml", "via: hv1, segment: admin, port: 16514, from: {segment: office}",
+                 "via: anchor1, segment: admin, port: 16514, from: any")
+    copy.append("policy.yml", "  nodes-logs: {from: {segment: nodes}, to: {service: logs, "
+                              "endpoints: [tls]}, action: allow}\n")
+    assert [f for f in _policy(copy.load().findings) if "flow nodes-logs " in f] == [
+        "policy: flow nodes-logs lies within implicit forward-logs-any (forward-internet); "
+        "keep nodes-logs: deleting it takes 192.0.2.66/32 out of the node tunnel of estate lab"]
 
 
 def test_a_deny_that_blocks_all_of_an_implicit_flow_is_a_finding_until_acknowledged(copy):

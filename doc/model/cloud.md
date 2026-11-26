@@ -126,6 +126,10 @@ group holding it) reach. Consumption is a flow, not a list: a site lets
 nodes reach a service by writing the flow, and the tunnel's routes follow.
 A broader source (`any`) or a host's own tunnel /32 contributes no
 destination, so a site-wide rule does not route every node everywhere.
+An implicit flow counts as a stated one: a forward whose `from` names the
+tunnel segment (or a group holding it) routes its service to the nodes; one
+from `any` does not, and a hand row from the tunnel segment is then the only
+route (the twin finding says so, [policy.md#duplicates-and-coverage](policy.md#duplicates-and-coverage)).
 
 ## Product types
 

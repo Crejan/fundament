@@ -1441,6 +1441,13 @@ def _hub_forwards(site: Site, host: str, tunnel: Any) -> list[dict[str, Any]]:
             for d in sorted(paths, key=ipaddress.ip_network)]
 
 
+def hub_forward_paths(site: Site, host: str) -> list[dict[str, Any]]:
+    """The hub's forward chain as its binding renders it (`_hub_forwards`), with the node
+    tunnel of the estate it anchors."""
+    estate = _hub_estate(site, host)
+    return _hub_forwards(site, host, node_tunnel(site, estate.name) if estate else None)
+
+
 def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
@@ -1467,7 +1474,7 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
         "cloud_hub_firewall_spoke_subnet": tunnel.prefix if tunnel is not None else Refusal(
             f"host {host}: no estate anchors on this host; the node pool has no prefix"),
         "cloud_hub_firewall_admin_sources": [p for p in admin_sources(site) if ":" not in p],
-        "cloud_hub_firewall_forward_allow": _hub_forwards(site, host, tunnel),
+        "cloud_hub_firewall_forward_allow": hub_forward_paths(site, host),
         "cloud_hub_firewall_metrics_sources": sorted(p for p in sources if ":" not in p),
     }
 

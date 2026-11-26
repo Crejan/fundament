@@ -4,10 +4,25 @@ A declared allow that holds an implicit flow takes its place (`derived.implicit_
 one that lies within an implicit flow is a twin finding. Whether deleting the row changes
 what is admitted is not read off the atoms: an implicit flow the row stood in for renders
 again, narrower or wider than the row, and a place renders an implicit flow differently
-than a declared one (nothing derived renders from behind a tunnel peer). So the site is
-re-derived without the row, and each place compares what its allow rules admit: every
-host on which a role writes the firewall (`masquerade.host_rules`, sources as they arrive)
-and every appliance that gateways a segment (its rule set and its tunnel source NAT).
+than a declared one (nothing derived renders from behind a tunnel peer), and some
+admissions follow who a flow's source names, not what it admits (a node tunnel takes the
+flows whose source names its segment: a flow from `any` feeds none). So the site is
+re-derived without the row, and every rendered admission a flow feeds is compared:
+
+- every host on which a role writes the firewall (`masquerade.host_rules`, sources as they
+  arrive; the lock's `host` lines);
+- every appliance that gateways a segment: its rule set and its tunnel source NAT (the
+  lock's `router` and `snat` lines);
+- every forward's DNAT rows (`policy.nat`; an Incus host's limit chain, the appliance's
+  forward and the lock's `dnat` lines read them), whose sources arrive through that NAT;
+- each estate's node tunnel destinations (`cloud.node_tunnel`), the booked nodes' routes;
+- each hub's forward chain (`bindings.hub_forward_paths`).
+
+Read off the flows and compared nowhere, since nothing enforces them as an admission: the
+controller's connection paths, the profile and binding switches that ask whether a port is
+reached, the findings, the handbook, the Aerleon export (the host and appliance rule sets in
+declared terms; on a host no role firewalls nothing applies it) and a cloud provider's
+ingress rules (no driver reads them).
 """
 
 from __future__ import annotations
@@ -29,12 +44,21 @@ NARROWS, WIDENS = "narrows", "widens"
 
 @dataclass(frozen=True)
 class Effect:
-    """What deleting the declared flow does: per place (`host <name>`, `appliance <name>`)
-    whether what it admits narrows or widens, and the implicit flows that render in the
-    row's place (name, kind)."""
+    """What deleting the declared flow does: per place (`host <name>`, `appliance <name>`,
+    `the DNAT of <host>`) whether what it admits narrows or widens, and the implicit flows
+    that render in the row's place (name, kind)."""
     places: tuple[tuple[str, str], ...]
     takers: tuple[tuple[str, str], ...]
     nat: tuple[tuple[str, str], ...] = ()  # (appliance, change) of its tunnel source NAT
+    # (place, change, items) of an admission that is a list: an estate's node tunnel (its
+    # destinations), a hub's forward chain (its paths); `items` what it loses or gains.
+    routes: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+
+    @property
+    def loses(self) -> bool:
+        """Deleting the row narrows some admission."""
+        return NARROWS in {c for _, c in (*self.places, *self.nat)} | {
+            c for _, c, _ in self.routes}
 
 
 def _keeps(key) -> bool:
@@ -120,7 +144,48 @@ def deletion_effect(site: Site, name: str) -> Effect:
             places.append((f"appliance {box}", change))
         nat += [(box, change) for change in sorted(_nat_change(
             tunnel_sources(site, box), tunnel_sources(other, box)))]
-    return Effect(tuple(places), takers, tuple(nat))
+    for host in sorted({f.via for s in site.services.values() for f in s.forwards}):
+        for change in sorted(_dnat_change(_dnats(site, host), _dnats(other, host))):
+            places.append((f"the DNAT of {host}", change))
+    return Effect(tuple(places), takers, tuple(nat), _routes(site, other))
+
+
+def _dnats(site: Site, host: str) -> dict[tuple, frozenset]:
+    """(service, segment, protocol, port) -> the prefixes each DNAT row of the host takes;
+    from anywhere as 0.0.0.0/0."""
+    from .policy import nat
+
+    return {(n.service, n.segment, n.proto, n.port): frozenset(
+        ipaddress.ip_network(s) for s in n.sources or ("0.0.0.0/0",))
+        for n in nat(site, host) if n.kind == "dnat"}
+
+
+def _dnat_change(before, after) -> set[str]:
+    def lost(old, new) -> bool:
+        return any(not any(s.subnet_of(t) for t in new.get(key, ()))
+                   for key, nets in old.items() for s in nets)
+
+    return {c for c, hit in ((NARROWS, lost(before, after)), (WIDENS, lost(after, before)))
+            if hit}
+
+
+def _routes(site: Site, other: Site) -> tuple[tuple[str, str, tuple[str, ...]], ...]:
+    """What each estate's node tunnel and each hub's forward chain lose or gain."""
+    from .bindings import hub_forward_paths
+    from .cloud import node_tunnel
+    from .firewalls import HUB_WRITER, firewall_role
+
+    def paths(found) -> set[str]:
+        return {f"path {s} to {row['dest']}" for row in found for s in row["from"]}
+
+    pairs = [(f"the node tunnel of estate {e}", set(node_tunnel(site, e).destinations),
+              set(node_tunnel(other, e).destinations)) for e in sorted(site.cloud.estates)]
+    pairs += [(f"the forward chain of hub {h}", paths(hub_forward_paths(site, h)),
+               paths(hub_forward_paths(other, h)))
+              for h in sorted(site.hosts) if firewall_role(site, h) == HUB_WRITER]
+    return tuple((place, change, tuple(sorted(items)))
+                 for place, old, new in pairs
+                 for change, items in ((NARROWS, old - new), (WIDENS, new - old)) if items)
 
 
 def _nat_change(before, after) -> set[str]:
@@ -147,11 +212,7 @@ def _and(items: list[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
-def effect_text(name: str, effect: Effect) -> str:
-    """The clause a finding ends in: nothing admitted changes, or where deleting the row
-    narrows or widens what is admitted and which implicit flows render in its place."""
-    if not effect.places and not effect.nat:
-        return f"delete {name}; that changes nothing admitted"
+def _parts(effect: Effect) -> list[str]:
     parts = []
     for change in (NARROWS, WIDENS):
         where = [p for p, c in effect.places if c == change]
@@ -160,11 +221,26 @@ def effect_text(name: str, effect: Effect) -> str:
         boxes = [b for b, c in effect.nat if c == change]
         if boxes:
             parts.append(f"{change} the tunnel source NAT of appliance {_and(boxes)}")
-    text = f"deleting {name} " + " and ".join(parts)
+        verb, way = ("takes", "out of") if change == NARROWS else ("adds", "to")
+        parts += [f"{verb} {', '.join(items)} {way} {place}"
+                  for place, c, items in effect.routes if c == change]
+    return parts
+
+
+def effect_text(name: str, effect: Effect) -> str:
+    """The clause a finding ends in: nothing admitted changes; or, where deleting the row
+    loses an admission, to keep it and what it would lose; or what it would only widen. Each
+    with the implicit flows that render in its place."""
+    parts = _parts(effect)
+    if not parts:
+        return f"delete {name}; that changes nothing admitted"
+    text = " and ".join(parts)
     if effect.takers:
         text += ", as implicit " + _and([f"{n} ({k})" for n, k in effect.takers]) + \
             " renders in its place"
-    return text + f"; keep {name} if that is not meant"
+    if effect.loses:
+        return f"keep {name}: deleting it {text}"
+    return f"deleting {name} {text}; keep {name} if that is not meant"
 
 
 @dataclass(frozen=True)
@@ -178,7 +254,9 @@ class Held:
     def places(self, change: str) -> list[str]:
         """Where the implicit flows alone would admit less (NARROWS) or more (WIDENS)."""
         return [p for p, c in self.effect.places if c == change] + [
-            f"the tunnel source NAT of appliance {b}" for b, c in self.effect.nat if c == change]
+            f"the tunnel source NAT of appliance {b}" for b, c in self.effect.nat if c == change
+        ] + [f"{place} ({', '.join(items)})" for place, c, items in self.effect.routes
+             if c == change]
 
     @property
     def text(self) -> str:

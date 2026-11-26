@@ -215,21 +215,36 @@ admits all.
   one implicit flow does not mean the row stands for nothing else: it may cover
   other implicit flows, which render themselves once it is gone, and a place may
   render the implicit flow less than its atoms say (nothing derived renders from
-  behind a tunnel peer). So the site is re-derived without the row
-  (`holders.deletion_effect`) and each place compares what its allow rules admit: every
-  host on which a role writes the firewall, as the source arrives there, every appliance
-  that gateways a segment, and that appliance's tunnel source NAT. The finding says
-  "delete X; that changes nothing admitted", or names the places where deleting it
-  narrows or widens what is admitted and the implicit flows that render in its place:
+  behind a tunnel peer), and some admissions follow who a flow's source names rather than
+  what it admits: a node tunnel takes the flows whose source names its segment, and `any`
+  names none. So the site is re-derived without the row (`holders.deletion_effect`) and
+  every rendered admission a flow feeds is compared: every host on which a role writes the
+  firewall, as the source arrives there; every appliance that gateways a segment, and its
+  tunnel source NAT; every forward's DNAT rows (an Incus host's limit chain and the lock's
+  `dnat` lines read them); each estate's node tunnel destinations; each hub's forward
+  chain. Together these are every line of `policy.lock`, compared by what it admits, since
+  each line names its flow. Read off the flows but compared nowhere, since nothing enforces
+  them: the controller's connection paths, the switches that ask whether a port is
+  reached, the findings, the handbook, the Aerleon export and a cloud provider's ingress
+  rules. The finding says "delete X; that changes nothing admitted". Where deleting the row
+  loses any admission it does not offer the deletion: it says "keep X" and what would be
+  lost, a node tunnel's destination or a hub's path by address; where it would only widen,
+  it says so and "keep X if that is not meant". Either names the implicit flows that render
+  in its place:
 
   ```
-  policy: flow lab-licence lies within implicit forward-cloud-license-any (forward-internet); deleting lab-licence narrows the tunnel source NAT of appliance fw, as implicit license-cloud-license-jump (license) renders in its place; keep lab-licence if that is not meant
+  policy: flow lab-licence lies within implicit forward-cloud-license-any (forward-internet); keep lab-licence: deleting it narrows the tunnel source NAT of appliance fw, as implicit license-cloud-license-jump (license) renders in its place
+  policy: flow nodes-logs lies within implicit forward-logs-any (forward-internet); keep nodes-logs: deleting it takes 192.0.2.66/32 out of the node tunnel of estate lab
   ```
 
-  Here the row passed two segments to the licence server; it also held the seat's licence
-  flow, which renders the seat's host alone. The appliance's filter is unchanged, since the
-  forward from `any` passes there too; its tunnel source NAT translates one host where it
-  translated the segments. An explicit `order: normal` is that effect too. Only a kind in auto
+  In the first the row passed two segments to the licence server; it also held the seat's
+  licence flow, which renders the seat's host alone. The appliance's filter is unchanged,
+  since the forward from `any` passes there too; its tunnel source NAT translates one host
+  where it translated the segments. In the second every host and appliance rule admits the
+  same without the row, since the hub keeps the source and `any` holds the node pool; but
+  the forward's flow from `any` gives the booked nodes no route, so the row is the only
+  thing that does. Naming the node segment in the forward's `from` gives its implicit flow
+  that source, and then deleting the row loses nothing. An explicit `order: normal` is that effect too. Only a kind in auto
   has twins: in check or manual the declared flow is the statement. A
   command account's caller flow is never a twin: it admits one forced
   command, a declared flow a session, and only the declared one is a path
@@ -429,7 +444,8 @@ take no place of their own while it stands ([Duplicates and coverage](#duplicate
 a deliberate wide row is no finding, so `fundament check` stays clean, and this list is where
 the site sees it. Each line names the held flows with their kinds and says, from the site
 re-derived without the row (`holders.held_rows`), whether the implicit flows alone would
-admit less (or more) at a place: a host, an appliance or its tunnel source NAT.
+admit less (or more) at a place: a host, an appliance or its tunnel source NAT, a DNAT, an
+estate's node tunnel or a hub's forward chain (those two with the destinations or paths).
 
 ```
 held: flow office-logs holds implicit forward-logs-office (forward); without office-logs less is admitted at host store

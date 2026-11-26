@@ -18,7 +18,8 @@ UFW = "fundament.linux.ufw_base"
 UFW_ENABLED = f"{UFW}.ufw_base_enabled"
 # A host whose firewall its own role writes, and the roles that write a container's from its
 # node.
-HOST_WRITERS = (UFW, "fundament.cloud.cloud_hub_firewall")
+HUB_WRITER = "fundament.cloud.cloud_hub_firewall"
+HOST_WRITERS = (UFW, HUB_WRITER)
 GUEST_WRITERS = ("fundament.virt.lxc_container", "fundament.virt.incus_container")
 _NOT_HOSTS = ("appliance", "device")
 
