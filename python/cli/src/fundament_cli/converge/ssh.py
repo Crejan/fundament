@@ -45,6 +45,9 @@ FIRST_USE = "first-use"  # no half, nothing carried: trusted on first use
 HASHED = "hashed-line-present"
 UNPROBED = "unprobed"  # a half or carried line, but the probe saw no key (ssh pins it)
 MISMATCH = "refused"  # the probe saw neither the half nor the carried line
+# A host with a half named by `--rekey` that presents neither: the key it presents is pinned
+# for this run only, so its converge can install the slot key (a reinstalled host).
+REKEY = "rekey"
 AGENT_PID = "agent.pid"
 # How long the agent may take to create its socket, and to exit on TERM.
 AGENT_START_SEC = 5.0
@@ -241,12 +244,13 @@ def _prints(lines) -> list[str]:
 
 
 def accepted(host: str, presented: list[str], halves: Mapping[str, list[str]],
-             carried: Mapping[str, list[str]]) -> tuple[str | None, str]:
+             carried: Mapping[str, list[str]], rekey: bool = False) -> tuple[str | None, str]:
     """Which key a host with a public half or a carried line presented to its probe, and
     a line saying so: HALF, PRE_DELIVERY (a host with a half on the line carried for this
     alias, never another's), CARRIED (no half, its carried line), UNPROBED when the probe
-    saw no key, None when it matches neither: an impostor, or a host whose key changed;
-    the run refuses it before the play. `presented` are fingerprints."""
+    saw no key, REKEY for a host with a half that `--rekey` names, None when it matches
+    neither: an impostor, or a host whose key changed; the run refuses it before the play.
+    `presented` are fingerprints."""
     if not presented:
         return UNPROBED, f"{host}: the probe saw no key; its connections stay strict"
     half, mine = _prints(halves.get(host, ())), _prints(carried.get(host, ()))
@@ -255,6 +259,9 @@ def accepted(host: str, presented: list[str], halves: Mapping[str, list[str]],
         return HALF, f"{host}: presents its public half"
     if shown & set(mine):
         return (PRE_DELIVERY if half else CARRIED), f"{host}: presents the line carried for it"
+    if rekey and half:
+        return REKEY, (f"{host} presented {', '.join(presented)}, accepted for this run only "
+                       "by --rekey; its converge installs its slot key")
     return None, (f"{host} presented {', '.join(presented)}, which is neither its public "
                   f"half ({', '.join(half) or 'none'}) nor the line carried for it "
                   f"({', '.join(mine) or 'none'})")
@@ -287,15 +294,25 @@ class KnownHosts:
         self.carried = _by_alias(text, model_hosts)
         self.hashed = any(_host_field(line).startswith("|1|") for line in text.splitlines())
 
+    def pin(self, host: str, keys: list[str]) -> None:
+        """Add `keys` (`key_of` keys) for `host` to this run's seed file, which is never
+        carried."""
+        alias_word(host, "known_hosts alias")
+        with open(self.run / SEED_HOSTS, "a", encoding="utf-8") as handle:
+            handle.writelines(f"{host} {key}\n" for key in keys)
+
     def merge_back(self, model_hosts: set[str], keys: dict, site_dir: Path,
-                   generated: Mapping[str, Mapping] | None = None) -> list[FirstContact]:
+                   generated: Mapping[str, Mapping] | None = None,
+                   drop: frozenset[str] = frozenset()) -> list[FirstContact]:
         """Write the model hosts' lines of the run's file into the carried file
-        (atomically; every other line stays as it was) and name each alias seen for the
-        first time, compared with its public half: the snapshot's (`site_dir`), else the
-        one the gate minted in this run (`generated`, the play report's public fields),
-        never the worktree."""
+        (atomically; every other line stays as it was), none of an alias in `drop` (its
+        probe showed its half, or it was rekeyed: the key carried before is not accepted
+        again), and name each alias seen for the first time, compared with its public half:
+        the snapshot's (`site_dir`), else the one the gate minted in this run (`generated`,
+        the play report's public fields), never the worktree."""
         path = self.run / KNOWN_HOSTS
         seen = _by_alias(path.read_text(encoding="utf-8"), model_hosts) if path.is_file() else {}
+        seen = {alias: lines for alias, lines in seen.items() if alias not in drop}
         source = self.state / KNOWN_HOSTS
         text = source.read_text(encoding="utf-8") if source.is_file() else ""
         kept = [line for line in text.splitlines() if _host_field(line) not in model_hosts]
@@ -358,9 +375,15 @@ def strict_lines(host: str, value: bytes | str) -> list[str]:
 
 def scan(run: Path, tools: dict[str, str], host: str, address: str,
          timeout: float = 30.0) -> list[str]:
-    """The fingerprints a play target presents, read through its carrier with key exchange
+    """The fingerprints of `scan_keys`."""
+    return [fingerprint(k) for k in scan_keys(run, tools, host, address, timeout)]
+
+
+def scan_keys(run: Path, tools: dict[str, str], host: str, address: str,
+              timeout: float = 30.0) -> list[str]:
+    """The keys (`key_of`) a host presents, read through its block's hop with key exchange
     only (authentication fails after the key is recorded); the file is never trusted. The
-    hop to the carrier is the block's ProxyCommand, which authenticates through the run's
+    hop to a carrier is the block's ProxyCommand, which authenticates through the run's
     agent: the agent must hold the key before a scan."""
     scan_dir = run / "scan"
     scan_dir.mkdir(mode=0o700, exist_ok=True)
@@ -375,7 +398,7 @@ def scan(run: Path, tools: dict[str, str], host: str, address: str,
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
                        env=tool_env(os.environ, socket_dir(run) / AGENT), check=False)
         text = file.read_text(encoding="utf-8") if file.is_file() else ""
-        return [fingerprint(k) for line in text.splitlines() if (k := key_of(line))]
+        return [k for line in text.splitlines() if (k := key_of(line))]
     except subprocess.TimeoutExpired:
         return []
     finally:

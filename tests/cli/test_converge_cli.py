@@ -487,6 +487,32 @@ def test_an_impostor_is_refused_before_the_play(world, fake_child, monkeypatch, 
     assert list((world["state"] / "run").iterdir()) == []
 
 
+def test_rekey_accepts_one_named_host_once(world, fake_child, monkeypatch, capsys):
+    """A reinstalled host presents neither its half nor its carried line: --rekey pins the
+    presented key in that run's seed only and drops the old line; the next run without it
+    refuses the same key; a host without a half cannot be rekeyed."""
+    from fundament_cli.converge import ssh
+
+    commit_half(world, "anchor1")
+    old = carry(world, "anchor1")
+    fresh = SshKey().generate({})[1].fields["public_key"]
+    presenting(monkeypatch, fresh)
+    monkeypatch.setattr(ssh, "scan_keys", lambda run, tools, host, address: [ssh.key_of(fresh)])
+    assert converge(str(world["site"]), "--limit", "anchor1", "--rekey", "anchor1") == 0
+    assert f"anchor1 {ssh.key_of(fresh)}\n" in seen(world)["seed"]
+    rep = report_of(world)
+    assert rep["host_trust"]["anchor1"] == "rekey" and rep["delivery_pending"] == ["anchor1"]
+    assert ssh.fingerprint(ssh.key_of(fresh)) in rep["probes"][0]["line"]
+    assert old.split()[1] not in (world["state"] / "known_hosts").read_text()
+    assert "host key delivery pending" in capsys.readouterr().err
+    (world["state"] / "seen.json").unlink()
+    assert converge(str(world["site"]), "--limit", "anchor1") == 3
+    assert "anchor1 presented SHA256:" in capsys.readouterr().err
+    assert converge(str(world["site"]), "--limit", "anchor1", "--rekey", "hv1") == 2
+    assert "--rekey hv1: not a host this run connects to with a committed public half" in \
+        capsys.readouterr().err
+
+
 
 
 # -- fundament play ------------------------------------------------------------------------

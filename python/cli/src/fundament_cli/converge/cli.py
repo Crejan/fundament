@@ -1,4 +1,5 @@
-"""`fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]`
+"""`fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
+[--rekey HOST]`
 
 Runs the product's `converge.yml` against the site, with a configuration and environment
 the runner fixes (nothing from `ANSIBLE_*`, `ansible.cfg`, `~/.ansible` or `PYTHON*`), the
@@ -90,6 +91,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--diff", action="store_true",
                    help="show what templates, copies and line edits change")
     p.add_argument("--no-hubs", action="store_true", help="do not refresh the limit's hubs")
+    p.add_argument("--rekey", metavar="HOST",
+                   help="accept the key this one host presents, for this run only (a "
+                        "reinstalled host; check its fingerprint out of band)")
     return p
 
 
@@ -238,11 +242,13 @@ def contacted(inv, hosts) -> list[str]:
     return out
 
 
-def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts) -> list[str]:
+def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts,
+           rekey: str | None = None) -> list[str]:
     """Each contacted host with a public half or a carried line, probed before any task
     (key exchange only, the scan file never trusted): which key it presents decides its
     trust word; a key that is neither its half nor the line carried for its alias names
-    it in the returned list, so a changed key stops the run before the play."""
+    it in the returned list, so a changed key stops the run before the play. The host
+    `rekey` names is pinned on the key it presents, in this run's seed only."""
     from . import ssh
 
     reachable = ssh.ssh_hosts(inv)
@@ -253,8 +259,13 @@ def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts) -> list[st
         if host not in reachable:  # no ssh: nothing to probe, the pre-flight decides
             facts["host_trust"][host] = ssh.UNPROBED
             continue
-        prints = ssh.scan(run, tools, host, reachable[host]["ansible_host"])
-        word, line = ssh.accepted(host, prints, halves, known.carried)
+        presented = ssh.scan_keys(run, tools, host, reachable[host]["ansible_host"]) \
+            if host == rekey else None
+        prints = ([ssh.fingerprint(k) for k in presented] if presented is not None
+                  else ssh.scan(run, tools, host, reachable[host]["ansible_host"]))
+        word, line = ssh.accepted(host, prints, halves, known.carried, rekey=host == rekey)
+        if word == ssh.REKEY:
+            known.pin(host, presented)
         facts["probes"].append({"host": host, "fingerprints": prints,
                                 "accepted": word or "none", "line": line})
         facts["host_trust"][host] = word or ssh.MISMATCH
@@ -300,11 +311,13 @@ class Context:
 @dataclass(frozen=True)
 class Plan:
     """What differs between the verbs: the hosts whose empty host-key slot stops the run, those
-    whose key is decided and probed before the play, the run files, the child's command."""
+    whose key is decided and probed before the play, the run files, the child's command, the
+    host whose presented key this run accepts (`--rekey`)."""
     hosts: Sequence[str]
     probed: Sequence[str]
     write: Callable[[Path], None]
     argv: Callable[[Path], list[str]]
+    rekey: str | None = None
 
 
 def run_playbook(site_text: str, facts: dict[str, Any],
@@ -388,6 +401,10 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             known = prepared
             modes, words = ssh.trust(keys, strict, halves, known.carried, known.hashed)
             reach = contacted(inv, plan.probed)
+            if plan.rekey is not None and not (plan.rekey in reach and halves.get(plan.rekey)):
+                raise Refused(f"--rekey {plan.rekey}: not a host this run connects to with a "
+                              "committed public half; a host without one is trusted on first "
+                              "use once its carried line is removed (`ssh-keygen -R`)")
             facts["host_trust"] = {h: words[h] for h in reach if h in words}
             facts["first_use"] = [h for h, w in facts["host_trust"].items()
                                   if w == ssh.FIRST_USE]
@@ -405,7 +422,10 @@ def run_playbook(site_text: str, facts: dict[str, Any],
                     for h, ref in empty]
                 raise Missing("play target host key(s) not imported: "
                               + ", ".join(h for h, _ in empty))
-            if refused := _probe(run, tools, inv, reach, modes, halves, known, facts):
+            refused = _probe(run, tools, inv, reach, modes, halves, known, facts, plan.rekey)
+            facts["delivery_pending"] = [p["host"] for p in facts["probes"]
+                                         if p["accepted"] in (ssh.PRE_DELIVERY, ssh.REKEY)]
+            if refused:
                 raise HostKeyRefused(
                     "host key(s) refused before the play (exit 3): " + "; ".join(refused))
             child = subprocess.Popen(plan.argv(run), env=child_env(os.environ, run), cwd=run)
@@ -424,9 +444,12 @@ def run_playbook(site_text: str, facts: dict[str, Any],
                 signal.signal(s, signal.SIG_IGN)
             _stop(child)
             if known is not None:  # first-contact evidence survives every exit path
+                # Only a probe's evidence drops a carried line, never the word planned for it.
+                drop = frozenset(p["host"] for p in facts.get("probes", [])
+                                 if p["accepted"] in (ssh.HALF, ssh.REKEY))
                 try:
                     facts["first_contacts"] = [vars(c) for c in known.merge_back(
-                        set(site.hosts), keys, snap, generated)]
+                        set(site.hosts), keys, snap, generated, drop)]
                 except Exception as exc:  # reported; never replaces the run's own error
                     merge_failed = True
                     facts.setdefault("refusals", []).append(
@@ -445,6 +468,10 @@ def converge(args, facts: dict[str, Any]) -> int:
     from . import targets
 
     check_tags(args.tags)
+    if args.rekey is not None:
+        from .ssh import alias_word
+
+        alias_word(args.rekey, "--rekey")
     facts["check"] = args.check
     facts["diff"] = args.check or args.diff
 
@@ -475,7 +502,7 @@ def converge(args, facts: dict[str, Any]) -> int:
 
         return Plan(chosen.hosts, run_hosts, write,
                     lambda run: child_argv(run, check=args.check, diff=args.diff,
-                                           tags=args.tags))
+                                           tags=args.tags), args.rekey)
 
     return run_playbook(args.site_dir, facts, plan_of)
 

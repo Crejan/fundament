@@ -23,6 +23,7 @@ ACCEPTED = {
     ssh.UNPROBED: "its public half or carried line, strict (the probe saw no key)",
     ssh.MISMATCH: "none: it presents neither its public half nor its carried line; "
                   "refused before the play",
+    ssh.REKEY: "the key it presented, for this run only (--rekey)",
 }
 
 
@@ -90,6 +91,10 @@ def text(report: dict[str, Any]) -> str:
         lines.append(f"host key accepted for {host}: {ACCEPTED.get(word, word)}")
     for probe in report.get("probes", []):
         lines.append(f"probe: {probe['line']}")
+    if report.get("delivery_pending"):
+        lines.append("host key delivery pending (the host presents another key than its slot's; "
+                     "its converge installs the slot key): "
+                     + ", ".join(report["delivery_pending"]))
     for contact in report.get("first_contacts", []):
         match = {True: "matches its public half", False: "DIFFERS from its public half",
                  None: "no public half to compare"}[contact["matches_public"]]

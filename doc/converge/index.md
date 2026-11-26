@@ -12,6 +12,7 @@ what its Makefile used to glue together is `fundament check`.
 fundament check [SITE_DIR] [--roles-out FILE]
 fundament secret [SITE_DIR] <op> ...
 fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
+                   [--rekey HOST]
 fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
 fundament doc [SITE_DIR] [--out DIR] [--build]
 fundament doc --reference-only [--out DIR] [--build]
@@ -197,6 +198,7 @@ loads from outside the installed release and the site checkout. Code:
 
 ```
 fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
+                   [--rekey HOST]
 ```
 
 The parser is closed: any other argument (`-e`, `-i`, a vault or connection flag)
@@ -580,26 +582,35 @@ files:
 |---|---|---|---|
 | Play target with a slot value | strict, seed file only | its imported slot value | `slot` |
 | Managed host with a public half | strict, seed then carried | its half, or the line carried for its alias | `half`, `carried-pre-delivery`, `unprobed`, `refused` |
+| The host `--rekey` names, presenting neither | strict, seed then carried | the key it presented, pinned in this run's seed | `rekey` |
 | Managed host without a half, a line carried | `accept-new`, carried first | the carried line | `carried`, `unprobed`, `refused` |
 | Managed host without a half, nothing carried | `accept-new`, carried first | the first key it presents | `first-use`, `hashed-line-present` |
 | Play target without a slot value | scanned, refused with exit 3 | nothing | - |
 
-A host with a half accepts the carried line because an adopted host keeps its own key
-until host-key delivery installs the generated one.
+A host with a half accepts the carried line because a host keeps the key it was born with
+until its converge installs the slot's (`fundament.linux.ssh_host_key`); the report lists
+such hosts as `host key delivery pending`. A probe that shows the half drops the host's
+carried line at the merge, so the key from before delivery is never accepted again.
 
 **The probe.** Each contacted host with a half or a carried line gets a key exchange
 before the child starts, public-key authentication off. Neither half nor line matches:
 `refused`, exit 3, naming the fingerprints. Without the probe an impostor fails only at
 its first task, after the play started.
 
-**After a reinstall** check the new key out of band, then
+**After a reinstall** the host presents a new key, neither its half nor its carried line:
+the probe refuses it. Check the new key out of band (the console, `ssh-keygen -lf
+/etc/ssh/ssh_host_ed25519_key.pub` on the host), then converge that host once with
 
 ```
-ssh-keygen -R <host> -f <state>/known_hosts
+fundament converge SITE_DIR --limit <host> --rekey <host>
 ```
 
-and commit its new public half. For a play target, after checking the scanned
-fingerprint:
+`--rekey` names one host with a committed half. Its probe's key is pinned in this run's
+seed only (trust word `rekey`, the fingerprint on the probe's report line), its carried line
+is dropped, and its converge installs the slot key, so the half is true again. The next run
+without the flag accepts the half only. A host without a half is trusted on first use once
+`ssh-keygen -R <host> -f <state>/known_hosts` removed its line. For a play target, after
+checking the scanned fingerprint:
 
 ```
 fundament secret SITE_DIR put <host-key ref> --from-file <file>
@@ -685,7 +696,8 @@ by phase, then name; contradicting orders are refused.
 The callback `fundament.core.report` keeps the pre-flight's refusals and warnings, the gate's
 public fields, the first `fundament_exit` and the recap per host, in `play.json`. The runner
 adds site, commit, product versions, targets, `mode: check (diff)` under `--check` (`mode: diff` under `--diff` alone), hubs, refusals,
-per contacted host the key its connections accept, the probes, first contacts, scans with the import to make, the public files
+per contacted host the key its connections accept, the probes, the hosts whose host key
+delivery is pending (`carried-pre-delivery` or `rekey`, a run line, not a load finding), first contacts, scans with the import to make, the public files
 to commit and the hosts trusted on first use, and writes `report.json` and `report.txt`, with the
 text to stderr. `report.text` escapes control characters, so site text cannot drive the terminal
 or forge a line. The store's walk warning at half the bound appears here too.

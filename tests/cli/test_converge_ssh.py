@@ -278,6 +278,26 @@ def test_the_probe_comparison():
                     f"({fp(half_blob)}) nor the line carried for it ({fp(old_blob)})")
     assert ssh.accepted("hv1", [fp(old_blob)], halves, {})[0] is None
     assert ssh.accepted("hv1", [], halves, carried)[0] == ssh.UNPROBED
+    # --rekey takes a key only from a host with a half, and never over its half or line.
+    assert ssh.accepted("hv1", [fp(impostor_blob)], halves, carried, rekey=True)[0] == ssh.REKEY
+    assert ssh.accepted("hv1", [fp(half_blob)], halves, carried, rekey=True)[0] == ssh.HALF
+    assert ssh.accepted("jump", [fp(impostor_blob)], halves, {"jump": [f"jump {old}"]},
+                        rekey=True)[0] is None
+
+
+def test_delivered_host_drops_its_carried_line(tmp_path, site):
+    """A host whose probe showed its half loses the line carried from before delivery; every
+    other line stays."""
+    state, run = tmp_path / "state", tmp_path / "run"
+    state.mkdir()
+    run.mkdir()
+    old, _ = key_line()
+    kept, _ = key_line()
+    (state / "known_hosts").write_text(f"hv1 {old}\njump {kept}\n")
+    kh = ssh.KnownHosts(run, state)
+    kh.prepare([], set(site.hosts))
+    kh.merge_back(set(site.hosts), host_keys(site), tmp_path, drop=frozenset({"hv1"}))
+    assert (state / "known_hosts").read_text() == f"jump {kept}\n"
 
 
 # -- the runner's own ssh tools run in the scrubbed environment -----
