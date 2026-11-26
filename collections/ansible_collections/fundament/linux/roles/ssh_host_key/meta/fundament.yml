@@ -1,0 +1,5 @@
+---
+# Options the profile row's binding (bind_ssh_host_key) alone sets; no level may.
+bound:
+  - ssh_host_key_ref
+  - ssh_host_key_public

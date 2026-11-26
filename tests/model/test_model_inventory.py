@@ -93,6 +93,21 @@ def test_host_keys_and_the_become_password(site, second, copy):
     assert host_keys(copy.load())["hv1"] == HostKey("host/jump/ssh-host-key", True)
 
 
+def test_managed_host_binds_its_own_host_key_slot(site, second, sites_dir):
+    """The ref the role installs from is the host's own slot; the half it writes and every
+    pin reads is the committed one; without a committed half the input is refused."""
+    from fundament_model.bindings import Refusal, bind_ssh_host_key
+
+    half = (sites_dir / "example-two" / "public" / "host" / "hv1" / "ssh-host-key.pub").read_text()
+    bound = bind_ssh_host_key(second, "hv1")
+    assert bound == {"ssh_host_key_ref": "host/hv1/ssh-host-key",
+                     "ssh_host_key_public": " ".join(half.split()[:2])}
+    refused = bind_ssh_host_key(site, "jump")
+    assert refused["ssh_host_key_ref"] == "host/jump/ssh-host-key"
+    assert isinstance(refused["ssh_host_key_public"], Refusal)
+    assert "public/host/jump/ssh-host-key.pub is missing" in refused["ssh_host_key_public"].why
+
+
 def test_hubs_of_a_host(site, second):
     assert hubs_of(site, "desk1") == (
         Hub("dir1", ("identity",)),  # a realm member

@@ -1,0 +1,89 @@
+---
+# ssh_host_key: the host presents the key of its slot, so the site's committed public half,
+# which the run, the cluster's known_hosts and the broker pin, is true by construction.
+
+- name: Refuse inputs outside the model's grammar
+  ansible.builtin.assert:
+    that:
+      - ssh_host_key_ref is match('^host/[A-Za-z0-9][A-Za-z0-9-]*/ssh-host-key\\Z')
+      - ssh_host_key_public is match(ssh_host_key_line)
+    fail_msg: >-
+      ssh_host_key_ref must be a host's ssh-host-key slot and ssh_host_key_public one
+      `ssh-ed25519 <key>` line: {{ ssh_host_key_ref }}
+
+# The one task that holds the private half: the action compares by keyed digest, writes only
+# on a difference and returns no content.
+- name: Install the host key from its slot
+  fundament.core.secret_file:
+    ref: "{{ ssh_host_key_ref }}"
+    dest: /etc/ssh/ssh_host_ed25519_key
+    owner: root
+    group: root
+    mode: "0600"
+    on_differ: replace
+  register: ssh_host_key_private
+  notify: "ssh_host_key: check and reload sshd"
+
+- name: Say that the real run switches the host key
+  ansible.builtin.debug:
+    msg: "host key switch pending: the real run installs the slot key and reloads sshd"
+  when: ansible_check_mode and ssh_host_key_private is changed
+  changed_when: true
+
+- name: Write its public half
+  ansible.builtin.template:
+    src: host-key.pub.j2
+    dest: /etc/ssh/ssh_host_ed25519_key.pub
+    owner: root
+    group: root
+    mode: "0644"
+
+# The certificate names the replaced key; without it ssh_host_cert signs the new one.
+- name: Remove the certificate of the replaced key
+  ansible.builtin.file:
+    path: /etc/ssh/ssh_host_ed25519_key-cert.pub
+    state: absent
+  when: ssh_host_key_private is changed
+  notify: "ssh_host_key: check and reload sshd"
+
+# sshd -t needs the privilege separation directory, which only a running sshd creates.
+- name: Create sshd's runtime directory for the validation
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# sshd -t loads the key the drop-in names, so the key comes first; in a dry run that has not
+# written it the validation is skipped.
+- name: Make sshd present this one key
+  ansible.builtin.template:
+    src: host-key.conf.j2
+    dest: /etc/ssh/sshd_config.d/02-host-key.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  when: not (ansible_check_mode and ssh_host_key_private is changed)
+  notify: "ssh_host_key: check and reload sshd"
+
+# HostKey accumulates: a stock configuration that names other keys keeps presenting them.
+- name: Read the host keys sshd loads
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T]
+  check_mode: false
+  changed_when: false
+  register: ssh_host_key_effective
+  when: not (ansible_check_mode and ssh_host_key_private is changed)
+
+- name: Require the slot key to be the only one
+  ansible.builtin.assert:
+    that: >-
+      ssh_host_key_effective.stdout_lines | select('match', '^hostkey ') | list
+      == ['hostkey ' ~ ssh_host_key_path]
+    fail_msg: >-
+      sshd loads {{ ssh_host_key_effective.stdout_lines | select('match', '^hostkey ')
+      | map('regex_replace', '^hostkey ', '') | join(', ') }}; another HostKey line in the
+      sshd configuration presents a key the site does not pin: remove it
+  when: not (ansible_check_mode and ssh_host_key_private is changed)

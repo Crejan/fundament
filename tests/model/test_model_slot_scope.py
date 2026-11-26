@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from fundament_model import ModelError, host_slots, inventory, run_slots
+from fundament_model import ModelError, host_keys, host_slots, inventory, run_slots
 from fundament_model.inventory import lookup_expression
 from fundament_model.params import lookup_shaped
 from fundament_model.secret_slots import derive
@@ -23,6 +23,17 @@ def test_host_slots_are_the_hosts_own_its_services_and_its_carried_accounts(site
         "account/svc-desktops/keytab"}
     assert not any(ref.startswith(("site/", "person/", "host/hv1/"))
                    for ref in host_slots(site, "jump"))
+
+
+@pytest.mark.parametrize("fixture", ["site", "second"])
+def test_host_reads_no_other_hosts_host_key(request, fixture):
+    """ssh_host_key's slot is in its own host's scope and in no other host's."""
+    site = request.getfixturevalue(fixture)
+    keys = {h: k.ref for h, k in host_keys(site).items() if k.public}
+    for host in keys:
+        scope = host_slots(site, host)
+        assert keys[host] in scope
+        assert not {ref for other, ref in keys.items() if other != host} & scope, host
 
 
 def test_a_pointer_is_in_scope_as_derived_and_as_resolved(site):

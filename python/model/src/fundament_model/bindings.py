@@ -3194,6 +3194,23 @@ def ca_names(site: Site, host: str) -> list[str]:
     return list(dict.fromkeys([host, *own]))
 
 
+def bind_ssh_host_key(site: Site, host: str) -> dict[str, Any]:
+    """The host's own ssh-host-key slot, a pointer resolved, and its committed public half
+    as `ssh-ed25519 <key>`: the key the role installs is the one every pin names."""
+    from .secret_slots import host_keys
+
+    require_host(site, host)
+    key = host_keys(site).get(host)
+    if key is None or not key.public:
+        raise ModelError([f"host {host}: no generated ssh-host-key slot; ssh_host_key runs on "
+                          "a managed host only"])
+    half = _host_key_line(site, host)
+    if not isinstance(half, Refusal) and not half.startswith("ssh-ed25519 "):
+        half = Refusal(f"host {host}: public/host/{host}/ssh-host-key.pub is {half.split()[0]}; "
+                       "ssh_host_key installs Ed25519 only")
+    return {"ssh_host_key_ref": key.ref, "ssh_host_key_public": half}
+
+
 def bind_ssh_host_cert(site: Site, host: str) -> dict[str, Any]:
     """The principals of the host's SSH host certificate: every name a client reaches it by."""
     return {"ssh_host_cert_principals": ca_names(site, host)}

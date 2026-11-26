@@ -1,0 +1,16 @@
+---
+# The whole configuration is tested before the reload, and a reload never stops a listening
+# sshd: it re-executes and loads the host key anew, while open sessions, the run's own
+# master connection among them, stay.
+
+- name: "ssh_host_key: test the sshd configuration"
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -t]
+  changed_when: false
+  listen: "ssh_host_key: check and reload sshd"
+
+- name: "ssh_host_key: reload sshd"
+  ansible.builtin.systemd_service:
+    name: "{{ ssh_host_key_sshd_unit[ansible_facts['os_family']] }}"
+    state: reloaded
+  listen: "ssh_host_key: check and reload sshd"

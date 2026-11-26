@@ -1,0 +1,8 @@
+---
+# Product constants, not inputs (role vars outrank host vars).
+ssh_host_key_path: /etc/ssh/ssh_host_ed25519_key
+# The public half as the binding emits it: Ed25519, type and key, no comment.
+ssh_host_key_line: '^ssh-ed25519 [A-Za-z0-9+/]+={0,2}\Z'
+ssh_host_key_sshd_unit:
+  Debian: ssh
+  RedHat: sshd

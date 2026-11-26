@@ -1,0 +1,22 @@
+---
+# Every input of ssh_host_key; both are bound.
+argument_specs:
+  main:
+    short_description: The host's SSH host key from its slot
+    description:
+      - Installs the private half of the host's ssh-host-key slot as the Ed25519 host key
+        (fundament.core.secret_file, compared by keyed digest, no content returned), writes
+        its public half from the site's committed file, removes a host certificate that
+        names a replaced key, and makes sshd present this one key through a drop-in. sshd
+        reloads after an explicit sshd -t.
+    options:
+      ssh_host_key_ref:
+        type: str
+        required: true
+        description: The host's ssh-host-key slot ref, a pointer resolved; its private half
+          is read by secret_file only. Bound.
+      ssh_host_key_public:
+        type: str
+        required: true
+        description: The slot's committed public half, `ssh-ed25519 <key>`; refused while
+          the site holds none. Bound.
