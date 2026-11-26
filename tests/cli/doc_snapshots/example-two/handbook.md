@@ -205,6 +205,7 @@ task:
 - A new controller (`operate/new-controller.md`)
 - Build or change a site: which existing thing to use (`operate/build-site.md`); look in [the catalogue](reference/catalogue/index.md) first
 - The site's hand-written pages (`operate/site-pages.md`)
+- Take over an appliance (`operate/appliance-takeover.md`)
 <!-- operations.md -->
 # Operations
 
@@ -226,14 +227,7 @@ One host, with the hubs whose data includes it ("Refreshes": the run converges t
 unless `--no-hubs`; "Not refreshed": hubs no converge reaches, which take the change from their
 own play). A `--limit` also takes a class.
 
-| Host | Tier | Command | Refreshes | Not refreshed |
-|---|---|---|---|---|
-| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example-two --limit hv1` |  | fw (dhcp, router) |
-| [hv2](hosts/hv2.md) | hypervisor | `fundament converge example-two --limit hv2` | hv1 (dns) | fw (dhcp, router) |
-| [store](hosts/store.md) | storage | `fundament converge example-two --limit store` |  | fw (dhcp, router) |
-| [jump](hosts/jump.md) | shared | `fundament converge example-two --limit jump` |  | fw (dhcp, router) |
-| [quorum](hosts/quorum.md) | shared | `fundament converge example-two --limit quorum` | hv1 (dns) | fw (dhcp, router) |
-| [desk1](hosts/desk1.md) | client | `fundament converge example-two --limit desk1` |  | fw (dhcp, router) |
+None.
 
 A run refuses these hosts as targets until the model gives them a connection:
 
@@ -243,44 +237,53 @@ No run reaches probe, rlm, ups1: parked, a device, or without the `managed` clas
 
 ## Plays outside the converge
 
-**The appliance fw.** No converge touches it; its policy comes from its own play:
+**The appliance fw.** No converge touches it; its policy comes from its own play.
+It is not disposable: the play refuses to write it without
+`-e opnsense_converge_target_confirmed=fw`, the confirmation below.
+Taking over a running one: Take over an appliance (`operate/appliance-takeover.md`).
 
 ```
 fundament play example-two network.opnsense_converge -e fundament_firewall=fw --check
 fundament play example-two network.opnsense_converge -e fundament_firewall=fw -e opnsense_converge_target_confirmed=fw
 ```
 
-## Lifecycle playbooks
+## Playbooks
 
-The playbooks of the collections this site runs, as `fundament play --list` names them; each
-runs as `fundament play example-two <playbook> -e ...` with what its collection's page names.
-Listed by collection; a playbook may not apply to this site's backend.
+The playbooks that apply to this site, as `fundament play --list` names them: one whose roles
+a host of the site carries, one that targets the providers of a service type the site has, and
+a controller-side one of a collection the site runs. Each runs as
+`fundament play example-two <playbook> -e ...` with what its collection's page names; a
+controller-side one may not apply to this site's backend.
+
+### Build or install
 
 | Playbook | What it does |
 |---|---|
-| enroll.bmc_setup | First setup of a BMC host over Redfish, from the controller; the host needs no OS. |
 | enroll.enroll | One-time setup of a machine after its install, before its first converge: disarm, interface names, the install passphrase replaced by the host's, the TPM binding, the MOK import. |
-| enroll.pxe_disarm | Remove a host's armed files and per-host user-data; the same tasks enroll runs first. |
 | enroll.pxe_install | Arm one host for an autoinstall on its next network boot; the flag stays until enroll or pxe_disarm. |
+| linux.mok_enroll | Queue the MOK import of one host; a reboot through MokManager follows by hand. |
+| storage.setup_zfs_pool | Creates one declared pool: never part of a converge. |
+
+### Converge
+
+| Playbook | What it does |
+|---|---|
+| linux.site_roles | Runs the site roles of one play target on its carrier, against the target over ssh. |
+| network.opnsense_converge | The appliance's policy from the model. |
+
+### Lifecycle
+
+| Playbook | What it does |
+|---|---|
+| enroll.pxe_disarm | Remove a host's armed files and per-host user-data; the same tasks enroll runs first. |
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
 | identity.ca_revoke | Revoke at the online signer: one serial, or every certificate still valid of a person. |
 | identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
 | identity.export_realm | Read-only capture of the live realm into `dest` on the controller, for a diff. |
-| identity.hbac_enforce | Turns the scoped HBAC rules into enforcement; never part of a converge. |
-| identity.issue_certificate | Issues one person's certificate: `host` the directory server, `person` the login. |
 | identity.offboard | Offboard a person at the hosted workspace directory: suspend, drop the groups, sign out, then end each service's sessions and revoke their certificates. |
 | identity.onboard | Onboard a person at the hosted workspace directory: the user, its uid, POSIX account, SSH keys and the profile's groups. |
-| identity.recovery_window | Opens or closes a person's recovery window. |
-| identity.restore_directory | Restores a full archive that already lies on this server's backup storage. |
-| identity.rotate_certificate | Revokes a person's live certificates (reason 4, superseded) and reissues. |
-| linux.mok_enroll | Queue the MOK import of one host; a reboot through MokManager follows by hand. |
-| linux.site_roles | Runs the site roles of one play target on its carrier, against the target over ssh. |
-| network.opnsense_build | Convert a booted FreeBSD router VM into a seeded OPNsense, then converge its policy. |
-| network.opnsense_converge | The appliance's policy from the model. |
-| network.opnsense_portal | Upload the captive portal templates. |
 | network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
-| storage.setup_zfs_pool | Creates one declared pool: never part of a converge. |
 | virt.guest_state | Starts or stops one container guest whose run state is the operator's (presence on-demand), on its node. |
 
 ## The release pin

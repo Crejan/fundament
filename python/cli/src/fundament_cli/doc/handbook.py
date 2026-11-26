@@ -28,7 +28,7 @@ from fundament_model.guests import operator_run
 from fundament_model.inventory import FINDING_SOURCES, finding_lines
 from fundament_model.people import converged
 from fundament_model.policy_lock import LOCK_FILE, lock_finding, proposed_finding
-from fundament_model.profile_table import carried_targets
+from fundament_model.profile_table import carried_targets, input_roles
 from fundament_model.secret_site import view
 from fundament_model.secret_slots import host_slots, run_slots
 from fundament_secrets.generators import generator
@@ -57,7 +57,8 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("replace-host.md", "Replace a host"),
          ("new-controller.md", "A new controller"),
          ("build-site.md", "Build or change a site: which existing thing to use"),
-         ("site-pages.md", "The site's hand-written pages"))
+         ("site-pages.md", "The site's hand-written pages"),
+         ("appliance-takeover.md", "Take over an appliance"))
 OPERATE = "operate/"
 # The catalogue reference, in every tree: what the build-site guide looks things up in.
 CATALOGUE = "reference/catalogue/index.md"
@@ -221,16 +222,19 @@ SITE_ROLES_PLAY = "linux.site_roles"
 GUEST_PLAY = "virt.guest_state"
 
 
-def playbook_lines(names: Iterable[str], collections: Path) -> dict[str, str]:
-    """`<collection>.<playbook>` -> the first sentence of its leading comment; the names
-    are `fundament play --list`'s, whose one comment line often stops mid-sentence."""
-    summaries = {f"{p['collection']}.{p['name']}": p["summary"]
-                 for p in reference.playbooks(collections)}
+def playbook_lines(names: Iterable[str], collections: Path) -> dict[str, dict[str, Any]]:
+    """`<collection>.<playbook>` -> the first sentence of its leading comment (`what`), the
+    product roles it runs, the variable a target is passed in, the service types it targets;
+    the names are `fundament play --list`'s, whose one comment line often stops mid-sentence."""
+    found = {f"{p['collection']}.{p['name']}": p for p in reference.playbooks(collections)}
     out = {}
     for name in names:
-        text = summaries.get(name, "")
+        p = found.get(name, {})
+        text = p.get("summary", "")
         end = text.find(". ")
-        out[name] = text[:end + 1] if end >= 0 else text
+        out[name] = {"what": text[:end + 1] if end >= 0 else text,
+                     "roles": p.get("roles", []), "var": p.get("var"),
+                     "types": p.get("types", [])}
     return out
 
 
@@ -239,9 +243,52 @@ def _collection(role: str) -> str:
     return parts[1] if len(parts) == 3 and parts[0] == "fundament" else ""
 
 
-def operations(site: Site, site_dir: Path, playbooks: dict[str, str]) -> dict[str, Any]:
+# What a playbook does, by the words of its name; the rest is lifecycle.
+PLAY_KINDS = (("build or install", {"build", "install", "enroll", "setup", "provision"}),
+              ("converge", {"converge"}))
+LIFECYCLE = "lifecycle"
+
+
+def play_kind(play: str) -> str:
+    if play == SITE_ROLES_PLAY:
+        return "converge"
+    words = set(play.partition(".")[2].split("_"))
+    return next((kind for kind, marks in PLAY_KINDS if words & marks), LIFECYCLE)
+
+
+def _profile_roles(site: Site) -> set[str]:
+    return {row.role for rows in site.catalogue.profiles.values() for row in rows}
+
+
+def runs_on(site: Site, play: dict[str, Any], host: str) -> bool:
+    """The host carries every profile role the playbook names (an action row's too)."""
+    named = set(play["roles"]) & _profile_roles(site)
+    return bool(named) and named <= {r.role for r in input_roles(site, host)}
+
+
+def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The playbooks that apply to the site: one that targets the providers of a service type
+    the site has, one whose profile roles some host carries all of, and one that names no
+    profile role and targets no type, of a collection the site runs."""
+    live = [h for h in sorted(site.hosts) if not site.hosts[h].parked]
+    types = {s.type for s in site.services.values() if providers(site, s.name)}
+    used = {_collection(r.role) for h in live for r in input_roles(site, h)}
+    profile_roles = _profile_roles(site)
+
+    def applies(play: str, p: dict[str, Any]) -> bool:
+        if p["types"]:
+            return bool(set(p["types"]) & types)
+        if set(p["roles"]) & profile_roles:
+            return any(runs_on(site, p, h) for h in live)
+        return play.split(".")[0] in used
+    return {play: p for play, p in sorted(playbooks.items()) if applies(play, p)}
+
+
+def operations(site: Site, site_dir: Path,
+               playbooks: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Per converged host its command and the hubs it refreshes; the plays that reach what
-    no converge does; the playbooks of the collections this site runs."""
+    no converge does, an appliance's every play beside it; the playbooks that apply to the
+    site by what they do."""
     name = site_dir.name
     unreached = unreachable_targets(site)
     managed = {h for h in site.hosts if converged(site, h) and not site.hosts[h].parked}
@@ -260,17 +307,25 @@ def operations(site: Site, site_dir: Path, playbooks: dict[str, str]) -> dict[st
         rows.append({"host": f"[{host}](hosts/{host}.md)", "tier": _tier(site, host),
                      "command": f"`fundament converge {name} --limit {host}`",
                      "hubs": ", ".join(kept), "left": ", ".join(left)})
-    appliances = [{"host": h, "disposable": site.hosts[h].disposable}
+    applying = site_plays(site, playbooks)
+
+    def own_plays(host: str) -> list[dict[str, str]]:
+        """The plays besides the converge play whose roles the host carries."""
+        return [{"play": p, "what": v["what"], "kind": play_kind(p),
+                 "command": f"`fundament play {name} {p}"
+                 + (f" -e {v['var']}={host}`" if v["var"] else "`")}
+                for p, v in applying.items() if p != APPLIANCE_PLAY and runs_on(site, v, host)]
+
+    appliances = [{"host": h, "disposable": site.hosts[h].disposable, "plays": own_plays(h)}
                   for h in sorted(site.hosts)
                   if any(r.role == views.APPLIANCE_ROLE for r in role_list(site, h))]
     carried = [{"target": t, "carrier": c} for c in sorted(managed)
                for t in carried_targets(site, c)]
     guests = [h for h in sorted(site.hosts) if not site.hosts[h].parked
               and operator_run(site, site.hosts[h])]
-    used = {_collection(r.role) for h in site.hosts if not site.hosts[h].parked
-            for r in role_list(site, h)}
-    plays = [{"play": p, "what": what} for p, what in sorted(playbooks.items())
-             if p.split(".")[0] in used]
+    kinds = [kind for kind, _ in PLAY_KINDS] + [LIFECYCLE]
+    plays = [(kind, rows) for kind in kinds if (rows := [
+        {"play": p, "what": v["what"]} for p, v in applying.items() if play_kind(p) == kind])]
     lock = lock_finding(site, site_dir)
     proposed = proposed_finding(site, site_dir)
     return {"site": name, "rows": rows, "appliances": appliances, "carried": carried,

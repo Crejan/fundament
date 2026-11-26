@@ -38,13 +38,24 @@ No run reaches {{ o.elsewhere | join(", ") }}: parked, a device, or without the 
 ## Plays outside the converge
 {% for a in o.appliances %}
 
-**The appliance {{ a.host }}.** No converge touches it; its policy comes from its own play:
+**The appliance {{ a.host }}.** No converge touches it; its policy comes from its own play.
+{% if not a.disposable %}
+It is not disposable: the play refuses to write it without
+`-e opnsense_converge_target_confirmed={{ a.host }}`, the confirmation below.
+{% endif %}
+Taking over a running one: {{ takeover }}.
 
 ```
 fundament play {{ o.site }} {{ appliance_play }} -e fundament_firewall={{ a.host }} --check
 fundament play {{ o.site }} {{ appliance_play }} -e fundament_firewall={{ a.host }}{% if not a.disposable %} -e opnsense_converge_target_confirmed={{ a.host }}{% endif %}
 
 ```
+{% if a.plays %}
+
+Its other plays, each run with `--check` first:
+
+{{ a.plays | table([("play", "Playbook"), ("kind", "Kind"), ("what", "What it does"), ("command", "Command")]) }}
+{% endif %}
 {% endfor %}
 {% if o.carried %}
 
@@ -70,13 +81,19 @@ starts and stops them:
 {% endif %}
 {% if o.plays %}
 
-## Lifecycle playbooks
+## Playbooks
 
-The playbooks of the collections this site runs, as `fundament play --list` names them; each
-runs as `fundament play {{ o.site }} <playbook> -e ...` with what its collection's page names.
-Listed by collection; a playbook may not apply to this site's backend.
+The playbooks that apply to this site, as `fundament play --list` names them: one whose roles
+a host of the site carries, one that targets the providers of a service type the site has, and
+a controller-side one of a collection the site runs. Each runs as
+`fundament play {{ o.site }} <playbook> -e ...` with what its collection's page names; a
+controller-side one may not apply to this site's backend.
+{% for kind, rows in o.plays %}
 
-{{ o.plays | table([("play", "Playbook"), ("what", "What it does")]) }}
+### {{ kind | capitalize }}
+
+{{ rows | table([("play", "Playbook"), ("what", "What it does")]) }}
+{% endfor %}
 {% endif %}
 
 ## The release pin

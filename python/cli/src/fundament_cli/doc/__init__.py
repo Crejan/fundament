@@ -314,7 +314,8 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
             o=handbook.operations(site, site_dir, handbook.playbook_lines(
                 play.playbooks(collections), collections)),
             appliance_play=handbook.APPLIANCE_PLAY, site_roles_play=handbook.SITE_ROLES_PLAY,
-            guest_play=handbook.GUEST_PLAY, **shared),
+            guest_play=handbook.GUEST_PLAY, takeover=links.task("appliance-takeover.md"),
+            **shared),
         "findings.md": _render(env, "findings.md.j2",
                                groups=handbook.findings(site, site_dir, found), **shared)}
 

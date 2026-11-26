@@ -147,6 +147,7 @@ task:
 - A new controller (`operate/new-controller.md`)
 - Build or change a site: which existing thing to use (`operate/build-site.md`); look in [the catalogue](reference/catalogue/index.md) first
 - The site's hand-written pages (`operate/site-pages.md`)
+- Take over an appliance (`operate/appliance-takeover.md`)
 <!-- operations.md -->
 # Operations
 
@@ -168,28 +169,35 @@ One host, with the hubs whose data includes it ("Refreshes": the run converges t
 unless `--no-hubs`; "Not refreshed": hubs no converge reaches, which take the change from their
 own play). A `--limit` also takes a class.
 
-| Host | Tier | Command |
-|---|---|---|
-| [docs](hosts/docs.md) | storage | `fundament converge example-hosted --limit docs` |
-| [desk1](hosts/desk1.md) | client | `fundament converge example-hosted --limit desk1` |
+None.
 
-## Lifecycle playbooks
+## Playbooks
 
-The playbooks of the collections this site runs, as `fundament play --list` names them; each
-runs as `fundament play example-hosted <playbook> -e ...` with what its collection's page names.
-Listed by collection; a playbook may not apply to this site's backend.
+The playbooks that apply to this site, as `fundament play --list` names them: one whose roles
+a host of the site carries, one that targets the providers of a service type the site has, and
+a controller-side one of a collection the site runs. Each runs as
+`fundament play example-hosted <playbook> -e ...` with what its collection's page names; a
+controller-side one may not apply to this site's backend.
+
+### Build or install
+
+| Playbook | What it does |
+|---|---|
+| linux.mok_enroll | Queue the MOK import of one host; a reboot through MokManager follows by hand. |
+
+### Converge
+
+| Playbook | What it does |
+|---|---|
+| linux.site_roles | Runs the site roles of one play target on its carrier, against the target over ssh. |
+
+### Lifecycle
 
 | Playbook | What it does |
 |---|---|
 | edge.publish_docs | Publish a built static site: pack on the controller, unpack into the portal's incoming tree, call the promote program, which is what every other publisher must use too. |
-| linux.mok_enroll | Queue the MOK import of one host; a reboot through MokManager follows by hand. |
-| linux.site_roles | Runs the site roles of one play target on its carrier, against the target over ssh. |
-| network.opnsense_build | Convert a booted FreeBSD router VM into a seeded OPNsense, then converge its policy. |
-| network.opnsense_converge | The appliance's policy from the model. |
-| network.opnsense_portal | Upload the captive portal templates. |
 | network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
-| storage.setup_zfs_pool | Creates one declared pool: never part of a converge. |
 
 ## The release pin
 

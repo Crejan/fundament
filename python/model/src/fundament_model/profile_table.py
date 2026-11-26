@@ -458,7 +458,7 @@ def role_list(site: Site, host: str) -> tuple[RoleEntry, ...]:
     return tuple(seen.values())
 
 
-def _input_roles(site: Site, host: str) -> tuple[RoleEntry, ...]:
+def input_roles(site: Site, host: str) -> tuple[RoleEntry, ...]:
     """The roles whose inputs the host carries: what it runs, and the action rows, whose
     playbook runs them. Never the converge's list."""
     if site.hosts[host].parked:
@@ -485,7 +485,7 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     out: dict[str, Param] = {}
     problems: list[str] = []
     c = Check()
-    for entry in _input_roles(site, host):
+    for entry in input_roles(site, host):
         role = cat.roles[entry.role]
         for option, spec in role.params.items():
             if option in role.written:
@@ -618,7 +618,7 @@ def site_role_refs(site: Site, host: str) -> set[str]:
     the relation `secret_slots.host_slots` admits them by (home-fix-a)."""
     cat = site.catalogue
     out: set[str] = set()
-    for entry in _input_roles(site, host):
+    for entry in input_roles(site, host):
         role = cat.roles[entry.role]
         if not role.site:
             continue
@@ -692,7 +692,7 @@ def _site_row_problems(site: Site, host: str) -> list[str]:
     if converged(site, host):
         return []
     cat = site.catalogue
-    own = [e.role for e in _input_roles(site, host) if cat.roles[e.role].site]
+    own = [e.role for e in input_roles(site, host) if cat.roles[e.role].site]
     if not own:
         return []
     if h.login is None:
@@ -722,7 +722,7 @@ def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     out: dict[str, Param] = {}
     c = Check()
     scope: frozenset[str] | None = None
-    for entry in _input_roles(site, host):
+    for entry in input_roles(site, host):
         role, row = cat.roles[entry.role], rows[entry.role]
         for option, target in sorted(role.secrets.items()):
             value = _secret_value(site, host, role, row, option, target, c)
