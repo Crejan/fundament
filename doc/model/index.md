@@ -82,6 +82,7 @@ The short form of
 | product and site catalogue, the OS table, typed parameters, the active rule | layer, product row, site row, block, active, OS definition, family | [catalogue.md](catalogue.md) |
 | role parameters, the profile table, role lists, parameter values, tiers | role, option, profile, row, phase, predicate, binding, level, tier | [roles.md](roles.md) |
 | a site's own roles: layout, load rules, the tree check, what a site role is | site role, tree check, entity-set binding | [site-roles.md](site-roles.md) |
+| segments, addresses, segment roles, the gateway row, attachments, zones, pools, the hex-octet rule | segment, segment role, attachment, index, gateway row, zone, DHCP pool | [segments.md](segments.md) |
 | interfaces, host network attributes, hardware profiles, a host's OS | interface, uplink, hardware profile, BIOS policy, FQDN | [hosts.md](hosts.md) |
 | play targets, parked hosts, host keys, hubs, the inventory projection | play target, carrier, parked, hub, projection | [inventory.md](inventory.md) |
 | service types and bindings, names, DHCP | service type, binding, forward, search list, resolver | [services.md](services.md) |
@@ -146,7 +147,7 @@ when present.
 | `catalogue/profiles.yml`, `cpus.yml` | the site's profiles and class values; CPU rows | [roles.md](roles.md) |
 | `catalogue/os.yml` | the site's own operating systems, optional | [catalogue.md#what-a-site-adds](catalogue.md#what-a-site-adds) |
 | `collections/` | the site's own roles; or `site.yml site_roles` naming the directory the sites of one repository share, never both | [site-roles.md](site-roles.md) |
-| `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [hosts.md](hosts.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
+| `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [segments.md](segments.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
 | `hosts/` | one file per host: `os` (required with `managed`), interfaces, routes, placement, BIOS policy, role values, login and reach, parked | [hosts.md](hosts.md), [virt.md](virt.md), [inventory.md](inventory.md), [cloud.md](cloud.md) |
 | `services.yml` | bindings with params, forwards, publications, TLS | [services.md](services.md), [edge.md](edge.md), [idp.md](idp.md) |
 | `policy.yml` | source groups (with `admin-sources`), declared flows, command callers | [policy.md](policy.md) |
