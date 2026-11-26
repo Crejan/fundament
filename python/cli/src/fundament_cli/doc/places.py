@@ -1,14 +1,17 @@
 """Where a successor finds things, from the model alone: the published names with their URLs
-and who may pass, the services a person addresses by name and port, each host's names.
+and who may pass, the services a person addresses by name and port, each host's names; and
+where the memberships live when the model holds none.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from fundament_model import names, providers
+from fundament_model import backend, names, providers
 from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import Endpoint, Service, Site
+from fundament_model.hosted import hosted_ldap
+from fundament_model.people import directory_services
 from fundament_model.query import endpoint_segments
 from fundament_model.resolve import host_addresses, site_addresses
 
@@ -203,3 +206,22 @@ def host_name_rows(site: Site) -> list[dict[str, Any]]:
 
 def where(site: Site) -> dict[str, Any]:
     return {"web": web_rows(site), "direct": direct_rows(site), "hosts": host_name_rows(site)}
+
+
+def memberships(site: Site) -> dict[str, Any] | None:
+    """Where a directory or hosted directory site keeps its memberships, which the model does
+    not hold, and what the product offers to look them up; None on a local site, whose person
+    rows are the memberships."""
+    kind = backend(site)
+    if kind == "directory":
+        rows = {r["service"]: r for r in direct_rows(site)}
+        holders = [(s, site.services[s].type, ", ".join(providers(site, s)),
+                    rows[s]["console"] if s in rows else "")
+                   for s in directory_services(site)]
+        return {"backend": kind, "holders": holders, "hosted": None,
+                "watched": sum(g.watch for g in site.identity.groups.values())}
+    hosted = hosted_ldap(site)
+    if hosted is None:
+        return None
+    return {"backend": kind, "holders": [], "hosted": {"name": hosted.name, "uri": hosted.uri,
+                                                       "groups": hosted.groups}}

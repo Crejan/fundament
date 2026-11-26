@@ -134,7 +134,8 @@ def firewall(env: Environment, site: Site) -> Pages:
 
 def services(env: Environment, site: Site) -> Pages:
     return {"services.md": _render(env, "services.md.j2", rows=views.service_rows(site)),
-            "people.md": _render(env, "people.md.j2", p=views.people(site))}
+            "people.md": _render(env, "people.md.j2", p=views.people(site),
+                                 members=places.memberships(site))}
 
 
 GENERATORS: dict[str, Callable[[Environment, Site], Pages]] = {

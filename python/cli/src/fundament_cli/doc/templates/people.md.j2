@@ -7,6 +7,29 @@
 ## Who logs in where
 
 {{ p.access | table([("where", "Class"), ("groups", "Groups")]) }}
+{% if members %}
+
+## Memberships
+
+{% if members.hosted %}
+The model holds no memberships: they live at the hosted directory {{ members.hosted.name }}
+(`{{ members.hosted.uri }}`, groups under `{{ members.hosted.groups }}`), and the persons below
+list no groups for that reason. The product offers no command that lists them:
+`fundament play <site> identity.onboard -e person=<login>` adds a person to the groups of their
+profile, and the provider's own admin console, which the model does not name, shows the
+members.
+{% else %}
+The model holds no memberships: they live in the directory, and the persons below list no
+groups for that reason.
+{% for name, type, hosts, console in members.holders %}
+The directory is the service {{ name }} ({{ type }}) on {{ hosts }}; look the members up in its
+web console{% if console %} at {{ console }} ([where is what](where.md)){% endif %}, or on the
+host with the directory's own tools (`ipa group-show <group>`).
+{% endfor %}
+No product command lists them{% if members.watched %}; the directory's access exporter reports
+the members of the {{ members.watched }} watched groups (Watched above) as metrics{% endif %}.
+{% endif %}
+{% endif %}
 
 ## Grants
 

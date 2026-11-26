@@ -23,6 +23,16 @@
 | hypervisor | admins |
 | workstation | team, admins |
 
+## Memberships
+
+The model holds no memberships: they live in the directory, and the persons below list no
+groups for that reason.
+The directory is the service directory (identity) on dir1; look the members up in its
+web console at https://dir1.office.example.org/ ([where is what](where.md)), or on the
+host with the directory's own tools (`ipa group-show <group>`).
+No product command lists them; the directory's access exporter reports
+the members of the 4 watched groups (Watched above) as metrics.
+
 ## Grants
 
 | Grant | Who | As | Commands | On | From |

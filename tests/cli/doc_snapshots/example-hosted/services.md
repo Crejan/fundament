@@ -16,6 +16,15 @@
 | all | admins-it |
 | workstation | engineers |
 
+## Memberships
+
+The model holds no memberships: they live at the hosted directory workspace-ldap
+(`ldaps://ldap.example.org`, groups under `ou=Groups,dc=example,dc=org`), and the persons below
+list no groups for that reason. The product offers no command that lists them:
+`fundament play <site> identity.onboard -e person=<login>` adds a person to the groups of their
+profile, and the provider's own admin console, which the model does not name, shows the
+members.
+
 ## Grants
 
 | Grant | Who | As | Commands | On | From |
