@@ -383,7 +383,7 @@ The lines (`lock_lines`), each `<kind> <host> ... from <sources> ...`:
 | `host` | the inbound rules of a host on which a role writes the firewall (`firewalls.firewall_role`), and `host <name> firewall off` where that role leaves it off | `masquerade.host_rules`: sources as they arrive; `to` only where a destination is not the host's own address (`self`) |
 | `router` | the rule set of an appliance that runs `opnsense_converge` with the `rule` area | `flows_between_segments(own=)`; `in` the ingress segment, `out` the box's own traffic, `any` every interface; `to internet`, `to name:<fqdn>` |
 | `snat` | its outbound NAT rows, with the `outbound` area | `opnsense.outbound`, an alias resolved to its prefixes |
-| `dnat` | its forwards, with the `forward` area; a host's forwards | `nat()` |
+| `dnat` | its forwards, with the `forward` area; a host's forwards; `as <address>` where the forwarding host translates the source ([NAT](#nat)) | `nat()` |
 | `masquerade` | a host's source NAT of a backend segment | `nat()` |
 
 `host` and `router` lines end in `flow <name>` and `explicit` or `implicit <kind>`, the
@@ -763,10 +763,39 @@ lock out the real source. Both arrive only through the tunnel and only past
 the appliance's pass, so the wider set admits nothing new from elsewhere. A
 source that reaches one destination of the rule translated and another not is
 admitted as both. A provider a flow reaches through a host's forward (not an
-appliance's) admits on the forwarded endpoint also what the source arrives as at the
-forward's published address, the tunnel address included: the DNAT keeps the
-source, and the via host's `masquerade` matches only its backend's own prefix. The
-surplus finding below does not follow a forward. A
+appliance's) admits on the forwarded endpoint also what the source arrives as through
+the forward. Whether the forwarding host keeps the source depends on what renders the
+forward there (`masquerade.forwarded_as`):
+
+| Forwarding host | Renders the forward as | The source arrives as |
+|---|---|---|
+| a hypervisor node (`fundament.virt.proxmox`) | a DNAT per source prefix and a masquerade toward target and port | the node's address on the target's segment, else its default route's |
+| an appliance | its port forward; a source NAT only where the target lies behind one of its tunnels | itself; into a tunnel, the appliance's tunnel address |
+| an Incus host | a `nat=true` proxy device, a DNAT alone | itself, as at the published address |
+| any other host | nothing: no role renders it | itself |
+
+Where the host translates, every source of the forward arrives as that one address, so the
+provider admits it, and the implicit forward flow admits it alone: its declared source
+never arrives there. The model's NAT row carries it (`Nat.translated`) and the lock's
+`dnat` line ends in `as <address>`; the DNAT rows stay one per source prefix. The
+unadmitted-forward finding then tests that one address against the provider's rules as
+they arrive, else each source prefix. The surplus finding below does not follow a forward.
+
+**Trap, unchanged in code:** the node's masquerade matches every packet it routes to the
+target's address and port, whoever sent it, so on such a forward the per-source DNAT rows
+are the only admission: the provider sees the node's address for every sender and cannot
+tell them apart. A flow from the node's address to the service admits every forward
+through it.
+
+**Hand check** (prepared, not run; valid for the commit it is run on). On the node,
+`iptables -t nat -S PREROUTING | grep 'fundament forward'` lists one DNAT per source prefix
+and `iptables -t nat -S POSTROUTING | grep 'fundament forward'` the masquerade toward target
+and port. From a host of a listed source, connect to the published address and port (`nc -vz
+<address> <port>`); on the provider, `ss -tn sport = :<target port>` (or `tcpdump -ni any
+port <target port>`) shows the peer as the address the lock's `dnat` line names after `as`,
+never the client's. From a host outside every listed source the connection is not taken
+(refused or timed out), since no DNAT row matches. Record: property, date, commit,
+environment, result. A
 service the host publishes itself (`publish` with `via: self`) is reached on
 the host's own public address, in front of which the model knows no NAT: a
 source outside the site's prefixes keeps its declared prefix there, beside what

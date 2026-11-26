@@ -394,7 +394,8 @@ def host_rules(site: Site, host: str) -> dict[str, Any]:
     nats = [{"kind": n.kind, "segment": n.segment,
              "match": n.source if n.kind == "masquerade" else f"{n.address} {n.proto}/{n.port}",
              "to": n.out_interface or "" if n.kind == "masquerade"
-             else f"{n.to_address}:{n.to_port}"} for n in nat(site, host)]
+             else f"{n.to_address}:{n.to_port}"
+             + (f" as {n.translated}" if n.translated else "")} for n in nat(site, host)]
     return {"rules": rules, "nat": nats}
 
 

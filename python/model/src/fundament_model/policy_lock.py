@@ -137,7 +137,8 @@ def _nat_lines(site: Site, host: str, kinds: tuple[str, ...]) -> list[tuple[str,
             out.append((f"dnat {host} on {n.segment} {n.proto}/{n.port}",
                         _nets(n.sources) or "any",
                         f" to {n.address} forward {n.to_address}:{n.to_port} "
-                        f"service {n.service}"))
+                        f"service {n.service}"
+                        + (f" as {n.translated}" if n.translated else "")))
     return out
 
 

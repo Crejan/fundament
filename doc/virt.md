@@ -67,6 +67,11 @@ Traps:
   masquerade of a network the role manages. Rules are added before old ones are removed; a forward that
   left the model or changed its source or port is retired, and `rules.v4` is rewritten even when it was the
   last rule, or the next boot would bring it back.
+- **A forward does not keep its source.** The forward's masquerade matches every packet the node routes to
+  the target's address and port, so the provider sees the node's address on its segment for every
+  sender, and the per-source DNAT rows are the only admission. The model admits that address on the
+  provider and the lock's `dnat` line names it after `as` (`doc/model/policy.md#nat`, with the hand
+  check).
 - **`fs.leases-enable=0` is host-wide** because NFSv4 delegations are not namespaced; rolling it has a
   blast radius. The idmap rule is commented out because the host's resolver answers `nobody`.
 - **`nfs-server` is masked by writing the link**; the systemd module fails on a node without the package.

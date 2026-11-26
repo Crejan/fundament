@@ -262,9 +262,10 @@ def test_a_forwards_sources_are_refused(copy, source, problem):
 
 
 def test_a_forward_from_a_list_admits_each_source_and_is_internet_facing_as_a_whole(copy):
-    """One published port, several sources: the DNAT takes their union, each source has its
-    implicit flow, and a foreign row in the list makes every one `forward-internet`. Off,
-    the flow no longer admits its source and the unadmitted-forward finding names it."""
+    """One published port, several sources: the DNAT takes their union, one row per prefix
+    on the node, and every source arrives as the node's one address; each source has its
+    implicit flow, and a foreign row in the list makes every one `forward-internet`. Through a
+    host that keeps the source, an entry's flow off is a prefix the finding names."""
     from fundament_model import all_flows
     from fundament_model.policy import nat
 
@@ -273,14 +274,20 @@ def test_a_forward_from_a_list_admits_each_source_and_is_internet_facing_as_a_wh
     site = copy.load()
     (dnat,) = [n for n in nat(site, "hv1") if n.kind == "dnat"]
     assert dnat.sources == ("192.0.2.64/26", "192.0.2.128/26", "203.0.113.128/25")
+    assert dnat.translated == "192.0.2.69"
+    assert [r["source"] for r in bind_proxmox(site, "hv1")["proxmox_nat"]["forwards"]] == [
+        "192.0.2.64/26", "192.0.2.128/26", "203.0.113.128/25"]
     assert {f.name: f.origin for f in all_flows(site) if f.name.startswith("forward-logs")} == {
         "forward-logs-office": "forward-internet", "forward-logs-visitors": "forward-internet",
         "forward-logs-partner": "forward-internet"}
     assert not [f for f in site.findings if "its source is not admitted to" in f]
+    copy.replace("hosts/anchor1.yml", "classes: [managed]", "classes: [managed, incus-host]")
+    copy.replace("services.yml", "via: hv1, segment: admin, port: 16514,",
+                 "via: anchor1, segment: admin, port: 16514,")
     copy.replace("policy.yml", "implicit_off: [share-homes]",
                  "implicit_off: [share-homes, forward-logs-partner]")
     assert [f for f in copy.load().findings if "its source is not admitted to" in f] == [
-        "service logs: forward tls via hv1 port 16514: no flow from segment office, group "
+        "service logs: forward tls via anchor1 port 16514: no flow from segment office, group "
         "visitors, foreign partner reaches service logs tls (203.0.113.128/25 not admitted on "
         "store); the forward publishes a port its source is not admitted to"]
 
@@ -325,17 +332,21 @@ def test_a_limit_through_an_incus_host_admits_only_its_sources(copy):
 
 
 def test_a_limited_forward_no_flow_covers_is_a_finding(copy):
-    """The fixture's flows admit both limited forwards at their providers; a flow from one
-    office host covers part of the office only, and a forward from any is never one. The
-    kind `forward` in check, so its implicit flow does not admit the source itself."""
+    """Through a host that keeps the source (an Incus host), each prefix of a limited forward
+    is tested at the provider: a flow from one office host covers part of the office only,
+    and a forward from any is never one. The kind `forward` in check, so its implicit flow
+    does not admit the source itself."""
     def unadmitted() -> list[str]:
         return [f for f in copy.load().findings if "its source is not admitted to" in f]
+    copy.replace("hosts/anchor1.yml", "classes: [managed]", "classes: [managed, incus-host]")
+    copy.replace("services.yml", "via: hv1, segment: admin, port: 16514,",
+                 "via: anchor1, segment: admin, port: 16514,")
     copy.append("site.yml", "policy: {kinds: {forward: check}}\n")
     assert unadmitted() == []
     copy.replace("policy.yml", "  office-logs:\n    from: {segment: office}\n",
                  "  office-logs:\n    from: {host: desk1}\n")
     assert unadmitted() == [
-        "service logs: forward tls via hv1 port 16514: no flow from segment office reaches "
+        "service logs: forward tls via anchor1 port 16514: no flow from segment office reaches "
         "service logs tls (192.0.2.64/26 not admitted on store); the forward publishes a port "
         "its source is not admitted to"]
     copy.replace("services.yml", "port: 16514, from: {segment: office}}", "port: 16514, from: any}")

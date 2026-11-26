@@ -15,8 +15,10 @@ from typing import Any
 from .derived import rendered_flows
 from .destinations import forward_paths
 from .entities import TUNNEL_TYPES, Site
+from .hostnet import default_of
 from .memo import per_site
 from .policy import Rule, flows_between_segments, flows_to, gateway_nat
+from .relations import FORWARD_INTERNET
 from .resolve import host_addresses, router, site_addresses
 from .sources import peer_addresses
 
@@ -142,6 +144,41 @@ def _tunnel_nat(site: Site) -> list[tuple[Any, Any, Any, tuple[Any, ...]]]:
     return list(dict.fromkeys(out))
 
 
+# The role that masquerades every forward of a hypervisor node toward target and port
+# (roles/proxmox/tasks/nat.yml, "Ensure the forwards answer through this host").
+NODE_NAT_ROLE = "fundament.virt.proxmox"
+FORWARD_KINDS = ("forward", FORWARD_INTERNET)
+
+
+@per_site
+def forwarded_as(site: Site, via: str, target: str) -> Any:
+    """The address a connection forwarded by `via` to `target` leaves `via` with, None where
+    the source is kept. A hypervisor node (NODE_NAT_ROLE) masquerades every forward: its
+    address on the target's segment, else its default route's, the choice `gateway_nat`
+    makes. An appliance translates only into a tunnel (its `snat-forward` row): its tunnel
+    address. An Incus host's proxy device (`nat=true`) keeps the source, and so does a host
+    no role renders the forward on."""
+    from .profile_table import role_list  # the profile table reads the bindings, they read us
+
+    host = site.hosts[via]
+    addrs = site_addresses(site)
+    net = ipaddress.ip_network(target)
+    own = host_addresses(addrs, via)
+    if any(a.address and ipaddress.ip_network(a.address) == net for a in own):
+        return None  # the appliance's remap of its own port
+    if host.kind == "appliance":
+        segment = _segment_of(site, target)
+        key = tunnel_toward(site, via, segment, target) if segment else None
+        found = _tunnel_address(site, via, key) if key else None
+        return ipaddress.ip_network(found) if found else None
+    if NODE_NAT_ROLE not in {r.role for r in role_list(site, via)}:
+        return None
+    rec = next((a for a in own if a.address and net.version == 4
+                and net.subnet_of(site.segments[a.segment].prefix)), None) \
+        or default_of(site, host, addrs)
+    return ipaddress.ip_network(f"{rec.address}/32") if rec and rec.address else None
+
+
 def _arrives(site: Site, host: str, source: Any, dest: Any,
              forwards: tuple[tuple[str, Any], ...] = ()) -> set[Any]:
     """What a source arrives as at a destination address of the host: through its gateway
@@ -149,14 +186,33 @@ def _arrives(site: Site, host: str, source: Any, dest: Any,
     inferred from peer lists the product renders on neither end, so the address before it
     stays beside the appliance's tunnel address: both arrive only through the tunnel.
     `forwards`, (via host, published address) of the forwards that take the packet to this
-    address, adds what it arrives as at the published address: the DNAT keeps the source,
-    and the via host's masquerade matches only its backend's own prefix (`nat`)."""
+    address, adds what it arrives as through each: the via host's own address where it
+    translates the forward (`forwarded_as`), else what it arrives as at the published address,
+    an Incus host's DNAT keeping the source."""
     at = gateway_nat(site, host, source, dest)
     hits = {address for src, dst, address, kept in _tunnel_nat(site)
             if at.version == 4 and at.subnet_of(src) and dest.subnet_of(dst)
             and not any(at.subnet_of(k) for k in kept)}
-    return hits | {at} | {n for via, published in forwards
-                          for n in _arrives(site, via, source, published)}
+    through = set()
+    for via, published in forwards:
+        translated = forwarded_as(site, via, str(dest))
+        through |= {translated} if translated else _arrives(site, via, source, published)
+    return hits | {at} | through
+
+
+def _forward_arrivals(site: Site, rule: Rule, dest: Any) -> set[Any] | None:
+    """What an implicit forward flow's source arrives as at the provider where every forward
+    it stands for translates (`forwarded_as`): those addresses alone, since the flow exists
+    for the forwarded path. None where one keeps the source or the rule is no forward's."""
+    flow = next(f for f in rendered_flows(site) if f.name == rule.flow)
+    if flow.origin not in FORWARD_KINDS or rule.service is None:
+        return None
+    svc = site.services[rule.service]
+    ports = {e.name: e for e in svc.endpoints}
+    found = [forwarded_as(site, f.via, str(dest)) for f in svc.forwards
+             if flow.source in f.sources and ports[f.endpoint].proto == rule.proto
+             and ports[f.endpoint].ports == rule.ports]
+    return set(found) if found and all(found) else None
 
 
 def _forwards_to(site: Site, rule: Rule, dest: Any) -> tuple[tuple[str, Any], ...]:
@@ -187,8 +243,10 @@ def host_rules(site: Site, host: str) -> list[Rule]:
     """The host's inbound rule set as its own firewall sees it: `flows_to`, each IPv4 source
     replaced by what it arrives as at each of the rule's destinations, a source the model
     derives a source NAT for on the way as the translated address (`_arrives`; through the
-    appliance's tunnel NAT as both; through a forward as it arrives at the forward's published
-    address), on exactly the flow's ports. A source that reaches one
+    appliance's tunnel NAT as both; through a forward as the via host's address where it
+    translates, else as it arrives at the forward's published address), on exactly the flow's
+    ports. An implicit forward flow whose forwards all translate admits those addresses alone
+    (`_forward_arrivals`). A source that reaches one
     destination translated and another not keeps both. A service the host publishes itself
     (`via: self`) is reached on the host's own public address, which no NAT of the model
     sits in front of: a source outside the site's prefixes keeps its declared prefix beside
@@ -200,8 +258,12 @@ def host_rules(site: Site, host: str) -> list[Rule]:
             continue
         mine = [ipaddress.ip_network(d) for d in rule.destinations]
         declared = [ipaddress.ip_network(s) for s in rule.sources]
-        sources = {n for d in mine for through in (_forwards_to(site, rule, d),)
-                   for s in declared for n in _arrives(site, host, s, d, through)}
+        sources = set()
+        for d in mine:
+            forwarded = _forward_arrivals(site, rule, d)
+            through = _forwards_to(site, rule, d)
+            sources |= forwarded if forwarded is not None else {
+                n for s in declared for n in _arrives(site, host, s, d, through)}
         if _self_published(site, rule.service):
             sources |= {s for s in declared if _outside(site, s)}
         out.append(replace(rule, sources=tuple(str(n) for n in sorted(sources))))

@@ -110,6 +110,9 @@ class Nat:
     to_port: int | None
     service: str | None
     sources: tuple[str, ...] = ()  # dnat: the IPv4 prefixes admitted; empty: from anywhere
+    # dnat: the address the forward leaves the via host with where it translates
+    # (`masquerade.forwarded_as`): every source arrives at the target as this one address.
+    translated: str | None = None
 
 
 def _sorted(networks) -> tuple[str, ...]:
@@ -479,7 +482,10 @@ def egress(site: Site, segment: str) -> str | None:
 def nat(site: Site, host: str) -> list[Nat]:
     """The NAT the host performs: every backend segment it gateways with
     `masquerade`, out of its default route; every forward that names it, the
-    appliance's own port remap included, once per segment it is taken on."""
+    appliance's own port remap included, once per segment it is taken on, with the address
+    the forward arrives at its target as where the host translates it."""
+    from .masquerade import forwarded_as  # masquerade reads the rule layer
+
     if host not in site.hosts:
         raise ModelError([f"no host {host} in site {site.info.name}"])
     addrs = site_addresses(site)
@@ -498,10 +504,12 @@ def nat(site: Site, host: str) -> list[Nat]:
             ep, own, _, target = _forward_ends(site, svc, fwd)
             sources = () if Ref("group", ANY) in fwd.sources else _sorted(
                 _forward_sources(site, fwd))
+            translated = forwarded_as(site, host, target.address)
             # net-rest: on each further segment the appliance takes the same address, on that
             # segment's interface, so its clients reach the listener as the first segment's do.
             out += [Nat("dnat", seg, None, None, own.address, ep.proto, fwd.port,
-                        target.address, ep.ports.first, svc.name, sources)
+                        target.address, ep.ports.first, svc.name, sources,
+                        str(translated.network_address) if translated else None)
                     for seg in (fwd.segment, *fwd.entries)]
     return out
 
@@ -560,7 +568,11 @@ def _sources_text(fwd: Forward) -> str:
 def unadmitted_forwards(site: Site) -> list[str]:
     """The check findings of a forward limited to a source (not `any`) whose IPv4 prefixes
     no rendered allow flow at the provider's own firewall holds (`relations.within`: to the
-    service or to the provider's segment) on the forwarded endpoint."""
+    service or to the provider's segment) on the forwarded endpoint. Where the via host
+    translates the forward (`masquerade.forwarded_as`), every source arrives as that one
+    address: one test of it against the provider's rules as they arrive (`host_rules`)."""
+    from .masquerade import forwarded_as, host_rules  # masquerade reads the rule layer
+
     admitting = [a for f in rendered_flows(site) if f.action == "allow" and AT_HOST in f.at
                  for a in atoms(site, f)]
     out = []
@@ -571,6 +583,16 @@ def unadmitted_forwards(site: Site) -> list[str]:
             ep, _, provider, target = _forward_ends(site, svc, fwd)
             to = ("net", ipaddress.ip_network(f"{target.address}/32"))
             port = PortRange(ep.ports.first, ep.ports.first)
+            translated = forwarded_as(site, fwd.via, target.address)
+            if translated is not None:
+                if not any(_admits(r, translated, to[1], ep.proto, ep.ports.first)
+                           for r in host_rules(site, provider)):
+                    out.append(f"service {svc.name}: forward {fwd.endpoint} via {fwd.via} port "
+                               f"{fwd.port}: every source arrives as {translated}, which no "
+                               f"flow admits to service {svc.name} {fwd.endpoint} on "
+                               f"{provider}; the forward publishes a port its source is not "
+                               "admitted to")
+                continue
             missing = [str(p) for p in sorted(set(_forward_sources(site, fwd)))
                        if not within((p, to, ep.proto, port, ()), admitting)]
             if missing:
@@ -581,6 +603,15 @@ def unadmitted_forwards(site: Site) -> list[str]:
                            f"{provider}); the forward publishes a port its source is not "
                            "admitted to")
     return out
+
+
+def _admits(rule: Rule, source: Network, dest: Network, proto: str, port: int) -> bool:
+    """The allow rule passes the source to the destination address on the protocol and port."""
+    return (rule.action == "allow" and rule.proto in (proto, "any")
+            and (rule.ports is None or rule.ports.first <= port <= rule.ports.last)
+            and any(dest.subnet_of(ipaddress.ip_network(d)) for d in rule.destinations)
+            and any(source.version == ipaddress.ip_network(s).version
+                    and source.subnet_of(ipaddress.ip_network(s)) for s in rule.sources))
 
 
 def _idle(nets: list[Network], reached: list[Network]) -> bool:

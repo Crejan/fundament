@@ -523,13 +523,17 @@ and the resolvers and time servers a client there uses.
 `forwards`: list of `{endpoint, via, segment, from, port?}`: the endpoint (one
 port) published on host `via`'s address on `segment` by DNAT, on `port`
 (the endpoint's own by default), for `from`: `{segment: <name>}`, `{foreign:
-<name>}`, a source group by name, a list of these, or `any` alone; `via` is not a provider (an appliance may remap its own
-endpoint to another port on a segment it provides it on), and the port is
+<name>}`, a source group by name, a list of these, or `any` alone; `via` is not a
+provider (an appliance may remap its own endpoint to another port on a segment it provides
+it on), and the port is
 free there: no endpoint `via` provides on `segment` and no other forward
 takes the same protocol and port. `segment` may be a list on an appliance: the
 first holds the published address, every further segment takes the same address
 and port on its own interface (the free-port rule holds on each). A declared flow
-to the service also reaches a non-appliance forward's published address. This is
+to the service also reaches a non-appliance forward's published address. The source
+arrives at the provider as itself only where `via` keeps it: a hypervisor node
+masquerades every forward (its address on the target's segment), an appliance translates
+into a tunnel; `doc/model/policy.md#nat`. This is
 distinct from `exposure`, which is an address on a public segment.
 
 Product types and what a binding sets: `dhcp` (`reservations`,

@@ -163,7 +163,7 @@ def test_nat(site, second):
         Nat("masquerade", "backend", "198.51.100.0/26", "vmbr0", None, None, None, None, None,
             None),
         Nat("dnat", "admin", None, None, "192.0.2.10", "tcp", 16514, "192.0.2.66", 6514,
-            "logs", ("192.0.2.64/26",))]
+            "logs", ("192.0.2.64/26",), "192.0.2.69")]
     assert [(n.kind, n.service, n.port) for n in nat(site, "fw")] == [
         ("dnat", "proxy", 443), ("dnat", "pages", 8080)]
     assert nat(second, "hv1")[0].source == "192.0.2.0/26"
@@ -268,7 +268,9 @@ def test_a_masqueraded_source_opens_nothing_in_the_reverse_direction(site):
 def test_a_derived_flow_reaches_a_forwards_published_address(copy):
     """A forward of dir1's ldaps on hv1's admin address: the derived federation flow from store
     crosses the appliance toward the published address on the forward's port; hv1's own
-    firewall takes no rule (the DNAT passes it) and dir1's rule stays what it was."""
+    firewall takes no rule (the DNAT passes it). hv1 is a node, whose role masquerades every
+    forward: dir1's rule admits, beside what it held, hv1's address on dir1's segment, the one
+    the forwarded connection arrives as."""
     before = [r for r in host_rules(copy.load(), "dir1") if r.flow == "idp-federation"]
     copy.replace("services.yml", "  provided_by: {host: dir1}\n  segments: [office]\n",
                  "  provided_by: {host: dir1}\n  segments: [office]\n  forwards:\n"
@@ -280,7 +282,10 @@ def test_a_derived_flow_reaches_a_forwards_published_address(copy):
             if r.flow == "idp-federation"] == [
         ("office", ("192.0.2.66/32",), ("192.0.2.10/32",), "10636")]
     assert not [r for r in flows_to(forwarded, "hv1") if r.flow == "idp-federation"]
-    assert [r for r in host_rules(forwarded, "dir1") if r.flow == "idp-federation"] == before
+    after = [r for r in host_rules(forwarded, "dir1") if r.flow == "idp-federation"]
+    assert [(r.family, set(r.sources) - set(b.sources)) for r, b in zip(after, before,
+                                                                        strict=True)] == [
+        (4, {"192.0.2.69/32"}), (6, set())]
 
 
 @pytest.mark.parametrize("at", ["", ", at: [host]"])
@@ -512,3 +517,59 @@ def test_a_provider_behind_a_forward_admits_the_source_as_the_tunnel_delivers_it
     passes = [r.sources for r in flows_between_segments(forwarded, own="fw")
               if r.flow == "office-depot" and r.family == 4]
     assert passes == [(office,)]
+
+
+def _without_office_logs(copy) -> None:
+    """The fixture's office-logs covers the forward's implicit flow; without it the flow
+    renders on store."""
+    copy.replace("policy.yml", "  office-logs:\n    from: {segment: office}\n    to: {service: "
+                 "logs}\n    action: allow\n    description: Office hosts ship their logs, "
+                 "through the forward on hv1 too.\n", "")
+
+
+def _forwarded(site) -> list[tuple[str, ...]]:
+    return [r.sources for r in host_rules(site, "store")
+            if r.flow == "forward-logs-office" and r.family == 4]
+
+
+def test_a_forward_through_a_node_is_admitted_as_the_nodes_address(copy):
+    """hv1 runs the node role, which masquerades every forward toward target and port: the
+    office arrives at store as hv1's address on store's segment, and only as that; the lock's
+    dnat line says so."""
+    from fundament_model.policy_lock import lock_lines
+
+    _without_office_logs(copy)
+    site = copy.load()
+    assert _forwarded(site) == [("192.0.2.69/32",)]
+    assert [line for line in lock_lines(site) if line.startswith("dnat hv1")] == [
+        "dnat hv1 on admin tcp/16514 from 192.0.2.64/26 to 192.0.2.10 forward 192.0.2.66:6514 "
+        "service logs as 192.0.2.69"]
+
+
+def test_a_forward_through_an_incus_host_keeps_the_source(copy):
+    """An Incus host's proxy device is a DNAT alone: the office arrives at store as itself."""
+    _without_office_logs(copy)
+    copy.replace("hosts/anchor1.yml", "classes: [managed]", "classes: [managed, incus-host]")
+    copy.replace("services.yml", "via: hv1, segment: admin, port: 16514,",
+                 "via: anchor1, segment: admin, port: 16514,")
+    site = copy.load()
+    assert all("192.0.2.64/26" in sources for sources in _forwarded(site))
+    assert [n.translated for n in nat(site, "anchor1") if n.kind == "dnat"] == [None]
+
+
+def test_a_forward_admitted_as_translated_is_no_finding(copy):
+    """Through the node every source arrives as hv1's address, so the check tests that one
+    address: with no flow from the office to the sink (office-logs gone, the forward's kind in
+    check), the syslog clients' flow admits hv1 to its tls endpoint, so the forward is no
+    finding; without that flow it is."""
+    def unadmitted() -> list[str]:
+        return [f for f in copy.load().findings if "its source is not admitted to" in f]
+    copy.append("site.yml", "policy: {kinds: {forward: check}}\n")
+    _without_office_logs(copy)
+    assert unadmitted() == []
+    copy.replace("policy.yml", "implicit_off: [share-homes]",
+                 "implicit_off: [share-homes, syslog-logs-managed]")
+    assert unadmitted() == [
+        "service logs: forward tls via hv1 port 16514: every source arrives as 192.0.2.69/32, "
+        "which no flow admits to service logs tls on store; the forward publishes a port its "
+        "source is not admitted to"]

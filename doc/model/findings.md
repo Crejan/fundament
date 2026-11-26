@@ -119,7 +119,9 @@ NFS share with `sec: sys` and no transport security. Listed only.
 ### Forward no flow admits
 
 `policy.unadmitted_forwards`: a forward limited to a source whose prefixes no allow flow
-at the provider's own firewall admits to the forwarded endpoint. Listed only.
+at the provider's own firewall admits to the forwarded endpoint; where the forwarding host
+translates the forward (a hypervisor node, an appliance into a tunnel), the one address
+every source arrives as. Listed only.
 [services.md#forwards](services.md#forwards).
 
 <a id="finding-idle-peer-route"></a>

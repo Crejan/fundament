@@ -210,6 +210,14 @@ prefix, until a flow from the source to the service is declared. The implicit
 forward's own sources are admitted and the finding stays silent; with the kind in check
 or manual, or the flow in `implicit_off`, it returns.
 
+A forward does not always keep its source. A hypervisor node masquerades every forward
+toward the target's address and port, so every source arrives at the provider as the
+node's address on the target's segment; an appliance translates only into one of its
+tunnels; an Incus host keeps the source. Where the host translates, the provider admits
+that one address, the finding tests it, and the lock's `dnat` line ends in `as <address>`;
+the DNAT rows stay one per source prefix and are then the only admission
+([policy.md#nat](policy.md#nat), with the hand check).
+
 The forwarded port must be free on the `via` host's address on the
 segment: a forward whose protocol and port fall inside an endpoint (port
 ranges included) of any service `via` provides there is refused, and so

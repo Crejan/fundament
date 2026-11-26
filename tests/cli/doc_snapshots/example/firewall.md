@@ -243,7 +243,7 @@ Not enforced: no role writes this host's firewall. `policy.lock` leaves these ru
 | Kind | Segment | Match | To |
 |---|---|---|---|
 | masquerade | backend | 198.51.100.0/26 | vmbr0 |
-| dnat | admin | 192.0.2.10 tcp/16514 | 192.0.2.66:6514 |
+| dnat | admin | 192.0.2.10 tcp/16514 | 192.0.2.66:6514 as 192.0.2.69 |
 <!-- firewall/jump.md -->
 # Firewall: jump
 
@@ -288,7 +288,7 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | command-cert-push-spoke1-acme1 | allow | 6 | tcp | 22 | 2001:db8:0:10::42/128 | 2001:db8:0:40::138/128 | normal | implicit command-account |
 | command-diag-agent-spoke1 | allow | 4 | tcp | 22 | 192.0.2.0/26 | 198.51.100.66/32, 198.51.100.138/32 | normal | implicit command-account |
 | command-diag-agent-spoke1 | allow | 6 | tcp | 22 | 2001:db8:0:10::/64 | 2001:db8:0:40::138/128 | normal | implicit command-account |
-| forward-pages-partner | allow | 4 | tcp | 8080 | 203.0.113.128/25 | 198.51.100.138/32 | normal | implicit forward-internet |
+| forward-pages-partner | allow | 4 | tcp | 8080 | 198.51.100.129/32, 203.0.113.128/25 | 198.51.100.138/32 | normal | implicit forward-internet |
 | forward-pages-partner | allow | 6 | tcp | 8080 | 2001:db8:ff::/48 | 2001:db8:0:40::138/128 | normal | implicit forward-internet |
 <!-- firewall/store.md -->
 # Firewall: store
@@ -304,7 +304,7 @@ The host's inbound rule set as `policy.flows_to` derives it for every host firew
 | scrape | allow | 6 | tcp | 9100 | 2001:db8:0:10::/64, 2001:db8:0:40::/64 | 2001:db8:0:20::66/128 | normal | explicit |
 | visitors-demo | allow | 4 | tcp | 8443 | 192.0.2.128/26 | 192.0.2.66/32 | normal | explicit |
 | office-logs | allow | 4 | tcp | 514 | 192.0.2.64/26 | 192.0.2.66/32 | normal | explicit |
-| office-logs | allow | 4 | tcp | 6514 | 192.0.2.64/26 | 192.0.2.66/32 | normal | explicit |
+| office-logs | allow | 4 | tcp | 6514 | 192.0.2.64/26, 192.0.2.69/32 | 192.0.2.66/32 | normal | explicit |
 | office-logs | allow | 6 | tcp | 514 | 2001:db8:0:20::/64 | 2001:db8:0:20::66/128 | normal | explicit |
 | office-logs | allow | 6 | tcp | 6514 | 2001:db8:0:20::/64 | 2001:db8:0:20::66/128 | normal | explicit |
 | scrape-store-node-metrics | allow | 4 | tcp | 9100 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.66/32 | normal | implicit scrape |
