@@ -1,0 +1,210 @@
+# Load problems, findings and run refusals
+
+*Explanation.*
+
+A defect in a site has one of three outcomes: it stops every reader, it is listed while
+the site loads, or it stops one run or one host. This page defines the three, the rule
+that picks one, every source of findings, and the exit codes. The load stages are
+[loading.md#the-stages](loading.md#the-stages); terms: [terms.md](terms.md).
+
+## The three outcomes
+
+- **A load problem** is a problem of load stages 0 to 7: `load_site` collects every one
+  and raises them together as one `ModelError`, one line each naming file and entity. No
+  reader gets a `Site`: not `fundament check`, the converge, `fundament play`, the secret
+  store's site view, nor `fundament doc`. This page says "load problem"; "load refusal"
+  and "refused at load" on other pages mean the same.
+- **A finding** is a line of stage 8, `Site.findings` (`inventory.check_findings`). The
+  site loads and every query answers. `fundament check` lists the findings; the
+  pre-flight and the projection read the two sources a run cannot do without (an
+  unreachable host, a refused input) through their own functions; `fundament play` reads
+  one (a carrier without its key's half). The others refuse nothing.
+- **A run refusal** stops one run or one host of a run, against a site that loaded:
+  - the pre-flight, `fundament_cli.converge.preflight.check`, run by the action
+    `fundament.core.preflight` in phase 0: a target or `hub_only` host in
+    `unreachable_targets` or with a refused input, and the run-level checks
+    ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)); it stops the
+    whole run;
+  - a refused input inside the role: the input is required, or the role's guard refuses
+    the empty value; it fails that host;
+  - the `stop` gate, `Store.gate` through the action `fundament.core.secret_gate` in
+    phase 0: a required `stop` slot of the run without a value stops the whole run,
+    naming every missing ref
+    ([../secret-store/ansible.md#secret_gate](../secret-store/ansible.md#secret_gate));
+  - the OS gate, the first task of every tier play, an assert of the host's facts against
+    `fundament_os`: it fails that host, the others go on
+    ([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate));
+  - `fundament play` of the site roles, `site_role_plan` in
+    `fundament_cli.converge.play`: a carrier without its key's public half refuses the
+    play.
+
+The runner refuses more before any play (the boundary, the release pin, the store, a
+host key the probe refuses): [../converge/index.md#the-command](../converge/index.md#the-command).
+
+## Which outcome a defect gets
+
+A defect the model itself needs to be right is a load problem: a shape, a name, a
+reference, a value a derivation, a slot, a flow or a check reads. Deriving on from it
+would state wrong facts to every reader, so the load stops.
+
+A defect only one host's run needs is a finding on that host: its connection, or an input
+of one of its roles. The site stays readable (the secret CLI, `fundament check`, every
+query) while one flow or one operator fact is missing, and the pre-flight refuses a run
+that targets the host, so no host converges half-bound. The decisions:
+
+- [../adr/missing-required-option-is-a-host-finding.md](../adr/missing-required-option-is-a-host-finding.md):
+  a required role option no level sets is a refused input at level `default`, not a load
+  problem.
+- [../adr/missing-required-type-param-is-a-host-finding.md](../adr/missing-required-type-param-is-a-host-finding.md):
+  a required service type param marked `role_only`, which only the role reads, is a
+  refused input on every provider when left out; a required param without the marker
+  stays a load problem.
+
+A state the site may hold but a reader should see (a grant of every command, an
+unauthenticated share, a route nothing uses) is a finding that refuses nothing.
+
+```mermaid
+flowchart LR
+  d[defect in the site] --> q{does the model read it?}
+  q -->|yes| s07[stages 0 to 7] --> lp[load problem: ModelError]
+  lp --> all[every reader stops; check exit 2, converge exit 1]
+  q -->|"no: one host's connection or input"| s8a[stage 8] --> fh[finding on the host]
+  fh --> chk1[check lists it, exit 1]
+  fh --> pf[pre-flight refuses a run that targets it, exit 2]
+  q -->|"no: a state to see"| s8b[stage 8] --> fl[finding, listed only]
+  fl --> chk2[check lists it, exit 1; a converge runs]
+  r[the run: a missing stop value, another OS] --> rr[run refusal]
+  rr --> gate[stop gate: exit 3]
+  rr --> os[OS gate fails the host: exit 1]
+```
+
+## The finding sources
+
+`inventory.check_findings` concatenates these, in this order, and drops a line repeated
+by text, so one fact a role refuses several inputs for is one line. Each heading below
+has a fixed anchor.
+
+<a id="finding-unreachable-host"></a>
+### Unreachable host
+
+`inventory.unreachable_targets`: a managed host or play target, not parked, not a device,
+no connection derives for (its own ssh denied, its carrier or container node
+unreachable). Refused by the pre-flight as a target or `hub_only` host; a limited run
+drops such a hub and names it in the summary. Specifics:
+[inventory.md#unreachable-hosts](inventory.md#unreachable-hosts).
+
+<a id="finding-refused-input"></a>
+### Refused input
+
+`inventory.refused_inputs` over `profile_table.input_refusals`: an input of a converged
+host's role that gets no value, because its binding returns a `Refusal`, the option is
+required and no level sets it, or a service the host provides leaves out a `role_only`
+param (`profile_table.unstated_params`). Refused by the pre-flight; the role refuses it
+too. Specifics: [inventory.md#refused-inputs](inventory.md#refused-inputs).
+
+<a id="finding-full-root-grant"></a>
+### Grant of every command
+
+`people.full_root`: a grant with `commands: [ALL]`, who runs every command as whom on
+which hosts. Listed only. [people.md#grants](people.md#grants).
+
+<a id="finding-open-nfs-share"></a>
+### Unauthenticated NFS share
+
+`load_storage.open_nfs_shares`: on a site with neither a directory nor the site CA, an
+NFS share with `sec: sys` and no transport security. Listed only.
+[storage.md#transport-security](storage.md#transport-security).
+
+<a id="finding-unadmitted-forward"></a>
+### Forward no flow admits
+
+`policy.unadmitted_forwards`: a forward limited to a source whose prefixes no allow flow
+at the provider's own firewall admits to the forwarded endpoint. Listed only.
+[services.md#forwards](services.md#forwards).
+
+<a id="finding-idle-peer-route"></a>
+### Peer route no flow uses
+
+`policy.idle_peer_routes`: a segment or address an appliance's WireGuard peer routes
+that no allow rule of that appliance crosses into. Listed only.
+[policy.md#the-appliances-own-inbound-set](policy.md#the-appliances-own-inbound-set).
+
+<a id="finding-tunnel-nat-surplus"></a>
+### Tunnel source NAT admits more
+
+`masquerade.tunnel_nat_surplus`: a host port admitting an appliance's tunnel address
+where the appliance's passes translated to that address carry senders no flow to the
+port gives. Listed only. [policy.md#nat](policy.md#nat).
+
+<a id="finding-carrier-key-missing"></a>
+### Carrier without its key's public half
+
+`inventory.carrier_key_findings`: a carrier of a play target whose carrier key's public
+half is not in the site. `fundament play` of the site roles refuses its targets.
+[site-roles.md#on-a-play-target](site-roles.md#on-a-play-target).
+
+<a id="finding-policy-mode"></a>
+### Policy modes
+
+`derived.implicit_findings`: an `implicit_off` name no derived flow carries; an accepted
+row whose implicit flow is gone; a declared allow within, or a declared block holding all
+of, an applied derived flow; per relation a derived flow not applied in `check`, per kind
+a count in `manual`. Listed only. [policy.md#policy-modes](policy.md#policy-modes).
+
+<a id="finding-approval-host-key-missing"></a>
+### Agents' host without its host key's half
+
+`approvals.approval_findings`: a host running a service for agents whose
+`ssh-host-key` public half the site lacks. The service's binding refuses its input with
+the same line, so the host also carries a refused input and the pre-flight refuses it.
+[approvals.md#findings](approvals.md#findings).
+
+<a id="finding-tunnel-nat-unconfigured"></a>
+### Tunnel source NAT nothing configures
+
+`masquerade.tunnel_nat_unconfigured`: an appliance whose derived tunnel source NAT rows
+its converge leaves out (no `outbound` area, or no role that configures NAT). Listed
+only. [policy.md#nat](policy.md#nat).
+
+<a id="finding-entitlement-admits-nobody"></a>
+### Right that admits nobody
+
+`entitlements.entitlement_findings`: on a local site, a right an entitlement brings to a
+host where no local user is in the entitlement's group. Listed only.
+[groups.md](groups.md).
+
+## What `fundament check` prints
+
+`fundament_cli.check.check`, one line each, by prefix:
+
+| Prefix | Stream | What |
+|---|---|---|
+| `model:` | stderr | a load problem; nothing else is printed |
+| `finding:` | stdout | a line of `Site.findings` (the sources above) |
+| `finding: policy.lock` | stdout | the lock is missing or differs from the model's rule set (`policy_lock.lock_finding`, [policy.md#policylock](policy.md#policylock)) |
+| `finding: policy.proposed.yml` | stdout | the proposed rows differ from the model's (`policy_lock.proposed_finding`, [policy.md#proposed-rows](policy.md#proposed-rows)) |
+| `role:` | stdout | a problem of the site's own roles: the tree, declaration and surface check ([site-roles.md](site-roles.md)) |
+| `release:` | stdout | the `release` pin differs from the installed release ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
+
+The two `policy` lines carry the `finding:` prefix but are no load findings: the loader
+reads neither file, and no converge refuses on them. A `role:` line is what the converge
+refuses at step 7, a `release:` line what it refuses right after the load. The last line,
+on stderr: `check <site>: ok`, `N finding(s)` or `refused (N problem(s))`. `fundament doc`
+renders the same lines as its `findings.md`. The converge prints none of the listed-only
+findings.
+
+## Exit codes by outcome
+
+| Outcome | `fundament check` | `fundament converge` |
+|---|---|---|
+| nothing found | 0 | 0 when every host passed |
+| load problem | 2 | 1 (`the model does not load`); 2 when the child's pre-flight load fails |
+| finding, listed only | 1 | runs; the finding changes nothing |
+| unreachable host or refused input of a target | 1 | 2, the pre-flight |
+| `role:` line | 1 | 2 |
+| `release:` line | 1 | 2 |
+| missing `stop` value | not checked | 3, the gate |
+| OS gate | not checked | 1, that host fails |
+
+`fundament check` exits 2 also on a usage error or a missing directory. The converge's
+full table: [../converge/index.md#exit-codes](../converge/index.md#exit-codes).

@@ -78,6 +78,7 @@ The short form of
 |---|---|---|
 | the base terms, the entities of a site, words with more than one meaning | class, host kind, segment, attachment, provider, managed, controller, runner, child, entity | [terms.md](terms.md) |
 | the load stages, load problems, findings, the public halves, whole-name patterns | load problem, finding, stage, public half | [loading.md](loading.md) |
+| load problems, findings and run refusals: what each stops, the finding sources, exit codes | load problem, finding, run refusal, pre-flight, `stop` gate, OS gate | [findings.md](findings.md) |
 | product and site catalogue, the OS table, typed parameters, the active rule | layer, product row, site row, block, active, OS definition, family | [catalogue.md](catalogue.md) |
 | role parameters, the profile table, role lists, parameter values, tiers | role, option, profile, row, phase, predicate, binding, level, tier | [roles.md](roles.md) |
 | a site's own roles: layout, load rules, the tree check, what a site role is | site role, tree check, entity-set binding | [site-roles.md](site-roles.md) |

@@ -1,9 +1,10 @@
-# Hosts outside the converge, hubs and the inventory projection
+# The inventory projection, hosts outside the converge, and hubs
 
 *Explanation.*
 
-How the model becomes the run's inventory: which hosts a play reaches and
-how, which groups exist, what a one-host converge must refresh. Schema:
+How the model becomes the run's inventory ([The projection](#the-projection)):
+which hosts a play reaches and how, which groups exist, which hosts a limited
+converge adds as hubs. Schema:
 [model/README.md#hostshostyml](../../model/README.md#hostshostyml)
 (`login`, `reach`, `parked`),
 [model/README.md#the-inventory-projection](../../model/README.md#the-inventory-projection).
@@ -67,8 +68,10 @@ key and trust on first use only where it holds none, is the converge's:
 [../converge/index.md#host-keys](../converge/index.md#host-keys).
 
 - A managed host's slot is generated (gate `generate`): the gate makes it
-  before enrolment, enrolment installs the private half, and the store
-  writes the public half beside the site.
+  and the store writes the public half beside the site. No role or playbook
+  installs the private half on the host: the host keeps its own key, which a
+  run accepts as the line carried for its alias beside the half
+  ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
 - A play target's slot (gate `stop`, kind `text`, the `slots.yml` WHEN key
   `target`: the host has a `login`) holds the host's public key lines,
   which the operator imports, since the product never makes that key. It
@@ -104,9 +107,15 @@ its classes.
 each with its reasons: the scraper (where it is a scrape target), the `dns`
 and DHCP providers serving its segments, the router of each routed segment
 it is on, the directory (a realm member), and the hosts running backup
-entries whose source is on it. A one-host converge extends its targets by
-these and runs the same hub-refresh phase a whole-site converge runs; a parked host has none and is no one's hub. The reasons are
-named so the refresh can run only the parts a hub needs.
+entries whose source is on it. A parked host has none and is no one's hub.
+
+A converge with `--limit` adds every managed hub of its chosen hosts as a
+`hub_only` host, unless `--no-hubs`: the hub runs phase 0 and the OS gate of
+its tier play, and no role, since no role carries a hub marker. A hub the
+product does not manage, and a managed hub no connection derives for, are
+left out and named in the summary. A converge without `--limit` targets
+every managed host, so it adds none
+([../converge/index.md#targets-and-hubs](../converge/index.md#targets-and-hubs)).
 
 ## The projection
 
@@ -208,14 +217,9 @@ inventory plugin refuses both again before it adds a host
 ### Unreachable hosts
 
 A managed host no connection derives for, and a play target whose carrier
-has none (a host no flow admits, a device), loads. Loading
-serves more than the converge (the secret CLI, the state report, every
-query read the site while a flow is still being declared), so one
-undeclared flow must not block every other reader; the converge needs the
-connection, and the runner's pre-flight refuses a run whose targets hold
-such a host, naming it
-([../converge/index.md#convergeyml](../converge/index.md#convergeyml)). A host the site does not converge is a model host
-without `managed`.
+has none (a host no flow admits, a device), loads with a finding; what that
+means and who refuses it: [findings.md#finding-unreachable-host](findings.md#finding-unreachable-host).
+A host the site does not converge is a model host without `managed`.
 
 `unreachable_targets(site)` is the one home of these findings: per managed
 host or play target (not parked, not a device) a `Finding(host, via, rule,
@@ -223,33 +227,23 @@ line)`. `via` is the host whose connection failed on the way, a play
 target's carrier (unreachable or reached only by `pct`) or a container's
 node where the node itself is unreachable, `None` where the host's own ssh
 is denied; `rule` names the
-denying flow or "no rule on <host>"; `line` is the text. Two readers derive
-from it and carry the same text:
-
-- `Site.findings`, the load's check findings, filled by `load_site`, so
-  every reader of the loaded site has them without calling the inventory;
-- the projection's `unreachable`, where such a host is projected without
-  `ansible_host`, so a run fails on it visibly instead of guessing an
-  address.
-
-A container that is no target (not managed) behind an unreachable node is
-no finding.
+denying flow or "no rule on <host>"; `line` is the text, the same in
+`Site.findings` and in the projection's `unreachable`, where such a host is
+projected without `ansible_host`, so a run fails on it visibly instead of
+guessing an address. A container that is no target (not managed) behind an
+unreachable node is no finding.
 
 ### Refused inputs
 
 `refused_inputs(site)` maps every converged host (not a device, not
 parked) with an input it gets no value for to `{<role>.<option>: why}`
-(`profile_table.input_refusals`): a binding returns a `Refusal`, or the
-option is required and no level sets it. A service type's required param
-marked `role_only` (one the model never reads, only the role it is handed
-to) takes the same path: a binding that leaves it out loads, and every host
-providing the service carries `{<service>.<param>: why}`
-(`profile_table.unstated_params`). Like an unreachable host it loads: `Site.findings` carries each line, the projection writes no
-value for the input, and the runner's pre-flight refuses the host as a
-target ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)).
-The role stops on its own as well: the input is required, or its guard
-refuses the empty value. The refusals the base profile's bindings make:
-[../base/index.md#refusals](../linux.md).
+(`profile_table.input_refusals`), and a provider of a service that leaves
+out a `role_only` param to `{<service>.<param>: why}`
+(`profile_table.unstated_params`). The site loads with a finding; the cases
+and who refuses it: [findings.md#finding-refused-input](findings.md#finding-refused-input).
+The projection writes no value under the option's name and records
+`{refused: why, level}` in `fundament_params`. The base collection's page
+names, per role, what its binding refuses: [../linux.md](../linux.md).
 
 ## What a site provides
 
@@ -268,5 +262,6 @@ refuses the empty value. The refusals the base profile's bindings make:
 - `parked` on a host it keeps but no longer converges.
 
 Not verified: no `pct` connection or ProxyCommand through a carrier ran
-([../converge/index.md#a-pct-guest](../converge/index.md#a-pct-guest)). Not built: the
-secret CLI and the state report do not print the findings yet.
+([../converge/index.md#a-pct-guest](../converge/index.md#a-pct-guest)). The
+findings are printed by `fundament check` and `fundament doc`; the secret CLI
+does not print them.
