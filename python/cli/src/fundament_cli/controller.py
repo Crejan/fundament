@@ -186,7 +186,11 @@ def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Lin
         # A clone's remote is read once, by its position.
         status = provider.status(remote=not isinstance(provider, GitCrypt))
         if isinstance(provider, GitCrypt):
-            lines.append(_clone(provider, status, settings))
+            try:
+                lines.append(_clone(provider, status, settings))
+            except SecretError as exc:  # changed under the check, or a setting it refuses
+                lines.append(Line("store clone", str(exc),
+                                  f"fundament secret {site_dir} status names the cause"))
         else:
             lines.append(Line(f"store {type_}", f"{status.state} {status.detail}".strip(),
                               None if status.usable else
