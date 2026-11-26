@@ -81,9 +81,10 @@ ADMITS = {
     "syslog": "The hosts that run the syslog client to the sink they deliver to.",
     "directory": "The realm's members to each directory service's client endpoints.",
     "license": "A DCV seat's providers to the license service it names.",
-    "forward": "A forward's `from`, the site's own segments, to the service it publishes.",
-    FORWARD_INTERNET: "A forward's `from`, `any` or a foreign row, to the service it "
-                      "publishes.",
+    "forward": "Each entry of a forward's `from`, the site's own segments or a group of them, "
+               "to the service it publishes.",
+    FORWARD_INTERNET: "Each entry of a forward's `from` that holds `any` or a foreign row, all "
+                      "of that list, to the service it publishes.",
     "publication": "The internet to a service that publishes itself under a public name.",
     "listener": "The internet to an appliance's IKEv2 or WireGuard listener.",
     "egress": "A routed segment with `egress: allow` to the internet.",
