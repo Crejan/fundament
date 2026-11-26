@@ -16,12 +16,14 @@ the source".
 ## Decision
 
 A rule pack sets a `delivery` label on the alerts that leave the default
-route. The Alertmanager configuration routes on that label and on severity
-only; it names no alert.
+route: `immediate`, `announce` or `person`. The route tree matches on that
+label, on severity and, below `delivery: person`, on the `user` label; no
+route names an alert. Inhibit rules are not routing and name alerts.
 
 ## Consequences
 
-- A new pack routes its alerts without touching the routing template.
+- A new pack routes its alerts without touching the routing template; an
+  inhibition between alerts is still written in the template.
 - Implemented in
   `collections/ansible_collections/fundament/observability/roles/alertmanager/templates/alertmanager.yml.j2`
   and the packs under the `prometheus` role's `templates/rules/`.
