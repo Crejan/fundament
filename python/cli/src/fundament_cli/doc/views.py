@@ -35,6 +35,7 @@ from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import AT_HOST, Flow, Ref, Site
 from fundament_model.errors import ModelError
 from fundament_model.firewalls import firewall_off, firewall_role
+from fundament_model.holders import NARROWS, WIDENS, held_rows
 from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
 from fundament_model.people import active_grants
@@ -194,7 +195,10 @@ def implicit_rows(site: Site) -> dict[str, list[dict[str, Any]]]:
              "target": ref_text(i.flow.target), "ports": ports_text(site, i.flow),
              "statement": i.flow.description or "", "mode": i.mode, "state": _state_text(i),
              "internet": _admits_internet(site, i.flow)} for i in implicit_flows(site)]
-    return {"rows": rows, "internet": [r for r in rows if r["internet"]]}
+    held = [{"row": h.row, "held": ", ".join(f"{n} ({k})" for n, k in h.held),
+             "less": ", ".join(h.places(NARROWS)) or "-",
+             "more": ", ".join(h.places(WIDENS)) or "-"} for h in held_rows(site)]
+    return {"rows": rows, "internet": [r for r in rows if r["internet"]], "held": held}
 
 
 def tunnel_diagram(site: Site) -> str | None:

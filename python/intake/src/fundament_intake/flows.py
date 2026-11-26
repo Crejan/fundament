@@ -18,6 +18,7 @@ from ruamel.yaml.comments import CommentedMap
 from fundament_model import ModelError, load_site
 from fundament_model.derived import implicit_flows, proposed
 from fundament_model.entities import Site
+from fundament_model.holders import NARROWS, WIDENS, Held, held_rows
 from fundament_model.policy_lock import (
     LOCK_FILE,
     LockDiff,
@@ -44,6 +45,8 @@ class Report:
     proposals: tuple[Proposal, ...]
     proposed_file: str | None  # the file's text, None where the site has none
     proposed_text: str | None  # what the model proposes, None for nothing
+    # Declared rows that hold implicit flows: information, never part of the exit code.
+    held: tuple[Held, ...] = ()
 
     @property
     def proposed_current(self) -> bool:
@@ -56,7 +59,10 @@ class Report:
                 "hosts": {h: dict(c) for h, c in self.diff.per_host().items()},
                 "proposed": [{"name": p.name, "implicit": p.flow.name, "kind": p.flow.origin,
                               "row": p.text, "wider": list(p.wider)} for p in self.proposals],
-                "proposed_current": self.proposed_current}
+                "proposed_current": self.proposed_current,
+                "held": [{"row": h.row, "implicit": [{"name": n, "kind": k} for n, k in h.held],
+                          "less": h.places(NARROWS), "more": h.places(WIDENS)}
+                         for h in self.held]}
 
 
 def proposed_text(proposals: tuple[Proposal, ...]) -> str | None:
@@ -76,11 +82,13 @@ def report(site: Site, site_dir: Path) -> Report:
     lock = read_lock(site_dir)
     proposals = tuple(proposed(site))
     return Report(lock is not None, compare(lock or [], lock_lines(site)), proposals,
-                  _read(site_dir / PROPOSED_FILE), proposed_text(proposals))
+                  _read(site_dir / PROPOSED_FILE), proposed_text(proposals),
+                  tuple(held_rows(site)))
 
 
 def text(r: Report) -> str:
     out = [f"# {p.comment}\n{p.text}" for p in r.proposals]
+    out += [f"held: {h.text}" for h in r.held]
     if r.diff.equal and r.lock:
         out.append(f"{LOCK_FILE}: equal to the model")
     else:

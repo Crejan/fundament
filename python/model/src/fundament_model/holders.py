@@ -165,3 +165,37 @@ def effect_text(name: str, effect: Effect) -> str:
         text += ", as implicit " + _and([f"{n} ({k})" for n, k in effect.takers]) + \
             " renders in its place"
     return text + f"; keep {name} if that is not meant"
+
+
+@dataclass(frozen=True)
+class Held:
+    """A declared allow that holds implicit flows, so they render nowhere (`implicit_flows`
+    state covered), and what deleting it would change (`deletion_effect`)."""
+    row: str
+    held: tuple[tuple[str, str], ...]  # (implicit flow, kind)
+    effect: Effect
+
+    def places(self, change: str) -> list[str]:
+        """Where the implicit flows alone would admit less (NARROWS) or more (WIDENS)."""
+        return [p for p, c in self.effect.places if c == change] + [
+            f"the tunnel source NAT of appliance {b}" for b, c in self.effect.nat if c == change]
+
+    @property
+    def text(self) -> str:
+        held = _and([f"{n} ({k})" for n, k in self.held])
+        less, more = self.places(NARROWS), self.places(WIDENS)
+        head = f"flow {self.row} holds implicit {held}; without {self.row}"
+        if not less and not more:
+            return f"{head} nothing admitted changes"
+        return f"{head} " + " and ".join(([f"less is admitted at {_and(less)}"] if less else [])
+                                         + ([f"more at {_and(more)}"] if more else []))
+
+
+def held_rows(site: Site) -> list[Held]:
+    """Each declared allow that holds one or more implicit flows, by name: a deliberate wide
+    row takes their place silently by rule, so this is information, never a finding."""
+    by: dict[str, list[tuple[str, str]]] = {}
+    for i in implicit_flows(site):
+        if i.state == COVERED and i.by is not None:
+            by.setdefault(i.by, []).append((i.flow.name, i.flow.origin))
+    return [Held(row, tuple(held), deletion_effect(site, row)) for row, held in sorted(by.items())]

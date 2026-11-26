@@ -424,6 +424,21 @@ the rows the model proposes. It never commits; the site commits what it writes.
 | `--accept NAME...` | appends the named proposed rows to `policy.yml` (below) | see below |
 | `--prune` | removes `policy.proposed.yml` where the model proposes nothing; not with `--accept` | the model proposes rows |
 
+The review also lists, as information, each declared allow that holds implicit flows, which
+take no place of their own while it stands ([Duplicates and coverage](#duplicates-and-coverage)):
+a deliberate wide row is no finding, so `fundament check` stays clean, and this list is where
+the site sees it. Each line names the held flows with their kinds and says, from the site
+re-derived without the row (`holders.held_rows`), whether the implicit flows alone would
+admit less (or more) at a place: a host, an appliance or its tunnel source NAT.
+
+```
+held: flow office-logs holds implicit forward-logs-office (forward); without office-logs less is admitted at host store
+```
+
+`--json` carries the same as `held`: `[{row, implicit: [{name, kind}], less, more}]`. It
+never changes the exit code. `fundament doc` lists the rows on `flows/implicit.md`, under
+"Held by declared rows".
+
 Exit codes: 0 where the lock exists, equals the model and the proposed file is current (and
 after every write); 1 where either differs or no lock exists; 2 where the site does not load.
 `fundament check` has one finding while the lock differs or is missing and one while the

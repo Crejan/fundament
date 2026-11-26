@@ -223,6 +223,16 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | egress-remote | egress | segment remote | internet | any | remote reaches the internet; its egress is allow. | auto | applied |
 
+## Held by declared rows
+
+A declared allow that holds implicit flows takes their place by rule, a wide row too. Without
+the row, the implicit flows alone would admit less (or more) at these places
+(`holders.held_rows`, the site re-derived without the row).
+
+| Row | Holds | Without it, less at | Without it, more at |
+|---|---|---|---|
+| admin-ssh | pxe-admin-hv1 (pxe), dns-admin-hv1 (dns), ntp-admin-hv1 (ntp) | host quorum | - |
+
 ## Admits the internet
 
 Implicit flows whose source is every address.

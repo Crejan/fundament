@@ -104,3 +104,19 @@ def test_accept_refuses_what_is_not_proposed_and_leaves_policy_yml_alone(site_di
     assert flows_main(["--site", str(site_dir), "--accept", "explicit-proxy-proxy-login"]) == 1
     assert "uncommitted changes" in capsys.readouterr().err
     assert (site_dir / "policy.yml").read_text() == policy + "\n"
+
+
+def test_the_review_names_the_rows_that_hold_implicit_flows_and_keeps_the_exit_code(
+        site_dir, capsys):
+    """A declared row that holds an implicit flow takes its place silently, by rule; the
+    review says so, with whether the implicit flow alone admits less, as information."""
+    assert flows_main(["--site", str(site_dir), "--baseline"]) == 0
+    capsys.readouterr()
+    assert flows_main(["--site", str(site_dir)]) == 0
+    assert ("held: flow office-logs holds implicit forward-logs-office (forward); without "
+            "office-logs less is admitted at host store") in capsys.readouterr().out
+    assert flows_main(["--site", str(site_dir), "--json"]) == 0
+    held = {h["row"]: h for h in json.loads(capsys.readouterr().out)["result"]["held"]}
+    assert held["office-logs"] == {
+        "row": "office-logs", "implicit": [{"name": "forward-logs-office", "kind": "forward"}],
+        "less": ["host store"], "more": []}

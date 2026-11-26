@@ -336,6 +336,19 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | egress-guest | egress | segment guest | internet | any | guest reaches the internet; its egress is allow. | auto | applied |
 
+## Held by declared rows
+
+A declared allow that holds implicit flows takes their place by rule, a wide row too. Without
+the row, the implicit flows alone would admit less (or more) at these places
+(`holders.held_rows`, the site re-derived without the row).
+
+| Row | Holds | Without it, less at | Without it, more at |
+|---|---|---|---|
+| admin-bastion | command-wiki-mirror-jump (command-account), command-diag-agent-jump (command-account) | host jump | - |
+| manage | pxe-admin-hv1 (pxe), dns-admin-fw (dns), ntp-admin-fw (ntp) | - | - |
+| office-logs | forward-logs-office (forward) | host store | - |
+| staff-to-files | share-scratch (share) | host store | - |
+
 ## Admits the internet
 
 Implicit flows whose source is every address.

@@ -6,6 +6,16 @@ mode of its kind and its state: applied, covered by a declared flow, off (policy
 an implicit one takes its place; a declared deny is matched before any implicit allow.
 
 {{ rows | table([("name", "Flow"), ("kind", "Kind"), ("source", "From"), ("target", "To"), ("ports", "Ports"), ("statement", "Follows from"), ("mode", "Mode"), ("state", "State")]) }}
+{% if held %}
+
+## Held by declared rows
+
+A declared allow that holds implicit flows takes their place by rule, a wide row too. Without
+the row, the implicit flows alone would admit less (or more) at these places
+(`holders.held_rows`, the site re-derived without the row).
+
+{{ held | table([("row", "Row"), ("held", "Holds"), ("less", "Without it, less at"), ("more", "Without it, more at")]) }}
+{% endif %}
 {% if internet %}
 
 ## Admits the internet
