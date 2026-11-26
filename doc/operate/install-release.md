@@ -1,0 +1,80 @@
+# Install the pinned release on a controller
+
+*Task.*
+
+How a controller gets `fundament` at the release a site pins, with the collections, the catalogue
+and the product's docs, and what a session working in a site repository checks before it starts.
+
+## What the installed tool carries
+
+The `fundament-cli` wheel carries every collection under `ansible_collections/` (the product's and
+the external ones `fundament.core` depends on), the host kit's wheel inside
+`fundament.linux.host_kit`, and the product's hand-written docs (`doc/` and `model/README.md`)
+([../converge/index.md#what-the-release-carries](../converge/index.md#what-the-release-carries)).
+After the install no product checkout is needed: `fundament doc --reference-only --out <dir>`
+writes the release's reference (roles, playbooks, the catalogue) under `<dir>/docs/reference/` and
+its docs under `<dir>/docs/product/`, this page among them.
+
+## Build and install
+
+The operator's step, in the product checkout at the commit the site is to run:
+
+```
+make install
+```
+
+`make install` runs `make wheels` (the catalogue's `roles.yml`, the vendored collections, the host
+kit's wheel, then the model, store, CLI, iso and intake wheels into `dist/`), then
+`uv tool install --reinstall --find-links dist --with dist/fundament_intake-*.whl
+dist/fundament_cli-*.whl` into uv's own tool directory, so `fundament` is on `PATH` outside any
+checkout ([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli)).
+`--reinstall` moves an installed tool to a rebuilt wheel of the same version.
+
+- The build writes into the product checkout: `dist/`, `.venv`, the caches under `.cache/`, the
+  vendored collections under `collections/`, the host wheel under the `host_kit` role and the
+  booking wheel under the `booking` role, all untracked. A session working in a site repository
+  does not run it.
+- `make wheels DIST=<dir>` puts the wheels into another directory; the rest of the build still
+  writes into the checkout. The product has no form that builds without writing into it.
+- On a controller without the checkout: copy `dist/` over and run the same `uv tool install`
+  there; `uv` takes the public dependencies from its index.
+- `make install` installs the CLI and intake wheels, not the iso wheel: the installed tool has no
+  `fundament iso`. A controller that builds the ISO runs it from the product checkout's
+  environment.
+- `fundament doc --build` needs the `docs` extra (`zensical`), which `make install` does not
+  install; without it the command says so and exits 2.
+
+## Before a site session works
+
+| Check | Expect |
+|---|---|
+| `fundament --version` | `fundament <version>`; its major.minor is the pin |
+| `release` in `site.yml` | the same major.minor, quoted ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
+| `fundament check SITE` | no `release:` line; one says `site.yml release "<pin>": ... this is fundament-cli <version>`, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree |
+| `fundament doc --reference-only --out <dir>` | the reference and `<dir>/docs/product/operate/index.md` |
+
+A different release is the operator's to install, or the pin's to move ([repin.md](repin.md)).
+
+## From a source checkout instead
+
+Run from a checkout's environment (`.venv/bin/fundament`), the release is the checkout:
+
+- the collections are its `collections/`, which `make sync` vendors and kits; without the host kit
+  every converge and play is refused (`release.kit_refusals`, exit 2);
+- the docs are its `doc/`;
+- `converge` and `play` hold the product checkout to the boundary too: a git checkout on `main`,
+  clean, outside `.claude/worktrees`
+  ([../converge/index.md#the-product-checkout](../converge/index.md#the-product-checkout));
+- the version is the checkout's, whatever commit it is at.
+
+A tree that is no git checkout (an export) was not tried; the boundary's rules require one.
+
+## Who does what
+
+- **Operator:** the build and the install, on each controller.
+- **Agent:** the checks above; a missing or different release is a line to the operator, never a
+  build.
+
+## Concept page
+
+[../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli).
