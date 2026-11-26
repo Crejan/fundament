@@ -67,7 +67,17 @@ site's tracked files):
 
 ```
 DIR/zensical.toml         the navigation, generated
-DIR/docs/index.md         counts, links, the site's own pages
+DIR/docs/index.md         the handbook: what the site is (realm, domain, account backend,
+                          pin), hosts by converge tier, services, people, findings, the
+                          site's hand-written pages (missing ones named), the task pages
+DIR/docs/secrets.md       every slot by gate: kind, generator, required, the public half
+                          and whether git tracks it, the hosts that read it, a stop slot's
+                          source from the site's secrets-sources.md; the store is not
+                          opened
+DIR/docs/operations.md    per host its converge command and the hubs it refreshes; the
+                          appliance's play, play targets, guests started on demand, the
+                          lifecycle playbooks of the collections the site runs, the pin,
+                          the state of policy.lock
 DIR/docs/network/         segments with prefixes, VLANs and their router; tunnels and cloud
 DIR/docs/flows/           one page and diagram per flow category, the index of every flow
 DIR/docs/hosts/<host>.md  kind, classes, hardware, placement, interfaces, addresses, names,
@@ -76,8 +86,10 @@ DIR/docs/firewall/        per appliance its converge plan; per host its inbound 
 DIR/docs/storage.md       shares (diagram), pools, datasets, backups
 DIR/docs/services.md      endpoints, publications and their auth
 DIR/docs/people.md        identity groups, access, grants, root
-DIR/docs/findings.md      the load's findings, as `fundament check` prints them
+DIR/docs/findings.md      `fundament check`'s lines, grouped by what found them, each group
+                          with the page that explains it
 DIR/docs/site/            every Markdown file beside site.yml and the site's doc/, as they are
+DIR/docs/product/         the product's doc/, where a source checkout is at hand
 DIR/docs/reference/       one page per product role (its argument specs), the playbooks,
                           and the drift of the product's "What a site provides" tables
 ```
@@ -93,6 +105,18 @@ DIR/docs/reference/       one page per product role (its argument specs), the pl
 - **Drift.** Only from a product checkout: a backticked word in a "What a site provides" row
   that starts with a role's name and is neither an input of a role, a model field nor an
   alert rule parameter. Reported, never rewritten.
+- **The site's hand-written pages.** The handbook names four files under the site's `doc/`:
+  `handover.md`, `by-hand.md`, `decisions.md` and `secrets-sources.md`, each marked missing
+  where it is absent. `secrets-sources.md` holds one Markdown table, its first two columns the
+  ref and where the value comes from, never a value; further columns are free:
+
+  ```
+  | Ref | Source |
+  |---|---|
+  | `host/fw/root-password-hash` | Set at the appliance's console on delivery |
+  ```
+
+  A `stop` slot without a row reads "no source stated"; a row naming no slot is listed.
 - `--build` runs `zensical build` over the tree into `DIR/site`; zensical is the `docs` extra
   (`uv tool install 'fundament-cli[docs]'` from the built wheels). Without it the command
   says so and exits 2.
