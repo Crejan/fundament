@@ -218,6 +218,9 @@ Traps:
   A running guest is not started (the status read says so); the dry run announces each `pct set`
   with the config line before and after, the start or the reboot and its reason, the bootstrap
   steps and the firewall commands in order.
+- **A dry run creates nothing.** For a guest that does not exist yet it announces the template and the
+  `pct create` (with the slot host key the bootstrap pushes, where the guest has one), then skips that
+  guest: there is no config to read, no `pct exec` to run and nothing to start. Its reconcile, start, bootstrap and firewall show in the first dry run after the real run created it.
 - **A bind mount with a missing source fails `pct start`.** A dataset's own mountpoint is never created
   here, which would hide a missing dataset; other sources are, and an empty one is legitimate.
 - **Firewall.** The rule set is applied in one `pct exec`, so an abort cannot strand it half-open, and a
@@ -322,7 +325,8 @@ place; at creation only.
 
 Traps: the MAC is authoritative and re-applied; a licence hostid can be it. A disk device `mpN` is numbered
 as in `lxc_container`, from `incus config device show`; a proxy's index is its position. A dir pool has no quota: leave `disk` out, or Incus errors at creation. Only the first
-NIC is attached.
+NIC is attached. A dry run announces the `incus init` of a guest that does not exist yet and skips the rest
+of that guest, as in `lxc_container`.
 
 ## An on-demand container
 

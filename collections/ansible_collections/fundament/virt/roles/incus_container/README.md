@@ -14,7 +14,8 @@ sshd restart, the host's copy removed.
 
 Inputs: bound (`bind_incus_container`; a `forwards` row through the host is a `nat=true` proxy device).
 
-Traps: the MAC is authoritative (a licence hostid can be it) and re-applied. The host key goes in at
+Traps: a dry run of a guest that does not exist yet announces its `incus init`, then skips the guest (no
+devices to read, no `incus exec`). The MAC is authoritative (a licence hostid can be it) and re-applied. The host key goes in at
 creation only: a guest that exists keeps its own key until its converge installs the slot's. `shift` comes from the mount
 row; set it where the guest's own root must own the directory. A disk device `mpN` keeps the number the live
 config holds for its path, as in `lxc_container`; a proxy's index is positional. A placement still names a `vmid`, which Incus does not read.

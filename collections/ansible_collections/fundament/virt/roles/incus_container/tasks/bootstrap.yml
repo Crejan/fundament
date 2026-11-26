@@ -91,21 +91,10 @@
 # keys of its own (its image's first boot, or the SSH server's install), so the slot key
 # replaces them once that server is in place, and sshd restarts on it before the controller
 # first dials the guest. An existing guest is never touched here: its own converge installs
-# the key (fundament.linux.ssh_host_key).
-- name: "Say that the real run gives {{ _ct.name }} its slot's host key"
-  ansible.builtin.debug:
-    msg: >-
-      {{ _ct.name }}: incus file push the private half of {{ _ct.host_key.ref }} to
-      /etc/ssh/ssh_host_ed25519_key (0600), its committed half to the .pub, systemctl
-      try-restart {{ _family.sshd }}
-  when:
-    - ansible_check_mode
-    - &ct_birth_key_when1 _ct_info.rc != 0
-    - &ct_birth_key_when2 _ct.host_key | length > 0
-  changed_when: true
-
+# the key (fundament.linux.ssh_host_key). A dry run skips a guest it did not create
+# (guest.yml), so the create's announcement names the key.
 - name: "Give {{ _ct.name }} its slot's host key at birth"
-  when: [not ansible_check_mode, *ct_birth_key_when1, *ct_birth_key_when2]
+  when: [not ansible_check_mode, _ct_info.rc != 0, _ct.host_key | length > 0]
   block:
     # The host's tmpfs, root only, removed below; the host's root holds the guest's disk anyway.
     - name: "Make a private directory on the host for the key of {{ _ct.name }}"
