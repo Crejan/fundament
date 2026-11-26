@@ -17,6 +17,7 @@ collection. Options of each plugin: `ansible-doc`.
 | `preflight` | action | [converge/index.md#convergeyml](converge/index.md#convergeyml) |
 | `controller_files` | action | [below](#controller_files) |
 | `site_ca_sign` | action | [below](#site_ca_sign) |
+| `sha512_crypt` | filter | [below](#sha512_crypt) |
 | `site_params` | action | [model/site-roles.md#values-from-the-model](model/site-roles.md#values-from-the-model) |
 | `report` | callback | [converge/index.md#the-report](converge/index.md#the-report) |
 | `converge` | playbook | [converge/index.md#convergeyml](converge/index.md#convergeyml) |
@@ -43,6 +44,19 @@ Refused, failing the task:
 
 A caller passes the role's own include vars (`{{ role_path }}/files/...`), never a host
 or site variable.
+
+## sha512_crypt
+
+`value | fundament.core.sha512_crypt(seed)` is the product's one password hash: SHA-512
+crypt by passlib, salt the first 16 hex digits of sha256(`seed`), 5000 rounds left implicit,
+so the string is `$6$<salt>$<hash>`, the form `openssl passwd -6 -salt <salt>` prints and
+every distribution reads (a contract test holds it to a fixed vector). The same value and seed
+give the same string on every controller; ansible-core's `password_hash` does not promise that,
+since it picks libxcrypt or passlib by what the controller has. passlib is a dependency of the
+CLI, so an installed release carries it; a source checkout without it fails the task, naming
+it. Like every filter it runs in the controller process: the value never leaves it, the task
+that hands the result to a module keeps `no_log`. Its users: `local_accounts` (seed: the
+login) and `opnsense_bootstrap` (seed: the API key).
 
 ## site_ca_sign
 

@@ -11,9 +11,10 @@ Inputs, all bound by `bind_local_accounts`: `local_accounts_users`, `local_accou
 `local_accounts_grants`, `local_accounts_passwords` (login -> lazy lookup, `no_log`),
 `local_accounts_locked`.
 
-The plaintext stays on the controller: the lookup reads it and `password_hash` (SHA-512
-crypt, salt from the login's digest, rounds 5000) hashes it while the user task's arguments
-are templated there, so the host's module gets the hash only. The spec's `no_log` and the
+The plaintext stays on the controller: the lookup reads it and the filter
+`fundament.core.sha512_crypt` (passlib, SHA-512 crypt, salt from the login's digest, rounds
+5000 implicit) hashes it in the controller process, as the lookup runs, while the user task's
+arguments are templated there, so the host's module gets the hash only. The spec's `no_log` and the
 task's `no_log: true` keep value and hash out of output and logs. Removing either `no_log`,
 or hashing in a task that runs on the host (`openssl passwd`, `mkpasswd`), would break that.
 
@@ -21,5 +22,5 @@ Traps: a model id held live by another name, or a model name at another id, is r
 before any change (`usermod -u` re-owns files). An existing home or mount is never re-owned;
 a person gets no home from the role. Keys are not in the home: a share may squash root.
 A grant's options apply to its command alias, not its rule; `commands: [ALL]` is sudo's
-own every command, carried by the alias as such. A controller without libxcrypt or passlib
-stops at the backend probe; a `passwd` on the host is overwritten by the next converge.
+own every command, carried by the alias as such. A source checkout without passlib stops at
+the probe; a `passwd` on the host is overwritten by the next converge.

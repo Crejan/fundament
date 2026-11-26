@@ -395,20 +395,19 @@ Traps:
   only groups the host already has: the user module refuses a group not yet there.
 - Samba's password database stays with the role that serves it; this role sets the login
   password only.
-- The hash needs a crypt backend on the controller: ansible-core's `password_hash` takes
-  libxcrypt (on macOS only Homebrew's `libxcrypt`), else `passlib`. Without one the run stops
-  at the task "Refuse a controller that cannot make a SHA-512 crypt hash", naming the
-  missing library, before any password task. Backends write the same value differently
-  (libxcrypt re-encodes the salt; passlib leaves out `rounds=5000`), so after a change of
-  controller backend each host reports the password changed once.
+- The hash is `fundament.core.sha512_crypt` ([core.md#sha512_crypt](core.md#sha512_crypt)),
+  not ansible-core's `password_hash`, which picks libxcrypt or passlib by what the controller
+  has and writes the same value differently with each. A source checkout without passlib
+  stops at the task "Refuse a controller without the hash filter's library", before any
+  password task; an installed release carries it.
 
 ### The password stays on the controller
 
 The inventory holds the lookup expression, never the value, and Ansible templates on the
-controller: the lookup `fundament.core.secret` reads the value there, and the
-`password_hash('sha512', <first 16 hex digits of sha256(login)>, rounds=5000)` filter turns
-it into the SHA-512 crypt hash there, inside the templating of the user task's arguments, so
-the module that runs on the host gets the hash only. The argument spec marks
+controller: the lookup `fundament.core.secret` reads the value there, and the filter
+`fundament.core.sha512_crypt(login)` turns it into the SHA-512 crypt hash there, in the same
+controller process as the lookup, inside the templating of the user task's arguments, so the
+module that runs on the host gets the hash only. The argument spec marks
 `local_accounts_passwords` `no_log` (the controller-side validation masks it), the user task
 that sets the hash has `no_log: true` and the lookup refuses to run under `ANSIBLE_DEBUG`, so
 neither the value nor the hash reaches the output, the report or `log_path`. Removing that
@@ -417,8 +416,8 @@ the hash in a task that runs on the host (a `command` running `openssl passwd` o
 with the value as an argument or on stdin) would put the value or the hash in a log or on the
 host.
 
-The same value, login and rounds give the same string on one controller, so a second run
-reports no change (measured with passlib: identical to `openssl passwd -6 -salt <digest>`).
+The same value and login give the same string on every controller, so a second run reports
+no change, whichever controller ran the first.
 
 ### Hand check: a local person's password
 

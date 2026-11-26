@@ -128,25 +128,25 @@
   loop_control:
     label: "{{ item.name }} {{ item.uid }}"
 
-# Templating runs in the controller process: the filter that makes the hash, the lookup that
-# reads the value and this probe never reach the host. Without a crypt backend (libxcrypt,
-# or passlib) the run stops here, by name, before the task whose output no_log hides.
-- name: Refuse a controller that cannot make a SHA-512 crypt hash
+# Templating runs in the controller process: the lookup that reads the value, the filter
+# that makes the hash and this probe never reach the host. An installed release carries the
+# filter's library; a source checkout without it stops here, by name, before the task whose
+# output no_log hides.
+- name: Refuse a controller without the hash filter's library
   ansible.builtin.assert:
     that: >-
-      local_accounts_hash_probe | password_hash('sha512', local_accounts_hash_probe,
-      rounds=local_accounts_hash_rounds) is match('[$]6[$]')
+      local_accounts_hash_probe | fundament.core.sha512_crypt(local_accounts_hash_probe)
+      is match('[$]6[$]')
     quiet: true
   when: local_accounts_passwords | length > 0
 
 # The module gets the hash, never the value: the expression is templated on the controller.
-# The same value, login and rounds give the same string, so a second run reports no change.
+# The same value and login give the same string on every controller, so a second run
+# reports no change.
 - name: Set the password of each admitted person from its slot
   ansible.builtin.user:
     name: "{{ item }}"
-    password: >-
-      {{ local_accounts_passwords[item] | password_hash('sha512',
-         (item | hash('sha256'))[:16], rounds=local_accounts_hash_rounds) }}
+    password: "{{ local_accounts_passwords[item] | fundament.core.sha512_crypt(item) }}"
     update_password: always
   loop: "{{ local_accounts_passwords.keys() | list }}"
   loop_control:
