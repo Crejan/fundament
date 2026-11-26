@@ -67,6 +67,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 
 | Page | |
 |---|---|
+| [Where is what](where.md) | every web address, entry point and host name, with who may pass |
 | [Hosts](hosts/index.md) | 2 |
 | [Network](network/index.md) | 2 segments |
 | [Services](services.md) | 5 |
@@ -241,3 +242,28 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `site/automation-key` | blob | ssh-key | yes | `public/site/automation-key.pub` missing | every converge |
 | `site/ca/ssh` | blob | ssh-ca | yes | `public/site/ca/ssh.pub` committed | every converge |
 | `site/ca/x509` | record | x509-ca | yes | `public/site/ca/x509.pub` committed | every converge |
+<!-- where.md -->
+# Where is what
+
+Every name of the site a person types, from the model: the web addresses first, then the
+services addressed by name and port, then each host's names.
+
+## Web addresses
+
+Each published name with the URL a client types, the service behind it, the host that
+provides it, the front it passes ("self": the service answers itself) and who may pass.
+
+| URL | Service | On | Through | Who may pass |
+|---|---|---|---|---|
+| https://chat.example.org/ | chat (zulip) | docs | self | no gate; the service's own login |
+| http://dash.example.org:3000/ | dashboards (dashboards) | docs | self | no gate; the service's own login |
+| http://handbook.example.org:8445/ | handbook (static-site) | docs | self | signed-in members of engineers |
+
+## Entry points and consoles
+
+Services addressed by name and port rather than a URL, and the shares by server and export.
+
+| What | Service | On | Name or address | Ports |
+|---|---|---|---|---|
+| nfs share scratch | nfsfiles | docs | chat.example.org:/data/scratch | tcp/2049 |
+| nfs share shared-nfs | nfsfiles | docs | chat.example.org:/data/shared | tcp/2049 |

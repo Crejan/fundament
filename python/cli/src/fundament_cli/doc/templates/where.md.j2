@@ -1,0 +1,31 @@
+# Where is what
+
+Every name of the site a person types, from the model: the web addresses first, then the
+services addressed by name and port, then each host's names.
+
+## Web addresses
+
+{% if w.web %}
+Each published name with the URL a client types, the service behind it, the host that
+provides it, the front it passes ("self": the service answers itself) and who may pass.
+
+{{ w.web | table([("url", "URL"), ("also", "Also answers"), ("service", "Service"), ("on", "On"), ("via", "Through"), ("who", "Who may pass")]) }}
+{% else %}
+The model publishes no name.
+{% endif %}
+{% if w.direct %}
+
+## Entry points and consoles
+
+Services addressed by name and port rather than a URL, and the shares by server and export.
+
+{{ w.direct | table([("what", "What"), ("service", "Service"), ("on", "On"), ("name", "Name or address"), ("ports", "Ports"), ("console", "Web console")]) }}
+{% endif %}
+{% if w.hosts %}
+
+## Host names
+
+The names that resolve to each host, the web addresses above left out.
+
+{{ w.hosts | table([("host", "Host"), ("names", "Names")]) }}
+{% endif %}

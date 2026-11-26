@@ -76,6 +76,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 
 | Page | |
 |---|---|
+| [Where is what](where.md) | every web address, entry point and host name, with who may pass |
 | [Hosts](hosts/index.md) | 12 |
 | [Network](network/index.md) | 8 segments |
 | [Services](services.md) | 19 |
@@ -364,3 +365,40 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | Ref | Kind | Required | Read by |
 |---|---|---|---|
 | `site/ca/intermediate` | record | yes | every converge |
+<!-- where.md -->
+# Where is what
+
+Every name of the site a person types, from the model: the web addresses first, then the
+services addressed by name and port, then each host's names.
+
+## Web addresses
+
+The model publishes no name.
+
+## Entry points and consoles
+
+Services addressed by name and port rather than a URL, and the shares by server and export.
+
+| What | Service | On | Name or address | Ports | Web console |
+|---|---|---|---|---|---|
+| VPN (IKEv2) | ike | fw | vpn.example.net | udp/500, udp/4500 |  |
+| remote desktop | jump-seat | jump | jump.example.net, jump.office.example.net | tcp/8443, udp/8443 | https://jump.example.net:8443/ |
+| smb share family | smbfiles | store | //files.example.net/family | tcp/445 |  |
+| nfs share family-nfs | nfsfiles | store | files.example.net:/srv/family | tcp/2049 |  |
+| nfs share scratch | nfsfiles | store | files.example.net:/srv/scratch | tcp/2049 |  |
+
+## Host names
+
+The names that resolve to each host, the web addresses above left out.
+
+| Host | Names |
+|---|---|
+| [desk1](hosts/desk1.md) | desk1.office.example.net |
+| [fw](hosts/fw.md) | fw.admin.example.net, fw.guest.example.net, fw.office.example.net, gw.example.net, vpn.example.net |
+| [hv1](hosts/hv1.md) | hv1-bmc.admin.example.net, hv1.admin.example.net, hv1.office.example.net |
+| [hv2](hosts/hv2.md) | hv2.admin.example.net |
+| [jump](hosts/jump.md) | jump.example.net, jump.office.example.net |
+| [lab1](hosts/lab1.md) | lab1.guest.example.net, lab1.office.example.net |
+| [quorum](hosts/quorum.md) | quorum.admin.example.net |
+| [store](hosts/store.md) | files.example.net, store.example.net, store.office.example.net |
+| [ups1](hosts/ups1.md) | ups1.admin.example.net |

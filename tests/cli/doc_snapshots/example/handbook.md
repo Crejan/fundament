@@ -90,6 +90,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 
 | Page | |
 |---|---|
+| [Where is what](where.md) | every web address, entry point and host name, with who may pass |
 | [Hosts](hosts/index.md) | 14 |
 | [Network](network/index.md) | 7 segments |
 | [Services](services.md) | 21 |
@@ -432,3 +433,51 @@ a site-wide slot each run checks; empty: the model names no reader. Rotating one
 
 `doc/secrets-sources.md` states a source for these refs, which the model derives no slot for:
 host/retired9/wifi-psk.
+<!-- where.md -->
+# Where is what
+
+Every name of the site a person types, from the model: the web addresses first, then the
+services addressed by name and port, then each host's names.
+
+## Web addresses
+
+Each published name with the URL a client types, the service behind it, the host that
+provides it, the front it passes ("self": the service answers itself) and who may pass.
+
+| URL | Also answers | Service | On | Through | Who may pass |
+|---|---|---|---|---|---|
+| https://handbook.example.org/ |  | handbook (static-site) | store | proxy | signed-in members of team |
+| https://id.example.org/ |  | login (idp) | store | proxy | no gate; the service's own login |
+| https://pages.example.org:8080/ |  | pages (static-site) | spoke1 | self | no gate; answered on remote only |
+| https://seats.example.org/ |  | seats (seat-manager) | jump | proxy | no gate; the service's own login |
+| https://wiki.example.org/ | docs.example.org | wiki (wiki) | jump | proxy | no gate; the service's own login |
+
+## Entry points and consoles
+
+Services addressed by name and port rather than a URL, and the shares by server and export.
+
+| What | Service | On | Name or address | Ports | Web console |
+|---|---|---|---|---|---|
+| ssh entry point | bastion | jump | jump.example.org, jump.office.example.org, old-wiki.example.org | tcp/22 |  |
+| VPN (WireGuard) | wg-listen | fw | vpn.example.org | udp/51820 |  |
+| directory | directory | dir1 | dir1.office.example.org, ipa-ca.example.org | tcp/88, udp/88, tcp/464, tcp/636, tcp/443 | https://dir1.office.example.org/ |
+| nfs share homes | files | store | files.example.org:/srv/homes | tcp/2049 |  |
+| nfs share scratch | files | store | files.example.org:/srv/scratch | tcp/2049 |  |
+| nfs share user-scratch | files | store | files.example.org:/srv/user-scratch | tcp/2049 |  |
+
+## Host names
+
+The names that resolve to each host, the web addresses above left out.
+
+| Host | Names |
+|---|---|
+| [acme1](hosts/acme1.md) | acme1.admin.example.org |
+| [anchor1](hosts/anchor1.md) | anchor1.admin.example.org |
+| [desk1](hosts/desk1.md) | desk1.office.example.org |
+| [dir1](hosts/dir1.md) | dir1.office.example.org, ipa-ca.example.org |
+| [fw](hosts/fw.md) | fw.admin.example.org, fw.guest.example.org, fw.office.example.org, gw.example.org, vpn.example.org |
+| [hv1](hosts/hv1.md) | hv1-bmc.admin.example.org, hv1.admin.example.org, hv1.office.example.org |
+| [jump](hosts/jump.md) | jump.example.org, jump.office.example.org, old-wiki.example.org |
+| [store](hosts/store.md) | files.example.org, store.example.org, store.office.example.org |
+| [ups1](hosts/ups1.md) | ups1.admin.example.org |
+| [vm1](hosts/vm1.md) | vm1.guest.example.org, vm1.office.example.org |

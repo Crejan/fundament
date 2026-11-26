@@ -40,7 +40,7 @@ from .. import acknowledged
 from ..check import check
 from ..converge import play, release
 from ..converge.errors import OK, USAGE
-from . import handbook, reference, views
+from . import handbook, places, reference, views
 
 # The site's hand-written pages, copied under site/ as they are: every Markdown file beside
 # site.yml (README, RUNBOOK, PRODUCT-GAPS and what they link) and its doc/ tree.
@@ -282,6 +282,7 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
                     "findings": len(found.new), "acknowledged": len(found.acknowledged),
                     "slots": secrets["count"]},
             handwritten=[(t, p) for t, p in own if p not in layout]),
+        "where.md": _render(env, "where.md.j2", w=places.where(site)),
         "secrets.md": _render(env, "secrets.md.j2", sec=secrets, site=site_dir.name,
                               sources_file=handbook.SOURCES_FILE, **shared),
         "operations.md": _render(
@@ -326,7 +327,8 @@ def navigation(all_pages: Pages) -> list[Any]:
     titles = {p: _title(t, p.rsplit("/", 1)[-1].removesuffix(".md"))
               for p, t in all_pages.items()}
     paths = sorted(all_pages)
-    nav: list[Any] = [{"Handbook": "index.md"}, {"Operations": "operations.md"},
+    nav: list[Any] = [{"Handbook": "index.md"}, {"Where is what": "where.md"},
+                      {"Operations": "operations.md"},
                       {"Secrets": "secrets.md"}]
     for title, prefix in (("Network", "network/"), ("Flows", "flows/"), ("Hosts", "hosts/"),
                           ("Firewalls", "firewall/")):
