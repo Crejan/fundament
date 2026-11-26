@@ -52,11 +52,9 @@ Home text: `doc/model/policy.md`, "Implicit flows", "Policy modes" and "policy.l
   kept whatever its state. `derived.rendered_flows` leaves out those not applied; the
   host and appliance rule sets, `connection`, the Aerleon export, the lock and
   `fundament doc` read it.
-- A source host (of a class, a group or named) admits only its addresses that can reach
-  the flow's destinations: one on a segment without a gateway row and without a
-  destination of the flow is left out, a tunnel or public segment's never.
-  `destinations.flow_sources` is the one expansion the host and appliance rules, the
-  atoms and the Aerleon export read.
+- Open: a class as a flow source admits every address of its hosts, including one on a
+  segment that does not reach the target. The implicit flows with a class source carry
+  the same width.
 - Implemented in `fundament_model.derived` (`implicit_flows`, `kind_mode`,
   `implicit_findings`, `proposed`), `fundament_model.relations` (`holds`, `proposal`),
   `fundament_model.policy_lock` (`lock_lines`, `lock_finding`) and
