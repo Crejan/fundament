@@ -1,10 +1,46 @@
-# Catalogue and typed parameters
+# Catalogue, classes and typed parameters
 
 *Explanation.*
 
 The catalogue is what a site's entities are typed by: service types,
-host classes, hardware profiles, operating systems. Field lists:
-[model/README.md#catalogue](../../model/README.md#catalogue).
+host classes, the profile table, hardware profiles, CPU rows, operating systems.
+This page says what exists and where to look, what a class is, how the two
+layers merge, and the typed parameters every entry declares. Field lists:
+[model/README.md#catalogue](../../model/README.md#catalogue). Service types and
+bindings: [services.md](services.md); profiles and roles: [roles.md](roles.md).
+Decisions: `product-catalogue-ships-in-the-package`, `site-adds-rows-never-redefines`,
+`os-is-a-declared-model-fact`, `missing-required-type-param-is-a-host-finding`
+(under `doc/adr/`).
+
+## What exists, and where to look
+
+Before a site writes a class, a profile, a type or a role, it looks up what the
+product ships ([../operate/build-site.md](../operate/build-site.md)).
+
+| What | Where |
+|---|---|
+| Classes | `classes.yml` of the product catalogue |
+| Service types | `service-types.yml` |
+| Profiles with their rows, the phases, the product's class values | `profiles.yml` |
+| Operating systems | `os.yml` |
+| Slots of entities no type or class owns | `slots.yml` ([secrets.md](secrets.md)) |
+| Kernels, system accounts | `kernels.yml`, `system-accounts.yml` |
+| Roles, one page each with its inputs | the generated role reference: `make docs` in a product checkout writes `doc/generated/reference/roles/index.md`; `fundament doc SITE` writes the same pages under `reference/` of its output |
+| Predicates | `profile_table.PREDICATES` ([roles.md#predicates](roles.md#predicates)) |
+| Bindings | the `bind_<name>` functions of `fundament_model.bindings`, with their docstrings |
+
+The product catalogue's files lie in `python/model/src/fundament_model/catalogue/` of a
+source checkout. An installed release carries them as package data of `fundament_model`:
+`fundament_model/catalogue/` in the `site-packages` of the `fundament-cli` tool
+environment, under the directory `uv tool dir` prints. A site's own rows are its
+`catalogue/` ([Two layers](#two-layers)).
+
+No command lists the classes, service types or profiles. In Python,
+`fundament_model.catalogue.product_catalogue()` returns the product's catalogue and
+`load_catalogue(<site>/catalogue)` the merged one; their `classes`, `service_types` and
+`profiles` are mappings by name. For one site, `fundament doc SITE` shows each host's
+classes and roles in converge order, and the generated role pages do not say which
+profile or class runs a role: that is a search for the role's name in `profiles.yml`.
 
 ## Two layers
 
@@ -18,7 +54,7 @@ passes. `model/` keeps the schema only.
 A site's own rows live in `<site>/catalogue/` with the same layout, every
 file optional; a site layer holds types, classes, hardware, its profile table, CPU rows
 and operating systems only, so any other file there (a `slots.yml`) is refused by the layout check
-([index.md#loading](index.md#loading)). `catalogue.extend` merges the product first and the site on
+([loading.md#the-stages](loading.md#the-stages), stage 2). `catalogue.extend` merges the product first and the site on
 top:
 
 - A site row named like a product row is refused. A site adds rows under
@@ -34,6 +70,127 @@ top:
 `product_catalogue()` is the product alone; `load_catalogue(*site_dirs)`
 always starts from it and merges the given site directories in order;
 `load_site` does the same for its own site.
+
+## Classes
+
+A host class is a named catalogue row in `classes.yml`, product or site layer, that a
+host lists in `classes` ([hosts.md#what-a-host-is](hosts.md#what-a-host-is)). A class
+says what a host is for; the host's classes and every class they imply,
+transitively (`query.expand_classes`, `query.classes_of`), are what the model derives
+the host's roles, values and blocks from. A class declares no parameter
+([roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role)).
+
+```mermaid
+flowchart LR
+  host[host] -->|classes| cls[class]
+  cls -->|implies| imp[implied class]
+  cls -->|profiles| prof[profile]
+  imp -->|profiles| prof
+  prof -->|rows| role[role]
+  cls -->|class values| role
+  cls -->|blocks| blk[slots, grants, accounts, observability, entitlements]
+  svc[service] -->|"provided_by: {class}"| cls
+```
+
+### The keys
+
+`description` is required; everything else is optional (`catalogue.CLASS_KEYS`):
+
+| Key | What it does |
+|---|---|
+| `implies` | classes the host gets too, transitively; each must be a class of the merged catalogue. Every converged host implies `managed`, the class the product converges ([hosts.md#the-states](hosts.md#the-states)) |
+| `kinds` | the host kinds the class applies to; a host whose kind is outside the `kinds` of any of its classes, implied ones included, is refused at load |
+| `profiles` | the profile-table entries the class runs, a list, or a mapping of OS family to list ([roles.md#selection-by-os-family](roles.md#selection-by-os-family)); a profile in no `profiles.yml` is refused, and a mapping on a class that does not imply `managed` too |
+| `guests` | a host of the class carries containers and VMs: it may be a guest's parent ([virt.md#placement](virt.md#placement)), its tier is `hypervisor`, and it is in no derived reboot tier ([roles.md#tiers](roles.md#tiers)) |
+| `realm` | the class carries the directory client: on a directory site its hosts are realm members, whose `realm_member` rows run and who get a `join-password` slot ([inventory.md#realm-members](inventory.md#realm-members)) |
+| `encrypted` | a host of the class installs onto an encrypted layout (`operations.install_layout`, [operations.md#install-layout](operations.md#install-layout)); the class must declare the host slot `disk-passphrase` with generator `password` |
+| `presence` | `always`, `on-demand` or `ephemeral` ([operations.md#presence](operations.md#presence)); the host's own wins, then its listed classes, then the implied ones |
+| `resolver` | the `dns` service or mesh provider its hosts use, under the host's own ([services.md#several-dns-services-one-choice](services.md#several-dns-services-one-choice)) |
+| `kernel` | `{flavour, cmdline}`, a level of the host's kernel block, product classes below site classes ([../linux.md#the-kernel-block](../linux.md#the-kernel-block)) |
+| `secrets` | slots in namespace `host` (one per host of the class) or `site` (one while the class has a host) ([secrets.md](secrets.md)) |
+| `grants`, `command_accounts`, `accounts` | sudo rules on the class's hosts unless a grant names its own `hosts`; command accounts on its hosts that run sshd; accounts of the site ([people.md#grants](people.md#grants), [people.md#command-accounts](people.md#command-accounts), [people.md#accounts](people.md#accounts)) |
+| `observability` | collectors, rule packs, dashboards, verbs, units the hubs render ([operations.md#observability](operations.md#observability)) |
+| `entitlements` | entitlements whose effects the class's converged hosts deliver ([groups.md#entitlements](groups.md#entitlements)) |
+
+Every block is active only while the class has a host
+([Blocks and the active rule](#blocks-and-the-active-rule)).
+
+### What a class selects
+
+- **Profiles, and so roles.** The host's profiles are the union over its classes,
+  implied ones included, in table order; their rows whose predicate holds give the
+  role list ([roles.md#the-role-list](roles.md#the-role-list)).
+- **Class values.** `profiles.yml` `classes: <class>: {params: {<role>.<option>: value}}`.
+  The product layer gives values for product classes (level `product-class`), a site
+  layer for any class (level `site-class`, above it). Two classes of one host giving
+  different values at one level with nothing above them are refused at load
+  ([roles.md#parameter-values](roles.md#parameter-values)).
+- **Blocks.** The class's slots, grants, command accounts, accounts, observability and
+  entitlements, on its hosts.
+- **Its name elsewhere in the model.** Every place below follows implied classes and
+  leaves parked hosts out (`query.hosts_with_class`):
+  - a service `provided_by: {class: <name>}`: every host of the class provides it, and
+    the class needs at least one ([services.md#types-and-bindings](services.md#types-and-bindings));
+  - `identity.yml` access rules and grants by class
+    ([groups.md#how-a-group-reaches-a-host](groups.md#how-a-group-reaches-a-host));
+  - a site entitlement's `hosts`; a share's `mount` `classes`
+    ([storage.md#shares](storage.md#shares));
+  - a run's `--limit <class>`, the inventory group of the class
+    ([../converge/index.md#targets-and-hubs](../converge/index.md#targets-and-hubs)).
+- **A few product class names the code reads.** `firewall` (the appliance's config
+  push key, the config repository's one firewall), `bastion` (the jump addresses sshd
+  pins), `tls-host` (the host's TLS certificate), `incus-host` (an Incus guest's
+  connection), `cloud-hub` (no ufw). `firewall` and `incus-host` are read on the host's
+  own `classes` list, the others through implied classes as well.
+
+### Product classes and site classes
+
+A product class ships in the product's `classes.yml`; its `implies` names product
+classes only, since the product layer loads on its own. A site class is a row of
+`<site>/catalogue/classes.yml` under a name of its own; it may imply product classes and
+name product profiles, and the site may give values for product classes. A site never
+redefines a product class (its profiles, flags or blocks): a row under a product name is
+refused. To change what a kind of host runs, a site writes a class of its own.
+
+The usual site class extends a product class:
+
+```yaml
+# <site>/catalogue/classes.yml
+lab-desk:
+  description: A shared desk in the lab, with a seat.
+  kinds: [machine]
+  implies: [desktop]
+  profiles: [lab-desk]   # a site profile in <site>/catalogue/profiles.yml
+```
+
+A `lab-desk` host gets everything a `desktop` host gets (its implied `workstation`,
+`directory-client` and `managed`, their profiles, values and blocks) plus the rows of
+`lab-desk`.
+
+A site class may also name a product profile without implying the class that ships it:
+
+```yaml
+kiosk:
+  description: A seat that runs the desktop and nothing of a workstation.
+  implies: [managed]
+  profiles: [desktop]
+```
+
+Such a host gets `managed` (its `base` and the other profiles of its OS family) and the
+rows of the `desktop` profile whose predicates hold on it. It does not get, from
+`desktop`, `workstation` and `directory-client`:
+
+- their other profiles (`workstation`, `network-endpoint`, `directory-client`);
+- their class values: a role of the `desktop` profile takes the role default where a
+  product class value would have set it, and a required option no other level sets is
+  a refused input ([findings.md#finding-refused-input](findings.md#finding-refused-input));
+- their blocks: `workstation`'s MOK slots, its `on-demand` presence, its dashboards;
+- the `realm` flag, so the host is no realm member;
+- every place their names select: an access rule, a grant, a share mount or a service
+  `provided_by` naming `desktop` or `workstation`, and `--limit desktop`.
+
+The load checks the table, not whether a profile's roles work without the rows of the
+profiles they ship beside: a row's `after` orders roles, it does not require one.
 
 ## Hardware profiles are site rows
 
@@ -96,7 +253,9 @@ site's classes name, and the gate runs. `like: freebsd` is refused: there are no
 rows to behave like. A product role a site names there fails by name where it
 fails, `host_kit`'s Linux guard first.
 
-### What a site adds
+### A site's own operating systems
+
+<a id="what-a-site-adds"></a>
 
 The same file in `<site>/catalogue/`, as the fixture site's
 (`tests/model/fixtures/sites/example/catalogue/os.yml`) shows:
@@ -169,6 +328,7 @@ entry that owns a mechanism and the consumer that renders it:
 | `params` | type | [Typed parameters](#typed-parameters) |
 | `secrets` | type, class | [secrets.md](secrets.md) |
 | `grants`, `command_accounts`, `accounts` | type, class | [people.md](people.md) |
+| `entitlements` | type, class | [groups.md#entitlements](groups.md#entitlements) |
 | `deliveries` | type | [people.md#deliveries](people.md#deliveries) |
 | `directory` | type | [people.md#the-backend-is-derived](people.md#the-backend-is-derived), [idp.md#queries](idp.md#queries) |
 | `sso`, `publish_defaults` | type | [idp.md](idp.md) |
@@ -182,18 +342,17 @@ providers outside the realm trust the realm CA and restart these units
 when the trust changes; unit names checked at load, since a site
 catalogue may declare types, and each must be one of the type's own
 `units`, since `ca_trust` restarts by name;
-[../identity/ca_trust.md](../linux.md#ca_trust)) and
+[../linux.md#ca_trust](../linux.md#ca_trust)) and
 `certificate: {key, chain, reload}` (where a provider's server reads a
 delivered certificate and the units reloaded when it changes, unit names
 checked at load; `fundament.edge.cert_receive`,
 [../edge.md#cert_receive](../edge.md#cert_receive)),
 `infopipe_readers: [login]` (the service's logins that read user
 attributes over SSSD's InfoPipe;
-[../identity/identity_client.md#what-the-binding-emits](../linux.md#identity_client))
-on a type; `presence`, `encrypted`,
-`realm` ([inventory.md#realm-members](inventory.md#realm-members)) and
-`profiles` ([roles.md#the-profile-table](roles.md#the-profile-table)) on a
-class. The `directory` block (the directory's user and group containers): the IdP's federation needs
+[../linux.md#identity_client](../linux.md#identity_client))
+on a type, with the rest of a type's keys in
+[services.md#what-a-type-carries](services.md#what-a-type-carries); on a class the keys of
+[Classes](#the-keys). The `directory` block (the directory's user and group containers): the IdP's federation needs
 the containers.
 
 A block is **active** while its type has a provider or its class a host,
@@ -205,17 +364,17 @@ entry nobody uses contributes no slot, grant, account, rule pack or unit.
 ## Typed parameters
 
 One declaration form and one validator for every parameter of the model
-(`params.py`, K2): name -> `{type, choices?, default?, fields?}`. Binding
+(`params.py`): name -> `{type, choices?, default?, fields?}`. Binding
 returns every declared parameter with defaults filled in; an unknown name,
 a wrong type or a value outside `choices` is refused, and a parameter
 without a default is required. A service type's required parameter that the
 model never reads, only the role it is handed to, is marked `role_only:
 true`: a binding may leave it out, the site loads, and every host providing
-the service carries a finding and is refused as a converge target
-([inventory.md#refused-inputs](inventory.md#refused-inputs)). A value that
+the service carries a refused-input finding, so the pre-flight refuses a run that
+targets it ([findings.md#finding-refused-input](findings.md#finding-refused-input)). A value that
 is stated is checked as any other. A parameter the model reads (a view, a
 slot, a flow or a check derives from it) carries no marker and stays a load
-refusal when left out. `map` joins the scalar types because some
+problem when left out. `map` joins the scalar types because some
 parameters are tables (a proxy's redirects, a static site's sites);
 `record` because some are structures with named fields (the IdP's WebAuthn
 and session settings), each field declared in the same form and defaulted
@@ -234,6 +393,6 @@ Who declares, and where the values are:
 | a delivery | person profiles and persons, under the delivery's name ([people.md#deliveries](people.md#deliveries)) |
 | a role, in its argument specs | profile-table class values, hardware and CPU rows, hosts, keyed `<role>.<option>` ([roles.md](roles.md)) |
 
-A class declares no parameter: a parameter is declared once, at the unit
-that reads it, and a class only gives values
+A class declares no parameter: a parameter is declared once, at the role or
+entry that reads it, and a class only gives values
 ([roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role)).
