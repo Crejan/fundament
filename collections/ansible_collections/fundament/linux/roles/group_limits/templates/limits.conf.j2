@@ -1,0 +1,6 @@
+# Written by fundament.linux.group_limits: the resource limits the entitlements bring.
+{% for row in group_limits_groups %}
+{% for key in ['rtprio', 'nice', 'memlock'] if key in row %}
+@{{ row.group }}  -  {{ key }}  {{ row[key] }}
+{% endfor %}
+{% endfor %}

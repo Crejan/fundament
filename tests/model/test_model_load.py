@@ -37,8 +37,8 @@ def test_the_example_site_loads_every_entity(site):
                                                 "staff-to-files", "scrape", "visitors-not-admin"]
     assert site.flows[0].description == "Operators reach everything on the management segment."
     assert sorted(site.identity.groups) == ["admins", "directory-admins", "ent-cloud",
-                                           "ent-recovery", "ent-remote", "files-users",
-                                           "team"]
+                                           "ent-realtime", "ent-recovery", "ent-remote",
+                                           "files-users", "team"]
     assert site.identity.access["workstation"] == ("team", "admins")
     assert sorted(site.storage.shares) == ["homes", "scratch", "user-scratch"]
     assert sorted(site.jobs) == ["homes-snapshot", "ipa-backup"]

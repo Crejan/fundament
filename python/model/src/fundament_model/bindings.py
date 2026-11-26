@@ -69,7 +69,7 @@ from .entities import (
     SSH_FORWARDING_OPEN,
     Site,
 )
-from .entitlements import right_group
+from .entitlements import group_limits, right_group
 from .errors import ModelError
 from .guests import (
     TUNNEL_ROLES,
@@ -3105,6 +3105,14 @@ def _common_base(*dns: str) -> str | Refusal:
         shared.append(rdns[0])
     return ",".join(shared[::-1]) or Refusal(
         "the hosted directory's user and group bases share no suffix")
+
+
+def bind_group_limits(site: Site, host: str) -> dict[str, Any]:
+    """The resource limits the entitlements in force on the host bring, per group, each with
+    the limits it states."""
+    require_host(site, host)
+    return {"group_limits_groups": [{"group": group, **limits.stated()}
+                                    for group, limits in group_limits(site, host)]}
 
 
 def bind_ldap_client(site: Site, host: str) -> dict[str, Any]:

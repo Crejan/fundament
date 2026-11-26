@@ -25,7 +25,7 @@ from fundament_model.entities import OsFamily
 
 IDENTITY = [f"fundament.linux.{r}" for r in ("identity_client", "login_gate", "ticket_sync")]
 WORKSTATION = [f"fundament.linux.{r}" for r in ("performance", "dkms_signing", "dkms_module",
-                                                 "app_updates")] + [
+                                                 "app_updates", "group_limits")] + [
     f"fundament.workstation.{r}"
     for r in ("realtime_limits", "rt_tools", "developer", "user_proxy")] + [
     f"fundament.network.{r}" for r in ("network_interfaces", "workstation_network", "ptp")]

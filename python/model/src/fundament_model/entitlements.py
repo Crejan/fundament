@@ -5,15 +5,18 @@ derives its rules from a flow declared once (doc/model/groups.md)."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from ._check import NAME, Check
+from ._check import NAME, ROLE, Check
 from ._parse import named, table
-from .entities import Effect, Entitlement, Group, Site
+from .entities import LIMIT_KEYS, Effect, Entitlement, Group, Limits, Site
 from .errors import ModelError
 from .people import active_accounts, backend, converged, entry_hosts, local_users, persons
 from .query import active_classes, active_types, hosts_with_class
+
+# The role that writes the resource limits of the groups (`limits` effects).
+LIMITS_ROLE = "fundament.linux.group_limits"
 
 # The group of a product entitlement, unless the site maps it to one of its own.
 GROUP_PREFIX = "ent-"
@@ -35,16 +38,48 @@ def _right(c: Check, value: Any, where: str) -> str | None:
     return str(value)
 
 
+# limits.conf(5): rtprio 0 to 99, nice -20 to 19; memlock in KiB.
+_LIMIT_RANGES = {"rtprio": (0, 99), "nice": (-20, 19)}
+
+
+def limits_of(c: Check, value: Any, where: str) -> Limits | None:
+    """{rtprio?, nice?, memlock?}, at least one: rtprio 0 to 99, nice -20 to 19, memlock a
+    non-negative integer of KiB or `unlimited`."""
+    here = f"{where} limits"
+    if not isinstance(value, dict) or not value:
+        c.add(f"{here}: a mapping of one or more of {', '.join(LIMIT_KEYS)}")
+        return None
+    if not c.mapping(value, here, (), LIMIT_KEYS):
+        return None
+    before = len(c.problems)
+    out: dict[str, Any] = {}
+    for key, (low, high) in _LIMIT_RANGES.items():
+        if key in value:
+            out[key] = c.integer(value, key, here, low=low, high=high)
+    if "memlock" in value:
+        mem = value["memlock"]
+        if mem == "unlimited" or (isinstance(mem, int) and not isinstance(mem, bool)
+                                  and mem >= 0):
+            out["memlock"] = mem
+        else:
+            c.add(f"{here}: memlock {mem!r} is a non-negative integer of KiB or unlimited")
+    return Limits(**out) if len(c.problems) == before else None
+
+
 @dataclass(frozen=True)
 class EffectKind:
     parse: Callable[[Check, Any, str], Any]  # the value, or None after a problem
     role: Callable[[Any], str]  # the role that delivers an effect of this kind and value
+    # The role takes one group per value: two entitlements bringing it to a host are refused.
+    one_group: bool = True
 
 
 # The product's vocabulary of what an entitlement brings: a `brings` entry is a one-key
 # mapping {<kind>: <value>}; any other key is refused.
 EFFECTS: dict[str, EffectKind] = {
     "right": EffectKind(_right, RIGHTS.__getitem__),
+    # One line set per group: several entitlements may raise limits on one host.
+    "limits": EffectKind(limits_of, lambda _: LIMITS_ROLE, one_group=False),
 }
 
 
@@ -70,42 +105,51 @@ def brings_of(c: Check, raw: Any, where: str) -> tuple[Effect, ...]:
             out.append(Effect(str(kind), parsed))
     if len(set(out)) != len(out):
         c.add(f"{here}: an effect appears twice")
+    if sum(e.kind == "limits" for e in out) > 1:
+        c.add(f"{here}: limits appears twice; one entry states every limit of the group")
     return tuple(out)
 
 
 def catalogue_entitlements_of(c: Check, raw: Any, where: str, origin: str
                               ) -> dict[str, Entitlement]:
-    """A type's or class's `entitlements` block: name -> {description, brings}. The group is
-    the product's, `ent-<name>`; a catalogue entry never states one."""
+    """A type's or class's `entitlements` block: name -> {description, brings, at?}. The group
+    is the product's, `ent-<name>`; a catalogue entry never states one. `at` names the role
+    the effects follow: they land on every host that runs it, whatever class took its row."""
     out: dict[str, Entitlement] = {}
     for name, spec in table(c, {"entitlements": raw}, "entitlements", where):
         here = f"{where} entitlement {name}"
-        if named(c, name, here) and c.mapping(spec, here, ("description", "brings")):
+        if named(c, name, here) and c.mapping(spec, here, ("description", "brings"), ("at",)):
             out[name] = Entitlement(name, c.text(spec, "description", here) or "",
-                                    brings_of(c, spec["brings"], here), origin=origin)
+                                    brings_of(c, spec["brings"], here), origin=origin,
+                                    at=c.text(spec, "at", here, default=None, pattern=ROLE))
     return out
 
 
-def site_entitlements_of(c: Check, data: dict) -> tuple[dict[str, Entitlement], dict[str, str]]:
-    """identity.yml `entitlements`: a row `{group}` alone maps a catalogue entitlement to a
-    group of the site's; any other row is the site's own entitlement, `{description, brings,
-    hosts, group?}`. (site entitlements, mappings)"""
+def site_entitlements_of(c: Check, data: dict) -> tuple[
+        dict[str, Entitlement], dict[str, str], dict[str, Limits]]:
+    """identity.yml `entitlements`: a row of `group` and `limits` alone, either or both, maps a
+    catalogue entitlement to a group of the site's and states the site's limits values over
+    the product's; any other row is the site's own entitlement, `{description, brings, hosts,
+    group?}`. (site entitlements, mappings, limits values)"""
     own: dict[str, Entitlement] = {}
     maps: dict[str, str] = {}
+    limits: dict[str, Limits] = {}
     for name, spec in table(c, data, "entitlements", "identity.yml"):
         here = f"identity entitlement {name}"
         if not named(c, name, here):
             continue
-        if isinstance(spec, dict) and set(spec) == {"group"}:
-            group = c.text(spec, "group", here, pattern=NAME)
+        if isinstance(spec, dict) and spec and set(spec) <= {"group", "limits"}:
+            group = c.text(spec, "group", here, default=None, pattern=NAME)
             if group:
                 maps[name] = group
+            if "limits" in spec and (values := limits_of(c, spec["limits"], here)):
+                limits[name] = values
         elif c.mapping(spec, here, ("description", "brings", "hosts"), ("group",)):
             own[name] = Entitlement(
                 name, c.text(spec, "description", here) or "", brings_of(c, spec["brings"], here),
                 group=c.text(spec, "group", here, default=None, pattern=NAME),
                 hosts=c.names(spec, "hosts", here, pattern=NAME))
-    return own, maps
+    return own, maps, limits
 
 
 def catalogue_blocks(site: Site, active: bool = True) -> list[tuple[str, dict[str, Entitlement]]]:
@@ -137,9 +181,19 @@ def entitlements(site: Site) -> dict[str, Entitlement]:
             out.setdefault(name, ent)
     for name, ent in site.identity.entitlements.items():
         out.setdefault(name, ent)
-    return {name: Entitlement(ent.name, ent.description, ent.brings, group_of(site, ent),
-                              ent.hosts, ent.origin)
+    return {name: Entitlement(ent.name, ent.description, _site_values(site, ent),
+                              group_of(site, ent), ent.hosts, ent.origin, ent.at)
             for name, ent in sorted(out.items())}
+
+
+def _site_values(site: Site, ent: Entitlement) -> tuple[Effect, ...]:
+    """What a catalogue entitlement brings, with the site's limits values over the product's
+    key by key; the load refuses values for one that brings no limits."""
+    values = site.identity.entitlement_limits.get(ent.name)
+    if values is None or ent.origin is None:
+        return ent.brings
+    return tuple(Effect(e.kind, replace(e.value, **values.stated())) if e.kind == "limits"
+                 else e for e in ent.brings)
 
 
 def entitlement_groups(site: Site) -> dict[str, Group]:
@@ -153,10 +207,14 @@ def entitlement_groups(site: Site) -> dict[str, Group]:
 
 
 def entitlement_hosts(site: Site, ent: Entitlement) -> list[str]:
-    """The converged hosts the entitlement's effects are delivered on: a catalogue entry's
-    hosts (a type's providers, a class's hosts), or the hosts of the site entitlement's
-    classes."""
-    if ent.origin is not None:
+    """The converged hosts the entitlement's effects are delivered on: those that run its
+    anchor role, else a catalogue entry's hosts (a type's providers, a class's hosts), or the
+    hosts of the site entitlement's classes."""
+    if ent.at is not None:
+        from .profile_table import runs_row  # the profile table reads the bindings, they read us
+
+        hosts = [h for h in sorted(site.hosts) if runs_row(site, h, ent.at)]
+    elif ent.origin is not None:
         hosts = entry_hosts(site, ent.origin)
     else:
         hosts = sorted({h for cls in ent.hosts or () for h in hosts_with_class(site, cls)})
@@ -205,6 +263,13 @@ def right_group(site: Site, host: str, right: str) -> str | None:
                  if e.effect == Effect("right", right)), None)
 
 
+def group_limits(site: Site, host: str) -> list[tuple[str, Limits]]:
+    """The groups whose entitlements raise resource limits on the host, with the limits, by
+    group. One per group: one group stands for one entitlement, which brings limits once."""
+    return sorted(((e.group, e.effect.value) for e in entitlement_effects(site, host)
+                   if e.effect.kind == "limits"), key=lambda row: row[0])
+
+
 def entitlement_holders(site: Site, name: str) -> tuple[str, ...]:
     """The logins the model knows to hold the entitlement: the active accounts whose `groups`
     list its group, and on a local site the enabled persons whose row lists it. On a directory
@@ -230,15 +295,20 @@ def check_entitlements(site: Site) -> list[str]:
     every = {name: entry for entry, block in catalogue_blocks(site, active=False)
              for name in block}
     active = {name for _, block in catalogue_blocks(site) for name in block}
-    for name in sorted(site.identity.entitlement_groups):
+    stated = site.identity.entitlement_limits
+    for name in sorted({*site.identity.entitlement_groups, *stated}):
         where = f"identity entitlement {name}"
         if name not in every:
-            problems.append(f"{where}: {{group}} alone maps a catalogue entitlement, and there "
-                            "is none of that name; a site entitlement states description, "
-                            "brings and hosts")
+            problems.append(f"{where}: group and limits alone map a catalogue entitlement, and "
+                            "there is none of that name; a site entitlement states "
+                            "description, brings and hosts")
         elif name not in active:
             problems.append(f"{where}: maps the entitlement of {every[name]}, which is not "
                             "active on this site; drop the mapping")
+        elif name in stated and not any(e.kind == "limits"
+                                        for e in _catalogue_brings(site, name)):
+            problems.append(f"{where}: limits values for the entitlement of {every[name]}, "
+                            "which brings no limits; a site never adds to what it brings")
     for name in sorted(site.identity.entitlements):
         if name in every:
             problems.append(f"identity entitlement {name}: an entitlement of {every[name]}; a "
@@ -274,27 +344,47 @@ def check_entitlements(site: Site) -> list[str]:
                 problems.append(f"host {host}: entitlement {e.entitlement} brings {what}, "
                                 f"which {role} delivers, and the host does not run it")
             other = given.setdefault(e.effect, e.entitlement)
-            if other != e.entitlement:
+            if EFFECTS[e.effect.kind].one_group and other != e.entitlement:
                 problems.append(f"host {host}: entitlements {other} and {e.entitlement} both "
                                 f"bring {what}; its role takes one group")
     return problems
 
 
+def _catalogue_brings(site: Site, name: str) -> tuple[Effect, ...]:
+    return next((block[name].brings for _, block in catalogue_blocks(site, active=False)
+                 if name in block), ())
+
+
+def _unprivileged_container(site: Site, host: str) -> bool:
+    from .guests import guest  # the guests read what this module's imports read
+
+    h = site.hosts[host]
+    return h.kind == "container" and h.placement is not None \
+        and bool(guest(site, host).options.get("unprivileged"))
+
+
 def entitlement_findings(site: Site) -> list[str]:
-    """On a local site, a right in force on a host where no local user is in its group: the
-    host has no such group and the right admits nobody. Loads; reported by `fundament check`."""
-    if backend(site) != "local":
-        return []
+    """Loads; reported by `fundament check`. On a local site, a right or limits in force on a
+    host where no local user is in its group: the host has no such group and the effect
+    admits nobody. On any site, limits on an unprivileged container: setrlimit raises a hard
+    limit only with CAP_SYS_RESOURCE in the initial user namespace, which nothing in the
+    container holds, so pam_limits cannot raise one over the container's own."""
     out = []
+    local = backend(site) == "local"
     for host in sorted(site.hosts):
-        effects = [e for e in entitlement_effects(site, host) if e.effect.kind == "right"]
+        effects = entitlement_effects(site, host)
         if not effects:
             continue
-        users = local_users(site, host)
+        users = local_users(site, host) if local else []
         for e in effects:
-            if not any(g == e.group for u in users for g, _ in u.groups):
-                out.append(f"host {host}: entitlement {e.entitlement} brings right "
-                           f"{e.effect.value}, and no local user there is in its group "
-                           f"{e.group}, so it admits nobody; give a person with an account on "
-                           f"{host} the group in persons.yml")
+            what = f"{e.effect.kind} {e.effect.value}"
+            if local and not any(g == e.group for u in users for g, _ in u.groups):
+                out.append(f"host {host}: entitlement {e.entitlement} brings {what}, and no "
+                           f"local user there is in its group {e.group}, so it admits nobody; "
+                           f"give a person with an account on {host} the group in "
+                           "persons.yml")
+            if e.effect.kind == "limits" and _unprivileged_container(site, host):
+                out.append(f"host {host}: entitlement {e.entitlement} brings limits to an "
+                           "unprivileged container, where no process may raise a hard limit "
+                           "over the container's own; the limits grant nothing there")
     return out

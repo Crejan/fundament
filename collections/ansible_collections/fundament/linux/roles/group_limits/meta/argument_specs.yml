@@ -1,0 +1,16 @@
+---
+# Every input of group_limits; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Resource limits for the groups of entitlements
+    description:
+      - Writes one pam_limits file under /etc/security/limits.d with an C(@<group>) line per
+        stated limit, soft and hard alike, and removes the file when the list is empty.
+    options:
+      group_limits_groups:
+        type: list
+        elements: dict
+        default: []
+        description: One row per group, {group, rtprio?, nice?, memlock?}; rtprio 0 to 99,
+          nice -20 to 19, memlock KiB or C(unlimited). Bound from the limits effects of the
+          entitlements in force on the host.

@@ -106,6 +106,13 @@ workstation:
   # Switched off at night and on leave: a missing scrape is no incident.
   presence: on-demand
   profiles: [workstation, network-endpoint]
+  entitlements:
+    realtime:
+      description: Run realtime-scheduled code - RT priorities, locked memory, negative nice.
+      # Every host the RT sysctl runs on, whatever class took the workstation profile.
+      at: fundament.workstation.realtime_limits
+      brings:
+        - limits: {rtprio: 90, nice: -20, memlock: unlimited}
   # fundament.linux: the MOK pair per host, which a site points at one key with shared_slots,
   # and the password MokManager asks for at the import (enroll 3.10). No generator: the
   # certificate must be the key's.

@@ -291,11 +291,11 @@ def identity_of(c: Check, data: Any) -> Identity:
                                      c.integer(raw, "gid", where, default=None, low=1))
     for cls, names in table(c, data, "access", "identity.yml"):
         access[cls] = c.names({"groups": names}, "groups", f"identity access {cls}")
-    own, maps = site_entitlements_of(c, data)
+    own, maps, limits = site_entitlements_of(c, data)
     return Identity(groups, access, _realm(c, data.get("realm")),
                     grants_of(c, data.get("grants"), "identity.yml"),
                     accounts_of(c, data.get("accounts"), "identity.yml"),
-                    _relying_parties(c, data), _certificates(c, data), own, maps)
+                    _relying_parties(c, data), _certificates(c, data), own, maps, limits)
 
 
 def _certificates(c: Check, data: dict) -> dict[str, Certificate]:

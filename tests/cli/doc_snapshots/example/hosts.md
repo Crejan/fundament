@@ -131,6 +131,7 @@
 | fundament.linux.host_kit | os |
 | fundament.linux.boot | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.group_limits | os |
 | fundament.linux.performance | os |
 | fundament.linux.dkms_signing | os |
 | fundament.linux.dkms_module | os |

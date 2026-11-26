@@ -738,6 +738,11 @@ def _validate(c: Check, cat: Catalogue) -> None:
             other = contributed.setdefault(name, entry)
             if other != entry:
                 c.add(f"entitlement {name}: contributed by {other} and {entry}")
+            anchor = spec.entitlements[name].at
+            rows = [r for table in cat.profiles.values() for r in table if r.role == anchor]
+            if anchor is not None and (not rows or any(r.when == "group_limits" for r in rows)):
+                c.add(f"entitlement {name}: at {anchor} is no profile row, or one the "
+                      "entitlements' own predicate selects")
     _validate_table(c, cat)
     _validate_os(c, cat)
 

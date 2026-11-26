@@ -51,7 +51,7 @@ from .edge import (
     web_deploy_inputs,
 )
 from .entities import Catalogue, Host, OsDefinition, OsFamily, PortRange, Site
-from .entitlements import entitlement_effects, entitlement_holders, entitlements
+from .entitlements import entitlement_effects, entitlement_holders, entitlements, group_limits
 from .errors import ModelError
 from .guests import (
     cluster_peers,
@@ -186,6 +186,7 @@ __all__ = [
     "diag_nouns", "egress", "endpoints", "entitlement_effects", "entitlement_holders",
     "entitlements", "entity_keys", "estate_persons", "expected_up",
     "export_options", "exports_on", "flows_between_segments", "flows_to", "gateway", "grants_on",
+    "group_limits",
     "guest", "guest_mounts", "hbac", "home_mounts", "host_keys", "host_slots",
     "hosts_with_class", "hubs_of", "image_of", "os_like", "os_of",
     "idp_clients", "idp_federation", "idp_issuer", "idp_noninteractive", "idp_recovery_group",

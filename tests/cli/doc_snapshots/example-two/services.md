@@ -3,11 +3,12 @@
 
 ## Identity groups
 
-| Group | Tier | GID | Watched |
-|---|---|---|---|
-| ent-media | entitlement | 2002 |  |
-| family | role | 2000 | yes |
-| team | role | 2001 |  |
+| Group | Tier | GID | Watched | What |
+|---|---|---|---|---|
+| ent-media | entitlement | 2002 |  |  |
+| ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
+| family | role | 2000 | yes |  |
+| team | role | 2001 |  |  |
 
 ## Who logs in where
 

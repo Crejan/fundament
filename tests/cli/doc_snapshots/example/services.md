@@ -8,6 +8,7 @@
 | admins | role |  | yes | Operators of the site |
 | directory-admins | builtin | 1500 |  |  |
 | ent-cloud | entitlement | 1600 |  | May book cloud nodes and log in on them |
+| ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
 | ent-recovery | entitlement |  | yes | An open passkey recovery window |
 | ent-remote | entitlement |  | yes | A remote access certificate may be issued |
 | files-users | entitlement |  |  | May mount the shared homes |

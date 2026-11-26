@@ -3,10 +3,11 @@
 
 ## Identity groups
 
-| Group | Tier | GID | Watched |
-|---|---|---|---|
-| admins-it | role | 20002 | yes |
-| engineers | role | 20001 |  |
+| Group | Tier | GID | Watched | What |
+|---|---|---|---|---|
+| admins-it | role | 20002 | yes |  |
+| engineers | role | 20001 |  |  |
+| ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
 
 ## Who logs in where
 

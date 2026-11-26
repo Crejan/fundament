@@ -25,6 +25,7 @@ from .datasets import backups_on, scratch_datasets_on, scratch_shares_on, shares
 from .dns_zone import forwards as zone_forwards
 from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
+from .entitlements import group_limits
 from .errors import ModelError
 from .guests import cluster_of, reach_hop
 from .idp import idp_service
@@ -193,6 +194,8 @@ PREDICATES: dict[str, Callable[[Site, str], bool]] = {
     "ca_provider": lambda site, host: _provides_type(site, host, "ca"),
     "approval_broker_provider": lambda site, host: _provides_type(site, host, "approval-broker"),
     "player_provider": lambda site, host: _provides_type(site, host, "player"),
+    # An entitlement in force on the host raises a group's resource limits.
+    "group_limits": lambda site, host: bool(group_limits(site, host)),
     "diag": lambda site, host: bool(diag_nouns(site, host)),
     "realm_member": realm_member,
     "realm_ca_consumer": realm_ca_consumer,
@@ -296,6 +299,16 @@ def profiles(site: Site, host: str) -> tuple[str, ...]:
             names.update(spec.profiles)
             names.update(spec.os_profiles.get(family, spec.os_profiles.get(like, ())))
     return tuple(p for p in cat.profiles if p in names)
+
+
+def runs_row(site: Site, host: str, role: str) -> bool:
+    """Whether a row of the role holds on the host, read from its rows alone: an entitlement's
+    anchor, which the group_limits predicate reads, so never through `role_list`."""
+    if site.hosts[host].parked:
+        return False
+    return any(r.role == role and not r.action and (r.when is None
+                                                    or PREDICATES[r.when](site, host))
+               for p in profiles(site, host) for r in site.catalogue.profiles[p])
 
 
 @per_site

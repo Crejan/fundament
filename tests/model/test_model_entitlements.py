@@ -8,11 +8,13 @@ import re
 import pytest
 
 from fundament_model import ModelError, entitlement_effects, entitlement_holders
-from fundament_model.bindings import bind_player
-from fundament_model.entities import Effect
+from fundament_model.bindings import bind_group_limits, bind_player
+from fundament_model.entities import Effect, Limits
+from fundament_model.profile_table import role_list
 
 SHA = "0" * 64
 NOBODY = "host quorum: entitlement rt-tuning brings right thread-scheduling, and no local user"
+RT = Limits(rtprio=90, nice=-20, memlock="unlimited")
 
 
 def _player(copy) -> None:
@@ -52,7 +54,8 @@ def test_a_product_entitlement_brings_its_group_and_its_right_to_the_types_provi
     group = site.identity.groups["ent-rt-tuning"]
     assert (group.tier, group.gid) == ("entitlement", None)
     assert [(e.entitlement, e.group, e.effect) for e in entitlement_effects(site, "quorum")] == [
-        ("rt-tuning", "ent-rt-tuning", Effect("right", "thread-scheduling"))]
+        ("rt-tuning", "ent-rt-tuning", Effect("right", "thread-scheduling")),
+        ("rt-tuning", "ent-rt-tuning", Effect("limits", RT))]
     assert entitlement_effects(site, "jump") == []
     assert bind_player(site, "quorum")["player_user_group"] == "ent-rt-tuning"
     # Nobody holds it: it loads, and check says the right admits nobody.
@@ -89,8 +92,8 @@ def test_a_site_maps_a_product_entitlement_to_its_own_group_and_never_redefines_
 def test_an_effect_is_of_the_vocabulary_and_delivered_where_its_role_runs(copy_two):
     _player(copy_two)
     _identity(copy_two, entitlements={"tuners": {
-        "description": "x", "hosts": ["managed"], "brings": [{"limits": {"rtprio": 95}}]}})
-    fails(copy_two, "identity entitlement tuners brings 0: 'limits' is no effect")
+        "description": "x", "hosts": ["managed"], "brings": [{"ulimit": {"rtprio": 95}}]}})
+    fails(copy_two, "identity entitlement tuners brings 0: 'ulimit' is no effect")
     # The site's own entitlement on every managed host: jump runs no player role, and quorum
     # would get the right from two groups.
     _identity(copy_two, entitlements={"tuners": {
@@ -102,3 +105,29 @@ def test_an_effect_is_of_the_vocabulary_and_delivered_where_its_role_runs(copy_t
             "fundament.workstation.player delivers, and the host does not run it") in problems
     assert ("host quorum: entitlements rt-tuning and tuners both bring right "
             "thread-scheduling") in problems
+
+
+def test_limits_reach_the_entitlements_groups_with_the_sites_values_over_the_products(copy_two):
+    """The workstation class brings `realtime` to desk1; the player brings rt-tuning's limits
+    to quorum beside its right. One file per host, one line set per group; on a local site a
+    group nobody holds is a finding, and an unprivileged container cannot raise a hard limit."""
+    _player(copy_two)
+    site = copy_two.load()
+    assert bind_group_limits(site, "desk1") == {"group_limits_groups": [
+        {"group": "ent-realtime", "rtprio": 90, "nice": -20, "memlock": "unlimited"}]}
+    assert "fundament.linux.group_limits" in {r.role for r in role_list(site, "desk1")}
+    assert "fundament.linux.group_limits" not in {r.role for r in role_list(site, "jump")}
+    assert any(f.startswith("host desk1: entitlement realtime brings limits rtprio 90")
+               for f in site.findings)
+    assert any(f.startswith("host quorum: entitlement rt-tuning brings limits to an "
+                            "unprivileged container") for f in site.findings)
+    # A site states values key by key on the mapping row, with or without a group.
+    _identity(copy_two, entitlements={"realtime": {"group": "ent-media",
+                                                   "limits": {"rtprio": 70}}})
+    site = copy_two.load()
+    assert bind_group_limits(site, "desk1")["group_limits_groups"] == [
+        {"group": "ent-media", "rtprio": 70, "nice": -20, "memlock": "unlimited"}]
+    _identity(copy_two, entitlements={"realtime": {"limits": {"rtprio": 100}}})
+    fails(copy_two, "identity entitlement realtime limits: rtprio")
+    _identity(copy_two, entitlements={"realtime": {"limits": {"stack": 8192}}})
+    fails(copy_two, "identity entitlement realtime limits: unknown key(s) stack")

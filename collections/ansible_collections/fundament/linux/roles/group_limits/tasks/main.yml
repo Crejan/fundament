@@ -1,0 +1,25 @@
+---
+- name: Refuse a row that names no group or raises nothing
+  ansible.builtin.assert:
+    that:
+      - item.group is match('^[a-z_][a-z0-9_.-]*\Z')
+      - item.keys() | difference(['group']) | length > 0
+      - item.keys() | difference(['group', 'rtprio', 'nice', 'memlock']) | length == 0
+    fail_msg: "group_limits_groups: {{ item }} is no {group, rtprio?, nice?, memlock?}"
+    quiet: true
+  loop: "{{ group_limits_groups }}"
+
+- name: Write the groups' resource limits
+  ansible.builtin.template:
+    src: limits.conf.j2
+    dest: /etc/security/limits.d/90-fundament-groups.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: group_limits_groups | length > 0
+
+- name: Remove the groups' resource limits
+  ansible.builtin.file:
+    path: /etc/security/limits.d/90-fundament-groups.conf
+    state: absent
+  when: group_limits_groups | length == 0

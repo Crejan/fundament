@@ -1,0 +1,4 @@
+---
+# Options the profile row's binding (bind_group_limits) alone sets; no level may.
+bound:
+  - group_limits_groups

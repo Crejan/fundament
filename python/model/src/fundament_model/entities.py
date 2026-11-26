@@ -877,6 +877,23 @@ class Effect:
     value: Any  # the kind's value as its parser returns it; `right`: the right's name
 
 
+LIMIT_KEYS = ("rtprio", "nice", "memlock")
+
+
+@dataclass(frozen=True)
+class Limits:
+    """The resource limits a `limits` effect raises for its group; None: not stated."""
+    rtprio: int | None = None
+    nice: int | None = None
+    memlock: int | str | None = None  # KiB, or `unlimited`
+
+    def stated(self) -> dict[str, int | str]:
+        return {k: v for k in LIMIT_KEYS if (v := getattr(self, k)) is not None}
+
+    def __str__(self) -> str:
+        return ", ".join(f"{k} {v}" for k, v in self.stated().items())
+
+
 @dataclass(frozen=True)
 class Entitlement:
     """A right held person by person, declared once: the group that stands for it and what it
@@ -887,6 +904,7 @@ class Entitlement:
     group: str | None = None  # None: the product's `ent-<name>`; a site states its own
     hosts: tuple[str, ...] | None = None  # a site entitlement's classes; None: by origin
     origin: str | None = None  # the catalogue entry that contributes it; None: the site's
+    at: str | None = None  # a catalogue one's anchor role: delivered where it runs, not by origin
 
 
 @dataclass(frozen=True)
@@ -1019,6 +1037,8 @@ class Identity:
     certificates: dict[str, Certificate] = field(default_factory=dict)
     entitlements: dict[str, Entitlement] = field(default_factory=dict)  # the site's own
     entitlement_groups: dict[str, str] = field(default_factory=dict)  # a catalogue one -> group
+    # A catalogue one -> the site's limits values, over the product's key by key.
+    entitlement_limits: dict[str, Limits] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

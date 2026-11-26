@@ -38,7 +38,8 @@ def test_the_product_table(site):
     cat = product_catalogue()
     assert cat.phases == PHASES
     assert [r.role for r in cat.profiles["base"]] == [f"fundament.linux.{r}" for r in (
-        "base", "host_kit", "boot", "udev_rules", "admin_keys", "local_accounts", "ldap_client",
+        "base", "host_kit", "boot", "udev_rules", "group_limits", "admin_keys", "local_accounts",
+        "ldap_client",
         "host_tls", "ca_trust",
         "unattended_updates",
         "monitored_job", "ufw_base", "ssh_server", "ssh_host_cert", "fail2ban", "auditd",
@@ -102,7 +103,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.linux.auditd", "harden", ()))  # no encrypted class: no disk role
     assert [e.role for e in _without_hubs(role_list(site, "desk1"))] == [
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",
-        "fundament.linux.udev_rules",
+        "fundament.linux.udev_rules", "fundament.linux.group_limits",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
         "fundament.linux.dkms_module",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
@@ -119,7 +120,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.linux.ufw_base",
         "fundament.linux.ssh_server", "fundament.linux.fail2ban", "fundament.linux.auditd",
         "fundament.linux.disk_encryption"]
-    assert role_list(site, "desk1")[11].tags == ("drivers",)
+    assert role_list(site, "desk1")[12].tags == ("drivers",)
     assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "storage",
                                        "network-machine", "network-endpoint", "observability",
                                        "laptop")
@@ -135,7 +136,7 @@ def test_predicates_select_rows(site, second, copy):
     # The second site's board has no GPU: the kiosk row stays out.
     assert [e.role for e in _without_hubs(role_list(second, "desk1"))] == [
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",
-        "fundament.linux.udev_rules",
+        "fundament.linux.udev_rules", "fundament.linux.group_limits",
         "fundament.linux.performance", "fundament.linux.dkms_signing",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "fundament.network.network_interfaces", "example.site.journal",

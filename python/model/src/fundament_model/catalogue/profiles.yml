@@ -16,6 +16,9 @@ profiles:
        after: [fundament.linux.base], why: "packages need the sources base owns"}
     # A slot for the site's rule files; no file by default.
     - {role: fundament.linux.udev_rules, phase: os}
+    # The resource limits the entitlements in force bring to their groups.
+    - {role: fundament.linux.group_limits, phase: os, when: group_limits, os: [debian, ubuntu],
+       bind: group_limits}
     - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
     # fix-27: on a site without a directory, its users, groups and sudo grants.
     - {role: fundament.linux.local_accounts, phase: identity, when: local_accounts,
@@ -143,7 +146,7 @@ profiles:
        why: "DKMS signs on build, for the kernel boot installed"}
     - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
        after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
-    # fundament.workstation: every machine people build on; RT rights on the plain kernel too.
+    # fundament.workstation: every machine people build on; RT sysctl on the plain kernel too.
     - {role: fundament.workstation.realtime_limits, phase: os, os: [debian, ubuntu]}
     - {role: fundament.workstation.rt_tools, phase: os, os: [debian, ubuntu]}
     - {role: fundament.workstation.developer, phase: service, os: [debian, ubuntu]}
