@@ -43,9 +43,10 @@ to do.
   remote. A controller that works alone and offline sets `store_refresh = false` in
   `~/.config/fundament/secrets/converge/SITE.toml`; every report then says the refresh was skipped
   ([../converge/index.md#the-store-refresh](../converge/index.md#the-store-refresh)).
-- **`store refresh: ... holds commits that origin/main ... lacks`:** the clone has commits its
-  remote lacks, and the refresh fast-forwards only. In the clone: `git pull --rebase` if the remote
-  moved, then `git push`; nothing was changed.
+- **`store refresh: ... have diverged`:** the clone and its remote each hold commits the other
+  lacks, and the refresh fast-forwards only. In the clone: `git pull --rebase`, then `git push`;
+  nothing was changed. A clone only ahead of its remote (a write whose push failed) is no
+  refusal: the run goes on, and the next store write pushes those commits.
 - **`another run of this site holds the run lock on this controller (pid ... on ..., user ...:
   converge run ... since ...)`:** the line names the holder, and the `ansible-playbook` pid once the
   play runs. The lock is never stale: it goes with the last process holding it, the runner or, when

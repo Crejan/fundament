@@ -236,9 +236,11 @@ def _clone(provider, status, settings: RunSettings | None) -> Line:
         fix = ("the next converge fast-forwards it (store refresh)"
                if settings is None or settings.store_refresh else
                f"git -C {root} pull --ff-only")
-    elif where.startswith(("ahead", "diverged")):
-        fix = (f"push its commits by hand in {root} (git pull --rebase if the remote moved, "
-               "then git push); a converge refuses a clone with commits its remote lacks")
+    elif where.startswith("ahead"):
+        fix = f"the next store write pushes its commits, or git -C {root} push"
+    elif where.startswith("diverged"):
+        fix = (f"rebase it by hand in {root} (git pull --rebase, then git push); a converge "
+               "refuses a clone that diverged from its remote")
     else:
         fix = "check the network and the store's remote"
     return Line("store clone", text, fix)

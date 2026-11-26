@@ -706,9 +706,10 @@ class GitCrypt(Provider):
     def refresh(self) -> str:
         """The clone brought to its remote's tip before a run reads it (G5): the
         transaction's lock, clean tree and pull, which on a clone without commits of its own
-        is a fast-forward. A clone with commits the remote lacks is refused naming both
-        commits, never merged or reset; a fetch that fails is StoreUnreachable, naming the
-        remote. Returns what was done."""
+        is a fast-forward. A clone only ahead of its remote (a write whose push failed) holds
+        all the remote has and passes, unpushed: the next write pushes it. A clone that
+        diverged is refused naming both commits, never merged or reset; a fetch that fails
+        is StoreUnreachable, naming the remote. Returns what was done."""
         git, branch = self._ready(write=True)
         remote = self.settings["remote"]
         handle = self._lock(git, "refresh", branch)
@@ -725,12 +726,16 @@ class GitCrypt(Provider):
             head, tip = git.out("rev-parse", "HEAD"), git.out("rev-parse", "@{upstream}")
             if head == tip:
                 return f"{remote}/{branch} at {tip[:12]}, nothing to pull"
+            if git.ok("merge-base", "--is-ancestor", "@{upstream}", "HEAD"):
+                ahead = git.out("rev-list", "--count", "@{upstream}..HEAD")
+                return (f"the clone holds {ahead} commit(s) its remote lacks; the next store "
+                        "write pushes them")
             if not git.ok("merge-base", "--is-ancestor", "HEAD", "@{upstream}"):
                 raise TransactionConflict(
-                    f"{self.root}: HEAD {head} holds commits that {remote}/{branch} {tip} "
-                    "lacks; the refresh fast-forwards only, never merges or resets. Resolve "
-                    f"by hand in {self.root} (git pull --rebase if the remote moved, then git "
-                    "push); nothing changed")
+                    f"{self.root}: HEAD {head} and {remote}/{branch} {tip} have diverged, each "
+                    "holds commits the other lacks; the refresh fast-forwards only, never "
+                    f"merges or resets. Resolve by hand in {self.root} (git pull --rebase, "
+                    "then git push); nothing changed")
             if not self._replay(git):
                 raise TransactionConflict(f"{self.root}: the fast-forward to {remote}/{branch} "
                                           f"{tip} failed; nothing changed")

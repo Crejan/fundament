@@ -300,8 +300,8 @@ def carry_old_state(site: str, state: Path, facts: dict[str, Any]) -> None:
 def refresh_store(store, site: str, facts: dict[str, Any]) -> None:
     """The store's clones brought to their remotes' tips before anything of the run reads
     the store: the host-key slots, the automation key and the gate in the child (G5). A
-    remote out of reach, or a clone with commits its remote lacks, refuses the run with
-    exit 4; a store without a remote of its own is left as it is."""
+    remote out of reach, or a clone that diverged from it, refuses the run with exit 4; a
+    clone only ahead passes, and a store without a remote of its own is left as it is."""
     from fundament_secrets import StoreUnreachable, TransactionConflict
 
     try:

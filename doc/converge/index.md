@@ -513,14 +513,19 @@ which on a clone without commits of its own is a fast-forward. The report says w
 (`store refresh: git-crypt: origin/main fast-forwarded from ... to ...`). A provider without a
 copy of its own (the keychain) does nothing.
 
+A clone only ahead of its remote (a write whose push failed, a minted value among them) holds
+everything the remote has: the run goes on, nothing is pushed, and the report says
+`store refresh: git-crypt: the clone holds <n> commit(s) its remote lacks; the next store write
+pushes them`.
+
 Refused with exit 4, nothing changed:
 
 - a remote out of reach: `store refresh: the store's remote origin (<url>): git fetch failed:
   <git's error>; the run is refused before the secret gate, which would read a clone that may lag
   its remote. A controller that works alone offline sets store_refresh = false in <settings file>`;
-- a clone with commits its remote lacks, never merged or reset: `store refresh: <clone>: HEAD
-  <commit> holds commits that origin/main <commit> lacks; ...`, resolved by hand in the clone
-  (`git pull --rebase` if the remote moved, then `git push`).
+- a clone that diverged from its remote, each holding commits the other lacks, never merged or
+  reset: `store refresh: <clone>: HEAD <commit> and origin/main <commit> have diverged, ...`,
+  resolved by hand in the clone (`git pull --rebase`, then `git push`).
 
 `store_refresh = false` in the [controller settings](#controller-settings) skips the refresh;
 every report then has the line `store refresh: skipped: store_refresh = false in <file>`.

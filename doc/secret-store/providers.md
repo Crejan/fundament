@@ -329,9 +329,10 @@ Reads never fetch; a converge, a play and `ca revoke` call `refresh` before anyt
 reads the store ([../converge/index.md#the-store-refresh](../converge/index.md#the-store-refresh)).
 It is steps 1, 2 and 4 of the transaction: the lock (operation `refresh`), the clean tree, the
 fetch, then the rebase under the marker, which on a clone without commits of its own is a
-fast-forward. A fetch that fails is `StoreUnreachable` naming the remote and its URL. A clone with
-commits its remote lacks is refused with `TransactionConflict`, naming both commits; nothing is
-pushed, merged or reset, since such a commit may hold a minted value
+fast-forward. A fetch that fails is `StoreUnreachable` naming the remote and its URL. A clone only
+ahead of its remote holds all the remote has and passes; its commits stay for the next write's
+step 3 to push. A clone that diverged is refused with `TransactionConflict`, naming both commits;
+nothing is pushed, merged or reset, since a pending commit may hold a minted value
 ([A conflicting pending commit](#a-conflicting-pending-commit)).
 
 ### A conflicting pending commit

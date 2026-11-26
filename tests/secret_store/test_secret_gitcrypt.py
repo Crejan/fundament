@@ -300,6 +300,30 @@ def test_a_run_on_another_clone_sees_what_was_written_through_the_first(world, t
     assert b.gate().to_mint == []
 
 
+def test_a_clone_only_ahead_passes_the_refresh_and_a_diverged_one_is_refused(world,
+                                                                            monkeypatch):
+    """A write whose push failed leaves clone B ahead: it holds all the remote has, so the
+    refresh passes and leaves the commit for the next write to push. Once A wrote too, the
+    two diverged: refused naming both commits, nothing changed."""
+    b = world.provider(world.b)
+    push, down = b._push, world.root / "down.git"
+    monkeypatch.setattr(b, "_push", lambda git, branch: (world.remote.rename(down),
+                                                         push(git, branch))[1])
+    with pytest.raises(NotPushed, match="committed, not pushed"):
+        b.put(R("host/h1/minted"), b"m")
+    monkeypatch.undo()
+    down.rename(world.remote)
+    head = world.git(world.b, "rev-parse", "HEAD").stdout.strip()
+    assert b.refresh() == ("the clone holds 1 commit(s) its remote lacks; the next store "
+                           "write pushes them")
+    assert world.tip() != head  # the refresh pushes nothing
+    world.provider(world.a).put(R("host/h1/bmc-login"), b'{"a": "b"}')
+    with pytest.raises(TransactionConflict,
+                       match=f"HEAD {head} and origin/main {world.tip()} have diverged"):
+        b.refresh()
+    assert world.git(world.b, "rev-parse", "HEAD").stdout.strip() == head
+
+
 def test_a_put_after_an_interrupted_write_repairs_and_stores(world, tmp_path):
     """Each state a dead write leaves that a write repairs (the store's own rebase, a
     marker without a rebase, a commit not pushed), then a write through the Store: put,
