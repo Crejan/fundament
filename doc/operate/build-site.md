@@ -10,7 +10,9 @@ writes its own beside one of them converges twice or not at all.
 
 The generated catalogue reference: `fundament doc SITE` writes it from the installed release
 under `.cache/doc/docs/reference/catalogue/`, `make docs` in a product checkout to
-`doc/generated/reference/catalogue/index.md`. Its index has one table per kind with what each
+`doc/generated/reference/catalogue/index.md`. A site that does not load yet still gets it:
+`fundament doc --reference-only --out DIR` writes the release's reference alone under
+`DIR/docs/reference/`. Its index has one table per kind with what each
 entry is for; each role page under `reference/roles/` names the profiles and classes that run
 the role.
 

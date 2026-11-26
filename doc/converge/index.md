@@ -14,6 +14,7 @@ fundament secret [SITE_DIR] <op> ...
 fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
 fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
 fundament doc [SITE_DIR] [--out DIR] [--build]
+fundament doc --reference-only [--out DIR] [--build]
 ```
 
 The site is optional, the same way for every verb and for `fundament iso build --site`
@@ -90,9 +91,15 @@ DIR/docs/findings.md      `fundament check`'s lines, grouped by what found them,
                           with the page that explains it
 DIR/docs/site/            every Markdown file beside site.yml and the site's doc/, as they are
 DIR/docs/product/         the product's doc/, where a source checkout is at hand
-DIR/docs/reference/       one page per product role (its argument specs), the playbooks,
-                          and the drift of the product's "What a site provides" tables
+DIR/docs/reference/       one page per product role (its argument specs, the profiles that
+                          run it), the playbooks, the catalogue (catalogue/: classes, types,
+                          profiles, predicates, bindings, flow kinds, slots, entitlements,
+                          grants), and the drift of the "What a site provides" tables
 ```
+
+`--reference-only` reads no site: it writes `DIR/docs/index.md` and `DIR/docs/reference/`
+of the installed release alone, so a site that does not load yet still has its catalogue
+and roles to look things up in. A `SITE_DIR` beside it is a usage error (exit 2).
 
 - **Derived, not described.** The appliance page renders the items
   `bind_opnsense_converge` hands the role (rules in sequence, aliases, outbound and port

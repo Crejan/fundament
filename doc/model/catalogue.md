@@ -20,8 +20,9 @@ catalogue reference lists every class, service type, profile, predicate, binding
 flow kind, slot, entitlement, grant and account with what it is for, and each role page
 names the profiles and classes that run the role. `make docs` in a product checkout writes
 it to `doc/generated/reference/catalogue/index.md`; `fundament doc SITE` writes the same
-pages under `reference/catalogue/` of its output, from the installed release. A thing not
-found there is a question to the operator.
+pages under `reference/catalogue/` of its output, from the installed release, and
+`fundament doc --reference-only --out DIR` writes them without a site, for a site that does
+not load. A thing not found there is a question to the operator.
 
 | What | Source of the generated page |
 |---|---|
