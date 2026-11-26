@@ -58,7 +58,13 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
   boots with Secure Boot before a guest wanting it may use it. An image's
   `os` is an OS definition's key
   ([catalogue.md#operating-systems](catalogue.md#operating-systems)); `version`
-  is the artefact's own.
+  is the artefact's own. A `template` image's `source` on Proxmox is an exact
+  `pveam` file name with its archive suffix
+  (`debian-13-standard_13.1-2_amd64.tar.zst`), a prefix without the suffix
+  (`debian-13-standard`), which the node resolves to the newest name its
+  template index offers, or a URL, checked against `sha256` where it is set.
+  The mirror drops older point releases, so an exact name goes stale; a prefix
+  does not ([../virt.md#lxc_container](../virt.md#lxc_container)).
   **The image follows the OS** (`guests.image_of(site, host)`), never the reverse.
   A managed guest takes the placement's `image` when named, and it must carry the
   guest's `os`: one without `os` or with another is refused, naming host, image and

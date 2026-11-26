@@ -31,7 +31,8 @@
   check_mode: false
 
 # Only for a guest that does not exist: a converge must not depend on the template cache, and
-# the image an existing guest was built from may have been pruned years ago.
+# the image an existing guest was built from may have been pruned years ago. It names the file
+# the create below takes (`_ct_template`).
 - name: "Fetch the template of {{ _ct.name }}"
   ansible.builtin.include_tasks: template.yml
   when: _ct_status.rc != 0
@@ -39,7 +40,7 @@
 - name: "Say that the real run creates {{ _ct.name }}"
   ansible.builtin.debug:
     msg: >-
-      {{ _ct.name }}: pct create {{ _vmid }} from {{ _ct.image.source | basename }}, features
+      {{ _ct.name }}: pct create {{ _vmid }} from {{ _ct_template or '(no template, see above)' }}, features
       {{ _ct.features | join(',') or '(none)' }}, {{ _ct.nics | length }} NIC(s); the rest of the
       dry run reads a guest that does not exist yet
   when: [ansible_check_mode, _ct_status.rc != 0]
@@ -49,7 +50,7 @@
   ansible.builtin.command:
     argv: >-
       {{ ['pct', 'create', _vmid,
-          lxc_container_template_storage ~ ':vztmpl/' ~ (_ct.image.source | basename),
+          lxc_container_template_storage ~ ':vztmpl/' ~ _ct_template,
           '--hostname', _ct.hostname,
           '--storage', _ct.storage or lxc_container_storage,
           '--rootfs', (_ct.storage or lxc_container_storage) ~ ':' ~ (_ct.disk or lxc_container_disk),

@@ -1,4 +1,7 @@
 ---
+# An image source is a URL, an exact pveam name (with its archive suffix, `.tar.`), or a
+# pveam name without one: a prefix, resolved to the newest name the node's index offers. The
+# mirror drops a release's older point releases, so a pinned name goes stale.
 - name: "Download the template {{ _ct.image.name }} from its URL"
   ansible.builtin.get_url:
     url: "{{ _ct.image.source }}"
@@ -7,19 +10,29 @@
     checksum: "{{ ('sha256:' ~ _ct.image.sha256) if _ct.image.sha256 else omit }}"
   when: "'://' in _ct.image.source"
 
+# A prefix is cached by any file it starts: the node keeps the template it has. An interrupted
+# download leaves a `.tmp` file, which is none.
 - name: "Check the cache for {{ _ct.image.name }}"
-  ansible.builtin.stat:
-    path: "/var/lib/vz/template/cache/{{ _ct.image.source }}"
+  ansible.builtin.find:
+    paths: /var/lib/vz/template/cache
+    patterns: ["{{ _ct.image.source if '.tar.' in _ct.image.source else _ct.image.source ~ '*.tar.*' }}"]
+    excludes: ["*.tmp*"]
   register: _ct_cached
   when: "'://' not in _ct.image.source"
 
-- name: "Say that the real run fetches {{ _ct.image.name }} by name"
+- name: "Name the template of {{ _ct.image.name }} the node holds"
+  ansible.builtin.set_fact:
+    _ct_held: >-
+      {{ _ct.image.source | basename if '://' in _ct.image.source
+         else _ct_cached.files | map(attribute='path') | map('basename')
+              | community.general.version_sort | last | default('') }}
+
+- name: "Say that the real run updates the template index for {{ _ct.image.name }}"
   ansible.builtin.debug:
-    msg: "pveam update, then pveam download {{ lxc_container_template_storage }} {{ _ct.image.source }}"
+    msg: "{{ _ct.name }}: pveam update, then the template's name read from the index"
   when:
     - ansible_check_mode
-    - &ct_fetch_when1 "'://' not in _ct.image.source"
-    - &ct_fetch_when2 not _ct_cached.stat.exists
+    - &ct_fetch_when _ct_held | length == 0
   changed_when: true
 
 # A fresh node has no index: `pveam download` would not know the name.
@@ -27,12 +40,71 @@
   ansible.builtin.command:
     argv: [pveam, update]
   changed_when: true
-  when: [*ct_fetch_when1, *ct_fetch_when2]
+  when: *ct_fetch_when
+
+# A read of the node's index file; a dry run reads it as it stands, before the update.
+- name: "Read the names the template index offers for {{ _ct.image.name }}"
+  ansible.builtin.command:
+    argv: [pveam, available, --section, system]
+  register: _ct_index
+  changed_when: false
+  check_mode: false
+  when: *ct_fetch_when
+
+# Newest by version order, so 13.10 follows 13.9.
+- name: "Resolve the template of {{ _ct.image.name }}"
+  ansible.builtin.set_fact:
+    _ct_template: >-
+      {{ _ct_held if _ct_held
+         else _ct.image.source if '.tar.' in _ct.image.source
+         else _ct_offered | select('match', _ct.image.source | regex_escape)
+              | community.general.version_sort | last | default('') }}
+  vars: &ct_index_vars
+    _ct_offered: "{{ _ct_index.stdout_lines | default([]) | select | map('split') | map('last') | list }}"
+    _ct_word: "{{ (_ct.image.source.split('_') | first).split('-')[:2] | join('-') }}"
+    _ct_kin: "{{ _ct_offered | select('match', _ct_word | regex_escape) | community.general.version_sort }}"
+
+- name: "Say which template the real run downloads for {{ _ct.image.name }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: pveam download {{ lxc_container_template_storage }} {{ _ct_template }}{{ ''
+      if '.tar.' in _ct.image.source else ', the newest name starting ' ~ _ct.image.source
+      ~ ' in the index as the node holds it now' }}
+  when:
+    - ansible_check_mode
+    - *ct_fetch_when
+    - &ct_resolved_when _ct_template | length > 0
+  changed_when: true
 
 - name: "Download the template {{ _ct.image.name }} by name"
   ansible.builtin.command:
-    argv: [pveam, download, "{{ lxc_container_template_storage }}", "{{ _ct.image.source }}"]
-  changed_when: true
+    argv: [pveam, download, "{{ lxc_container_template_storage }}", "{{ _ct_template }}"]
+  register: _ct_download
+  failed_when: false
+  changed_when: _ct_download.rc == 0
+  when: [*ct_fetch_when, *ct_resolved_when]
+
+- name: "Say that the real run refuses the image of {{ _ct.image.name }} unless the update brings it"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: no name in the node's template index starts with {{ _ct.image.source }}
+      now; the real run updates the index first and fails unless it then offers one. Starting
+      {{ _ct_word }}: {{ _ct_kin | join(', ') or '(none)' }}
+  vars: *ct_index_vars
+  when: [ansible_check_mode, *ct_fetch_when, _ct_template | length == 0]
+
+- name: "Refuse the image source of {{ _ct.image.name }} the template index does not hold"
+  ansible.builtin.fail:
+    msg: >-
+      {{ _ct.name }}: the image source {{ _ct.image.source }} names no template this node can
+      fetch ({{ 'no name in the index starts with it' if _ct_template | length == 0
+      else 'pveam download ' ~ _ct_template ~ ': '
+      ~ (_ct_download.stderr_lines | map('trim') | select | join(' ') or 'exit ' ~ _ct_download.rc) }}).
+      pveam available --section system offers, starting {{ _ct_word }}: {{ _ct_kin | join(', ')
+      or '(none)' }}. Set the source to one of these names, or to a prefix without the archive
+      suffix, which takes the newest name starting with it.
+  vars: *ct_index_vars
   when:
-    - "'://' not in _ct.image.source"
-    - not _ct_cached.stat.exists
+    - not ansible_check_mode
+    - *ct_fetch_when
+    - _ct_template | length == 0 or _ct_download.rc != 0

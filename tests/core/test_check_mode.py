@@ -388,8 +388,6 @@ def test_no_jinja_expression_relies_on_an_escaped_newline(role):
 # Where the debug can ask the program what it would do (ufw's own dry run), its changed_when is
 # that answer instead of `true`. Anything else is listed in SILENT with the reason.
 SILENT: dict[tuple[str, str], str] = {
-    ("virt.lxc_container", "Download the template {{ _ct.image.name }} by name"):
-        "announced with the index update before it, on the same condition",
     ("virt.lxc_container", "Save the firewall state of {{ _ct.name }}"):
         "the reset's announcement names the state hash it records",
     ("network.mesh_peer", "Bring it up with the host's DNS choice"):

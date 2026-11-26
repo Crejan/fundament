@@ -14,6 +14,12 @@ tunnels need); `lxc_container_storage`, `lxc_container_disk` when the placement 
 `lxc_container_template_storage`.
 
 Traps: create-only values are refused, not ignored (privilege); a disk change is not reconciled.
+The image's `source` is a URL (with `sha256`), an exact `pveam` name (with its archive suffix, `.tar.`)
+or a prefix without one: the mirror drops older point releases, so a pinned name goes stale. A prefix
+takes a cached file starting with it (the node keeps what it has), else, after `pveam update`, the newest
+name by version order that `pveam available --section system` offers; let it name one release line
+(`debian-13-standard`). A prefix that matches nothing or a failed download fails, naming the source and
+the names the index offers that share its first word (`debian-13`).
 A mount is its path: `pct set -mpN` replaces whatever holds `mpN`, so each path keeps the number
 the live config holds, a new one takes the lowest free number, a pinned `slot` that holds another path
 is refused, and a number the model no longer has is named and left (removal by hand). `resolv.conf` is regenerated at

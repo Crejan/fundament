@@ -154,6 +154,17 @@ Traps:
 
 - **Create-only values.** A changed privilege or a vmid holding another hostname is refused. A changed
   template, storage or disk size is ignored on an existing guest, without a message; rebuild it.
+- **The container template.** It is fetched only for a guest that does not exist yet. The Proxmox
+  mirror drops a release's older point releases, so an exact name (`debian-13-standard_13.1-2_amd64.tar.zst`)
+  goes stale and its download fails. An image `source` without the archive suffix (`.tar.`) is a prefix:
+  a node whose template cache holds a file starting with it keeps that file (the newest by version order
+  where it holds several; no download because the mirror moved on); otherwise the run updates the index
+  and takes the newest name by version order that `pveam available --section system` offers starting
+  with it. Let a prefix name one release line (`debian-13-standard`): names of another shape under one
+  prefix do not compare. A prefix that matches nothing, or an exact name whose download fails, fails the
+  run with a message naming the source and every name the index offers that shares its first word
+  (`debian-13`). The dry run reads the index as the node holds it, before the update the real run makes,
+  and names the template it would download, or says that nothing matches yet.
 - **One owner of the name**. At every start `pct` writes the config's `hostname` into the
   guest: to `/etc/hostname` its first label on the Debian family (`Setup/Base.pm`) and the whole name
   on the RHEL family (`Setup/CentOS.pm`, which also sets `HOSTNAME=` in an existing
@@ -338,7 +349,8 @@ An image's `source` decides how it arrives:
 
 | `kind` | `source` | Result |
 |---|---|---|
-| `template` | a `pveam` name | `pveam update`, `pveam download` |
+| `template` | an exact `pveam` name, with its archive suffix (`debian-13-standard_13.1-2_amd64.tar.zst`) | `pveam update`, `pveam download` of that name, unless cached |
+| `template` | a `pveam` name without the suffix: a prefix (`debian-13-standard`) | a cached file starting with it, else `pveam update` and `pveam download` of the newest name by version order that `pveam available --section system` offers |
 | `template` | a URL | fetched into the template cache, checked against `sha256` if set |
 | `template` on Incus | an image reference like `images:<distro>/<version>` | handed to `incus init` |
 | `cloud`, `appliance` | an absolute path | must be on the node, or the VM is refused |
