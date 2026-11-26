@@ -2,7 +2,7 @@
 id: flow-source-admits-only-reaching-addresses
 title: A source host admits only the addresses that can reach the flow's destinations
 date: 2026-11-26
-status: proposed
+status: accepted
 ---
 
 # A source host admits only the addresses that can reach the flow's destinations
