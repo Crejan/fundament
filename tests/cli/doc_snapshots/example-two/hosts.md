@@ -189,6 +189,7 @@
 | fundament.linux.boot | os |
 | fundament.linux.udev_rules | os |
 | fundament.virt.proxmox | os |
+| fundament.linux.ssh_host_key | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
 | fundament.storage.zfs_pool | storage |
@@ -260,6 +261,7 @@
 | fundament.linux.udev_rules | os |
 | fundament.network.interface_pinning | os |
 | fundament.virt.proxmox | os |
+| fundament.linux.ssh_host_key | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
 | fundament.virt.proxmox_cluster | storage |
@@ -438,6 +440,7 @@
 | fundament.linux.base | os |
 | fundament.linux.host_kit | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.ssh_host_key | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
 | fundament.virt.qnetd | service |

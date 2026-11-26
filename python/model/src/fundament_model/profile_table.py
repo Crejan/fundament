@@ -257,6 +257,11 @@ PREDICATES: dict[str, Predicate] = {
     "sshd_policy": Predicate(
         "The product owns the host's sshd: no appliance or device, and no host that carries "
         "guests.", sshd_policy),
+    # ws-8ug: without the half the binding would refuse the host, and the half is first made
+    # by that host's converge.
+    "host_key_half": Predicate(
+        "A managed host whose SSH host key's public half the site holds.",
+        lambda site, host: host in site.host_key_public),
     "local_accounts": Predicate(
         "A managed host of a site without a directory: it renders its accounts itself.",
         lambda site, host: backend(site) == "local" and converged(site, host)),

@@ -15,6 +15,7 @@ variables, so no site value replaces them.
 | `base` | `base`, every managed host, first | [base](#base) |
 | `host_kit` | `base`, every managed host | [host_kit](#host_kit) |
 | `boot` | `base`, predicate `own_kernel`, `os` | [boot](#boot) |
+| `ssh_host_key` | `base`, predicate `host_key_half`, `access`, first | [ssh_host_key](#ssh_host_key) |
 | `admin_keys` | `base`, phase `access` | [admin_keys](#admin_keys) |
 | `local_accounts` | `base`, predicate `local_accounts`, `identity` | [local_accounts](#local_accounts) |
 | `ldap_client` | `base`, predicate `ldap_client`, `identity` | [ldap_client](#ldap_client) |
@@ -48,7 +49,8 @@ tools, the name and the time); `admin_keys` in `access`, before anything that co
 lock the operator out; `fail2ban` in `harden`, since a jail installed before the
 management path is final can ban the operator; `disk_encryption` last, since a
 failed probe stops an otherwise converged host and its one initramfs rebuild follows
-every earlier kernel or hook change. A container gets `base`, `admin_keys`,
+every earlier kernel or hook change. `ssh_host_key` opens `access` on a host whose half is
+committed, before every role that touches sshd. A container gets `base`, `admin_keys`,
 `unattended_updates` and, where its sshd is reached from beyond its segments,
 `fail2ban`. Order with a directory: `base` -> `host_kit` -> `admin_keys` ->
 `identity_client` -> `login_gate` -> storage's mounts -> `ticket_sync` -> `harden`.

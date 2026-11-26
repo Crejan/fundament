@@ -109,6 +109,32 @@ def test_the_playbook_names_no_host():
         "{{ fundament_operator_run.node }}"}
 
 
+# The roles that write the host's own sshd configuration or reload it.
+SSHD_ROLES = {f"fundament.linux.{r}" for r in (
+    "admin_keys", "identity_client", "ldap_client", "login_gate", "ssh_server", "ssh_host_cert")}
+
+
+@pytest.mark.parametrize("name", ["example", "example-two"])
+def test_host_key_role_runs_before_every_sshd_role(name):
+    """A managed host with a committed half switches its key before anything else touches
+    sshd; one without a half does not run the role (its first converge makes the half)."""
+    from fundament_model import role_list
+    from fundament_model.people import converged
+
+    site = load_site(EXAMPLE.parent / name)
+    ran = 0
+    for host in site.hosts:
+        roles = [e.role for e in role_list(site, host)]
+        if "fundament.linux.ssh_host_key" not in roles:
+            assert not converged(site, host) or host not in site.host_key_public \
+                or not roles, host
+            continue
+        ran += 1
+        first = roles.index("fundament.linux.ssh_host_key")
+        assert all(roles.index(r) > first for r in SSHD_ROLES & set(roles)), host
+    assert ran == sum(1 for h in site.host_key_public if role_list(site, h))
+
+
 @pytest.fixture(scope="module")
 def site():
     return _with_half(load_site(EXAMPLE))

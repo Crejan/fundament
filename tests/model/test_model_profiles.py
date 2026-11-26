@@ -38,7 +38,8 @@ def test_the_product_table(site):
     cat = product_catalogue()
     assert cat.phases == PHASES
     assert [r.role for r in cat.profiles["base"]] == [f"fundament.linux.{r}" for r in (
-        "base", "host_kit", "boot", "udev_rules", "group_limits", "admin_keys", "local_accounts",
+        "base", "host_kit", "boot", "udev_rules", "group_limits", "ssh_host_key", "admin_keys",
+        "local_accounts",
         "ldap_client",
         "host_tls", "ca_trust",
         "unattended_updates",
