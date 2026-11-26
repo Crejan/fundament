@@ -181,7 +181,6 @@ def _boolean(item, names: set[str], environment) -> bool:
                                     and _yields_bool(item.value, names, environment))
 
 
-@pytest.mark.xfail(strict=True, reason="the conditionals are made boolean per collection next")
 def test_every_conditional_is_a_boolean():
     environment = _environment()
     names = _boolean_names(environment)

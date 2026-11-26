@@ -371,7 +371,7 @@
           and firewall wait for a converge while it runs (fundament.virt.guest_state starts it)' }}
       vars: &ct_running_vars
         _ct_running: "{{ 'status: running' in _ct_status.stdout }}"
-      when: _ct.operator_run and _ct_status.rc == 0
+      when: _ct.operator_run | bool and _ct_status.rc == 0
 
     # Features and device lines apply at start only, and the guest's converge needs them live. A
     # hostname alone is no reason (fix-18): it takes effect at the next start. fix-20: a stopped
