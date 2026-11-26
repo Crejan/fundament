@@ -96,6 +96,10 @@ needed.
   checkout but the landing `git merge --ff-only agent/<slug>` on `agent/main`. A refusal
   is not a thing to work around. A hook that cannot run reports a non-blocking error:
   read it.
+- **Docs check.** `make docs/check` builds `doc/generated` and lints the docs with docslint.
+- **Tracker comment.** `bd comments add <id> -f <file>`; the handover and reports go there.
+- **Tracker entry.** `bd create '<title>' -l proj:fundament --body-file <file>`; the
+  workspace rules say who may create one.
 
 ## Setting up a clone
 
