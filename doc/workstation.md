@@ -165,7 +165,10 @@ a failed run would lose. `custom.conf` is written whole with Wayland and autolog
 
 ## realtime_limits, rt_tools, realtime_tuning, ethercat_cap
 
-`realtime_limits` gives every login RT scheduling; `rt_tools` the diagnostics. `realtime_tuning` is what the source's
+`realtime_limits` turns RT throttling off and lets `perf` run without root, and removes the limits file for every login
+an earlier release wrote; the RT limits are the entitlement `realtime`'s, contributed by the class `workstation` and
+written for its group by `fundament.linux.group_limits` ([model/groups.md#limits](model/groups.md#limits)). `rt_tools` the
+diagnostics. `realtime_tuning` is what the source's
 realtime kernel role did beside the kernel: IRQs and workqueues pinned to the housekeeping CPUs at boot, watchdogs on
 them, governor and cap, PL1 through RAPL, irqbalance off, low-latency ports. Housekeeping is the host's CPUs minus the
 isolated set, never declared. `ethercat_cap` gives the group of the class's entitlement `fieldbus` CAP_NET_RAW

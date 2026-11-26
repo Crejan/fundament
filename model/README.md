@@ -858,21 +858,27 @@ matches `source-interface` on the host. `targets` maps `input` and
   backends, except a `bind` account, which exists to bind with a password
   and says `auth: password`. `keytab` needs a directory to mint it.
 - `entitlements`: name -> `{description, brings, hosts, group?}`, the site's
-  own entitlement, or `{group}` alone, which maps an active catalogue
-  entitlement to a group of the site's (one of tier `entitlement`). `brings`
-  is a non-empty list of effects, each a one-key mapping `{<kind>: <value>}`
-  of the product's vocabulary: `right` (a right one product role delivers;
-  `thread-scheduling`, by `fundament.workstation.player`); any other key is
-  refused. `hosts` lists the classes whose hosts deliver the effects. `group`
-  defaults to `ent-<name>`. A site row named like a catalogue entitlement
-  with any other key than `group` is refused, and so is a mapping of an
+  own entitlement, or `{group?, limits?}` (at least one), which maps an active
+  catalogue entitlement to a group of the site's (one of tier `entitlement`)
+  and states the site's values for its limits, key by key over the product's
+  (refused for one that brings no limits). `brings` is a non-empty list of
+  effects, each a one-key mapping `{<kind>: <value>}` of the product's
+  vocabulary: `right` (a right one product role delivers;
+  `thread-scheduling`, by `fundament.workstation.player`) and `limits`
+  (`{rtprio?, nice?, memlock?}`, at least one: rtprio 0 to 99, nice -20 to
+  19, memlock KiB or `unlimited`; at most once per entitlement; by
+  `fundament.linux.group_limits`); any other key is refused. `hosts` lists
+  the classes whose hosts deliver the effects. `group` defaults to
+  `ent-<name>`. A site row named like a catalogue entitlement with any other
+  key than `group` and `limits` is refused, and so is a mapping of an
   inactive or unknown one. Every entitlement in force has its group among
   `groups`, of tier `entitlement`, standing for it alone; a group
   `ent-<name>` the site does not declare is derived (no gid), and a site
   states its gid by declaring the row. On a host where an effect is in force
-  its delivering role must run, and one effect comes from one entitlement.
+  its delivering role must run, and one right comes from one entitlement;
+  several may bring limits.
   `entitlements(site)`, `entitlement_effects(site, host)`,
-  `entitlement_holders(site, name)`
+  `entitlement_holders(site, name)`, `group_limits(site, host)`
   ([../doc/model/groups.md](../doc/model/groups.md#entitlements)).
 
 The backend is derived, never declared: an active service of a type with
@@ -883,10 +889,11 @@ provider's `id_range`, `realm` optional without `hbac`, `domain` or `id_range`,
 no `keytab`), else the site has local users. `backend`, `realm`, `hbac` (one rule per access
 entry with the class's hosts), `watched_groups`, `grants_on(site, host)`.
 
-Catalogue blocks: `entitlements`: name -> `{description, brings}` on a type
-or class, active with its entry, its group the product's `ent-<name>`
-unless the site maps it, its effects delivered on the type's providers or
-the class's hosts; one name from two entries is refused. `grants` (as above) and `command_accounts`: name ->
+Catalogue blocks: `entitlements`: name -> `{description, brings, at?}` on a
+type or class, active with its entry, its group the product's `ent-<name>`
+unless the site maps it, its effects delivered on the hosts that run the role
+`at` names (a profile row not selected by `group_limits`), else on the type's
+providers or the class's hosts; one name from two entries is refused. `grants` (as above) and `command_accounts`: name ->
 `{command, from, expiry_days, at, grant?}` on a type or class, the forced-command
 accounts on either backend. `command` starts with a kit
 program's name (resolved against the kit prefix at converge) or a

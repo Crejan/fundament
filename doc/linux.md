@@ -18,6 +18,7 @@ variables, so no site value replaces them.
 | `admin_keys` | `base`, phase `access` | [admin_keys](#admin_keys) |
 | `local_accounts` | `base`, predicate `local_accounts`, `identity` | [local_accounts](#local_accounts) |
 | `ldap_client` | `base`, predicate `ldap_client`, `identity` | [ldap_client](#ldap_client) |
+| `group_limits` | `base`, predicate `group_limits`, `os`, apt family | [group_limits](#group_limits) |
 | `unattended_updates` | `base`, phase `harden` | [unattended_updates](#unattended_updates) |
 | `fail2ban` | `base`, predicate `ssh_beyond_segment`, `harden` | [fail2ban](#fail2ban) |
 | `auditd` | `base`, predicate `kernel_audit`, `harden` | [auditd](#auditd) |
@@ -382,6 +383,47 @@ Traps:
   only groups the host already has: the user module refuses a group not yet there.
 - Passwords are not set: a person's `password` slot and Samba's password database stay
   with the role that serves them.
+
+## group_limits
+
+The resource limits the entitlements in force on a host bring to their groups
+([model/groups.md#limits](model/groups.md#limits)). The row runs where the predicate
+`group_limits` holds: a `limits` effect lands on the host. It is restricted to the apt family;
+on another family the load refuses the row like every other `os` row, and a site takes it on
+with `also_runs`.
+
+Input bound by `bind_group_limits`: `group_limits_groups`, one row per group, `{group,
+rtprio?, nice?, memlock?}`, the stated limits only. The role writes
+`/etc/security/limits.d/90-fundament-groups.conf`, one `@<group> - <limit> <value>` line per
+limit (`-`: soft and hard alike), and removes the file when the list is empty.
+
+The group resolves through NSS on every backend: a local group, or SSSD's view of the
+directory or the provider. pam_limits matches a user's primary group, the group's member list
+and, where getgrouplist is available, the supplementary groups NSS returns
+([linux-pam `pam_modutil_ingroup.c`](https://github.com/linux-pam/linux-pam/blob/master/libpam/pam_modutil_ingroup.c)).
+
+Traps:
+
+- pam_limits applies the limits when a PAM session opens, to that session's processes: an
+  ssh login (Debian's and Ubuntu's `/etc/pam.d/sshd` has `session required pam_limits.so`,
+  [openssh-server.sshd.pam.in](https://salsa.debian.org/ssh-team/openssh/-/blob/master/debian/openssh-server.sshd.pam.in)),
+  `login`, `su`. A running session keeps its limits until the next login.
+- The systemd user manager opens its own PAM session: Debian (bookworm and later) and Ubuntu
+  (noble) ship `/etc/pam.d/systemd-user` with `session required pam_limits.so`
+  ([Debian](https://salsa.debian.org/systemd-team/systemd/-/blob/debian/bookworm/debian/extra/pam.d/systemd-user),
+  [Ubuntu](https://git.launchpad.net/ubuntu/+source/systemd/tree/debian/extra/pam.d/systemd-user?h=ubuntu/noble)),
+  so `user@<uid>.service` starts under the group's limits, and a user unit cannot raise a
+  limit above the user manager's own (systemd.exec(5), `LimitCPU=`). The user manager lives
+  across logins: it takes a change at its next start, after the user's last session ended.
+- A system unit opens no PAM session (no `PAMName=`): the limits file does not reach it. Its
+  limits are `LimitRTPRIO=`, `LimitMEMLOCK=`, `LimitNICE=` in the unit, else
+  `DefaultLimit*=` of systemd-system.conf(5). The role writes no unit setting.
+- A host that loses its last limits effect no longer runs the row, and its file stays until
+  a run with an empty list removes it.
+- In an unprivileged container no process may raise a hard limit over the container's own:
+  setrlimit raises a hard limit only with CAP_SYS_RESOURCE in the initial user namespace.
+  `fundament check` reports a limits effect on an unprivileged container. A privileged
+  container, a VM and a machine are not checked.
 
 ## unattended_updates
 

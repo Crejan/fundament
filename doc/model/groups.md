@@ -121,22 +121,27 @@ that derived result and never takes the group's name from a site value.
 Who declares one:
 
 - **The product.** A service type or class carries an `entitlements` block, `name ->
-  {description, brings}`, active only where its entry is active on the site, as its
-  `accounts` and `grants` blocks are. Its group is `ent-<name>`, fixed by the product.
+  {description, brings, at?}`, active only where its entry is active on the site, as its
+  `accounts` and `grants` blocks are. Its group is `ent-<name>`, fixed by the product. `at`
+  names an anchor role: the effects land on every host that runs it, whatever class took its
+  profile row.
 - **The site.** `identity.yml` `entitlements` may declare the site's own in the same shape,
   `{description, brings, hosts, group?}`: `hosts` lists the classes whose hosts deliver it,
   `group` defaults to `ent-<name>`.
-- **A mapping.** A site row `{group}` alone maps a product entitlement to a group the site
-  already has, so a directory with such a group needs no rename. A site never redefines what a
-  product entitlement brings: a row named like one with any other key is refused, and so is
-  a mapping of one that is not active on the site.
+- **A mapping.** A site row of `group` and `limits` alone, either or both, maps a product
+  entitlement to a group the site already has, so a directory with such a group needs no
+  rename, and states the site's values for its limits ([below](#limits)). A site never
+  redefines what a product entitlement brings: a row named like one with any other key is
+  refused, and so is a mapping of one that is not active on the site.
 
 The product's entitlements:
 
 | Entitlement | Contributed by | Group | Brings | Delivered by |
 |---|---|---|---|---|
 | `rt-tuning` | type `player` | `ent-rt-tuning` | right `thread-scheduling`: have the root daemon change the scheduling of one's own threads | `fundament.workstation.player`, `user_group` in `/etc/p-layer.toml` ([approvals.md#the-player-role](approvals.md#the-player-role)) |
+| | | | limits `rtprio: 90, nice: -20, memlock: unlimited`: the tools apply the target process's limits, so the holder's own processes can be tuned up as well as down | `fundament.linux.group_limits` |
 | `fieldbus` | class `realtime` | `ent-fieldbus` | right `fieldbus-ports`: use the fieldbus ports with raw sockets and set their link | `fundament.workstation.ethercat_cap`, the group of `/etc/sudoers.d/ethercat-cap` ([../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap](../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap)) |
+| `realtime` | class `workstation`; delivered `at` `fundament.workstation.realtime_limits`, on every host with the profile `workstation` | `ent-realtime` | limits `rtprio: 90, nice: -20, memlock: unlimited`: run realtime-scheduled code | `fundament.linux.group_limits` |
 
 The effects (`entitlements.EFFECTS`), each `{<kind>: <value>}` in `brings`; any other key is
 refused:
@@ -144,11 +149,13 @@ refused:
 | Kind | Value | Delivered by |
 |---|---|---|
 | `right` | a right of `entitlements.RIGHTS` | the one product role that delivers it |
+| `limits` | `{rtprio?, nice?, memlock?}`, at least one: `rtprio` 0 to 99, `nice` -20 to 19, `memlock` KiB or `unlimited` | `fundament.linux.group_limits` |
 
 Where the effects are delivered: a product entitlement's right, once its entry is active on
 the site, on every converged host that runs the right's delivering role, whatever class put
-the role there; its other effects on the converged hosts of the contributing entry (a type's
-providers, a class's hosts); a site entitlement's effects on the hosts of the classes it names.
+the role there; its limits on every converged host that runs its anchor role (`at`); its
+other effects on the converged hosts of the contributing entry (a type's providers, a class's
+hosts); a site entitlement's effects on the hosts of the classes it names.
 
 **The group.** An entitlement in force puts its group into the site's groups with tier
 `entitlement` and no gid, without the site declaring it. A site states the gid by writing the
@@ -166,10 +173,54 @@ does. On a directory or hosted directory site a person's membership is no model 
 the answer holds the accounts alone.
 
 **Checks.** Refused at load: an effect on a host where its delivering role does not run, two
-entitlements bringing one effect to one host (the role takes one group), a site
-entitlement's class that is no class. A finding on a local site: a right in force on a host
-where no local user is in its group; the host then has no such group, and the right admits
-nobody.
+entitlements bringing one right to one host (the role takes one group), `limits` twice in one
+`brings`, limits values on a mapping row of an entitlement that brings no limits, a site
+entitlement's class that is no class. Several entitlements may bring limits to one host, one
+line set per group. Findings: on a local site, a right or limits in force on a host where no
+local user is in its group (the host then has no such group, and the effect admits nobody);
+on any site, limits on an unprivileged container, where no process may raise a hard limit
+over the container's own.
+
+### Limits
+
+A `limits` effect raises resource limits for the entitlement's group on the hosts it is in
+force on. The product states its values on the product entitlement; a site states its own on
+the mapping row, key by key over the product's, with or without `group`:
+
+```yaml
+entitlements:
+  realtime: {limits: {rtprio: 80}}           # ent-realtime: rtprio 80, nice -20, memlock unlimited
+  rt-tuning: {group: rt-users, limits: {memlock: 1048576}}
+```
+
+This is a value, not a redefinition of what the entitlement brings. A site's own entitlement
+states its limits in `brings`. `fundament.linux.group_limits` writes one file per host,
+`/etc/security/limits.d/90-fundament-groups.conf`, an `@<group> - <limit> <value>` line per
+stated limit, soft and hard alike ([../linux.md#group_limits](../linux.md#group_limits)). On a
+host where `realtime` and `rt-tuning` are both in force, both groups get their lines. Which line
+wins for a person in both groups with different site values is pam_limits' rule, not verified
+here; the product's values are equal.
+
+What the limits reach, and what not: pam_limits applies them when a PAM session opens (an
+ssh login, `login`, `su`, and the systemd user manager, whose PAM stack has pam_limits on
+Debian and Ubuntu), never to a session already open, and never to a system unit, which takes
+`LimitRTPRIO=` and the like in the unit. The sources are on the role's page.
+
+### Delivery per identity system
+
+An entitlement states the effect; how it is delivered is chosen per effect kind by what the
+site's identity system offers.
+
+| Effect | Directory site | Hosted directory site | Local site |
+|---|---|---|---|
+| `right` | the product role that delivers it, on the host; the group resolves through SSSD | the same; the group resolves through SSSD over the provider's LDAP | the same; the group is a local group `local_accounts` creates where a user on the host holds it |
+| sudo grant (`grants`; not yet attached to an entitlement) | a sudo rule in the directory (`freeipa_server_grants`), read through SSSD; a grant to an account the directory does not hold, and every grant on a host outside the realm, is a drop-in `admin_keys` writes | a sudoers drop-in `ldap_client` writes from `grants_on` | `/etc/sudoers.d/fundament-grants`, written by `local_accounts` from `grants_on` |
+| `limits` | a host file, `group_limits`; the group resolves through NSS (SSSD) | the same | the same; the group resolves through the local group file |
+| capability or device access | no effect kind yet: the role input `ethercat_cap_group` names the group ([above](#a-right-from-a-role-input)) | the same | the same |
+
+The directory holds sudo rules, HBAC rules and SELinux user maps centrally, and nothing for
+resource limits: the FreeIPA API has `sudorule`, `hbacrule` and `selinuxusermap` and no object
+for limits, and SSSD's responders are `nss`, `pam`, `sudo`, `autofs`, `ssh`, `pac` and `ifp`.
 
 ## What a group carries on a host
 
@@ -224,10 +275,9 @@ model file. The product's cases:
 
 ### Resource limits
 
-No group carries resource limits. `fundament.workstation.realtime_limits` writes
-`/etc/security/limits.d/99-realtime.conf` for `*` (`rtprio`, `memlock`, `nice`) and its
-sysctl file on every host with the profile `workstation`: the class `workstation` and the
-classes that imply it (`desktop`, `realtime`). Every login on those hosts has the limits
+Only an entitlement's `limits` effect ([above](#limits)). No limits apply to every login:
+`fundament.workstation.realtime_limits` keeps the RT sysctl on the hosts with the profile
+`workstation` and removes the limits file for `*` an earlier release wrote
 ([../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap](../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap)).
 
 ## A worked example
@@ -256,9 +306,15 @@ is still there, without a gid, and `ada`'s row naming it is refused for want of 
 
 | Host | Local user | Groups created | What `ent-rt-tuning` brings |
 |---|---|---|---|
-| `rig1` | `ada`, in `crew` and `ent-rt-tuning` | `crew` 3001, `ent-rt-tuning` 3002, `ada`'s private group | `user_group = "ent-rt-tuning"` in `/etc/p-layer.toml`: the daemon changes the scheduling of `ada`'s own threads |
+| `rig1` | `ada`, in `crew` and `ent-rt-tuning` | `crew` 3001, `ent-rt-tuning` 3002, `ada`'s private group | `user_group = "ent-rt-tuning"` in `/etc/p-layer.toml`: the daemon changes the scheduling of `ada`'s own threads; `@ent-rt-tuning - rtprio 90` and the nice and memlock lines in the limits file |
 | `ws1` | `ada`, in `crew` and `ent-rt-tuning` | the same | nothing: no `player` there |
 | `files1` | none | none | nothing |
+
+Both hosts are workstations, so `realtime` is in force on both too: `ent-realtime` is
+derived, and the limits file on each has `@ent-realtime` lines. Nobody holds it, so
+`fundament check` reports on `rig1` and `ws1` that its limits admit nobody; to give `ada` RT
+limits on `ws1` the site writes `ent-realtime: {tier: entitlement, gid: 3003}` and adds the
+group to her profile and her row.
 
 Without `ent-rt-tuning` in her row, `ada` still logs in on `rig1` and the daemon changes
 nothing for her; `fundament check` then reports that the right admits nobody on `rig1`.
