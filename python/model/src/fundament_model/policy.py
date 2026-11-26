@@ -23,6 +23,7 @@ from .destinations import (
     Dest,
     class_interfaces,
     destinations,
+    flow_sources,
     interface_dests,
     segment_dests,
 )
@@ -232,7 +233,7 @@ def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> li
         elif flow.target.kind == "class":
             dests = [d for d in destinations(site, flow) if d.host == host]
         elif flow.target.kind == CLASS_INTERFACE:
-            sources = ref_sources(site, flow.source)
+            sources = flow_sources(site, flow)
             rules += [r for name in class_interfaces(site, flow.target, host)
                       for r in _rules(site, flow, sources,
                                       interface_dests(site, flow, host, name), name)]
@@ -241,7 +242,7 @@ def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> li
             continue
         if not dests:
             continue
-        found = _rules(site, flow, ref_sources(site, flow.source), dests, interface)
+        found = _rules(site, flow, flow_sources(site, flow), dests, interface)
         if flow.origin == DHCP_ORIGIN:
             found = [r for r in found if r.family == 4] + _broadcast(site, host, flow, found)
         rules += found
@@ -370,7 +371,7 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
             or (flow.action != "allow" and d.segment not in (None, MULTICAST)))]
         by_interface: dict[str | None, list[Source]] = defaultdict(list)
         outgoing: list[Source] = []
-        for src in ref_sources(site, flow.source):
+        for src in flow_sources(site, flow):
             box = selves.get((src.segment, src.network))
             if box is None:
                 by_interface[src.segment].append(src)

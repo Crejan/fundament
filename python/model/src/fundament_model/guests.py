@@ -8,7 +8,17 @@ from typing import Any
 
 from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import CERT_MOUNT, certificate_share
-from .entities import MANAGED, TUNNEL_TYPES, Cluster, Host, Image, MountRow, Site, ZfsPool
+from .entities import (
+    MANAGED,
+    TUNNEL_ROLES,
+    TUNNEL_TYPES,
+    Cluster,
+    Host,
+    Image,
+    MountRow,
+    Site,
+    ZfsPool,
+)
 from .errors import ModelError
 from .hostnet import carried_by, default_of
 from .operations import presence
@@ -333,10 +343,6 @@ def check_reach(site: Site) -> list[str]:
             problems.append(f"{where}: the carrier holds no segment of {host}, so the hop "
                             "has no address to land on")
     return problems
-
-
-# The segment roles a cloud VM's tunnel address sits on.
-TUNNEL_ROLES = ("vpn", "node-tunnel")
 
 
 def reach_hop(site: Site, host: str) -> tuple[Address, Address] | None:

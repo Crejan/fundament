@@ -1,5 +1,6 @@
-"""A flow's target as the prefixes, protocols and ports its rules match: what the rule
-layer renders and what the subset rule of derived flows compares."""
+"""A flow's target as the prefixes, protocols and ports its rules match, and its source as
+the prefixes that can reach them: what the rule layer renders and what the subset rule of
+derived flows compares."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from .entities import (
     FQDN,
     INTERNET,
     MULTICAST,
+    TUNNEL_ROLES,
     Flow,
     FlowPort,
     PortRange,
@@ -19,8 +21,8 @@ from .entities import (
 )
 from .memo import per_site
 from .query import endpoint_segments, hosts_with_class, providers
-from .resolve import host_addresses, site_addresses
-from .sources import Network
+from .resolve import Address, host_addresses, router, site_addresses
+from .sources import Network, Source, leaf_sources, leaves
 
 ANY4 = ipaddress.ip_network("0.0.0.0/0")
 ANY6 = ipaddress.ip_network("::/0")
@@ -175,3 +177,37 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
     seg = site.segments[target.name]
     return [Dest(seg.name, net, p.ports, p.proto, None, p.icmp_types)
             for net in (seg.prefix, seg.prefix6) if net is not None for p in flow_ports(flow)]
+
+
+def _reaches(site: Site, addrs: list[Address], segment: str, dests: list[Dest]) -> bool:
+    """A source address on the segment can reach the destinations: the segment has a gateway
+    row, is a tunnel's (its address can be the real source through the tunnel), or holds one
+    of them; an interface without an address and a multicast group count as reachable."""
+    seg = site.segments[segment]
+    if seg.role in TUNNEL_ROLES or router(site, addrs, segment) is not None:
+        return True
+    own = [p for p in (seg.prefix, seg.prefix6) if p is not None]
+    return any(d.anywhere or d.segment in (segment, MULTICAST) or any(
+        d.network.version == p.version and d.network.subnet_of(p) for p in own)
+        for d in dests)
+
+
+def host_sources(site: Site, host: str, dests: list[Dest]) -> list[Source]:
+    """The source addresses of a host for a flow to these destinations: every address of it,
+    less one on a segment that cannot reach them (`_reaches`)."""
+    addrs = site_addresses(site)
+    return [s for s in leaf_sources(site, Ref("host", host))
+            if _reaches(site, addrs, s.segment, dests)]
+
+
+@per_site
+def flow_sources(site: Site, flow: Flow) -> list[Source]:
+    """The prefixes a flow's `from` stands for toward its destinations: `sources.ref_sources`
+    with each source host's addresses as `host_sources` gives them. Every renderer, the
+    atoms and the export read this, so they agree."""
+    dests = destinations(site, flow)
+    out: list[Source] = []
+    for leaf in leaves(site, flow.source):
+        out += (host_sources(site, leaf.name, dests) if leaf.kind == "host"
+                else leaf_sources(site, leaf))
+    return list(dict.fromkeys(out))

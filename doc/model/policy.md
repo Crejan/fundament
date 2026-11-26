@@ -507,6 +507,18 @@ The implicit `syslog`, `directory` and `license` flows use it, so their proposed
 them exactly. It is a source only; the Aerleon export names it `class-<name>`, a set of its
 hosts' sets.
 
+A source host admits only the addresses that can reach the flow's target, whether it comes
+from a class, a source group or `{host}`: an address on a segment that has no gateway row
+and holds none of the flow's destinations is left out (a fieldbus, an isolated backend). A
+segment of a tunnel role (`vpn`, `node-tunnel`) is never left out this way, since its
+address can be the real source through the tunnel. So a class's flow to the log sink does
+not carry a host's fieldbus address, and a flow to the fieldbus segment does.
+`destinations.flow_sources` is the one expansion: the host and appliance rules, the atoms of
+the twin and cover checks, `policy.lock` and the Aerleon export read it. Where it leaves an
+address out, the export names the flow's source set `from-<flow>` instead of the whole
+`class-<name>`, `group-<name>` or `host-<name>`, so every named set stays true. A
+`{host, segment}` source is that one address, never left out.
+
 ## Portal clients
 
 `from: {portal: <segment>}` is the clients the segment's captive portal signed

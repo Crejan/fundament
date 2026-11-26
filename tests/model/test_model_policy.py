@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fundament_model import flows_between_segments, flows_to, routed_segments
+from fundament_model import aerleon_export, flows_between_segments, flows_to, routed_segments
+from fundament_model.derived import rendered_flows
+from fundament_model.relations import atoms
 
 # The flows of revision 2; the rules revision 3 adds are tested in test_model_rules.py.
 REVISION_2 = {"manage", "visitors-to-bastion", "staff-to-files", "scrape", "visitors-not-admin"}
@@ -112,3 +114,27 @@ def test_reject_blocks_before_allow(copy):
     site = copy.load()
     first = flows_between_segments(site)[0]
     assert (first.flow, first.action) == ("visitors-not-admin", "reject")
+
+
+def test_a_source_address_that_cannot_reach_the_target_is_left_out(copy):
+    """A class's host on a segment without a gateway row admits that address only toward a
+    destination on the segment; a tunnel address stays. Host rules, router rules, atoms and
+    the export read one expansion (`destinations.flow_sources`)."""
+    copy.append("segments.yml", "fieldbus: {role: internal, prefix: 203.0.113.64/26}\n")
+    copy.write("attachments/fieldbus.yml", {5: {"owner": "desk1", "interface": "eb0",
+                                                "static": True}})
+    copy.replace("hosts/desk1.yml", "  - {name: wl0,",
+                 '  - {name: eb0, type: ethernet, mac: "02:00:00:00:03:05"}\n  - {name: wl0,')
+    copy.append("policy.yml", "  bus-tools: {from: {class: managed}, to: {segment: fieldbus}, "
+                              "ports: [{proto: tcp, port: 4840}], action: allow}\n")
+    site = copy.load()
+    field, tunnel = "203.0.113.69/32", "198.51.100.65/32"
+    sink = {s for r in flows_to(site, "store") if r.flow == "syslog-logs-managed"
+            for s in r.sources}
+    assert tunnel in sink and field not in sink
+    assert not any(field in r.sources for r in flows_between_segments(site))
+    syslog = next(f for f in rendered_flows(site) if f.name == "syslog-logs-managed")
+    assert not any(str(a[0]) == field for a in atoms(site, syslog))
+    assert any(field in r.sources for r in flows_to(site, "desk1") if r.flow == "bus-tools")
+    values = aerleon_export(site).definitions["networks"]["from-syslog-logs-managed"]["values"]
+    assert {"address": field} not in values and {"address": tunnel} in values

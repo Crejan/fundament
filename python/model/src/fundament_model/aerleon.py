@@ -39,6 +39,7 @@ from typing import Any
 import yaml
 
 from .derived import rendered_flows
+from .destinations import flow_sources
 from .entities import ANY, CLASS_INTERFACE, INTERNET, PORT_PROTOS, Flow, Ref, Site
 from .errors import ModelError
 from .policy import (
@@ -129,6 +130,9 @@ def _networks(site: Site) -> dict[str, Any]:
             out[token("class", flow.source.name)] = {"values": [
                 {"name": token("host", leaf.name)} for leaf in leaves(site, flow.source)
                 if token("host", leaf.name) in out]}
+        if _narrowed_source(site, flow):
+            out[token("from", flow.name)] = {"values": _addresses(
+                [str(s.network) for s in flow_sources(site, flow)])}
         if flow.source.kind == "address":
             host, _, seg = flow.source.name.partition("/")
             out[token("address", flow.source.name)] = {"values": _addresses(
@@ -163,6 +167,12 @@ def _narrowed(flow: Flow) -> bool:
     narrowing = (flow.hosts, flow.endpoints, flow.segments) != (None, None, None)
     return flow.target.kind in ("service", "segment") and (
         flow.origin is not None or narrowing)
+
+
+def _narrowed_source(site: Site, flow: Flow) -> bool:
+    """The flow admits less than its source's whole sets: a source host's address on a
+    segment that cannot reach the flow's destinations is left out (`flow_sources`)."""
+    return set(flow_sources(site, flow)) != set(ref_sources(site, flow.source))
 
 
 def _interface_token(flow: Flow) -> str:
@@ -221,8 +231,11 @@ def _source_tokens(site: Site, flow: Flow, rule: Rule, forward: bool) -> list[st
     (`policy._masqueraded`). No list matches any source."""
     interface = rule.interface
     if not forward:
-        return [] if flow.source == Ref("group", ANY) else [
-            token(flow.source.kind, flow.source.name)]
+        if flow.source == Ref("group", ANY):
+            return []
+        if _narrowed_source(site, flow):
+            return [token("from", flow.name)]
+        return [token(flow.source.kind, flow.source.name)]
     if flow.source.kind == "foreign":
         return [token("foreign", flow.source.name)]
     if flow.target.kind == "internet" and interface is None:
@@ -239,7 +252,7 @@ def _source_tokens(site: Site, flow: Flow, rule: Rule, forward: bool) -> list[st
             out.append(token("host", leaf.name))
         elif leaf.kind == "address" and leaf.name.endswith(f"/{interface}"):
             out.append(token("address", leaf.name))
-    entering = [s.network for s in ref_sources(site, flow.source) if s.segment == interface]
+    entering = [s.network for s in flow_sources(site, flow) if s.segment == interface]
     # One term per flow and interface: the sources of each of its rules there.
     arriving = dict.fromkeys(v for r in _flow_rules(site, flow) if r.interface == interface
                              and r.family == rule.family for v in r.sources)

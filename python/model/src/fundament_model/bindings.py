@@ -67,12 +67,12 @@ from .entities import (
     KEYTAB_AUTH,
     SSH_FORWARDING_CLOSED,
     SSH_FORWARDING_OPEN,
+    TUNNEL_ROLES,
     Site,
 )
 from .entitlements import group_limits, right_group
 from .errors import ModelError
 from .guests import (
-    TUNNEL_ROLES,
     GuestSpec,
     Nic,
     backup_nodes,

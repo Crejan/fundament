@@ -17,7 +17,7 @@ import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from .destinations import destinations
+from .destinations import destinations, flow_sources
 from .entities import (
     ANY,
     AT_HOST,
@@ -33,7 +33,7 @@ from .entities import (
 from .errors import ModelError
 from .query import endpoint_segments, hosts_with_class, providers, services_on, ssh_service
 from .resolve import Address, host_addresses
-from .sources import Network, leaves, ref_sources
+from .sources import Network, leaves
 
 # The file `fundament flows --apply` writes beside policy.yml: the rows that would admit what
 # is not applied. Named in the loader's layout, never read.
@@ -53,7 +53,7 @@ Atom = tuple[Network, tuple[str, Network], str, PortRange | None, tuple[str, ...
 def atoms(site: Site, flow: Flow) -> list[Atom]:
     """The flow's effective rules as atoms; a group alias and its members give the same."""
     try:
-        sources = [s.network for s in ref_sources(site, flow.source)]
+        sources = [s.network for s in flow_sources(site, flow)]
     except ModelError:
         return []  # an unknown source, refused by the reference checks
     out = []

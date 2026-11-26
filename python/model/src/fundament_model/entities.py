@@ -18,6 +18,8 @@ from fundament_secrets.slots import Slot
 # site; the catalogue holds what a site may extend (types, classes, hardware).
 SEGMENT_ROLES = frozenset({"management", "internal", "guest", "backend", "vpn", "public",
                            "node-tunnel"})
+# The segment roles a tunnel address sits on: a cloud VM's, a VPN client's.
+TUNNEL_ROLES = ("vpn", "node-tunnel")
 HOST_KINDS = frozenset({"machine", "container", "vm", "appliance", "device", "cloud_vm"})
 GUEST_KINDS = frozenset({"container", "vm"})
 INTERFACE_TYPES = frozenset({"ethernet", "bond", "bridge", "vlan", "wireguard", "ipsec",
