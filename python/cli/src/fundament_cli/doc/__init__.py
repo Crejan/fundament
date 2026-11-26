@@ -196,6 +196,7 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
     return {
         "index.md": _render(
             env, "handbook.md.j2", s=handbook.start(site, site_dir), tasks=links.tasks(),
+            entry=links.task("index.md"),
             counts={"hosts": len(site.hosts), "segments": len(site.segments),
                     "services": len(site.services), "flows": len(views.rendered_flows(site)),
                     "findings": len(findings), "slots": secrets["count"]},

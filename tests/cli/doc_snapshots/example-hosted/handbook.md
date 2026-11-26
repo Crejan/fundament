@@ -6,20 +6,20 @@ them: Read the findings (`operate/read-findings.md`).
 
 ## Role inputs without a value
 
-Explained in `model/inventory.md#refused-inputs`.
+Explained in `model/findings.md#finding-refused-input`.
 
 - host desk1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 - host docs: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 
 ## Grants of every command
 
-Explained in `model/people.md#grants`.
+Explained in `model/findings.md#finding-full-root-grant`.
 
 - grant infra-root: group admins-it runs every command as root on docs
 
 ## policy.lock and proposed rows
 
-Explained in `model/policy.md#policylock`.
+Explained in `model/findings.md#what-fundament-check-prints`; in depth: `model/policy.md#policylock`.
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
 <!-- index.md -->
@@ -100,9 +100,9 @@ Kept by hand under the site's `doc/`; a missing one is a gap in the handover.
 
 ## The operations guide
 
-The product's guide, one page per task:
+Start at The change loop and the task map (`operate/index.md`): the change loop, who does which step, and the task map. One page per
+task:
 
-- The change loop and the task map (`operate/index.md`)
 - Add a host (`operate/add-host.md`)
 - Add a service (`operate/add-service.md`)
 - Open a flow (`operate/open-flow.md`)
@@ -113,6 +113,7 @@ The product's guide, one page per task:
 - A failed converge (`operate/failed-converge.md`)
 - Replace a host (`operate/replace-host.md`)
 - A new controller (`operate/new-controller.md`)
+- Build or change a site: which existing thing to use (`operate/build-site.md`)
 - The site's hand-written pages (`operate/site-pages.md`)
 <!-- operations.md -->
 # Operations
@@ -143,6 +144,7 @@ own play). A `--limit` also takes a class.
 
 The playbooks of the collections this site runs, as `fundament play --list` names them; each
 runs as `fundament play example-hosted <playbook> -e ...` with what its collection's page names.
+Listed by collection; a playbook may not apply to this site's backend.
 
 | Playbook | What it does |
 |---|---|

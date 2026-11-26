@@ -7,7 +7,7 @@ them: {{ guide }}.
 ## {{ g.title }}
 {% if g.page %}
 
-Explained in {{ link(g.page) }}.
+Explained in {{ link(g.page) }}{% if g.more %}; in depth: {{ link(g.more) }}{% endif %}.
 {% endif %}
 
 {% for f in g.lines %}

@@ -8,12 +8,13 @@ hand-written files; the secret store is never opened and no value is read.
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 from fundament_model import (
     backend,
+    entitlements,
     hubs_of,
     persons,
     providers,
@@ -21,16 +22,10 @@ from fundament_model import (
     tier_of,
     unreachable_targets,
 )
-from fundament_model.approvals import approval_findings
-from fundament_model.derived import implicit_findings
 from fundament_model.entities import TIERS, Site
-from fundament_model.entitlements import entitlement_findings
 from fundament_model.guests import operator_run
-from fundament_model.inventory import carrier_key_findings, refused_inputs
-from fundament_model.load_storage import open_nfs_shares
-from fundament_model.masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
-from fundament_model.people import converged, full_root
-from fundament_model.policy import idle_peer_routes, unadmitted_forwards
+from fundament_model.inventory import FINDING_SOURCES, finding_lines
+from fundament_model.people import converged
 from fundament_model.policy_lock import LOCK_FILE, lock_finding, proposed_finding
 from fundament_model.profile_table import carried_targets
 from fundament_model.secret_site import view
@@ -63,6 +58,7 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("failed-converge.md", "A failed converge"),
          ("replace-host.md", "Replace a host"),
          ("new-controller.md", "A new controller"),
+         ("build-site.md", "Build or change a site: which existing thing to use"),
          ("site-pages.md", "The site's hand-written pages"))
 OPERATE = "operate/"
 # Where `fundament doc` puts the product's docs in the tree.
@@ -86,7 +82,8 @@ class Links:
             else f"{title} (`{OPERATE}{page}`)"
 
     def tasks(self) -> list[str]:
-        return [self.task(page) for page, _ in TASKS]
+        """The task pages after the entry, `index.md`."""
+        return [self.task(page) for page, _ in TASKS[1:]]
 
 
 # --- the start page ----------------------------------------------------------------------
@@ -144,6 +141,8 @@ def start(site: Site, site_dir: Path) -> dict[str, Any]:
                       "providers": host_links(providers(site, s.name)) or "-"}
                      for s in sorted(site.services.values(), key=lambda s: s.name)],
         "persons": len(found), "groups": len(site.identity.groups),
+        "entitlements": [f"{e.name} ({e.group})" if e.group else e.name
+                         for e in entitlements(site).values()],
         "root": root_holders, "layout": layout(site_dir)}
 
 
@@ -291,64 +290,68 @@ def operations(site: Site, site_dir: Path, playbooks: dict[str, str]) -> dict[st
 
 # --- findings ------------------------------------------------------------------------------
 
-def _lines(found: Any) -> list[str]:
-    if isinstance(found, dict):
-        return [line for v in found.values() for line in _lines(v)]
-    if hasattr(found, "line"):
-        return [found.line]
-    return [found] if isinstance(found, str) else [line for f in found for line in _lines(f)]
-
-
-# (title, the product page that explains it, its lines from the site) per source of a
-# finding, in the order `inventory.check_findings` composes them.
-FindingSource = tuple[str, str, Callable[[Site, Path], Any]]
-SOURCES: tuple[FindingSource, ...] = (
-    ("Hosts no connection reaches", "model/inventory.md#unreachable-hosts",
-     lambda s, _: unreachable_targets(s)),
-    ("Role inputs without a value", "model/inventory.md#refused-inputs",
-     lambda s, _: refused_inputs(s)),
-    ("Grants of every command", "model/people.md#grants", lambda s, _: full_root(s)),
-    ("Open NFS shares", "model/storage.md#transport-security",
-     lambda s, _: open_nfs_shares(s)),
-    ("Forwards no flow admits", "model/policy.md#nat", lambda s, _: unadmitted_forwards(s)),
-    ("Peer routes no flow uses", "model/policy.md#the-appliances-own-inbound-set",
-     lambda s, _: idle_peer_routes(s)),
-    ("Tunnel source NAT", "model/policy.md#nat",
-     lambda s, _: (*tunnel_nat_surplus(s), *tunnel_nat_unconfigured(s))),
-    ("Carrier keys", "model/site-roles.md#on-a-play-target",
-     lambda s, _: carrier_key_findings(s)),
-    ("Policy modes", "model/policy.md#policy-modes", lambda s, _: implicit_findings(s)),
-    ("Approval keys", "model/approvals.md#findings", lambda s, _: approval_findings(s)),
-    ("Entitlements", "model/groups.md#entitlements", lambda s, _: entitlement_findings(s)),
-    ("policy.lock and proposed rows", "model/policy.md#policylock",
-     lambda s, d: [f for f in (lock_finding(s, d), proposed_finding(s, d)) if f]),
-)
+FINDINGS_PAGE = "model/findings.md"
+PRINTS = f"{FINDINGS_PAGE}#what-fundament-check-prints"
+# Per source of `inventory.FINDING_SOURCES`, by function name: its title and its anchor on
+# the findings page. A contract test holds the two in step.
+SOURCES: dict[str, tuple[str, str]] = {
+    "unreachable_targets": ("Hosts no connection reaches", "unreachable-host"),
+    "refused_inputs": ("Role inputs without a value", "refused-input"),
+    "full_root": ("Grants of every command", "full-root-grant"),
+    "open_nfs_shares": ("Unauthenticated NFS shares", "open-nfs-share"),
+    "unadmitted_forwards": ("Forwards no flow admits", "unadmitted-forward"),
+    "idle_peer_routes": ("Peer routes no flow uses", "idle-peer-route"),
+    "tunnel_nat_surplus": ("Tunnel source NAT admits more", "tunnel-nat-surplus"),
+    "carrier_key_findings": ("Carriers without their key's public half", "carrier-key-missing"),
+    "implicit_findings": ("Policy modes", "policy-mode"),
+    "approval_findings": ("Agents' hosts without their host key's half",
+                          "approval-host-key-missing"),
+    "tunnel_nat_unconfigured": ("Tunnel source NAT nothing configures",
+                                "tunnel-nat-unconfigured"),
+    "entitlement_findings": ("Rights that admit nobody", "entitlement-admits-nobody"),
+    "firewall_findings": ("Rules no firewall enforces", "firewall-not-enforced"),
+    "class_port_surplus": ("Flows to a class wider than a service's", "class-port-surplus"),
+}
+# The lines `fundament check` prints beside the load's findings: (title, concept page).
+LOCK_SOURCE = ("policy.lock and proposed rows", "model/policy.md#policylock")
 ROLE_SOURCE = ("The site's own roles", "model/site-roles.md#check-before-merging")
 RELEASE_SOURCE = ("The release pin", "converge/index.md#the-release-pin")
 OTHER = ("Other", "")
 
 
 def findings(site: Site, site_dir: Path, lines: list[str]) -> list[dict[str, Any]]:
-    """`fundament check`'s lines grouped by the function that found them; a line no
-    source claims stays under Other."""
-    by_line: dict[str, tuple[str, str]] = {}
-    for title, page, source in SOURCES:
-        for line in _lines(source(site, site_dir)):
-            by_line.setdefault(line, (title, page))
-    groups: dict[tuple[str, str], list[str]] = {}
+    """`fundament check`'s lines grouped by the function that found them, each with its
+    anchor on the findings page; a line no source claims stays under Other."""
+    by_line: dict[str, str] = {}
+    for source in FINDING_SOURCES:
+        for line in finding_lines(source(site)):
+            by_line.setdefault(line, source.__name__)
+    for line in (lock_finding(site, site_dir), proposed_finding(site, site_dir)):
+        if line:
+            by_line.setdefault(line, "lock")
+    extra = {"lock": LOCK_SOURCE, "role": ROLE_SOURCE, "release": RELEASE_SOURCE,
+             "other": OTHER}
+    groups: dict[str, list[str]] = {}
     for line in lines:
         kind, _, text = line.partition(": ")
-        key = ROLE_SOURCE if kind == "role" else RELEASE_SOURCE if kind == "release" \
-            else by_line.get(text, OTHER)
+        key = kind if kind in ("role", "release") else by_line.get(text, "other")
         groups.setdefault(key, []).append(text)
-    order = [(t, p) for t, p, _ in SOURCES] + [ROLE_SOURCE, RELEASE_SOURCE, OTHER]
-    return [{"title": t, "page": p, "lines": groups[(t, p)]} for t, p in order
-            if (t, p) in groups]
+    out = []
+    for key in (*SOURCES, *extra):
+        if key not in groups:
+            continue
+        if key in SOURCES:
+            title, anchor = SOURCES[key]
+            page, more = f"{FINDINGS_PAGE}#finding-{anchor}", ""
+        else:
+            title, more = extra[key]
+            page = PRINTS if key != "other" else ""
+        out.append({"title": title, "page": page, "more": more, "lines": groups[key]})
+    return out
 
 
 def product_pages() -> list[str]:
     """Every product page the handbook links, for a caller that wants them all linked."""
-    pages = {f"{OPERATE}{p}" for p, _ in TASKS}
-    pages |= {p.partition("#")[0] for _, p, _ in SOURCES}
-    pages |= {ROLE_SOURCE[1].partition("#")[0], RELEASE_SOURCE[1].partition("#")[0]}
+    pages = {f"{OPERATE}{p}" for p, _ in TASKS} | {FINDINGS_PAGE}
+    pages |= {s[1].partition("#")[0] for s in (LOCK_SOURCE, ROLE_SOURCE, RELEASE_SOURCE)}
     return sorted(pages)

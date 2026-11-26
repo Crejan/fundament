@@ -6,13 +6,13 @@ them: [Read the findings](product/operate/read-findings.md).
 
 ## Hosts no connection reaches
 
-Explained in [`model/inventory.md#unreachable-hosts`](product/model/inventory.md#unreachable-hosts).
+Explained in [`model/findings.md#finding-unreachable-host`](product/model/findings.md#finding-unreachable-host).
 
 - desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (192.0.2.84: no rule on desk1 admits it; 2001:db8:0:20::84: no rule on desk1 admits it)
 
 ## Role inputs without a value
 
-Explained in [`model/inventory.md#refused-inputs`](product/model/inventory.md#refused-inputs).
+Explained in [`model/findings.md#finding-refused-input`](product/model/findings.md#finding-refused-input).
 
 - host anchor1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 - host desk1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
@@ -25,9 +25,15 @@ Explained in [`model/inventory.md#refused-inputs`](product/model/inventory.md#re
 - host spoke1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 - host store: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 
+## Rules no firewall enforces
+
+Explained in [`model/findings.md#finding-firewall-not-enforced`](product/model/findings.md#finding-firewall-not-enforced).
+
+- host hv1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
+
 ## policy.lock and proposed rows
 
-Explained in [`model/policy.md#policylock`](product/model/policy.md#policylock).
+Explained in [`model/findings.md#what-fundament-check-prints`](product/model/findings.md#what-fundament-check-prints); in depth: [`model/policy.md#policylock`](product/model/policy.md#policylock).
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
 <!-- index.md -->
@@ -52,12 +58,12 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Hosts](hosts/index.md) | 14 |
 | [Network](network/index.md) | 7 segments |
 | [Services](services.md) | 21 |
-| [Flows](flows/index.md) | 49 |
+| [Flows](flows/index.md) | 52 |
 | [Secrets](secrets.md) | 79 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 12 |
+| [Findings](findings.md) | 13 |
 
 ## Hosts by converge tier
 
@@ -152,7 +158,7 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-12 findings, as `fundament check` lists them: [findings](findings.md).
+13 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -161,15 +167,15 @@ Kept by hand under the site's `doc/`; a missing one is a gap in the handover.
 | Page | What |
 |---|---|
 | [handover.md](site/doc/handover.md) | Contacts, contracts, physical facts, where controller state and the store key live |
-| by-hand.md: missing | What is done by hand, outside any run |
-| decisions.md: missing | The site's dated decisions |
+| [by-hand.md](site/doc/by-hand.md) | What is done by hand, outside any run |
+| [decisions.md](site/doc/decisions.md) | The site's dated decisions |
 | [secrets-sources.md](site/doc/secrets-sources.md) | Per slot where its value comes from, no values |
 
 ## The operations guide
 
-The product's guide, one page per task:
+Start at [The change loop and the task map](product/operate/index.md): the change loop, who does which step, and the task map. One page per
+task:
 
-- [The change loop and the task map](product/operate/index.md)
 - [Add a host](product/operate/add-host.md)
 - [Add a service](product/operate/add-service.md)
 - [Open a flow](product/operate/open-flow.md)
@@ -180,6 +186,7 @@ The product's guide, one page per task:
 - [A failed converge](product/operate/failed-converge.md)
 - [Replace a host](product/operate/replace-host.md)
 - [A new controller](product/operate/new-controller.md)
+- [Build or change a site: which existing thing to use](product/operate/build-site.md)
 - [The site's hand-written pages](product/operate/site-pages.md)
 <!-- operations.md -->
 # Operations
@@ -230,6 +237,7 @@ fundament play example network.opnsense_converge -e fundament_firewall=fw
 
 The playbooks of the collections this site runs, as `fundament play --list` names them; each
 runs as `fundament play example <playbook> -e ...` with what its collection's page names.
+Listed by collection; a playbook may not apply to this site's backend.
 
 | Playbook | What it does |
 |---|---|
@@ -299,7 +307,7 @@ a site-wide slot each run checks; empty: the model names no reader. Rotating one
 | `host/fw/root-password-hash` | hash | yes | [fw](hosts/fw.md) | [Set at the appliance's console on delivery](site/doc/secrets-sources.md) |
 | `host/hv1/bmc-login` | record | yes | [hv1](hosts/hv1.md) | no source stated |
 | `host/robot1/ssh-host-key` | text | yes | [robot1](hosts/robot1.md) | no source stated |
-| `service/issuer/dns-env` | record | yes | [acme1](hosts/acme1.md) | no source stated |
+| `service/issuer/dns-env` | record | yes | [acme1](hosts/acme1.md) | [The DNS host's account page, API token section](site/doc/secrets-sources.md) |
 | `service/netboot/install-root-hash` | hash | yes | [hv1](hosts/hv1.md) | no source stated |
 | `site/alerting/mail/smtp` | record | no | every converge | no source stated |
 | `site/alerting/ops/bot` | blob | yes | every converge | no source stated |
@@ -317,7 +325,7 @@ a site-wide slot each run checks; empty: the model names no reader. Rotating one
 | Ref | Kind | Generator | Required | Public half | Read by | Shared by |
 |---|---|---|---|---|---|---|
 | `account/access-exporter/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |
-| `account/anchor-sync/ssh-key` | blob | ssh-key | yes | `public/account/anchor-sync/ssh-key.pub` present | [anchor1](hosts/anchor1.md), [spoke1](hosts/spoke1.md) |  |
+| `account/anchor-sync/ssh-key` | blob | ssh-key | yes | `public/account/anchor-sync/ssh-key.pub` committed | [anchor1](hosts/anchor1.md), [spoke1](hosts/spoke1.md) |  |
 | `account/cert-push/ssh-key` | blob | ssh-key | yes | `public/account/cert-push/ssh-key.pub` missing | [acme1](hosts/acme1.md), [spoke1](hosts/spoke1.md) |  |
 | `account/diag-agent/ssh-key` | blob | ssh-key | yes | `public/account/diag-agent/ssh-key.pub` missing | 7 hosts |  |
 | `account/idp-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |

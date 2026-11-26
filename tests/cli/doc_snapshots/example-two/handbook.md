@@ -6,13 +6,13 @@ them: Read the findings (`operate/read-findings.md`).
 
 ## Hosts no connection reaches
 
-Explained in `model/inventory.md#unreachable-hosts`.
+Explained in `model/findings.md#finding-unreachable-host`.
 
 - desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (198.51.100.84: no rule on desk1 admits it; 2001:db8:1:20::84: no rule on desk1 admits it)
 
 ## Role inputs without a value
 
-Explained in `model/inventory.md#refused-inputs`.
+Explained in `model/findings.md#finding-refused-input`.
 
 - host desk1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 - host hv1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
@@ -23,9 +23,16 @@ Explained in `model/inventory.md#refused-inputs`.
 - host quorum: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 - host store: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 
+## Rules no firewall enforces
+
+Explained in `model/findings.md#finding-firewall-not-enforced`.
+
+- host hv1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
+- host hv2: no role writes its firewall; the 16 rules the model renders for it are not enforced, and policy.lock leaves them out
+
 ## policy.lock and proposed rows
 
-Explained in `model/policy.md#policylock`.
+Explained in `model/findings.md#what-fundament-check-prints`; in depth: `model/policy.md#policylock`.
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
 <!-- index.md -->
@@ -49,12 +56,12 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Hosts](hosts/index.md) | 12 |
 | [Network](network/index.md) | 8 segments |
 | [Services](services.md) | 19 |
-| [Flows](flows/index.md) | 28 |
+| [Flows](flows/index.md) | 30 |
 | [Secrets](secrets.md) | 46 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 2 persons |
-| [Findings](findings.md) | 10 |
+| [Findings](findings.md) | 12 |
 
 ## Hosts by converge tier
 
@@ -140,7 +147,7 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-10 findings, as `fundament check` lists them: [findings](findings.md).
+12 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -155,9 +162,9 @@ Kept by hand under the site's `doc/`; a missing one is a gap in the handover.
 
 ## The operations guide
 
-The product's guide, one page per task:
+Start at The change loop and the task map (`operate/index.md`): the change loop, who does which step, and the task map. One page per
+task:
 
-- The change loop and the task map (`operate/index.md`)
 - Add a host (`operate/add-host.md`)
 - Add a service (`operate/add-service.md`)
 - Open a flow (`operate/open-flow.md`)
@@ -168,6 +175,7 @@ The product's guide, one page per task:
 - A failed converge (`operate/failed-converge.md`)
 - Replace a host (`operate/replace-host.md`)
 - A new controller (`operate/new-controller.md`)
+- Build or change a site: which existing thing to use (`operate/build-site.md`)
 - The site's hand-written pages (`operate/site-pages.md`)
 <!-- operations.md -->
 # Operations
@@ -217,6 +225,7 @@ fundament play example-two network.opnsense_converge -e fundament_firewall=fw -e
 
 The playbooks of the collections this site runs, as `fundament play --list` names them; each
 runs as `fundament play example-two <playbook> -e ...` with what its collection's page names.
+Listed by collection; a playbook may not apply to this site's backend.
 
 | Playbook | What it does |
 |---|---|

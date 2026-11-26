@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 from pathlib import Path
 
 import pytest
@@ -21,6 +20,7 @@ from fundament_cli.doc import reference
 from fundament_cli.doc.mermaid import label
 from fundament_model import load_site
 from fundament_model.bindings import bind_opnsense_converge
+from fundament_model.inventory import FINDING_SOURCES
 
 ROOT = Path(__file__).resolve().parents[2]
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
@@ -53,26 +53,13 @@ def test_a_generator_renders_its_snapshot(sites, name, generator):
     assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
 
 
-SOURCES = """| Ref | Source |
-|---|---|
-| `host/fw/root-password-hash` | Set at the appliance's console on delivery |
-| `host/retired9/wifi-psk` | The old access point's label |
-"""
-
-
 @pytest.mark.parametrize("name", FIXTURES)
-def test_the_handbook_renders_its_snapshot(sites, name, tmp_path):
-    """The start page, secrets, operations and findings. `example` with the product's docs
-    at hand, so its links are drawn, and two of its hand-written pages, from a copy outside
-    git; the others from their checkout with plain names."""
-    _, findings = check(SITES / name, None)
+def test_the_handbook_renders_its_snapshot(sites, name):
+    """The start page, secrets, operations and findings. `example` carries the four
+    hand-written pages and has the product's docs at hand, so its links are drawn; the
+    others name the pages."""
     site_dir = SITES / name
-    if name == "example":
-        site_dir = tmp_path / name
-        shutil.copytree(SITES / name, site_dir)
-        (site_dir / "doc").mkdir()
-        (site_dir / "doc" / "handover.md").write_text("# Handover\n")
-        (site_dir / "doc" / "secrets-sources.md").write_text(SOURCES)
+    _, findings = check(site_dir, None)
     links = doc.handbook.Links(doc.handbook.product_pages() if name == "example" else None)
     text = _joined(doc.site_handbook(doc.environment(), sites[name], site_dir, findings,
                                      ROOT / "collections", links, []))
@@ -80,6 +67,15 @@ def test_the_handbook_renders_its_snapshot(sites, name, tmp_path):
     if UPDATE:
         snapshot.write_text(text)
     assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
+
+
+def test_every_finding_source_has_its_page():
+    """A source `check_findings` composes and the handbook does not know would land under
+    Other, without a page; each anchor exists on the findings page."""
+    assert [s.__name__ for s in FINDING_SOURCES] == list(doc.handbook.SOURCES)
+    page = (ROOT / "doc" / doc.handbook.FINDINGS_PAGE).read_text()
+    for _, anchor in doc.handbook.SOURCES.values():
+        assert f'<a id="finding-{anchor}"></a>' in page, anchor
 
 
 def mermaid_problems(text: str) -> list[str]:
@@ -134,7 +130,8 @@ def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
     out = tmp_path / "out"
     config = (out / "zensical.toml").read_text()
     assert (out / "docs" / "product" / "converge" / "index.md").is_file()
-    for page in ("index.md", "secrets.md", "operations.md", "hosts/fw.md", "firewall/fw.md",
+    for page in ("index.md", "secrets.md", "operations.md", "site/doc/handover.md",
+                 "product/operate/index.md", "hosts/fw.md", "firewall/fw.md",
                  "findings.md", "reference/roles/linux/base.md", "reference/drift.md"):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page

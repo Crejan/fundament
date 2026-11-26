@@ -58,7 +58,7 @@ A whole converge runs the tiers in this order; each host's command is on
 ## People
 
 - Accounts: persons {{ s.persons }}, identity groups {{ s.groups }}, backend {{ s.backend }}: [people](people.md).
-- Who logs in where and with which grants: [people](people.md#who-logs-in-where).
+- Who logs in where and with which grants: [people](people.md#who-logs-in-where){% if s.entitlements %}; entitlements in force (group): {{ s.entitlements | join(", ") }}{% endif %}.
 - Root: {% if s.root %}break-glass login for {{ s.root | join(", ") }}{% else %}no person logs in as root{% endif %}; who runs commands as root, per host: [people](people.md#root).
 
 ## Findings
@@ -89,7 +89,8 @@ Further pages of the site:
 
 ## The operations guide
 
-The product's guide, one page per task:
+Start at {{ entry }}: the change loop, who does which step, and the task map. One page per
+task:
 
 {% for t in tasks %}
 - {{ t }}

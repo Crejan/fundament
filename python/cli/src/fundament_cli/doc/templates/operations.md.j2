@@ -73,6 +73,7 @@ starts and stops them:
 
 The playbooks of the collections this site runs, as `fundament play --list` names them; each
 runs as `fundament play {{ o.site }} <playbook> -e ...` with what its collection's page names.
+Listed by collection; a playbook may not apply to this site's backend.
 
 {{ o.plays | table([("play", "Playbook"), ("what", "What it does")]) }}
 {% endif %}
