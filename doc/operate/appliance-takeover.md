@@ -1,0 +1,107 @@
+# Take over an appliance with a hand-made rule set
+
+*Task.*
+
+An OPNsense appliance already in service, configured by hand, that the site's model is to write
+from now on. The site's generated `operations.md` lists the appliance's plays; this page is what
+to know before running them. A router VM the product builds is [first-install.md](first-install.md#the-appliance).
+
+## What the converge does to a box
+
+`fundament play SITE network.opnsense_converge -e fundament_firewall=<fw>` runs
+`fundament.network.opnsense_converge` over the box's API ([../network.md#the-appliance](../network.md#the-appliance)):
+
+- It writes each derived item under a uuid derived from a seed, with the tag `[fundament]` in its
+  description (`opnsense_converge_tag`), per area of `opnsense_converge_areas` (default every
+  area: `alias`, `rule`, `outbound`, `forward`, `host`, `unbound_forward`, `subnet4`,
+  `reservation`, `unbound_general`, `kea_general`, `trust`, `ipsec`). An area with nothing derived
+  is skipped, never emptied.
+- It deletes nothing it derived and prunes nothing: an item the model no longer derives stays on
+  the box.
+- It reads the hand-made items of six areas (`reservation`, `host`, `unbound_forward`, `subnet4`,
+  `outbound`, `forward`) and reports each on a line: `takeover <area> <uuid> <label> -> <item>`
+  where a hand-made item holds what a derived one claims (a reservation's MAC or address, an
+  override's name, a forwarded domain, a subnet's prefix, a source NAT of one source on one
+  interface, a port forward of one port on one interface), `adopt ...` for a hand-made Kea subnet
+  of a derived prefix (kept under its own uuid and rewritten in place), `foreign, left alone: ...`
+  for the rest (`opnsense_foreign`, `filter/opnsense.py`).
+- Hand-made filter rules and aliases are never reported or removed. The derived rules
+  hold sequences `opnsense_converge_sequence_base` + 1 to + N (default base 1000); a hand-made
+  rule below the base is evaluated before them, one above after them.
+- With `outbound` it sets source NAT to `hybrid`: the box's automatic rules stay, after the
+  model's.
+
+## Before the first write
+
+- **The model:** `hosts/<fw>.yml` with the class `firewall`, its interfaces with the box's real
+  keys, `attachments/` rows; `disposable` stays false for a box in service.
+- **The API pair:** the box's own, made in its web interface for an API user, imported into
+  `host/<fw>/api-key` and `host/<fw>/api-secret` with `fundament secret SITE put <ref>
+  --from-file <file>` (a play has no secret gate). `host/<fw>/root-password-hash` and
+  `config-push-key` are the bootstrap's and the export's, not the converge's.
+- **The box's host key:** an appliance with a `login` is a play target; its host-key slot
+  (`gate=stop` in `fundament secret SITE slots`) holds the box's public key lines, imported after
+  an out-of-band check. Missing, the play scans the box, names fingerprint and ref, and exits 3
+  ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
+- **A backup of the box:** the product makes none before it writes. Take the box's own
+  configuration backup by hand.
+- **Narrowing (optional):** the per-host option `opnsense_converge_areas` names the areas the
+  model owns. A staged takeover sets it in `hosts/<fw>.yml`, then widens it run by run:
+
+  ```yaml
+  params:
+    fundament.network.opnsense_converge.opnsense_converge_areas: [host, reservation]
+  ```
+
+## The stages
+
+| Stage | Command | Changes on the box |
+|---|---|---|
+| Plan | `fundament play SITE network.opnsense_converge -e fundament_firewall=<fw> --check` | nothing: the searches run, every write is skipped; the report lists the plan per area, the `takeover`, `adopt` and `foreign, left alone` lines, the inactive areas. No confirmation needed |
+| First write, no takeover lines | the same with `-e opnsense_converge_target_confirmed=<fw>` | the derived items of the owned areas written beside the hand-made ones; the areas reconfigured |
+| First write past hand-made items | the same with `-e opnsense_converge_target_confirmed=<fw> -e opnsense_converge_takeover=true` | per derived item, each hand-made item in its way deleted, then the derived one written, one call at a time; a failing call stops the run before the next, with every earlier call written and nothing reconfigured yet |
+| Widen | `opnsense_converge_areas` extended, commit, `--check`, then the write | the new areas as above |
+| Hand-made rules | by hand in the box's web interface | delete or disable each hand-made rule the model's rules replace; the converge never does |
+| Later runs | `--check`, then `-e opnsense_converge_target_confirmed=<fw>` | only what differs |
+
+- The run refuses without the takeover flag while a `takeover` or `adopt` line stands: `N hand-made
+  item(s) hold a row's MAC, address, name, prefix or NAT ... Run again with -e
+  opnsense_converge_takeover=true, after a --check run has shown the steps`.
+- The confirmation is the host's name, never `true`, and holds for that host only; a box with
+  `disposable: true` needs none (`tasks/guard.yml`).
+- `-e opnsense_converge_owner=<host>` narrows a run to one host's reservations and DNS
+  overrides, settings and patches untouched: the intake's DHCP step
+  ([../enroll.md#the-chain](../enroll.md#the-chain)), not a takeover stage.
+
+## Backing out
+
+The product has no rollback. A deleted hand-made item is gone from the box; a written derived
+item stays until deleted by hand (its description carries `[fundament]`). Narrowing
+`opnsense_converge_areas` stops later writes to an area and removes nothing. Back out with the
+box's own configuration backup or history, by hand.
+
+## What the product does not do
+
+- No backup or export of the box before a write. The export receiver
+  (`fundament.network.opnsense_config_repo`) keeps a bare repository the box's os-git-backup
+  plugin pushes to; setting the plugin up on the box is by hand
+  ([../network.md#the-export-receiver](../network.md#the-export-receiver)).
+- No report or removal of hand-made filter rules and aliases, and no removal of a
+  hand-made item that clashes with no derived one (`foreign, left alone`).
+- No pruning of items the model stopped deriving, and no rollback.
+- No takeover of hand-made IPsec or trust items: without a site CA both areas are inactive and the
+  box's own stay; with one, a site keeping hand-made IPsec leaves both out of
+  `opnsense_converge_areas`.
+
+## Who does what
+
+- **Agent:** the host file, its rows and the areas option, `fundament check`, `fundament flows`,
+  the commit; the operator's list: the imports, the `--check` command, then the confirmed command,
+  with or without the takeover flag as the `--check` report showed.
+- **Operator:** the box's API user and backup, the imports, every play, reading the `--check`
+  report, the hand-made rules.
+
+## Concept page
+
+[../network.md#the-appliance](../network.md#the-appliance); the flows it renders:
+[../model/policy.md](../model/policy.md).
