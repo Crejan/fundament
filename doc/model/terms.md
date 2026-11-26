@@ -82,7 +82,7 @@ Field lists: [model/README.md](../../model/README.md).
 | carrier | the managed host a play target is reached through (`reach`) | [inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge) |
 | catalogue | types, classes, hardware, profiles, CPU rows, OS table, in two layers | [catalogue.md#two-layers](catalogue.md#two-layers) |
 | child | the `ansible-playbook` process the runner starts | [Base terms](#base-terms) |
-| class | a host class | [Base terms](#base-terms) |
+| class | a host class | [catalogue.md#classes](catalogue.md#classes) |
 | command account | a local account that receives one forced command over SSH | [people.md#command-accounts](people.md#command-accounts) |
 | connection | how a play reaches a host | [virt.md#connection](virt.md#connection) |
 | controller | the operator's machine | [Base terms](#base-terms) |
@@ -130,20 +130,20 @@ Field lists: [model/README.md](../../model/README.md).
 | profile layer | where the model becomes a role's inputs | [Base terms](#base-terms) |
 | projection | the inventory as data, `inventory(site)` | [inventory.md#the-projection](inventory.md#the-projection) |
 | proposed row | the `policy.yml` row that would admit a relation | [policy.md#proposed-rows](policy.md#proposed-rows) |
-| provider (service) | a host that runs a service | [Base terms](#base-terms) |
+| provider (service) | a host that runs a service | [services.md#providers](services.md#providers) |
 | public half | the public part of a secret, written under `public/` | [../secret-store/index.md#public-halves](../secret-store/index.md#public-halves) |
 | query | a pure function of the loaded site | [loading.md#queries-over-a-loaded-site](loading.md#queries-over-a-loaded-site) |
 | realm member | a directory site's host with a class carrying the directory client | [inventory.md#realm-members](inventory.md#realm-members) |
 | ref | the one name of a secret | [secrets.md](secrets.md) |
 | relation | one thing an implicit flow admits | [Base terms](#base-terms) |
 | release pin | `site.yml` `release`, the major.minor a site is written against | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) |
-| role | an Ansible role of a collection, with its declared options | [roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role) |
+| role | an Ansible role of a collection, with its declared options | [roles.md#how-a-host-gets-its-roles-and-their-inputs](roles.md#how-a-host-gets-its-roles-and-their-inputs) |
 | role list | the roles a host runs, in order, from its classes' profiles | [roles.md#the-role-list](roles.md#the-role-list) |
 | runner | the `fundament converge` or `fundament play` process | [Base terms](#base-terms) |
 | segment | an address plan | [segments.md#a-segment](segments.md#a-segment) |
 | segment role | the one role a segment has | [segments.md#segment-roles](segments.md#segment-roles) |
-| service | a binding of a type to providers | [Base terms](#base-terms) |
-| service type | a catalogue row: endpoints, units, parameters, blocks | [catalogue.md#two-layers](catalogue.md#two-layers) |
+| service | a binding of a type to providers | [services.md#types-and-bindings](services.md#types-and-bindings) |
+| service type | a catalogue row: endpoints, units, parameters, blocks | [services.md#what-a-type-carries](services.md#what-a-type-carries) |
 | site | one directory of a site repository | [Base terms](#base-terms) |
 | site CA | the site's own X.509 and SSH CA in the secret store | [secrets.md#the-site-ca](secrets.md#the-site-ca) |
 | site role | a site's own role, run on its hosts | [site-roles.md#what-a-site-role-is](site-roles.md#what-a-site-role-is) |

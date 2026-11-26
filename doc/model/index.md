@@ -79,13 +79,13 @@ The short form of
 | the base terms, the entities of a site, words with more than one meaning | class, host kind, segment, attachment, provider, managed, controller, runner, child, entity | [terms.md](terms.md) |
 | the load stages, load problems, findings, the public halves, whole-name patterns | load problem, finding, stage, public half | [loading.md](loading.md) |
 | load problems, findings and run refusals: what each stops, the finding sources, exit codes | load problem, finding, run refusal, pre-flight, `stop` gate, OS gate | [findings.md](findings.md) |
-| product and site catalogue, the OS table, typed parameters, the active rule | layer, product row, site row, block, active, OS definition, family | [catalogue.md](catalogue.md) |
-| role parameters, the profile table, role lists, parameter values, tiers | role, option, profile, row, phase, predicate, binding, level, tier | [roles.md](roles.md) |
+| product and site catalogue, the OS table, typed parameters, the active rule | class, `implies`, class value, layer, product row, site row, block, active, typed parameter, OS definition, family | [catalogue.md](catalogue.md) |
+| role parameters, the profile table, role lists, parameter values, tiers | role, option, profile, row, phase, predicate, binding, bound option, level, role list, tier | [roles.md](roles.md) |
 | a site's own roles: layout, load rules, the tree check, what a site role is | site role, tree check, entity-set binding | [site-roles.md](site-roles.md) |
 | segments, addresses, segment roles, the gateway row, attachments, zones, pools, the hex-octet rule | segment, segment role, attachment, index, gateway row, zone, DHCP pool | [segments.md](segments.md) |
 | interfaces, host network attributes, hardware profiles, a host's OS | interface, uplink, hardware profile, BIOS policy, FQDN | [hosts.md](hosts.md) |
 | play targets, parked hosts, host keys, hubs, the inventory projection | play target, carrier, parked, hub, projection | [inventory.md](inventory.md) |
-| service types and bindings, names, DHCP | service type, binding, forward, search list, resolver | [services.md](services.md) |
+| service types and bindings, names, DHCP | service type, service, binding, provider, `provided_by`, endpoint, forward, search list, resolver | [services.md](services.md) |
 | flows, egress, masquerade, derived flows, Aerleon | flow, source group, target, derived flow, policy mode, `policy.lock` | [policy.md](policy.md) |
 | guests, `virt.yml`, mount rows, clusters, connection | placement, guest, mount row, cluster, connection | [virt.md](virt.md) |
 | cloud providers, cloud VMs, the template registry, booking estates, the node tunnel | cloud VM, estate, template, node tunnel | [cloud.md](cloud.md) |
