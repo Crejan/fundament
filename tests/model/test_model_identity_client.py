@@ -52,7 +52,7 @@ def test_realm_members_run_the_three_rows_in_order(site):
         < order.index(IDENTITY_ROLES[1]) < order.index(IDENTITY_ROLES[2])
     assert order.index("fundament.linux.host_kit") < order.index(IDENTITY_ROLES[1])
     assert not set(IDENTITY_ROLES) & set(roles(site, "hv1"))
-    assert "realm_ca_consumer" in PREDICATES and PREDICATES["realm_member"] is realm_member
+    assert "realm_ca_consumer" in PREDICATES and PREDICATES["realm_member"].holds is realm_member
 
 
 def test_a_local_site_converges_no_identity_row_on_any_class(second):

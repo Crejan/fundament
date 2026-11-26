@@ -479,11 +479,14 @@ ROW_KEYS = ("tags", "when", "after", "why", "bind", "os", "action")
 BINDING = re.compile(r"[a-z][a-z0-9_]*")
 
 
-def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict, dict]:
-    """profiles.yml: (phases, profile -> rows, class -> values) of one layer."""
+def _profiles(c: Check, data: Any, product: bool
+              ) -> tuple[tuple[str, ...], dict, dict, dict[str, str]]:
+    """profiles.yml: (phases, profile -> rows, class -> values, profile -> description) of one
+    layer. A profile is `{description, rows}`; a site's may omit the description, or be its
+    rows alone."""
     where = "profiles.yml"
     if not c.mapping(data, where, (), ("phases", "profiles", "classes")):
-        return (), {}, {}
+        return (), {}, {}, {}
     phases: tuple[str, ...] = ()
     if product:
         phases = c.names(data, "phases", where)
@@ -492,12 +495,22 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
     elif "phases" in data:
         c.add(f"{where}: phases are the product's; a site adds profiles only")
     profiles: dict[str, tuple[ProfileRow, ...]] = {}
+    descriptions: dict[str, str] = {}
     position = 0
     for name, rows in (data.get("profiles") or {}).items():
         here = f"profile {name}"
         if not NAME.fullmatch(str(name)):
             c.add(f"{here}: not a valid profile name")
             continue
+        if isinstance(rows, dict) or product:
+            # The reference lists every product profile by what it is for.
+            if not c.mapping(rows, here, ("description", "rows") if product else ("rows",),
+                             ("description",)):
+                continue
+            text = c.text(rows, "description", here, default=None)
+            if text:
+                descriptions[str(name)] = text
+            rows = rows["rows"]
         if not isinstance(rows, list):
             c.add(f"{here}: a list of rows {{role, phase, tags?, when?, after?, why?, bind?}}")
             continue
@@ -537,7 +550,7 @@ def _profiles(c: Check, data: Any, product: bool) -> tuple[tuple[str, ...], dict
             classes[str(cls)] = spec["params"] if isinstance(spec["params"], dict) else {}
             if not isinstance(spec["params"], dict):
                 c.add(f"{where} class {cls}: params is a mapping of <role>.<option> to value")
-    return phases, profiles, classes
+    return phases, profiles, classes, descriptions
 
 
 def _roles(c: Check, data: Any, where: str) -> dict[str, RoleSpec]:
@@ -671,8 +684,8 @@ def _layer(c: Check, root: Path | Traversable, required: bool,
                                  else Path(str(root)).parent / COLLECTIONS)
     cpus = data(CPUS_FILE) if (root / CPUS_FILE).is_file() else None
     table = data(PROFILES_FILE)
-    phases, profiles, class_values = (_profiles(c, table, required) if table is not None
-                                      else ((), {}, {}))
+    phases, profiles, class_values, descriptions = (
+        _profiles(c, table, required) if table is not None else ((), {}, {}, {}))
     os_data = data(OS_FILE)
     families, definitions = _os(c, os_data, required) if os_data is not None else ({}, {})
     hardware = {}
@@ -688,7 +701,7 @@ def _layer(c: Check, root: Path | Traversable, required: bool,
         classes=_classes(c, classes, "class") if classes is not None else {},
         hardware=hardware, roles=_roles(c, roles, "roles.yml") if roles is not None else {},
         cpus=_cpus(c, cpus) if cpus is not None else {}, phases=phases, profiles=profiles,
-        class_params=class_values if required else {},
+        profile_descriptions=descriptions, class_params=class_values if required else {},
         site_class_params={} if required else class_values,
         os_families=families, os_definitions=definitions)
 
@@ -903,7 +916,10 @@ def _merge(c: Check, base: Catalogue, layer: Catalogue, where: str) -> Catalogue
                    roles={**base.roles,
                           **{n: replace(r, site=True) for n, r in layer.roles.items()}},
                    cpus={**base.cpus, **layer.cpus},
-                   profiles={**base.profiles, **profiles}, site_class_params=site_values,
+                   profiles={**base.profiles, **profiles},
+                   profile_descriptions={**base.profile_descriptions,
+                                         **layer.profile_descriptions},
+                   site_class_params=site_values,
                    os_families=families, os_definitions=definitions)
 
 

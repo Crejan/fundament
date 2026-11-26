@@ -168,121 +168,225 @@ def _provides_type(site: Site, host: str, kind: str) -> bool:
                for s in site.services.values())
 
 
+@dataclass(frozen=True)
+class Predicate:
+    """A fact a profile row's `when` names: what it is true for, and its test."""
+    description: str
+    holds: Callable[[Site, str], bool]
+
+    def __call__(self, site: Site, host: str) -> bool:
+        return self.holds(site, host)
+
+
+def _provider_of(kind: str) -> Predicate:
+    return Predicate(f"The host provides a service of type `{kind}`.",
+                     lambda site, host: _provides_type(site, host, kind))
+
+
+def _observed(kind: str) -> Predicate:
+    return Predicate(f"The host provides a service of type `{kind}`.",
+                     lambda site, host: bindings.provides(site, host, kind))
+
+
 # The facts a profile row's `when` may name: the one vocabulary, the load check reads it.
-PREDICATES: dict[str, Callable[[Site, str], bool]] = {
-    "hardware_gpu": lambda site, host: bool((hw := _hardware(site, host)) and hw.gpu),
-    "hardware_module": lambda site, host: bool((hw := _hardware(site, host)) and hw.modules),
-    "hardware_psu_sensors": lambda site, host: bool(
-        (hw := _hardware(site, host)) and hw.bmc and hw.bmc.get("sensors")),
-    "backups": lambda site, host: bool(backups_on(site, host)),
+PREDICATES: dict[str, Predicate] = {
+    "hardware_gpu": Predicate(
+        "The host's hardware row names a GPU.",
+        lambda site, host: bool((hw := _hardware(site, host)) and hw.gpu)),
+    "hardware_module": Predicate(
+        "The host's hardware row lists out-of-tree kernel modules.",
+        lambda site, host: bool((hw := _hardware(site, host)) and hw.modules)),
+    "hardware_psu_sensors": Predicate(
+        "The host's hardware row has a BMC with its PSU sensors switched on.",
+        lambda site, host: bool((hw := _hardware(site, host)) and hw.bmc
+                                and hw.bmc.get("sensors"))),
+    "backups": Predicate(
+        "A backup entry of backups.yml runs on the host.",
+        lambda site, host: bool(backups_on(site, host))),
     # fundament.storage
-    "zfs_pools": lambda site, host: bool(bindings.managed_pools(site, host)),
-    "nfs_server": lambda site, host: bool(shares_on(site, host, "nfs")),
-    "nfs_client": lambda site, host: bool(bindings.nfs_mounts(site, host)),
-    # nfs-scratch: the pool's host of a scratch dataset, or the server of its share.
-    "nfs_scratch": lambda site, host: bool(scratch_datasets_on(site, host)
-                                           or scratch_shares_on(site, host)),
-    # A converged host that mounts its homes from another host: people log in there.
-    "network_homes": network_homes,
-    # site-ca: a converged host of a site with its own CA; a host serving or mounting an
-    # xprtsec share.
-    "site_ca": lambda site, host: site.info.site_ca and converged(site, host),
-    "nfs_tls": lambda site, host: any(bindings.tls_shares(site, host)),
-    # host-tls: a tls-host, or an end of an xprtsec share.
-    "host_tls": bindings.host_tls,
-    # step-ca: the host of the site's one ca service.
-    "ca_provider": lambda site, host: _provides_type(site, host, "ca"),
-    "approval_broker_provider": lambda site, host: _provides_type(site, host, "approval-broker"),
-    "player_provider": lambda site, host: _provides_type(site, host, "player"),
-    # An entitlement in force on the host raises a group's resource limits.
-    "group_limits": lambda site, host: bool(group_limits(site, host)),
-    "diag": lambda site, host: bool(diag_nouns(site, host)),
-    "realm_member": realm_member,
-    "realm_ca_consumer": realm_ca_consumer,
-    "encrypted_layout": lambda site, host: install_layout(site, host) == "encrypted",
-    "kernel_audit": kernel_audit,
-    "ssh_beyond_segment": ssh_beyond_segment,
+    "zfs_pools": Predicate(
+        "The host keeps a ZFS pool the role manages: a file-keyed one, or one it may create.",
+        lambda site, host: bool(bindings.managed_pools(site, host))),
+    "nfs_server": Predicate(
+        "The host serves an NFS share.",
+        lambda site, host: bool(shares_on(site, host, "nfs"))),
+    "nfs_client": Predicate(
+        "A class of the host mounts an NFS share another host serves.",
+        lambda site, host: bool(bindings.nfs_mounts(site, host))),
+    "nfs_scratch": Predicate(
+        "The host's pools hold a scratch dataset, or it serves the NFS share of one.",
+        lambda site, host: bool(scratch_datasets_on(site, host)
+                                or scratch_shares_on(site, host))),
+    "network_homes": Predicate(
+        "A managed host that mounts /home, or a path below it, from a share another host "
+        "serves.", network_homes),
+    "site_ca": Predicate(
+        "A managed host of a site that runs its own CA.",
+        lambda site, host: site.info.site_ca and converged(site, host)),
+    "nfs_tls": Predicate(
+        "The host serves or mounts an NFS share that asks for TLS (xprtsec).",
+        lambda site, host: any(bindings.tls_shares(site, host))),
+    "host_tls": Predicate(
+        "A managed host with a TLS certificate from the site's authority: of class tls-host, "
+        "or an end of an xprtsec share.", bindings.host_tls),
+    "ca_provider": _provider_of("ca"),
+    "approval_broker_provider": _provider_of("approval-broker"),
+    "player_provider": _provider_of("player"),
+    "group_limits": Predicate(
+        "An entitlement in force on the host brings resource limits to a group.",
+        lambda site, host: bool(group_limits(site, host))),
+    "diag": Predicate(
+        "An observability contribution that applies to the host names diag verbs.",
+        lambda site, host: bool(diag_nouns(site, host))),
+    "realm_member": Predicate(
+        "A host of a directory site with a class that carries the directory client; never a "
+        "parked host.", realm_member),
+    "realm_ca_consumer": Predicate(
+        "A directory site's host outside the realm that provides a service whose type reads "
+        "the realm CA.", realm_ca_consumer),
+    "encrypted_layout": Predicate(
+        "A host installed onto its own disk whose class asks for an encrypted layout.",
+        lambda site, host: install_layout(site, host) == "encrypted"),
+    "kernel_audit": Predicate(
+        "The host owns its kernel's audit subsystem: a machine, VM or cloud VM, never a "
+        "container, appliance or device.", kernel_audit),
+    "ssh_beyond_segment": Predicate(
+        "An allow flow reaches the host's sshd from a source outside every segment the host "
+        "is attached to; the controller counts as outside.", ssh_beyond_segment),
     # fundament.linux
-    "sshd_policy": sshd_policy,
-    # fix-27: a converged host of a site without a directory renders its accounts itself.
-    "local_accounts": lambda site, host: backend(site) == "local" and converged(site, host),
-    # hosted-dir: a converged host of a site whose people live in a hosted directory.
-    "ldap_client": lambda site, host: backend(site) == "hosted-ldap" and converged(site, host),
-    "host_firewall": host_firewall,
-    "host_jobs": lambda site, host: any(j.host == host for j in site.jobs.values()),
+    "sshd_policy": Predicate(
+        "The product owns the host's sshd: no appliance or device, and no host that carries "
+        "guests.", sshd_policy),
+    "local_accounts": Predicate(
+        "A managed host of a site without a directory: it renders its accounts itself.",
+        lambda site, host: backend(site) == "local" and converged(site, host)),
+    "ldap_client": Predicate(
+        "A managed host of a site whose people live in a hosted LDAP directory.",
+        lambda site, host: backend(site) == "hosted-ldap" and converged(site, host)),
+    "host_firewall": Predicate(
+        "An installed Debian or Ubuntu host that carries no guests and is no cloud-hub: it "
+        "sets its own ufw firewall.", host_firewall),
+    "host_jobs": Predicate(
+        "A job of jobs.yml runs on the host.",
+        lambda site, host: any(j.host == host for j in site.jobs.values())),
     # fundament.virt
-    "guest_containers": lambda site, host: bool(bindings.guests_on(site, host, "container")),
-    "guest_vms": lambda site, host: bool(bindings.guests_on(site, host, "vm")),
-    # home-fix-b: a cluster member, the host of a cluster's quorum device, the node that
-    # holds guest backup jobs, a peer of a mesh whose provider names a driver.
-    "cluster_member": lambda site, host: cluster_of(site, host) is not None,
-    "qnetd_provider": lambda site, host: _provides_type(site, host, "qnetd"),
-    "guest_backup_jobs": lambda site, host: any(
-        j.host == host for j in site.virt.guest_backups.values()),
-    # dns-zone: the host of a zone; a converged resolver host of a site with zones (the
-    # appliance forwards through opnsense_converge).
-    "dns_zone_provider": lambda site, host: _provides_type(site, host, "dns-zone"),
-    "zone_resolver": lambda site, host: converged(site, host) and site.hosts[
-        host].kind != "appliance" and bool(zone_forwards(site, host)),
-    "mesh_peer": lambda site, host: any(
-        s.type == "mesh-peer" and host in providers(site, s.name)
-        and site.info.providers.get(s.params.get("provider", ""), {}).get("driver")
-        for s in site.services.values()),
+    "guest_containers": Predicate(
+        "The node carries containers.",
+        lambda site, host: bool(bindings.guests_on(site, host, "container"))),
+    "guest_vms": Predicate(
+        "The node carries VMs.",
+        lambda site, host: bool(bindings.guests_on(site, host, "vm"))),
+    "cluster_member": Predicate(
+        "The host is a member of a cluster of virt.yml.",
+        lambda site, host: cluster_of(site, host) is not None),
+    "qnetd_provider": _provider_of("qnetd"),
+    "guest_backup_jobs": Predicate(
+        "The node holds guest backup jobs of virt.yml.",
+        lambda site, host: any(j.host == host for j in site.virt.guest_backups.values())),
+    "dns_zone_provider": _provider_of("dns-zone"),
+    "zone_resolver": Predicate(
+        "A managed host, no appliance, that forwards DNS zones to their servers: it provides "
+        "a `dns` service on a site with zones.",
+        lambda site, host: converged(site, host) and site.hosts[host].kind != "appliance"
+        and bool(zone_forwards(site, host))),
+    "mesh_peer": Predicate(
+        "The host provides a service of type `mesh-peer` whose provider names a driver.",
+        lambda site, host: any(
+            s.type == "mesh-peer" and host in providers(site, s.name)
+            and site.info.providers.get(s.params.get("provider", ""), {}).get("driver")
+            for s in site.services.values())),
     # identity
-    "directory_provider": directory_provider,
-    "idp_provider": idp_provider,
+    "directory_provider": Predicate(
+        "The host provides the site's directory.", directory_provider),
+    "idp_provider": Predicate(
+        "The host provides the site's identity provider.", idp_provider),
     # fundament.edge
-    "reverse_proxy": lambda site, host: _provides_type(site, host, "reverse-proxy"),
-    "acme_issuer": lambda site, host: _provides_type(site, host, "acme-issuer"),
-    "acme_issuer_node": lambda site, host: bool(bindings.issuer_guests(site, host)),
-    "acme_share_consumer": lambda site, host: any(
-        c.host == host and c.delivery == "share" for c in certificates(site)),
-    "cert_receiver": lambda site, host: bindings.received_certificate(site, host) is not None,
-    "static_site": lambda site, host: any(
-        host in providers(site, s.name) and bindings.local_sites(s)
-        for s in site.services.values() if s.type == "static-site"),
+    "reverse_proxy": _provider_of("reverse-proxy"),
+    "acme_issuer": _provider_of("acme-issuer"),
+    "acme_issuer_node": Predicate(
+        "The node carries an ACME issuer container.",
+        lambda site, host: bool(bindings.issuer_guests(site, host))),
+    "acme_share_consumer": Predicate(
+        "The host receives an ACME certificate by share delivery.",
+        lambda site, host: any(c.host == host and c.delivery == "share"
+                               for c in certificates(site))),
+    "cert_receiver": Predicate(
+        "The host's certificate is pushed by the issuer or signed by the site CA, and a type "
+        "it provides says where its server reads it.",
+        lambda site, host: bindings.received_certificate(site, host) is not None),
+    "static_site": Predicate(
+        "The host provides a service of type `static-site` that serves a site itself.",
+        lambda site, host: any(host in providers(site, s.name) and bindings.local_sites(s)
+                               for s in site.services.values() if s.type == "static-site")),
     # fundament.enroll
-    "bmc_redfish": bmc_redfish,
-    "pxe_provider": lambda site, host: bool(provided(site, host, "pxe")),
-    "remote_console_provider": lambda site, host: bool(provided(site, host, "remote-console")),
-    # site-roles: the chat server.
-    "zulip_provider": lambda site, host: _provides_type(site, host, "zulip"),
-    # fundament.cloud: an estate's booking service.
-    "cloud_booking_provider": lambda site, host: _provides_type(site, host, "cloud-booking"),
-    # fundament.cloud: the anchor of an estate's node tunnel, where its booking peers land.
-    "node_anchor": lambda site, host: bindings.anchor_estate(site, host) is not None,
-    # fundament.workstation: the seats' web front.
-    "seat_manager_provider": lambda site, host: _provides_type(site, host, "seat-manager"),
+    "bmc_redfish": Predicate(
+        "The host's BMC speaks Redfish and has an address.", bmc_redfish),
+    "pxe_provider": Predicate(
+        "The host provides a service of type `pxe`.",
+        lambda site, host: bool(provided(site, host, "pxe"))),
+    "remote_console_provider": Predicate(
+        "The host provides a service of type `remote-console`.",
+        lambda site, host: bool(provided(site, host, "remote-console"))),
+    "zulip_provider": _provider_of("zulip"),
+    # fundament.cloud
+    "cloud_booking_provider": _provider_of("cloud-booking"),
+    "node_anchor": Predicate(
+        "The host provides an estate's `node-anchor` service, where its booking peers land.",
+        lambda site, host: bindings.anchor_estate(site, host) is not None),
+    # fundament.workstation
+    "seat_manager_provider": _provider_of("seat-manager"),
     # fundament.linux.boot and fundament.workstation
-    "own_kernel": kernel_audit,
-    "stock_kernel": lambda site, host: not isolated_flavour(site, host),
-    "hardware_nvidia": lambda site, host: bool(
-        (hw := _hardware(site, host)) and hw.gpu and hw.gpu.get("vendor") == "nvidia"),
+    "own_kernel": Predicate(
+        "The host owns its kernel: a machine, VM or cloud VM.", kernel_audit),
+    "stock_kernel": Predicate(
+        "The host's kernel flavour isolates no CPUs: not the realtime flavour.",
+        lambda site, host: not isolated_flavour(site, host)),
+    "hardware_nvidia": Predicate(
+        "The host's hardware row names an NVIDIA GPU.",
+        lambda site, host: bool((hw := _hardware(site, host)) and hw.gpu
+                                and hw.gpu.get("vendor") == "nvidia")),
     # network collection
-    "machine": lambda site, host: site.hosts[host].kind == "machine",
-    "network_managed": lambda site, host: site.hosts[host].network_managed,
-    "router_vm": lambda site, host: site.hosts[host].placement is not None,
-    "captive_portal": lambda site, host: any(
-        (site.segments[seg].portal or {}).get("sso")
-        for seg in served_segments(site, host)),
+    "machine": Predicate(
+        "The host is of kind machine.",
+        lambda site, host: site.hosts[host].kind == "machine"),
+    "network_managed": Predicate(
+        "The model owns the host's network configuration; a cold spare keeps its installer's.",
+        lambda site, host: site.hosts[host].network_managed),
+    "router_vm": Predicate(
+        "The host has a placement: the appliance runs as a VM on a node.",
+        lambda site, host: site.hosts[host].placement is not None),
+    "captive_portal": Predicate(
+        "A segment the appliance gateways has a portal with single sign-on.",
+        lambda site, host: any((site.segments[seg].portal or {}).get("sso")
+                               for seg in served_segments(site, host))),
     # fundament.observability
-    "metrics_server": lambda site, host: bindings.provides(site, host, "prometheus"),
-    "alerting": lambda site, host: bindings.provides(site, host, "alerting"),
-    "dashboards": lambda site, host: bindings.provides(site, host, "dashboards"),
-    "log_store": lambda site, host: bindings.provides(site, host, "log-store"),
-    "log_sink": lambda site, host: bindings.provides(site, host, "syslog"),
-    "log_source": lambda site, host: bindings.provides(site, host, "log-source"),
-    "node_exporter": lambda site, host: bindings.provides(site, host, "node-exporter"),
-    "gpu_exporter": lambda site, host: bindings.provides(site, host, "gpu-exporter"),
-    "topology_exporter": lambda site, host: bindings.provides(site, host, "topology-exporter"),
-    "ups": lambda site, host: bindings.provides(site, host, "ups"),
-    "log_puller": lambda site, host: bool(bindings.provides(site, host, "syslog")
-                                          and bindings.providers_of(site, "log-source")),
-    "log_shipper": lambda site, host: bool(bindings.provides(site, host, "syslog")
-                                           and bindings.providers_of(site, "log-store")),
-    "log_forwarder": bindings.log_forwarder,
-    "physical_disks": lambda site, host: site.hosts[host].kind == "machine",
-    "diag_host": lambda site, host: ssh_service(site, host) is not None,
+    "metrics_server": _observed("prometheus"),
+    "alerting": _observed("alerting"),
+    "dashboards": _observed("dashboards"),
+    "log_store": _observed("log-store"),
+    "log_sink": _observed("syslog"),
+    "log_source": _observed("log-source"),
+    "node_exporter": _observed("node-exporter"),
+    "gpu_exporter": _observed("gpu-exporter"),
+    "topology_exporter": _observed("topology-exporter"),
+    "ups": _observed("ups"),
+    "log_puller": Predicate(
+        "The host provides the `syslog` sink and some host provides a `log-source` service.",
+        lambda site, host: bool(bindings.provides(site, host, "syslog")
+                                and bindings.providers_of(site, "log-source"))),
+    "log_shipper": Predicate(
+        "The host provides the `syslog` sink and some host provides a `log-store` service.",
+        lambda site, host: bool(bindings.provides(site, host, "syslog")
+                                and bindings.providers_of(site, "log-store"))),
+    "log_forwarder": Predicate(
+        "A `syslog` sink exists, receives by push, and is another host.",
+        bindings.log_forwarder),
+    "physical_disks": Predicate(
+        "The host is of kind machine: its disks are its own to watch.",
+        lambda site, host: site.hosts[host].kind == "machine"),
+    "diag_host": Predicate(
+        "The host provides a service with an `ssh` endpoint.",
+        lambda site, host: ssh_service(site, host) is not None),
 }
 
 

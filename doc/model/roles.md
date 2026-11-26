@@ -51,6 +51,9 @@ product profile. A class names the profiles it runs (`profiles` in
 `classes.yml`, [Selection by OS family](#selection-by-os-family)); a class naming a profile no layer's
 `profiles.yml` has is refused at load.
 
+A profile is `{description, rows}`: the description says what the profile is for and is
+required on a product profile; a site's profile may leave it out or be its rows alone.
+
 A row is a role in a phase, optionally gated by a predicate (`when`),
 ordered after other roles with a reason (`after` with `why`, each requiring
 the other), fed by a binding function (`bind`), and optionally bound to OS

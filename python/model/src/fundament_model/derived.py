@@ -61,10 +61,34 @@ EGRESS_ALLOW = "allow"  # the segment egress that derives its internet flow
 # The product type whose providers scrape the targets the model derives.
 SCRAPER_TYPE = "prometheus"
 COMMAND_ORIGIN = "command-account"  # a forced-command account's callers: no admin path
-# The kinds of implicit flow, each a derived flow's origin, and the modes a kind takes.
-KINDS = ("dhcp", "pxe", "dns", "ntp", "gateway-echo", "scrape", COMMAND_ORIGIN, "proxy",
-         "idp-federation", "oidc", ZONE_TYPE, CA_TYPE, "share", "jump", "syslog", "directory",
-         "license", "forward", FORWARD_INTERNET, "publication", "listener", "egress")
+# The kinds of implicit flow, each a derived flow's origin, with what its flows admit.
+ADMITS = {
+    "dhcp": "A segment's DHCP clients to the provider that leases on it.",
+    "pxe": "A DHCP segment's clients to the boot provider serving on it.",
+    "dns": "A segment's hosts to the resolver serving on it.",
+    "ntp": "A segment's hosts to the time server serving on it.",
+    "gateway-echo": "A routed segment's clients pinging their appliance gateway.",
+    "scrape": "The metrics server to every service it scrapes.",
+    COMMAND_ORIGIN: "A command account's callers to the account's host on ssh.",
+    "proxy": "A proxy to the upstream hosts of every service it publishes.",
+    "idp-federation": "The IdP to the directory it federates, on ldaps.",
+    "oidc": "Every confidential OIDC client and gate to the IdP's public front.",
+    ZONE_TYPE: "Every resolver host to each DNS zone's server.",
+    CA_TYPE: "VPN segments' people and hosts with a host certificate to the online signer.",
+    "share": "A share's clients to the service that exports it.",
+    "jump": "A guest's parent to the guest's ssh, where the controller's path does not "
+            "route to it.",
+    "syslog": "The hosts that run the syslog client to the sink they deliver to.",
+    "directory": "The realm's members to each directory service's client endpoints.",
+    "license": "A DCV seat's providers to the license service it names.",
+    "forward": "A forward's `from`, the site's own segments, to the service it publishes.",
+    FORWARD_INTERNET: "A forward's `from`, `any` or a foreign row, to the service it "
+                      "publishes.",
+    "publication": "The internet to a service that publishes itself under a public name.",
+    "listener": "The internet to an appliance's IKEv2 or WireGuard listener.",
+    "egress": "A routed segment with `egress: allow` to the internet.",
+}
+KINDS = tuple(ADMITS)
 MODES = ("auto", "check", "manual")
 # The mode of a kind where site.yml names neither it nor a `mode`. The internet-facing kinds
 # (forward-internet, publication, listener) too: a site sets them to check or off apart.

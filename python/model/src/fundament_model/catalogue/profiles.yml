@@ -1,380 +1,429 @@
-# The profile table: which roles a profile runs, in which phase (profile-table.md 3.1).
-# Rows sort by phase, then by their place in the table (product rows, then a site's);
-# `after` names roles a row must follow, with `why`, and the loader refuses a table
-# whose sort breaks one. `when` is a model predicate, `bind` a binding in
-# fundament_model.bindings, `os` the OS families a row runs on, refused elsewhere. `classes` holds the product's class values of role options.
-# Every other profile arrives with the unit that ships its roles.
+# The profile table: which roles a profile runs, in which phase. A profile is
+# {description, rows}. Rows sort by phase, then by their place in the table (product
+# rows, then a site's); `after` names roles a row must follow, with `why`, and the loader
+# refuses a table whose sort breaks one. `when` is a model predicate, `bind` a binding
+# in fundament_model.bindings, `os` the OS families a row runs on, refused elsewhere.
+# `classes` holds the product's class values of role options.
 phases: [os, access, identity, storage, service, observe, harden]
 profiles:
-  # What every managed host gets (base/build-brief.md, design note base-roles 5).
   base:
-    # First: everything after it may need curl, the name and the time.
-    - {role: fundament.linux.base, phase: os, bind: base}
-    - {role: fundament.linux.host_kit, phase: os}
-    # The kernel and the boot line, on a host that owns its kernel; packages need base's sources.
-    - {role: fundament.linux.boot, phase: os, when: own_kernel, bind: boot,
-       after: [fundament.linux.base], why: "packages need the sources base owns"}
-    # A slot for the site's rule files; no file by default.
-    - {role: fundament.linux.udev_rules, phase: os}
-    # The resource limits the entitlements in force bring to their groups.
-    - {role: fundament.linux.group_limits, phase: os, when: group_limits, os: [debian, ubuntu],
-       bind: group_limits}
-    - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
-    # fix-27: on a site without a directory, its users, groups and sudo grants.
-    - {role: fundament.linux.local_accounts, phase: identity, when: local_accounts,
-       bind: local_accounts, after: [fundament.linux.admin_keys],
-       why: "the users' key files live in the key source admin_keys makes"}
-    # hosted-dir: on a site whose people live in a hosted directory, sssd over its LDAP.
-    - {role: fundament.linux.ldap_client, phase: identity, when: ldap_client,
-       bind: ldap_client, after: [fundament.linux.admin_keys],
-       why: "sshd's key command joins the key sources admin_keys configures"}
-    # host-tls: the host's certificate from the site CA, before every service that serves it.
-    - {role: fundament.linux.host_tls, phase: identity, when: host_tls, os: [debian, ubuntu],
-       bind: host_tls}
-    # A host outside the realm whose service talks TLS to the directory (certificates 3.5).
-    - {role: fundament.linux.ca_trust, phase: identity, when: realm_ca_consumer, bind: ca_trust}
-    - {role: fundament.linux.unattended_updates, phase: harden, bind: unattended_updates,
-       after: [fundament.linux.host_kit, fundament.linux.boot],
-       why: "the restart pass is a kit program; the hold covers the metas this run installed"}
-    # The scheduled jobs of jobs.yml; after the service phase, whose roles ship the scripts.
-    - {role: fundament.linux.monitored_job, phase: observe, when: host_jobs, bind: monitored_job,
-       after: [fundament.linux.host_kit], why: "the job metric is a kit program"}
-    # The firewall and the sshd policy before the jail: all three act on the management path.
-    - {role: fundament.linux.ufw_base, phase: harden, when: host_firewall, bind: ufw_base}
-    - {role: fundament.linux.ssh_server, phase: harden, when: sshd_policy, bind: ssh_server,
-       after: [fundament.linux.admin_keys], why: "root's key source is final before sshd restarts"}
-    # site-ca: the host certificate beside the policy whose restart picks it up.
-    - {role: fundament.linux.ssh_host_cert, phase: harden, when: site_ca, bind: ssh_host_cert,
-       after: [fundament.linux.ssh_server], why: "sshd -t validates the drop-in against the
-       final policy"}
-    # Phase harden: a jail installed before the management path is final bans the
-    # operator (baseline trap 17).
-    - {role: fundament.linux.fail2ban, phase: harden, when: ssh_beyond_segment, bind: fail2ban}
-    - {role: fundament.linux.auditd, phase: harden, when: kernel_audit}
-    # Last: a failed probe stops a host otherwise converged, and its one initramfs
-    # rebuild follows every earlier kernel or hook change (design note D1).
-    - {role: fundament.linux.disk_encryption, phase: harden, when: encrypted_layout,
-       bind: disk_encryption, after: [fundament.linux.host_kit, fundament.linux.boot],
-       why: "the unseal check is a kit program; its rebuild covers a kernel this run installed"}
-    # fundament.edge: the rows run where a service row says, never by a class of its own.
-    - {role: fundament.edge.acme_run_timer, phase: service, when: acme_issuer_node, os: [debian],
-       bind: acme_run_timer}
-    - {role: fundament.edge.acme_issuer, phase: service, when: acme_issuer,
-       os: [debian, ubuntu], bind: acme_issuer}
-    - {role: fundament.edge.acme_cert, phase: service, when: acme_share_consumer,
-       os: [debian, ubuntu], bind: acme_cert}
-    - {role: fundament.edge.nginx_reverse_proxy, phase: service, when: reverse_proxy,
-       os: [debian, ubuntu], bind: nginx_reverse_proxy, after: [fundament.edge.acme_cert],
-       why: "nginx does not start without its certificate"}
-    - {role: fundament.edge.docs_portal, phase: service, when: static_site,
-       os: [debian, ubuntu], bind: docs_portal}
-    # home-fix-b: the quorum device of a cluster, and a peer of a mesh with a driver.
-    - {role: fundament.virt.qnetd, phase: service, when: qnetd_provider, os: [debian, ubuntu]}
-    - {role: fundament.network.mesh_peer, phase: service, when: mesh_peer, os: [debian, ubuntu],
-       bind: mesh_peer}
-    # dns-zone: a zone's server and its sync, on the zone's host; the stub zones on a Linux
-    # resolver (the appliance forwards through opnsense_converge).
-    - {role: fundament.network.dns_zone, phase: service, when: dns_zone_provider,
-       os: [debian, ubuntu], bind: dns_zone, after: [fundament.linux.host_kit],
-       why: "the sync is a kit program"}
-    - {role: fundament.network.unbound_stub_zones, phase: service, when: zone_resolver,
-       os: [debian, ubuntu], bind: unbound_stub_zones}
-    # step-ca: the online signer on the ca service's host; the revoke program is a kit one.
-    - {role: fundament.identity.step_ca, phase: service, when: ca_provider,
-       os: [debian, ubuntu], bind: step_ca, after: [fundament.linux.host_kit],
-       why: "the revoke program is a kit program"}
-    # approvals: the broker, where an approval-broker service row says; its archive is built
-    # on Debian.
-    - {role: fundament.identity.approval_broker, phase: service, when: approval_broker_provider,
-       os: [debian], bind: approval_broker}
-    # approvals: the root daemon of p-layer, where a player service row says.
-    - {role: fundament.workstation.player, phase: service, when: player_provider,
-       os: [debian], bind: player}
-    # fundament.enroll: each row's predicate selects it.
-    - {role: fundament.enroll.pxe_server, phase: service, when: pxe_provider,
-       os: [debian, ubuntu], bind: pxe_server}
-    - {role: fundament.enroll.meshcentral, phase: service, when: remote_console_provider,
-       os: [debian, ubuntu], bind: meshcentral}
-    # site-roles: the chat server, where a zulip service row says.
-    - {role: fundament.edge.zulip, phase: service, when: zulip_provider, os: [debian, ubuntu],
-       bind: zulip, after: [fundament.storage.backup],
-       why: "the first run restores through the backup role's units"}
-    # fundament.cloud: an estate's booking service, in its own environment under the kit's prefix.
-    - {role: fundament.cloud.booking, phase: service, when: cloud_booking_provider,
-       os: [debian, ubuntu], bind: booking, after: [fundament.linux.host_kit],
-       why: "the kit's uv and interpreter build the service's environment"}
-    # fundament.cloud: the anchor's half of the booking peer push, the forced command and the replay.
-    - {role: fundament.cloud.node_anchor, phase: service, when: node_anchor,
-       os: [debian, ubuntu], bind: node_anchor, after: [fundament.linux.host_kit],
-       why: "both programs are kit programs"}
-    # fundament.workstation: the seat manager, where a seat-manager service row says.
-    - {role: fundament.workstation.seat_manager, phase: service, when: seat_manager_provider,
-       os: [debian, ubuntu], bind: seat_manager,
-       after: [fundament.linux.identity_client, fundament.linux.host_kit],
-       why: "kinit and GSSAPI need the realm's client; the deploy syncs with the kit's uv"}
-    # A delivered certificate where its server reads it: pushed by the issuer, or signed by the
-    # site CA at this converge.
-    - {role: fundament.edge.cert_receive, phase: service, when: cert_receiver,
-       os: [debian, ubuntu], bind: cert_receive, after: [fundament.linux.host_kit,
-       fundament.edge.zulip, fundament.edge.nginx_reverse_proxy, fundament.enroll.meshcentral],
-       why: "the receiver is a kit program; it replaces the pair the server's role or installer left"}
-    # Run by its playbook from the controller, before the host has an OS.
-    - {role: fundament.enroll.bmc_setup, phase: service, when: bmc_redfish, bind: bmc_setup,
-       action: true}
-  # A realm member (identity/client.md): the join, the login gate, the ticket sync.
+    description: "Every managed host: the OS base and kit, keys, accounts, TLS, updates, firewall,
+      sshd and hardening; and the service roles each predicate places on its provider."
+    rows:
+      # First: everything after it may need curl, the name and the time.
+      - {role: fundament.linux.base, phase: os, bind: base}
+      - {role: fundament.linux.host_kit, phase: os}
+      # The kernel and the boot line, on a host that owns its kernel; packages need base's sources.
+      - {role: fundament.linux.boot, phase: os, when: own_kernel, bind: boot,
+         after: [fundament.linux.base], why: "packages need the sources base owns"}
+      # A slot for the site's rule files; no file by default.
+      - {role: fundament.linux.udev_rules, phase: os}
+      # The resource limits the entitlements in force bring to their groups.
+      - {role: fundament.linux.group_limits, phase: os, when: group_limits, os: [debian, ubuntu],
+         bind: group_limits}
+      - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
+      # On a site without a directory, its users, groups and sudo grants.
+      - {role: fundament.linux.local_accounts, phase: identity, when: local_accounts,
+         bind: local_accounts, after: [fundament.linux.admin_keys],
+         why: "the users' key files live in the key source admin_keys makes"}
+      # On a site whose people live in a hosted directory, sssd over its LDAP.
+      - {role: fundament.linux.ldap_client, phase: identity, when: ldap_client,
+         bind: ldap_client, after: [fundament.linux.admin_keys],
+         why: "sshd's key command joins the key sources admin_keys configures"}
+      # The host's certificate from the site CA, before every service that serves it.
+      - {role: fundament.linux.host_tls, phase: identity, when: host_tls, os: [debian, ubuntu],
+         bind: host_tls}
+      # A host outside the realm whose service talks TLS to the directory.
+      - {role: fundament.linux.ca_trust, phase: identity, when: realm_ca_consumer, bind: ca_trust}
+      - {role: fundament.linux.unattended_updates, phase: harden, bind: unattended_updates,
+         after: [fundament.linux.host_kit, fundament.linux.boot],
+         why: "the restart pass is a kit program; the hold covers the metas this run installed"}
+      # The scheduled jobs of jobs.yml; after the service phase, whose roles ship the scripts.
+      - {role: fundament.linux.monitored_job, phase: observe, when: host_jobs, bind: monitored_job,
+         after: [fundament.linux.host_kit], why: "the job metric is a kit program"}
+      # The firewall and the sshd policy before the jail: all three act on the management path.
+      - {role: fundament.linux.ufw_base, phase: harden, when: host_firewall, bind: ufw_base}
+      - {role: fundament.linux.ssh_server, phase: harden, when: sshd_policy, bind: ssh_server,
+         after: [fundament.linux.admin_keys], why: "root's key source is final before sshd restarts"}
+      # The SSH host certificate beside the policy whose restart picks it up.
+      - {role: fundament.linux.ssh_host_cert, phase: harden, when: site_ca, bind: ssh_host_cert,
+         after: [fundament.linux.ssh_server], why: "sshd -t validates the drop-in against the
+         final policy"}
+      # Phase harden: a jail installed before the management path is final bans the
+      # operator.
+      - {role: fundament.linux.fail2ban, phase: harden, when: ssh_beyond_segment, bind: fail2ban}
+      - {role: fundament.linux.auditd, phase: harden, when: kernel_audit}
+      # Last: a failed probe stops a host otherwise converged, and its one initramfs
+      # rebuild follows every earlier kernel or hook change.
+      - {role: fundament.linux.disk_encryption, phase: harden, when: encrypted_layout,
+         bind: disk_encryption, after: [fundament.linux.host_kit, fundament.linux.boot],
+         why: "the unseal check is a kit program; its rebuild covers a kernel this run installed"}
+      # fundament.edge: the rows run where a service row says, never by a class of its own.
+      - {role: fundament.edge.acme_run_timer, phase: service, when: acme_issuer_node, os: [debian],
+         bind: acme_run_timer}
+      - {role: fundament.edge.acme_issuer, phase: service, when: acme_issuer,
+         os: [debian, ubuntu], bind: acme_issuer}
+      - {role: fundament.edge.acme_cert, phase: service, when: acme_share_consumer,
+         os: [debian, ubuntu], bind: acme_cert}
+      - {role: fundament.edge.nginx_reverse_proxy, phase: service, when: reverse_proxy,
+         os: [debian, ubuntu], bind: nginx_reverse_proxy, after: [fundament.edge.acme_cert],
+         why: "nginx does not start without its certificate"}
+      - {role: fundament.edge.docs_portal, phase: service, when: static_site,
+         os: [debian, ubuntu], bind: docs_portal}
+      # The quorum device of a cluster, and a peer of a mesh with a driver.
+      - {role: fundament.virt.qnetd, phase: service, when: qnetd_provider, os: [debian, ubuntu]}
+      - {role: fundament.network.mesh_peer, phase: service, when: mesh_peer, os: [debian, ubuntu],
+         bind: mesh_peer}
+      # A zone's server and its sync, on the zone's host; the stub zones on a Linux
+      # resolver (the appliance forwards through opnsense_converge).
+      - {role: fundament.network.dns_zone, phase: service, when: dns_zone_provider,
+         os: [debian, ubuntu], bind: dns_zone, after: [fundament.linux.host_kit],
+         why: "the sync is a kit program"}
+      - {role: fundament.network.unbound_stub_zones, phase: service, when: zone_resolver,
+         os: [debian, ubuntu], bind: unbound_stub_zones}
+      # The online signer on the ca service's host; the revoke program is a kit one.
+      - {role: fundament.identity.step_ca, phase: service, when: ca_provider,
+         os: [debian, ubuntu], bind: step_ca, after: [fundament.linux.host_kit],
+         why: "the revoke program is a kit program"}
+      # The approval broker, where an approval-broker service row says; its archive is built
+      # on Debian.
+      - {role: fundament.identity.approval_broker, phase: service, when: approval_broker_provider,
+         os: [debian], bind: approval_broker}
+      # The root daemon of p-layer, where a player service row says.
+      - {role: fundament.workstation.player, phase: service, when: player_provider,
+         os: [debian], bind: player}
+      # fundament.enroll: each row's predicate selects it.
+      - {role: fundament.enroll.pxe_server, phase: service, when: pxe_provider,
+         os: [debian, ubuntu], bind: pxe_server}
+      - {role: fundament.enroll.meshcentral, phase: service, when: remote_console_provider,
+         os: [debian, ubuntu], bind: meshcentral}
+      # The chat server, where a zulip service row says.
+      - {role: fundament.edge.zulip, phase: service, when: zulip_provider, os: [debian, ubuntu],
+         bind: zulip, after: [fundament.storage.backup],
+         why: "the first run restores through the backup role's units"}
+      # fundament.cloud: an estate's booking service, in its own environment under the kit's prefix.
+      - {role: fundament.cloud.booking, phase: service, when: cloud_booking_provider,
+         os: [debian, ubuntu], bind: booking, after: [fundament.linux.host_kit],
+         why: "the kit's uv and interpreter build the service's environment"}
+      # fundament.cloud: the anchor's half of the booking peer push, the forced command and the replay.
+      - {role: fundament.cloud.node_anchor, phase: service, when: node_anchor,
+         os: [debian, ubuntu], bind: node_anchor, after: [fundament.linux.host_kit],
+         why: "both programs are kit programs"}
+      # fundament.workstation: the seat manager, where a seat-manager service row says.
+      - {role: fundament.workstation.seat_manager, phase: service, when: seat_manager_provider,
+         os: [debian, ubuntu], bind: seat_manager,
+         after: [fundament.linux.identity_client, fundament.linux.host_kit],
+         why: "kinit and GSSAPI need the realm's client; the deploy syncs with the kit's uv"}
+      # A delivered certificate where its server reads it: pushed by the issuer, or signed by the
+      # site CA at this converge.
+      - {role: fundament.edge.cert_receive, phase: service, when: cert_receiver,
+         os: [debian, ubuntu], bind: cert_receive, after: [fundament.linux.host_kit,
+         fundament.edge.zulip, fundament.edge.nginx_reverse_proxy, fundament.enroll.meshcentral],
+         why: "the receiver is a kit program; it replaces the pair the server's role or installer left"}
+      # Run by its playbook from the controller, before the host has an OS.
+      - {role: fundament.enroll.bmc_setup, phase: service, when: bmc_redfish, bind: bmc_setup,
+         action: true}
   directory-client:
-    - {role: fundament.linux.identity_client, phase: identity, when: realm_member,
-       os: [debian, ubuntu], bind: identity_client, after: [fundament.linux.admin_keys],
-       why: "root's key source is final before the client changes how sshd authenticates"}
-    - {role: fundament.linux.login_gate, phase: identity, when: realm_member,
-       os: [debian, ubuntu], bind: login_gate,
-       after: [fundament.linux.identity_client, fundament.linux.host_kit],
-       why: "the gate falls through to pam_sss, which the client puts in place; the gate is a kit program"}
-    - {role: fundament.linux.ticket_sync, phase: service, when: realm_member,
-       os: [debian, ubuntu], bind: ticket_sync,
-       after: [fundament.linux.identity_client, fundament.linux.host_kit],
-       why: "needs the join and the kit, and, for sharing, the home mount, which phase storage places first"}
+    description: "A realm member: the join, the login gate, the ticket sync."
+    rows:
+      - {role: fundament.linux.identity_client, phase: identity, when: realm_member,
+         os: [debian, ubuntu], bind: identity_client, after: [fundament.linux.admin_keys],
+         why: "root's key source is final before the client changes how sshd authenticates"}
+      - {role: fundament.linux.login_gate, phase: identity, when: realm_member,
+         os: [debian, ubuntu], bind: login_gate,
+         after: [fundament.linux.identity_client, fundament.linux.host_kit],
+         why: "the gate falls through to pam_sss, which the client puts in place; the gate is a kit program"}
+      - {role: fundament.linux.ticket_sync, phase: service, when: realm_member,
+         os: [debian, ubuntu], bind: ticket_sync,
+         after: [fundament.linux.identity_client, fundament.linux.host_kit],
+         why: "needs the join and the kit, and, for sharing, the home mount, which phase storage places first"}
   # fundament.linux: what a user's machine gets beside its directory client.
   workstation:
-    # Not under a realtime flavour: its tools are the generic kernel's.
-    - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu], when: stock_kernel}
-    # Before the driver roles of phase os, whose modules DKMS signs on build.
-    - {role: fundament.linux.dkms_signing, phase: os, os: [debian, ubuntu], bind: dkms_signing}
-    # site-roles: the board's out-of-tree modules, signed on build.
-    - {role: fundament.linux.dkms_module, phase: os, os: [debian, ubuntu], when: hardware_module,
-       bind: dkms_module, after: [fundament.linux.dkms_signing, fundament.linux.boot],
-       why: "DKMS signs on build, for the kernel boot installed"}
-    - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
-       after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
-    # fundament.workstation: every machine people build on; RT sysctl on the plain kernel too.
-    - {role: fundament.workstation.realtime_limits, phase: os, os: [debian, ubuntu]}
-    - {role: fundament.workstation.rt_tools, phase: os, os: [debian, ubuntu]}
-    - {role: fundament.workstation.developer, phase: service, os: [debian, ubuntu]}
-    - {role: fundament.workstation.user_proxy, phase: service, os: [debian, ubuntu],
-       bind: user_proxy, after: [fundament.linux.host_kit],
-       why: "the textfile directory is the kit's"}
+    description: "A user's machine: performance tools, signed DKMS modules, application updates,
+      realtime limits and tools, developer tools, the user proxy."
+    rows:
+      # Not under a realtime flavour: its tools are the generic kernel's.
+      - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu], when: stock_kernel}
+      # Before the driver roles of phase os, whose modules DKMS signs on build.
+      - {role: fundament.linux.dkms_signing, phase: os, os: [debian, ubuntu], bind: dkms_signing}
+      # The board's out-of-tree modules, signed on build.
+      - {role: fundament.linux.dkms_module, phase: os, os: [debian, ubuntu], when: hardware_module,
+         bind: dkms_module, after: [fundament.linux.dkms_signing, fundament.linux.boot],
+         why: "DKMS signs on build, for the kernel boot installed"}
+      - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
+         after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+      # fundament.workstation: every machine people build on; RT sysctl on the plain kernel too.
+      - {role: fundament.workstation.realtime_limits, phase: os, os: [debian, ubuntu]}
+      - {role: fundament.workstation.rt_tools, phase: os, os: [debian, ubuntu]}
+      - {role: fundament.workstation.developer, phase: service, os: [debian, ubuntu]}
+      - {role: fundament.workstation.user_proxy, phase: service, os: [debian, ubuntu],
+         bind: user_proxy, after: [fundament.linux.host_kit],
+         why: "the textfile directory is the kit's"}
   # fundament.storage: on whichever host holds a pool, serves or mounts a share or makes a
   # backup, a fact of the model and not of a class: one site's file server is a container,
   # another's the pool host. Before the hypervisor's rows: its datasets need the pool's key.
   storage:
-    - {role: fundament.storage.zfs_pool, phase: storage, when: zfs_pools, os: [debian, ubuntu],
-       bind: zfs_pool}
-    # site-ca: tlshd and the host's certificate before an export or a mount asks for TLS.
-    - {role: fundament.storage.nfs_tls, phase: storage, when: nfs_tls, os: [debian, ubuntu],
-       bind: nfs_tls, after: [fundament.linux.host_tls], why: "tlshd reads the host's pair"}
-    - {role: fundament.storage.nfs_server, phase: storage, when: nfs_server, os: [debian, ubuntu],
-       bind: nfs_server, after: [fundament.linux.identity_client],
-       why: "the Kerberos block needs the host joined"}
-    - {role: fundament.storage.nfs_client, phase: storage, when: nfs_client, os: [debian, ubuntu],
-       bind: nfs_client, after: [fundament.linux.identity_client],
-       why: "a krb5 mount authenticates with the host's keytab"}
-    # A host whose homes are on a share keeps caches and build state on its own disk.
-    - {role: fundament.linux.user_scratch, phase: storage, when: network_homes,
-       os: [debian, ubuntu]}
-    - {role: fundament.storage.backup, phase: storage, when: backups, os: [debian, ubuntu],
-       bind: backup, after: [fundament.linux.host_kit, fundament.storage.zfs_pool],
-       why: "the program is a kit entry point and the pool key file must exist"}
-    # nfs-scratch: phase service, so the export directory and the dataset are in place: the
-    # node's datasets are the hypervisor profile's, in phase storage after this table's rows.
-    - {role: fundament.storage.nfs_scratch, phase: service, when: nfs_scratch,
-       os: [debian, ubuntu], bind: nfs_scratch}
+    description: "ZFS pools, NFS server and client with TLS, scratch exports, local scratch for
+      network homes and backups, each on the host the model puts it on."
+    rows:
+      - {role: fundament.storage.zfs_pool, phase: storage, when: zfs_pools, os: [debian, ubuntu],
+         bind: zfs_pool}
+      # tlshd and the host's certificate before an export or a mount asks for TLS.
+      - {role: fundament.storage.nfs_tls, phase: storage, when: nfs_tls, os: [debian, ubuntu],
+         bind: nfs_tls, after: [fundament.linux.host_tls], why: "tlshd reads the host's pair"}
+      - {role: fundament.storage.nfs_server, phase: storage, when: nfs_server, os: [debian, ubuntu],
+         bind: nfs_server, after: [fundament.linux.identity_client],
+         why: "the Kerberos block needs the host joined"}
+      - {role: fundament.storage.nfs_client, phase: storage, when: nfs_client, os: [debian, ubuntu],
+         bind: nfs_client, after: [fundament.linux.identity_client],
+         why: "a krb5 mount authenticates with the host's keytab"}
+      # A host whose homes are on a share keeps caches and build state on its own disk.
+      - {role: fundament.linux.user_scratch, phase: storage, when: network_homes,
+         os: [debian, ubuntu]}
+      - {role: fundament.storage.backup, phase: storage, when: backups, os: [debian, ubuntu],
+         bind: backup, after: [fundament.linux.host_kit, fundament.storage.zfs_pool],
+         why: "the program is a kit entry point and the pool key file must exist"}
+      # Phase service, so the export directory and the dataset are in place: the
+      # node's datasets are the hypervisor profile's, in phase storage after this table's rows.
+      - {role: fundament.storage.nfs_scratch, phase: service, when: nfs_scratch,
+         os: [debian, ubuntu], bind: nfs_scratch}
   # fundament.virt: a Proxmox node, then what it carries; the guests converge themselves in
-  # their own tier after this one (hypervisor/lxc/vm specs).
+  # their own tier after this one.
   hypervisor:
-    # network collection: the pins before the interfaces file that names them.
-    - {role: fundament.network.interface_pinning, phase: os, when: network_managed, os: [debian],
-       bind: interface_pinning}
-    - {role: fundament.virt.proxmox, phase: os, os: [debian], bind: proxmox,
-       after: [fundament.linux.base, fundament.linux.host_kit],
-       why: "the command line editor runs on the kit's interpreter"}
-    # home-fix-b: membership before the storages, which a join replaces with the cluster's;
-    # after root's key file, which holds the members' cluster keys the join logs in with.
-    - {role: fundament.virt.proxmox_cluster, phase: storage, when: cluster_member, os: [debian],
-       bind: proxmox_cluster, after: [fundament.virt.proxmox, fundament.linux.admin_keys],
-       why: "the link is up and root's key file holds the members' cluster keys"}
-    - {role: fundament.virt.container_state_datasets, phase: storage,
-       bind: container_state_datasets, after: [fundament.virt.proxmox_cluster],
-       why: "a join takes the cluster's storage.cfg; the node's storages are added onto it"}
-    - {role: fundament.virt.lxc_container, phase: service, when: guest_containers,
-       bind: lxc_container, after: [fundament.virt.container_state_datasets],
-       why: "a bind mount without its source fails pct start; pct create needs the storage"}
-    - {role: fundament.virt.proxmox_vm, phase: service, when: guest_vms, bind: proxmox_vm,
-       after: [fundament.virt.container_state_datasets],
-       why: "qm create needs the storage"}
-    - {role: fundament.virt.proxmox_backup_job, phase: service, when: guest_backup_jobs,
-       os: [debian], bind: proxmox_backup_job, after: [fundament.virt.container_state_datasets],
-       why: "a dir storage the job dumps to is added in the storage phase"}
-  # fundament.virt: a rented VM without Proxmox carries its containers on Incus (incus.md).
+    description: "A Proxmox node: interface pinning, Proxmox, cluster membership, its datasets and
+      storages, its containers, VMs and guest backup jobs."
+    rows:
+      # network collection: the pins before the interfaces file that names them.
+      - {role: fundament.network.interface_pinning, phase: os, when: network_managed, os: [debian],
+         bind: interface_pinning}
+      - {role: fundament.virt.proxmox, phase: os, os: [debian], bind: proxmox,
+         after: [fundament.linux.base, fundament.linux.host_kit],
+         why: "the command line editor runs on the kit's interpreter"}
+      # Membership before the storages, which a join replaces with the cluster's;
+      # after root's key file, which holds the members' cluster keys the join logs in with.
+      - {role: fundament.virt.proxmox_cluster, phase: storage, when: cluster_member, os: [debian],
+         bind: proxmox_cluster, after: [fundament.virt.proxmox, fundament.linux.admin_keys],
+         why: "the link is up and root's key file holds the members' cluster keys"}
+      - {role: fundament.virt.container_state_datasets, phase: storage,
+         bind: container_state_datasets, after: [fundament.virt.proxmox_cluster],
+         why: "a join takes the cluster's storage.cfg; the node's storages are added onto it"}
+      - {role: fundament.virt.lxc_container, phase: service, when: guest_containers,
+         bind: lxc_container, after: [fundament.virt.container_state_datasets],
+         why: "a bind mount without its source fails pct start; pct create needs the storage"}
+      - {role: fundament.virt.proxmox_vm, phase: service, when: guest_vms, bind: proxmox_vm,
+         after: [fundament.virt.container_state_datasets],
+         why: "qm create needs the storage"}
+      - {role: fundament.virt.proxmox_backup_job, phase: service, when: guest_backup_jobs,
+         os: [debian], bind: proxmox_backup_job, after: [fundament.virt.container_state_datasets],
+         why: "a dir storage the job dumps to is added in the storage phase"}
+  # fundament.virt: a rented VM without Proxmox carries its containers on Incus.
   incus-host:
-    - {role: fundament.virt.incus_host, phase: service, os: [debian, ubuntu], bind: incus_host}
-    - {role: fundament.virt.incus_container, phase: service, when: guest_containers,
-       os: [debian, ubuntu], bind: incus_container, after: [fundament.virt.incus_host],
-       why: "a container needs the daemon, the pool and the bridge"}
+    description: "A host that carries containers on Incus: the daemon, then its containers."
+    rows:
+      - {role: fundament.virt.incus_host, phase: service, os: [debian, ubuntu], bind: incus_host}
+      - {role: fundament.virt.incus_container, phase: service, when: guest_containers,
+         os: [debian, ubuntu], bind: incus_container, after: [fundament.virt.incus_host],
+         why: "a container needs the daemon, the pool and the bridge"}
   # identity: the server first, so a member's join finds its entry armed; the bind
   # accounts the exporter and the IdP read exist from here on.
   directory-server:
-    - {role: fundament.identity.freeipa_server, phase: identity, when: directory_provider,
-       os: [rhel], bind: freeipa_server}
-    - {role: fundament.identity.ipa_group_pubkeys, phase: identity, when: directory_provider,
-       os: [rhel], bind: ipa_group_pubkeys, after: [fundament.identity.freeipa_server],
-       why: "writes the key sets of accounts the server creates"}
-    - {role: fundament.identity.ipa_cert, phase: identity, when: directory_provider,
-       os: [rhel], bind: ipa_cert, after: [fundament.identity.freeipa_server],
-       why: "issues from the profiles and ACLs the server converges"}
-    - {role: fundament.identity.ipa_access_exporter, phase: observe, when: directory_provider,
-       os: [rhel], bind: ipa_access_exporter,
-       after: [fundament.identity.freeipa_server, fundament.linux.host_kit],
-       why: "binds as an account the server creates; a kit program"}
+    description: "The site's FreeIPA directory: the server, group key sets, server certificates and
+      the access exporter."
+    rows:
+      - {role: fundament.identity.freeipa_server, phase: identity, when: directory_provider,
+         os: [rhel], bind: freeipa_server}
+      - {role: fundament.identity.ipa_group_pubkeys, phase: identity, when: directory_provider,
+         os: [rhel], bind: ipa_group_pubkeys, after: [fundament.identity.freeipa_server],
+         why: "writes the key sets of accounts the server creates"}
+      - {role: fundament.identity.ipa_cert, phase: identity, when: directory_provider,
+         os: [rhel], bind: ipa_cert, after: [fundament.identity.freeipa_server],
+         why: "issues from the profiles and ACLs the server converges"}
+      - {role: fundament.identity.ipa_access_exporter, phase: observe, when: directory_provider,
+         os: [rhel], bind: ipa_access_exporter,
+         after: [fundament.identity.freeipa_server, fundament.linux.host_kit],
+         why: "binds as an account the server creates; a kit program"}
   idp-server:
-    - {role: fundament.identity.keycloak, phase: service, when: idp_provider,
-       os: [debian, ubuntu], bind: keycloak, after: [fundament.linux.ca_trust],
-       why: "the federation's TLS preflight needs the realm CA in the trust store"}
+    description: "The site's Keycloak identity provider."
+    rows:
+      - {role: fundament.identity.keycloak, phase: service, when: idp_provider,
+         os: [debian, ubuntu], bind: keycloak, after: [fundament.linux.ca_trust],
+         why: "the federation's TLS preflight needs the realm CA in the trust store"}
   # fundament.cloud: the tunnel hub's firewall, before anything can listen beside it.
   cloud-hub:
-    - {role: fundament.cloud.cloud_hub_firewall, phase: access, os: [debian, ubuntu],
-       bind: cloud_hub_firewall,
-       after: [fundament.linux.admin_keys], why: "the default-drop policy lands with the management path final"}
+    description: "The tunnel hub's own iptables firewall."
+    rows:
+      - {role: fundament.cloud.cloud_hub_firewall, phase: access, os: [debian, ubuntu],
+         bind: cloud_hub_firewall,
+         after: [fundament.linux.admin_keys], why: "the default-drop policy lands with the management path final"}
   # fundament.cloud: what a booked node is. The image's substrate in phase os, since its netplan pin
   # must precede the desktop's NetworkManager; the user layer is the update playbook's list.
   cloud-node:
-    - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu]}
-    - {role: fundament.cloud.cloud_node_image, phase: os, os: [ubuntu], bind: cloud_node_image}
-    - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
-       after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
-    # fundament.workstation: the seat of the user layer. No nvidia_desktop: the driver comes with
-    # the provider's base image; no dcv_exporter or user_proxy: a node runs neither. The probe
-    # first, so a converge says a seat is busy before any role of it.
-    - {role: fundament.workstation.seat_probe, phase: os, os: [ubuntu]}
-    - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu],
-       after: [fundament.cloud.cloud_node_image], why: "the netplan pin precedes NetworkManager"}
-    - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
-       after: [fundament.workstation.gnome_desktop, fundament.linux.host_kit],
-       why: "gdm's files and the verifier's interpreter exist first"}
-    - {role: fundament.workstation.desktop_kiosk, phase: service, os: [ubuntu],
-       after: [fundament.workstation.gnome_desktop], why: "dconf comes with the desktop"}
-    - {role: fundament.workstation.developer, phase: service, os: [ubuntu]}
-    - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
+    description: "A booked cloud node's image: the substrate, the seat probe, GNOME, DCV, the kiosk
+      lock, developer and workstation tools."
+    rows:
+      - {role: fundament.linux.performance, phase: os, os: [debian, ubuntu]}
+      - {role: fundament.cloud.cloud_node_image, phase: os, os: [ubuntu], bind: cloud_node_image}
+      - {role: fundament.linux.app_updates, phase: service, os: [debian, ubuntu], bind: app_updates,
+         after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+      # fundament.workstation: the seat of the user layer. No nvidia_desktop: the driver comes with
+      # the provider's base image; no dcv_exporter or user_proxy: a node runs neither. The probe
+      # first, so a converge says a seat is busy before any role of it.
+      - {role: fundament.workstation.seat_probe, phase: os, os: [ubuntu]}
+      - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu],
+         after: [fundament.cloud.cloud_node_image], why: "the netplan pin precedes NetworkManager"}
+      - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
+         after: [fundament.workstation.gnome_desktop, fundament.linux.host_kit],
+         why: "gdm's files and the verifier's interpreter exist first"}
+      - {role: fundament.workstation.desktop_kiosk, phase: service, os: [ubuntu],
+         after: [fundament.workstation.gnome_desktop], why: "dconf comes with the desktop"}
+      - {role: fundament.workstation.developer, phase: service, os: [ubuntu]}
+      - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
   # fundament.workstation: a machine with a seat: the desktop, the GPU, DCV.
   desktop:
-    - {role: fundament.workstation.seat_probe, phase: os, os: [ubuntu]}
-    - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu]}
-    - {role: fundament.workstation.kde_desktop, phase: os, os: [ubuntu]}
-    - {role: fundament.workstation.nvidia_desktop, phase: os, os: [ubuntu], when: hardware_nvidia,
-       after: [fundament.linux.dkms_signing, fundament.linux.boot],
-       why: "DKMS signs on build, for the kernel boot installed"}
-    - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
-    - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
-       after: [fundament.workstation.gnome_desktop, fundament.linux.host_kit],
-       why: "gdm's files and the verifier's interpreter exist first"}
-    - {role: fundament.workstation.desktop_kiosk, phase: service, os: [ubuntu],
-       after: [fundament.workstation.gnome_desktop], why: "dconf comes with the desktop"}
-    - {role: fundament.workstation.dcv_exporter, phase: observe, os: [ubuntu], bind: dcv_exporter,
-       after: [fundament.workstation.dcv_server], why: "the seat helpers call it"}
+    description: "A seat: the seat probe, GNOME and KDE, the NVIDIA driver, workstation tools, DCV
+      with its exporter, the kiosk lock."
+    rows:
+      - {role: fundament.workstation.seat_probe, phase: os, os: [ubuntu]}
+      - {role: fundament.workstation.gnome_desktop, phase: os, os: [ubuntu]}
+      - {role: fundament.workstation.kde_desktop, phase: os, os: [ubuntu]}
+      - {role: fundament.workstation.nvidia_desktop, phase: os, os: [ubuntu], when: hardware_nvidia,
+         after: [fundament.linux.dkms_signing, fundament.linux.boot],
+         why: "DKMS signs on build, for the kernel boot installed"}
+      - {role: fundament.workstation.workstation_tools, phase: service, os: [ubuntu]}
+      - {role: fundament.workstation.dcv_server, phase: service, os: [ubuntu], bind: dcv_server,
+         after: [fundament.workstation.gnome_desktop, fundament.linux.host_kit],
+         why: "gdm's files and the verifier's interpreter exist first"}
+      - {role: fundament.workstation.desktop_kiosk, phase: service, os: [ubuntu],
+         after: [fundament.workstation.gnome_desktop], why: "dconf comes with the desktop"}
+      - {role: fundament.workstation.dcv_exporter, phase: observe, os: [ubuntu], bind: dcv_exporter,
+         after: [fundament.workstation.dcv_server], why: "the seat helpers call it"}
   # fundament.workstation: the host a realtime workload runs on, headless; the kernel is boot's.
   realtime:
-    - {role: fundament.workstation.realtime_tuning, phase: os, os: [debian, ubuntu],
-       bind: realtime_tuning, after: [fundament.linux.boot], why: "the set is the kernel's"}
-    - {role: fundament.workstation.ethercat_cap, phase: service, os: [debian, ubuntu],
-       bind: ethercat_cap}
-  # fundament.workstation, site-roles: a GigE Vision camera rig's SDK and port tuning.
+    description: "Realtime tuning of the kernel's CPU set, and the fieldbus capabilities."
+    rows:
+      - {role: fundament.workstation.realtime_tuning, phase: os, os: [debian, ubuntu],
+         bind: realtime_tuning, after: [fundament.linux.boot], why: "the set is the kernel's"}
+      - {role: fundament.workstation.ethercat_cap, phase: service, os: [debian, ubuntu],
+         bind: ethercat_cap}
+  # fundament.workstation: a GigE Vision camera rig's SDK and port tuning.
   camera-host:
-    - {role: fundament.workstation.gige_camera, phase: service, os: [debian, ubuntu],
-       bind: gige_camera, after: [fundament.network.network_interfaces, fundament.linux.host_kit],
-       why: "tunes the ports the network role has named and addressed; the program is the kit's"}
+    description: "The GigE Vision SDK and the camera ports' tuning."
+    rows:
+      - {role: fundament.workstation.gige_camera, phase: service, os: [debian, ubuntu],
+         bind: gige_camera, after: [fundament.network.network_interfaces, fundament.linux.host_kit],
+         why: "tunes the ports the network role has named and addressed; the program is the kit's"}
   # fundament.workstation: the license manager DCV checks out from.
   license-server:
-    - {role: fundament.workstation.dcv_license_server, phase: service, os: [debian, ubuntu],
-       bind: dcv_license_server}
+    description: "The DCV license server (RLM)."
+    rows:
+      - {role: fundament.workstation.dcv_license_server, phase: service, os: [debian, ubuntu],
+         bind: dcv_license_server}
   # network collection
   # What every physical host gets: a neighbour report on its switch-facing ports.
   network-machine:
-    - {role: fundament.network.lldp, phase: observe, when: machine, os: [debian, ubuntu],
-       bind: lldp, after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
+    description: "LLDP neighbour reports on a physical host's switch-facing ports."
+    rows:
+      - {role: fundament.network.lldp, phase: observe, when: machine, os: [debian, ubuntu],
+         bind: lldp, after: [fundament.linux.host_kit], why: "the textfile directory is the kit's"}
   # A machine whose netplan is the model's, with self-service and PTP on its other ports.
   network-endpoint:
-    # Before the directory client: it reads the uplink, and a rename may reboot.
-    - {role: fundament.network.network_interfaces, phase: os, when: network_managed,
-       os: [debian, ubuntu], bind: network_interfaces, after: [fundament.linux.base],
-       why: "base has installed the tools the apply runs on"}
-    - {role: fundament.network.workstation_network, phase: service, os: [debian, ubuntu]}
-    - {role: fundament.network.ptp, phase: service, os: [debian, ubuntu], tags: [ptp]}
+    description: "The model's netplan, the workstation network self-service, PTP."
+    rows:
+      # Before the directory client: it reads the uplink, and a rename may reboot.
+      - {role: fundament.network.network_interfaces, phase: os, when: network_managed,
+         os: [debian, ubuntu], bind: network_interfaces, after: [fundament.linux.base],
+         why: "base has installed the tools the apply runs on"}
+      - {role: fundament.network.workstation_network, phase: service, os: [debian, ubuntu]}
+      - {role: fundament.network.ptp, phase: service, os: [debian, ubuntu], tags: [ptp]}
   # An outbound tunnel: before the access phase, it may be the only way in.
   network-spoke:
-    - {role: fundament.network.wireguard_spoke, phase: os, os: [debian, ubuntu],
-       bind: wireguard_spoke}
+    description: "An outbound WireGuard tunnel to a hub."
+    rows:
+      - {role: fundament.network.wireguard_spoke, phase: os, os: [debian, ubuntu],
+         bind: wireguard_spoke}
   # The door that opens when that tunnel is lost.
   network-fallback:
-    - {role: fundament.network.wg_fallback_ssh, phase: harden, os: [debian, ubuntu],
-       bind: wg_fallback_ssh, after: [fundament.linux.host_kit],
-       why: "the watchdog runs on the kit's interpreter"}
+    description: "Public SSH that opens only while the tunnel is lost."
+    rows:
+      - {role: fundament.network.wg_fallback_ssh, phase: harden, os: [debian, ubuntu],
+         bind: wg_fallback_ssh, after: [fundament.linux.host_kit],
+         why: "the watchdog runs on the kit's interpreter"}
   # The receiver of the firewall's config export.
   firewall-config-repo:
-    - {role: fundament.network.opnsense_config_repo, phase: service, os: [debian, ubuntu],
-       bind: opnsense_config_repo, after: [fundament.linux.host_kit],
-       why: "the forced command runs on the kit's interpreter"}
+    description: "The bare repository that receives the firewall's config export."
+    rows:
+      - {role: fundament.network.opnsense_config_repo, phase: service, os: [debian, ubuntu],
+         bind: opnsense_config_repo, after: [fundament.linux.host_kit],
+         why: "the forced command runs on the kit's interpreter"}
   # The appliance's own rows run from the collection's playbooks, never in a converge: the class
   # is not `managed`. The rows carry the phase and the binding.
   firewall:
-    - {role: fundament.network.opnsense_bootstrap, phase: os, when: router_vm,
-       bind: opnsense_bootstrap}
-    - {role: fundament.network.opnsense_converge, phase: service, bind: opnsense_converge}
-    - {role: fundament.network.opnsense_captive_portal, phase: service, when: captive_portal,
-       bind: opnsense_captive_portal}
+    description: "The appliance: its bootstrap seed, its converge and the captive portal, run by the
+      network collection's playbooks, never in a converge."
+    rows:
+      - {role: fundament.network.opnsense_bootstrap, phase: os, when: router_vm,
+         bind: opnsense_bootstrap}
+      - {role: fundament.network.opnsense_converge, phase: service, bind: opnsense_converge}
+      - {role: fundament.network.opnsense_captive_portal, phase: service, when: captive_portal,
+         bind: opnsense_captive_portal}
   # fundament.observability: each row where the model declares its service; a site without
-  # a service leaves the role out (observability/index.md question 1).
+  # a service leaves the role out.
   observability:
-    - {role: fundament.observability.prometheus, phase: service, when: metrics_server,
-       os: [debian, ubuntu], bind: prometheus}
-    - {role: fundament.observability.topology_exporter, phase: service, when: topology_exporter,
-       os: [debian, ubuntu], bind: topology_exporter, after: [fundament.linux.host_kit],
-       why: "the exporter runs on the kit"}
-    - {role: fundament.observability.grafana, phase: service, when: dashboards,
-       os: [debian, ubuntu], bind: grafana}
-    - {role: fundament.observability.alertmanager, phase: service, when: alerting,
-       os: [debian, ubuntu], bind: alertmanager, after: [fundament.linux.host_kit],
-       why: "the bridges run on the kit"}
-    - {role: fundament.observability.loki, phase: service, when: log_store,
-       os: [debian, ubuntu], bind: loki}
-    - {role: fundament.observability.log_aggregator, phase: service, when: log_sink,
-       os: [debian, ubuntu], bind: log_aggregator}
-    - {role: fundament.observability.log_pull, phase: service, when: log_puller,
-       os: [debian, ubuntu], bind: log_pull, after: [fundament.observability.log_aggregator],
-       why: "the mirror lands in the archive's tree"}
-    - {role: fundament.observability.promtail, phase: service, when: log_shipper,
-       os: [debian, ubuntu], bind: promtail, after: [fundament.observability.log_aggregator],
-       why: "it tails the archive's tree"}
-    - {role: fundament.observability.log_pull_source, phase: observe, when: log_source,
-       bind: log_pull_source, after: [fundament.linux.admin_keys],
-       why: "sshd must read the path the key line goes in"}
-    - {role: fundament.observability.syslog_client, phase: observe, when: log_forwarder,
-       bind: syslog_client}
-    # First of the collectors: they register into its runner, and nut reads its timer.
-    - {role: fundament.observability.node_exporter, phase: observe, when: node_exporter,
-       bind: node_exporter, after: [fundament.linux.host_kit],
-       why: "the contributed collectors are kit programs"}
-    - {role: fundament.observability.smart_exporter, phase: observe, when: physical_disks,
-       bind: smart_exporter}
-    - {role: fundament.observability.psu_exporter, phase: observe, when: hardware_psu_sensors,
-       bind: psu_exporter}
-    - {role: fundament.observability.nut, phase: observe, when: ups, os: [debian, ubuntu], bind: nut,
-       after: [fundament.observability.node_exporter],
-       why: "the decision checks the live cadence of the runner's fast timer"}
-    - {role: fundament.observability.nvidia_gpu_exporter, phase: observe, when: gpu_exporter,
-       os: [debian, ubuntu], bind: nvidia_gpu_exporter}
-    - {role: fundament.observability.diag, phase: observe, when: diag_host, bind: diag,
-       after: [fundament.linux.admin_keys, fundament.linux.host_kit],
-       why: "sshd must read the key path, and the venv sits on the kit's interpreter"}
+    description: "The metrics, alerting, dashboard and log hubs where their services are, and the
+      exporters and log clients on the hosts they apply to."
+    rows:
+      - {role: fundament.observability.prometheus, phase: service, when: metrics_server,
+         os: [debian, ubuntu], bind: prometheus}
+      - {role: fundament.observability.topology_exporter, phase: service, when: topology_exporter,
+         os: [debian, ubuntu], bind: topology_exporter, after: [fundament.linux.host_kit],
+         why: "the exporter runs on the kit"}
+      - {role: fundament.observability.grafana, phase: service, when: dashboards,
+         os: [debian, ubuntu], bind: grafana}
+      - {role: fundament.observability.alertmanager, phase: service, when: alerting,
+         os: [debian, ubuntu], bind: alertmanager, after: [fundament.linux.host_kit],
+         why: "the bridges run on the kit"}
+      - {role: fundament.observability.loki, phase: service, when: log_store,
+         os: [debian, ubuntu], bind: loki}
+      - {role: fundament.observability.log_aggregator, phase: service, when: log_sink,
+         os: [debian, ubuntu], bind: log_aggregator}
+      - {role: fundament.observability.log_pull, phase: service, when: log_puller,
+         os: [debian, ubuntu], bind: log_pull, after: [fundament.observability.log_aggregator],
+         why: "the mirror lands in the archive's tree"}
+      - {role: fundament.observability.promtail, phase: service, when: log_shipper,
+         os: [debian, ubuntu], bind: promtail, after: [fundament.observability.log_aggregator],
+         why: "it tails the archive's tree"}
+      - {role: fundament.observability.log_pull_source, phase: observe, when: log_source,
+         bind: log_pull_source, after: [fundament.linux.admin_keys],
+         why: "sshd must read the path the key line goes in"}
+      - {role: fundament.observability.syslog_client, phase: observe, when: log_forwarder,
+         bind: syslog_client}
+      # First of the collectors: they register into its runner, and nut reads its timer.
+      - {role: fundament.observability.node_exporter, phase: observe, when: node_exporter,
+         bind: node_exporter, after: [fundament.linux.host_kit],
+         why: "the contributed collectors are kit programs"}
+      - {role: fundament.observability.smart_exporter, phase: observe, when: physical_disks,
+         bind: smart_exporter}
+      - {role: fundament.observability.psu_exporter, phase: observe, when: hardware_psu_sensors,
+         bind: psu_exporter}
+      - {role: fundament.observability.nut, phase: observe, when: ups, os: [debian, ubuntu], bind: nut,
+         after: [fundament.observability.node_exporter],
+         why: "the decision checks the live cadence of the runner's fast timer"}
+      - {role: fundament.observability.nvidia_gpu_exporter, phase: observe, when: gpu_exporter,
+         os: [debian, ubuntu], bind: nvidia_gpu_exporter}
+      - {role: fundament.observability.diag, phase: observe, when: diag_host, bind: diag,
+         after: [fundament.linux.admin_keys, fundament.linux.host_kit],
+         why: "sshd must read the key path, and the venv sits on the kit's interpreter"}
 classes:
-  # host-tls: a listener's certificate renews at the online signer, no converge needed.
+  # A listener's certificate renews at the online signer, no converge needed.
   tls-host:
     params:
       fundament.linux.host_tls.host_tls_renewal: daemon
-  # A workstation forwards only what security needs (observability/logs.md 3.1).
+  # A workstation forwards only what security needs.
   workstation:
     params:
       fundament.observability.syslog_client.syslog_client_forward_mode: security
   # A cluster node keeps its short installer name, maps it to the node's address and
-  # keeps the history of the log sink it carries (baseline traps 6 and 11, D2).
+  # keeps the history of the log sink it carries.
   hypervisor:
     params:
       fundament.linux.base.base_journal_cap: 8G

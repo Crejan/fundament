@@ -9,7 +9,7 @@
 # - RHEL setup: /usr/share/doc/setup/uidgid;
 # - the base image's sysusers.d users (dbus, polkit, sshd, tpm2), and the two prefixes
 #   the distributions give their packages' system users and groups (`systemd-*`, `_*`).
-# root is enrolment, automation and break-glass (decision 12), nobody and nogroup the
+# root is enrolment, automation and break-glass, nobody and nogroup the
 # anonymous owner NFS and SMB map to, sshd the SSH server's privilege separation user.
 logins: [adm, backup, bin, daemon, dbus, ftp, games, gnats, halt, irc, list, lp, mail, man,
          messagebus, news, nobody, operator, polkitd, proxy, root, shutdown, sshd, sync, sys,

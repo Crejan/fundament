@@ -10,10 +10,10 @@ host:
      when: {managed: true}}
   # A play target's host key, which the product never makes: the value is the host's
   # public key lines; on first contact the runner reports the fingerprint and the
-  # operator imports them (decision 36 C2 as revised for play targets).
+  # operator imports them.
   - {ns: host, key: ssh-host-key, kind: text, gate: stop, when: {target: true}}
   # A realm member's one-time join password: the directory's hub step arms the host's
-  # entry with it, the client joins with it (decision 55); a local site derives none.
+  # entry with it, the client joins with it; a local site derives none.
   - {ns: host, key: join-password, kind: text, gate: generate, generator: password,
      when: {realm_member: true}}
   # A play target that gains root by sudo with a password: the operator imports it.
@@ -23,15 +23,15 @@ host:
   # (public/host/<carrier>/carrier-key.pub) in each target login's authorized_keys once.
   - {ns: host, key: carrier-key, kind: blob, gate: generate, generator: ssh-key,
      when: {carrier: true}}
-  # hosted-dir: the hosted directory's LDAP client certificate and key, issued per client
+  # The hosted directory's LDAP client certificate and key, issued per client
   # in the provider's console: a record {certificate, key}, imported.
   - {ns: host, key: ldap-client, kind: record, gate: stop,
      when: {backend: hosted-ldap, managed: true}}
-  # home-fix-b: a cluster member's root identity toward the other members and the quorum
+  # A cluster member's root identity toward the other members and the quorum
   # device (fundament.virt.proxmox_cluster installs it as root's id_rsa, the file the
   # tool's join and quorum setup read; admin_keys authorizes every member's on each of
   # them and on the device). rsa because pvecm makes that file as an rsa key, so an
-  # existing member's key imports with `put` (fix-6); the import takes any rsa key of
+  # existing member's key imports with `put`; the import takes any rsa key of
   # 2048 bits or more, `init` makes 4096.
   - {ns: host, key: cluster-key, kind: blob, gate: generate, generator: ssh-key,
      params: {type: rsa, bits: 4096}, when: {cluster_member: true}}
@@ -64,17 +64,16 @@ provider:
   offsite-backup:
     - {ns: site, key: "provider/{name}/admin-key", kind: blob, gate: stop}
     # The quota probe's keypair, its public half under a forced command on the box
-    # (storage/backup.md 2).
     - {ns: site, key: "provider/{name}/probe-key", kind: blob, gate: generate,
        generator: ssh-key}
   mesh:
     - {ns: site, key: "provider/{name}/setup-key", kind: text, gate: stop}
   hosted-ldap:
-    # google-sso: the Admin SDK key the people actions and the estate projection use on the
+    # The Admin SDK key the people actions and the estate projection use on the
     # controller (domain-wide delegation, doc/identity.md); a site without them needs none.
     - {ns: site, key: "provider/{name}/admin-key", kind: text, gate: stop, required: false}
   oidc-issuer:
-    # hosted-dir: the service account key the gate reads the vendor's group API with,
+    # The service account key the gate reads the vendor's group API with,
     # issued at the vendor (JSON), imported.
     - {ns: site, key: "provider/{name}/service-account", kind: text, gate: stop,
        when: {groups_api: google}}
@@ -89,7 +88,7 @@ estate:
   - {ns: site, key: "estate/{name}/notifier", kind: blob, gate: stop}
 
 receiver:
-  # An alert receiver's credential by kind (observability/alerts.md 2). A mail receiver
+  # An alert receiver's credential by kind. A mail receiver
   # sends through the site's relay: its SMTP AUTH login, user and password, where the
   # relay asks for one; absent, the receiver sends without AUTH.
   chat:
@@ -100,12 +99,11 @@ receiver:
     - {ns: site, key: "alerting/{name}/smtp", kind: record, gate: stop, required: false}
 
 wireless:
-  # The network a wireless interface joins: SSID and passphrase together
-  # (network/renderers/interfaces.md 2).
+  # The network a wireless interface joins: SSID and passphrase together.
   - {ns: host, key: "wifi-{name}", kind: record, gate: stop}
 
 bmc:
-  # A host whose hardware profile has a BMC (enroll/bmc.md 2, enroll/intake.md 2): its own
+  # A host whose hardware profile has a BMC: its own
   # login record, the administrator password the BMC and the BIOS share (per host; a site
   # points every host at one with shared_slots), and the factory login an intake reads off
   # the carton, kept where there is one: YAML text, `<carton serial>: {user, password}` per
@@ -116,14 +114,14 @@ bmc:
 
 client:
   # A confidential OIDC client's secret, held by the consumer (the sso service or the
-  # gating proxy); the IdP reads it by pointer (secret-store design 1).
+  # gating proxy); the IdP reads it by pointer.
   - {ns: service, key: oidc-client-secret, kind: text, gate: generate, generator: token,
      when: {issuer: engine}}
-  # hosted-dir: an external issuer issues the client and its secret: imported.
+  # An external issuer issues the client and its secret: imported.
   - {ns: service, key: oidc-client-secret, kind: text, gate: stop, when: {issuer: external}}
 
 gate:
-  # An OIDC gate's session cookie, beside its client's secret (edge/docs-portal.md 2).
+  # An OIDC gate's session cookie, beside its client's secret.
   - {ns: service, key: cookie-secret, kind: text, gate: generate, generator: token}
 
 portal:
@@ -141,14 +139,14 @@ relying-party:
 person:
   # Without a directory: the password itself, where the login uses one or an SMB passdb
   # holds the person; the crypt and NT hashes derive at converge, so no stored value can
-  # disagree with another (local-accounts.md 3.3).
+  # disagree with another.
   - {ns: person, key: password, kind: text, gate: generate, generator: password,
      when: {backend: local, password: true}}
   # With a directory: the first password a person is told, typed by hand, and the salt
   # that keeps a rebuilt bundle byte-stable (not secret).
   - {ns: person, key: initial-password, kind: text, gate: generate, generator: password,
      params: {alphabet: grouped}, when: {backend: directory}}
-  # google-sso: the hosted directory's first password, set by onboarding, changed at first
+  # The hosted directory's first password, set by onboarding, changed at first
   # sign-in.
   - {ns: person, key: initial-password, kind: text, gate: generate, generator: password,
      params: {alphabet: grouped}, when: {backend: hosted-ldap}}
@@ -186,7 +184,7 @@ command-account:
   - {ns: account, key: ssh-key, kind: blob, gate: generate, generator: ssh-key}
 
 site-ca:
-  # site-ca: the site's own CAs, where site.yml switches them on. They never leave the
+  # The site's own CAs, where site.yml switches them on. They never leave the
   # controller: fundament.core.site_ca_sign signs with them in its own process, and no
   # host's scope holds them, so no lookup renders them. Their public halves (the CA
   # certificate, the SSH CA key line) land in public/site/ca/ for the bindings to read.
@@ -195,7 +193,7 @@ site-ca:
      params: {comment: site-ca}}
 
 ca:
-  # step-ca: the online signer's key and certificate, signed by the root in the controller's
+  # The online signer's key and certificate, signed by the root in the controller's
   # process (fundament.core.site_ca_sign kind intermediate) and written back; its certificate
   # lands in public/site/ca/intermediate.pub. No host's scope holds it: the action hands the
   # key to the signer's role alone.

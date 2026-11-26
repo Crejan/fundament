@@ -18,7 +18,7 @@ nfs:
     rules:
       - id: nfs-server
         params:
-          # nfs-scratch: a person's share of their scratch quota that alerts.
+          # A person's share of their scratch quota that alerts.
           scratch_quota_warn_ratio: {type: str, default: "0.9"}
     dashboards: [nfs-per-client]
     verbs: [nfs-server]
@@ -63,7 +63,7 @@ prometheus:
   endpoints:
     http: {port: 9090, proto: tcp}
   units: [prometheus.service]
-  # The server serves under its path prefix (observability/metrics.md 3.1).
+  # The server serves under its path prefix.
   monitoring: {exporter: prometheus, endpoint: http, path: /prometheus/metrics}
   observability:
     rules: [{id: watchdog}, {id: jobs}, {id: backup}]
@@ -100,8 +100,8 @@ identity:
   # The access exporter reads the directory through its own read-only bind.
   accounts:
     access-exporter: {kind: bind, auth: password}
-  # The directory's admin and the LDAP directory manager (identity/directory-server.md 2);
-  # the people lifecycle reads the admin slot; no client does (decision 55).
+  # The directory's admin and the LDAP directory manager; the people lifecycle reads
+  # the admin slot; no client does.
   secrets:
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
     - {ns: service, key: directory-manager-password, kind: text, gate: generate,
@@ -162,7 +162,7 @@ pxe:
     unknown_default: {type: enum, choices: [local, rescue], default: local}
     coverage_exempt: {type: list, default: []}
   # The installer's disk passphrase, deliberately weak on the wire and replaced at enrolment,
-  # and the installed root hash (enroll/pxe-and-autoinstall.md 2, enroll/media.md 2).
+  # and the installed root hash.
   secrets:
     - {ns: service, key: install-passphrase, kind: text, gate: generate, generator: password}
     - {ns: service, key: install-root-hash, kind: hash, gate: stop}
@@ -190,7 +190,7 @@ dns:
     # Extra domains every internal name answers under besides the base domain: a zoned
     # attachment name as <host>.<suffix>, every other name with its relative part.
     suffixes: {type: list, default: []}
-    # home-fix-a: the resolvers this service forwards to; a provider host asks these and never
+    # The resolvers this service forwards to; a provider host asks these and never
     # itself (servers.resolvers).
     upstreams: {type: list, default: []}
 
@@ -211,7 +211,7 @@ smb:
   exports: smb
   # Every enabled person has an SMB account here, whatever the access rules say.
   persons: true
-  # home-fix-a: the account's password, one per person and service; generated, or imported
+  # The account's password, one per person and service; generated, or imported
   # before the first gate (`fundament secret put`) where a live passdb exists. The role that
   # sets it reads it; nothing rotates a live login unless this slot is rotated.
   secrets:
@@ -231,7 +231,7 @@ reverse-proxy:
     http: {port: 80, proto: tcp}
     https: {port: 443, proto: tcp}
   units: [nginx.service]
-  # A publication's `via` names a service of a type with this flag (home-fix-a): the product's
+  # A publication's `via` names a service of a type with this flag: the product's
   # proxy role answers this type; a site's own proxy type sets the flag and its role reads the
   # same publications through the site_publications binding.
   proxy: true
@@ -248,7 +248,7 @@ acme-issuer:
   endpoints: {}
   units: [acme-run.service]
   # What the ACME client's DNS hook reads, variable name to value: the one place the DNS
-  # credential reaches a host (edge/acme.md, trap 1).
+  # credential reaches a host.
   secrets:
     - {ns: service, key: dns-env, kind: record, gate: stop}
   params:
@@ -297,15 +297,15 @@ dashboards:
   endpoints:
     http: {port: 3000, proto: tcp}
   units: [grafana-server.service]
-  # lab-fix-a: it signs its users in itself (OIDC where an idp exists, else its own accounts), so
+  # It signs its users in itself (OIDC where an idp exists, else its own accounts), so
   # a publication at a path behind the proxy's TLS takes `auth: none`: no second gate.
   own_auth: true
-  # google-sso: an OIDC client of the site's issuer; its role map reads the groups.
+  # An OIDC client of the site's issuer; its role map reads the groups.
   # Grafana's generic provider answers at /login/generic_oauth, its google one at
   # /login/google. Its sessions end by its admin API (offboarding).
   sso: {protocol: oidc, callback: /login/generic_oauth, google_callback: /login/google,
         groups: true, backchannel_logout: false, session_revoke: {by: login}}
-  secrets:  # the server's own admin (observability/dashboards.md 2)
+  secrets:  # the server's own admin
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
 
 log-store:
@@ -329,7 +329,7 @@ log-source:
         params:
           # Two skipped runs of the hourly timer, jitter included.
           log_pull_stale_seconds: {type: int, default: 10800}
-  # The sink pulls the directory over rrsync, read-only (observability/logs.md 3.4).
+  # The sink pulls the directory over rrsync, read-only.
   command_accounts:
     log-pull:
       # The distribution's binary (rsync's restricted wrapper), so an absolute path.
@@ -346,7 +346,7 @@ mesh-peer:
   units: []
   params:
     provider: {type: str}
-    # home-fix-b: the segments this peer routes for the mesh, and whether it is the mesh's
+    # The segments this peer routes for the mesh, and whether it is the mesh's
     # exit toward the internet; either turns forwarding on. The mesh assigns the routes
     # to the peer in its own management; the peer's mesh address is the client's, a fact
     # the role reports and no attachment.
@@ -425,7 +425,7 @@ idp:
   tier: identity
   own_auth: true
   trusts_proxy: true
-  # Keycloak serves plain HTTP (lab-fix-d): a reverse-proxy service terminates TLS in front
+  # Keycloak serves plain HTTP: a reverse-proxy service terminates TLS in front
   # of it, and its management port (health, metrics) stays on the host's own segments.
   tls_front: true
   private_endpoints: [management]
@@ -453,7 +453,7 @@ idp:
         max: {type: str}
         idle: {type: str}
     offline_max: {type: str}
-    # Counts and seconds of the engine's lockout (auth-policy.md 2).
+    # Counts and seconds of the engine's lockout.
     brute_force:
       type: record
       default: {}
@@ -470,7 +470,7 @@ idp:
       default: {}
       fields:
         expiry_days: {type: int, default: 14}
-    # Seconds; a directory lookup without timeouts hangs the login (federation.md trap 4).
+    # Seconds; a directory lookup without timeouts hangs the login.
     federation:
       type: record
       default: {}
@@ -509,7 +509,7 @@ idp:
     verbs: [id]
     units: [fundament-idp.service]
 
-# step-ca: the site's online signer under the site CA (doc/identity.md, the site CA chain).
+# The site's online signer under the site CA (doc/identity.md, the site CA chain).
 # Its key and certificate are an intermediate the root signs on the controller
 # (site/ca/intermediate); the root never leaves the controller. A person's device signs in at
 # the site's issuer for a first certificate (provisioner `login`) and renews by mTLS; `acme`
@@ -656,7 +656,7 @@ topology-exporter:
   observability:
     dashboards: [network-topology-live]
 
-# dns-zone: names a source fills between two converges (hosts a cloud provider runs).
+# Names a source fills between two converges (hosts a cloud provider runs).
 dns-zone:
   description: A zone a source fills, served authoritatively by its host; the site's resolvers forward it there.
   endpoints:
@@ -677,7 +677,7 @@ dns-zone:
     # A static source's records: {name, type, value}, name relative to the zone.
     records: {type: rows, default: []}
 
-# fundament.edge, site-roles: the chat server; its own installer and nginx answer 443, it signs
+# fundament.edge: the chat server; its own installer and nginx answer 443, it signs
 # its users in at the site's issuer, and its backup is its own dump (the restore block).
 zulip:
   description: A Zulip chat server; its nginx answers 443 itself.

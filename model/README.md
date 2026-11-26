@@ -173,9 +173,9 @@ reads only the active ones (`active_types`, `active_classes`).
 
 `profiles.yml`, both layers: `phases` (the product's only, exactly
 `os`, `access`, `identity`, `storage`, `service`, `observe`, `harden`),
-`profiles: name -> [{role, phase, tags?, when?, after?, why?, bind?, os?}]`
-(`bind` a name or a list of names; a
-site adds new names only) and `classes: <class> -> {params}`: in the
+`profiles: name -> {description, rows: [{role, phase, tags?, when?, after?, why?, bind?, os?}]}`
+(`bind` a name or a list of names; a site adds new names only, and its profile may omit
+`description` or be the row list alone) and `classes: <class> -> {params}`: in the
 product layer the product's class values (product classes), in a site
 layer the site's class values (any class), `<role>.<option>` keys. A row's
 `role` is in the role catalogue; `when` is a key of `PREDICATES` in

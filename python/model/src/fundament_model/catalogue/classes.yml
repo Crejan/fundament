@@ -9,18 +9,18 @@ managed:
   profiles: {debian: [base, storage, network-machine, observability],
              ubuntu: [base, storage, network-machine, observability],
              rhel: [base, storage, observability]}
-  # The controller's automation key, root's on every host (base/baseline.md 2); pinned:
-  # hosts trust its public half, so `put --replace` is refused (decision 53).
+  # The controller's automation key, root's on every host; pinned: hosts trust its
+  # public half, so `put --replace` is refused.
   secrets:
     - {ns: site, key: automation-key, kind: blob, gate: generate, generator: ssh-key,
        pinned: true}
-  # The diag dispatcher's agent entrance (observability/diag.md 3, decisions 23 and 29),
+  # The diag dispatcher's agent entrance,
   # on the hosts that run sshd. Its reach is the site's: policy.yml command_callers names
   # the callers' source; until it does, the account is inactive.
   # The pending-update collector runs in the slow tier; the unseal gauge is written at
-  # converge by disk_encryption. The rule packs are observability's (decision 23 (4)).
+  # converge by disk_encryption. The rule packs are observability's.
   observability:
-    # step-ca: every certificate and CRL a role drops into the watch directory, its expiry.
+    # Every certificate and CRL a role drops into the watch directory, its expiry.
     collectors: [{name: updates, tier: slow, entry: fundament-updates-collect},
                  {name: certificates, tier: slow, entry: fundament-cert-expiry}]
     rules:
@@ -50,7 +50,7 @@ managed:
     dashboards: [network-topology, os-updates, smart-health, cloud-backup]
   command_accounts:
     diag-agent:
-      # Where the diag package links its entrance (its README, step 2).
+      # Where the diag package links its entrance.
       command: /usr/local/sbin/diag-dispatch agent
       from: site
       # A year: the key rotates with the yearly maintenance, and a leaked one dies on its own.
@@ -114,7 +114,7 @@ workstation:
       brings:
         - limits: {rtprio: 90, nice: -20, memlock: unlimited}
   # fundament.linux: the MOK pair per host, which a site points at one key with shared_slots,
-  # and the password MokManager asks for at the import (enroll 3.10). No generator: the
+  # and the password MokManager asks for at the import. No generator: the
   # certificate must be the key's.
   secrets:
     - {ns: host, key: dkms-mok-key, kind: blob, gate: stop}
@@ -143,7 +143,7 @@ realtime:
     flavour: realtime
     cmdline: {add: [nosmt, processor.max_cstate=0, skew_tick=1, tsc=reliable, rcu_nocb_poll]}
 
-# site-roles: a machine a GigE Vision camera streams into.
+# A machine a GigE Vision camera streams into.
 camera-host:
   description: A machine GigE Vision cameras stream into; the vendor SDK and the camera ports' tuning.
   kinds: [machine]
@@ -185,7 +185,7 @@ firewall:
   kinds: [appliance]
   profiles: [firewall]
   # The appliance's API pair, root hash, config push key and an optional firmware
-  # subscription (network/firewall.md 2).
+  # subscription.
   secrets:
     - {ns: host, key: api-key, kind: text, gate: generate, generator: token}
     - {ns: host, key: api-secret, kind: text, gate: generate, generator: token}

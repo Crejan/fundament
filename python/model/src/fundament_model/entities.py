@@ -455,6 +455,7 @@ class Catalogue:
     cpus: dict[str, Cpu] = field(default_factory=dict)
     phases: tuple[str, ...] = ()
     profiles: dict[str, tuple[ProfileRow, ...]] = field(default_factory=dict)
+    profile_descriptions: dict[str, str] = field(default_factory=dict)  # a site's may lack one
     # Class values of role options: the product's (product classes) and the site's (any).
     class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
     site_class_params: dict[str, dict[str, Any]] = field(default_factory=dict)

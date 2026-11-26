@@ -1,4 +1,4 @@
-# The operating systems the product stands behind (decision 72). A site's catalogue/os.yml
+# The operating systems the product stands behind. A site's catalogue/os.yml
 # adds its own; a key in neither is refused.
 # families: the shipped collection that supports the family, if any, and the distributions a
 # host of it may report (ansible_facts['distribution']).
