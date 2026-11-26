@@ -65,7 +65,10 @@ group.
   the file's content to the person out of band (in person or by a channel the site trusts),
   then the file removed. There is no first-login change: the stored value is the password,
   and a `passwd` on a host is undone by the next converge. SSH takes no password, so a
-  `login: password` person logs in at a console or desktop.
+  `login: password` person logs in at a console or desktop. A person with `login: key` or
+  `none` has the password field locked on every host: the first converge with this release
+  removes a password set by hand on a host for such a person, so a site that relies on one
+  gives the person `key+password` or `password` first.
 - **Operator, directory:** the product creates no person's user in the directory and names no
   procedure for it. Memberships are by hand, `ipa group-add-member`
   ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand));

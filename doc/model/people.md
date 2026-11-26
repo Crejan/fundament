@@ -52,7 +52,7 @@ What differs, per backend:
 | a person row's `groups` | required: the row is the membership's home | refused: memberships are the directory's, added by hand (`ipa group-add-member`) | refused: the provider's; `identity.onboard` adds the profile's groups |
 | who creates the person's user | `fundament.linux.local_accounts` at each converged host's converge, where the host's access admits the person | no product step | `fundament play SITE identity.onboard -e person=<login>` |
 | keys | the row's keys, written by `local_accounts` to `/etc/ssh/admin_keys/<login>` | no product step writes a person's keys to the directory | the row's keys, written to the provider by `identity.onboard` |
-| password | the slot `person/<login>/password` is generated where `login` uses a password; no role sets it on a host | the slot `initial-password` is generated; no product step sets it in the directory | `identity.onboard` sets `initial-password` as the user's first password |
+| password | the slot `person/<login>/password` is generated where `login` uses a password; `local_accounts` sets it at every converge on each host whose access admits the person, and locks the password field of every other person there ([Local users](#local-users)) | the slot `initial-password` is generated; no product step sets it in the directory | `identity.onboard` sets `initial-password` as the user's first password |
 | grants | one sudoers drop-in by `local_accounts` | the directory's sudo rules, by `freeipa_server`; a grant to a command account is a local drop-in by `admin_keys` | one sudoers drop-in by `fundament.linux.ldap_client` |
 
 Slots per backend: [secrets.md#person-and-account-slots](secrets.md#person-and-account-slots).
@@ -449,6 +449,10 @@ its slot refs:
   host that holds the account only because it serves persons sets none.
   Every other person on the host has the password field locked: key login
   stays, a password set by hand on the host is gone at the next converge.
+  This holds from the first converge with this release: a site whose
+  persons use a password set by hand on a host gives each such person a
+  password login method (`password` or `key+password`) first, then hands
+  over the stored value.
   SSH never takes a password, so a `password` person logs in at a console
   or desktop only.
 
