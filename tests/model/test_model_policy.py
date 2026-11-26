@@ -118,8 +118,8 @@ def test_reject_blocks_before_allow(copy):
 
 def test_a_source_address_that_cannot_reach_the_target_is_left_out(copy):
     """A class's host on a segment without a gateway row admits that address only toward a
-    destination on the segment; a tunnel address and a public uplink's stay. Host rules, router rules, atoms and
-    the export read one expansion (`destinations.flow_sources`)."""
+    destination on the segment; a tunnel address and a public uplink's stay. Host rules,
+    router rules, atoms and the export read one expansion (`destinations.flow_sources`)."""
     copy.append("segments.yml", "fieldbus: {role: internal, prefix: 203.0.113.64/26}\n")
     copy.write("attachments/fieldbus.yml", {5: {"owner": "desk1", "interface": "eb0",
                                                 "static": True}})
