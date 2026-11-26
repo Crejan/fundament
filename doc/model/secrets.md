@@ -2,12 +2,38 @@
 
 *Explanation.*
 
+A **slot** is a secret a catalogue entry declares for the entities it applies to,
+with its contract: kind, gate, generator, required, replace, pinned. A **ref** is
+the one name of one secret, derived from a slot and one entity
+(`host/<host>/ssh-host-key`); the store holds values under refs only. The **gate**
+says what phase 0 of a run does when a ref of the run has no value: `stop` stops
+the run, `generate` makes the value, `mint` leaves it to the play that creates it.
+
 What the model tells the secret store: which secrets exist (slots), under
 which ref each lives, which entities exist, and which refs point at others.
 The store side (refs, kinds, gates, generators) is
 [../secret-store/index.md](../secret-store/index.md); the schema of the
 slot rows is [model/README.md#secret-slots](../../model/README.md#secret-slots).
 Derivation is `secret_slots.py`; the view `secret_site.py`.
+
+## Who makes a value, where it goes
+
+| Gate | Kind | Who makes the value | Public half, where committed |
+|---|---|---|---|
+| `generate` | `text` (`password`, `token`) | the gate of a converge, or the operator's `fundament secret init` | none |
+| `generate` | `text` (`wireguard`), `blob` (`ssh-key`, `ssh-ca`), `record` (`x509-ca`) | the gate, or `init`; the operator's `put` where the live key must be kept | `<site>/public/<ref>.pub`, written by the store, committed by the operator |
+| `stop` | any | the operator, `fundament secret put --from-file`, or `import` when migrating | only where the slot names a pair generator: written by `put`, committed by the operator |
+| `mint` | `record`, `blob` | the play or role that creates it on its target, through `fundament.core.secret_put` | only where the minter derives one (the online signer's certificate) |
+
+Every value lives in the store on the controller, in the provider its ref routes to
+(`site.yml` `secrets`, [../secret-store/index.md#routes-and-limits](../secret-store/index.md#routes-and-limits));
+a public half lives in the site repository. The gate writes halves into the site
+checkout's `public/`, so a converge that generated one leaves a file to commit. A value
+is read by a converge whose run holds the ref ([The slots of a run](#the-slots-of-a-run)),
+in a role of a host whose scope holds it ([The slots of a host](#the-slots-of-a-host)),
+through the secret lookup; the site CA's refs only by `fundament.core.site_ca_sign` in
+the controller process ([The site CA](#the-site-ca)). `fundament secret SITE slots` lists
+every slot with ref, kind, gate, generator and public file, without opening the store.
 
 ## Slots are catalogue data
 
@@ -112,7 +138,7 @@ login. Further:
   is a consumer relation the server theme adds. The store keeps the value
   after the join; the directory clears the one-time password when it
   issues the keytab, so the stored value works only while an entry is
-  armed ([../identity/index.md#boundary-with-the-server-theme](../linux.md#identity_client));
+  armed ([../linux.md#identity_client](../linux.md#identity_client));
 - per account of a cloud provider its credential, imported, in place of one
   token per provider; per estate the node login key and the notifier
   credential ([cloud.md](cloud.md));
@@ -173,18 +199,18 @@ the specification it comes from, are `catalogue/service-types.yml` and
 
 - A person on a local site has one login slot, `password`, generated (the
   person must be told it): the password itself, where the person's `login`
-  uses a password. The crypt hash derives from it at converge and is never
-  stored.
+  uses a password. No product role reads it: `local_accounts` sets no
+  password.
 - A service type may declare a slot with `ns: person` and `{service}` in its
   key: one slot per enabled person and service of the type, in the scope of
   the service's providers (`secret_slots.person_type_refs`). The product's
   `smb` declares `smb-password/{service}`, generated: the SMB account's
-  password, read by the role that sets it, rotated only when that slot is;
-  a live passdb is imported into it before the first gate (`fundament
+  password. No product role reads it; the product has no SMB role. A live
+  passdb is imported into it before the first gate (`fundament
   secret put person/<login>/smb-password/<service>`), and the gate generates
   only what is missing. A `persons: true` type derives no second login
   password.
-- A person on a directory site has the people unit's slots: the initial
+- A person on a directory site has these slots: the initial
   password, typed by hand and so generated in the grouped alphabet; the
   bundle salt that keeps a rebuilt certificate bundle byte-stable (not
   secret); the certificate set, a `record` of key, certificate and CA
@@ -205,20 +231,23 @@ the specification it comes from, are `catalogue/service-types.yml` and
 - On either backend, a person whose profile switches on the `cloud`
   delivery's `automation_key` parameter and who belongs to an estate taking
   automation keys has `automation-key` and `automation-key-previous`
-  (mint, optional; the rotation writes them). Two slots, not slot
-  generations: a rotation keeps exactly one predecessor while nodes still
-  accept it, and two fixed refs say that without a generation mechanism in
-  the store. Membership is by the estate's group: the person's `groups`
+  (mint, optional). Two slots, not slot generations: one predecessor kept
+  while nodes still accept it, said by two fixed refs without a generation
+  mechanism in the store. No product role or playbook writes either.
+  Membership is by the estate's group: the person's `groups`
   on a local site, the groups the person's profile seeds on a directory
   site; another estate's keys make no slot.
 - An account's slots depend on its kind and `auth` (a password for a bind
   account that authenticates by password, a minted keytab for a service
   account using one). A secret-backed auth with no row for the kind is
-  refused; `pubkey` or no auth derives no slot; a shared password rotates with its `known_by` group
+  refused; `pubkey` or no auth derives no slot. A shared account's
+  `known_by` names the group to tell when its password changes; the query
+  `people.known_by` exists, and nothing calls it
   ([people.md#accounts](people.md#accounts)).
-- Every mint slot keeps `replace` false: no row of `slots.yml` sets it. A
-  minted value is rotated by deleting the ref and re-running the play
-  that mints it, never by a play overwriting it
+- Three mint rows set `replace: true`, so the play that mints them may
+  overwrite a present value: `person/<login>/certificate`,
+  `site/certificate/<name>` and `site/ca/intermediate`. Every other mint slot
+  keeps `replace` false: its value changes only after the ref is deleted
   ([../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates)).
 - A command account has the caller's SSH key, generated; the account host
   installs its public half with `from=` and the expiry
@@ -327,6 +356,53 @@ It is a derivation from the model, so the runner and the converge's
 pre-flight call the same function and compare the results
 ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)). A
 limited run so creates values and public halves for its own hosts only.
+
+## Rotation
+
+What the product offers to replace a stored value. The store commands are the
+operator's: an agent never runs `fundament secret` (but `slots`), and hands the
+operator the exact commands, with the site directory, the ref and what to commit
+([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
+`rm` and `put --replace` ask for the ref typed back on a terminal.
+
+The commands, on a ref that already has a value
+([../secret-store/cli.md](../secret-store/cli.md)):
+
+- `fundament secret SITE rm REF`: removes the value and its public file.
+- `fundament secret SITE put REF --from-file FILE --replace`: replaces the value, and the
+  public half for a slot with a pair generator; refused on a `pinned` slot (exit 2).
+- `init` is create-only: refused while the ref has a value, and on a `stop` or `mint`
+  slot.
+- `put` without `--replace` is create-only: refused while the ref has a value.
+- `import` skips a ref that has a value (`exists, skipped`) and refuses a public file
+  that differs.
+- The gate of a converge fills a `generate` ref only while it is empty.
+
+Per gate:
+
+- **`generate`.** `rm`, then `init` or the next converge's gate makes a new value; or
+  `put --replace` with one the operator made. Commit `public/` where the slot has a pair.
+  The next converge of a host whose scope holds the ref hands the role the new value;
+  whether the role applies it to the running service is the role's, and the product
+  names no per-slot steps.
+- **`generate`, pinned.** `site/automation-key`: the one documented procedure,
+  [../linux.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key)
+  (add the new public key by hand, `rm`, `put`, commit, converge). `site/ca/approvals`:
+  no procedure; the refusal message names the automation key's steps.
+- **`stop`.** `put --replace`, or `rm` then `put`. No per-slot steps.
+- **`mint`.** The play that mints writes a new value: a keytab after `rm` and a converge
+  of the directory server (`ipa-getkeytab` voids the old one); a person's certificate
+  with `fundament play SITE identity.rotate_certificate` (revokes, then reissues); the
+  online signer with `identity.ca_intermediate`, which renews it when due
+  ([../identity.md](../identity.md)).
+
+Not offered:
+
+- No rotation of the disk passphrase, a LUKS volume's key, a pool's file key, or a
+  managed host's `ssh-host-key`.
+- No rotation of a person's `automation-key`: nothing writes the two slots.
+- No step tells the `known_by` group of a shared account.
+- No overlap slot for a pinned value: the automation key's procedure is by hand.
 
 ## What a site provides
 

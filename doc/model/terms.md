@@ -94,9 +94,9 @@ Field lists: [model/README.md](../../model/README.md).
 | entitlement | a group tier: a right held person by person | [groups.md#the-three-tiers](groups.md#the-three-tiers) |
 | entity | one declared thing of a site | [Base terms](#base-terms) |
 | estate | one booking deployment | [cloud.md#booking-estates](cloud.md#booking-estates) |
-| finding | what loads but a converge refuses, or a reader should see | [loading.md#in-order](loading.md#in-order) |
+| finding | what loads but a converge refuses, or a reader should see | [findings.md#the-three-outcomes](findings.md#the-three-outcomes) |
 | flow | a declared or derived allow or deny from a source to a target | [policy.md](policy.md) |
-| gate (slot) | what an absent slot does in phase 0: `stop` or `generate` | [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates) |
+| gate (slot) | what an absent slot does in phase 0: `stop`, `generate` or `mint` | [secrets.md](secrets.md) |
 | grant | a sudo rule: who may run which commands as whom, on which hosts | [people.md#grants](people.md#grants) |
 | group tier | `role`, `entitlement` or `builtin` | [groups.md#the-three-tiers](groups.md#the-three-tiers) |
 | hardware profile | a site row of board facts a host names in `hardware` | [catalogue.md#hardware-profiles-are-site-rows](catalogue.md#hardware-profiles-are-site-rows) |
@@ -106,7 +106,7 @@ Field lists: [model/README.md](../../model/README.md).
 | `hub_only` | a hub a limited run adds: phase 0 and its tier play, no role | [../converge/index.md#targets-and-hubs](../converge/index.md#targets-and-hubs) |
 | identity group | a row of `identity.yml` `groups` | [groups.md](groups.md) |
 | interface | a host's network interface, from its `interfaces` table | [hosts.md#interfaces](hosts.md#interfaces) |
-| load problem, load refusal | a problem of load stages 0 to 7: the load fails; the two words name one thing, as does "refused at load" | [loading.md#the-stages](loading.md#the-stages) |
+| load problem, load refusal | a problem of load stages 0 to 7: the load fails; the two words name one thing, as does "refused at load" | [findings.md#the-three-outcomes](findings.md#the-three-outcomes) |
 | load stage | one of the nine named stages of `load_site` | [loading.md#the-stages](loading.md#the-stages) |
 | login | a person's name, the Unix login on every host | [people.md#a-persons-name-is-the-login](people.md#a-persons-name-is-the-login) |
 | managed host | a host with the class `managed` | [Base terms](#base-terms) |
@@ -134,7 +134,7 @@ Field lists: [model/README.md](../../model/README.md).
 | public half | the public part of a secret, written under `public/` | [../secret-store/index.md#public-halves](../secret-store/index.md#public-halves) |
 | query | a pure function of the loaded site | [loading.md#queries-over-a-loaded-site](loading.md#queries-over-a-loaded-site) |
 | realm member | a directory site's host with a class carrying the directory client | [inventory.md#realm-members](inventory.md#realm-members) |
-| ref | the one name of a secret | [../secret-store/index.md#refs](../secret-store/index.md#refs) |
+| ref | the one name of a secret | [secrets.md](secrets.md) |
 | relation | one thing an implicit flow admits | [Base terms](#base-terms) |
 | release pin | `site.yml` `release`, the major.minor a site is written against | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) |
 | role | an Ansible role of a collection, with its declared options | [roles.md#a-parameter-is-declared-once-at-its-role](roles.md#a-parameter-is-declared-once-at-its-role) |
@@ -147,7 +147,7 @@ Field lists: [model/README.md](../../model/README.md).
 | site | one directory of a site repository | [Base terms](#base-terms) |
 | site CA | the site's own X.509 and SSH CA in the secret store | [secrets.md#the-site-ca](secrets.md#the-site-ca) |
 | site role | a site's own role, run on its hosts | [site-roles.md#what-a-site-role-is](site-roles.md#what-a-site-role-is) |
-| slot | what a catalogue entry declares and refs derive from | [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates) |
+| slot | what a catalogue entry declares and refs derive from | [secrets.md](secrets.md) |
 | snapshot (run) | the read-only copy of the pinned site commit every reader of a run reads | [../converge/index.md#the-snapshot](../converge/index.md#the-snapshot) |
 | source group | a `policy.yml` `groups` row: segments, hosts, groups | [model/README.md#policyyml](../../model/README.md#policyyml) |
 | target (flow) | what a flow admits to: a service or a segment | [policy.md#targets](policy.md#targets) |

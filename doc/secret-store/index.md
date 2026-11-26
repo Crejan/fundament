@@ -8,6 +8,13 @@ bytes only, and refs, kinds, slots and generators live above it. Providers:
 [providers.md](providers.md). The command: [cli.md](cli.md). The Ansible face:
 [ansible.md](ansible.md).
 
+A ref is the one name of a secret ([Refs](#refs)). A slot is what a catalogue
+entry declares, the contract (kind, gate, generator) every ref derived from it
+holds ([Slots and gates](#slots-and-gates)). The gate says what phase 0 of a run
+does when the slot's ref has no value: `stop`, `generate` or `mint`. How the
+model derives slots and refs, per gate who makes the value and how it is
+rotated: [../model/secrets.md](../model/secrets.md).
+
 ## The agent boundary
 
 Nothing in the store tells an agent from a person: whoever can run `fundament
@@ -113,7 +120,7 @@ keychain account unchanged. Examples: `host/web1/ssh-host-key`,
 `service/idp/admin-password`, `site/licence`.
 
 Segment, route and kind patterns match the whole value
-([../model/index.md#whole-name-patterns](../model/index.md#whole-name-patterns)).
+([../model/loading.md#whole-name-patterns](../model/loading.md#whole-name-patterns)).
 
 Prefixes (for routes and `list`) match on whole segments: `host/web1` holds
 `host/web1/ssh-host-key`, not `host/web10/...`.
@@ -174,7 +181,9 @@ from `secret put --replace` (exit 2). It is for a value whose public half
 hosts already trust, where a swap in one step leaves a key no host
 accepts and no login to deliver the new one with. The catalogue pins
 `site/automation-key`
-([../base/admin_keys.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key)).
+([../linux.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key))
+and the approvals CA `site/ca/approvals`; the message names the automation
+key's procedure for both.
 A pointer shares the attribute with its owner like every other slot
 field. `rm` and a create-only `put` stay open, so the procedure goes
 through them; without its first step they are the same lockout, which
