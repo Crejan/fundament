@@ -4,13 +4,14 @@ site roles' check and the release pin as findings (exit 1), nothing to report (e
 from __future__ import annotations
 
 import importlib
+import json
 import shutil
 from pathlib import Path
 
 import pytest
 
+from fundament_cli import acknowledged, layout
 from fundament_cli import check as check_cmd
-from fundament_cli import layout
 from fundament_cli.converge import release
 from fundament_model import load_site
 from fundament_model.policy_lock import LOCK_FILE, lock_text
@@ -175,3 +176,32 @@ def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
 def test_no_such_directory_is_refused(tmp_path, capsys):
     assert check_cmd.main([str(tmp_path / "nowhere")]) == 2
     assert "no such directory" in capsys.readouterr().err
+
+
+def test_an_acknowledged_finding_prints_apart_and_still_exits_1(site, capsys):
+    """acknowledged.yml silences nothing: the line prints as `acknowledged:` with its reason,
+    the exit stays 1, an entry no line matches is news, and an entry without a reason refuses
+    the check."""
+    (site / LOCK_FILE).unlink()
+    shutil.rmtree(site / "doc")
+    assert check_cmd.main([str(site)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    taken, kept = lines[0], lines[1]
+    ack = site / acknowledged.FILE
+    ack.write_text(f"- finding: {json.dumps(acknowledged.text(taken))}\n"
+                   "  reason: the site moves to a lock next quarter\n"
+                   "  since: 2026-01-05\n")
+    assert check_cmd.main([str(site)]) == 1
+    out, err = capsys.readouterr()
+    assert out.splitlines()[0] == \
+        f"acknowledged: {taken} (reason: the site moves to a lock next quarter)"
+    assert kept in out.splitlines()[1:]
+    assert err.strip() == f"check example: {len(lines) - 1} new, 1 acknowledged"
+    ack.write_text(ack.read_text() + "- finding: gone\n  reason: fixed since\n")
+    assert check_cmd.main([str(site)]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[-1] == "acknowledged.yml: no such finding any more: gone"
+    ack.write_text(ack.read_text() + "- finding: other\n  reason: ''\n")
+    assert check_cmd.main([str(site)]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and "acknowledged.yml entry 3: no reason" in err

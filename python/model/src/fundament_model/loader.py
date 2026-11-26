@@ -322,6 +322,8 @@ CATALOGUE_DIR = "catalogue"
 # suffix, so the layout check passes it, and the loader never reads it. The same command's
 # `policy.proposed.yml` (UNREAD_FILES) is named here so the layout check passes it; it is
 # never read either: proposed rows apply only once accepted into policy.yml.
+# ACKNOWLEDGED_FILE is `fundament check`'s record of acknowledged findings: never read by the
+# load; the check reads it to tell new lines from acknowledged ones.
 # COLLECTIONS has its own check (`site_role_problems`), run by the converge, not here.
 # DOC_DIR holds the site's hand-written pages (`fundament doc` copies them): named, never read.
 DOC_DIR = "doc"
@@ -332,7 +334,8 @@ LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
     f"{CATALOGUE_DIR}/{HARDWARE_DIR}": (None, ()),
 }
 _YAML_SUFFIXES = (".yml", ".yaml")
-UNREAD_FILES = (PROPOSED_FILE,)
+ACKNOWLEDGED_FILE = "acknowledged.yml"
+UNREAD_FILES = (PROPOSED_FILE, ACKNOWLEDGED_FILE)
 
 
 def _links(site_dir: Path) -> list[str]:

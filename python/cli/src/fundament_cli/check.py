@@ -6,9 +6,12 @@ findings (what loads but a converge refuses, `finding:`; and a `policy.lock` tha
 or differs from the model's rule set, which no converge refuses), the problems of the site's own
 roles (the tree and surface check the converge runs, over `<site>/collections` or the shared
 `site_roles` directory, `role:`), the release pin (`release:`) and the site's hand-written
-pages against their fixed layout (`layout:`, `fundament_cli.layout`). Exit 0 with no finding, 1
-with findings, 2 refused. `--roles-out` writes the site's role catalogue, as
-`fundament-catalogue-roles --site --out` does, when the roles pass.
+pages against their fixed layout (`layout:`, `fundament_cli.layout`). A line the site's
+`acknowledged.yml` names prints as `acknowledged:` with its reason, before the new ones, and an
+entry no line matches is a new line (`fundament_cli.acknowledged`). Exit 0 with no line, 1 with
+any, acknowledged or not, 2 refused. `--roles-out` writes the site's role catalogue, as
+`fundament-catalogue-roles --site --out` does, when the roles pass. `--acknowledge-template`
+prints the new lines as entries of `acknowledged.yml` with an empty reason instead.
 
 No boundary here: this is the working tree's check, the converge checks the commit. The
 site is the argument resolved against the working directory, or the nearest `site.yml` at or
@@ -28,7 +31,7 @@ from fundament_model.site_roles import tree_problems
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import site_directory
 
-from . import layout
+from . import acknowledged, layout
 from .converge import release
 from .converge.errors import FAILED, OK, USAGE
 
@@ -40,6 +43,9 @@ def parser() -> argparse.ArgumentParser:
                    help="the site directory (default: the nearest site.yml at or above .)")
     p.add_argument("--roles-out", metavar="FILE", type=Path,
                    help="write the site roles' catalogue here when they pass")
+    p.add_argument("--acknowledge-template", action="store_true",
+                   help=f"print the new lines as {acknowledged.FILE} entries with an empty "
+                        "reason, to fill in; writes no file")
     return p
 
 
@@ -96,13 +102,26 @@ def main(argv: list[str] | None = None) -> int:
         site_dir, refusals, findings = None, [str(exc)], []
     else:
         refusals, findings = check(site_dir, args.roles_out)
+    found = acknowledged.Review(findings, [])
+    if site_dir is not None and not refusals:
+        try:
+            found = acknowledged.review(findings, acknowledged.entries(site_dir))
+        except ModelError as exc:
+            refusals, found = list(exc.problems), acknowledged.Review([], [])
     for line in refusals:
         print(line, file=sys.stderr)
-    for line in findings:
-        print(line)
+    if args.acknowledge_template:
+        print(acknowledged.template(found.new), end="")
+    else:
+        for line, reason in found.acknowledged:
+            print(acknowledged.printed(line, reason))
+        for line in found.new:
+            print(line)
     if refusals:
         outcome = f"refused ({len(refusals)} problem(s))"
+    elif found.acknowledged:
+        outcome = f"{len(found.new)} new, {len(found.acknowledged)} acknowledged"
     else:
-        outcome = f"{len(findings)} finding(s)" if findings else "ok"
+        outcome = f"{len(found.new)} finding(s)" if found.new else "ok"
     print(f"check {site_dir.name if site_dir else '-'}: {outcome}", file=sys.stderr, flush=True)
-    return USAGE if refusals else FAILED if findings else OK
+    return USAGE if refusals else FAILED if found.new or found.acknowledged else OK
