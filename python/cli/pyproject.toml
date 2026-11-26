@@ -67,3 +67,7 @@ exclude = ["**/__pycache__"]
 # `release.collection_root()` finds it as package data; a source checkout uses collections/.
 [tool.hatch.build.targets.wheel.force-include]
 "../../collections/ansible_collections" = "fundament_cli/collections/ansible_collections"
+
+# And the product's hand-written docs, which `fundament doc` copies into a site's tree:
+# hatch_build.py lists them, `release.doc_root()` finds them.
+[tool.hatch.build.targets.wheel.hooks.custom]

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,8 +20,9 @@ import yaml
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
+from fundament_cli import doc
 from fundament_cli.converge import release
-from fundament_model import product_catalogue
+from fundament_model import load_site, product_catalogue
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = "fundament_cli/collections/ansible_collections/fundament/core"
@@ -123,6 +125,40 @@ def test_the_wheel_carries_the_core_collection(wheel):
                  "plugins/action/preflight.py"):
         assert f"{CORE}/{path}" in names, path
     assert not [n for n in names if "__pycache__" in n]
+
+
+def test_the_wheel_carries_the_product_docs(wheel):
+    """The hand-written pages and the schema file they link; never `doc/generated/`."""
+    with zipfile.ZipFile(wheel) as archive:
+        names = set(archive.namelist())
+    for path in ("doc/operate/index.md", "doc/model/index.md", "model/README.md"):
+        assert f"fundament_cli/product/{path}" in names, path
+    assert not [n for n in names if n.startswith("fundament_cli/product/doc/generated/")]
+
+
+DOC_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); "
+             "from fundament_cli.converge import release; print(release.doc_root())")
+
+
+def test_fundament_doc_links_the_task_pages_of_the_packaged_docs(wheel, tmp_path):
+    """Installed, the docs root is the wheel's; the tree carries its pages under product/,
+    the handbook links the task pages, and no link leads into a generated/ the tree lacks."""
+    site_packages = tmp_path / "site-packages"
+    with zipfile.ZipFile(wheel) as archive:
+        archive.extractall(site_packages)
+    r = subprocess.run([sys.executable, "-c", DOC_PROBE, str(site_packages)],
+                       capture_output=True, text=True, check=True,
+                       env={"PATH": os.environ["PATH"]})
+    root = Path(r.stdout.strip())
+    assert root == site_packages / "fundament_cli" / "product" / "doc"
+    site_dir = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
+    pages = doc.pages(load_site(site_dir), site_dir, [], ROOT / "collections", root)
+    assert "[Add a host](product/operate/add-host.md)" in pages["index.md"]
+    assert "product/site-model.md" in pages
+    assert "](../../model/README.md" not in pages["product/model/index.md"]
+    assert "](../../reference/roles/index.md)" in pages["product/model/index.md"]
+    assert not [p for p, text in pages.items() if p.startswith("product/")
+                and "generated/" in "".join(re.findall(r"\]\(([^)]*)\)", text))]
 
 
 def test_an_installed_release_finds_its_collection_as_package_data(wheel, tmp_path):

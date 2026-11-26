@@ -8,15 +8,17 @@ working directory. Each generator renders from the loaded site alone, sorted, so
 builds is a diff of two models. The start page is the site's handbook (`handbook`): what the
 site is, its hosts by tier, the secret slots, the operations and the findings by source. The
 site's own pages (every Markdown file beside `site.yml`, and `doc/`) are copied as they are and
-linked from it; so are the product's docs under `product/`, where they are at hand. With
-`--reference-only` no site is read: the roles, playbooks and catalogue of the release, for a
-reader whose site does not load yet. Exit 0, 2 when the site does not load or the build fails.
+linked from it; so are the release's own docs under `product/` (`release.doc_root()`: the
+wheel carries them), their links pointed at the tree's pages. With `--reference-only` no site
+is read: the roles, playbooks and catalogue of the release, for a reader whose site does not
+load yet. Exit 0, 2 when the site does not load or the build fails.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 import shutil
 import subprocess
@@ -177,13 +179,60 @@ def handwritten(site_dir: Path) -> dict[str, Path]:
     return out
 
 
-def product_docs(doc: Path | None) -> Pages:
-    """The product's docs under `product/`, so the handbook's links stay inside the tree;
-    none where no product docs are at hand. Their generated home is the reference above."""
+# The schema file the product's pages link, beside `doc/` in the checkout and in the wheel.
+SCHEMA = "model/README.md"
+SCHEMA_PAGE = f"{handbook.PRODUCT}site-model.md"
+GENERATED = "doc/generated/"
+_LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
+_FENCE = re.compile(r"(^```.*?^```[^\n]*$)", re.M | re.S)
+
+
+def _tree_path(rel: str) -> str | None:
+    """The tree page of a file of the product checkout, by its path there; None for one
+    outside `doc/` and the schema file."""
+    if rel == SCHEMA:
+        return SCHEMA_PAGE
+    if rel.startswith(GENERATED):
+        return rel.removeprefix(GENERATED)
+    if rel.startswith("doc/"):
+        return handbook.PRODUCT + rel.removeprefix("doc/")
+    return None
+
+
+def _relink(text: str, source: str, page: str, available: set[str]) -> str:
+    """The relative links of the checkout's `source`, copied to the tree's `page`, pointed at
+    the tree's page of their target: `doc/generated/` is the tree's own pages, the schema
+    file is `product/site-model.md`. A target the tree lacks keeps its label, unlinked."""
+    def one(m: re.Match[str]) -> str:
+        label, target = m.groups()
+        if target.startswith("#") or re.match(r"[a-z][a-z0-9+.-]*:", target):
+            return m.group(0)
+        path, sep, fragment = target.partition("#")
+        tree = _tree_path(posixpath.normpath(posixpath.join(posixpath.dirname(source), path)))
+        if tree is None or tree not in available:
+            return label
+        here = posixpath.dirname(page)
+        if posixpath.normpath(posixpath.join(here, path)) == tree:
+            return m.group(0)
+        return f"[{label}]({posixpath.relpath(tree, here or '.')}{sep}{fragment})"
+    parts = _FENCE.split(text)
+    return "".join(p if i % 2 else _LINK.sub(one, p) for i, p in enumerate(parts))
+
+
+def product_docs(doc: Path | None, available: set[str]) -> Pages:
+    """The product's docs under `product/`, so the handbook's links stay inside the tree, and
+    the schema file they link; none where no product docs are at hand. `available` are the
+    tree's other pages, which links into `doc/generated/` reach."""
     if doc is None:
         return {}
-    return {f"{handbook.PRODUCT}{p.relative_to(doc).as_posix()}": p.read_text()
-            for p in sorted(doc.rglob("*.md")) if "generated" not in p.relative_to(doc).parts}
+    sources = {f"doc/{p.relative_to(doc).as_posix()}": p for p in sorted(doc.rglob("*.md"))
+               if not f"doc/{p.relative_to(doc).as_posix()}".startswith(GENERATED)}
+    if (schema := doc.parent / SCHEMA).is_file():
+        sources[SCHEMA] = schema
+    tree = {rel: _tree_path(rel) or rel for rel in sources}
+    known = available | set(tree.values())
+    return {tree[rel]: _relink(src.read_text(), rel, tree[rel], known)
+            for rel, src in sources.items()}
 
 
 def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[str],
@@ -192,7 +241,7 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
     """The administrator's pages: the start page, secrets, operations, findings by source.
     `own` is (title, path) of the site's copied pages."""
     secrets = handbook.secrets(site, site_dir)
-    layout = {f"{handbook.SITE_PAGES}{name}" for name, _ in handbook.LAYOUT}
+    layout = {f["path"] for f in handbook.layout(site_dir)}
     shared = {"link": links, "failed": links.task("failed-converge.md"),
               "repin": links.task("repin.md"), "rotate": links.task("rotate-secret.md"),
               "guide": links.task("read-findings.md")}
@@ -223,7 +272,7 @@ def pages(site: Site, site_dir: Path, findings: list[str],
     for generate in GENERATORS.values():
         out.update(generate(env, site))
     out.update(product_reference(env, collections, doc))
-    product = product_docs(doc)
+    product = product_docs(doc, set(out))
     out.update(product)
     own = {path: src.read_text() for path, src in handwritten(site_dir).items()}
     out.update(own)
@@ -349,8 +398,7 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
     collections = release.collection_root()
-    checkout = release.product_checkout()
-    doc = checkout / "doc" if checkout is not None and (checkout / "doc").is_dir() else None
+    doc = release.doc_root()
     out = args.out.resolve()
     if args.reference_only:
         if args.site_dir is not None:

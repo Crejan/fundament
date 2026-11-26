@@ -1,6 +1,6 @@
-"""The installed release the runner ships with: its collection root, its source checkout
-when it runs from one, the versions it reports, the ansible-core floor (runner brief B2, B5),
-and the site's release pin against its own version (cli-iface).
+"""The installed release the runner ships with: its collection root, its product docs, its
+source checkout when it runs from one, the versions it reports, the ansible-core floor
+(runner brief B2, B5), and the site's release pin against its own version (cli-iface).
 """
 
 from __future__ import annotations
@@ -49,6 +49,19 @@ def collection_root() -> Path:
     if checkout is not None:
         return checkout / "collections"
     raise RuntimeError(f"no fundament collection beside {PACKAGE}: the release is incomplete")
+
+
+def doc_root() -> Path | None:
+    """The product's hand-written `doc/` of this release: package data of an installed
+    release (`product/doc`, `model/README.md` beside it as in the checkout), or the source
+    checkout's; None where neither is at hand."""
+    data = PACKAGE / "product" / "doc"
+    if data.is_dir():
+        return data
+    checkout = _checkout()
+    if checkout is not None and (checkout / "doc").is_dir():
+        return checkout / "doc"
+    return None
 
 
 def _is_collection(path: Path) -> bool:
