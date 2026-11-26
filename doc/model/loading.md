@@ -5,7 +5,7 @@
 How a site directory becomes a loaded `Site`: the stages the loader runs, what
 each refuses, and what a site that loads still carries as findings. The entry is
 `load_site(site_dir, *, product=None)` in `loader.py`; a site that loads is a
-site every query can answer.
+site every query can answer. Terms: [terms.md](terms.md).
 
 Two processes load a site in one converge: the runner, the `fundament
 converge` or `fundament play` process on the controller, and the child, the
