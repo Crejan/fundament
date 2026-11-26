@@ -8,7 +8,288 @@ in which tier it converges and reboots. Schema:
 `cpus.yml`, hardware rows),
 [model/README.md#the-profile-table](../../model/README.md#the-profile-table).
 The table is `profile_table.py`; the role catalogue `rolespecs.py`; tiers
-`operations.py`.
+`operations.py`. What exists: [catalogue.md#what-exists-and-where-to-look](catalogue.md#what-exists-and-where-to-look).
+Decisions: `parameter-declared-once-at-its-role`, `role-reads-only-its-inputs`,
+`missing-required-option-is-a-host-finding`, `tiers-derive-from-provided-services`
+(under `doc/adr/`).
+
+## How a host gets its roles and their inputs
+
+A **role** is an Ansible role of a collection; it declares its **options** in its
+argument specs and reads only those and the host's facts. A host's classes, implied ones
+included, name **profiles** ([catalogue.md#classes](catalogue.md#classes)). A profile is a
+list of **rows** in `profiles.yml`; a row puts one role in a **phase**, optionally gated by
+a **predicate** (`when`), a model fact about the host. The rows whose predicate holds,
+sorted by phase and table position, each role once, are the host's role list. Each
+option then gets its value: from the row's **binding** (`bind`), a function that reads the
+model, for the options the role declares `bound`; for every other option from the first
+**level** that sets it: host, hardware row, CPU row, site class, product class, the role's
+default. A required option nothing sets is a refused input, a finding on the host
+([findings.md#finding-refused-input](findings.md#finding-refused-input)). The services
+the host provides place it in a **tier**, the order hosts converge in.
+
+```mermaid
+flowchart LR
+  host[host] -->|classes, implied ones| cls[class]
+  cls -->|profiles| prof[profile]
+  prof -->|rows| row["row: role, phase, when, bind"]
+  row -->|predicate holds| list[role list, by phase and table order]
+  list --> role[role]
+  row -->|binding reads the model| bound[bound options]
+  lv["levels: host, hardware, cpu, site class, product class, default"] --> opts[other options]
+  bound --> inputs[the role's inputs]
+  opts --> inputs
+  inputs --> role
+```
+
+## The profile table
+
+`catalogue/profiles.yml` exists in both layers. The product owns the phase
+vocabulary and its order and ships the `base` profile; a site adds
+profiles under new names and class values for any class, never a phase or a
+product profile. A class names the profiles it runs (`profiles` in
+`classes.yml`, [Selection by OS family](#selection-by-os-family)); a class naming a profile no layer's
+`profiles.yml` has is refused at load.
+
+A row is a role in a phase, optionally gated by a predicate (`when`),
+ordered after other roles with a reason (`after` with `why`, each requiring
+the other), fed by a binding function (`bind`), and optionally bound to OS
+families (`os`). Every name a row uses is checked at load: the role in
+`roles.yml` and its shape ([Role names](#role-names)), the phase, the
+predicate, the binding, the families.
+
+### Action rows
+
+`action: true` makes a row an action's: its role is on no host's role list, so the converge never
+runs it, while its binding and levels project the inputs as for any row. The role's playbook
+includes it. `bmc_setup` is the first: a host's Redfish setup runs before the host has an OS.
+
+A row's `tags` are names (`_check.NAME`), never a template, and never one
+of Ansible's special tags (`profile_table.ANSIBLE_TAGS`), which change what
+a run selects; either is refused at load by name. The converge tags each
+role with its row tags, its phase and its name, and `--tags` selects by
+those ([../converge/index.md#the-command](../converge/index.md#the-command)).
+
+### The role list
+
+`role_list(site, host)`:
+
+1. The host's classes, implied included, give its profiles
+   (`profiles(site, host)`, in table order).
+2. Their rows whose predicate holds on the host.
+3. Sorted by phase, then by table position: product rows in file order,
+   then the site's.
+4. Each role once, at its earliest row.
+
+No row of any layer names a role of `entities.RUNNER_ROLES`, today
+`fundament.linux.site_role`: the load refuses it. That role takes a controller
+path the runner writes, and a row of its own would hand it an empty source
+([../linux.md#site_role](../linux.md#site_role)).
+A class value for it without a row reaches no host.
+
+`after` is checked table-wide, not per host: every row of the earlier role
+must sort ahead of every row of the later one. A per-host check would pass a
+table that one future host's combination of profiles breaks; the table-wide
+rule means no host's deduplication can.
+
+### Predicates
+
+A predicate is a model fact, never a probe of the host: `hardware_gpu`,
+`hardware_module` and `hardware_psu_sensors` read the host's hardware row,
+`backups` whether it runs backup entries, `diag` whether its blocks carry
+diag verbs (`diag_nouns(site, host)`), `realm_member` whether it joins the
+directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
+
+- `cert_receiver`: a host whose certificate arrives by `push` or is
+  signed by the site CA (`tls: internal-ca`), where a type it provides
+  declares `certificate`.
+- `realm_ca_consumer`: on a directory site, a host that is no realm
+  member and provides a service whose type declares `realm_ca`
+  ([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)):
+  it talks TLS to the directory from outside the realm. Structural only;
+  whether the CA file exists is the binding's to refuse
+  ([../linux.md#ca_trust](../linux.md#ca_trust)).
+
+- `cluster_member`, `qnetd_provider`, `guest_backup_jobs`, `mesh_peer`:
+  a member of a `virt.yml` cluster; a provider of a `qnetd`
+  service; the host that holds a `guest_backups` job; a provider of a
+  `mesh-peer` service whose provider names a `driver`.
+- `dns_zone_provider`, `zone_resolver`: a provider of a
+  `dns-zone` service; a converged host, no appliance, that provides a
+  `dns` service on a site with zones.
+- `network_homes`: a converged host whose classes mount a share at `/home`
+  or below it (`home_mounts`) that another host serves; the homes there
+  are not local disk ([../linux.md#user_scratch](../linux.md#user_scratch)).
+- `encrypted_layout`: `install_layout(site, host)` is `encrypted`
+  ([operations.md#install-layout](operations.md#install-layout)).
+- `kernel_audit`: the host's kind is in `operations.INSTALLED_KINDS`, so
+  it owns its kernel's audit subsystem; never a container or an
+  appliance. By kind, not by class: a class flag would lie on a container
+  of an audited class.
+- `ssh_beyond_segment`: the host provides an ssh service
+  (`query.ssh_service`) and `policy.flows_to(site, host)` holds an
+  `allow` rule reaching that service's ssh port (by the service, or a
+  segment or interface target whose protocol is tcp or any and whose
+  ports cover it) from a source prefix inside no prefix of a segment the
+  host has an attachment on, in the same family. Flows, not segment
+  roles, because the flows say who reaches sshd. The controller's own
+  reach flow counts as beyond, so most hosts hold it
+  ([../linux.md#fail2ban](../linux.md#fail2ban)). The
+vocabulary is `profile_table.PREDICATES`, the functions themselves; the
+load check reads their names there, so a row the load admits is one
+`role_list` can evaluate. A new predicate is a product change.
+
+The hardware selection facts (`cpu`, `gpu`, `modules`, `bmc.sensors`) are
+board facts on the hardware row; a CPU's values live on a `cpus.yml` row
+the boards carrying that CPU share, because they follow the CPU, not the
+board. A board's `memory` and `memory_reserve` are no selection fact and
+no parameter level: the profile table never reads them, only the
+hypervisor's memory budget does ([virt.md#queries](virt.md#queries)). Both
+row kinds are site rows
+([catalogue.md#hardware-profiles-are-site-rows](catalogue.md#hardware-profiles-are-site-rows)).
+
+### Bindings
+
+A row's `bind` names `bind_<name>(site, host)` in `fundament_model.bindings`,
+one name or a list of names: the values a role takes from other model
+entities rather than from a level below, under the role's own option
+names. A binding is pure and raises `ModelError` on a site value it cannot
+emit; it comes with the role that needs it. Every row of one role names
+the same bind list or none, else the load refuses the table; a name listed
+twice and a key two listed bindings return are refused too (one key, one
+writer). A binding name may hold `_`. A product row names one binding; a
+site role's row lists the entity-set bindings it reads
+([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)).
+
+A value is one of:
+
+- a plain value, checked like a level's (`check_value` against the
+  option's spec, so a bound `url` or `path` passes the same check as a
+  site one, then `lookup_problem`);
+- `Lookup(ref)`: a secret input, never a string. The ref must be in
+  `host_slots(site, host)`
+  ([secrets.md#the-slots-of-a-host](secrets.md#the-slots-of-a-host)),
+  else the load refuses it naming host and ref;
+- `Refusal(why)`: the binding will not render this input for this host.
+  The site loads, the line is a finding
+  ([findings.md#finding-refused-input](findings.md#finding-refused-input)), the
+  projection writes no value, and the pre-flight refuses a run that targets
+  the host or adds it as a hub. Never a load problem: one host's missing fact must not
+  block every other reader of the site.
+
+`profile_table.bound_values(site, host)` runs, for every role in the
+host's role list, the bindings of its earliest row, merged, and returns
+each value as `Param(value, "binding")`. It refuses a key set other than the role's
+`bound` set, a value that fails its option, a `Lookup` outside the host's
+slots, and any string at any depth, keys included, that holds a control
+character: no bound value spans a line of a configuration file. A binding
+never reads another bound option, only resolved level values
+(`profile_table.level_values`): an order among bindings would be a second
+table. `profile_table.input_refusals(site, host)` lists the refusals, a
+binding's and a required option's no level sets, as `<role>.<option>` -> why. The load runs `bound_values` for every host, so
+a malformed site value a binding reads (a window, an upstream name) is a
+load problem.
+
+The bindings, their outputs and sources: the docstrings in
+`bindings.py`, and per role the pages under
+[../linux.md](../linux.md) and
+[../linux.md#identity_client](../linux.md#identity_client).
+
+### Selection by OS family
+
+A class's `profiles` is a list, for any OS, or a mapping of OS family to list.
+`profiles(site, host)` takes the host's family's key, else its `like`'s
+([catalogue.md#a-sites-own-operating-systems](catalogue.md#a-sites-own-operating-systems)). `managed` holds
+the mapping, with a key for every product family that has a collection; a family
+with neither a collection nor `like` has no key there and gets only what the
+site's classes name. Refused at load: a host of any other family on a class whose
+mapping lacks both keys; a mapping on a class that does not imply `managed`, which
+could never apply; a managed host, not parked, that would run no role on such a
+family, since a converge that does nothing reads as converged. A site does not
+extend `managed`'s mapping, since it may not redefine a product class: it writes a
+class of its own that implies `managed`.
+
+A row's `os` lists the families it runs on. On any other family a row whose
+predicate holds is **refused, not skipped** (`profile_table._os_problems`, in
+`check_table`): a silently absent login path is the failure this exists to stop. A
+row that should be skipped elsewhere belongs in another profile, which is what the
+mapping is for. The family's name, its `like` or the role in its `also_runs` admits
+a row. A row whose predicate does not hold needs no admission: a local site's bastion
+on `rhel` loads, without the identity rows.
+
+The family selects rows and nothing inside a role; the facts choose there
+([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)).
+
+## Parameter values
+
+`params_for(site, host)` gives every option of every role in the host's
+role list as `Param(value, level)`. A bound option has level `binding`
+([Bindings](#bindings)) and nothing else sets it; every other option takes
+the first level that sets it (`profile_table.LEVELS`):
+
+1. `host`: the host's `params`, any option of a role the host runs;
+2. `hardware`: the host's hardware row;
+3. `cpu`: that row's CPU row;
+4. `site-class`: the site layer's class values;
+5. `product-class`: the product layer's class values;
+6. `default`: the role's.
+
+Values are keyed `<role>.<option>` on every level. The hardware levels sit
+above the classes because a board's need (a driver, a console) is a fact a
+class cannot know. A host may set any option of its roles (the
+`per_host` list of `meta/fundament.yml` is gone): a host value is the
+deviation from its classes and its board, and it outranks both. The kernel
+command line merges its levels in another order, hardware lowest
+([hosts.md#the-operating-system](hosts.md#the-operating-system)), since it
+is a merge and not a choice.
+
+At load every host is resolved once. Refused: two of a host's classes
+giving different values at one level with nothing above to decide, and a
+lookup-shaped value
+([Lookup-shaped values](#lookup-shaped-values)). That check runs where
+every level passes: on each host's resolved value, the role default and
+a record's filled-in field defaults included (`profile_table.resolve`);
+on each level's values after their record fields are filled
+(`role_values`); and on every default of an option in a site layer's
+`roles.yml`, record field defaults included (`params.spec_defaults`), at
+catalogue merge, since a default lands as a host variable too. A required
+option no level sets is no load problem but a `Refusal` at level `default`,
+a finding like a binding's
+([findings.md#finding-refused-input](findings.md#finding-refused-input)): the site
+loads and the pre-flight refuses a run that targets that host. The same holds for
+a service type's required param the model does not read, marked
+`role_only` ([catalogue.md#typed-parameters](catalogue.md#typed-parameters)).
+
+### Lookup-shaped values
+
+`params.lookup_shaped` refuses at load a string, or one inside a list or mapping, keys included, that
+names the secret plugin, carries a `#jinja2:` header, holds a `lookup`, `query` or `q` name token as
+Jinja's own lexer reads it, or cannot be tokenized. Only a binding emits a secret lookup, and the
+projection records it, so nothing else renders on the controller.
+
+## Tiers
+
+One vocabulary orders hosts for converge and, reversed, for reboots
+(`entities.TIERS`). `tier_of(site, host)`:
+
+1. `appliance` by kind;
+2. `hypervisor` by a class with `guests` or guests placed on it;
+3. else the earliest tier other than `client` among the services the host
+   provides;
+4. else `client`.
+
+A service type carries its tier (`tier`); without it the type defaults by
+what it is (the README lists the rule). The product marks a host's own
+agents (ssh, the node exporter, the log source) `client` and the hubs
+(metrics, logs, alerting, dashboards) `hub`. Without that marking every
+managed host would land in `shared`, since every one provides the agents its
+`managed` class implies; and because `client` ranks ahead of `hub` in
+`TIERS`, the agents count only on a host that provides nothing else, or no
+host could land in `hub`. A parked host has no tier.
+
+The services a host provides say what it is to the others, which
+the derivation could only guess from flows and mounts. How reboots use the
+tiers: [operations.md#maintenance](operations.md#maintenance).
 
 ## A parameter is declared once, at its role
 
@@ -51,7 +332,7 @@ The test session generates the fixture sites' `roles.yml` at start
 
 Generating it
 keeps `load_site(site_dir)` the one entry with one argument
-([index.md#loading](index.md#loading)): the alternative, role specs passed
+([loading.md](loading.md), stage 1, settings and catalogue): the alternative, role specs passed
 to the loader, would hand every caller (the store's view entry point among
 them) a second path to find. Which Ansible types translate and which are
 refused is the README's; a refused type stops the build, so a role whose
@@ -140,7 +421,7 @@ signed)`); every other check stays. It is for a URL whose role verifies a
 signature over what it fetches, so the transport adds nothing the
 signature does not already prove: today `base_mirror_debian`, whose
 sources carry `Signed-By`
-([../base/base.md#mirror-and-sources](../linux.md#mirror-and-sources)).
+([../linux.md#mirror-and-sources](../linux.md#mirror-and-sources)).
 The build refuses a `signed` entry that `url` does not list, and the
 loader a `signed` on any type but `url`. What keeps the signature check
 on is the role surface's `apt-insecure` rule
@@ -220,255 +501,6 @@ An exception (`rolesurface.EXCEPTIONS`) names role, file, rule, task and a diges
 form, carries its reason, and is a problem once it matches nothing. A rule that blocks a mechanical
 port is relaxed in the commit that hits it and named in the builder's report; the role is not
 rewritten around it.
-
-## The profile table
-
-`catalogue/profiles.yml` exists in both layers. The product owns the phase
-vocabulary and its order and ships the `base` profile; a site adds
-profiles under new names and class values for any class, never a phase or a
-product profile. A class names the profiles it runs (`profiles` in
-`classes.yml`, [Selection by OS family](#selection-by-os-family)); a product class names only profiles that ship rows, so a
-profile no unit has built yet is not a dangling name.
-
-A row is a role in a phase, optionally gated by a predicate (`when`),
-ordered after other roles with a reason (`after` with `why`, each requiring
-the other), fed by a binding function (`bind`), and optionally bound to OS
-families (`os`). Every name a row uses is checked at load: the role in
-`roles.yml` and its shape ([Role names](#role-names)), the phase, the
-predicate, the binding, the families.
-
-### Action rows
-
-`action: true` makes a row an action's: its role is on no host's role list, so the converge never
-runs it, while its binding and levels project the inputs as for any row. The role's playbook
-includes it. `bmc_setup` is the first: a host's Redfish setup runs before the host has an OS.
-
-A row's `tags` are names (`_check.NAME`), never a template, and never one
-of Ansible's special tags (`profile_table.ANSIBLE_TAGS`), which change what
-a run selects; either is refused at load by name. The converge tags each
-role with its row tags, its phase and its name, and `--tags` selects by
-those ([../converge/index.md#the-command](../converge/index.md#the-command)).
-
-### The role list
-
-`role_list(site, host)`:
-
-1. The host's classes, implied included, give its profiles
-   (`profiles(site, host)`, in table order).
-2. Their rows whose predicate holds on the host.
-3. Sorted by phase, then by table position: product rows in file order,
-   then the site's.
-4. Each role once, at its earliest row.
-
-No row of any layer names a role of `entities.RUNNER_ROLES`, today
-`fundament.linux.site_role`: the load refuses it. That role takes a controller
-path the runner writes, and a row of its own would hand it an empty source
-([../linux.md#site_role](../linux.md#site_role)).
-A class value for it without a row reaches no host.
-
-`after` is checked table-wide, not per host: every row of the earlier role
-must sort ahead of every row of the later one. A per-host check would pass a
-table that one future host's combination of profiles breaks; the table-wide
-rule means no host's deduplication can.
-
-### Predicates
-
-A predicate is a model fact, never a probe of the host: `hardware_gpu`,
-`hardware_module` and `hardware_psu_sensors` read the host's hardware row,
-`backups` whether it runs backup entries, `diag` whether its blocks carry
-diag verbs (`diag_nouns(site, host)`), `realm_member` whether it joins the
-directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
-
-- `cert_receiver`: a host whose certificate arrives by `push` or is
-  signed by the site CA (`tls: internal-ca`), where a type it provides
-  declares `certificate`.
-- `realm_ca_consumer`: on a directory site, a host that is no realm
-  member and provides a service whose type declares `realm_ca`
-  ([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)):
-  it talks TLS to the directory from outside the realm. Structural only;
-  whether the CA file exists is the binding's to refuse
-  ([../identity/ca_trust.md](../linux.md#ca_trust)).
-
-- `cluster_member`, `qnetd_provider`, `guest_backup_jobs`, `mesh_peer`:
-  a member of a `virt.yml` cluster; a provider of a `qnetd`
-  service; the host that holds a `guest_backups` job; a provider of a
-  `mesh-peer` service whose provider names a `driver`.
-- `dns_zone_provider`, `zone_resolver`: a provider of a
-  `dns-zone` service; a converged host, no appliance, that provides a
-  `dns` service on a site with zones.
-- `network_homes`: a converged host whose classes mount a share at `/home`
-  or below it (`home_mounts`) that another host serves; the homes there
-  are not local disk ([../linux.md#user_scratch](../linux.md#user_scratch)).
-- `encrypted_layout`: `install_layout(site, host)` is `encrypted`
-  ([operations.md#install-layout](operations.md#install-layout)).
-- `kernel_audit`: the host's kind is in `operations.INSTALLED_KINDS`, so
-  it owns its kernel's audit subsystem; never a container or an
-  appliance. By kind, not by class: a class flag would lie on a container
-  of an audited class.
-- `ssh_beyond_segment`: the host provides an ssh service
-  (`query.ssh_service`) and `policy.flows_to(site, host)` holds an
-  `allow` rule reaching that service's ssh port (by the service, or a
-  segment or interface target whose protocol is tcp or any and whose
-  ports cover it) from a source prefix inside no prefix of a segment the
-  host has an attachment on, in the same family. Flows, not segment
-  roles, because the flows say who reaches sshd. The controller's own
-  reach flow counts as beyond, so most hosts hold it
-  ([../base/fail2ban.md](../linux.md#fail2ban)). The
-vocabulary is `profile_table.PREDICATES`, the functions themselves; the
-load check reads their names there, so a row the load admits is one
-`role_list` can evaluate. A new predicate is a product change.
-
-The hardware selection facts (`cpu`, `gpu`, `modules`, `bmc.sensors`) are
-board facts on the hardware row; a CPU's values live on a `cpus.yml` row
-the boards carrying that CPU share, because they follow the CPU, not the
-board. A board's `memory` and `memory_reserve` are no selection fact and
-no parameter level: the profile table never reads them, only the
-hypervisor's memory budget does ([virt.md#queries](virt.md#queries)). Both
-row kinds are site rows
-([catalogue.md#hardware-profiles-are-site-rows](catalogue.md#hardware-profiles-are-site-rows)).
-
-### Bindings
-
-A row's `bind` names `bind_<name>(site, host)` in `fundament_model.bindings`,
-one name or a list of names: the values a role takes from other model
-entities rather than from a level below, under the role's own option
-names. A binding is pure and raises `ModelError` on a site value it cannot
-emit; it comes with the role that needs it. Every row of one role names
-the same bind list or none, else the load refuses the table; a name listed
-twice and a key two listed bindings return are refused too (one key, one
-writer). A binding name may hold `_`. A product row names one binding; a
-site role's row lists the entity-set bindings it reads
-([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)).
-
-A value is one of:
-
-- a plain value, checked like a level's (`check_value` against the
-  option's spec, so a bound `url` or `path` passes the same check as a
-  site one, then `lookup_problem`);
-- `Lookup(ref)`: a secret input, never a string. The ref must be in
-  `host_slots(site, host)`
-  ([secrets.md#the-slots-of-a-host](secrets.md#the-slots-of-a-host)),
-  else the load refuses it naming host and ref;
-- `Refusal(why)`: the binding will not render this input for this host.
-  The site loads, the line is a finding
-  ([inventory.md#refused-inputs](inventory.md#refused-inputs)), the
-  projection writes no value, and the runner's pre-flight refuses the host
-  as a target. Never a load problem: one host's missing fact must not
-  block every other reader of the site.
-
-`profile_table.bound_values(site, host)` runs, for every role in the
-host's role list, the bindings of its earliest row, merged, and returns
-each value as `Param(value, "binding")`. It refuses a key set other than the role's
-`bound` set, a value that fails its option, a `Lookup` outside the host's
-slots, and any string at any depth, keys included, that holds a control
-character: no bound value spans a line of a configuration file. A binding
-never reads another bound option, only resolved level values
-(`profile_table.level_values`): an order among bindings would be a second
-table. `profile_table.input_refusals(site, host)` lists the refusals, a
-binding's and a required option's no level sets, as `<role>.<option>` -> why. The load runs `bound_values` for every host, so
-a malformed site value a binding reads (a window, an upstream name) is a
-load problem.
-
-The bindings, their outputs and sources: the docstrings in
-`bindings.py`, and per role the pages under
-[../base/index.md](../linux.md) and
-[../identity/index.md](../linux.md#identity_client).
-
-### Selection by OS family
-
-A class's `profiles` is a list, for any OS, or a mapping of OS family to list.
-`profiles(site, host)` takes the host's family's key, else its `like`'s
-([catalogue.md#what-a-site-adds](catalogue.md#what-a-site-adds)). `managed` holds
-the mapping, with a key for every product family that has a collection; a family
-with neither a collection nor `like` has no key there and gets only what the
-site's classes name. Refused at load: a host of any other family on a class whose
-mapping lacks both keys; a mapping on a class that does not imply `managed`, which
-could never apply; a managed host, not parked, that would run no role on such a
-family, since a converge that does nothing reads as converged. A site does not
-extend `managed`'s mapping, since it may not redefine a product class: it writes a
-class of its own that implies `managed`.
-
-A row's `os` lists the families it runs on. On any other family a row whose
-predicate holds is **refused, not skipped** (`profile_table._os_problems`, in
-`check_table`): a silently absent login path is the failure this exists to stop. A
-row that should be skipped elsewhere belongs in another profile, which is what the
-mapping is for. The family's name, its `like` or the role in its `also_runs` admits
-a row. A row whose predicate does not hold needs no admission: a local site's bastion
-on `rhel` loads, without the identity rows.
-
-The family selects rows and nothing inside a role; the facts choose there
-([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)).
-
-## Parameter values
-
-`params_for(site, host)` gives every option of every role in the host's
-role list as `Param(value, level)`. A bound option has level `binding`
-([Bindings](#bindings)) and nothing else sets it; every other option takes
-the first level that sets it (`profile_table.LEVELS`):
-
-1. `host`: the host's `params`, any option of a role the host runs;
-2. `hardware`: the host's hardware row;
-3. `cpu`: that row's CPU row;
-4. `site-class`: the site layer's class values;
-5. `product-class`: the product layer's class values;
-6. `default`: the role's.
-
-Values are keyed `<role>.<option>` on every level. The hardware levels sit
-above the classes because a board's need (a driver, a console) is a fact a
-class cannot know. A host may set any option of its roles (the
-`per_host` list of `meta/fundament.yml` is gone): a host value is the
-deviation from its classes and its board, and it outranks both. The kernel
-command line merges its levels in another order, hardware lowest
-([hosts.md#the-operating-system](hosts.md#the-operating-system)), since it
-is a merge and not a choice.
-
-At load every host is resolved once. Refused: two of a host's classes
-giving different values at one level with nothing above to decide, and a
-lookup-shaped value
-([Lookup-shaped values](#lookup-shaped-values)). That check runs where
-every level passes: on each host's resolved value, the role default and
-a record's filled-in field defaults included (`profile_table.resolve`);
-on each level's values after their record fields are filled
-(`role_values`); and on every default of an option in a site layer's
-`roles.yml`, record field defaults included (`params.spec_defaults`), at
-catalogue merge, since a default lands as a host variable too. A required
-option no level sets is no load problem but a `Refusal` at level `default`,
-a finding like a binding's
-([inventory.md#refused-inputs](inventory.md#refused-inputs)): the site
-loads and the pre-flight refuses that host as a target. The same holds for
-a service type's required param the model does not read, marked
-`role_only` ([catalogue.md#typed-parameters](catalogue.md#typed-parameters)).
-
-### Lookup-shaped values
-
-`params.lookup_shaped` refuses at load a string, or one inside a list or mapping, keys included, that
-names the secret plugin, carries a `#jinja2:` header, holds a `lookup`, `query` or `q` name token as
-Jinja's own lexer reads it, or cannot be tokenized. Only a binding emits a secret lookup, and the
-projection records it, so nothing else renders on the controller.
-
-## Tiers
-
-One vocabulary orders hosts for converge and, reversed, for reboots
-(`entities.TIERS`). `tier_of(site, host)`:
-
-1. `appliance` by kind;
-2. `hypervisor` by a class with `guests` or guests placed on it;
-3. else the earliest tier other than `client` among the services the host
-   provides;
-4. else `client`.
-
-A service type carries its tier (`tier`); without it the type defaults by
-what it is (the README lists the rule). The product marks a host's own
-agents (ssh, the node exporter, the log source) `client` and the hubs
-(metrics, logs, alerting, dashboards) `hub`. Without that marking every
-managed host would land in `shared`, since every one provides the agents its
-`managed` class implies; and because `client` ranks ahead of `hub` in
-`TIERS`, the agents count only on a host that provides nothing else, or no
-host could land in `hub`. A parked host has no tier.
-
-The services a host provides say what it is to the others, which
-the derivation could only guess from flows and mounts. How reboots use the
-tiers: [operations.md#maintenance](operations.md#maintenance).
 
 ## What a site provides
 
