@@ -171,14 +171,31 @@ class EntitlementEffect:
     effect: Effect
 
 
+def _runs(site: Site, host: str, role: str) -> bool:
+    """Whether the host's role list holds the role; the lists are computed once per site."""
+    from .profile_table import role_list  # the profile table reads the bindings, they read us
+
+    if "role_lists" not in site.cache:
+        site.cache["role_lists"] = {h: {r.role for r in role_list(site, h)} for h in site.hosts}
+    return role in site.cache["role_lists"][host]
+
+
+def _lands(site: Site, ent: Entitlement, effect: Effect, host: str) -> bool:
+    """A product entitlement's right lands wherever its delivering role runs, as an implicit
+    flow follows where its service runs; every other effect on the entitlement's hosts."""
+    if ent.origin is not None and effect.kind == "right":
+        return converged(site, host) and _runs(site, host, RIGHTS[effect.value])
+    return host in entitlement_hosts(site, ent)
+
+
 def entitlement_effects(site: Site, host: str) -> list[EntitlementEffect]:
-    """What the host must deliver: per entitlement in force on it, its group and each effect
-    it brings, by entitlement then declaration order."""
+    """What the host must deliver: per entitlement in force, its group and each effect that
+    lands on the host, by entitlement then declaration order."""
     if host not in site.hosts:
         raise ModelError([f"no host {host} in site {site.info.name}"])
     return [EntitlementEffect(ent.name, ent.group or "", effect)
-            for ent in entitlements(site).values() if host in entitlement_hosts(site, ent)
-            for effect in ent.brings]
+            for ent in entitlements(site).values() for effect in ent.brings
+            if _lands(site, ent, effect, host)]
 
 
 def right_group(site: Site, host: str, right: str) -> str | None:

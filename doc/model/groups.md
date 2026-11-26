@@ -145,8 +145,10 @@ refused:
 |---|---|---|
 | `right` | a right of `entitlements.RIGHTS` | the one product role that delivers it |
 
-Where the effects are delivered: on the converged hosts of the contributing entry (a type's
-providers, a class's hosts), and for a site entitlement on the hosts of the classes it names.
+Where the effects are delivered: a product entitlement's right, once its entry is active on
+the site, on every converged host that runs the right's delivering role, whatever class put
+the role there; its other effects on the converged hosts of the contributing entry (a type's
+providers, a class's hosts); a site entitlement's effects on the hosts of the classes it names.
 
 **The group.** An entitlement in force puts its group into the site's groups with tier
 `entitlement` and no gid, without the site declaring it. A site states the gid by writing the

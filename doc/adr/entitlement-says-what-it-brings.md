@@ -52,7 +52,8 @@ derives its rules. A role binds from the derived result and never takes a loose 
   `/etc/p-layer.toml` by `bind_player`.
 - Roles that take a group name migrate to an entitlement and bind from it, deleting the old
   input: the realtime limits role (to a limits effect on the entitlement's group), the
-  fieldbus capability role (to a capability or device effect), the seat and remote desktop
+  fieldbus capability role (to the right `fieldbus-ports` of the class `realtime`'s
+  entitlement `fieldbus`), the seat and remote desktop
   groups. Existing `grants` may attach to an entitlement.
 - `fundament check` reports, on a local site, a right in force on a host where no local user
   holds its group: the right admits nobody there. On a directory or hosted directory site
