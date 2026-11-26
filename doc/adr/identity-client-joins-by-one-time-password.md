@@ -2,7 +2,7 @@
 id: identity-client-joins-by-one-time-password
 title: A realm member joins with its one-time password and the realm CA's public file, on the apt families
 date: 2026-10-29
-status: proposed
+status: accepted
 ---
 
 # A realm member joins with its one-time password and the realm CA's public file, on the apt families

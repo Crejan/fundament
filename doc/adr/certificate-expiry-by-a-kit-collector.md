@@ -2,7 +2,7 @@
 id: certificate-expiry-by-a-kit-collector
 title: Certificate and CRL expiry is read by a host kit collector, not an established exporter
 date: 2026-11-20
-status: proposed
+status: accepted
 ---
 
 # Certificate and CRL expiry is read by a host kit collector, not an established exporter

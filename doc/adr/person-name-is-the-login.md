@@ -2,7 +2,7 @@
 id: person-name-is-the-login
 title: A person's name in the site is the Unix login on every host, at every backend
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # A person's name in the site is the Unix login on every host, at every backend

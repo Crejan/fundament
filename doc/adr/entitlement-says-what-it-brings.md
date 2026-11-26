@@ -2,7 +2,7 @@
 id: entitlement-says-what-it-brings
 title: An entitlement is a model object that says what it brings; every host derives it
 date: 2026-11-26
-status: proposed
+status: accepted
 ---
 
 # An entitlement is a model object that says what it brings; every host derives it

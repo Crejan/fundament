@@ -2,7 +2,7 @@
 id: firewall-rules-derive-from-the-model
 title: Implicit flows derive from the model per kind; a site sets each kind to auto, check or manual, and the applied rules are pinned in policy.lock
 date: 2026-11-26
-status: proposed
+status: accepted
 ---
 
 # Implicit flows derive from the model per kind; a site sets each kind to auto, check or manual, and the applied rules are pinned in policy.lock

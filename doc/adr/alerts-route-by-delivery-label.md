@@ -2,7 +2,7 @@
 id: alerts-route-by-delivery-label
 title: Alerts route by the delivery label a rule pack sets, never by alert names
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # Alerts route by the delivery label a rule pack sets, never by alert names

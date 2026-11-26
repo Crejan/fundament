@@ -2,7 +2,7 @@
 id: missing-required-type-param-is-a-host-finding
 title: A required service type param only its role reads is a finding on its providers when left out
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # A required service type param only its role reads is a finding on its providers when left out

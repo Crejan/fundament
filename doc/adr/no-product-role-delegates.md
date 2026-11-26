@@ -2,7 +2,7 @@
 id: no-product-role-delegates
 title: A product role delegates only where its task cannot run on its target, never to a literal name; site CA signing runs in the controller process
 date: 2026-10-28
-status: proposed
+status: accepted
 ---
 
 # A product role delegates only where its task cannot run on its target, never to a literal name; site CA signing runs in the controller process

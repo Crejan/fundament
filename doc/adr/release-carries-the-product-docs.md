@@ -2,7 +2,7 @@
 id: release-carries-the-product-docs
 title: The CLI wheel carries the product's hand-written docs, and every site's doc tree copies them
 date: 2026-11-26
-status: proposed
+status: accepted
 ---
 
 # The CLI wheel carries the product's hand-written docs, and every site's doc tree copies them

@@ -2,7 +2,7 @@
 id: model-terms-follow-netbox-policy-follows-aerleon
 title: Model terms follow NetBox and Infrahub, policy follows Aerleon
 date: 2026-11-24
-status: proposed
+status: accepted
 ---
 
 # Model terms follow NetBox and Infrahub, policy follows Aerleon
