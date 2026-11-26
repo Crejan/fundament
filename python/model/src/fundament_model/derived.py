@@ -425,10 +425,12 @@ def implicit_findings(site: Site) -> list[str]:
             if f.name.startswith(ROW_PREFIX) and f.name[len(ROW_PREFIX):] not in names]
     derived = [(i.flow, atoms(site, i.flow)) for i in found
                if i.mode == "auto" and i.state != OFF]
+    from .holders import deletion_effect, effect_text  # holders re-derives through here
+
     for (flow, twin, same), *_ in _twins(site, derived).values():
         verb = "equals" if same else "lies within"
         out.append(f"policy: flow {flow.name} {verb} implicit {twin.name} ({twin.origin}); "
-                   f"delete {flow.name}")
+                   + effect_text(flow.name, deletion_effect(site, flow.name)))
     out += [f"policy: flow {i.blocked} blocks all of implicit {i.flow.name} "
             f"({i.flow.origin}); list {i.flow.name} in implicit_off if meant"
             for i in found if i.blocked is not None]

@@ -94,7 +94,8 @@ def test_a_declared_twin_loads_with_a_finding_and_renders_once(copy):
     copy.append("policy.yml", "  guests-out: {from: visitors, to: internet, action: allow}\n")
     site = copy.load()
     assert _policy(site.findings) == [
-        "policy: flow guests-out equals implicit egress-guest (egress); delete guests-out"]
+        "policy: flow guests-out equals implicit egress-guest (egress); delete guests-out; "
+        "that changes nothing admitted"]
     names = [f.name for f in rendered_flows(site)]
     assert "guests-out" in names and "egress-guest" not in names
 
@@ -103,8 +104,27 @@ def test_a_declared_flow_within_an_implicit_one_renders_beside_it(copy):
     copy.append("policy.yml", "  desk-out: {from: {host: desk1}, to: internet, action: allow}\n")
     site = copy.load()
     assert _policy(site.findings) == [
-        "policy: flow desk-out lies within implicit egress-office (egress); delete desk-out"]
+        "policy: flow desk-out lies within implicit egress-office (egress); delete desk-out; "
+        "that changes nothing admitted"]
     assert {"desk-out", "egress-office"} <= {f.name for f in rendered_flows(site)}
+
+
+def test_a_twin_finding_says_what_deleting_the_row_changes(copy_two):
+    """A hand row from two segments lies within the licence forward from any, and stands in
+    for the seat's licence flow too. Deleting it, the seat's flow renders itself, one host
+    instead of the segments: the appliance's filter still passes the forward's `any`, its
+    tunnel source NAT narrows. The site is re-derived without the row to say so."""
+    copy_two.replace("policy.yml", "  roamers: {segments: [roam]}\n",
+                     "  roamers: {segments: [roam]}\n  desks: {segments: [office, backend]}\n")
+    copy_two.replace("policy.yml", "  clients-metrics: {from: clients, to: {service: "
+                                   "spoke-metrics}, action: allow}\n", "")
+    copy_two.append("policy.yml", "  lab-licence: {from: desks, to: {service: cloud-license}, "
+                                  "action: allow}\n")
+    assert _policy(copy_two.load().findings) == [
+        "policy: flow lab-licence lies within implicit forward-cloud-license-any "
+        "(forward-internet); deleting lab-licence narrows the tunnel source NAT of appliance "
+        "fw, as implicit license-cloud-license-jump (license) renders in its place; keep "
+        "lab-licence if that is not meant"]
 
 
 def test_a_deny_that_blocks_all_of_an_implicit_flow_is_a_finding_until_acknowledged(copy):

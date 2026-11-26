@@ -150,6 +150,11 @@ half is not in the site. `fundament play` of the site roles refuses its targets.
 row whose implicit flow is gone; a declared allow within, or a declared block holding all
 of, an applied derived flow; per relation a derived flow not applied in `check`, per kind
 a count in `manual`. Listed only. [policy.md#policy-modes](policy.md#policy-modes).
+The twin line ("lies within", "equals") ends in what deleting the row does, from the site
+re-derived without it (`holders.deletion_effect`): "that changes nothing admitted", or
+where it narrows or widens what a host, an appliance or an appliance's tunnel source NAT
+admits and which implicit flows render in the row's place.
+[policy.md#duplicates-and-coverage](policy.md#duplicates-and-coverage).
 
 <a id="finding-host-key-half-missing"></a>
 ### Managed host without its host key's half

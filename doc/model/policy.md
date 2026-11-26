@@ -208,10 +208,28 @@ admits all.
 - A declared allow with the implicit flow's effect, order class `normal`
   (`derived.DERIVED_ORDER`), no `log` and the implicit flow's places, whose atoms all lie
   within one implicit flow's is a twin: it loads, renders, and is a check
-  finding naming the implicit flow ("flow X equals implicit Y; delete X", or
+  finding naming the implicit flow ("flow X equals implicit Y", or
   "lies within"). An equal twin takes the implicit flow's place; a narrower
   one renders beside it, since allows add up and the union is the implicit
-  flow. An explicit `order: normal` is that effect too. Only a kind in auto
+  flow. The finding ends in what deleting the row changes, since lying within
+  one implicit flow does not mean the row stands for nothing else: it may cover
+  other implicit flows, which render themselves once it is gone, and a place may
+  render the implicit flow less than its atoms say (nothing derived renders from
+  behind a tunnel peer). So the site is re-derived without the row
+  (`holders.deletion_effect`) and each place compares what its allow rules admit: every
+  host on which a role writes the firewall, as the source arrives there, every appliance
+  that gateways a segment, and that appliance's tunnel source NAT. The finding says
+  "delete X; that changes nothing admitted", or names the places where deleting it
+  narrows or widens what is admitted and the implicit flows that render in its place:
+
+  ```
+  policy: flow lab-licence lies within implicit forward-cloud-license-any (forward-internet); deleting lab-licence narrows the tunnel source NAT of appliance fw, as implicit license-cloud-license-jump (license) renders in its place; keep lab-licence if that is not meant
+  ```
+
+  Here the row passed two segments to the licence server; it also held the seat's licence
+  flow, which renders the seat's host alone. The appliance's filter is unchanged, since the
+  forward from `any` passes there too; its tunnel source NAT translates one host where it
+  translated the segments. An explicit `order: normal` is that effect too. Only a kind in auto
   has twins: in check or manual the declared flow is the statement. A
   command account's caller flow is never a twin: it admits one forced
   command, a declared flow a session, and only the declared one is a path
