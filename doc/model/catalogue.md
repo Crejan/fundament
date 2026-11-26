@@ -15,19 +15,26 @@ Decisions: `product-catalogue-ships-in-the-package`, `site-adds-rows-never-redef
 ## What exists, and where to look
 
 Before a site writes a class, a profile, a type or a role, it looks up what the
-product ships ([../operate/build-site.md](../operate/build-site.md)).
+product ships ([../operate/build-site.md](../operate/build-site.md)). The generated
+catalogue reference lists every class, service type, profile, predicate, binding, implicit
+flow kind, slot, entitlement, grant and account with what it is for, and each role page
+names the profiles and classes that run the role. `make docs` in a product checkout writes
+it to `doc/generated/reference/catalogue/index.md`; `fundament doc SITE` writes the same
+pages under `reference/catalogue/` of its output, from the installed release. A thing not
+found there is a question to the operator.
 
-| What | Where |
+| What | Source of the generated page |
 |---|---|
 | Classes | `classes.yml` of the product catalogue |
 | Service types | `service-types.yml` |
 | Profiles with their rows, the phases, the product's class values | `profiles.yml` |
-| Operating systems | `os.yml` |
+| Operating systems | `os.yml` (not in the reference) |
 | Slots of entities no type or class owns | `slots.yml` ([secrets.md](secrets.md)) |
-| Kernels, system accounts | `kernels.yml`, `system-accounts.yml` |
-| Roles, one page each with its inputs | the generated role reference: `make docs` in a product checkout writes `doc/generated/reference/roles/index.md`; `fundament doc SITE` writes the same pages under `reference/` of its output |
+| Kernels, system accounts | `kernels.yml`, `system-accounts.yml` (not in the reference) |
+| Roles, one page each with its inputs | each role's `meta/argument_specs.yml` |
 | Predicates | `profile_table.PREDICATES` ([roles.md#predicates](roles.md#predicates)) |
 | Bindings | the `bind_<name>` functions of `fundament_model.bindings`, with their docstrings |
+| Implicit flow kinds | `derived.ADMITS` ([policy.md#policy-modes](policy.md#policy-modes)) |
 
 The product catalogue's files lie in `python/model/src/fundament_model/catalogue/` of a
 source checkout. An installed release carries them as package data of `fundament_model`:
@@ -35,12 +42,11 @@ source checkout. An installed release carries them as package data of `fundament
 environment, under the directory `uv tool dir` prints. A site's own rows are its
 `catalogue/` ([Two layers](#two-layers)).
 
-No command lists the classes, service types or profiles. In Python,
-`fundament_model.catalogue.product_catalogue()` returns the product's catalogue and
+The reference lists the product's rows; a site's own rows stay in its `catalogue/`. In
+Python, `fundament_model.catalogue.product_catalogue()` returns the product's catalogue and
 `load_catalogue(<site>/catalogue)` the merged one; their `classes`, `service_types` and
-`profiles` are mappings by name. For one site, `fundament doc SITE` shows each host's
-classes and roles in converge order, and the generated role pages do not say which
-profile or class runs a role: that is a search for the role's name in `profiles.yml`.
+`profiles` are mappings by name. For one site, `fundament doc SITE` also shows each host's
+classes and roles in converge order.
 
 ## Two layers
 

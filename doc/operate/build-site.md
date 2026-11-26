@@ -8,17 +8,24 @@ writes its own beside one of them converges twice or not at all.
 
 ## Where what exists is listed
 
-| What | Where |
+The generated catalogue reference: `fundament doc SITE` writes it from the installed release
+under `.cache/doc/docs/reference/catalogue/`, `make docs` in a product checkout to
+`doc/generated/reference/catalogue/index.md`. Its index has one table per kind with what each
+entry is for; each role page under `reference/roles/` names the profiles and classes that run
+the role.
+
+| What | Page of the reference |
 |---|---|
-| Classes (`description`, `implies`, `kinds`, `profiles`, blocks) | `classes.yml` |
-| Service types (`description`, `endpoints`, `params`, `secrets`, `grants`, `deliveries`, `tier`) | `service-types.yml` |
-| Profiles (rows: role, phase, `when` predicate, `bind`) and the product's class values | `profiles.yml` |
-| Slots of entities no catalogue entry owns | `slots.yml` |
-| Operating systems, kernels, system accounts | `os.yml`, `kernels.yml`, `system-accounts.yml` |
-| Roles: one line each, their inputs | the generated role reference: `make docs` in a product checkout writes `doc/generated/reference/roles/index.md`; `fundament doc SITE` writes the same under `.cache/doc/docs/reference/` |
+| Classes (`description`, `implies` and what it implies in turn, `kinds`, `profiles`, blocks) | `catalogue/classes.md` |
+| Service types (`description`, `endpoints`, `params`, `secrets`, `grants`, `deliveries`, `tier`) | `catalogue/service-types.md` |
+| Profiles (rows: role, phase, `when` predicate, `bind`) and the classes that select each | `catalogue/profiles.md` |
+| Predicates, bindings, implicit flow kinds | `catalogue/predicates.md`, `catalogue/bindings.md`, `catalogue/flow-kinds.md` |
+| Slots, entitlements, the grants and accounts the catalogue ships | `catalogue/slots.md`, `catalogue/entitlements.md`, `catalogue/grants.md` |
+| Roles: one line each, their inputs, the profiles that run them | `roles/index.md` |
+| Operating systems, kernels, system accounts | `os.yml`, `kernels.yml`, `system-accounts.yml` of the catalogue files |
 | Rights a group gets from a role input | [../model/groups.md#a-right-from-a-role-input](../model/groups.md#a-right-from-a-role-input) |
-| Grants the catalogue ships for a site | `fundament doc SITE`, `people.md`, column "From" |
-| Derived flow kinds | [../model/policy.md#derived-flows](../model/policy.md#derived-flows) |
+| Grants in force on one site, with their origin | `fundament doc SITE`, `people.md`, column "From" |
+| How derived flows apply | [../model/policy.md#derived-flows](../model/policy.md#derived-flows) |
 
 The catalogue files lie in `python/model/src/fundament_model/catalogue/` of the product, and in
 an installed release under `fundament_model/catalogue/` of the tool environment that
