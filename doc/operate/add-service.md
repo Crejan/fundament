@@ -12,7 +12,10 @@ derives its flows, slots and tier. A type the catalogue lacks is a question to t
   monitoring?, params?, forwards?}`. `provided_by` is `{host: <name>}` or `{class: <name>}` (every
   host of the class, at least one). `params` binds the type's typed parameters; a required one
   without a default must be set. Fields:
-  [../../model/README.md#servicesyml](../../model/README.md#servicesyml).
+  [../../model/README.md#servicesyml](../../model/README.md#servicesyml). A second listener of
+  one service (the IdP's admin console, for one) is a second `publish` row with `listen`, bound to
+  the proxy's address on a segment, not a second service
+  ([../identity.md#what-a-site-provides](../identity.md#what-a-site-provides)).
 - The type: its `description`, `endpoints`, `params`, `secrets` and blocks are its row in the
   product's `service-types.yml` (`python/model/src/fundament_model/catalogue/`, in an installed
   release under `fundament_model/catalogue/` of the tool's environment) or the site's
