@@ -8,15 +8,139 @@ product type list with each type's parameters:
 `load_svc.py`; names are `resolve.py`; the search list, resolvers, time
 servers and DHCP options are `servers.py` (exported from the package under
 the same names).
-Publications and TLS on a binding: [edge.md](edge.md).
+Publications and TLS on a binding: [edge.md](edge.md). The task:
+[../operate/add-service.md](../operate/add-service.md).
+Decisions: `tiers-derive-from-provided-services`,
+`missing-required-type-param-is-a-host-finding` (under `doc/adr/`).
 
 ## Types and bindings
 
-The product catalogue carries a type for every service an area names, so a
-renderer selects by type and never by service name. A binding sets the
-type's typed parameters
-([catalogue.md#typed-parameters](catalogue.md#typed-parameters)). Where a
-type's units are named, they are the software's own unit names.
+A **service type** is a catalogue row (`service-types.yml`, product or site layer,
+[catalogue.md#what-exists-and-where-to-look](catalogue.md#what-exists-and-where-to-look)):
+what a kind of service listens on, which units carry it, what it needs and contributes.
+A **service** is an entry of `services.yml`, the binding: it names a type, its
+providers and the type's parameter values. The product carries a type for every
+service it renders, so a renderer selects by type and never by service name.
+
+```mermaid
+flowchart LR
+  type[service type] -->|endpoints, params, blocks, tier| svc["service: a binding"]
+  svc -->|"provided_by: {host}"| host[provider host]
+  svc -->|"provided_by: {class}"| cls[class] -->|every host of it| host
+  host -->|"rows: class profiles, when: provider predicate"| role[role]
+  svc -->|"params, through the row's binding"| role
+  svc -->|endpoints| target[flow target]
+  flow[declared or derived flow] --> target
+  target -->|rules at| host
+```
+
+### What a type carries
+
+`description` and `endpoints` are required; the rest is optional
+(`catalogue.TYPE_KEYS`):
+
+| Key | What it states |
+|---|---|
+| `description` | one line: what the service is |
+| `endpoints` | name -> `{proto, port?, icmp_types?}`: what a provider listens on; the ports the software defines, a range as `"first-last"`, none for ICMP and ESP |
+| `units` | the software's own systemd unit names; the failed-unit alert watches them on each provider |
+| `tier` | `identity`, `storage`, `shared`, `client` or `hub`: where a provider converges ([roles.md#tiers](roles.md#tiers)); without it the directory type is `identity`, a type with `exports` `storage`, every other `shared` (`operations.type_tier`) |
+| `params` | the typed parameters a binding sets ([Typed parameters](#typed-parameters)) |
+| `monitoring` | `{exporter, endpoint, path}`: each provider is a scrape target on that endpoint |
+| `exports` | `nfs` or `smb`: a provider serves shares ([storage.md#shares](storage.md#shares)) |
+| `leases`, `boot_files` | a provider is the DHCP server of the segments its endpoints are on; the files a boot provider hands out per firmware ([DHCP](#dhcp)) |
+| `secrets` | slots in namespace `host` (per provider), `service` (per service), `person` (per enabled person and service) or `site` ([secrets.md](secrets.md)) |
+| `grants`, `command_accounts`, `accounts` | sudo rules on the providers, command accounts on them, accounts of the site ([people.md#grants](people.md#grants), [people.md#command-accounts](people.md#command-accounts), [people.md#accounts](people.md#accounts)) |
+| `entitlements` | entitlements whose effects the providers deliver ([groups.md#entitlements](groups.md#entitlements)) |
+| `deliveries` | what a people event does for a person in this service ([people.md#deliveries](people.md#deliveries)) |
+| `observability` | collectors, rule packs, dashboards, verbs, units, probes ([operations.md#observability](operations.md#observability)) |
+| `restore` | `{dump, guard?, load?}`: how a provider's state is dumped and loaded back, for a `{service}` backup source ([storage.md#backups](storage.md#backups)) |
+| `directory` | the user and group containers: a provider is the site's directory ([people.md#the-backend-is-derived](people.md#the-backend-is-derived)) |
+| `sso`, `clients` | how a provider is an OIDC client of the IdP; the IdP engine's reserved client ids ([idp.md](idp.md)) |
+| `publish_defaults` | what every publication of the type gets unless it says otherwise ([edge.md](edge.md)) |
+| `realm_ca`, `certificate`, `infopipe_readers` | the realm CA trust and the units it restarts; where a delivered certificate is read; the logins reading SSSD's InfoPipe ([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)) |
+| `persons` | a provider serves persons, who get local users there on a site without a directory ([people.md#local-users](people.md#local-users)) |
+| `own_auth`, `trusts_proxy`, `oidc_gate`, `proxy`, `tls_front`, `private_endpoints` | publication flags: authenticates its own users; reads forwarded headers; gates an `auth: oidc` publication itself; fronts publications; serves plain HTTP behind a proxy only; endpoints never published ([model/README.md#servicesyml](../../model/README.md#servicesyml), [edge.md](edge.md)) |
+| `agents` | offers actions to agents; a host provides at most one service of such a type ([approvals.md](approvals.md)) |
+
+Every block is active only while the type has a provider
+([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)).
+
+### What a binding states
+
+`services.yml`: service name -> `{type, provided_by, segments?, endpoints?, exposure?,
+tls?, monitoring?, units?, params?, forwards?, backup?, publish?, secrets?}`:
+
+- `type`: a type of the merged catalogue.
+- `provided_by`: the providers, below.
+- `segments`: the segments every endpoint is reached on; without them an endpoint
+  listens on every address of its provider. `endpoints` overrides a type's endpoint by
+  name (`port`, `proto`, `segments`, `icmp_types`) or adds one with `proto` and `port`.
+- `params`: the type's parameter values, by bare name.
+- `monitoring`: overrides the type's block (`via`: the segments a scraper reaches the
+  providers on) or switches it off with `false`; `units` replaces the type's.
+- `exposure`, `tls`, `publish`: the address on a `public` segment, the certificate,
+  the publications ([edge.md](edge.md)); `forwards` ([Forwards](#forwards)); `backup`:
+  the `backups.yml` entry of the service ([storage.md#backups](storage.md#backups));
+  `secrets`: pointers of the service's slots to other refs ([secrets.md#pointers](secrets.md#pointers)).
+
+<a id="providers"></a>
+### Providers
+
+A service's providers are the hosts that run it (`query.providers`):
+
+- `provided_by: {host: <name>}`: that one host. It must exist.
+- `provided_by: {class: <name>}`: every host carrying the class, implied classes
+  followed, parked hosts left out (`query.hosts_with_class`). The class must exist and
+  have at least one such host, else the load refuses the service. The fixture site binds
+  its `ssh` and `node-exporter` services to `{class: managed}` this way.
+
+Some uses need one host, and the load refuses a class provider there: a forward (DNAT
+reaches one address), a share's server, the proxy a publication goes `via`. A host
+provider is infrastructure for grants that name
+`infrastructure`; a class provider makes no host infrastructure
+([people.md#grants](people.md#grants)). Every provider must hold an address on each
+segment its endpoints name, and some address where they name none.
+
+### Endpoints as flow targets
+
+A service's endpoints are where flows land. A declared flow `to: {service: <name>}`
+reaches every provider on each endpoint's segments and ports; `hosts`, `endpoints` and
+`segments` narrow it ([policy.md#targets](policy.md#targets)). A binding that moves an
+endpoint moves every rule with it: ports are never restated in a flow. A client of the
+service reaches it by a declared flow ([../operate/open-flow.md](../operate/open-flow.md)).
+
+### What a provider derives
+
+Binding a service changes what its providers get, with nothing else written:
+
+- **Its tier.** Unless the host is an appliance or a hypervisor, the earliest tier other
+  than `client` among the types it provides ([roles.md#tiers](roles.md#tiers)).
+- **Its roles.** A row whose predicate is a provider predicate (`ca_provider`,
+  `pxe_provider`, `reverse_proxy` and the others, [roles.md#predicates](roles.md#predicates))
+  runs where the host provides the type and its classes name the row's profile, `base`
+  for most; the row's binding reads the service's params into the role's inputs
+  ([roles.md#bindings](roles.md#bindings)).
+- **Its slots, grants, accounts, entitlements and observability.** The type's blocks,
+  now active, on the providers.
+- **Implicit flows.** The flows a mechanism needs (scrape, proxy, dns, ntp, share,
+  command account and the other kinds of `derived.KINDS`), each between the providers
+  and the hosts or segments they serve ([policy.md#derived-flows](policy.md#derived-flows)).
+- **Scrape targets**, one per provider, where the binding keeps a monitoring block.
+- **Findings.** A required `role_only` param the binding leaves out is a refused input
+  on every provider, and the pre-flight refuses a run that targets one
+  ([findings.md#finding-refused-input](findings.md#finding-refused-input)).
+
+### Typed parameters
+
+A binding's `params` are checked against the type's declarations: an unknown name, a
+wrong type or a value outside `choices` is a load problem; every declared parameter comes
+back with its default filled in. A required parameter without a default is a load problem
+when left out, unless the type marks it `role_only: true`, because only the role reads
+it: then the site loads and the providers carry the finding above
+([catalogue.md#typed-parameters](catalogue.md#typed-parameters)).
+
+### Single types
 
 `syslog`'s `transport` (`plain-tcp`, `tls` or `pull`) has no default and
 every binding states it: a safety-relevant attribute is declared, never
