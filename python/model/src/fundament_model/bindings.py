@@ -1028,11 +1028,28 @@ def _mount_rows(spec: GuestSpec) -> list[dict[str, Any]]:
     return rows
 
 
+def _birth_keys(site: Site, node: str) -> dict[str, dict[str, str]]:
+    """ws-8ug: per container the node creates, the ref (a pointer resolved) and the committed
+    Ed25519 half of its ssh-host-key slot, which the node places at the guest's birth. None for
+    a guest whose half the site does not hold: it is born with its own key and takes the
+    slot's at its own converge (`ssh_host_key`)."""
+    from .secret_slots import guest_host_keys
+
+    out = {}
+    for name, key in guest_host_keys(site, node).items():
+        half = _host_key_line(site, name)
+        if not isinstance(half, Refusal) and half.startswith("ssh-ed25519 "):
+            out[name] = {"ref": key.ref, "public": half}
+    return out
+
+
 def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
-    """The node's containers as `pct` creates them, the automation key, and the kernel
-    modules their tunnels need: a container may create a tunnel interface but not load a
-    module (sys_module is dropped), so the node holds it."""
+    """The node's containers as `pct` creates them, each with the host key it is born with
+    where the site holds its half, the automation key, and the kernel modules their tunnels
+    need: a container may create a tunnel interface but not load a module (sys_module is
+    dropped), so the node holds it."""
     require_host(site, host)
+    born = _birth_keys(site, host)
     guests = {}
     modules: set[str] = set()
     for name in guests_on(site, host, "container"):
@@ -1061,6 +1078,7 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
             "firewall": _ufw_rules(site, name),
             # fix-20: the node starts it only when it creates it, and never stops it.
             "operator_run": spec.operator_run,
+            "host_key": born.get(name, {}),
         }
     return {"lxc_container_guests": guests,
             "lxc_container_automation_key": _automation_key(site, host, "lxc_container"),
@@ -1116,9 +1134,11 @@ def bind_incus_host(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_incus_container(site: Site, host: str) -> dict[str, Any]:
-    """The host's containers as `incus` creates them; a forward through the host is a proxy
-    device with nat=true, so the guest sees the client's own address."""
+    """The host's containers as `incus` creates them, each with the host key it is born with
+    where the site holds its half; a forward through the host is a proxy device with nat=true,
+    so the guest sees the client's own address."""
     require_host(site, host)
+    born = _birth_keys(site, host)
     forwards = [r for r in nat(site, host) if r.kind == "dnat"]
     guests = {}
     for name in guests_on(site, host, "container"):
@@ -1138,6 +1158,7 @@ def bind_incus_container(site: Site, host: str) -> dict[str, Any]:
                          "connect_port": r.to_port} for r in forwards if r.to_address in own],
             "firewall": _ufw_rules(site, name),
             "operator_run": spec.operator_run,  # fix-20, as in bind_lxc_container
+            "host_key": born.get(name, {}),
         }
     return {"incus_container_guests": guests,
             "incus_container_automation_key": _automation_key(site, host, "incus_container")}

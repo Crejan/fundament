@@ -441,11 +441,11 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `host/hv2/bmc-admin-password` | text | password | yes |  | [hv2](hosts/hv2.md) |
 | `host/hv2/cluster-key` | blob | ssh-key | yes | `public/host/hv2/cluster-key.pub` committed | [hv2](hosts/hv2.md) |
 | `host/hv2/ssh-host-key` | blob | ssh-key | yes | `public/host/hv2/ssh-host-key.pub` committed | [hv2](hosts/hv2.md) |
-| `host/jump/ssh-host-key` | blob | ssh-key | yes | `public/host/jump/ssh-host-key.pub` missing | [jump](hosts/jump.md) |
+| `host/jump/ssh-host-key` | blob | ssh-key | yes | `public/host/jump/ssh-host-key.pub` missing | [hv1](hosts/hv1.md), [jump](hosts/jump.md) |
 | `host/probe/bmc-admin-password` | text | password | yes |  | [probe](hosts/probe.md) |
 | `host/probe/wireguard-wg0` | text | wireguard | yes | `public/host/probe/wireguard-wg0.pub` missing | [probe](hosts/probe.md) |
-| `host/quorum/ssh-host-key` | blob | ssh-key | yes | `public/host/quorum/ssh-host-key.pub` committed | [quorum](hosts/quorum.md) |
-| `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [store](hosts/store.md) |
+| `host/quorum/ssh-host-key` | blob | ssh-key | yes | `public/host/quorum/ssh-host-key.pub` committed | [hv1](hosts/hv1.md), [quorum](hosts/quorum.md) |
+| `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [hv1](hosts/hv1.md), [store](hosts/store.md) |
 | `person/carol/password` | text | password | yes |  | [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [jump](hosts/jump.md), [quorum](hosts/quorum.md), [store](hosts/store.md) |
 | `person/carol/smb-password/smbfiles` | text | password | yes |  | [store](hosts/store.md) |
 | `person/dave/password` | text | password | yes |  | [desk1](hosts/desk1.md) |

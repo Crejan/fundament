@@ -535,6 +535,20 @@ def host_keys(site: Site) -> dict[str, HostKey]:
     return out
 
 
+def guest_host_keys(site: Site, node: str) -> dict[str, HostKey]:
+    """The containers `node` creates (`bindings.guests_on`, their bindings' query) that have a
+    generated ssh-host-key slot, to it: the node places that key at a guest's birth (ws-8ug).
+    The node may look the refs up and never gates them (`run_slots`): a guest's pair is made
+    by its own run or `secret init` and committed before the node's run creates it."""
+    from .bindings import guests_on  # bindings reads this module
+
+    guests = guests_on(site, node, "container")
+    if not guests:
+        return {}
+    keys = host_keys(site)
+    return {g: keys[g] for g in guests if g in keys and keys[g].public}
+
+
 # The consumer relation of enrolment: a machine replaces the passphrase its install was
 # given by the boot service (enroll/pxe-and-autoinstall.md 3.8).
 INSTALL_PASSPHRASE = "install-passphrase"
@@ -622,8 +636,11 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict],
     # query its binding reads (`local_passwords`).
     declared = (person_type_refs(site, host) | site_role_refs(site, host)
                 | set(local_passwords(site, host).values()))
-    if carried:  # a carrier renders what the play targets behind it need, during the play
+    # Read during the play for other hosts, never gated by this host's run: what a carrier
+    # renders for the play targets behind it, the host keys a node gives its containers.
+    if carried:
         declared |= carried_refs(site, host)
+        declared |= {f"host/{g}/{HOST_KEY}" for g in guest_host_keys(site, host)}
     out = set()
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
@@ -642,9 +659,10 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict],
 
 def host_slots(site: Site, host: str) -> frozenset[str]:
     """The slots derived for `host`: its own, those of the services it provides and of the
-    command accounts it carries, each as derived and, for a pointer, as resolved. The
-    secret lookup renders a ref for a host only from this set, and `run_slots` is built
-    from it (decisions 46 ruling 3, 47 B)."""
+    command accounts it carries, the host keys of the containers it creates
+    (`guest_host_keys`), each as derived and, for a pointer, as resolved. The secret lookup
+    renders a ref for a host only from this set, and `run_slots` is built from it (decisions
+    46 ruling 3, 47 B)."""
     slots, shared, _ = derive(site)
     return _host_slots(site, host, (slots, shared))
 
@@ -658,7 +676,9 @@ def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
     identity = set(active_accounts(site))
     out = set()
     for host in set(hosts):
-        # A carrier's converge gates nothing of the play targets behind it.
+        # A carrier's converge gates nothing of the play targets behind it, a node's nothing
+        # of its containers: a guest key its gate made would come too late for the guest the
+        # same run creates.
         out |= {str(shared.get(ref, ref))
                 for ref in _host_slots(site, host, (slots, shared), carried=False)}
     for ref in {d.ref for d in slots} | set(shared):

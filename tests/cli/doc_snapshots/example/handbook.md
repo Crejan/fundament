@@ -466,7 +466,7 @@ names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.m
 | `host/desk1/join-password` | text | password | yes |  | [desk1](hosts/desk1.md), [dir1](hosts/dir1.md) |  |  |
 | `host/desk1/mok-enroll-password` | text | password | yes |  | [desk1](hosts/desk1.md) |  |  |
 | `host/desk1/ssh-host-key` | blob | ssh-key | yes | `public/host/desk1/ssh-host-key.pub` missing | [desk1](hosts/desk1.md) |  |  |
-| `host/dir1/ssh-host-key` | blob | ssh-key | yes | `public/host/dir1/ssh-host-key.pub` missing | [dir1](hosts/dir1.md) |  |  |
+| `host/dir1/ssh-host-key` | blob | ssh-key | yes | `public/host/dir1/ssh-host-key.pub` missing | [dir1](hosts/dir1.md), [hv1](hosts/hv1.md) |  |  |
 | `host/fw/api-key` | text | token | yes |  | [fw](hosts/fw.md) |  |  |
 | `host/fw/api-secret` | text | token | yes |  | [fw](hosts/fw.md) |  |  |
 | `host/fw/config-push-key` | blob | ssh-key | yes | `public/host/fw/config-push-key.pub` missing | [fw](hosts/fw.md) |  |  |
@@ -475,14 +475,14 @@ names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.m
 | `host/hv1/ssh-host-key` | blob | ssh-key | yes | `public/host/hv1/ssh-host-key.pub` missing | [hv1](hosts/hv1.md) |  |  |
 | `host/hv1/zfs-key-tank` | text | token | yes |  | [hv1](hosts/hv1.md) |  |  |
 | `host/jump/join-password` | text | password | yes |  | [dir1](hosts/dir1.md), [jump](hosts/jump.md) |  |  |
-| `host/jump/ssh-host-key` | blob | ssh-key | yes | `public/host/jump/ssh-host-key.pub` missing | [jump](hosts/jump.md) |  |  |
+| `host/jump/ssh-host-key` | blob | ssh-key | yes | `public/host/jump/ssh-host-key.pub` missing | [hv1](hosts/hv1.md), [jump](hosts/jump.md) |  |  |
 | `host/old1/ssh-host-key` | blob | ssh-key | yes | `public/host/old1/ssh-host-key.pub` missing |  |  |  |
 | `host/spoke1/luks-data` | text | password | yes |  | [spoke1](hosts/spoke1.md) |  |  |
 | `host/spoke1/ssh-host-key` | blob | ssh-key | yes | `public/host/spoke1/ssh-host-key.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
 | `host/spoke1/wireguard-wg0` | text | wireguard | yes | `public/host/spoke1/wireguard-wg0.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
 | `host/spoke1/wireguard-wgb` | text | wireguard | yes | `public/host/spoke1/wireguard-wgb.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
 | `host/store/join-password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |  |
-| `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [store](hosts/store.md) |  |  |
+| `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [hv1](hosts/hv1.md), [store](hosts/store.md) |  |  |
 | `person/alice/bundle-salt` | text | token | yes |  | every converge |  |  |
 | `person/alice/initial-password` | text | password | yes |  | every converge |  |  |
 | `service/directory/admin-password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |

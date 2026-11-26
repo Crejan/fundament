@@ -6,7 +6,8 @@
 host:
   # The host's SSH host key: the runner checks every converged host against its public
   # half (decision 36 C2) and the host's converge installs the private half
-  # (fundament.linux.ssh_host_key) once the half is committed.
+  # (fundament.linux.ssh_host_key) once the half is committed; a container's node places it
+  # at the guest's birth when the half is committed before (secret_slots.guest_host_keys).
   - {ns: host, key: ssh-host-key, kind: blob, gate: generate, generator: ssh-key,
      when: {managed: true}}
   # A play target's host key, which the product never makes: the value is the host's

@@ -8,9 +8,10 @@ import re
 import pytest
 
 from fundament_model import ModelError, host_keys, host_slots, inventory, run_slots
+from fundament_model.bindings import bind_lxc_container, guests_on
 from fundament_model.inventory import lookup_expression
 from fundament_model.params import lookup_shaped
-from fundament_model.secret_slots import derive
+from fundament_model.secret_slots import derive, guest_host_keys
 
 
 def test_host_slots_are_the_hosts_own_its_services_and_its_carried_accounts(site):
@@ -26,14 +27,24 @@ def test_host_slots_are_the_hosts_own_its_services_and_its_carried_accounts(site
 
 
 @pytest.mark.parametrize("fixture", ["site", "second"])
-def test_host_reads_no_other_hosts_host_key(request, fixture):
-    """ssh_host_key's slot is in its own host's scope and in no other host's."""
+def test_host_reads_no_other_hosts_host_key_but_its_containers(request, fixture):
+    """ssh_host_key's slot is in its own host's scope and, for a container, in its node's, which
+    places it at the guest's birth (ws-8ug); in no other host's, so a guest reads only its own.
+    The node's binding hands exactly the guests whose half the site holds, from that scope."""
     site = request.getfixturevalue(fixture)
     keys = {h: k.ref for h, k in host_keys(site).items() if k.public}
-    for host in keys:
+    for host in site.hosts:
         scope = host_slots(site, host)
-        assert keys[host] in scope
-        assert not {ref for other, ref in keys.items() if other != host} & scope, host
+        assert host not in keys or keys[host] in scope
+        containers = {keys[g] for g in guests_on(site, host, "container") if g in keys}
+        assert {ref for other, ref in keys.items() if other != host} & scope == containers, host
+    born = {g: r["host_key"] for g, r in
+            bind_lxc_container(site, "hv1")["lxc_container_guests"].items() if r["host_key"]}
+    assert {r["ref"] for r in born.values()} <= host_slots(site, "hv1")
+    assert set(born) == {g for g in guests_on(site, "hv1", "container")
+                         if g in keys and g in site.host_key_public}
+    assert host_slots(site, "hv1") & {keys[g] for g in guests_on(site, "hv1", "container")
+                                      if g in keys}
 
 
 def test_a_pointer_is_in_scope_as_derived_and_as_resolved(site):
@@ -115,13 +126,17 @@ def test_a_site_class_param_in_the_lookup_shape_is_refused_at_load(copy, value):
 @pytest.mark.parametrize("fixture", ["site", "second"])
 def test_run_slots_are_built_from_host_slots(request, fixture):
     """The gate (the runner's run_slots) and the pre-flight (its own
-    run_slots) read one scope, host_slots, plus the site-wide slots."""
+    run_slots) read one scope, host_slots, plus the site-wide slots; a node's run gates none of
+    its containers' host keys (ws-8ug), which it only reads: a guest key its gate made would come
+    too late for the guest the same run creates."""
     s = request.getfixturevalue(fixture)
     _, shared, _ = derive(s)
     everything = set(run_slots(s, []))
     for host in sorted(s.hosts):
-        mine = {str(shared.get(r, r)) for r in host_slots(s, host)}
+        guests = {f"host/{g}/ssh-host-key" for g in guest_host_keys(s, host)}
+        mine = {str(shared.get(r, r)) for r in host_slots(s, host) - guests}
         assert set(run_slots(s, [host])) == everything | mine, host
+        assert not guests & set(run_slots(s, [host])), host
 
 
 
