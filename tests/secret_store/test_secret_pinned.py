@@ -14,6 +14,7 @@ from fundament_secrets import cli
 from fundament_secrets.errors import SlotPinned
 
 REF = "site/automation-key"
+CA = "site/ca/approvals"
 SITES = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites"
 
 
@@ -24,7 +25,8 @@ def _key(seed: int) -> bytes:
 @pytest.fixture
 def store(tmp_path):
     return build_store(tmp_path / "site", slots=(*SLOTS, derived(
-        REF, "blob", "generate", generator="ssh-key", pinned=True)))
+        REF, "blob", "generate", generator="ssh-key", pinned=True), derived(
+        CA, "blob", "generate", generator="ssh-key", pinned=True)))
 
 
 def test_the_store_refuses_a_replace_of_a_pinned_slot_and_keeps_both_halves(store):
@@ -54,6 +56,15 @@ def test_the_cli_refuses_before_asking_for_the_ref(store, tmp_path, monkeypatch,
     err = capsys.readouterr().err
     assert code == 2 and "pinned, --replace refused" in err and "typed back" not in err
     assert store.get(REF) == before
+
+
+def test_another_pinned_slot_names_no_automation_key_procedure(store):
+    store.put(CA, _key(1))
+    with pytest.raises(SlotPinned) as err:
+        store.put(CA, _key(2), replace=True)
+    message = str(err.value)
+    assert "pinned, --replace refused" in message and "admin_keys" not in message
+    assert "no rotation procedure" in message
 
 
 def test_an_unpinned_slot_still_replaces(store):

@@ -28,7 +28,7 @@ class SecretExists(SecretError):
 
 
 class SlotPinned(SecretError):
-    """A replace of a pinned slot's value: refused, the procedure named."""
+    """A replace of a pinned slot's value: refused, its rotation procedure named if any."""
 
 
 class StoreLocked(SecretError):

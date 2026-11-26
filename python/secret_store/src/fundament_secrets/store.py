@@ -36,6 +36,15 @@ from .site import SiteView, load_view
 from .slots import DerivedSlot, Slot
 
 PUBLIC_DIR = "public"
+# The rotation procedure of a pinned slot, where the product has one (doc/linux.md,
+# rotating the automation key).
+_ROTATION = {
+    "site/automation-key": (
+        "To rotate: add the new public key to /etc/ssh/admin_keys/root on every host while "
+        "the old key still logs in, then `fundament secret rm site/automation-key` and "
+        "`fundament secret put site/automation-key --from-file NEWKEY`, commit public/ and "
+        "converge. rm then put or init without that first step locks the runner out"),
+}
 _RAISE = {"locked": StoreLocked, "denied": StoreDenied, "unreachable": StoreUnreachable,
           "unconfigured": SettingsError}
 
@@ -303,18 +312,17 @@ class Store:
         return self._put_with_public(ref, data, self.public_half(ref, data), replace=replace)
 
     def refuse_pinned(self, ref: str) -> None:
-        """A replace of a pinned slot's value is refused, naming the procedure: every host
-        trusts the stored public half, and one swap leaves the new key no host accepts and
-        no login to deliver it with. Rotation with an overlap slot is not built."""
+        """A replace of a pinned slot's value is refused: others trust the stored public
+        half, and one swap leaves a key they do not accept. The message names the slot's
+        rotation procedure where the product has one. Rotation with an overlap slot is
+        not built."""
         slot = self.slot(ref)
         if slot is not None and slot.pinned:
             raise SlotPinned(
-                f"{ref}: pinned, --replace refused: every host trusts its public half, so a "
-                "swap locks the runner out. To rotate: add the new public key to "
-                "/etc/ssh/admin_keys/root on every host while the old key still logs in, "
-                f"then `fundament secret rm {ref}` and `fundament secret put {ref} "
-                "--from-file NEWKEY`, commit public/ and converge. rm then put or init "
-                "without that first step is the same lockout")
+                f"{ref}: pinned, --replace refused: what trusts its public half would not "
+                "accept a value replaced in one step. "
+                + _ROTATION.get(str(ref), "The product has no rotation procedure for this "
+                                "slot; rm then put or init is the same break"))
 
     def public_half(self, ref: Ref, data: bytes) -> bytes | None:
         """The public half the slot's pair generator derives from an imported value, the

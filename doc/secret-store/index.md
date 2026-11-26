@@ -175,17 +175,16 @@ play overwrite a present value: for a target that re-mints and has already
 voided the old one.
 
 `pinned: true` (a boolean, any gate) refuses the operator's replace:
-`Store.refuse_pinned(ref)` raises `SlotPinned` naming the rotation
-procedure as commands that run, from `put(replace=True)` and, before the typed-back prompt,
-from `secret put --replace` (exit 2). It is for a value whose public half
-hosts already trust, where a swap in one step leaves a key no host
-accepts and no login to deliver the new one with. The catalogue pins
-`site/automation-key`
-([../linux.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key))
-and the approvals CA `site/ca/approvals`; the message names the automation
-key's procedure for both.
+`Store.refuse_pinned(ref)` raises `SlotPinned`, from `put(replace=True)` and, before the
+typed-back prompt, from `secret put --replace` (exit 2). It is for a value whose public half
+others already trust, where a swap in one step leaves a key they do not accept. The
+catalogue pins `site/automation-key` and the approvals CA `site/ca/approvals`. The message
+says the slot is pinned and names the rotation procedure as commands that run where the
+product has one, which is the automation key's alone
+([../linux.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key));
+for any other pinned slot it says the product has none.
 A pointer shares the attribute with its owner like every other slot
-field. `rm` and a create-only `put` stay open, so the procedure goes
+field. `rm` and a create-only `put` stay open, so a procedure goes
 through them; without its first step they are the same lockout, which
 the message says.
 
