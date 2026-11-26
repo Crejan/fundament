@@ -42,7 +42,7 @@ Explained in `model/findings.md#what-fundament-check-prints`; in depth: `operate
 
 Acknowledged in `acknowledged.yml`:
 
-- doc/handover.md is missing: contacts, contracts, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout) (reason: the hosting contract is the handover; it lives with the provider)
+- doc/handover.md is missing: contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout) (reason: the hosting contract is the handover; it lives with the provider)
 
 ## acknowledged.yml entries no line matches
 
@@ -125,7 +125,7 @@ Kept by hand under the site's `doc/`; a missing one is a gap in the handover.
 
 | Page | What |
 |---|---|
-| handover.md: missing | Contacts, contracts, physical facts, where controller state and the store key live |
+| handover.md: missing | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
 | by-hand.md: missing | What is done by hand, outside any run |
 | decisions.md: missing | The site's dated decisions |
 | secrets-sources.md: missing | Per slot where its value comes from, no values |

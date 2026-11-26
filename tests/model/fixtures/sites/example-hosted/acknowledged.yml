@@ -3,7 +3,7 @@
 - finding: "grant infra-root: group admins-it runs every command as root on docs"
   reason: "the docs host is administered by the infrastructure group alone: [decision](doc/decisions.md#docs-host-root)"
   since: 2026-11-26
-- finding: "doc/handover.md is missing: contacts, contracts, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout)"
+- finding: "doc/handover.md is missing: contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout)"
   reason: the hosting contract is the handover; it lives with the provider
 - finding: "host gone1: a finding no release prints any more"
   reason: kept to show a stale entry

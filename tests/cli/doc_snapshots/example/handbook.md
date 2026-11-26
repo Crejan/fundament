@@ -206,7 +206,7 @@ Kept by hand under the site's `doc/`; a missing one is a gap in the handover.
 
 | Page | What |
 |---|---|
-| [handover.md](site/doc/handover.md) | Contacts, contracts, physical facts, where controller state and the store key live |
+| [handover.md](site/doc/handover.md) | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
 | [by-hand.md](site/doc/by-hand.md) | What is done by hand, outside any run |
 | [decisions.md](site/doc/decisions.md) | The site's dated decisions |
 | [secrets-sources.md](site/doc/secrets-sources.md) | Per slot where its value comes from, no values |

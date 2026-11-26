@@ -15,8 +15,8 @@ from fundament_model.secret_site import view
 
 DIR = "doc"
 HANDOVER_FILE = "handover.md"
-LAYOUT = ((HANDOVER_FILE, "Contacts, contracts, physical facts, where controller state and "
-           "the store key live"),
+LAYOUT = ((HANDOVER_FILE, "Contacts, contracts, costs, the store custodian, physical facts, "
+           "where controller state and the store key live"),
           ("by-hand.md", "What is done by hand, outside any run"),
           ("decisions.md", "The site's dated decisions"),
           ("secrets-sources.md", "Per slot where its value comes from, no values"))

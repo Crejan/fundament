@@ -54,7 +54,7 @@ Explained in `model/findings.md#what-fundament-check-prints`; in depth: `model/p
 
 Explained in `model/findings.md#what-fundament-check-prints`; in depth: `operate/site-pages.md#the-fixed-layout`.
 
-- doc/handover.md is missing: contacts, contracts, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout)
+- doc/handover.md is missing: contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout)
 - doc/by-hand.md is missing: what is done by hand, outside any run (operate/site-pages.md#the-fixed-layout)
 - doc/decisions.md is missing: the site's dated decisions (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md is missing: per slot where its value comes from, no values (operate/site-pages.md#the-fixed-layout)
@@ -183,7 +183,7 @@ Kept by hand under the site's `doc/`; a missing one is a gap in the handover.
 
 | Page | What |
 |---|---|
-| handover.md: missing | Contacts, contracts, physical facts, where controller state and the store key live |
+| handover.md: missing | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
 | by-hand.md: missing | What is done by hand, outside any run |
 | decisions.md: missing | The site's dated decisions |
 | secrets-sources.md: missing | Per slot where its value comes from, no values |
