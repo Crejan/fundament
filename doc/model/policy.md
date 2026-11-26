@@ -775,7 +775,8 @@ forward there (`masquerade.forwarded_as`):
 | any other host | nothing: no role renders it | itself |
 
 Where the host translates, every source of the forward arrives as that one address, so the
-provider admits it, and the implicit forward flow admits it alone: its declared source
+provider admits it for a flow whose source the forward's DNAT rows take (a source they do
+not take never passes the forward), and the implicit forward flow admits it alone: its declared source
 never arrives there. The model's NAT row carries it (`Nat.translated`) and the lock's
 `dnat` line ends in `as <address>`; the DNAT rows stay one per source prefix. The
 unadmitted-forward finding then tests that one address against the provider's rules as

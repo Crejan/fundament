@@ -180,23 +180,27 @@ def forwarded_as(site: Site, via: str, target: str) -> Any:
 
 
 def _arrives(site: Site, host: str, source: Any, dest: Any,
-             forwards: tuple[tuple[str, Any], ...] = ()) -> set[Any]:
+             forwards: tuple[tuple[str, Any, Any], ...] = ()) -> set[Any]:
     """What a source arrives as at a destination address of the host: through its gateway
     host's masquerade, then through an appliance's NAT into a tunnel. The tunnel NAT is
     inferred from peer lists the product renders on neither end, so the address before it
     stays beside the appliance's tunnel address: both arrive only through the tunnel.
-    `forwards`, (via host, published address) of the forwards that take the packet to this
-    address, adds what it arrives as through each: the via host's own address where it
-    translates the forward (`forwarded_as`), else what it arrives as at the published address,
-    an Incus host's DNAT keeping the source."""
+    `forwards`, (via host, published address, prefixes its DNAT takes) of the forwards that
+    take the packet to this address, adds what it arrives as through each: the via host's own
+    address where it translates the forward (`forwarded_as`) and its DNAT takes the source,
+    else what it arrives as at the published address, an Incus host's DNAT keeping it."""
     at = gateway_nat(site, host, source, dest)
     hits = {address for src, dst, address, kept in _tunnel_nat(site)
             if at.version == 4 and at.subnet_of(src) and dest.subnet_of(dst)
             and not any(at.subnet_of(k) for k in kept)}
     through = set()
-    for via, published in forwards:
+    for via, published, taken in forwards:
         translated = forwarded_as(site, via, str(dest))
-        through |= {translated} if translated else _arrives(site, via, source, published)
+        if translated is None:
+            through |= _arrives(site, via, source, published)
+        elif not taken or any(source.version == t.version and source.overlaps(t)
+                              for t in taken):
+            through.add(translated)  # only a source the DNAT rows take is translated
     return hits | {at} | through
 
 
@@ -215,13 +219,14 @@ def _forward_arrivals(site: Site, rule: Rule, dest: Any) -> set[Any] | None:
     return set(found) if found and all(found) else None
 
 
-def _forwards_to(site: Site, rule: Rule, dest: Any) -> tuple[tuple[str, Any], ...]:
-    """(via host, published address) of the forwards the rule's flow reaches its service
-    through that end at this address of the provider, on the rule's protocol and port."""
+def _forwards_to(site: Site, rule: Rule, dest: Any) -> tuple[tuple[str, Any, Any], ...]:
+    """(via host, published address, prefixes its DNAT takes) of the forwards the rule's flow
+    reaches its service through that end at this address of the provider, on the rule's
+    protocol and port."""
     if rule.service is None:
         return ()
     flow = next(f for f in rendered_flows(site) if f.name == rule.flow)
-    return tuple((p.via, p.published.network) for p in forward_paths(site, flow)
+    return tuple((p.via, p.published.network, p.sources) for p in forward_paths(site, flow)
                  if p.target == dest and p.published.proto == rule.proto and (
                      rule.ports is None or p.port is not None
                      and rule.ports.first <= p.port <= rule.ports.last))

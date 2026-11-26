@@ -8,6 +8,7 @@ import ipaddress
 from dataclasses import dataclass
 
 from .entities import (
+    ANY,
     CLASS_INTERFACE,
     FQDN,
     INTERNET,
@@ -22,7 +23,7 @@ from .entities import (
 from .memo import per_site
 from .query import endpoint_segments, hosts_with_class, providers
 from .resolve import Address, host_addresses, router, site_addresses
-from .sources import Network, Source, leaf_sources, leaves
+from .sources import Network, Source, leaf_sources, leaves, ref_sources
 
 # The segment roles whose addresses a source host always keeps, gateway row or not: a tunnel
 # address can be the real source through the tunnel, and a public uplink reaches everything
@@ -98,6 +99,16 @@ class ForwardPath:
     via: str
     target: Network | None  # the provider's address the DNAT sends it to
     port: int | None  # the endpoint's port there
+    # The IPv4 prefixes the forward's DNAT takes; empty: from anywhere.
+    sources: tuple[Network, ...] = ()
+
+
+def _taken(site: Site, refs: tuple[Ref, ...]) -> tuple[Network, ...]:
+    """The IPv4 prefixes a forward's DNAT rows take; none for `any`."""
+    if any(r.kind == "group" and r.name == ANY for r in refs):
+        return ()
+    return tuple(dict.fromkeys(s.network for r in refs for s in ref_sources(site, r)
+                               if s.network.version == 4))
 
 
 def forward_paths(site: Site, flow: Flow) -> list[ForwardPath]:
@@ -121,7 +132,8 @@ def forward_paths(site: Site, flow: Flow) -> list[ForwardPath]:
                        if a.segment in endpoint_segments(addrs, ep, p) and a.address), None)
         out += [ForwardPath(Dest(fwd.segment, ipaddress.ip_network(rec.address),
                                  PortRange(fwd.port, fwd.port), ep.proto, None),
-                            fwd.via, target, ep.ports.first if ep.ports else None)
+                            fwd.via, target, ep.ports.first if ep.ports else None,
+                            _taken(site, fwd.sources))
                 for rec in host_addresses(addrs, fwd.via)
                 if rec.segment == fwd.segment and rec.address]
     return out
