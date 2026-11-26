@@ -497,10 +497,14 @@ unspecified, link-local or multicast.
 
 ### No delegation
 
-No product role delegates: ansible-core resolves a delegate by inventory name, so a
-site host named like the controller would answer for it. A role that needs the
-controller's files uses [fundament.core.controller_files](../core.md#controller_files).
-The role-surface check refuses `delegate_to`, `local_action` and `delegate_facts`.
+A product role delegates only where the task cannot run on its target: to the reserved
+`localhost`, or to a host a per-host input names; never to a literal inventory name.
+ansible-core resolves a delegate by inventory name, so a site host named like the
+controller would answer for it. A role that needs the controller's files uses
+[fundament.core.controller_files](../core.md#controller_files). The role-surface check
+refuses `delegate_to`, `local_action` and `delegate_facts`; each use is an exception
+with its reason in `fundament_model.rolesurface`, pinned by task digest or, for the
+appliance roles, per role.
 
 ## SSH
 
