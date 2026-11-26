@@ -25,7 +25,7 @@ def _policy(findings) -> list[str]:
 
 
 def test_the_default_mode_changes_nothing(site, copy):
-    copy.append("site.yml", "policy: {kinds: {scrape: auto, listener: check}}\n")
+    copy.append("site.yml", "policy: {kinds: {scrape: auto, listener: auto}}\n")
     explicit = copy.load()
     assert _rules(explicit) == _rules(site)
     assert explicit.findings == site.findings and not _policy(site.findings)
@@ -183,11 +183,10 @@ def test_no_proposed_row_admits_more_than_its_implicit_flow(site, second):
         assert [n for n, row in rows.items() if row is not None and row.wider] == []
 
 
-def test_only_the_kinds_that_admit_the_internet_default_to_check(copy, monkeypatch):
-    """The default table: the kinds whose implicit flows admit the internet are check, every
-    other kind auto. `policy mode` set by the site applies over it."""
-    assert DEFAULT_MODES == {kind: "check" if kind in (
-        "forward-internet", "publication", "listener") else "auto" for kind in KINDS}
+def test_every_kind_defaults_to_auto_and_a_site_mode_beats_a_kind_default(copy, monkeypatch):
+    """The default table: every kind auto, the internet-facing ones too. `policy mode` set
+    by the site applies over it."""
+    assert DEFAULT_MODES == {kind: "auto" for kind in KINDS}
     monkeypatch.setitem(DEFAULT_MODES, "proxy", "check")
     assert "proxy" not in {f.origin for f in rendered_flows(copy.load())}
     copy.append("site.yml", "policy: {mode: auto}\n")
@@ -226,10 +225,10 @@ def test_a_consumer_relation_admits_its_clients_class_on_the_endpoints_it_uses(s
         Ref("host", "jump"), Ref("service", "cloud-license"))
 
 
-def test_an_internet_relation_is_applied_only_by_a_row_or_a_setting(copy):
-    """publication, listener and a forward from beyond the site default to check: a finding
-    with the row, nothing rendered; a declared row at the same place covers it silently. A
-    forward through the appliance and a public self-publication render on the host alone."""
+def test_an_internet_relation_is_applied_unless_the_site_sets_its_kind_apart(copy):
+    """publication, listener and a forward from beyond the site are auto like every kind; a
+    forward through the appliance and a public self-publication render on the host alone. A
+    site that sets one kind to check gets a finding with the row and nothing rendered."""
     copy.replace("services.yml", "{names: [pages], via: self, auth: none, listen: remote}",
                  "{names: [pages], via: self, auth: {oidc: {groups: [team]}}}")
     copy.append("hosts/spoke1.yml", "names:\n  - {name: pages, public: true}\n")
@@ -237,18 +236,19 @@ def test_an_internet_relation_is_applied_only_by_a_row_or_a_setting(copy):
     states = {i.flow.name: (i.mode, i.state, i.flow.at) for i in implicit_flows(site)
               if i.flow.origin in ("forward-internet", "publication", "listener")}
     assert states == {
-        "forward-proxy-any": ("check", "covered", ("host",)),
-        "forward-pages-partner": ("check", "covered", ("host",)),
-        "publication-pages": ("check", "not applied", ("host",)),
-        "listener-wg-listen": ("check", "covered", ("router", "host"))}
-    assert _policy(site.findings) == [
+        "forward-proxy-any": ("auto", "applied", ("host",)),
+        "forward-pages-partner": ("auto", "applied", ("host",)),
+        "publication-pages": ("auto", "applied", ("host",)),
+        "listener-wg-listen": ("auto", "applied", ("router", "host"))}
+    assert not _policy(site.findings)
+    assert not [r for r in flows_between_segments(site) if r.flow == "publication-pages"]
+    copy.append("site.yml", "policy: {kinds: {publication: check}}\n")
+    checked = copy.load()
+    assert "publication-pages" not in {f.name for f in rendered_flows(checked)}
+    assert _policy(checked.findings) == [
         "policy: kind publication is check, implicit publication-pages is not applied; the "
         "row that admits it: explicit-publication-pages: {from: any, to: {service: pages}, "
         'action: allow, at: [host], description: "pages is public under pages."}']
-    copy.append("site.yml", "policy: {kinds: {publication: auto}}\n")
-    auto = copy.load()
-    assert "publication-pages" in {f.name for f in rendered_flows(auto)}
-    assert not [r for r in flows_between_segments(auto) if r.flow == "publication-pages"]
 
 
 def test_a_forward_admits_its_source_at_the_provider(copy):
@@ -264,7 +264,6 @@ def test_a_forward_admits_its_source_at_the_provider(copy):
 def test_a_wireguard_listener_without_its_service_is_a_finding(copy):
     copy.replace("services.yml", "wg-listen:\n  type: wireguard\n  provided_by: {host: fw}\n"
                                  "  segments: [uplink]\n", "")
-    copy.replace("policy.yml", "    to: {service: wg-listen}\n", "    to: internet\n")
     assert [f for f in copy.load().findings if "listens on" in f] == [
         "host fw: interface wg0 listens on udp 51820 and no service of type wireguard runs "
         "on fw; no listener flow states it until one does"]

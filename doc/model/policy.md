@@ -431,13 +431,13 @@ policy: {mode: auto, kinds: {scrape: manual, proxy: check}}
 ```
 
 - `auto`: the kind's flows render as above. Without `mode`, a kind not in
-  `kinds` takes its product default (`derived.DEFAULT_MODES`): `check` for the kinds
-  whose implicit flows admit a source from the internet (`derived.INTERNET_KINDS`:
-  `forward-internet`, `publication`, `listener`), `auto` for every other. So an
-  internet-facing relation is applied only by a declared row or a site setting. A
-  forward is `forward-internet` where its `from` holds `any` or a foreign row and
-  `forward` (auto) where it names the site's own segments, since a mode is per kind,
-  never per flow. A site's `mode` applies over the defaults.
+  `kinds` takes its product default (`derived.DEFAULT_MODES`): `auto` for every kind,
+  the ones whose implicit flows admit a source from the internet (`forward-internet`,
+  `publication`, `listener`) included. A site that wants those reviewed first sets them
+  to `check` or `manual` in `kinds`. A forward is `forward-internet` where its `from`
+  holds `any` or a foreign row and `forward` where it names the site's own segments,
+  since a mode is per kind, never per flow: a site can set the two apart. A site's
+  `mode` applies over the defaults.
 - `manual`: the kind's flows render nowhere; the site writes its own. One
   check finding per kind with relations no declared allow holds ("policy:
   kind scrape is manual, 3 relations have no flow").

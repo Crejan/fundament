@@ -51,8 +51,9 @@ def test_a_seat_reaches_a_license_server_without_a_name_through_its_forward(seco
     assert bind_dcv_server(second, "jump")["dcv_server_license_endpoint"] == f"5053@{tunnel}"
     tunnel = f"{tunnel}/32"
     # The seat's flow crosses the appliance toward the forward, on both of the forwarded ports.
-    assert sorted((r.destinations, str(r.ports)) for r in flows_between_segments(second)
-                  if r.flow == "seat-license") == [((tunnel,), "5053"), ((tunnel,), "5054")]
+    assert sorted({(r.destinations, str(r.ports)) for r in flows_between_segments(second)
+                   if r.flow == "license-cloud-license-jump"}) == [
+        ((tunnel,), "5053"), ((tunnel,), "5054")]
 
 
 @pytest.mark.parametrize("forwards, endpoint", [

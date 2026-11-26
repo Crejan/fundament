@@ -233,13 +233,13 @@ def test_the_sequence_base_moves_the_derived_block():
 
 def test_a_listener_renders_where_the_appliance_listens(site, second):
     rules, _ = _rules(site)
-    (wg,) = [r for r in _of(rules, "wg-in") if r["ipprotocol"] == "inet"]
+    (wg,) = [r for r in _of(rules, "listener-wg-listen") if r["ipprotocol"] == "inet"]
     assert (wg["interface"], wg["source_net"], wg["destination_port"]) == (
         "wan", "0.0.0.0/0", "51820")
     rules, aliases = _rules(second)
     ike = {(r["protocol"], tuple(aliases[r["destination_port"]]["content"])
             if r["destination_port"] in aliases else r["destination_port"])
-           for r in _of(rules, "ike-in") if r["ipprotocol"] == "inet"}
+           for r in _of(rules, "listener-ike") if r["ipprotocol"] == "inet"}
     assert ike == {("UDP", ("500", "4500")), ("ESP", "")}
 
 
@@ -302,8 +302,11 @@ def test_a_pass_into_the_star_its_spoke_does_not_route_back_is_masqueraded(secon
     probe = next(a.address for a in addresses(second, "probe") if a.segment == "remote")
     tunnel = {(r["fields"]["source_net"], r["fields"]["destination_net"]) for r in out
               if r["fields"]["interface"] == "opt4"}
-    # The spoke's peer entry allows admin back; the clients' segments it does not know.
-    assert tunnel == {("198.51.100.64/26", f"{probe}/32"), ("198.51.100.128/26", f"{probe}/32")}
+    # The spoke's peer entry allows admin back; the clients' segments it does not know, nor
+    # the seat's own address its license relation names.
+    seat = next(a.address for a in addresses(second, "jump") if a.segment == "office")
+    assert tunnel == {("198.51.100.64/26", f"{probe}/32"), ("198.51.100.128/26", f"{probe}/32"),
+                      (f"{seat}/32", f"{probe}/32")}
 
 
 def test_the_spoke_s_own_firewall_admits_the_masquerade_s_tunnel_address(second):

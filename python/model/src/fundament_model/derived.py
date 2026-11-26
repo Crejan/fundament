@@ -66,11 +66,9 @@ KINDS = ("dhcp", "pxe", "dns", "ntp", "gateway-echo", "scrape", COMMAND_ORIGIN, 
          "idp-federation", "oidc", ZONE_TYPE, CA_TYPE, "share", "jump", "syslog", "directory",
          "license", "forward", FORWARD_INTERNET, "publication", "listener", "egress")
 MODES = ("auto", "check", "manual")
-# The kinds whose implicit flows admit a source from the internet: never applied without a
-# row or a site setting.
-INTERNET_KINDS = (FORWARD_INTERNET, "publication", "listener")
-# The mode of a kind where site.yml names neither it nor a `mode`.
-DEFAULT_MODES = {kind: "check" if kind in INTERNET_KINDS else "auto" for kind in KINDS}
+# The mode of a kind where site.yml names neither it nor a `mode`. The internet-facing kinds
+# (forward-internet, publication, listener) too: a site sets them to check or off apart.
+DEFAULT_MODES = {kind: "auto" for kind in KINDS}
 # Kinds that render in every mode, and why.
 FIXED_KINDS = {
     "dhcp": "its broadcast rules (from 0.0.0.0 and the rebind) follow from the pool, and "

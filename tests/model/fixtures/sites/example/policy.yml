@@ -99,24 +99,11 @@ flows:
     to: {fqdn: mirror.example.org}
     ports: [{proto: tcp, port: 443}]
     action: allow
-  wg-in:
-    from: any
-    to: {service: wg-listen}
-    action: allow
-    description: Peers dial the appliance's WireGuard listener on the uplink.
   office-logs:
     from: {segment: office}
     to: {service: logs}
     action: allow
     description: Office hosts ship their logs, through the forward on hv1 too.
-  partner-pages:
-    from: {foreign: partner}
-    to: {service: pages}
-    action: allow
-    at: [host]
-    description: The provider admits the partner; the appliance's forward passes it there.
-  # implicit forward-proxy-any (forward-internet): accepted, the kind is check by default.
-  explicit-forward-proxy-any: {from: any, to: {service: proxy, endpoints: [https]}, action: allow, at: [host], description: "The forward of proxy admits any."}
   portal-wiki:
     from: {portal: guest}
     to: {service: wiki}

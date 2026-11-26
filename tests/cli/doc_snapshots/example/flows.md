@@ -143,6 +143,31 @@ flowchart LR
 | Flow | From | To | Action | Ports | At |
 |---|---|---|---|---|---|
 | fieldbus | host hv1 | interface desk1/fb0 | allow | any | router, host |
+<!-- flows/forward-internet.md -->
+# Flows: forward-internet
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  external_foreign_partner_4d9353["partner<br/>foreign"]
+  group_any["any<br/>source group"]
+  service_pages["pages<br/>static-site on spoke1"]
+  service_proxy["proxy<br/>reverse-proxy on jump"]
+  external_foreign_partner_4d9353 -->|"forward-pages-partner: tcp/8080"| service_pages
+  group_any -->|"forward-proxy-any: tcp/443"| service_proxy
+  classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
+  classDef group fill:#fefce8,stroke:#ca8a04
+  classDef service fill:#ecfdf5,stroke:#059669
+  class external_foreign_partner_4d9353 external
+  class group_any group
+  class service_pages,service_proxy service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| forward-proxy-any | group any | service proxy | allow | tcp/443 | host | forward-internet | The forward of proxy admits any. |
+| forward-pages-partner | foreign partner | service pages | allow | tcp/8080 | host | forward-internet | The forward of pages admits partner. |
 <!-- flows/gateway-echo.md -->
 # Flows: gateway-echo
 
@@ -173,158 +198,53 @@ flowchart LR
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 
-## From foreign partner
-
 ```mermaid
 flowchart LR
   external_foreign_partner_4d9353["partner<br/>foreign"]
-  service_pages["pages<br/>static-site on spoke1"]
-  external_foreign_partner_4d9353 -->|"partner-pages: tcp/8080"| service_pages
-  classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
-  classDef service fill:#ecfdf5,stroke:#059669
-  class external_foreign_partner_4d9353 external
-  class service_pages service
-```
-
-## From group admin-sources
-
-```mermaid
-flowchart LR
+  external_fqdn_mirror_example_org_9ee039["mirror.example.org<br/>fqdn"]
+  external_fqdn_tracker_example_net_83e0d2["tracker.example.net<br/>fqdn"]
+  external_multicast_224_0_0_251_f58849["224.0.0.251<br/>multicast"]
   group_admin_sources_3812d0["admin-sources<br/>source group"]
+  group_operators["operators<br/>source group"]
+  group_staff["staff<br/>source group"]
+  group_visitors["visitors<br/>source group"]
   segment_admin["admin<br/>192.0.2.0/26"]
+  segment_guest["guest<br/>192.0.2.128/26"]
+  segment_nodes["nodes<br/>198.51.100.64/27"]
+  segment_office["office<br/>192.0.2.64/26"]
   service_bastion["bastion<br/>ssh-bastion on jump"]
+  service_files["files<br/>nfs on store"]
+  service_logs["logs<br/>syslog on store"]
+  service_node_metrics_02d67b["node-metrics<br/>node-exporter on anchor1, desk1, dir1, hv1, jump, spoke1, store"]
+  service_time["time<br/>ntp on fw"]
+  service_wiki["wiki<br/>wiki on jump"]
   group_admin_sources_3812d0 -->|"admin-ssh: any"| segment_admin
   group_admin_sources_3812d0 -->|"admin-bastion: icmp icmpv6 tcp/22"| service_bastion
-  classDef group fill:#fefce8,stroke:#ca8a04
-  classDef segment fill:#eef6ff,stroke:#3b82f6
-  classDef service fill:#ecfdf5,stroke:#059669
-  class group_admin_sources_3812d0 group
-  class segment_admin segment
-  class service_bastion service
-```
-
-## From group any
-
-```mermaid
-flowchart LR
-  group_any["any<br/>source group"]
-  service_proxy["proxy<br/>reverse-proxy on jump"]
-  service_wg_listen_369ee4["wg-listen<br/>wireguard on fw"]
-  group_any -->|"explicit-forward-proxy-any: tcp/443"| service_proxy
-  group_any -->|"wg-in: udp/51820"| service_wg_listen_369ee4
-  classDef group fill:#fefce8,stroke:#ca8a04
-  classDef service fill:#ecfdf5,stroke:#059669
-  class group_any group
-  class service_proxy,service_wg_listen_369ee4 service
-```
-
-## From group operators
-
-```mermaid
-flowchart LR
-  group_operators["operators<br/>source group"]
-  segment_admin["admin<br/>192.0.2.0/26"]
-  segment_office["office<br/>192.0.2.64/26"]
-  service_node_metrics_02d67b["node-metrics<br/>node-exporter on anchor1, desk1, dir1, hv1, jump, spoke1, store"]
   group_operators -->|"manage: any"| segment_admin
   group_operators -->|"operators-office: any"| segment_office
   group_operators -->|"scrape: tcp/9100"| service_node_metrics_02d67b
-  classDef group fill:#fefce8,stroke:#ca8a04
-  classDef segment fill:#eef6ff,stroke:#3b82f6
-  classDef service fill:#ecfdf5,stroke:#059669
-  class group_operators group
-  class segment_admin,segment_office segment
-  class service_node_metrics_02d67b service
-```
-
-## From group staff
-
-```mermaid
-flowchart LR
-  group_staff["staff<br/>source group"]
-  service_files["files<br/>nfs on store"]
-  service_wiki["wiki<br/>wiki on jump"]
   group_staff -->|"staff-to-files: tcp/2049"| service_files
   group_staff -->|"ping-wiki: icmp echo-request tcp/8443"| service_wiki
-  classDef group fill:#fefce8,stroke:#ca8a04
-  classDef service fill:#ecfdf5,stroke:#059669
-  class group_staff group
-  class service_files,service_wiki service
-```
-
-## From group visitors
-
-```mermaid
-flowchart LR
-  external_foreign_partner_4d9353["partner<br/>foreign"]
-  external_fqdn_tracker_example_net_83e0d2["tracker.example.net<br/>fqdn"]
-  group_visitors["visitors<br/>source group"]
-  segment_admin["admin<br/>192.0.2.0/26"]
-  segment_office["office<br/>192.0.2.64/26"]
-  service_bastion["bastion<br/>ssh-bastion on jump"]
-  service_time["time<br/>ntp on fw"]
   group_visitors -.-x|"DENY visitors-not-partner: any"| external_foreign_partner_4d9353
   group_visitors -.-x|"DENY visitors-not-tracker: any"| external_fqdn_tracker_example_net_83e0d2
   group_visitors -.-x|"DENY visitors-not-admin: any"| segment_admin
   group_visitors -->|"visitors-demo: tcp/8443"| segment_office
   group_visitors -->|"visitors-to-bastion: icmp icmpv6 tcp/22"| service_bastion
   group_visitors -->|"visitors-time: udp/123"| service_time
-  classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
-  classDef group fill:#fefce8,stroke:#ca8a04
-  classDef segment fill:#eef6ff,stroke:#3b82f6
-  classDef service fill:#ecfdf5,stroke:#059669
-  class external_foreign_partner_4d9353,external_fqdn_tracker_example_net_83e0d2 external
-  class group_visitors group
-  class segment_admin,segment_office segment
-  class service_bastion,service_time service
-```
-
-## From portal guest
-
-```mermaid
-flowchart LR
-  segment_guest["guest<br/>192.0.2.128/26"]
-  service_wiki["wiki<br/>wiki on jump"]
   segment_guest -->|"portal-wiki: icmp echo-request tcp/8443"| service_wiki
-  classDef segment fill:#eef6ff,stroke:#3b82f6
-  classDef service fill:#ecfdf5,stroke:#059669
-  class segment_guest segment
-  class service_wiki service
-```
-
-## From segment nodes
-
-```mermaid
-flowchart LR
-  segment_nodes["nodes<br/>198.51.100.64/27"]
-  service_wiki["wiki<br/>wiki on jump"]
   segment_nodes -->|"nodes-to-wiki: icmp echo-request tcp/8443"| service_wiki
-  classDef segment fill:#eef6ff,stroke:#3b82f6
-  classDef service fill:#ecfdf5,stroke:#059669
-  class segment_nodes segment
-  class service_wiki service
-```
-
-## From segment office
-
-```mermaid
-flowchart LR
-  external_fqdn_mirror_example_org_9ee039["mirror.example.org<br/>fqdn"]
-  external_multicast_224_0_0_251_f58849["224.0.0.251<br/>multicast"]
-  segment_office["office<br/>192.0.2.64/26"]
-  service_logs["logs<br/>syslog on store"]
   segment_office -->|"office-mirror: tcp/443"| external_fqdn_mirror_example_org_9ee039
   segment_office -->|"mdns-office: udp/5353"| external_multicast_224_0_0_251_f58849
   segment_office -->|"office-logs: tcp/514 tcp/6514"| service_logs
   classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
+  classDef group fill:#fefce8,stroke:#ca8a04
   classDef segment fill:#eef6ff,stroke:#3b82f6
   classDef service fill:#ecfdf5,stroke:#059669
-  class external_fqdn_mirror_example_org_9ee039,external_multicast_224_0_0_251_f58849 external
-  class segment_office segment
-  class service_logs service
+  class external_foreign_partner_4d9353,external_fqdn_mirror_example_org_9ee039,external_fqdn_tracker_example_net_83e0d2,external_multicast_224_0_0_251_f58849 external
+  class group_admin_sources_3812d0,group_operators,group_staff,group_visitors group
+  class segment_admin,segment_guest,segment_nodes,segment_office segment
+  class service_bastion,service_files,service_logs,service_node_metrics_02d67b,service_time,service_wiki service
 ```
-
-## Every flow
 
 | Flow | From | To | Action | Ports | At | Why |
 |---|---|---|---|---|---|---|
@@ -344,10 +264,7 @@ flowchart LR
 | mdns-office | segment office | multicast 224.0.0.251 | allow | udp/5353 | router, host | Office clients browse and announce services on their own segment. |
 | visitors-not-tracker | group visitors | fqdn tracker.example.net | deny | any | router, host | Late, yet ahead of the guests' egress pass it overlaps. |
 | office-mirror | segment office | fqdn mirror.example.org | allow | tcp/443 | router, host |  |
-| wg-in | group any | service wg-listen | allow | udp/51820 | router, host | Peers dial the appliance's WireGuard listener on the uplink. |
 | office-logs | segment office | service logs | allow | tcp/514 tcp/6514 | router, host | Office hosts ship their logs, through the forward on hv1 too. |
-| partner-pages | foreign partner | service pages | allow | tcp/8080 | host | The provider admits the partner; the appliance's forward passes it there. |
-| explicit-forward-proxy-any | group any | service proxy | allow | tcp/443 | host | The forward of proxy admits any. |
 | portal-wiki | portal guest | service wiki | allow | icmp echo-request tcp/8443 | router | Guests the portal signed in reach the wiki; the rest of the segment does not. |
 <!-- flows/idp-federation.md -->
 # Flows: idp-federation
@@ -413,9 +330,9 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | syslog-logs-managed | syslog | class managed | service logs | tcp/6514 | The managed hosts deliver their logs to logs. | auto | applied |
 | directory-directory-directory-client | directory | class directory-client | service directory | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | The realm members of directory-client reach the directory directory. | auto | applied |
 | forward-logs-office | forward | segment office | service logs | tcp/6514 | The forward of logs admits office. | auto | covered by office-logs |
-| forward-proxy-any | forward-internet | group any | service proxy | tcp/443 | The forward of proxy admits any. | check | covered by explicit-forward-proxy-any |
-| forward-pages-partner | forward-internet | foreign partner | service pages | tcp/8080 | The forward of pages admits partner. | check | covered by partner-pages |
-| listener-wg-listen | listener | group any | service wg-listen | udp/51820 | The internet reaches wg-listen. | check | covered by wg-in |
+| forward-proxy-any | forward-internet | group any | service proxy | tcp/443 | The forward of proxy admits any. | auto | applied |
+| forward-pages-partner | forward-internet | foreign partner | service pages | tcp/8080 | The forward of pages admits partner. | auto | applied |
+| listener-wg-listen | listener | group any | service wg-listen | udp/51820 | The internet reaches wg-listen. | auto | applied |
 | egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | egress-guest | egress | segment guest | internet | any | guest reaches the internet; its egress is allow. | auto | applied |
 
@@ -425,8 +342,8 @@ Implicit flows whose source is every address.
 
 | Flow | Kind | To | Ports | State |
 |---|---|---|---|---|
-| forward-proxy-any | forward-internet | service proxy | tcp/443 | covered by explicit-forward-proxy-any |
-| listener-wg-listen | listener | service wg-listen | udp/51820 | covered by wg-in |
+| forward-proxy-any | forward-internet | service proxy | tcp/443 | applied |
+| listener-wg-listen | listener | service wg-listen | udp/51820 | applied |
 <!-- flows/index.md -->
 # Flows
 
@@ -436,9 +353,11 @@ Implicit flows whose source is every address.
 - [dns](dns.md): 2
 - [egress](egress.md): 3
 - [field](field.md): 1
+- [forward-internet](forward-internet.md): 2
 - [gateway-echo](gateway-echo.md): 4
-- [general](general.md): 21
+- [general](general.md): 18
 - [idp-federation](idp-federation.md): 1
+- [listener](listener.md): 1
 - [ntp](ntp.md): 1
 - [oidc](oidc.md): 1
 - [proxy](proxy.md): 2
@@ -467,6 +386,8 @@ Implicit flows whose source is every address.
 | egress-office | egress | segment office | internet | allow | any | normal | router, host |
 | egress-guest | egress | segment guest | internet | allow | any | normal | router, host |
 | fieldbus | field | host hv1 | interface desk1/fb0 | allow | any | normal | router, host |
+| forward-proxy-any | forward-internet | group any | service proxy | allow | tcp/443 | normal | host |
+| forward-pages-partner | forward-internet | foreign partner | service pages | allow | tcp/8080 | normal | host |
 | ping-admin-fw | gateway-echo | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
 | ping-office-fw | gateway-echo | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
 | ping-guest-fw | gateway-echo | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
@@ -487,12 +408,10 @@ Implicit flows whose source is every address.
 | mdns-office | general | segment office | multicast 224.0.0.251 | allow | udp/5353 | normal | router, host |
 | visitors-not-tracker | general | group visitors | fqdn tracker.example.net | deny | any | late | router, host |
 | office-mirror | general | segment office | fqdn mirror.example.org | allow | tcp/443 | normal | router, host |
-| wg-in | general | group any | service wg-listen | allow | udp/51820 | normal | router, host |
 | office-logs | general | segment office | service logs | allow | tcp/514 tcp/6514 | normal | router, host |
-| partner-pages | general | foreign partner | service pages | allow | tcp/8080 | normal | host |
-| explicit-forward-proxy-any | general | group any | service proxy | allow | tcp/443 | normal | host |
 | portal-wiki | general | portal guest | service wiki | allow | icmp echo-request tcp/8443 | normal | router |
 | idp-federation | idp-federation | host store | service directory | allow | tcp/636 | normal | router, host |
+| listener-wg-listen | listener | group any | service wg-listen | allow | udp/51820 | normal | router, host |
 | ntp-office-fw | ntp | segment office | service time | allow | udp/123 | normal | router, host |
 | oidc-handbook | oidc | host store | service proxy | allow | tcp/443 | normal | router, host |
 | proxy-proxy-handbook | proxy | host jump | service handbook | allow | tcp/8445 | normal | router, host |
@@ -514,9 +433,25 @@ Implicit flows whose source is every address.
 | share-homes | group staff | service files | tcp/2049 | share |
 | share-scratch | segment office | service files | tcp/2049 | share |
 | forward-logs-office | segment office | service logs | tcp/6514 | forward |
-| forward-proxy-any | group any | service proxy | tcp/443 | forward-internet |
-| forward-pages-partner | foreign partner | service pages | tcp/8080 | forward-internet |
-| listener-wg-listen | group any | service wg-listen | udp/51820 | listener |
+<!-- flows/listener.md -->
+# Flows: listener
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  group_any["any<br/>source group"]
+  service_wg_listen_369ee4["wg-listen<br/>wireguard on fw"]
+  group_any -->|"listener-wg-listen: udp/51820"| service_wg_listen_369ee4
+  classDef group fill:#fefce8,stroke:#ca8a04
+  classDef service fill:#ecfdf5,stroke:#059669
+  class group_any group
+  class service_wg_listen_369ee4 service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| listener-wg-listen | group any | service wg-listen | allow | udp/51820 | router, host | listener | The internet reaches wg-listen. |
 <!-- flows/ntp.md -->
 # Flows: ntp
 

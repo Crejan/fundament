@@ -259,10 +259,6 @@ networks:
     - name: host-desk1
     - name: host-jump
     - name: host-store
-  flow-explicit-forward-proxy-any:
-    values:
-    - address: 192.0.2.67/32
-    - address: 2001:db8:0:20::a/128
   flow-dhcp-admin-fw:
     values:
     - address: 192.0.2.1/32
@@ -387,6 +383,17 @@ networks:
     values:
     - address: 192.0.2.68/32
     - address: 2001:db8:0:20::68/128
+  flow-forward-proxy-any:
+    values:
+    - address: 192.0.2.67/32
+    - address: 2001:db8:0:20::a/128
+  flow-forward-pages-partner:
+    values:
+    - address: 198.51.100.138/32
+    - address: 2001:db8:0:40::138/128
+  flow-listener-wg-listen:
+    values:
+    - address: 198.51.100.194/32
   unspecified:
     values:
     - address: 0.0.0.0/32
@@ -483,9 +490,6 @@ services:
   flow-visitors-demo-tcp:
   - port: 8443
     protocol: tcp
-  flow-explicit-forward-proxy-any-tcp:
-  - port: 443
-    protocol: tcp
   flow-dhcp-admin-fw-udp:
   - port: 67
     protocol: udp
@@ -571,4 +575,13 @@ services:
     protocol: tcp
   flow-directory-directory-directory-client-udp:
   - port: 88
+    protocol: udp
+  flow-forward-proxy-any-tcp:
+  - port: 443
+    protocol: tcp
+  flow-forward-pages-partner-tcp:
+  - port: 8080
+    protocol: tcp
+  flow-listener-wg-listen-udp:
+  - port: 51820
     protocol: udp

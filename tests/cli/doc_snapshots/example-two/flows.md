@@ -100,6 +100,25 @@ flowchart LR
 | egress-admin | segment admin | internet | allow | any | router, host | egress | admin reaches the internet; its egress is allow. |
 | egress-office | segment office | internet | allow | any | router, host | egress | office reaches the internet; its egress is allow. |
 | egress-remote | segment remote | internet | allow | any | router, host | egress | remote reaches the internet; its egress is allow. |
+<!-- flows/forward-internet.md -->
+# Flows: forward-internet
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  group_any["any<br/>source group"]
+  service_cloud_license_cbcf7d["cloud-license<br/>dcv-license on rlm"]
+  group_any -->|"forward-cloud-license-any: tcp/5053 tcp/5054"| service_cloud_license_cbcf7d
+  classDef group fill:#fefce8,stroke:#ca8a04
+  classDef service fill:#ecfdf5,stroke:#059669
+  class group_any group
+  class service_cloud_license_cbcf7d service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| forward-cloud-license-any | group any | service cloud-license | allow | tcp/5053 tcp/5054 | router, host | forward-internet | The forward of cloud-license admits any. |
 <!-- flows/gateway-echo.md -->
 # Flows: gateway-echo
 
@@ -136,32 +155,26 @@ Every flow of this category as the model renders it; a dotted edge with a cross 
 ```mermaid
 flowchart LR
   group_admin_sources_3812d0["admin-sources<br/>source group"]
-  group_any["any<br/>source group"]
   group_clients["clients<br/>source group"]
   group_roamers["roamers<br/>source group"]
   segment_admin["admin<br/>198.51.100.0/26"]
-  segment_office["office<br/>198.51.100.64/26"]
-  service_cloud_license_cbcf7d["cloud-license<br/>dcv-license on rlm"]
-  service_ike["ike<br/>ikev2 on fw"]
   service_resolver["resolver<br/>dns on hv1"]
   service_smbfiles["smbfiles<br/>smb on store"]
   service_spoke_metrics_238b81["spoke-metrics<br/>http-app on probe"]
   service_time["time<br/>ntp on hv1"]
   group_admin_sources_3812d0 -->|"admin-ssh: any"| segment_admin
   group_admin_sources_3812d0 -->|"admin-metrics: tcp/9100"| service_spoke_metrics_238b81
-  group_any -->|"ike-in: esp udp/4500 udp/500"| service_ike
   group_clients -->|"clients-resolve: tcp/53 udp/53"| service_resolver
   group_clients -->|"clients-metrics: tcp/9100"| service_spoke_metrics_238b81
   group_clients -->|"clients-time: udp/123"| service_time
   group_roamers -->|"roam-resolve: tcp/53 udp/53"| service_resolver
   group_roamers -->|"roam-files: tcp/445"| service_smbfiles
-  segment_office -->|"seat-license: tcp/5053 tcp/5054"| service_cloud_license_cbcf7d
   classDef group fill:#fefce8,stroke:#ca8a04
   classDef segment fill:#eef6ff,stroke:#3b82f6
   classDef service fill:#ecfdf5,stroke:#059669
-  class group_admin_sources_3812d0,group_any,group_clients,group_roamers group
-  class segment_admin,segment_office segment
-  class service_cloud_license_cbcf7d,service_ike,service_resolver,service_smbfiles,service_spoke_metrics_238b81,service_time service
+  class group_admin_sources_3812d0,group_clients,group_roamers group
+  class segment_admin segment
+  class service_resolver,service_smbfiles,service_spoke_metrics_238b81,service_time service
 ```
 
 | Flow | From | To | Action | Ports | At |
@@ -171,10 +184,8 @@ flowchart LR
 | roam-resolve | group roamers | service resolver | allow | tcp/53 udp/53 | router, host |
 | roam-files | group roamers | service smbfiles | allow | tcp/445 | router, host |
 | admin-ssh | group admin-sources | segment admin | allow | any | router, host |
-| ike-in | group any | service ike | allow | esp udp/4500 udp/500 | router, host |
 | clients-metrics | group clients | service spoke-metrics | allow | tcp/9100 | router, host |
 | admin-metrics | group admin-sources | service spoke-metrics | allow | tcp/9100 | router, host |
-| seat-license | segment office | service cloud-license | allow | tcp/5053 tcp/5054 | router, host |
 <!-- flows/implicit.md -->
 # Flows: implicit
 
@@ -206,8 +217,8 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | share-family-nfs | share | segment office | service nfsfiles | tcp/2049 | The clients of family-nfs, scratch mount from store. | auto | applied |
 | syslog-logs-managed | syslog | class managed | service logs | tcp/514 | The managed hosts deliver their logs to logs. | auto | applied |
 | license-cloud-license-jump | license | host jump | service cloud-license | tcp/5053 tcp/5054 | The DCV seats of jump check out from cloud-license. | auto | applied |
-| forward-cloud-license-any | forward-internet | group any | service cloud-license | tcp/5053 tcp/5054 | The forward of cloud-license admits any. | check | not applied (check) |
-| listener-ike | listener | group any | service ike | esp udp/4500 udp/500 | The internet reaches ike. | check | covered by ike-in |
+| forward-cloud-license-any | forward-internet | group any | service cloud-license | tcp/5053 tcp/5054 | The forward of cloud-license admits any. | auto | applied |
+| listener-ike | listener | group any | service ike | esp udp/4500 udp/500 | The internet reaches ike. | auto | applied |
 | egress-admin | egress | segment admin | internet | any | admin reaches the internet; its egress is allow. | auto | applied |
 | egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | egress-remote | egress | segment remote | internet | any | remote reaches the internet; its egress is allow. | auto | applied |
@@ -218,8 +229,8 @@ Implicit flows whose source is every address.
 
 | Flow | Kind | To | Ports | State |
 |---|---|---|---|---|
-| forward-cloud-license-any | forward-internet | service cloud-license | tcp/5053 tcp/5054 | not applied (check) |
-| listener-ike | listener | service ike | esp udp/4500 udp/500 | covered by ike-in |
+| forward-cloud-license-any | forward-internet | service cloud-license | tcp/5053 tcp/5054 | applied |
+| listener-ike | listener | service ike | esp udp/4500 udp/500 | applied |
 <!-- flows/index.md -->
 # Flows
 
@@ -227,9 +238,11 @@ Implicit flows whose source is every address.
 - [dhcp](dhcp.md): 3
 - [dns-zone](dns-zone.md): 2
 - [egress](egress.md): 3
+- [forward-internet](forward-internet.md): 1
 - [gateway-echo](gateway-echo.md): 5
-- [general](general.md): 9
+- [general](general.md): 7
 - [license](license.md): 1
+- [listener](listener.md): 1
 - [share](share.md): 2
 - [syslog](syslog.md): 1
 
@@ -249,6 +262,7 @@ Implicit flows whose source is every address.
 | egress-admin | egress | segment admin | internet | allow | any | normal | router, host |
 | egress-office | egress | segment office | internet | allow | any | normal | router, host |
 | egress-remote | egress | segment remote | internet | allow | any | normal | router, host |
+| forward-cloud-license-any | forward-internet | group any | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
 | ping-admin-fw | gateway-echo | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
 | ping-office-fw | gateway-echo | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
 | ping-guest-fw | gateway-echo | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
@@ -259,11 +273,10 @@ Implicit flows whose source is every address.
 | roam-resolve | general | group roamers | service resolver | allow | tcp/53 udp/53 | normal | router, host |
 | roam-files | general | group roamers | service smbfiles | allow | tcp/445 | normal | router, host |
 | admin-ssh | general | group admin-sources | segment admin | allow | any | normal | router, host |
-| ike-in | general | group any | service ike | allow | esp udp/4500 udp/500 | normal | router, host |
 | clients-metrics | general | group clients | service spoke-metrics | allow | tcp/9100 | normal | router, host |
 | admin-metrics | general | group admin-sources | service spoke-metrics | allow | tcp/9100 | normal | router, host |
-| seat-license | general | segment office | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
 | license-cloud-license-jump | license | host jump | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
+| listener-ike | listener | group any | service ike | allow | esp udp/4500 udp/500 | normal | router, host |
 | share-family | share | segment office | service smbfiles | allow | tcp/445 | normal | router, host |
 | share-family-nfs | share | segment office | service nfsfiles | allow | tcp/2049 | normal | router, host |
 | syslog-logs-managed | syslog | class managed | service logs | allow | tcp/514 | normal | router, host |
@@ -275,8 +288,6 @@ Implicit flows whose source is every address.
 | pxe-admin-hv1 | segment admin | service netboot | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | pxe |
 | dns-admin-hv1 | segment admin | service resolver | tcp/53 udp/53 | dns |
 | ntp-admin-hv1 | segment admin | service time | udp/123 | ntp |
-| forward-cloud-license-any | group any | service cloud-license | tcp/5053 tcp/5054 | forward-internet |
-| listener-ike | group any | service ike | esp udp/4500 udp/500 | listener |
 <!-- flows/license.md -->
 # Flows: license
 
@@ -296,6 +307,25 @@ flowchart LR
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
 | license-cloud-license-jump | host jump | service cloud-license | allow | tcp/5053 tcp/5054 | router, host | license | The DCV seats of jump check out from cloud-license. |
+<!-- flows/listener.md -->
+# Flows: listener
+
+Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+
+```mermaid
+flowchart LR
+  group_any["any<br/>source group"]
+  service_ike["ike<br/>ikev2 on fw"]
+  group_any -->|"listener-ike: esp udp/4500 udp/500"| service_ike
+  classDef group fill:#fefce8,stroke:#ca8a04
+  classDef service fill:#ecfdf5,stroke:#059669
+  class group_any group
+  class service_ike service
+```
+
+| Flow | From | To | Action | Ports | At | Derived | Why |
+|---|---|---|---|---|---|---|---|
+| listener-ike | group any | service ike | allow | esp udp/4500 udp/500 | router, host | listener | The internet reaches ike. |
 <!-- flows/share.md -->
 # Flows: share
 
