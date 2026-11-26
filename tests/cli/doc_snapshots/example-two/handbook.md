@@ -347,9 +347,9 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `host/probe/wireguard-wg0` | text | wireguard | yes | `public/host/probe/wireguard-wg0.pub` missing | [probe](hosts/probe.md) |
 | `host/quorum/ssh-host-key` | blob | ssh-key | yes | `public/host/quorum/ssh-host-key.pub` committed | [quorum](hosts/quorum.md) |
 | `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [store](hosts/store.md) |
-| `person/carol/password` | text | password | yes |  | every converge |
+| `person/carol/password` | text | password | yes |  | [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [jump](hosts/jump.md), [quorum](hosts/quorum.md), [store](hosts/store.md) |
 | `person/carol/smb-password/smbfiles` | text | password | yes |  | [store](hosts/store.md) |
-| `person/dave/password` | text | password | yes |  | every converge |
+| `person/dave/password` | text | password | yes |  | [desk1](hosts/desk1.md) |
 | `person/dave/smb-password/smbfiles` | text | password | yes |  | [store](hosts/store.md) |
 | `service/netboot/install-passphrase` | text | password | yes |  | [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [lab1](hosts/lab1.md), [probe](hosts/probe.md) |
 | `site/automation-key` | blob | ssh-key | yes | `public/site/automation-key.pub` missing | every converge |
