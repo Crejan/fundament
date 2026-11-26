@@ -65,19 +65,20 @@ site file and `directory.json` derive from it.
 
 ## Which commit a release names
 
-The archive is built from the approval tools' commit the site pins: `c481cb5`
-or later, whose daemon knows every settings key the `player` role
-writes (`user_group`, `change_socket_account`, `change_socket_group`); it
-carries the service process (`player` built with the feature `service`, its
-units in `contrib/p-layer`) and the name rule for persons from `ccc563d` that
-the product's load checks enforce too. What a release at `c481cb5` has, as far
-as the role is concerned: the change socket exists and answers every request
-with `not_built`; `player check` prints one line about `user_group` (absent,
-empty or naming no group: no person may change anything) and exits 0; a
-malformed non-empty group name refuses the daemon's start. It has no change
-the socket carries out. The `player` role refuses an archive whose
-`BUILD-INFO` does not list `player` with the feature `service`, or that lacks
-the service's units. The archive's `BUILD-INFO` and the binaries' `page
+The archive is built from the approval tools' commit the site pins: `cdf9039`
+or later, the floor the `player` role enforces. Its daemon knows every
+settings key the role writes (`user_group`, `change_socket_account`,
+`change_socket_group`), and its `BUILD-INFO` states the keys it accepts
+(below); it carries the service process (`player` built with the feature
+`service`, its units in `contrib/p-layer`) and the name rule for persons from
+`ccc563d` that the product's load checks enforce too. What a release at
+`cdf9039` has, as far as the role is concerned: the change socket exists and
+answers every request with `not_built`; `player check` prints one line about
+`user_group` (absent, empty or naming no group: no person may change
+anything) and exits 0; a malformed non-empty group name refuses the daemon's
+start. It has no change the socket carries out. The `player` role refuses an
+archive whose `BUILD-INFO` does not list `player` with the feature `service`,
+or that lacks the service's units. The archive's `BUILD-INFO` and the binaries' `page
 --version` and `player --version` (`... (built from <commit12>)`) show that
 commit. The roles decide by the archive's sha256 alone, so the operator checks
 the commit once, when building the archive and stating `release` with its
@@ -87,21 +88,11 @@ Before it writes `/etc/p-layer.toml` or `/etc/player.json`, the role checks
 the file's keys against the release. A release built from `cdf9039` or later
 carries in `BUILD-INFO` one line per settings file, `keys: player <path>
 <key> ...`, which the archive's own `player keys` printed when it was
-packaged (a key of a nested table as `table.key`). Every top-level key the
-role writes into that file must be one of the line's words; else the role
-refuses before the write, naming the key, the file and the floor (a release
-built from `c481cb5` or later carries the key). The line cannot show a
-changed meaning of a key. A release without the line predates it and is
-taken to accept the keys of `ab530d0`, as the tools' install document
-(section 4) lists them: `socket`, `listen`, `admin_group`,
-`max_user_priority`, `sample_interval` and `debug_wrapper` in
-`/etc/p-layer.toml`, the ten members the role writes in `/etc/player.json`.
-Against such a release the role leaves an empty `user_group` out and refuses
-a set one and the change socket's two keys; since it writes those once the
-service's account exists, a release without the line stops at the second
-write of `/etc/p-layer.toml` at the latest. The floor stays `c481cb5`, whose
-daemon knows every key the role writes; only a release from `cdf9039` or
-later says so in `BUILD-INFO`, and the role goes by that line.
+packaged (a key of a nested table as `table.key`). A release without the
+line for the file is refused before the write, with one sentence naming the
+file and the floor. Every top-level key the role writes into the file must
+be one of the line's words; else the role refuses, naming the file, the key
+and the line. The line cannot show a changed meaning of a key.
 
 ## The slots
 
@@ -375,7 +366,7 @@ Then the service, in the order of the install document's section 10, step 4:
    `/etc/p-layer.toml` again, now with the change socket's two keys, which
    notifies the daemon's chain: the daemon binds `/run/p-layer/change.sock`,
    root's, group `player-change`, 0660, and admits exactly `player-svc`'s uid.
-   Every request on it is answered 404 `not_built` at `c481cb5`; the service
+   Every request on it is answered 404 `not_built` at `cdf9039`; the service
    process names no change socket in its settings.
 7. The TLS stop, before anything of the service is written: the three bound
    paths exist as regular files, the key is owned by `player-svc` with no bit
@@ -431,8 +422,7 @@ The host then holds the release, the daemon running with its settings and the
 change socket, `sudo`, `openssh-client`, the account and group `player-svc`,
 the group `player-change`, and nothing of the service. A release whose
 `BUILD-INFO` has no keys line (built before `cdf9039`) is refused by the
-keys check before the first write when `user_group` is set, else before the
-second, and the daemon keeps running on the first.
+keys check before the first write of `/etc/p-layer.toml`.
 
 A dry run on a fresh host announces the archive, the units, the account, the
 service's files and the setup, and needs no binary; `validate:` does not run
@@ -455,7 +445,7 @@ converge installs from the slot. So the runs go in this order:
    (`bind_player` refuses the host without the half, and the node's run never
    makes it). No import.
 3. The node's run that creates the guests.
-4. State the one release on both bindings (built from `c481cb5` or later).
+4. State the one release on both bindings (built from `cdf9039` or later).
 5. Converge the service guest. A container guest born in step 3 presents its
    half, and its first contact reads `half`: no refusal, no `--rekey`. A
    guest that already exists with its own key (created before its half was
@@ -549,6 +539,6 @@ On the service guest, as root, after its second converge (step 10 above):
 11. A second `fundament converge --limit <service guest> --no-hubs` from the
     same commit: the role reports no change and no handler runs.
 12. `/usr/local/bin/player --version`: `player 0.0.0 (built from
-    <commit12>)`, the tools' commit the release was built from (`c481cb5` or
+    <commit12>)`, the tools' commit the release was built from (`cdf9039` or
     later); `grep '^binary: player' /usr/local/lib/releases/<archive less
     .tar.gz>/BUILD-INFO` shows `features: service`.

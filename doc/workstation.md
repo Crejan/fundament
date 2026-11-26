@@ -133,8 +133,9 @@ service's units or when `BUILD-INFO` does not list `player` with the feature `se
 `bin/player` and the units are copied by content, `/etc/p-layer.toml` (`socket`,
 `sample_interval`, `user_group` where set, and `change_socket_account` and `change_socket_group`
 once the service half has made `player-svc` and the group `player-change`) is validated by
-`player check`. Before either settings file is written, its keys are checked against the
-release's `keys: player <path>` line in `BUILD-INFO`
+`player check`. The release is built from the tools' commit `cdf9039` or later: before either
+settings file is written, its keys are checked against the release's `keys: player <path>` line
+in `BUILD-INFO`, and a release without that line is refused
 ([model/approvals.md](model/approvals.md#which-commit-a-release-names)). The service half makes `player-svc` and `player-change`, writes the daemon's settings
 again with the change socket's keys, stops until the hand-made TLS files are in place,
 refuses a host whose live host key is not the committed half, writes `/etc/player.json` and the

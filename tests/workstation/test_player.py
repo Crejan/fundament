@@ -133,24 +133,20 @@ def test_the_settings_the_role_renders_carry_exactly_the_keys_of_the_tools_examp
     assert service["broker"]["address"] == f"{service['broker']['server_name']}:8443"
 
 
-def test_the_daemon_settings_carry_only_keys_the_release_accepts(tmp_path):
+def test_the_daemon_settings_carry_only_keys_the_release_states_it_accepts(tmp_path):
     bound = _bound(_site(tmp_path))
     assert _keys_check(bound, BUILD_INFO + KEYS_LINE, change_socket=True) is None
-    # A key the line lacks is refused, naming the file, the key and the floor.
+    # A key the line lacks is refused, naming the file and the key.
     message = _keys_check(bound, BUILD_INFO + KEYS_LINE.replace(" user_group", ""))
     assert message.startswith("/etc/p-layer.toml: the release's player does not accept "
-                              "user_group, which the role writes there.")
-    assert "A release built from the tools commit c481cb5 or later carries this key" in message
-    # Without the line the release is taken to accept ab530d0's keys: an empty user_group is
-    # left out, and asking for it or for the change socket is refused.
+                              "user_group, which the role writes there;")
+    # A release without the line is refused whatever the role writes, naming the file and the
+    # floor; an empty user_group is left out of the file.
     unset = {**bound, "player_user_group": ""}
-    assert _keys_check(unset, BUILD_INFO) is None
     assert set(tomllib.loads(_render("p-layer.toml.j2", unset))) == {"socket", "sample_interval"}
-    message = _keys_check(bound, BUILD_INFO, change_socket=True)
-    assert ("does not accept user_group, change_socket_account, change_socket_group, "
-            "which the role writes there.") in message
-    assert "predates the tools commit cdf9039" in message
-    assert "c481cb5 or later carries these keys" in message
+    assert _keys_check(unset, BUILD_INFO) == (
+        "A release built from the tools commit cdf9039 or later states the keys it accepts; "
+        "this one states none for /etc/p-layer.toml.")
 
 
 def test_the_service_host_is_the_name_the_broker_site_file_lists(tmp_path):

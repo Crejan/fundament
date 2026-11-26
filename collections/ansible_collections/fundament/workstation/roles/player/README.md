@@ -36,13 +36,11 @@ TLS pair is read again by the service within a minute; a replaced root needs
 `systemctl restart p-layer-agents.service` by hand (the role cannot see either). The hardening
 drop-ins are not installed (they need nesting in a container). The timer renews the
 certificate (30 days, at 10 left) without a restart. The release is built from the tools'
-commit `c481cb5` or later, which knows `user_group`, `change_socket_account` and
-`change_socket_group`; at that commit the change socket answers `not_built` to every request,
-`player check` prints one line about `user_group` (absent, empty or naming no group: nobody may
-change anything) and exits 0, and a malformed non-empty group refuses the daemon's start. A
-release from `cdf9039` or later carries `keys: player <path> <key> ...` in `BUILD-INFO`; every
-key the role writes into that file must be listed, else the role refuses, naming the key, the
-file and the floor. Without the line the release is taken to accept the keys of `ab530d0`
-(`vars/main.yml`): an empty `user_group` is left out, a set one or the change socket's keys are
-refused, so such a release stops at the latest at the second settings write. Order of runs:
-`doc/model/approvals.md#two-converges`.
+commit `cdf9039` or later, which knows `user_group`, `change_socket_account` and
+`change_socket_group` and states in `BUILD-INFO`, per settings file, the keys it accepts
+(`keys: player <path> <key> ...`). Before each write the role refuses a release without that
+line for the file, naming the file and the floor, and a key the line does not list, naming the
+key. At `cdf9039` the change socket answers `not_built` to every request, `player check`
+prints one line about `user_group` (absent, empty or naming no group: nobody may change
+anything) and exits 0, and a malformed non-empty group refuses the daemon's start. Order of
+runs: `doc/model/approvals.md#two-converges`.
