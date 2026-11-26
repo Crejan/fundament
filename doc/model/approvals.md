@@ -110,11 +110,13 @@ certificate. Pure and byte-stable.
 The host name in the `hosts` list is the model's host name; the later roles
 write the same string as the service's own host setting and into the service
 key certificate's principal, and the tools match it byte for byte,
-independent of DNS and TLS names. The service guest's host key is imported,
-not generated: the service certifies itself with the key the host presents,
-so the slot `host/<h>/ssh-host-key` holds the host's live key (`fundament
-secret <site> put host/<h>/ssh-host-key --from-file <key file>`) and its
-public half is committed before the service's certificate is made. The
+independent of DNS and TLS names. The service certifies itself with the key
+the host presents, and the host presents its slot's: `host/<h>/ssh-host-key`
+is generated, its public half committed, and the host's converge installs
+the key (`fundament.linux.ssh_host_key`, phase `access`) before the service's
+certificate is made. A site that wants to keep a guest's live key adopts it
+into the slot instead (`fundament secret <site> put host/<h>/ssh-host-key
+--from-file <key file>`); the converge then finds it in place. The
 `hosts` list may be empty (the member is always present), so a broker can be
 converged before the half is committed, and converged again after.
 
@@ -173,7 +175,8 @@ cannot say who of a group has an account on a host, and checks neither.
 A provider of a binding without `release` ([above](#before-the-archive-exists)).
 A host that runs a service for agents and whose host key's public half the
 store has not written is left out of the site file, and the load says so,
-naming the import of the host's live key (not `init`). `bind_player` refuses
+naming `fundament secret <site> init host/<h>/ssh-host-key` and the commit.
+`bind_player` refuses
 the service's input with the same line, so the host is refused its converge
 and the load shows it once. The binding also refuses the host while
 `public/site/ca/approvals.pub` is missing, and while the broker's host has no
@@ -326,7 +329,9 @@ Then the service, in the order of the install document's section 10, step 4:
    `.pub` beside it, never the key) is compared by type and blob with the
    committed half the binding states. On a difference the host is refused
    with both SHA256 fingerprints (`ssh-keygen -l -E sha256`), that the
-   committed half must be the key the host presents, and the import command.
+   committed half must be the key the host presents, and that
+   `fundament.linux.ssh_host_key` installs it earlier in the same converge (a
+   `--tags` run that skips that role refuses here).
 9. `/etc/player` and `/var/lib/player` (root, 0755); `/var/lib/player/used`
    as `player-svc`, 0700, only where it is absent (serve sets 0700 itself and
    cannot make it under a root-owned parent).
@@ -378,19 +383,19 @@ stops again at the TLS check.
 
 Each guest's TLS key must be owned by its service account (`page-svc`,
 `player-svc`), which that guest's first converge makes; and the site file's
-`hosts` holds the service guests with their host keys, which the product does
-not install on a guest: the operator imports the guest's live key. So the
-runs go in this order:
+`hosts` holds the service guests with their host keys, which the guest's
+converge installs from the slot. So the runs go in this order:
 
 1. `fundament secret init site/ca/approvals` and
    `fundament secret init service/<broker>/signing-key`; commit both public
    halves (both bindings refuse their host without the CA's).
 2. The node's run that creates the guests.
 3. State the one release on both bindings (built from `44a747e` or later).
-4. Import the service guest's live host key into its slot (`fundament secret
-   <site> put host/<h>/ssh-host-key --from-file <key file>`) and commit the
-   half (`bind_player` refuses the host without it).
-5. Converge the service guest. It installs and starts the root daemon, makes
+4. Make the service guest's host key (`fundament secret <site> init
+   host/<h>/ssh-host-key`) and commit the half (`bind_player` refuses the
+   host without it). No import: step 5 installs the key on the guest.
+5. Converge the service guest. It installs its slot host key first (the
+   probe reads `carried-pre-delivery` until this run), installs and starts the root daemon, makes
    the group and account `player-svc` and the group `player-change`, restarts
    the daemon onto its change socket, and stops at the TLS files, naming the
    three paths: the expected end of this run.
@@ -414,7 +419,7 @@ The broker may also be converged first with an empty `hosts` list, and again
 after the half is committed; the service does not reach the broker before a
 call, so its readiness does not wait on the broker either. A service guest
 whose live host key differs from the committed half stops before its files
-are written, naming both fingerprints and the import.
+are written, naming both fingerprints.
 
 ## A hand check
 

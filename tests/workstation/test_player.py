@@ -111,7 +111,7 @@ def test_the_player_binding_refuses_what_is_not_committed(tmp_path):
     assert isinstance(release, Refusal) and release.why in site.findings
     assert sum("leaves out param release" in f and "quorum" in f for f in site.findings) == 1
     # Without the approvals CA's half and the host key's half the host does not converge; the
-    # host key's refusal is the load's finding, naming the import, one line.
+    # host key's refusal is the load's finding, naming the init, one line.
     site_dir = _site(tmp_path / "halves", ca=False)
     (site_dir / "public" / "host" / "quorum" / "ssh-host-key.pub").unlink()
     site = load_site(site_dir)
@@ -119,6 +119,7 @@ def test_the_player_binding_refuses_what_is_not_committed(tmp_path):
     ca = values[f"{PREFIX}player_ca_public"].value
     key = values[f"{PREFIX}player_host_key_public"].value
     assert isinstance(ca, Refusal) and f"public/{CA}.pub is missing" in ca.why
-    assert isinstance(key, Refusal) and "put host/quorum/ssh-host-key --from-file" in key.why
-    assert sum("put host/quorum/ssh-host-key" in f for f in site.findings) == 1
+    assert isinstance(key, Refusal) and "init host/quorum/ssh-host-key" in key.why
+    assert sum("init host/quorum/ssh-host-key` writes it; commit it, and the host's converge"
+               in f for f in site.findings) == 1
     assert key.why in site.findings

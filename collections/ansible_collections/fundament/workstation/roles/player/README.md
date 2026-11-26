@@ -27,9 +27,10 @@ fresh guest: the first converge installs and starts the daemon without the chang
 makes `player-svc` and `player-change`, rewrites the settings with the keys (the forced
 handlers restart the daemon onto `/run/p-layer/change.sock`) and stops at the TLS files, naming
 them; place them (key owned by `player-svc`,
-0600), then converge again. The live host key must be the committed half, imported from the
-guest (`fundament secret <site> put host/<h>/ssh-host-key --from-file <key file>`), never made
-by `init`: the role compares them before setup and refuses with both fingerprints. A replaced
+0600), then converge again. The live host key must be the committed half: the host's converge
+installs the slot key (`fundament.linux.ssh_host_key`, phase `access`) before this role, which
+compares them before setup and refuses with both fingerprints, so a `--tags` run that skips
+that role refuses here. A replaced
 TLS pair is read again by the service within a minute; a replaced root needs
 `systemctl restart p-layer-agents.service` by hand (the role cannot see either). The hardening
 drop-ins are not installed (they need nesting in a container). The timer renews the

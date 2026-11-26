@@ -285,16 +285,15 @@ def host_key_missing(host: str) -> str:
     """Why a host that runs a service for agents has no host key half yet: the one line its
     finding and its service's binding share."""
     return (f"host {host}: public/host/{host}/ssh-host-key.pub is missing; the broker's site "
-            f"file leaves the host out until the host's live ssh host key is imported "
-            f"(`fundament secret <site> put host/{host}/ssh-host-key --from-file <key file>`) "
-            "and its public half committed; the service certifies itself with the key the "
-            "host presents, which a key made by `init` is not")
+            f"file leaves the host out until it is committed: `fundament secret <site> init "
+            f"host/{host}/ssh-host-key` writes it; commit it, and the host's converge installs "
+            "the key (fundament.linux.ssh_host_key) before the service certifies itself with "
+            "it; converge the host first, then the broker")
 
 
 def approval_findings(site: Site) -> list[str]:
     """A host that runs a service for agents and whose host key's public half the store has
     not written: the site file leaves it out until it has. The service certifies itself with
-    the key the host presents, so the slot must hold that key, imported; init would make
-    another."""
+    the key the host presents, which the host's converge installs from the slot."""
     return [host_key_missing(h) for h in sorted({a.host for a in agent_services(site)})
             if h not in site.host_key_public]

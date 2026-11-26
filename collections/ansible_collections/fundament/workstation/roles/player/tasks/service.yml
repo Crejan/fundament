@@ -181,9 +181,9 @@
       the committed public/host/{{ player_host }}/ssh-host-key.pub is
       {{ (player_host_key_prints.results | default([{}, {}]))[1].stdout | default('another key') }}.
       The committed half must be the key the host presents: player service setup certifies
-      the service's key with it and the broker verifies with the committed one. Import the
-      live key (`fundament secret <site> put host/{{ player_host }}/ssh-host-key --from-file
-      <key file>`), commit its public half, converge the broker, then this host.
+      the service's key with it and the broker verifies with the committed one. The host's
+      converge installs the slot key (fundament.linux.ssh_host_key, phase access) before
+      this role: converge the host without --tags, so that role runs first.
     quiet: true
 
 - name: Note that the service's files may be written
