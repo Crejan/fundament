@@ -1,0 +1,220 @@
+# First install of a site
+
+*Task.*
+
+A site whose model is written and whose hosts are not yet installed or converged: what must exist
+before the first run, the order of the first hosts, and what the product offers for the machines
+nothing can install yet. Adding one host to a running site is [add-host.md](add-host.md).
+
+## Before anything runs
+
+| What | Where | Done when |
+|---|---|---|
+| The site repository | a git repository on `main`, `site.yml` with `release` pinned to the installed major.minor ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) | `fundament check SITE` exits 0 or only with findings the first run expects |
+| The first `policy.lock` | `fundament flows --site SITE --baseline`, committed | `fundament flows --site SITE` exits 0 |
+| A controller with the release | `fundament --version` names the pinned release; `ssh`, `ssh-agent`, `ssh-add`, `git`, `git-crypt` on `PATH` ([new-controller.md](new-controller.md)) | |
+| The store | `fundament secret SITE init-store --remote <url>`, `fundament secret SITE check` | `fundament secret SITE status` answers `usable` |
+| The automation key | `fundament secret SITE init site/automation-key`, then commit `public/site/automation-key.pub` | the half is tracked; every verb that reaches a host needs it (exit 3 without) |
+| The imported slots | `fundament secret SITE slots`: every line `gate=stop required=yes` is a value the operator imports with `fundament secret SITE put <ref> --from-file <file>` | a converge's secret gate names every missing one of its run and stops with exit 3 |
+| The automation key on the first hosts | root's authorized keys on each host the converge reaches first | the converge logs in as root with that key only |
+
+- `gate=generate` slots need nothing: the secret gate of the first converge that targets their host
+  creates them. Where a value exists already (a pool key, a repository password, an appliance's
+  API pair), import it first: a generated value opens nothing that exists
+  ([../converge/index.md#the-secret-store-the-operators-half](../converge/index.md#the-secret-store-the-operators-half)).
+- `gate=mint` slots are made by the roles at converge; `required=no` slots switch their feature off
+  while empty.
+- The automation key reaches a host by the install: the boot service's user-data and the ISO put
+  it in root's key file, `lxc_container` and `proxmox_vm` put it into the guests they create. On a
+  machine installed by hand it goes into `/root/.ssh/authorized_keys` by hand. From the host's
+  first converge on, `fundament.linux.admin_keys` owns root's key file
+  ([../linux.md#admin_keys](../linux.md#admin_keys)).
+
+## The order of the first hosts
+
+A converge runs one play per tier, in the order `appliance`, `hypervisor`, `identity`, `storage`,
+`shared`, `client`, `hub` (`entities.TIERS`). A host's tier is derived (`operations.tier_of`):
+`appliance` by kind, `hypervisor` by a class that carries guests or a guest placed on it, else the
+earliest tier of the services it provides (a type's `tier`, else `identity` for the directory,
+`storage` for a type that exports shares, else `shared`), else `client`. `fundament doc SITE`
+lists the hosts by tier on its start page and per host the converge command and its hubs in
+`operations.md`.
+
+The appliance tier converges nothing: the `firewall` class is not `managed`, and its own plays
+run it ([The appliance](#the-appliance)). Each later tier is a converge, limited to the hosts that
+exist:
+
+```
+fundament converge SITE --limit <host or class> --no-hubs --check
+fundament converge SITE --limit <host or class> --no-hubs
+```
+
+- `--limit` names a model host or a class, repeatable, never a pattern. Without `--limit` the run
+  takes every managed host: one not yet installed fails as unreachable (exit 1) while the others
+  go on, and the gate has written its host key's half before it was ever reached
+  ([question b](#b-what-trust-does-a-first-contact-get)).
+- `--no-hubs` keeps out the hubs a limit adds. Use it until the hubs exist ([question a](#a-skipping-the-hubs-before-the-monitoring-hub-exists)).
+- A directory converges before its realm members: it arms their host entries. After its first
+  converge, copy its CA file into `public/realm-ca.pem` and commit it
+  ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)).
+- When the hubs (the monitoring hub, resolvers, DHCP servers, routers, the directory, backup
+  hosts: `inventory.hubs_of`) exist, converge them, or the whole site without `--limit`.
+
+## The gates of each run
+
+What must be true before a run may start, and what it leaves to do before the next. Every
+converge and play also needs the site checkout clean on `main` (the boundary refuses a run while
+the public halves of the last one are uncommitted) and the store `usable`.
+
+| Run | May start when | Leaves |
+|---|---|---|
+| Any converge | every `stop` slot of the run imported: the targets' own (`host/<target>/...`) and, from the first run on, every site-wide one (`site/...`, every enabled person's, every identity account's: `secret_slots.run_slots`); else exit 3 naming them all. The targets load without a refused input (`fundament check` shows none for them), else the pre-flight refuses with exit 2 | public halves to commit (`commit:` lines) |
+| The appliance's play | the box installed (by hand, or a router VM its node's converge created); its slots filled by `init` or `put`; its host key imported where it is a play target | the policy on the box |
+| A hypervisor's first converge | the machine installed with the automation key in root's key file | its half and its generated slots; the guests it creates, absent before |
+| A cluster member's first converge | `public/host/<member>/cluster-key.pub` and `public/host/<member>/ssh-host-key.pub` committed, the quorum device's half too: the cluster binding refuses the member without them ([../virt.md#proxmox_cluster](../virt.md#proxmox_cluster)). A half that is not the host's live key makes the probe refuse it ([question b](#b-what-trust-does-a-first-contact-get)): adopt the live key instead (`fundament secret SITE put host/<member>/ssh-host-key --from-file <its private key file>`), or plan the `--rekey` run | |
+| A guest's first converge | its node converged in this run or before; for a guest with ssh, the flow that admits the controller | its half |
+| The directory's first converge | its tier's predecessors | `public/realm-ca.pem` to copy from the server and commit by hand |
+| A realm member's first converge | the directory converged (it arms the member's entry) and `public/realm-ca.pem` committed: until then `identity_client` is refused and so is the member as a target | |
+| Each host's second converge | its half committed | the slot key installed (`ssh_host_key`) |
+| A hub's converge, or the whole site | every host it derives from converged | |
+
+```mermaid
+flowchart LR
+  A[appliance: its plays] --> H[hypervisor: node converge creates guests]
+  H --> I[identity] --> S[storage] --> SH[shared] --> C[client] --> HB[hub]
+```
+
+## The very first machine
+
+The boot service (a `pxe` service) installs machines over the network
+([../enroll.md#the-chain](../enroll.md#the-chain)). Where it lives on one of the first
+hypervisors, or on a guest of one, that hypervisor cannot be installed from it. What the product
+offers:
+
+- **The ISO.** `fundament iso build [--site SITE] [--layout bare-metal|vm] [--keyboard K]` builds
+  the Ubuntu autoinstall medium from the one `Image` of `kind: iso` whose `os` is of family
+  ubuntu; `fundament iso usb [ISO]` writes it to a stick. It needs the `pxe` service in the model
+  (its slots `service/<pxe>/install-passphrase` and `install-root-hash` are the install's disk key
+  and root hash), `public/site/automation-key.pub`, and `xorriso` on the controller
+  ([../enroll.md#the-image-builder](../enroll.md#the-image-builder)). It installs Ubuntu only,
+  and `make install` leaves it out of the installed tool
+  ([install-release.md](install-release.md#build-and-install)).
+- **The hypervisor.** The product has no unattended installer for a Proxmox hypervisor. The boot
+  service's menu carries the Proxmox installer as an interactive entry, and `enroll.pxe_install`
+  refuses a host whose `os` is not the medium's. The first hypervisor is installed by hand from
+  the vendor's medium, with the automation key in root's key file.
+- **The host file.** `fundament adopt --site SITE --class <class> [--apply]` writes a BMC machine
+  into the model from its Redfish answers (host file, two attachment rows, the BMC login), whether
+  or not an OS is on it; it installs nothing ([../enroll.md#adopt](../enroll.md#adopt)). Without
+  Redfish the host file and rows are written by hand. `adopt` and `discover` need the DHCP
+  provider reachable over SSH, which on a first install may not exist yet.
+- **Not in the product:** a way to bring the boot service up before the machine it runs on, an
+  unattended Proxmox install, or a step that writes the automation key onto a machine installed by
+  hand.
+
+A machine installed by hand then converges like any other: its first converge trusts its host key
+on first use ([question b](#b-what-trust-does-a-first-contact-get)).
+
+## Guests
+
+A node's converge creates its guests: `lxc_container` and `proxmox_vm` (tier `hypervisor`) create
+each one absent, with the automation key, and start it
+([../virt.md#lxc_container](../virt.md#lxc_container), [../virt.md#proxmox_vm](../virt.md#proxmox_vm)).
+The guest's own roles run in its own tier: limit the run to both, or converge the guest after its
+node. A container the rules admit no ssh to is reached through its node (`pct`), and a container
+with an ssh flow is still bootstrapped through its node first
+([../converge/index.md#a-pct-guest](../converge/index.md#a-pct-guest)).
+
+## The appliance
+
+The appliance is not converged. Its plays take `-e fundament_firewall=<host>`
+([../network.md#the-appliance](../network.md#the-appliance)):
+
+- A router VM (an appliance with a `placement`) is created by its node's `proxmox_vm` from a
+  FreeBSD image; `fundament play SITE network.opnsense_build -e fundament_firewall=<host>` places
+  the seed `config.xml` (`opnsense_bootstrap`), converts it to OPNsense and converges its policy.
+- A box installed by hand gets only `fundament play SITE network.opnsense_converge -e
+  fundament_firewall=<host> --check`, then without `--check`; a box that is not disposable needs
+  `-e opnsense_converge_target_confirmed=<host>`, a first run past hand-made items
+  `-e opnsense_converge_takeover=true`.
+- A play has no secret gate: the appliance's slots (`host/<fw>/api-key`, `api-secret`,
+  `config-push-key` generated, `root-password-hash` imported) hold values before its play:
+  `fundament secret SITE init <ref>` for a generated one, `put` for an imported one or for the API
+  pair a hand-installed box made. A play target's host key is imported before its play; missing,
+  the run scans it, names the fingerprint and the ref, and exits 3
+  ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
+
+## Three questions
+
+### a. Skipping the hubs before the monitoring hub exists
+
+`--no-hubs` suffices, and a first converge needs it while a hub does not answer. A limit adds each managed host
+`inventory.hubs_of` names (scrape, dns, dhcp, router, identity, backup) as hub-only
+(`fundament_cli.converge.targets.targets`). A hub-only host runs phase 0 and its tier play's facts
+and OS gate, and no role: every role include in `fundament.core.converge` skips
+`fundament_run.hub_only`. So a refresh changes nothing on the hub today, and leaving it out loses
+nothing. Without `--no-hubs`, a hub that is in the model but not installed:
+
+- joins the run's slots (`converge.cli.converge`, `run_slots` over targets and hubs): a missing
+  `stop` slot of the hub stops the run with exit 3 before any host, and the gate generates the
+  hub's `generate` slots, its host key's half among them;
+- fails as unreachable when its tier play gathers facts, after the targets converged: exit 1.
+
+A hub the product does not manage (the appliance) and a managed hub no connection derives for are
+dropped before the play and named on a `hub <name> dropped:` line. The hub's own converge, later,
+renders what it derives from the new hosts.
+
+### b. What trust does a first contact get?
+
+Decided before the play (`ssh.trust`, then the probe in `converge.cli._probe`), reported on one
+`host key accepted for <host>: ...` line per contacted host in `report.txt` and in `report.json`
+(`host_trust`), which the runner also prints to stderr:
+
+| The host at the run's start | Trust word | What happens |
+|---|---|---|
+| No public half, no carried line | `first-use` | `accept-new`: the first key it presents is recorded in `<state>/known_hosts`; the last report line lists it under `trusted on first use`, and a `first contact:` line gives the fingerprint to check out of band |
+| A public half (from `fundament secret SITE init` or an earlier gate) | `half`, planned; the probe decides | the probe sees the host's own key, neither half nor carried line: `refused`, exit 3, both fingerprints named. Check the fingerprint on the console, then `fundament converge SITE --limit <host> --rekey <host>` |
+| A public half, the host not answering yet (a guest its node creates in this run) | `unprobed` | strict on the half; the guest presents its own key and fails at its first task |
+| A line carried from an earlier run, the half committed since | `carried-pre-delivery` | accepted; the converge installs the slot key |
+
+A container reached through `pct` gets no trust word of its own: its node is the contacted host.
+So for a new host, converge it before its half exists; a half written before the host was ever
+reached (an `init`, or a run that included the host while it was down) costs one out-of-band
+check and one `--rekey` run.
+
+### c. What a dry run writes into the site's working tree
+
+A `--check` run writes public halves. Phase 0 runs under `--check`: the pre-flight reads only, and the secret gate
+(`fundament.core.secret_gate`, which runs in check mode on purpose) creates every missing
+`generate` slot of the run in the store (the git-crypt provider commits and pushes each write) and writes each public half
+into the checkout's `public/`, `public/host/<host>/ssh-host-key.pub` among them. The report names
+each on a `generated:` and a `commit: public/...` line; the next run, `--check` or not, is refused
+by the boundary until they are committed. A missing `stop` slot stops a `--check` run with exit 3
+as it stops a real one; a `mint` slot is only listed (`to mint:`). Beside the site: the first
+contacts are merged into `<state>/known_hosts`, and the outputs are kept under `<output>/<run-id>/`.
+
+## Host key delivery
+
+The first converge of a host without a half trusts it on first use and generates
+`host/<host>/ssh-host-key`, writing its half. Commit it. The next converge accepts the carried
+line (`carried-pre-delivery`, listed under `host key delivery pending`) and
+`fundament.linux.ssh_host_key` installs the slot key; from the run after, the host presents its
+half (`half`). [../linux.md#ssh_host_key](../linux.md#ssh_host_key).
+
+## Who does what
+
+- **Agent:** the model files, `fundament check`, `fundament flows --baseline`, the commit; the
+  operator's list in order: the store, the imports by ref, the hand installs, the plays, each
+  converge with its limit.
+- **Operator:** the controller, the store, the imports, the hand installs and the automation key
+  on them, the ISO, the plays, the converges, the out-of-band fingerprint checks, the commits of
+  `public/`.
+
+## Concept page
+
+[../converge/index.md](../converge/index.md); the chain of a machine:
+[../enroll.md#the-chain](../enroll.md#the-chain).
+
+## Not needed
+
+The boundary's and the snapshot's details, the hermetic Ansible settings, the store's providers.
