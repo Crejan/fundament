@@ -60,8 +60,12 @@ group.
 - **Agent:** the rows, the checks, the commit; the operator's list below for the site's backend.
 - **Operator, local:** `fundament converge SITE --limit <class> --check`, then the real run, for
   each class whose access the role group is in. The gate generates `person/<login>/password`
-  where the login uses a password; no product role sets it on a host (`local_accounts` writes
-  users, groups, keys and grants only).
+  where the login uses a password, and `local_accounts` sets it on every host that admits the
+  person. The handover: `fundament secret SITE get person/<login>/password --to-file <file>`,
+  the file's content to the person out of band (in person or by a channel the site trusts),
+  then the file removed. There is no first-login change: the stored value is the password,
+  and a `passwd` on a host is undone by the next converge. SSH takes no password, so a
+  `login: password` person logs in at a console or desktop.
 - **Operator, directory:** the product creates no person's user in the directory and names no
   procedure for it. Memberships are by hand, `ipa group-add-member`
   ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand));

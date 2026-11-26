@@ -32,7 +32,8 @@ Whether the new value reaches the host is the consumer's. What the product state
 | Value | Rotation |
 |---|---|
 | `site/automation-key` (pinned) | [../linux.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key): the new public key into `/etc/ssh/admin_keys/root` on every host by hand, `rm` and `put --from-file`, commit `public/`, converge |
-| a person's password, local site; an SMB password (`smb-password/<service>`) | `rm` and a converge make a new value; no product role reads either slot, so no host changes unless a site role reads it |
+| a person's password, local site | `rm`, then a converge of the hosts that admit the person: the gate makes a new value and `local_accounts` sets it on each; hand it over as on onboarding ([add-person.md#who-does-what](add-person.md#who-does-what)) |
+| an SMB password (`smb-password/<service>`) | `rm` and a converge make a new value; no product role reads the slot, so no host changes unless a site role reads it |
 | a directory account's password | set on create only: `ipa passwd` for the account, then the slot (`put --replace`), then for the IdP's bind one converge of the IdP host with its param `fundament.identity.keycloak.keycloak_federation_force_bind_push: true` in `hosts/<host>.yml`, removed after ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)) |
 | a service account's keytab (mint) | `rm`, converge the directory: it mints only while the slot is empty |
 | a person's certificate (mint, replace) | `fundament play SITE identity.rotate_certificate -e host=<directory server> -e person=<login>` |

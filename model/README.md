@@ -981,14 +981,17 @@ answers. A `vpn` segment may name `members` (an identity group):
 `vpn_identities(site, segment)` is `(group, persons)`, persons None on a
 directory site, where the converge expands the group.
 
-`local_users(site, host)` (`local-accounts.md` 3.1): on a site without a
-directory, on a converged host, the persons and the `service` and `shared`
+`local_users(site, host)`
+([../doc/model/people.md#local-users](../doc/model/people.md#local-users)): on a site
+without a directory, on a converged host, the persons and the `service` and `shared`
 accounts whose groups the host's access admits, and every enabled person on
 a host that serves persons (a provider of a type flagged `persons`, the
 product's `smb`, or of the homes or a scratch share), each as `(name, kind, uid, groups
 with gids, keys, shell, home, slots)`: a person's shell is the realm's
 `default_shell`, an account's its own; `slots` are the user's slot refs. On
-a directory site, none.
+a directory site, none. `local_passwords(site, host)`: login -> the ref of the password
+slot of each person the host's access admits whose login takes a password; the one
+relation the `local_accounts` binding and the host's lookup scope read.
 
 A login is a slug (lower case, digits, inner hyphens), the same grammar
 as a secret ref segment, because it names the entity's refs

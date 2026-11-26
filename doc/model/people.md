@@ -366,6 +366,11 @@ as a finding (`people.full_root`: the grant, its group, as whom and on which hos
 how a site without a directory server says what a directory's own sudo rules say elsewhere,
 that the operators are root.
 
+On a site without a directory, sudo asks a grant's user for the local password unless the
+grant's `options` hold `!authenticate`. A person in the grant's group who logs in by key
+only has none, so `fundament check` lists each such grant and person as a finding
+(`people.passwordless_grants`).
+
 ### The infrastructure
 
 `hosts` may name `infrastructure` beside classes: `people.infrastructure(site)`, the
@@ -437,6 +442,15 @@ its slot refs:
   the persons in `pubkeys_from_group`.
 - **Home.** An account's declared path; a person's none, the renderer's
   default: the model holds no home path for persons.
+- **Password.** `local_passwords(site, host)`: a person whose `login` is
+  `password` or `key+password` and whom the host's access admits gets the
+  stored `person/<login>/password` there, set by `local_accounts` at every
+  converge ([../linux.md#local_accounts](../linux.md#local_accounts)). A
+  host that holds the account only because it serves persons sets none.
+  Every other person on the host has the password field locked: key login
+  stays, a password set by hand on the host is gone at the next converge.
+  SSH never takes a password, so a `password` person logs in at a console
+  or desktop only.
 
 The shell constants live in `people.py`, one home for the loader and the
 query.

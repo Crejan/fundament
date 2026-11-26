@@ -347,7 +347,10 @@ the users' key files live in.
 Inputs bound by `bind_local_accounts`: `local_accounts_users` (`local_users`: name, kind,
 uid, groups, keys, shell, home; no keys for a person with `login: none`),
 `local_accounts_groups` (the identity groups those users are in, name -> gid),
-`local_accounts_grants` (`grants_on`).
+`local_accounts_grants` (`grants_on`), `local_accounts_passwords` (`local_passwords`: login ->
+the lazy lookup of `person/<login>/password`, for the persons the host admits whose login
+takes a password; `no_log` in the spec), `local_accounts_locked` (the other persons on the
+host).
 
 What it renders, in order:
 
@@ -363,6 +366,13 @@ What it renders, in order:
 - An account's declared home is made, `0700` and owned by the account, only where the
   path does not exist; an existing home, a mount among them, is never re-owned or
   emptied. A person gets no home from the role: the model holds none.
+- Each person in `local_accounts_passwords` gets the stored password at every converge, as
+  its SHA-512 crypt hash (`update_password: always`): a change with `passwd` on the host
+  is overwritten by the next run, and a new value in the store reaches every admitting host
+  at its next run. Each person in `local_accounts_locked` gets `!` as the whole password
+  field: no password matches, a hash set by hand is gone, and key login stays (sshd reads
+  the field only without PAM, and the distributions run it with PAM). SSH takes no password
+  either way (`ssh_server`), so a `login: password` person logs in at a console or desktop.
 - Each user's keys exactly in `/etc/ssh/admin_keys/<user>` (`ansible.posix.authorized_key`,
   `exclusive`); no file for a user without keys or with `login: none`.
 - The grants as `/etc/sudoers.d/fundament-grants`, validated by `visudo -cf` before it
@@ -383,8 +393,64 @@ Traps:
   per-rule defaults, so a second rule over the same command shares them.
 - A dry run on a fresh host names the groups it would create, but the user task lists
   only groups the host already has: the user module refuses a group not yet there.
-- Passwords are not set: a person's `password` slot and Samba's password database stay
-  with the role that serves them.
+- Samba's password database stays with the role that serves it; this role sets the login
+  password only.
+- The hash needs a crypt backend on the controller: ansible-core's `password_hash` takes
+  libxcrypt (on macOS only Homebrew's `libxcrypt`), else `passlib`. Without one the run stops
+  at the task "Refuse a controller that cannot make a SHA-512 crypt hash", naming the
+  missing library, before any password task. Backends write the same value differently
+  (libxcrypt re-encodes the salt; passlib leaves out `rounds=5000`), so after a change of
+  controller backend each host reports the password changed once.
+
+### The password stays on the controller
+
+The inventory holds the lookup expression, never the value, and Ansible templates on the
+controller: the lookup `fundament.core.secret` reads the value there, and the
+`password_hash('sha512', <first 16 hex digits of sha256(login)>, rounds=5000)` filter turns
+it into the SHA-512 crypt hash there, inside the templating of the user task's arguments, so
+the module that runs on the host gets the hash only. The argument spec marks
+`local_accounts_passwords` `no_log` (the controller-side validation masks it), the user task
+that sets the hash has `no_log: true` and the lookup refuses to run under `ANSIBLE_DEBUG`, so
+neither the value nor the hash reaches the output, the report or `log_path`. Removing that
+`no_log`, printing the input in a `debug` task, running under `ANSIBLE_DEBUG`, or computing
+the hash in a task that runs on the host (a `command` running `openssl passwd` or `mkpasswd`
+with the value as an argument or on stdin) would put the value or the hash in a log or on the
+host.
+
+The same value, login and rounds give the same string on one controller, so a second run
+reports no change (measured with passlib: identical to `openssl passwd -6 -salt <digest>`).
+
+### Hand check: a local person's password
+
+On a site without a directory, with a host that admits a person whose `login` is
+`key+password` (person A) and a person whose `login` is `key` (person B), both in a group with
+a grant that has no `!authenticate`; nothing of this runs in CI.
+
+On the controller, in the site checkout:
+
+- `fundament secret SITE get person/<A>/password --to-file <file>`: the value to type below;
+  remove the file after the check.
+- `fundament converge SITE --limit <host>` twice. Expect the task "Set the password of each
+  admitted person from its slot" `changed` in the first run (or `ok` if set before) and `ok`
+  in the second, with the item shown as censored; the recap of the second run has
+  `changed=0` for this role.
+- `grep -c -F -f <file> <output>/<run-id>/*` over both runs' `ansible.log`, `play.json`,
+  `report.json` and `report.txt` ([converge/index.md#the-run-directory](converge/index.md#the-run-directory)):
+  expect 0 for each file; then the same with a file holding the hash's last 16 characters as
+  read on the host below.
+
+On the host, as root:
+
+- `getent shadow <A> | cut -d: -f2 | cut -c1-3` prints `$6$`;
+  `getent shadow <B> | cut -d: -f2` prints `!`.
+- At the console (or the desktop greeter), log in as A with the value: expect a shell. Then
+  `sudo -l` asks for the password and accepts it.
+- From another machine, `ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password
+  <A>@<host>`: expect `Permission denied (publickey)`; the password is never offered.
+- `ssh <B>@<host>` with B's key: expect a shell; B's password field stays locked.
+
+Record: the property ("a local person's password is set from the store and only its hash
+reaches the host"), the date, the commit, the host and its OS, the result.
 
 ## group_limits
 

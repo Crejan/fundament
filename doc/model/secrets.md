@@ -198,9 +198,18 @@ the specification it comes from, are `catalogue/service-types.yml` and
 ## Person and account slots
 
 - A person on a local site has one login slot, `password`, generated (the
-  person must be told it): the password itself, where the person's `login`
-  uses a password. No product role reads it: `local_accounts` sets no
-  password.
+  person must be told it) by the `password` generator in the grouped
+  alphabet, since it is typed by hand: 24 characters of
+  `abcdefghjkmnpqrstuvwxyz23456789` in groups of four joined by `-`. It is
+  the password itself, where the person's `login` uses one
+  (`password`, `key+password`). It is in the lookup scope of exactly the
+  hosts whose access admits the person (`people.local_passwords`), and
+  `local_accounts` sets it there at every converge as its SHA-512 crypt
+  hash, made on the controller and never stored
+  ([../linux.md#the-password-stays-on-the-controller](../linux.md#the-password-stays-on-the-controller)).
+  The store's value is the password on every such host: a `passwd` on a
+  host lasts until the next converge, and a rotation is `rm`, then a
+  converge.
 - A service type may declare a slot with `ns: person` and `{service}` in its
   key: one slot per enabled person and service of the type, in the scope of
   the service's providers (`secret_slots.person_type_refs`). The product's
