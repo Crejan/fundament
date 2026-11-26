@@ -8,7 +8,9 @@ argument_specs:
         provider of a service of type player, in the order of the tools' install document.
         Refuses a malformed release, one without the service's units or a player built without
         the service, before it installs anything. Installs the daemon, its unit and settings
-        (`user_group` among them, validated by `player check`) and starts it; then makes the account player-svc, stops
+        (`user_group` among them, validated by `player check`) and starts it; then makes the
+        account player-svc and the group player-change, writes the change socket's keys into
+        the daemon's settings once both exist, stops
         until the hand-made TLS files are in place, refuses a host whose live host key is not
         the committed half, writes the service's settings and the approvals CA's public half,
         runs `player service setup --if-due`, installs the service's units and the renewal

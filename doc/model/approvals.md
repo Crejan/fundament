@@ -65,12 +65,17 @@ site file and `directory.json` derive from it.
 
 ## Which commit a release names
 
-The archive is built from the approval tools' commit the site pins: `ab530d0`
-or later, the first that carries the service process (`player` built with
-the feature `service`, its units in `contrib/p-layer`), on top of the name
-rule for persons from `ccc563d` that the product's load checks enforce too.
-The `player` role refuses an archive whose `BUILD-INFO` does not list
-`player` with the feature `service`, or that lacks the service's units. The
+The archive is built from the approval tools' commit the site pins: `44a747e`
+or later, the first whose daemon reads `change_socket_account` and
+`change_socket_group` and binds the change socket; it carries the service
+process of `ab530d0` (`player` built with the feature `service`, its units in
+`contrib/p-layer`) and the name rule for persons from `ccc563d` that the
+product's load checks enforce too. The `player` role refuses an archive whose
+`BUILD-INFO` does not list `player` with the feature `service`, or that lacks
+the service's units. `BUILD-INFO` names the commit but not its order, so the
+change socket's floor is not read from it: an older daemon's `player check`
+refuses the settings with the two keys as unknown, on the converge that first
+writes them (once the account exists), and the old file stays. The
 archive's `BUILD-INFO` and the binaries' `page
 --version` and `player --version` (`... (built from <commit12>)`) show that
 commit. The roles decide by the archive's sha256 alone, so the operator checks
@@ -282,7 +287,10 @@ Its order of work is the tools' install document's (section 10):
    scheduling of their own threads. Empty, or a group the host does not
    have, admits nobody; the group alone decides, root and the service
    account included. No key of the service process; `listen` is left out on
-   purpose so no TCP listener opens.
+   purpose so no TCP listener opens. `change_socket_account` (`player-svc`)
+   and `change_socket_group` (`player-change`) only where both exist on the
+   host (`getent`): the daemon resolves them at start and refuses an unknown
+   one, as `player check` does. Step 6 makes them and writes the file again.
 4. No directory: the unit's `RuntimeDirectory=` makes `/run/p-layer`, and the
    daemon its view socket at mode 0666; the role states neither. The
    optional hardening drop-in is not installed.
@@ -301,7 +309,13 @@ Then the service, in the order of the install document's section 10, step 4:
 6. `sudo` (Ansible's way to run a command as the account) and
    `openssh-client`; a host whose `/usr/bin/ssh-keygen` is not an executable
    file is refused (the service signs and setup certifies by that path). The
-   group and account `player-svc`: system, no shell, no home.
+   group and account `player-svc`: system, no shell, no home; the system
+   group `player-change` with `player-svc` as its member (appended). Then
+   `/etc/p-layer.toml` again, now with the change socket's two keys, which
+   notifies the daemon's chain: the daemon binds `/run/p-layer/change.sock`,
+   root's, group `player-change`, 0660, and admits exactly `player-svc`'s uid.
+   Every request on it is answered 404 `not_built` at `44a747e`; the service
+   process names no change socket in its settings.
 7. The TLS stop, before anything of the service is written: the three bound
    paths exist as regular files, the key is owned by `player-svc` with no bit
    for group or others (0600), and `player-svc` can read all three (`test -r`
@@ -346,10 +360,14 @@ order, so on a new binary the daemon restarts first; the service's unit is
 
 The converge forces handlers. A fresh guest's first converge installs and
 starts the daemon (its chain runs although the play stops), makes the account
-and stops at the TLS files; the service's chain is skipped, since no file of
-it was written. The host then holds the release, the daemon running with its
-settings, `sudo`, `openssh-client`, the account and group `player-svc`, and
-nothing of the service.
+and the change socket's group, writes the settings again with the change
+socket's keys and stops at the TLS files; the daemon's chain restarts it onto
+both sockets, the service's chain is skipped, since no file of it was written.
+The host then holds the release, the daemon running with its settings and the
+change socket, `sudo`, `openssh-client`, the account and group `player-svc`,
+the group `player-change`, and nothing of the service. A daemon whose start
+the keys would break (a release older than `44a747e`) fails that run at the
+second write and keeps running on the first.
 
 A dry run on a fresh host announces the archive, the units, the account, the
 service's files and the setup, and needs no binary; `validate:` does not run
@@ -368,12 +386,13 @@ runs go in this order:
    `fundament secret init service/<broker>/signing-key`; commit both public
    halves (both bindings refuse their host without the CA's).
 2. The node's run that creates the guests.
-3. State the one release on both bindings (built from `ab530d0` or later).
+3. State the one release on both bindings (built from `44a747e` or later).
 4. Import the service guest's live host key into its slot (`fundament secret
    <site> put host/<h>/ssh-host-key --from-file <key file>`) and commit the
    half (`bind_player` refuses the host without it).
 5. Converge the service guest. It installs and starts the root daemon, makes
-   the group and account `player-svc`, and stops at the TLS files, naming the
+   the group and account `player-svc` and the group `player-change`, restarts
+   the daemon onto its change socket, and stops at the TLS files, naming the
    three paths: the expected end of this run.
 6. Converge the broker guest. It installs `sudo` and `openssh-client`, makes
    the group and account `page-svc`, and stops at the TLS files, naming the
@@ -430,11 +449,15 @@ On the service guest, as root, after its second converge (step 10 above):
 1. `systemctl status p-layer.service --no-pager`: `active (running)`.
 2. `curl --unix-socket /run/p-layer/p-layer.sock http://localhost/api/host`:
    one JSON object with `schema_version` and `cpus`.
-3. `ls -ld /run/p-layer /run/p-layer/p-layer.sock`: `drwxr-xr-x root root`
-   and `srw-rw-rw- root root`.
+3. `ls -ld /run/p-layer /run/p-layer/p-layer.sock /run/p-layer/change.sock`:
+   `drwxr-xr-x root root`, `srw-rw-rw- root root` and
+   `srw-rw---- root player-change`.
 4. `/usr/local/bin/player check; echo "exit $?"`: the line
    ``player check: `player serve` would start with /etc/p-layer.toml or the
-   defaults``, the line `player check: not checked: ...`, and `exit 0`.
+   defaults``, the line `player check: the change socket
+   /run/p-layer/change.sock would admit uid <uid of player-svc> only, group
+   <gid of player-change> 0660`, the line `player check: not checked: ...`,
+   and `exit 0`.
 5. `systemctl status p-layer-agents.service --no-pager`: `active (running)`.
 6. `sudo -u player-svc /usr/local/bin/player service status --config
    /etc/player.json; echo "exit $?"`: a line `player service status: ready:
@@ -455,6 +478,6 @@ On the service guest, as root, after its second converge (step 10 above):
 11. A second `fundament converge --limit <service guest> --no-hubs` from the
     same commit: the role reports no change and no handler runs.
 12. `/usr/local/bin/player --version`: `player 0.0.0 (built from
-    <commit12>)`, the tools' commit the release was built from (`ab530d0` or
+    <commit12>)`, the tools' commit the release was built from (`44a747e` or
     later); `grep '^binary: player' /usr/local/lib/releases/<archive less
     .tar.gz>/BUILD-INFO` shows `features: service`.

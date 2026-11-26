@@ -9,6 +9,10 @@ player_service_unit: p-layer-agents.service
 player_setup_unit: p-layer-agents-setup.service
 player_setup_timer: p-layer-agents-setup.timer
 player_service_account: player-svc
+# The group the daemon gives its change socket (/run/p-layer/change.sock, root's, 0660) to; the
+# service's account is its one member and the one uid the socket admits. A product group no
+# person or identity group takes (catalogue/system-accounts.yml).
+player_change_group: player-change
 player_service_settings: /etc/player.json
 player_service_dir: /etc/player
 player_service_key: /etc/player/service-key

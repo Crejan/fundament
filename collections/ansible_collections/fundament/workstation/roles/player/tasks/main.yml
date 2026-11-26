@@ -89,17 +89,33 @@
   notify: "player: restart"
   when: not (ansible_check_mode and player_release_new is changed)
 
-# The file stands alone and root runs the check, so a refused file never replaces the old one.
-# Check mode does not validate.
-- name: Write the settings
-  ansible.builtin.template:
-    src: p-layer.toml.j2
-    dest: /etc/p-layer.toml
-    owner: root
-    group: root
-    mode: "0644"
-    validate: /usr/local/bin/player check --config %s
-  notify: "player: restart"
+# The daemon resolves the change socket's account and group by name at start and refuses an
+# unknown one, as `player check` does: the keys are written only where both exist. The service
+# half makes them (after this) and writes the settings again, so a fresh host's first run starts
+# the daemon without the socket and binds it in the forced handlers, even when it stops at the
+# TLS files.
+- name: Look up the change socket's account
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ player_service_account }}"
+    fail_key: false
+  register: player_change_account_entry
+
+- name: Look up the change socket's group
+  ansible.builtin.getent:
+    database: group
+    key: "{{ player_change_group }}"
+    fail_key: false
+  register: player_change_group_entry
+
+- name: Note whether the settings name the change socket's account and group
+  ansible.builtin.set_fact:
+    player_change_socket_bound: >-
+      {{ player_change_account_entry.ansible_facts.getent_passwd[player_service_account] is not none
+         and player_change_group_entry.ansible_facts.getent_group[player_change_group] is not none }}
+
+- name: The daemon's settings
+  ansible.builtin.import_tasks: settings.yml
 
 - name: Say that the real run enables and starts the daemon
   ansible.builtin.debug:

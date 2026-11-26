@@ -28,6 +28,9 @@ CA = "site/ca/approvals"
 # The keys of the tools' example daemon settings (crates/p-layer/contrib/p-layer.toml), written
 # here rather than vendored, and `user_group` as the tools settled it; the role writes these.
 EXAMPLE_KEYS = {"socket", "sample_interval", "user_group"}
+# The change socket's keys (the same example at 44a747e): both or neither; the reader refuses an
+# unknown key, and the daemon an account or group the host lacks.
+CHANGE_KEYS = {"change_socket_account": "player-svc", "change_socket_group": "player-change"}
 # The members of the tools' example service settings (crates/p-layer/contrib/player.json at
 # ab530d0), written here rather than vendored; the reader refuses an unknown member.
 SERVICE = {"host", "service_key", "used_dir", "listen", "tls_cert", "tls_key", "max_waiting",
@@ -66,12 +69,13 @@ def _bound(site_dir: Path) -> dict:
     return {k.removeprefix(PREFIX): p.value for k, p in values.items() if k.startswith(PREFIX)}
 
 
-def _render(name: str, bound: dict) -> str:
+def _render(name: str, bound: dict, change_socket: bool = False) -> str:
     from ansible.parsing.dataloader import DataLoader
     from ansible.template import Templar, trust_as_template
 
     variables = {**yaml.safe_load((ROLE / "defaults" / "main.yml").read_text()),
-                 **yaml.safe_load((ROLE / "vars" / "main.yml").read_text()), **bound}
+                 **yaml.safe_load((ROLE / "vars" / "main.yml").read_text()), **bound,
+                 "player_change_socket_bound": change_socket}
     return Templar(loader=DataLoader(), variables=variables).template(
         trust_as_template((ROLE / "templates" / name).read_text()))
 
@@ -82,6 +86,10 @@ def test_the_settings_the_role_renders_carry_exactly_the_keys_of_the_tools_examp
     assert set(settings) == EXAMPLE_KEYS
     assert settings == {"socket": "/run/p-layer/p-layer.sock", "sample_interval": "1s",
                         "user_group": "ent-rt-tuning"}
+    # Until the service half has made the account and the group the keys are absent, so a fresh
+    # host's daemon starts on the first run.
+    bound_socket = tomllib.loads(_render("p-layer.toml.j2", bound, change_socket=True))
+    assert bound_socket == {**settings, **CHANGE_KEYS}
     service = json.loads(_render("player.json.j2", bound))
     assert set(service) == SERVICE and set(service["broker"]) == BROKER
     assert type(service["max_waiting"]) is int

@@ -1,0 +1,13 @@
+---
+# The daemon's settings, from main.yml and again from service.yml once the change socket's
+# account and group exist. The file stands alone and root runs the check, so a refused file
+# never replaces the old one. Check mode does not validate.
+- name: Write the daemon's settings
+  ansible.builtin.template:
+    src: p-layer.toml.j2
+    dest: /etc/p-layer.toml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/local/bin/player check --config %s
+  notify: "player: restart"

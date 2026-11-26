@@ -5,8 +5,11 @@ document (section 10). The root daemon: the release through `fundament.linux.rel
 (refused when malformed, without the service's three units, or when `BUILD-INFO` does not list
 `player` with the feature `service`, before anything is installed), `bin/player` and
 `p-layer.service` unchanged, `/etc/p-layer.toml` (`socket`, `sample_interval`, `user_group`;
-`listen` left out) validated by `player check`, the unit started. The service `player service serve` beside it:
-`sudo`, `openssh-client`, the account `player-svc`, the TLS stop, the host key comparison,
+`listen` left out; `change_socket_account` `player-svc` and `change_socket_group`
+`player-change` once both exist) validated by `player check`, the unit started. The service
+`player service serve` beside it: `sudo`, `openssh-client`, the account `player-svc`, the group
+`player-change` with it as member, the settings again with the change socket's keys, the TLS
+stop, the host key comparison,
 `/etc/player`, `/var/lib/player/used` (once, the account's, 0700), `/etc/player/site-ca.pub`,
 `/etc/player.json`, `player service setup --if-due` as root, key and certificate given to
 `player-svc`, `p-layer-agents.service` enabled, `p-layer-agents-setup.timer` enabled and started.
@@ -20,8 +23,10 @@ mechanism defaults for `sample_interval` and the readiness wait.
 
 Traps: `user_group` empty, or a group the host lacks (on a local site, no local user holds it),
 admits nobody, root included; a value that is no group name stops the daemon. Two steps on a
-fresh guest: the first converge installs and starts the daemon, makes
-`player-svc` and stops at the TLS files, naming them; place them (key owned by `player-svc`,
+fresh guest: the first converge installs and starts the daemon without the change socket,
+makes `player-svc` and `player-change`, rewrites the settings with the keys (the forced
+handlers restart the daemon onto `/run/p-layer/change.sock`) and stops at the TLS files, naming
+them; place them (key owned by `player-svc`,
 0600), then converge again. The live host key must be the committed half, imported from the
 guest (`fundament secret <site> put host/<h>/ssh-host-key --from-file <key file>`), never made
 by `init`: the role compares them before setup and refuses with both fingerprints. A replaced
@@ -29,5 +34,7 @@ TLS pair is read again by the service within a minute; a replaced root needs
 `systemctl restart p-layer-agents.service` by hand (the role cannot see either). The hardening
 drop-ins are not installed (they need nesting in a container). The timer renews the
 certificate (30 days, at 10 left) without a restart. The release is built from the tools'
-commit `ab530d0` or later; the role decides by the sha256 and `BUILD-INFO`. Order of runs:
+commit `44a747e` or later; the role decides by the sha256 and `BUILD-INFO`, which names no
+order of commits: an older daemon's `player check` refuses the settings with the change socket's
+keys as unknown, at their first write. Order of runs:
 `doc/model/approvals.md#two-converges`.
