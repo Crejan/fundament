@@ -79,8 +79,10 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## People
 
-- Accounts: persons 1, identity groups 2, backend hosted-ldap: [people](people.md).
+- Accounts: persons 1, identity groups 3, backend hosted-ldap: [people](people.md).
 - Who logs in where and with which grants: [people](people.md#who-logs-in-where).
+- Entitlements in force, with their group and what they bring:
+    - realtime (ent-realtime): limits rtprio 90, nice -20, memlock unlimited
 - Root: no person logs in as root; who runs commands as root, per host: [people](people.md#root).
 
 ## Findings

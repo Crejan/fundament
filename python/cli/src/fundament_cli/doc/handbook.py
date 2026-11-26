@@ -129,6 +129,18 @@ def layout(site_dir: Path) -> list[dict[str, Any]]:
              "present": (own / name).is_file()} for name, what in LAYOUT]
 
 
+def _effect(effect: Any) -> str:
+    if effect.kind == "limits":
+        return "limits " + ", ".join(f"{k} {v}" for k, v in effect.value.stated().items())
+    return f"{effect.kind} {effect.value}"
+
+
+def _entitlement(ent: Any) -> str:
+    """`name` (group): what it brings, in a few words."""
+    text = f"{ent.name} ({ent.group})" if ent.group else ent.name
+    return f"{text}: {'; '.join(map(_effect, ent.brings))}" if ent.brings else text
+
+
 def start(site: Site, site_dir: Path) -> dict[str, Any]:
     info = site.info
     found = persons(site)
@@ -141,8 +153,7 @@ def start(site: Site, site_dir: Path) -> dict[str, Any]:
                       "providers": host_links(providers(site, s.name)) or "-"}
                      for s in sorted(site.services.values(), key=lambda s: s.name)],
         "persons": len(found), "groups": len(site.identity.groups),
-        "entitlements": [f"{e.name} ({e.group})" if e.group else e.name
-                         for e in entitlements(site).values()],
+        "entitlements": [_entitlement(e) for e in entitlements(site).values()],
         "root": root_holders, "layout": layout(site_dir)}
 
 
@@ -292,26 +303,42 @@ def operations(site: Site, site_dir: Path, playbooks: dict[str, str]) -> dict[st
 
 FINDINGS_PAGE = "model/findings.md"
 PRINTS = f"{FINDINGS_PAGE}#what-fundament-check-prints"
-# Per source of `inventory.FINDING_SOURCES`, by function name: its title and its anchor on
-# the findings page. A contract test holds the two in step.
-SOURCES: dict[str, tuple[str, str]] = {
-    "unreachable_targets": ("Hosts no connection reaches", "unreachable-host"),
-    "refused_inputs": ("Role inputs without a value", "refused-input"),
-    "full_root": ("Grants of every command", "full-root-grant"),
-    "open_nfs_shares": ("Unauthenticated NFS shares", "open-nfs-share"),
-    "unadmitted_forwards": ("Forwards no flow admits", "unadmitted-forward"),
-    "idle_peer_routes": ("Peer routes no flow uses", "idle-peer-route"),
-    "tunnel_nat_surplus": ("Tunnel source NAT admits more", "tunnel-nat-surplus"),
-    "carrier_key_findings": ("Carriers without their key's public half", "carrier-key-missing"),
-    "implicit_findings": ("Policy modes", "policy-mode"),
-    "approval_findings": ("Agents' hosts without their host key's half",
-                          "approval-host-key-missing"),
-    "tunnel_nat_unconfigured": ("Tunnel source NAT nothing configures",
-                                "tunnel-nat-unconfigured"),
-    "entitlement_findings": ("Rights that admit nobody", "entitlement-admits-nobody"),
-    "firewall_findings": ("Rules no firewall enforces", "firewall-not-enforced"),
-    "class_port_surplus": ("Flows to a class wider than a service's", "class-port-surplus"),
+# Per source of `inventory.FINDING_SOURCES`, by function name: the kinds of line it yields,
+# each (title, anchor on the findings page, a phrase its lines carry). A source of two kinds
+# lists the one told by a phrase first; the last kind takes the rest. A contract test holds
+# the sources, and the anchors, in step with the model and the page.
+Kind = tuple[str, str, str | None]
+SOURCES: dict[str, tuple[Kind, ...]] = {
+    "unreachable_targets": (("Hosts no connection reaches", "unreachable-host", None),),
+    "refused_inputs": (("Role inputs without a value", "refused-input", None),),
+    "full_root": (("Grants of every command", "full-root-grant", None),),
+    "open_nfs_shares": (("Unauthenticated NFS shares", "open-nfs-share", None),),
+    "unadmitted_forwards": (("Forwards no flow admits", "unadmitted-forward", None),),
+    "idle_peer_routes": (("Peer routes no flow uses", "idle-peer-route", None),),
+    "tunnel_nat_surplus": (("Tunnel source NAT admits more", "tunnel-nat-surplus", None),),
+    "carrier_key_findings": (("Carriers without their key's public half",
+                              "carrier-key-missing", None),),
+    "implicit_findings": (("Policy modes", "policy-mode", None),),
+    "approval_findings": (("Agents' hosts without their host key's half",
+                           "approval-host-key-missing", None),),
+    "tunnel_nat_unconfigured": (("Tunnel source NAT nothing configures",
+                                 "tunnel-nat-unconfigured", None),),
+    "entitlement_findings": (
+        ("Limits on an unprivileged container", "limits-unprivileged-container",
+         "brings limits to an"),
+        ("Rights or limits that admit nobody", "entitlement-admits-nobody", None)),
+    "firewall_findings": (
+        ("No role writes the firewall", "no-firewall-role", "no role writes its firewall"),
+        ("Firewall set off", "firewall-off", None)),
+    "class_port_surplus": (("Class port surplus", "class-port-surplus", None),),
 }
+
+
+def _kind(source: str, line: str) -> Kind:
+    kinds = SOURCES[source]
+    return next((k for k in kinds if k[2] and k[2] in line), kinds[-1])
+
+
 # The lines `fundament check` prints beside the load's findings: (title, concept page).
 LOCK_SOURCE = ("policy.lock and proposed rows", "model/policy.md#policylock")
 ROLE_SOURCE = ("The site's own roles", "model/site-roles.md#check-before-merging")
@@ -320,34 +347,27 @@ OTHER = ("Other", "")
 
 
 def findings(site: Site, site_dir: Path, lines: list[str]) -> list[dict[str, Any]]:
-    """`fundament check`'s lines grouped by the function that found them, each with its
-    anchor on the findings page; a line no source claims stays under Other."""
+    """`fundament check`'s lines grouped by the kind of line their source yields, each with
+    its anchor on the findings page; a line no source claims stays under Other."""
     by_line: dict[str, str] = {}
     for source in FINDING_SOURCES:
         for line in finding_lines(source(site)):
-            by_line.setdefault(line, source.__name__)
+            by_line.setdefault(line, _kind(source.__name__, line)[1])
     for line in (lock_finding(site, site_dir), proposed_finding(site, site_dir)):
         if line:
             by_line.setdefault(line, "lock")
-    extra = {"lock": LOCK_SOURCE, "role": ROLE_SOURCE, "release": RELEASE_SOURCE,
-             "other": OTHER}
     groups: dict[str, list[str]] = {}
     for line in lines:
         kind, _, text = line.partition(": ")
         key = kind if kind in ("role", "release") else by_line.get(text, "other")
         groups.setdefault(key, []).append(text)
-    out = []
-    for key in (*SOURCES, *extra):
-        if key not in groups:
-            continue
-        if key in SOURCES:
-            title, anchor = SOURCES[key]
-            page, more = f"{FINDINGS_PAGE}#finding-{anchor}", ""
-        else:
-            title, more = extra[key]
-            page = PRINTS if key != "other" else ""
-        out.append({"title": title, "page": page, "more": more, "lines": groups[key]})
-    return out
+    order = [(anchor, title, f"{FINDINGS_PAGE}#finding-{anchor}", "")
+             for kinds in SOURCES.values() for title, anchor, _ in kinds]
+    order += [(key, title, PRINTS if key != "other" else "", more)
+              for key, (title, more) in (("lock", LOCK_SOURCE), ("role", ROLE_SOURCE),
+                                         ("release", RELEASE_SOURCE), ("other", OTHER))]
+    return [{"title": title, "page": page, "more": more, "lines": groups[key]}
+            for key, title, page, more in order if key in groups]
 
 
 def product_pages() -> list[str]:

@@ -58,7 +58,13 @@ A whole converge runs the tiers in this order; each host's command is on
 ## People
 
 - Accounts: persons {{ s.persons }}, identity groups {{ s.groups }}, backend {{ s.backend }}: [people](people.md).
-- Who logs in where and with which grants: [people](people.md#who-logs-in-where){% if s.entitlements %}; entitlements in force (group): {{ s.entitlements | join(", ") }}{% endif %}.
+- Who logs in where and with which grants: [people](people.md#who-logs-in-where).
+{% if s.entitlements %}
+- Entitlements in force, with their group and what they bring:
+{% for e in s.entitlements %}
+    - {{ e }}
+{% endfor %}
+{% endif %}
 - Root: {% if s.root %}break-glass login for {{ s.root | join(", ") }}{% else %}no person logs in as root{% endif %}; who runs commands as root, per host: [people](people.md#root).
 
 ## Findings

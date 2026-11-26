@@ -74,8 +74,9 @@ def test_every_finding_source_has_its_page():
     Other, without a page; each anchor exists on the findings page."""
     assert [s.__name__ for s in FINDING_SOURCES] == list(doc.handbook.SOURCES)
     page = (ROOT / "doc" / doc.handbook.FINDINGS_PAGE).read_text()
-    for _, anchor in doc.handbook.SOURCES.values():
-        assert f'<a id="finding-{anchor}"></a>' in page, anchor
+    for kinds in doc.handbook.SOURCES.values():
+        for _, anchor, _ in kinds:
+            assert f'<a id="finding-{anchor}"></a>' in page, anchor
 
 
 def mermaid_problems(text: str) -> list[str]:

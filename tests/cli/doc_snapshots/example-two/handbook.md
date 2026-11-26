@@ -23,9 +23,15 @@ Explained in `model/findings.md#finding-refused-input`.
 - host quorum: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 - host store: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 
-## Rules no firewall enforces
+## Rights or limits that admit nobody
 
-Explained in `model/findings.md#finding-firewall-not-enforced`.
+Explained in `model/findings.md#finding-entitlement-admits-nobody`.
+
+- host desk1: entitlement realtime brings limits rtprio 90, nice -20, memlock unlimited, and no local user there is in its group ent-realtime, so it admits nobody; give a person with an account on desk1 the group in persons.yml
+
+## No role writes the firewall
+
+Explained in `model/findings.md#finding-no-firewall-role`.
 
 - host hv1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
 - host hv2: no role writes its firewall; the 16 rules the model renders for it are not enforced, and policy.lock leaves them out
@@ -61,7 +67,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 2 persons |
-| [Findings](findings.md) | 12 |
+| [Findings](findings.md) | 13 |
 
 ## Hosts by converge tier
 
@@ -141,13 +147,15 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## People
 
-- Accounts: persons 2, identity groups 3, backend local: [people](people.md).
+- Accounts: persons 2, identity groups 4, backend local: [people](people.md).
 - Who logs in where and with which grants: [people](people.md#who-logs-in-where).
+- Entitlements in force, with their group and what they bring:
+    - realtime (ent-realtime): limits rtprio 90, nice -20, memlock unlimited
 - Root: break-glass login for carol; who runs commands as root, per host: [people](people.md#root).
 
 ## Findings
 
-12 findings, as `fundament check` lists them: [findings](findings.md).
+13 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

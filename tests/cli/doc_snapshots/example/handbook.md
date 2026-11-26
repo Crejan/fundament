@@ -25,9 +25,9 @@ Explained in [`model/findings.md#finding-refused-input`](product/model/findings.
 - host spoke1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 - host store: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 
-## Rules no firewall enforces
+## No role writes the firewall
 
-Explained in [`model/findings.md#finding-firewall-not-enforced`](product/model/findings.md#finding-firewall-not-enforced).
+Explained in [`model/findings.md#finding-no-firewall-role`](product/model/findings.md#finding-no-firewall-role).
 
 - host hv1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
 
@@ -152,8 +152,10 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## People
 
-- Accounts: persons 1, identity groups 7, backend directory: [people](people.md).
+- Accounts: persons 1, identity groups 8, backend directory: [people](people.md).
 - Who logs in where and with which grants: [people](people.md#who-logs-in-where).
+- Entitlements in force, with their group and what they bring:
+    - realtime (ent-realtime): limits rtprio 90, nice -20, memlock unlimited
 - Root: break-glass login for alice; who runs commands as root, per host: [people](people.md#root).
 
 ## Findings
