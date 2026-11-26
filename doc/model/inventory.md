@@ -72,7 +72,9 @@ key and trust on first use only where it holds none, is the converge's:
   committed, the host's converge installs the private half
   (`fundament.linux.ssh_host_key`); until then the host keeps its own key,
   which a run accepts as the line carried for its alias beside the half
-  ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
+  ([../converge/index.md#host-keys](../converge/index.md#host-keys)). A
+  container created by its node after the half was committed is born with
+  the slot's key; the node reads that slot and never gates it.
 - A play target's slot (gate `stop`, kind `text`, the `slots.yml` WHEN key
   `target`: the host has a `login`) holds the host's public key lines,
   which the operator imports, since the product never makes that key. It

@@ -150,6 +150,21 @@ Inputs, bound: `lxc_container_guests`, `lxc_container_automation_key`, `lxc_cont
 kernel modules the guests' tunnels need, `wireguard` for a guest with a wireguard interface; loaded
 now and listed under `modules-load.d`).
 
+**Born with its slot key.** A guest record's `host_key` holds the ref of the guest's
+`host/<guest>/ssh-host-key` slot and its committed Ed25519 half, or nothing where the site holds no
+half (`bind_lxc_container`). For a guest this run creates, the bootstrap places the key once the
+SSH server is in place: `pct push` needs a running guest, and `pct create` gave the guest keys of its
+own, which this replaces. `fundament.core.secret_file` writes the private half into a root-only
+directory under the node's `/run` (a tmpfs; the action returns no content), `pct push` places it as
+`/etc/ssh/ssh_host_ed25519_key` (root, 0600), the committed half becomes the `.pub`, sshd restarts,
+and the node's copy is removed whatever failed. The controller dials the guest only after that, so
+its first contact verifies against the half (trust word `half`;
+[converge/index.md#host-keys](converge/index.md#host-keys)). The node's lookup scope holds its
+containers' host key refs (`secret_slots.guest_host_keys`) and its run gates none of them: the half
+is made and committed before the node's run (`fundament secret SITE init
+host/<guest>/ssh-host-key`). An existing guest is never touched here; its converge installs the key
+([linux.md#ssh_host_key](linux.md#ssh_host_key)). A VM is born with its own key.
+
 Traps:
 
 - **Create-only values.** A changed privilege or a vmid holding another hostname is refused. A changed
@@ -165,6 +180,9 @@ Traps:
   run with a message naming the source and every name the index offers that shares its first word
   (`debian-13`). The dry run reads the index as the node holds it, before the update the real run makes,
   and names the template it would download, or says that nothing matches yet.
+- **The host key goes in at creation only.** A guest created before its half was committed, or by a
+  run that failed between `pct create` and the bootstrap, keeps the key `pct create` gave it; with
+  the half committed and nothing carried, its first contact is refused (`--rekey`).
 - **One owner of the name**. At every start `pct` writes the config's `hostname` into the
   guest: to `/etc/hostname` its first label on the Debian family (`Setup/Base.pm`) and the whole name
   on the RHEL family (`Setup/CentOS.pm`, which also sets `HOSTNAME=` in an existing
@@ -297,6 +315,10 @@ start; bootstrap; firewall. A guest is reached by ssh with its host as the hop.
 
 Inputs, bound: `incus_container_guests`, `incus_container_automation_key`. A `forwards` row through the host
 becomes a `nat=true` proxy device, so the guest sees the client's own address.
+
+A guest this run creates is born with its slot key as in [lxc_container](#lxc_container), through
+`incus file push` (`--mode 0600 --uid 0 --gid 0`) from the host's `/run`, after the SSH server is in
+place; at creation only.
 
 Traps: the MAC is authoritative and re-applied; a licence hostid can be it. A disk device `mpN` is numbered
 as in `lxc_container`, from `incus config device show`; a proxy's index is its position. A dir pool has no quota: leave `disk` out, or Incus errors at creation. Only the first

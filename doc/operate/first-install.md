@@ -72,7 +72,8 @@ the public halves of the last one are uncommitted) and the store `usable`.
 | The appliance's play | the box installed (by hand, or a router VM its node's converge created); its slots filled by `init` or `put`; its host key imported where it is a play target | the policy on the box |
 | A hypervisor's first converge | the machine installed with the automation key in root's key file | its half and its generated slots; the guests it creates, absent before |
 | A cluster member's first converge | `public/host/<member>/cluster-key.pub` and `public/host/<member>/ssh-host-key.pub` committed, the quorum device's half too: the cluster binding refuses the member without them ([../virt.md#proxmox_cluster](../virt.md#proxmox_cluster)). A half that is not the host's live key makes the probe refuse it ([question b](#b-what-trust-does-a-first-contact-get)): adopt the live key instead (`fundament secret SITE put host/<member>/ssh-host-key --from-file <its private key file>`), or plan the `--rekey` run | |
-| A guest's first converge | its node converged in this run or before; for a guest with ssh, the flow that admits the controller | its half |
+| A container guest's creation (its node's converge) | its half committed before this run (`fundament secret SITE init host/<guest>/ssh-host-key`, then commit `public/host/<guest>/ssh-host-key.pub`): the container is then born with its slot key. The node's run never makes the guest's key; without the half the guest is born with its own | the guest presenting its half from its first start |
+| A guest's first converge | its node converged in this run or before; for a guest with ssh, the flow that admits the controller | its half, where it had none |
 | The directory's first converge | its tier's predecessors | `public/realm-ca.pem` to copy from the server and commit by hand |
 | A realm member's first converge | the directory converged (it arms the member's entry) and `public/realm-ca.pem` committed: until then `identity_client` is refused and so is the member as a target | |
 | Each host's second converge | its half committed | the slot key installed (`ssh_host_key`) |
@@ -123,7 +124,9 @@ each one absent, with the automation key, and start it
 The guest's own roles run in its own tier: limit the run to both, or converge the guest after its
 node. A container the rules admit no ssh to is reached through its node (`pct`), and a container
 with an ssh flow is still bootstrapped through its node first
-([../converge/index.md#a-pct-guest](../converge/index.md#a-pct-guest)).
+([../converge/index.md#a-pct-guest](../converge/index.md#a-pct-guest)). A container whose half is
+committed before its node's run is born with its slot key; the node's run never makes that key
+([question b](#b-what-trust-does-a-first-contact-get)).
 
 ## The appliance
 
@@ -173,14 +176,16 @@ Decided before the play (`ssh.trust`, then the probe in `converge.cli._probe`), 
 | The host at the run's start | Trust word | What happens |
 |---|---|---|
 | No public half, no carried line | `first-use` | `accept-new`: the first key it presents is recorded in `<state>/known_hosts`; the last report line lists it under `trusted on first use`, and a `first contact:` line gives the fingerprint to check out of band |
-| A public half (from `fundament secret SITE init` or an earlier gate) | `half`, planned; the probe decides | the probe sees the host's own key, neither half nor carried line: `refused`, exit 3, both fingerprints named. Check the fingerprint on the console, then `fundament converge SITE --limit <host> --rekey <host>` |
-| A public half, the host not answering yet (a guest its node creates in this run) | `unprobed` | strict on the half; the guest presents its own key and fails at its first task |
+| A public half (from `fundament secret SITE init` or an earlier gate) | `half`, planned; the probe decides | a container its node created after the half was committed presents its half: `half`, accepted. Any other host (a machine, a VM, a PXE install, a container that existed before the commit) presents its own key, neither half nor carried line: `refused`, exit 3, both fingerprints named. Check the fingerprint on the console, then `fundament converge SITE --limit <host> --rekey <host>` |
+| A public half, the host not answering yet (a guest its node creates in this run) | `unprobed` | strict on the half; a container is born with its slot key and its tasks verify against the half, and the next run reads `half`; a VM presents its own key and fails at its first task |
 | A line carried from an earlier run, the half committed since | `carried-pre-delivery` | accepted; the converge installs the slot key |
 
 A container reached through `pct` gets no trust word of its own: its node is the contacted host.
-So for a new host, converge it before its half exists; a half written before the host was ever
-reached (an `init`, or a run that included the host while it was down) costs one out-of-band
-check and one `--rekey` run.
+So for a container guest, commit its half before its node's run creates it: the guest is born
+with its slot key ([../virt.md#lxc_container](../virt.md#lxc_container)) and nothing is trusted
+on first use. For a machine, a VM and a PXE install nothing changes: converge it before its half
+exists; a half written before the host was ever reached (an `init`, or a run that included the
+host while it was down) costs one out-of-band check and one `--rekey` run.
 
 ### c. What a dry run writes into the site's working tree
 
@@ -200,6 +205,12 @@ The first converge of a host without a half trusts it on first use and generates
 line (`carried-pre-delivery`, listed under `host key delivery pending`) and
 `fundament.linux.ssh_host_key` installs the slot key; from the run after, the host presents its
 half (`half`). [../linux.md#ssh_host_key](../linux.md#ssh_host_key).
+
+A container guest takes a shorter path, with no first use: `fundament secret SITE init
+host/<guest>/ssh-host-key`, commit `public/host/<guest>/ssh-host-key.pub`, then the node's run
+that creates the guest places the slot key in it before sshd first serves the controller; the
+guest's first probe reads `half` (`unprobed` when the node and the guest share the run, which
+then verifies the guest against the half).
 
 ## Who does what
 

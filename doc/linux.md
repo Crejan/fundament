@@ -898,10 +898,16 @@ is refused at load by the row's `os` list. The role refuses a stock file without
 
 What is decided: every managed host with a committed half switches to its slot's key at its next
 converge; a guest whose live key was adopted into its slot (`put --from-file`) keeps it, and the
-role changes nothing there; no key is delivered at install (a PXE machine, a container or a VM is
-born with its own key and switches at its first converge with a committed half), so a reinstall
-costs one out-of-band fingerprint check and one `--rekey` run; key files of other types stay on
-the host.
+role changes nothing there; key files of other types stay on the host.
+
+At birth, only a container gets the key: when its node's run creates it and the site holds its
+committed half, `lxc_container` or `incus_container` places the slot key in it through the node
+([virt.md#lxc_container](virt.md#lxc_container)), so its first contact reads `half` and this role
+finds the key in place. The node only reads that key: its run never makes it, so the half is made
+and committed before the node's run (`fundament secret SITE init host/<guest>/ssh-host-key`). A
+VM, a machine and a PXE install are born with their own key and keep the first-use or `--rekey`
+path: they switch at their first converge with a committed half, and a reinstall costs one
+out-of-band fingerprint check and one `--rekey` run.
 
 Traps: Ed25519 only. The host's RSA and ECDSA key files stay on disk untouched; sshd no longer
 presents them, so a client pinned on one of those lines sees a changed key, and everyone who
@@ -931,6 +937,16 @@ environment and result (valid for that commit only). From the site checkout:
    (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), issued in the same run.
 6. The guest of the `player` service: its converge passes `Refuse a host whose live host key is
    not the committed half` with no import before it.
+7. A container born with its slot key: a new container guest `N` of a Proxmox node `P`, absent
+   on `P`, that the controller reaches by ssh (not through `pct`), with no line for `N` in
+   `<state>/known_hosts`. `fundament secret SITE init host/N/ssh-host-key`, commit
+   `public/host/N/ssh-host-key.pub`, then `fundament converge SITE --limit P`: expect the task
+   `Give N its slot's host key at birth` to run (`Push the slot key into N` changed) and no
+   `fundament-ct-key.*` directory left under `/run` on `P`. On `P`: `pct exec <vmid of N> --
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`; on the controller: `ssh-keygen -lf
+   public/host/N/ssh-host-key.pub`. Expect the same SHA256. Then `fundament converge SITE --limit
+   N`: expect `host key accepted for N: its public half` (no `refused`, no `--rekey`), and in
+   `ssh_host_key` no change to `Install the host key from its slot`.
 
 ## ssh_host_cert
 

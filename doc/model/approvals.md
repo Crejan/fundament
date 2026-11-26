@@ -119,7 +119,8 @@ independent of DNS and TLS names. The service certifies itself with the key
 the host presents, and the host presents its slot's: `host/<h>/ssh-host-key`
 is generated, its public half committed, and the host's converge installs
 the key (`fundament.linux.ssh_host_key`, phase `access`) before the service's
-certificate is made. A site that wants to keep a guest's live key adopts it
+certificate is made; a container guest whose half is committed before its
+node creates it is born with that key. A site that wants to keep a guest's live key adopts it
 into the slot instead (`fundament secret <site> put host/<h>/ssh-host-key
 --from-file <key file>`); the converge then finds it in place. The
 `hosts` list may be empty (the member is always present), so a broker can be
@@ -402,13 +403,19 @@ converge installs from the slot. So the runs go in this order:
 1. `fundament secret init site/ca/approvals` and
    `fundament secret init service/<broker>/signing-key`; commit both public
    halves (both bindings refuse their host without the CA's).
-2. The node's run that creates the guests.
-3. State the one release on both bindings (built from `c481cb5` or later).
-4. Make the service guest's host key (`fundament secret <site> init
-   host/<h>/ssh-host-key`) and commit the half (`bind_player` refuses the
-   host without it). No import: step 5 installs the key on the guest.
-5. Converge the service guest. It installs its slot host key first (the
-   probe reads `carried-pre-delivery` until this run), installs and starts the root daemon, makes
+2. Make the service guest's host key (`fundament secret <site> init
+   host/<h>/ssh-host-key`) and commit the half, before the node's run that
+   creates the guest: a container guest is then born with its slot key
+   (`bind_player` refuses the host without the half, and the node's run never
+   makes it). No import.
+3. The node's run that creates the guests.
+4. State the one release on both bindings (built from `c481cb5` or later).
+5. Converge the service guest. A container guest born in step 3 presents its
+   half, and its first contact reads `half`: no refusal, no `--rekey`. A
+   guest that already exists with its own key (created before its half was
+   committed) is refused by the probe at this first contact: check its
+   fingerprint on the console, add `--rekey <h>`, and the run installs the
+   slot key. The converge installs and starts the root daemon, makes
    the group and account `player-svc` and the group `player-change`, restarts
    the daemon onto its change socket, and stops at the TLS files, naming the
    three paths: the expected end of this run.

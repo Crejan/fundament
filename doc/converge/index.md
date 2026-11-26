@@ -602,7 +602,9 @@ files:
 
 A host with a half accepts the carried line because a host keeps the key it was born with
 until its converge installs the slot's (`fundament.linux.ssh_host_key`); the report lists
-such hosts as `host key delivery pending`. A probe that shows the half drops the host's
+such hosts as `host key delivery pending`. A container its node created after its half was
+committed is born with the slot's key ([../virt.md#lxc_container](../virt.md#lxc_container)):
+its first probe reads `half`. A probe that shows the half drops the host's
 carried line at the merge, so the key from before delivery is never accepted again.
 
 **The probe.** Each contacted host with a half or a carried line gets a key exchange

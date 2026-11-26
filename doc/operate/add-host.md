@@ -55,7 +55,16 @@ commits what adopt wrote.
   `host key delivery pending`) and installs the slot key (`fundament.linux.ssh_host_key`); from
   the run after, the host presents its half (`half`) and the carried line is dropped. People who
   reached the host by hand see its key change once
-  ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
+  ([../converge/index.md#host-keys](../converge/index.md#host-keys)). A machine, a VM and a PXE
+  install take this path.
+- **The host key of a container guest.** Before its node's run creates it: `fundament secret
+  SITE init host/<host>/ssh-host-key`, commit `public/host/<host>/ssh-host-key.pub`. The node's
+  run then gives the new container its slot key ([../virt.md#lxc_container](../virt.md#lxc_container));
+  its first converge reads `half` (`unprobed` when it shares the node's run), with no first use
+  and no `--rekey`. The node's run never makes the guest's key: a container created before its
+  half was committed is born with its own key and takes the path above, and where the half was
+  committed before its first contact, the probe refuses it once (check the fingerprint, then
+  `--rekey <host>`).
 - **A realm member** needs the directory converged first: it arms the host's entry
   ([../linux.md#arming-and-re-arming-a-host-entry](../linux.md#arming-and-re-arming-a-host-entry)).
 
