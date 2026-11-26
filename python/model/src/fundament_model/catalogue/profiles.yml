@@ -24,7 +24,7 @@ profiles:
       # ws-8ug: the host presents its slot's key before anything else touches sshd; a host
       # whose half is not committed yet runs it from the converge after the commit.
       - {role: fundament.linux.ssh_host_key, phase: access, when: host_key_half,
-         bind: ssh_host_key}
+         os: [debian, ubuntu, rhel], bind: ssh_host_key}
       - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
       # On a site without a directory, its users, groups and sudo grants.
       - {role: fundament.linux.local_accounts, phase: identity, when: local_accounts,

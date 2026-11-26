@@ -11,6 +11,24 @@
       ssh_host_key_ref must be a host's ssh-host-key slot and ssh_host_key_public one
       `ssh-ed25519 <key>` line: {{ ssh_host_key_ref }}
 
+# The drop-in is all this role writes into sshd's configuration: an sshd that reads no
+# sshd_config.d (an OpenSSH before 8.2 or an edited stock file) is refused before the key moves.
+- name: Read the stock sshd configuration
+  ansible.builtin.slurp:
+    src: /etc/ssh/sshd_config
+  register: ssh_host_key_stock
+
+- name: Refuse an sshd that reads no drop-in directory
+  ansible.builtin.assert:
+    that: >-
+      (ssh_host_key_stock.content | b64decode).splitlines()
+      | select('match', '(?i)^\\s*Include\\s+/etc/ssh/sshd_config\\.d/\\S*\\.conf\\s*\\Z') | list
+      | length > 0
+    fail_msg: >-
+      /etc/ssh/sshd_config includes no /etc/ssh/sshd_config.d/*.conf, so the host key drop-in
+      would not be read; this OS is not one ssh_host_key serves (Debian 12+, Ubuntu 22.04+,
+      RHEL 9), or its stock file was edited: restore the Include line
+
 # The one task that holds the private half: the action compares by keyed digest, writes only
 # on a difference and returns no content.
 - name: Install the host key from its slot

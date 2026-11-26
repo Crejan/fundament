@@ -12,5 +12,6 @@ Inputs: bound `ssh_host_key_ref` (the slot ref, a pointer resolved) and
 
 Traps: Ed25519 only. The other key files stay on disk untouched; sshd stops presenting them,
 so a client pinned on the host's RSA or ECDSA line sees a changed key. A `HostKey` line in
-the stock configuration fails the role rather than present an unpinned key. A dry run
+the stock configuration fails the role rather than present an unpinned key; a stock
+`sshd_config` without the `Include` of `sshd_config.d` fails it before the key moves. A dry run
 reports the pending switch and skips the validation.
