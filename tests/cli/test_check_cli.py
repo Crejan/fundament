@@ -28,8 +28,12 @@ def site(tmp_path: Path, monkeypatch) -> Path:
     so no site value removes that finding) left out."""
     inventory = importlib.import_module("fundament_model.inventory")
     found = inventory.firewall_findings
-    monkeypatch.setattr(inventory, "firewall_findings",
-                        lambda s: [x for x in found(s) if not x.startswith("host hv1: ")])
+
+    def firewall_findings(s):
+        return [x for x in found(s) if not x.startswith("host hv1: ")]
+
+    monkeypatch.setattr(inventory, "FINDING_SOURCES", tuple(
+        firewall_findings if f is found else f for f in inventory.FINDING_SOURCES))
     shutil.copytree(EXAMPLE, tmp_path / "example")
     half = tmp_path / "example" / "public" / "site" / "automation-key.pub"
     half.parent.mkdir(parents=True)

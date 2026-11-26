@@ -476,16 +476,21 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`entitlements.entitlement_findings`), the hosts whose rendered rules no firewall enforces
     (`firewalls.firewall_findings`) and the service ports a flow to a class opens wider than the
     service's flows (`firewalls.class_port_surplus`). One fact a role refuses several of its
-    inputs for, or a binding refuses with a finding's own text, is one line."""
-    return tuple(dict.fromkeys(
-        tuple(f.line for f in unreachable_targets(site).values()) + tuple(
-            why for found in refused_inputs(site).values() for why in found.values()) + tuple(
-            full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site))
-        + tuple(idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site)) + tuple(
-            carrier_key_findings(site).values()) + tuple(implicit_findings(site)) + tuple(
-            approval_findings(site)) + tuple(tunnel_nat_unconfigured(site))
-        + tuple(entitlement_findings(site)) + tuple(firewall_findings(site))
-        + tuple(class_port_surplus(site))))
+    inputs for, or a binding refuses with a finding's own text, is one line. The sources are
+    `FINDING_SOURCES`, in that order."""
+    return tuple(dict.fromkeys(line for source in FINDING_SOURCES
+                               for line in finding_lines(source(site))))
+
+
+def finding_lines(found: Any) -> tuple[str, ...]:
+    """A source's text lines: a line, a `Finding`, or a mapping or sequence of them."""
+    if isinstance(found, str):
+        return (found,)
+    if isinstance(found, Finding):
+        return (found.line,)
+    if isinstance(found, dict):
+        found = found.values()
+    return tuple(line for f in found for line in finding_lines(f))
 
 
 def carrier_key_findings(site: Site) -> dict[str, str]:
@@ -500,3 +505,11 @@ def carrier_key_findings(site: Site) -> dict[str, str]:
                          f"host/{host}/{CARRIER_KEY}` writes it; commit it and add its line to "
                          f"the authorized_keys of the login of {', '.join(targets)}")
     return out
+
+
+# What `check_findings` composes, in order; `fundament doc` names each source's page.
+FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shares,
+                   unadmitted_forwards, idle_peer_routes, tunnel_nat_surplus,
+                   carrier_key_findings, implicit_findings, approval_findings,
+                   tunnel_nat_unconfigured, entitlement_findings, firewall_findings,
+                   class_port_surplus)

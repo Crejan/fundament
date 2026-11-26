@@ -176,7 +176,8 @@ def test_a_yaml_file_is_refused_not_ignored(copy, rel):
 @pytest.mark.parametrize("rel, problem", [
     ("hosts/sub/desk9.yml", "hosts/sub is no directory of the layout (none here)"),
     ("host/desk9.yml",
-     "host is no directory of the layout (hosts, attachments, catalogue, public, collections)"),
+     "host is no directory of the layout "
+     "(hosts, attachments, catalogue, public, collections, doc)"),
     ("catalogue/hw/box.yml", "catalogue/hw is no directory of the layout (hardware)"),
     ("catalogue/slots.yml",
      "catalogue/slots.yml is no model file (service-types.yml, classes.yml, roles.yml, "
@@ -188,6 +189,15 @@ def test_a_path_the_layout_does_not_name_is_refused(copy, rel, problem):
     path.write_text("x: 1\n")
     with pytest.raises(ModelError, match=re.escape(f"site example: {problem}")):
         copy.load()
+
+
+def test_a_site_with_hand_written_pages_loads(copy):
+    """`doc/` is the site's prose: named by the layout, its files never read or checked."""
+    (copy.root / "doc" / "users").mkdir(parents=True)
+    (copy.root / "doc" / "handover.md").write_text("# Handover\n")
+    (copy.root / "doc" / "users" / "help.md").write_text("# Help\n")
+    (copy.root / "doc" / "notes.yaml").write_text("x: [\n")
+    copy.load()
 
 
 

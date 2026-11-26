@@ -323,8 +323,10 @@ CATALOGUE_DIR = "catalogue"
 # `policy.proposed.yml` (UNREAD_FILES) is named here so the layout check passes it; it is
 # never read either: proposed rows apply only once accepted into policy.yml.
 # COLLECTIONS has its own check (`site_role_problems`), run by the converge, not here.
+# DOC_DIR holds the site's hand-written pages (`fundament doc` copies them): named, never read.
+DOC_DIR = "doc"
 LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
-    "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR, COLLECTIONS)),
+    "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR, COLLECTIONS, DOC_DIR)),
     **{d: (None, ()) for d in TABLE_DIRS},
     CATALOGUE_DIR: (CATALOGUE_FILES, (HARDWARE_DIR,)),
     f"{CATALOGUE_DIR}/{HARDWARE_DIR}": (None, ()),
