@@ -58,12 +58,17 @@ It writes the operator each command complete: the directory, the command, what t
 | Add a service to a host | `services.yml`, perhaps `hosts/<host>.yml` (a class) | [add-service.md](add-service.md) | [../model/services.md#types-and-bindings](../model/services.md#types-and-bindings) | the role surface in `roles.md` |
 | Open a flow | `policy.yml`, `policy.lock` | [open-flow.md](open-flow.md) | [../model/policy.md](../model/policy.md) | Aerleon, NAT |
 | Add a person | `persons.yml`, perhaps `people.yml`, `identity.yml` | [add-person.md](add-person.md) | [../model/people.md](../model/people.md), [../model/groups.md](../model/groups.md) | the IdP internals in `idp.md` |
+| Offboard a person | `persons.yml`, `people.yml` (`retired_uids`) | [offboard-person.md](offboard-person.md) | [../model/people.md#which-backend-a-site-has](../model/people.md#which-backend-a-site-has) | the IdP internals in `idp.md` |
 | Rotate a secret | none in the site; `public/` for a pair | [rotate-secret.md](rotate-secret.md) | [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates) | `providers.md` |
 | Move the release pin | `site.yml`, `policy.lock` | [repin.md](repin.md) | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) | |
 | Read a finding | none | [read-findings.md](read-findings.md) | [../model/index.md#loading](../model/index.md#loading), step 8 | |
 | A converge failed | depends on the cause | [failed-converge.md](failed-converge.md) | [../converge/index.md](../converge/index.md) | |
 | Replace or reinstall a host | `hosts/<host>.yml`, `attachments/`, `names.yml` | [replace-host.md](replace-host.md) | [../enroll.md#the-chain](../enroll.md#the-chain) | |
 | Set up a controller | none in the site | [new-controller.md](new-controller.md) | [../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings) | |
+| Install the pinned release | none in the site | [install-release.md](install-release.md) | [../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli) | |
+| First install of a site | the whole site, then `public/` | [first-install.md](first-install.md) | [../converge/index.md](../converge/index.md) | the boundary, the hermetic Ansible settings |
+| Take over a hand-made appliance | `hosts/<fw>.yml` | [appliance-takeover.md](appliance-takeover.md) | [../network.md#the-appliance](../network.md#the-appliance) | |
+| Restore from a backup | none, or a service's `restored_copy` | [restore.md](restore.md) | [../model/storage.md#backups](../model/storage.md#backups) | |
 | Build or change a site's structure | `catalogue/`, `services.yml`, `identity.yml`, `collections/` | [build-site.md](build-site.md) | [../model/catalogue.md](../model/catalogue.md) | |
 | Write the site's own pages | `<site>/doc/`, Markdown beside `site.yml` | [site-pages.md](site-pages.md) | | |
 
