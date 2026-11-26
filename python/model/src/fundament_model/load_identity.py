@@ -48,6 +48,7 @@ from .entities import (
     RetiredUid,
     Site,
 )
+from .entitlements import site_entitlements_of
 from .hosted import HOSTED_LDAP, hosted_ldap, primary_mail
 from .params import parse_specs
 from .people import (
@@ -276,7 +277,8 @@ def identity_of(c: Check, data: Any) -> Identity:
     if data is None:
         return Identity(groups, access)
     if not c.mapping(data, "identity.yml", (), ("realm", "groups", "access", "grants",
-                                                 "accounts", "relying_parties", "certificates")):
+                                                 "accounts", "relying_parties", "certificates",
+                                                 "entitlements")):
         return Identity(groups, access)
     for name, raw in table(c, data, "groups", "identity.yml"):
         where = f"identity group {name}"
@@ -289,10 +291,11 @@ def identity_of(c: Check, data: Any) -> Identity:
                                      c.integer(raw, "gid", where, default=None, low=1))
     for cls, names in table(c, data, "access", "identity.yml"):
         access[cls] = c.names({"groups": names}, "groups", f"identity access {cls}")
+    own, maps = site_entitlements_of(c, data)
     return Identity(groups, access, _realm(c, data.get("realm")),
                     grants_of(c, data.get("grants"), "identity.yml"),
                     accounts_of(c, data.get("accounts"), "identity.yml"),
-                    _relying_parties(c, data), _certificates(c, data))
+                    _relying_parties(c, data), _certificates(c, data), own, maps)
 
 
 def _certificates(c: Check, data: dict) -> dict[str, Certificate]:

@@ -55,6 +55,7 @@ from .entities import (
     ServiceType,
     memory_reserve_default,
 )
+from .entitlements import catalogue_entitlements_of
 from .errors import ModelError
 from .load_identity import accounts_of, command_accounts_of, deliveries_of, grants_of
 from .load_ops import contribution_of
@@ -69,10 +70,10 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy",
-             "tls_front", "private_endpoints", "certificate", "agents")
+             "tls_front", "private_endpoints", "certificate", "agents", "entitlements")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts", "kernel",
-              "resolver")
+              "resolver", "entitlements")
 
 
 # The service name in a call and in the principal `<name>@<host>`: a model slug may start
@@ -173,6 +174,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             grants=grants_of(c, spec.get("grants"), here, origin=here),
             command_accounts=command_accounts_of(c, spec.get("command_accounts"), here, here),
             accounts=accounts_of(c, spec.get("accounts"), here, origin=here),
+            entitlements=catalogue_entitlements_of(c, spec.get("entitlements"), here, here),
             deliveries=deliveries_of(c, spec.get("deliveries"), here),
             observability=contribution_of(c, spec.get("observability"), here),
             persons=c.flag(spec, "persons", here),
@@ -351,6 +353,7 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
             grants=grants_of(c, spec.get("grants"), here, origin=here),
             command_accounts=command_accounts_of(c, spec.get("command_accounts"), here, here),
             accounts=accounts_of(c, spec.get("accounts"), here, origin=here),
+            entitlements=catalogue_entitlements_of(c, spec.get("entitlements"), here, here),
             observability=contribution_of(c, spec.get("observability"), here),
             encrypted=c.flag(spec, "encrypted", here),
             presence=c.text(spec, "presence", here, default=None, choices=PRESENCE),
@@ -721,6 +724,14 @@ def _validate(c: Check, cat: Catalogue) -> None:
     for profile in cat.hardware.values():
         if profile.cpu is not None and profile.cpu not in cat.cpus:
             c.add(f"hardware {profile.name}: cpu {profile.cpu} is no row of cpus.yml")
+    entries = [(f"service type {n}", t) for n, t in cat.service_types.items()]
+    entries += [(f"class {n}", k) for n, k in cat.classes.items()]
+    contributed: dict[str, str] = {}
+    for entry, spec in entries:
+        for name in spec.entitlements:  # its group, ent-<name>, is one per name
+            other = contributed.setdefault(name, entry)
+            if other != entry:
+                c.add(f"entitlement {name}: contributed by {other} and {entry}")
     _validate_table(c, cat)
     _validate_os(c, cat)
 

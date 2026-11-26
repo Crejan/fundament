@@ -291,6 +291,7 @@ class ServiceType:
     grants: dict[str, Grant] = field(default_factory=dict)
     command_accounts: dict[str, CommandAccount] = field(default_factory=dict)
     accounts: dict[str, Account] = field(default_factory=dict)
+    entitlements: dict[str, Entitlement] = field(default_factory=dict)
     deliveries: dict[str, Delivery] = field(default_factory=dict)
     observability: Contribution | None = None
     persons: bool = False  # a provider serves every enabled person (an SMB passdb)
@@ -346,6 +347,7 @@ class HostClass:
     grants: dict[str, Grant] = field(default_factory=dict)
     command_accounts: dict[str, CommandAccount] = field(default_factory=dict)
     accounts: dict[str, Account] = field(default_factory=dict)
+    entitlements: dict[str, Entitlement] = field(default_factory=dict)
     observability: Contribution | None = None
     encrypted: bool = False  # its hosts install onto an encrypted layout
     presence: str | None = None  # always, on-demand, ephemeral: whether a host is expected up
@@ -858,6 +860,25 @@ class Grant:
 
 
 @dataclass(frozen=True)
+class Effect:
+    """What an entitlement brings its holders on a host: one entry of its `brings`."""
+    kind: str  # a key of entitlements.EFFECTS
+    value: Any  # the kind's value as its parser returns it; `right`: the right's name
+
+
+@dataclass(frozen=True)
+class Entitlement:
+    """A right held person by person, declared once: the group that stands for it and what it
+    brings on the hosts it applies to."""
+    name: str
+    description: str
+    brings: tuple[Effect, ...]
+    group: str | None = None  # None: the product's `ent-<name>`; a site states its own
+    hosts: tuple[str, ...] | None = None  # a site entitlement's classes; None: by origin
+    origin: str | None = None  # the catalogue entry that contributes it; None: the site's
+
+
+@dataclass(frozen=True)
 class Account:
     name: str
     kind: str  # bind, service, shared
@@ -985,6 +1006,8 @@ class Identity:
     accounts: dict[str, Account] = field(default_factory=dict)
     relying_parties: dict[str, RelyingParty] = field(default_factory=dict)
     certificates: dict[str, Certificate] = field(default_factory=dict)
+    entitlements: dict[str, Entitlement] = field(default_factory=dict)  # the site's own
+    entitlement_groups: dict[str, str] = field(default_factory=dict)  # a catalogue one -> group
 
 
 @dataclass(frozen=True)

@@ -48,6 +48,7 @@ from .entities import (
     Site,
     SiteInfo,
 )
+from .entitlements import check_entitlements, entitlement_groups
 from .errors import ModelError
 from .guests import check_reach
 from .hostnet import check_network
@@ -494,6 +495,9 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         cloud=cloud_of(c, data_of(site_dir, "cloud.yml")),
         people=people_of(c, data_of(site_dir, "people.yml")),
         names=names_of(c, data_of(site_dir, "names.yml")))
+    # An entitlement in force brings its group into the site's groups before anything reads them.
+    site = replace(site, identity=replace(site.identity, groups={
+        **site.identity.groups, **entitlement_groups(site)}))
     validate_hosts(c, site)
     validate_consoles(c, site)
     addresses, problems = resolve_addresses(site)
@@ -523,6 +527,7 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone
         c.problems += check_ca(site)  # step-ca
         c.problems += check_approvals(site)
+        c.problems += check_entitlements(site)
         c.problems += derive(site)[2]
         c.problems += check_table(site)
         c.problems += check_kernels(site)

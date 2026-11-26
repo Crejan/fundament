@@ -51,6 +51,7 @@ from .edge import (
     web_deploy_inputs,
 )
 from .entities import Catalogue, Host, OsDefinition, OsFamily, PortRange, Site
+from .entitlements import entitlement_effects, entitlement_holders, entitlements
 from .errors import ModelError
 from .guests import (
     cluster_peers,
@@ -182,7 +183,8 @@ __all__ = [
     "cert_probes", "certificates", "classes_of",
     "cloud_templates", "cluster_peers", "command_accounts", "connection", "containers",
     "dataset_properties", "datasets_on", "default_route", "dhcp_options", "dhcp_pool",
-    "diag_nouns", "egress", "endpoints", "entity_keys", "estate_persons", "expected_up",
+    "diag_nouns", "egress", "endpoints", "entitlement_effects", "entitlement_holders",
+    "entitlements", "entity_keys", "estate_persons", "expected_up",
     "export_options", "exports_on", "flows_between_segments", "flows_to", "gateway", "grants_on",
     "guest", "guest_mounts", "hbac", "home_mounts", "host_keys", "host_slots",
     "hosts_with_class", "hubs_of", "image_of", "os_like", "os_of",

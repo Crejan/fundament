@@ -20,6 +20,7 @@ from .bindings import Lookup, Refusal
 from .datasets import pools_on
 from .derived import implicit_findings
 from .entities import HOST_KINDS, MANAGED, Site
+from .entitlements import entitlement_findings
 from .errors import ModelError
 from .guests import connection, operator_run
 from .load_storage import open_nfs_shares
@@ -470,7 +471,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     their key's public half (`carrier_key_findings`) and the policy modes'
     (`derived.implicit_findings`), the agents' hosts without their host key's public half
     (`approvals.approval_findings`), the appliances whose tunnel source NAT nothing configures
-    (`masquerade.tunnel_nat_unconfigured`). One fact a role refuses several of its inputs for, or
+    (`masquerade.tunnel_nat_unconfigured`), the rights in force that admit nobody
+    (`entitlements.entitlement_findings`). One fact a role refuses several of its inputs for, or
     a binding refuses with a finding's own text, is one line."""
     return tuple(dict.fromkeys(
         tuple(f.line for f in unreachable_targets(site).values()) + tuple(
@@ -478,7 +480,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
             full_root(site)) + tuple(open_nfs_shares(site)) + tuple(unadmitted_forwards(site))
         + tuple(idle_peer_routes(site)) + tuple(tunnel_nat_surplus(site)) + tuple(
             carrier_key_findings(site).values()) + tuple(implicit_findings(site)) + tuple(
-            approval_findings(site)) + tuple(tunnel_nat_unconfigured(site))))
+            approval_findings(site)) + tuple(tunnel_nat_unconfigured(site))
+        + tuple(entitlement_findings(site))))
 
 
 def carrier_key_findings(site: Site) -> dict[str, str]:
