@@ -24,6 +24,10 @@ from .query import endpoint_segments, hosts_with_class, providers
 from .resolve import Address, host_addresses, router, site_addresses
 from .sources import Network, Source, leaf_sources, leaves
 
+# The segment roles whose addresses a source host always keeps, gateway row or not: a tunnel
+# address can be the real source through the tunnel, and a public uplink reaches everything
+# through the provider's router, which has no row in the model.
+REACHING_ROLES = frozenset({*TUNNEL_ROLES, "public"})
 ANY4 = ipaddress.ip_network("0.0.0.0/0")
 ANY6 = ipaddress.ip_network("::/0")
 
@@ -181,10 +185,10 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
 
 def _reaches(site: Site, addrs: list[Address], segment: str, dests: list[Dest]) -> bool:
     """A source address on the segment can reach the destinations: the segment has a gateway
-    row, is a tunnel's (its address can be the real source through the tunnel), or holds one
-    of them; an interface without an address and a multicast group count as reachable."""
+    row, is of a role in REACHING_ROLES, or holds one of them; an interface without an address
+    and a multicast group count as reachable."""
     seg = site.segments[segment]
-    if seg.role in TUNNEL_ROLES or router(site, addrs, segment) is not None:
+    if seg.role in REACHING_ROLES or router(site, addrs, segment) is not None:
         return True
     own = [p for p in (seg.prefix, seg.prefix6) if p is not None]
     return any(d.anywhere or d.segment in (segment, MULTICAST) or any(

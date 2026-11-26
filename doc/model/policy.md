@@ -543,9 +543,18 @@ hosts' sets.
 
 A source host admits only the addresses that can reach the flow's target, whether it comes
 from a class, a source group or `{host}`: an address on a segment that has no gateway row
-and holds none of the flow's destinations is left out (a fieldbus, an isolated backend). A
-segment of a tunnel role (`vpn`, `node-tunnel`) is never left out this way, since its
-address can be the real source through the tunnel. So a class's flow to the log sink does
+and holds none of the flow's destinations is left out (a fieldbus, an isolated backend).
+A gateway row means the segment routes; a backend segment whose gateway is a host keeps its
+addresses. The roles whose addresses are never left out this way are
+`destinations.REACHING_ROLES`:
+
+- `vpn` and `node-tunnel`: a tunnel address can be the real source through the tunnel, and
+  a tunnel segment often has no gateway row.
+- `public`: an uplink reaches everything through the provider's router, which has no row in
+  the model, so "no gateway row" does not mean "cannot reach" there; a host whose only path
+  is such an uplink keeps its rule.
+
+So a class's flow to the log sink does
 not carry a host's fieldbus address, and a flow to the fieldbus segment does.
 `destinations.flow_sources` is the one expansion: the host and appliance rules, the atoms of
 the twin and cover checks, `policy.lock` and the Aerleon export read it. Where it leaves an

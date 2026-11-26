@@ -54,7 +54,7 @@ Home text: `doc/model/policy.md`, "Implicit flows", "Policy modes" and "policy.l
   `fundament doc` read it.
 - A source host (of a class, a group or named) admits only its addresses that can reach
   the flow's destinations: one on a segment without a gateway row and without a
-  destination of the flow is left out, a tunnel segment's never.
+  destination of the flow is left out, a tunnel or public segment's never.
   `destinations.flow_sources` is the one expansion the host and appliance rules, the
   atoms and the Aerleon export read.
 - Implemented in `fundament_model.derived` (`implicit_flows`, `kind_mode`,

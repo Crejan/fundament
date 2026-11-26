@@ -118,7 +118,7 @@ def test_reject_blocks_before_allow(copy):
 
 def test_a_source_address_that_cannot_reach_the_target_is_left_out(copy):
     """A class's host on a segment without a gateway row admits that address only toward a
-    destination on the segment; a tunnel address stays. Host rules, router rules, atoms and
+    destination on the segment; a tunnel address and a public uplink's stay. Host rules, router rules, atoms and
     the export read one expansion (`destinations.flow_sources`)."""
     copy.append("segments.yml", "fieldbus: {role: internal, prefix: 203.0.113.64/26}\n")
     copy.write("attachments/fieldbus.yml", {5: {"owner": "desk1", "interface": "eb0",
@@ -126,7 +126,9 @@ def test_a_source_address_that_cannot_reach_the_target_is_left_out(copy):
     copy.replace("hosts/desk1.yml", "  - {name: wl0,",
                  '  - {name: eb0, type: ethernet, mac: "02:00:00:00:03:05"}\n  - {name: wl0,')
     copy.append("policy.yml", "  bus-tools: {from: {class: managed}, to: {segment: fieldbus}, "
-                              "ports: [{proto: tcp, port: 4840}], action: allow}\n")
+                              "ports: [{proto: tcp, port: 4840}], action: allow}\n"
+                              "  fw-logs: {from: {host: fw}, to: {service: logs}, "
+                              "action: allow}\n")
     site = copy.load()
     field, tunnel = "203.0.113.69/32", "198.51.100.65/32"
     sink = {s for r in flows_to(site, "store") if r.flow == "syslog-logs-managed"
@@ -138,3 +140,6 @@ def test_a_source_address_that_cannot_reach_the_target_is_left_out(copy):
     assert any(field in r.sources for r in flows_to(site, "desk1") if r.flow == "bus-tools")
     values = aerleon_export(site).definitions["networks"]["from-syslog-logs-managed"]["values"]
     assert {"address": field} not in values and {"address": tunnel} in values
+    # The uplink's gateway is the provider's router, which has no row: its address stays.
+    uplink = {s for r in flows_to(site, "store") if r.flow == "fw-logs" for s in r.sources}
+    assert "198.51.100.194/32" in uplink
