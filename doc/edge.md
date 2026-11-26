@@ -56,8 +56,11 @@ Inputs bound by `bind_nginx_reverse_proxy` from `edge.publications` and the prox
   (`edge.network_allow`, v4 and v6; the same list `site_publications` hands a site's proxy as
   `auth_allow`) and `deny all` in every location; `oidc` is the upstream's gate (a type flagged
   `oidc_gate`; refused at load otherwise); `basic` is refused by the binding, since no renderer exists.
-- `listen`: the server binds the proxy's address on that segment. `default`: the root and every
-  unmatched Host answer 302 to the canonical name instead of the landing page.
+- `listen`: the server binds the proxy's address on that segment. `port`: the server listens on
+  that port instead of 443 (`listen_port`), its aliases' redirect and its landing link carry
+  it ([model/edge.md#a-publication-on-its-own-port](model/edge.md#a-publication-on-its-own-port)).
+  `default`: the root and every unmatched Host answer 302 to the canonical name instead of the
+  landing page.
 - Port 80 listens where a flow admits it on the proxy's host, and the redirect file is removed
   otherwise. Certificate directory and key name follow the delivery: `/etc/ssl/acme`, `server.key`
   for `share`; `/etc/nginx/ssl`, `key.pem` for `push` and `tls: internal-ca`, where `cert_receive`
@@ -235,7 +238,7 @@ Traps:
 | `reverse-proxy` service: `provided_by`, `segments`, `tls: acme`, `exposure` | `services.yml` | The proxy host, on the segments it reaches upstreams and clients on | A dual-homed container on the client and the backend segment |
 | or a site type with `proxy: true` and its site role | `catalogue/service-types.yml`, `collections/` | A proxy of the site's own engine; its publications through `site_publications` | none |
 | `redirects` (map, default empty) | proxy service `params` | Retired name to the name it redirects to, both relative to the base domain | One retired host name, redirected to the captive portal; one alias is an `aliases` entry |
-| `publish` on each service: `names`, `via`, `auth`; `aliases`, `path`, `endpoint`, `upstream_tls` (`plain` acknowledges a clear hop off a backend segment), `rate_limit`, `locations`, `listen`, `hidden`, `default` | `services.yml` | What the proxy renders, certifies and names | A literal vhost list in the proxy's play |
+| `publish` on each service: `names`, `via`, `auth`; `aliases`, `path`, `endpoint`, `upstream_tls` (`plain` acknowledges a clear hop off a backend segment), `rate_limit`, `locations`, `listen`, `hidden`, `default`, `port` | `services.yml` | What the proxy renders, certifies and names | A literal vhost list in the proxy's play |
 | A flow admitting 80 on the proxy | `policy.yml` | `nginx_reverse_proxy_http_redirect` derives from it (bound); none, no listener on 80 | 80 and 443 from anywhere on the proxy, 80 closed on the cloud VM |
 | `nginx_reverse_proxy_index_logout_url` (str, default empty) | host `params` | The landing page's logout link | The captive portal's logout URL |
 | `nginx_reverse_proxy_rate_limits` (dict, default general 30r/s, auth 5r/s) | class | Rate classes; the model's `general` and `auth` must stay keys | The defaults |

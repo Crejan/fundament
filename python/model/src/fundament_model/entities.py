@@ -746,6 +746,7 @@ class Publication:
     listen: str | None  # bind to the proxy's address on this segment only
     hidden: bool  # left off the landing page
     default: bool  # the proxy's single purpose
+    port: int | None = None  # the proxy's port for it alone; None: its https endpoint's
 
 
 @dataclass(frozen=True)

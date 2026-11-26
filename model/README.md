@@ -577,7 +577,7 @@ certificate's delivery derives otherwise: `share` for a guest of the
 issuer's node (the issuer's store dataset, the `acme-issuer` parameter
 `store`, is mounted read-only into it), `push` everywhere else. `publish`
 is a list of `{names, via, auth, aliases?, path?, endpoint?, upstream_tls?,
-rate_limit?, locations?, listen?, hidden?, default?}`: `names` relative to
+rate_limit?, locations?, listen?, hidden?, default?, port?}`: `names` relative to
 the base domain, canonical first; `aliases` redirect to it; `via` a
 `reverse-proxy` service or `self`; `endpoint` the upstream (default
 `http`); `upstream_tls` `none`, `internal-ca` or `insecure`; `auth` is
@@ -586,7 +586,11 @@ required: `none` (only on a type with `own_auth` or with `listen`),
 (segments of the site, foreign rows of `policy.yml`, at least one);
 `rate_limit` `general` or `auth`; `locations` `[{path, return}]`; `listen`
 binds to the proxy's address on a segment; `default` marks a single-purpose
-proxy. A plain upstream runs only on a backend segment or on the proxy
+proxy; `port` the proxy serves this publication on instead of its `https`
+endpoint's, only through a proxy, with `listen` and `auth: network`, on no
+port an endpoint of the proxy holds, and one listen segment per port of a
+proxy (the pass from the network sources derives, kind `publication`). A
+plain upstream runs only on a backend segment or on the proxy
 itself. Type flags: `proxy` (fronts publications: a `via` names a service of
 such a type, the product's `reverse-proxy` or a site's own), `own_auth`
 (authenticates its own users), `trusts_proxy` (reads the forwarded headers),
@@ -623,8 +627,8 @@ redirect), `certificates(site)` (per consumer host: primary,
 SANs with every alias and redirect, delivery, issuer, units),
 `public_records(site)` (an estate's anchor endpoint as a record with no value
 and `dynamic: <host>`, which the public-dns driver fills), `cert_probes(site)`
-(every public publication name,
-port 443). A command account `at: push-consumers` lives on the hosts a
+(every public publication name, on its own port, else 443). A command account
+`at: push-consumers` lives on the hosts a
 certificate is pushed to.
 
 ### The identity provider

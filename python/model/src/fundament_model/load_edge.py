@@ -23,7 +23,7 @@ from .query import endpoint_segments, providers
 from .resolve import Address, host_addresses
 
 PUBLISH_KEYS = ("aliases", "path", "endpoint", "upstream_tls", "rate_limit", "locations",
-                "listen", "hidden", "default")
+                "listen", "hidden", "default", "port")
 # What a provider of each edge type states: required, optional.
 PROVIDER_FIELDS = {
     # dns_hook: the ACME client's own name for the provider's DNS API.
@@ -132,7 +132,8 @@ def publish_of(c: Check, raw: Any, where: str) -> tuple[Publication, ...]:
             auth=auth, rate_limit=c.text(spec, "rate_limit", here, default=None,
                                          choices=RATE_CLASSES),
             locations=tuple(locations), listen=c.text(spec, "listen", here, default=None),
-            hidden=c.flag(spec, "hidden", here), default=c.flag(spec, "default", here)))
+            hidden=c.flag(spec, "hidden", here), default=c.flag(spec, "default", here),
+            port=c.integer(spec, "port", here, default=None, low=1, high=65535)))
     return tuple(out)
 
 
@@ -234,6 +235,8 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
     issuers = [s for s in site.services.values() if s.type == "acme-issuer"]
     acme = [n for n, p in site.info.providers.items() if p.get("type") == "acme"]
     defaults: dict[str, str] = {}
+    # (proxy, stated port) -> the publications on it with their listen segment
+    ports: dict[tuple[str, int], list[tuple[str, str | None]]] = {}
     for svc in site.services.values():
         where = f"service {svc.name}"
         stype = cat.service_types.get(svc.type)
@@ -321,7 +324,13 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                 problems.append(f"{here}: listen {pub.listen}: the proxy holds no address "
                                 "there")
             if pub.via == "self":
+                if pub.port is not None:
+                    problems.append(f"{here}: port {pub.port}: a publication via self is "
+                                    f"served on its endpoint {ep_name}'s port; state it there")
                 continue
+            if pub.port is not None:
+                problems += _own_port(site, pub, here)
+                ports.setdefault((pub.via, pub.port), []).append((here, pub.listen))
             for host in providers(site, svc.name):
                 rec = _reach(addresses, proxy_host, host,
                              endpoint_segments(addresses, ep, host))
@@ -333,12 +342,36 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                     problems.append(f"{here}: a plain upstream runs on a backend segment or "
                                     "on the proxy itself; say upstream_tls (plain: the segment "
                                     "carries it in clear and the site accepts that)")
+    for (proxy, port), held in ports.items():
+        first, listen = held[0]
+        problems += [f"{later}: port {port} of proxy {proxy} is {first}'s, on listen {listen}; "
+                     f"this one listens on {other}: one port of a proxy, one listen set"
+                     for later, other in held[1:] if other != listen]
     problems += _fronted_flows(site)
     if not problems:
         for cert in certificates(site):
             if cert.delivery == "share" and certificate_share(site, cert.host) is None:
                 problems.append(f"certificate of {cert.host}: delivered by share, but no "
                                 f"dataset is mounted on {cert.issuer} at the issuer's store")
+    return problems
+
+
+def _own_port(site: Site, pub: Publication, here: str) -> list[str]:
+    """A publication on a port of its own through a proxy: bound to one address (`listen`),
+    for the sources its `auth: network` names (the pass derives from them), and on no port
+    an endpoint of the proxy holds on every address."""
+    problems = []
+    if pub.listen is None:
+        problems.append(f"{here}: port {pub.port} needs listen: a publication on its own port "
+                        "is bound to one address of the proxy")
+    if pub.auth[0] != "network":
+        problems.append(f"{here}: port {pub.port} needs auth network: the pass to it derives "
+                        "from the sources that names")
+    proxy = site.services[pub.via]
+    problems += [f"{here}: port {pub.port} is where proxy {proxy.name}'s endpoint {e.name} "
+                 "listens on every address; take a port the proxy has no endpoint on"
+                 for e in proxy.endpoints if e.ports is not None and e.proto == "tcp"
+                 and e.ports.first <= pub.port <= e.ports.last]
     return problems
 
 

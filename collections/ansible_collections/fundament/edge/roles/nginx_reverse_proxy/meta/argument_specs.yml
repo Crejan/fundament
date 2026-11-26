@@ -32,7 +32,8 @@ argument_specs:
         default: []
         description: One row per published name, C(server_name), C(locations) (each C(path) and
           C(return) or C(upstream), optional C(rate_limit)), optional C(name), C(hidden),
-          C(listen_ip), C(listen_port), C(allow) (source prefixes). Bound.
+          C(listen_ip), C(listen_port) (a publication's own port; 443 without), C(allow)
+          (source prefixes). Bound.
       nginx_reverse_proxy_rate_limits:
         type: dict
         default:

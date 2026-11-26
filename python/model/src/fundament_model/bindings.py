@@ -54,6 +54,7 @@ from .edge import (
     CERT_MOUNT,
     SITE_CA,
     certificates,
+    https_port,
     is_proxy,
     network_allow,
     publications,
@@ -1354,7 +1355,7 @@ def bind_keycloak(site: Site, host: str) -> dict[str, Any]:
     return {
         "keycloak_hostname": urlsplit(issuer.url).hostname,
         "keycloak_hostname_admin": f"https://{admin.names[0]}.{site.info.base_domain}"
-        if admin is not None else "",
+        + (f":{admin.port}" if admin.port else "") if admin is not None else "",
         "keycloak_realm": issuer.realm,
         "keycloak_db_password": Lookup(f"service/{name}/db-password"),
         "keycloak_admin_password": Lookup(f"service/{name}/admin-password"),
@@ -1695,13 +1696,20 @@ def _vhost_rows(site: Site, pub: Any, service: Any) -> list[dict[str, Any]] | Re
     common: dict[str, Any] = {}
     if pub.listen:
         common["listen_ip"] = pub.listen
+    if pub.port:
+        common["listen_port"] = pub.port
     if pub.auth[0] == "network":
         common["allow"] = network_allow(site, pub.auth[1])
     rows = [{"server_name": name, "hidden": pub.hidden or n > 0, "locations": locations, **common}
             for n, name in enumerate(pub.names)]
     rows += [{"server_name": alias, "hidden": True, **common, "locations": [
-        _location("/", f"301 https://{pub.names[0]}$request_uri")]} for alias in pub.aliases]
+        _location("/", f"301 {_origin(pub)}$request_uri")]} for alias in pub.aliases]
     return rows
+
+
+def _origin(pub: Any) -> str:
+    """The publication's canonical origin, its own port where it states one."""
+    return f"https://{pub.names[0]}" + (f":{pub.port}" if pub.port else "")
 
 
 def bind_nginx_reverse_proxy(site: Site, host: str) -> dict[str, Any]:
@@ -1717,7 +1725,7 @@ def bind_nginx_reverse_proxy(site: Site, host: str) -> dict[str, Any]:
     default = ""
     for pub in publications(site, proxy.name):
         if pub.default:
-            default = f"https://{pub.names[0]}/"
+            default = f"{_origin(pub)}/"
         if pub.routes and pub.routes[0].path != "/":
             subpaths.append({"path": pub.routes[0].path.strip("/"), "name": pub.service,
                              "upstream": pub.routes[0].upstream, "hidden": pub.hidden})
@@ -3238,6 +3246,7 @@ def bind_site_publications(site: Site, host: str) -> dict[str, Any]:
                 # fix-3: the prefixes the product's proxy allows, one derivation
                 "auth_allow": network_allow(site, detail) if kind == "network" else [],
                 "listen": pub.listen or "", "hidden": pub.hidden, "default": pub.default,
+                "port": pub.port or https_port(proxy),
                 "trusts_proxy": pub.trusts_proxy,
                 "locations": [dict(loc) for loc in pub.locations],
                 "rate_limit": pub.routes[0].rate_limit or "" if pub.routes else "",

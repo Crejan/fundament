@@ -30,7 +30,7 @@
   <h1>{{ nginx_reverse_proxy_server_name }}</h1>
   <p>Services</p>
 {% for vhost in nginx_reverse_proxy_vhosts if not vhost.hidden | default(false) %}
-  <a href="https://{{ vhost.server_name }}/">{{ vhost.name | default(vhost.server_name.split('.')[0] | capitalize) }}<span>{{ vhost.server_name }}</span></a>
+  <a href="https://{{ vhost.server_name }}{{ (':' ~ vhost.listen_port) if vhost.listen_port is defined else '' }}/">{{ vhost.name | default(vhost.server_name.split('.')[0] | capitalize) }}<span>{{ vhost.server_name }}</span></a>
 {% endfor %}
 {% for proxy in nginx_reverse_proxy_proxies if not proxy.hidden | default(false) %}
   <a href="/{{ proxy.path }}/">{{ proxy.name | default(proxy.path | capitalize) }}<span>/{{ proxy.path }}/</span></a>

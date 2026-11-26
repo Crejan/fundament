@@ -3,8 +3,8 @@
 DHCP and PXE clients reach their segment's provider; a routed segment pings its
 gateway; the metrics server reaches every scrape target; the relations other files state
 (`relations`: a share's clients, a guest's parent, the syslog clients, the realm's members,
-a DCV seat's license, a forward's `from`, a public self-publication, an appliance's
-listener); a segment with `egress: allow` reaches the internet. Each
+a DCV seat's license, a forward's `from`, a public self-publication or one on its own port,
+an appliance's listener); a segment with `egress: allow` reaches the internet. Each
 derived (implicit) flow is an `allow` in the `normal` order class, after every declared
 flow, with `origin` (its kind) naming what it came from and its target narrowed to the
 providers, endpoints and segments it needs. site.yml `policy` says per kind whether its
@@ -85,7 +85,8 @@ ADMITS = {
                "to the service it publishes.",
     FORWARD_INTERNET: "Each entry of a forward's `from` that holds `any` or a foreign row, all "
                       "of that list, to the service it publishes.",
-    "publication": "The internet to a service that publishes itself under a public name.",
+    "publication": "The internet to a service that publishes itself under a public name; the "
+                   "network sources of a publication on its own port to the proxy on that port.",
     "listener": "The internet to an appliance's IKEv2 or WireGuard listener.",
     "egress": "A routed segment with `egress: allow` to the internet.",
 }

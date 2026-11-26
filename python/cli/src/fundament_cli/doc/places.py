@@ -69,8 +69,9 @@ def _self_scheme(svc: Service, endpoint: str) -> tuple[str, int | None]:
 
 
 def web_rows(site: Site) -> list[dict[str, Any]]:
-    """Every publication, by its canonical name: the URL, its redirect names, the service and
-    its providers, the front it passes, who may pass."""
+    """Every publication, by its canonical name: the URL (on the publication's own port where
+    it states one), its redirect names, the service and its providers, the front it passes,
+    who may pass."""
     rows = []
     for proxy in sorted(site.services):
         front = site.services[proxy]
@@ -83,7 +84,8 @@ def web_rows(site: Site) -> list[dict[str, Any]]:
                 if pub.via != proxy or not pub.names:
                     continue
                 done = own.get((svc.name, f"{pub.names[0]}.{site.info.base_domain}"))
-                rows.append(_web_row(site, svc, pub, scheme, port, front.name, done))
+                rows.append(_web_row(site, svc, pub, scheme, pub.port or port, front.name,
+                                     done))
     for svc in site.services.values():
         for pub in svc.publish:
             if pub.via == "self" and pub.names:

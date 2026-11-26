@@ -40,6 +40,7 @@ class Published:
     locations: tuple[dict[str, Any], ...] = ()  # the type's defaults, then the publication's
     rate_paths: tuple[tuple[str, str], ...] = ()  # (path, rate class) from the type
     root_redirect: str | None = None
+    port: int | None = None  # the publication's own port; None: the proxy's https endpoint's
 
 
 @dataclass(frozen=True)
@@ -155,8 +156,14 @@ def publications(site: Site, proxy: str) -> list[Published]:
                 svc.name, tuple(_fqdn(site, n) for n in pub.names),
                 tuple(_fqdn(site, n) for n in pub.aliases), routes, pub.auth, listen,
                 pub.hidden, pub.default, stype.trusts_proxy,
-                *_defaults(stype.publish_defaults, pub)))
+                *_defaults(stype.publish_defaults, pub), port=pub.port))
     return out
+
+
+def https_port(proxy: Service) -> int | None:
+    """The port a proxy serves a publication on that states none: its https endpoint's."""
+    ep = next((e for e in proxy.endpoints if e.name == "https" and e.ports), None)
+    return ep.ports.first if ep is not None else None
 
 
 def _issuer(site: Site) -> str | None:
@@ -358,15 +365,15 @@ def _absolute(name: str, zone: str) -> str:
 
 def cert_probes(site: Site) -> list[Probe]:
     """The public certificate expiry and reachability probe: every name the public zone
-    answers for a publication."""
+    answers for a publication, on the publication's own port where it states one."""
     records = public_records(site)
     if records is None:
         return []
-    published = {_fqdn(site, n) for svc in site.services.values() for pub in svc.publish
-                 for n in pub.names}
+    published = {_fqdn(site, n): pub.port or 443 for svc in site.services.values()
+                 for pub in svc.publish for n in pub.names}
     names = sorted({f"{r.name}.{records.zone}" if r.name != "@" else records.zone
                     for r in records.records if r.type in ("A", "AAAA")})
-    return [Probe(n, 443) for n in names if n in published]
+    return [Probe(n, published[n]) for n in names if n in published]
 
 
 def push_targets(site: Site) -> list[str]:

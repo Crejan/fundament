@@ -59,6 +59,23 @@ named, once each; the product's proxy renders its allow list from it and
 `site_publications` hands it to a site's proxy as `auth_allow`
 ([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)).
 
+### A publication on its own port
+
+A publication is served on its proxy's `https` endpoint port unless it states
+`port`: an admin console beside a service's public publication, answered to
+one pool on a port of its own. Such a publication goes through a proxy (never
+`self`, which serves on its endpoint's port), binds one address (`listen`)
+and names its sources (`auth: network`): the pass derives from them, one
+implicit flow of kind `publication` per source
+(`publication-<service>-<name>-<source>`), to the proxy's `listen` address on
+that port, at the router and on the proxy
+([policy.md#the-kinds](policy.md#the-kinds)). The load refuses a port an
+endpoint of the proxy holds (it listens on every address) and a port two
+publications of one proxy state with different `listen` segments, naming
+both. The server block, its aliases' redirect, the landing link, the IdP's
+admin URL, the certificate probe, the `site_publications` row and the
+handbook's address carry the port.
+
 ## What a publication contributes
 
 - Every published name, alias and redirect name answers at the proxy's
@@ -115,7 +132,7 @@ takes none and its certificate stays in the store.
 `certificates(site)` gives, per consumer host, the primary name, the SANs
 (every alias and every redirect name the proxy answers), the delivery, the
 issuer and the units. `cert_probes(site)` probes every name the
-public zone answers for a publication, on port 443.
+public zone answers for a publication, on the publication's own port, else 443.
 
 ## Providers
 

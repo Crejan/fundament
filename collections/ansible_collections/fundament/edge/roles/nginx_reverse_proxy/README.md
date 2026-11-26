@@ -13,4 +13,5 @@ removed, not left listening, where no flow admits it. A missing certificate stop
 certificate and its SANs come first. Publishing adds no authentication: `auth: none` means the
 upstream authenticates; `network` is the allow list here, `oidc` is the upstream's gate, `basic`
 is refused by the binding. The landing page is `no-store`: a stale captive-portal 302 otherwise
-sticks in the browser.
+sticks in the browser. A publication on its own port (`listen_port`) is served there on its
+`listen_ip` alone; its landing link and its aliases' redirect carry the port.

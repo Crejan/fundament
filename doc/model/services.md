@@ -80,7 +80,9 @@ tls?, monitoring?, units?, params?, forwards?, backup?, publish?, secrets?}`:
 - `monitoring`: overrides the type's block (`via`: the segments a scraper reaches the
   providers on) or switches it off with `false`; `units` replaces the type's.
 - `exposure`, `tls`, `publish`: the address on a `public` segment, the certificate,
-  the publications ([edge.md](edge.md)); `forwards` ([Forwards](#forwards)); `backup`:
+  the publications ([edge.md](edge.md)), each on its proxy's `https` port or on a `port`
+  of its own ([edge.md#a-publication-on-its-own-port](edge.md#a-publication-on-its-own-port));
+  `forwards` ([Forwards](#forwards)); `backup`:
   the `backups.yml` entry of the service ([storage.md#backups](storage.md#backups));
   `secrets`: pointers of the service's slots to other refs ([secrets.md#pointers](secrets.md#pointers)).
 

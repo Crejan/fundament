@@ -353,3 +353,55 @@ def test_an_anchor_without_the_caller_key_is_a_finding(copy):
     (copy.root / "public" / "account" / "anchor-sync" / "ssh-key.pub").unlink()
     found = [f for f in copy.load().findings if "anchor-sync/ssh-key.pub is missing" in f]
     assert found and "fundament secret init account/anchor-sync/ssh-key" in found[0]
+
+
+# A publication on a port of its own: an admin console beside the IdP's public publication. ---
+
+PUBLIC_ID = "    - {names: [id], via: proxy, endpoint: http, auth: none}\n"
+CONSOLE = ("    - {names: [id-admin], via: proxy, endpoint: http, listen: office, port: 9443,\n"
+           "       auth: {network: {segments: [remote]}}}\n")
+
+
+def test_a_publication_with_listen_on_its_own_port_derives_that_pass_only_for_its_pool(copy):
+    """The console is served on its own port at the proxy's listen address, the pool its
+    network auth names gets the pass there and nothing else, and every address the site hands
+    out carries the port; the public publication keeps the proxy's https port."""
+    from fundament_cli.doc.places import web_rows
+    from fundament_model.bindings import bind_keycloak, bind_nginx_reverse_proxy
+    from fundament_model.policy_lock import lock_lines
+
+    copy.replace("services.yml", PUBLIC_ID, PUBLIC_ID + CONSOLE)
+    site = copy.load()
+    servers = {s["server_name"]: s for s in
+               bind_nginx_reverse_proxy(site, "jump")["nginx_reverse_proxy_vhosts"]}
+    console, public = servers["id-admin.example.org"], servers["id.example.org"]
+    assert (console["listen_ip"], console["listen_port"]) == ("192.0.2.67", 9443)
+    assert not {"listen_ip", "listen_port"} & set(public)
+    # The pass: the pool to the listen address on that port, at the router and on the proxy.
+    passes = [line for line in lock_lines(site) if "implicit publication" in line]
+    assert passes == [
+        "host jump allow tcp/9443 from 198.51.100.128/26,2001:db8:0:40::/64 flow "
+        "publication-login-id-admin-remote implicit publication",
+        "router fw allow tcp/9443 in remote from 198.51.100.128/26 to 192.0.2.67/32 flow "
+        "publication-login-id-admin-remote implicit publication",
+        "router fw allow tcp/9443 in remote from 2001:db8:0:40::/64 to 2001:db8:0:20::a/128 "
+        "flow publication-login-id-admin-remote implicit publication"]
+    assert bind_keycloak(site, "store")["keycloak_hostname_admin"] == (
+        "https://id-admin.example.org:9443")
+    urls = {r["url"] for r in web_rows(site)}
+    assert {"https://id-admin.example.org:9443/", "https://id.example.org/"} <= urls
+
+
+@pytest.mark.parametrize("console, problem", [
+    (CONSOLE.replace("9443", "443"),
+     "publication id-admin: port 443 is where proxy proxy's endpoint https listens on every "
+     "address"),
+    (CONSOLE + CONSOLE.replace("id-admin", "id-audit").replace("office", "uplink"),
+     "service login publication id-audit: port 9443 of proxy proxy is service login "
+     "publication id-admin's, on listen office; this one listens on uplink"),
+    (CONSOLE.replace("listen: office, ", ""), "port 9443 needs listen"),
+    (CONSOLE.replace("{network: {segments: [remote]}}", "none"), "port 9443 needs auth network"),
+])
+def test_a_port_of_a_proxy_serves_one_listen_set(copy, console, problem):
+    copy.replace("services.yml", PUBLIC_ID, PUBLIC_ID + console)
+    fails(copy, problem)

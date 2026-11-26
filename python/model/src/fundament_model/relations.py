@@ -26,6 +26,7 @@ from .entities import (
     ICMP_FAMILY,
     INTERNET,
     Flow,
+    FlowPort,
     PortRange,
     Ref,
     Site,
@@ -242,7 +243,9 @@ def forwards(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
 def publications(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """A service that publishes itself (`via: self`, no `listen`) under a public name of its
     provider: the internet to the published endpoint, on that host's firewall alone (its
-    public address may be its provider's, never crossing the appliance)."""
+    public address may be its provider's, never crossing the appliance). A publication
+    through a proxy on a port of its own: each source its `auth: network` names to the
+    proxy's `listen` address on that port, one flow per source."""
     for svc in site.services.values():
         for n, pub in enumerate(p for p in svc.publish if p.via == "self" and p.listen is None):
             hosts = tuple(h for h in providers(site, svc.name) if any(
@@ -254,6 +257,19 @@ def publications(site: Site, addresses: list[Address]) -> Iterator[tuple[str, di
                     origin="publication", hosts=hosts, endpoints=(pub.endpoint or "http",),
                     at=(AT_HOST,),
                     description=f"{svc.name} is public under {pub.names[0]}.")
+        for pub in svc.publish:
+            proxy = site.services.get(pub.via)
+            if pub.port is None or proxy is None or proxy.provider_host is None or (
+                    pub.listen is None or pub.auth[0] != "network"):
+                continue  # refused at load
+            auth = pub.auth[1]
+            for source in (*(Ref("segment", s) for s in auth.segments),
+                           *(Ref("foreign", f) for f in auth.foreign)):
+                yield f"publication-{svc.name}-{pub.names[0]}-{source.name}", dict(
+                    source=source, target=Ref("segment", pub.listen), origin="publication",
+                    hosts=(proxy.provider_host,),
+                    ports=(FlowPort("tcp", PortRange(pub.port, pub.port)),),
+                    description=f"{source.name} reaches {pub.names[0]} on port {pub.port}.")
 
 
 def listeners(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
