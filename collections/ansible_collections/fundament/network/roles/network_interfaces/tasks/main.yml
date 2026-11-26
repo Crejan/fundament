@@ -85,7 +85,7 @@
   ansible.builtin.assert:
     that: >-
       ((network_interfaces_netplan.bonds | default({})) | combine(network_interfaces_netplan.ethernets))
-      [network_interfaces_uplink].critical | default(false)
+      [network_interfaces_uplink].critical | default(false) | bool
     fail_msg: "Refusing the netplan: uplink {{ network_interfaces_uplink }} is not marked critical."
     quiet: true
 
@@ -151,6 +151,6 @@
       ansible.builtin.async_status:
         jid: "{{ network_interfaces_apply_job.ansible_job_id }}"
       register: network_interfaces_apply_result
-      until: network_interfaces_apply_result.finished
+      until: network_interfaces_apply_result is finished
       retries: 12
       delay: 5
