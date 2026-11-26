@@ -136,6 +136,7 @@ The product's entitlements:
 | Entitlement | Contributed by | Group | Brings | Delivered by |
 |---|---|---|---|---|
 | `rt-tuning` | type `player` | `ent-rt-tuning` | right `thread-scheduling`: have the root daemon change the scheduling of one's own threads | `fundament.workstation.player`, `user_group` in `/etc/p-layer.toml` ([approvals.md#the-player-role](approvals.md#the-player-role)) |
+| `fieldbus` | class `realtime` | `ent-fieldbus` | right `fieldbus-ports`: use the fieldbus ports with raw sockets and set their link | `fundament.workstation.ethercat_cap`, the group of `/etc/sudoers.d/ethercat-cap` ([../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap](../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap)) |
 
 The effects (`entitlements.EFFECTS`), each `{<kind>: <value>}` in `brings`; any other key is
 refused:
@@ -204,7 +205,6 @@ model file. The product's cases:
 
 | Input (role) | Where the name is stated | What a member gets | Model check of the name |
 |---|---|---|---|
-| `ethercat_cap_group` ([fundament.workstation.ethercat_cap](../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap)) | class value | sudo rules for the CAP_NET_RAW wrappers and for `ethtool` and `ip link` on the fieldbus ports | none; the role checks the grammar |
 | `dcv_server_seat_group` ([fundament.workstation.dcv_server](../workstation.md#dcv_server)) | class value | may claim and release a seat (the helpers check membership); with `dcv_server_seat_sudoers` a local sudo rule for the helpers | none; the role checks the grammar |
 | `seat-manager` param `entitled_group` ([fundament.workstation.seat_manager](../workstation.md#seat_manager)) | `services.yml` | may reserve a seat, read from the token's groups claim | the binding refuses a name that is no identity group ([inventory.md#refused-inputs](inventory.md#refused-inputs)) |
 | `realm.cert_profiles.<name>.requires_group` ([fundament.identity.ipa_cert](../identity.md#ipa_cert)) | `identity.yml` | a user certificate of the first profile; a user outside the group gets none | must be an identity group |

@@ -168,8 +168,9 @@ a failed run would lose. `custom.conf` is written whole with Wayland and autolog
 `realtime_limits` gives every login RT scheduling; `rt_tools` the diagnostics. `realtime_tuning` is what the source's
 realtime kernel role did beside the kernel: IRQs and workqueues pinned to the housekeeping CPUs at boot, watchdogs on
 them, governor and cap, PL1 through RAPL, irqbalance off, low-latency ports. Housekeeping is the host's CPUs minus the
-isolated set, never declared. `ethercat_cap` gives one group CAP_NET_RAW through wrappers that work on a network mount,
-where `setcap` cannot, and the port tuning by sudo with the setters spelled out.
+isolated set, never declared. `ethercat_cap` gives the group of the class's entitlement `fieldbus` CAP_NET_RAW
+through wrappers that work on a network mount, where `setcap` cannot, and the port tuning by sudo with the setters
+spelled out.
 
 ## What a site provides
 
@@ -208,7 +209,7 @@ where `setcap` cannot, and the port tuning by sudo with the setters spelled out.
 | `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports | 4096 |
 | `realtime_tuning_max_freq` (str, default empty) | CPU row | cpufrequtils `MAX_SPEED`; a cap with thermal headroom | Per CPU |
 | `realtime_tuning_power_limit_w` (int, default 0) | hardware row | PL1 where the firmware exposes none | Per board |
-| `ethercat_cap_group` (str, required) | class | The fieldbus group, curated in the directory | A directory group |
+| Members of the entitlement `fieldbus`'s group, `ent-fieldbus` | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)) | A directory group, a class value |
 | `ethercat_cap_port_glob` (str, required) | class | A sudoers glob of the ports, such as `fb[0-9]` | The site's port prefix |
 
 ## Cloud nodes
