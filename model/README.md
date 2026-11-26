@@ -891,9 +891,10 @@ entry with the class's hosts), `watched_groups`, `grants_on(site, host)`.
 
 Catalogue blocks: `entitlements`: name -> `{description, brings, at?}` on a
 type or class, active with its entry, its group the product's `ent-<name>`
-unless the site maps it, its effects delivered on the hosts that run the role
-`at` names (a profile row not selected by `group_limits`), else on the type's
-providers or the class's hosts; one name from two entries is refused. `grants` (as above) and `command_accounts`: name ->
+unless the site maps it; a right delivered on every host that runs its
+delivering role, limits on the hosts that run the role `at` names (a profile
+row not selected by `group_limits`), other effects on the type's providers or
+the class's hosts; one name from two entries is refused. `grants` (as above) and `command_accounts`: name ->
 `{command, from, expiry_days, at, grant?}` on a type or class, the forced-command
 accounts on either backend. `command` starts with a kit
 program's name (resolved against the kit prefix at converge) or a

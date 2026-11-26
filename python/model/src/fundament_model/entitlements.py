@@ -114,7 +114,7 @@ def catalogue_entitlements_of(c: Check, raw: Any, where: str, origin: str
                               ) -> dict[str, Entitlement]:
     """A type's or class's `entitlements` block: name -> {description, brings, at?}. The group
     is the product's, `ent-<name>`; a catalogue entry never states one. `at` names the role
-    the effects follow: they land on every host that runs it, whatever class took its row."""
+    its limits follow: they land on every host that runs it, whatever class took its row."""
     out: dict[str, Entitlement] = {}
     for name, spec in table(c, {"entitlements": raw}, "entitlements", where):
         here = f"{where} entitlement {name}"
@@ -207,14 +207,9 @@ def entitlement_groups(site: Site) -> dict[str, Group]:
 
 
 def entitlement_hosts(site: Site, ent: Entitlement) -> list[str]:
-    """The converged hosts the entitlement's effects are delivered on: those that run its
-    anchor role, else a catalogue entry's hosts (a type's providers, a class's hosts), or the
-    hosts of the site entitlement's classes."""
-    if ent.at is not None:
-        from .profile_table import runs_row  # the profile table reads the bindings, they read us
-
-        hosts = [h for h in sorted(site.hosts) if runs_row(site, h, ent.at)]
-    elif ent.origin is not None:
+    """The converged hosts of the entitlement: a catalogue entry's hosts (a type's providers, a
+    class's hosts), or the hosts of the site entitlement's classes."""
+    if ent.origin is not None:
         hosts = entry_hosts(site, ent.origin)
     else:
         hosts = sorted({h for cls in ent.hosts or () for h in hosts_with_class(site, cls)})
@@ -240,9 +235,15 @@ def _runs(site: Site, host: str, role: str) -> bool:
 
 def _lands(site: Site, ent: Entitlement, effect: Effect, host: str) -> bool:
     """A product entitlement's right lands wherever its delivering role runs, as an implicit
-    flow follows where its service runs; every other effect on the entitlement's hosts."""
+    flow follows where its service runs, and its limits wherever its anchor role (`at`) runs;
+    every other effect on the entitlement's hosts. The anchor is read from its profile rows,
+    not the role list, whose group_limits row reads the limits."""
     if ent.origin is not None and effect.kind == "right":
         return converged(site, host) and _runs(site, host, RIGHTS[effect.value])
+    if ent.origin is not None and effect.kind == "limits" and ent.at is not None:
+        from .profile_table import runs_row  # the profile table reads the bindings, they read us
+
+        return converged(site, host) and runs_row(site, host, ent.at)
     return host in entitlement_hosts(site, ent)
 
 
@@ -266,8 +267,13 @@ def right_group(site: Site, host: str, right: str) -> str | None:
 def group_limits(site: Site, host: str) -> list[tuple[str, Limits]]:
     """The groups whose entitlements raise resource limits on the host, with the limits, by
     group. One per group: one group stands for one entitlement, which brings limits once."""
-    return sorted(((e.group, e.effect.value) for e in entitlement_effects(site, host)
-                   if e.effect.kind == "limits"), key=lambda row: row[0])
+    if host not in site.hosts:
+        raise ModelError([f"no host {host} in site {site.info.name}"])
+    # Limits only: a right lands by the role list, whose group_limits row reads this.
+    return sorted(((ent.group or "", effect.value) for ent in entitlements(site).values()
+                   for effect in ent.brings
+                   if effect.kind == "limits" and _lands(site, ent, effect, host)),
+                  key=lambda row: row[0])
 
 
 def entitlement_holders(site: Site, name: str) -> tuple[str, ...]:

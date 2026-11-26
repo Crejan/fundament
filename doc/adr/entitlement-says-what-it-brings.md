@@ -52,7 +52,7 @@ derives its rules. A role binds from the derived result and never takes a loose 
   | `right` | the product role that delivers it, on the host; the group through SSSD | the same; the group through SSSD over LDAP | the same; a local group |
   | sudo grant (grants today, not yet attached to an entitlement) | a sudo rule in the directory, read through SSSD; a grant to an account outside the directory, or on a host outside the realm, a drop-in `admin_keys` writes | a sudoers drop-in `ldap_client` writes | a sudoers drop-in `local_accounts` writes |
   | `limits` | a host file (`group_limits`); the group resolved through NSS | the same | the same |
-  | capability or device access | no effect kind yet; a role input names the group | the same | the same |
+  | capability or device access | no effect kind of its own; the fieldbus ports are the right `fieldbus-ports` | the same | the same |
 
 ## Consequences
 

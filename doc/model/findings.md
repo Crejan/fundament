@@ -167,11 +167,18 @@ its converge leaves out (no `outbound` area, or no role that configures NAT). Li
 only. [policy.md#nat](policy.md#nat).
 
 <a id="finding-entitlement-admits-nobody"></a>
-### Right that admits nobody
+### Right or limits that admit nobody
 
-`entitlements.entitlement_findings`: on a local site, a right an entitlement brings to a
-host where no local user is in the entitlement's group. Listed only.
+`entitlements.entitlement_findings`: on a local site, a right or limits an entitlement brings
+to a host where no local user is in the entitlement's group. Listed only.
 [groups.md](groups.md).
+
+<a id="finding-limits-unprivileged-container"></a>
+### Limits on an unprivileged container
+
+`entitlements.entitlement_findings`: on any site, limits an entitlement brings to an
+unprivileged container, where no process may raise a hard limit over the container's own.
+Listed only. [../linux.md#group_limits](../linux.md#group_limits).
 
 ## What `fundament check` prints
 

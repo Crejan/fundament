@@ -123,8 +123,8 @@ Who declares one:
 - **The product.** A service type or class carries an `entitlements` block, `name ->
   {description, brings, at?}`, active only where its entry is active on the site, as its
   `accounts` and `grants` blocks are. Its group is `ent-<name>`, fixed by the product. `at`
-  names an anchor role: the effects land on every host that runs it, whatever class took its
-  profile row.
+  names an anchor role: the entitlement's limits land on every host that runs it, whatever
+  class took its profile row.
 - **The site.** `identity.yml` `entitlements` may declare the site's own in the same shape,
   `{description, brings, hosts, group?}`: `hosts` lists the classes whose hosts deliver it,
   `group` defaults to `ent-<name>`.
@@ -216,7 +216,7 @@ site's identity system offers.
 | `right` | the product role that delivers it, on the host; the group resolves through SSSD | the same; the group resolves through SSSD over the provider's LDAP | the same; the group is a local group `local_accounts` creates where a user on the host holds it |
 | sudo grant (`grants`; not yet attached to an entitlement) | a sudo rule in the directory (`freeipa_server_grants`), read through SSSD; a grant to an account the directory does not hold, and every grant on a host outside the realm, is a drop-in `admin_keys` writes | a sudoers drop-in `ldap_client` writes from `grants_on` | `/etc/sudoers.d/fundament-grants`, written by `local_accounts` from `grants_on` |
 | `limits` | a host file, `group_limits`; the group resolves through NSS (SSSD) | the same | the same; the group resolves through the local group file |
-| capability or device access | no effect kind yet: the role input `ethercat_cap_group` names the group ([above](#a-right-from-a-role-input)) | the same | the same |
+| capability or device access | no effect kind of its own: the fieldbus ports are the right `fieldbus-ports`, delivered like any right | the same | the same |
 
 The directory holds sudo rules, HBAC rules and SELinux user maps centrally, and nothing for
 resource limits: the FreeIPA API has `sudorule`, `hbacrule` and `selinuxusermap` and no object
