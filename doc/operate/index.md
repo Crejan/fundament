@@ -1,0 +1,118 @@
+# Operating a site
+
+*Explanation.*
+
+The tasks of a site's administrator and of an agent working in a site repository: which files a
+task edits, which command shows the result, who runs what, and the one concept page that explains
+the nouns. Each task page has the same shape. The site's own facts (contacts, contracts, by-hand
+steps) are the site's: [site-pages.md](site-pages.md).
+
+## The change loop
+
+Every change to a site runs the same loop. The agent (or an administrator acting as one) edits and
+checks on a branch of the site repository; the operator takes the branch to `main`, fills the store
+and converges.
+
+```mermaid
+sequenceDiagram
+  participant A as Agent
+  participant S as Site repository
+  participant O as Operator
+  participant H as Hosts
+  A->>S: edit model files on a branch
+  A->>A: fundament check
+  A->>A: fundament flows, review the diff
+  A->>A: fundament secret SITE slots
+  A->>S: commit (policy.lock with it)
+  A->>O: the exact commands: imports, plays, converge
+  O->>S: merge to main
+  O->>O: fundament secret SITE put / init (stop slots)
+  O->>H: fundament converge SITE --check
+  O->>H: fundament converge SITE
+  O->>S: commit the public halves the report names
+```
+
+| Step | Who | Command | Expect |
+|---|---|---|---|
+| Edit | agent | the files the task page names | |
+| Check | agent | `fundament check SITE` | exit 0 `ok`; 1 with `finding:`, `role:` or `release:` lines; 2 `model:` lines on stderr, the site does not load ([read-findings.md](read-findings.md)) |
+| Flows | agent | `fundament flows --site SITE` | the lock against the model, `-`/`+` lines; exit 0 equal, 1 different, 2 no load. After review `fundament flows --site SITE --apply` rewrites `policy.lock` and `policy.proposed.yml` ([../model/policy.md#policylock](../model/policy.md#policylock)) |
+| Slots | agent | `fundament secret SITE slots` | one line per slot: ref, `kind=`, `gate=`, `generator=`, `required=`, `public=`; reads no store. A new `gate=stop` slot is a value the operator must import |
+| Commit | agent | `git commit` on the branch | the lock and any `policy.proposed.yml` in the same commit |
+| Hand over | agent | a list of the operator's commands, written out | the agent runs none of them |
+| Merge | operator | onto `main` of the site checkout | the converge refuses any other branch and any dirty file ([../converge/index.md#the-boundary](../converge/index.md#the-boundary)) |
+| Store | operator | `fundament secret SITE put <ref> --from-file F`, `init <ref>` | each `stop` slot filled; `put` into a pair slot prints the public file to commit |
+| Converge | operator | `fundament converge SITE --check`, then without `--check` | exit codes: [failed-converge.md](failed-converge.md) |
+| Commit halves | operator | `git commit public/` | the report lists the public halves the gate wrote; the next run is refused until they are committed |
+
+The agent never runs `fundament secret` other than `slots`, `converge`, `play`, `adopt`,
+`discover`, `boot`, `iso` or `ca revoke`: they open the store, reach hosts or write outside the
+site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
+It writes the operator each command complete: the directory, the command, what to expect.
+
+## Tasks
+
+| Task | Files | Task page | Concept page | Do not read |
+|---|---|---|---|---|
+| Add a host of an existing class | `hosts/<host>.yml`, `attachments/<segment>.yml`, `policy.lock` | [add-host.md](add-host.md) | [../model/hosts.md](../model/hosts.md) | the loader's stages, `doc/secret-store/providers.md` |
+| Add a service to a host | `services.yml`, perhaps `hosts/<host>.yml` (a class) | [add-service.md](add-service.md) | [../model/services.md#types-and-bindings](../model/services.md#types-and-bindings) | the role surface in `roles.md` |
+| Open a flow | `policy.yml`, `policy.lock` | [open-flow.md](open-flow.md) | [../model/policy.md](../model/policy.md) | Aerleon, NAT |
+| Add a person | `persons.yml`, perhaps `people.yml`, `identity.yml` | [add-person.md](add-person.md) | [../model/people.md](../model/people.md), [../model/groups.md](../model/groups.md) | the IdP internals in `idp.md` |
+| Rotate a secret | none in the site; `public/` for a pair | [rotate-secret.md](rotate-secret.md) | [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates) | `providers.md` |
+| Move the release pin | `site.yml`, `policy.lock` | [repin.md](repin.md) | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) | |
+| Read a finding | none | [read-findings.md](read-findings.md) | [../model/index.md#loading](../model/index.md#loading), step 8 | |
+| A converge failed | depends on the cause | [failed-converge.md](failed-converge.md) | [../converge/index.md](../converge/index.md) | |
+| Replace or reinstall a host | `hosts/<host>.yml`, `attachments/`, `names.yml` | [replace-host.md](replace-host.md) | [../enroll.md#the-chain](../enroll.md#the-chain) | |
+| Set up a controller | none in the site | [new-controller.md](new-controller.md) | [../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings) | |
+| Build or change a site's structure | `catalogue/`, `services.yml`, `identity.yml`, `collections/` | [build-site.md](build-site.md) | [../model/catalogue.md](../model/catalogue.md) | |
+| Write the site's own pages | `<site>/doc/`, Markdown beside `site.yml` | [site-pages.md](site-pages.md) | | |
+
+## Reading order for a newcomer
+
+1. This page, then [site-pages.md](site-pages.md) to know what the site's own pages should hold.
+2. The site's own pages, then `fundament doc SITE` and its `index.md`, `hosts/`, `people.md`,
+   `findings.md` in `.cache/doc/docs/` ([../converge/index.md#fundament-doc](../converge/index.md#fundament-doc)).
+3. The site directory's files: [../../model/README.md#a-site-directory-sitessite](../../model/README.md#a-site-directory-sitessite),
+   and the table of what is declared and what derived:
+   [../../model/README.md#declared-and-derived](../../model/README.md#declared-and-derived).
+4. The commands and the run: [../converge/index.md#the-commands](../converge/index.md#the-commands),
+   [../converge/index.md#the-command](../converge/index.md#the-command).
+5. The model's theme table, [../model/index.md](../model/index.md), then a concept page when a task
+   needs it.
+
+## What a site task never needs
+
+- The loader's internals: byte ceilings, link refusals, whole-name patterns
+  ([../model/index.md#loading](../model/index.md#loading) past step 8).
+- The converge's boundary, snapshot and hermetic Ansible sections: they hold without a site's help.
+- The store's providers ([../secret-store/providers.md](../secret-store/providers.md)) and its
+  plugins ([../secret-store/ansible.md](../secret-store/ansible.md)), unless a store is being set up.
+- The role surface and the option types in [../model/roles.md](../model/roles.md): they bind
+  roles, which a site task does not write (a site role aside, [build-site.md](build-site.md)).
+- The ADRs under `doc/adr/`: they say why, never what to do.
+
+## The commands
+
+`fundament --help` lists the installed commands; each takes `--help`. The site directory defaults
+to the nearest `site.yml` at or above the working directory. `check`, `converge`, `play`, `doc`,
+`clients`, `ca` and `secret` take it as the first positional; `names`, `discover`, `adopt`, `flows`,
+`boot` and `iso build` take `--site DIR`.
+
+| Command | Does | Who |
+|---|---|---|
+| `fundament check [SITE]` | load the site, list findings, check site roles, the pin and the lock | agent |
+| `fundament flows [--site SITE] [--apply\|--baseline\|--accept NAME...] [--prune]` | `policy.lock` and `policy.proposed.yml` against the model | agent |
+| `fundament doc [SITE] [--out DIR] [--build]` | the site's documentation from its model, default `.cache/doc` | agent |
+| `fundament clients [SITE]` | the OIDC clients the site's issuer carries, to register by hand at an external issuer | agent |
+| `fundament names [--site SITE] show\|next\|check\|park\|retire` | the name pools; `park` and `retire` write with `--apply` | agent |
+| `fundament secret [SITE] slots` | the slots the model derives; no store | agent |
+| `fundament secret [SITE] <op>` | every other store operation ([../secret-store/cli.md#subcommands](../secret-store/cli.md#subcommands)) | operator |
+| `fundament converge [SITE] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]` | converge the site from its model | operator |
+| `fundament play [SITE] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff]`, `fundament play --list` | a lifecycle playbook | operator |
+| `fundament discover [--site SITE]` | unreserved leases on the segments a new machine lands on, over SSH to the DHCP provider | operator |
+| `fundament adopt [--site SITE] --class CLASS [--apply]` | a new BMC machine into the model; reads the store | operator |
+| `fundament boot [--site SITE] HOST [--to pxe\|bios\|shell] [--list]` | one boot of a host through its BMC | operator |
+| `fundament ca client-config [SITE]`, `fundament ca revoke [SITE] <serial\|person>` | the online signer's enrolment contract (JSON); a revocation through `identity.ca_revoke` | agent; operator |
+| `fundament iso build [--site SITE]`, `fundament iso usb [ISO]` | the site's autoinstall ISO; writing it to a stick | operator |
+
+Thirteen commands in the entry-point group `fundament.commands`, plus `--version`.
