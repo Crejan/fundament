@@ -4,8 +4,8 @@ p-layer on the provider of a service of type `player`, in the order of the tools
 document (section 10). The root daemon: the release through `fundament.linux.release_archive`
 (refused when malformed, without the service's three units, or when `BUILD-INFO` does not list
 `player` with the feature `service`, before anything is installed), `bin/player` and
-`p-layer.service` unchanged, `/etc/p-layer.toml` (`socket`, `sample_interval`; `listen` left out)
-validated by `player check`, the unit started. The service `player service serve` beside it:
+`p-layer.service` unchanged, `/etc/p-layer.toml` (`socket`, `sample_interval`, `user_group`;
+`listen` left out) validated by `player check`, the unit started. The service `player service serve` beside it:
 `sudo`, `openssh-client`, the account `player-svc`, the TLS stop, the host key comparison,
 `/etc/player`, `/var/lib/player/used` (once, the account's, 0700), `/etc/player/site-ca.pub`,
 `/etc/player.json`, `player service setup --if-due` as root, key and certificate given to
@@ -14,10 +14,13 @@ Two handler chains, the daemon's first: restart and `GET /api/host` on the view 
 `player service check` as `player-svc`, restart, `player service status` until exit 0.
 
 Inputs: all bound by `bind_player` (release, host name, listener, broker address and name, the
-CA's and the host key's public lines, TLS paths, `max_waiting`); mechanism defaults for
-`sample_interval` and the readiness wait.
+CA's and the host key's public lines, TLS paths, `max_waiting`, `user_group`: the group of the
+entitlement that brings `thread-scheduling` here, `ent-rt-tuning` unless the site maps it);
+mechanism defaults for `sample_interval` and the readiness wait.
 
-Traps: two steps on a fresh guest: the first converge installs and starts the daemon, makes
+Traps: `user_group` empty, or a group the host lacks (on a local site, no local user holds it),
+admits nobody, root included; a value that is no group name stops the daemon. Two steps on a
+fresh guest: the first converge installs and starts the daemon, makes
 `player-svc` and stops at the TLS files, naming them; place them (key owned by `player-svc`,
 0600), then converge again. The live host key must be the committed half, imported from the
 guest (`fundament secret <site> put host/<h>/ssh-host-key --from-file <key file>`), never made

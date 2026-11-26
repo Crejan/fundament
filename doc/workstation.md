@@ -125,11 +125,13 @@ says so.
 p-layer on the provider of a `player` service: the root daemon `player serve` and the service
 process `player service serve` beside it; a row of the base profile, phase `service`, Debian
 only, bound by `bind_player` (the release, the host's model name, the listener, the broker's DNS
-name and port, the approvals CA's and the host key's public halves, the TLS paths). The release
+name and port, the approvals CA's and the host key's public halves, the TLS paths, and
+`user_group`, the group of the entitlement `rt-tuning` the type contributes,
+[model/groups.md](model/groups.md#entitlements)). The release
 comes through [linux.md#release_archive](linux.md#release_archive) and is refused without the
 service's units or when `BUILD-INFO` does not list `player` with the feature `service`;
-`bin/player` and the units are copied by content, `/etc/p-layer.toml` is validated by `player
-check`. The service half makes `player-svc`, stops until the hand-made TLS files are in place,
+`bin/player` and the units are copied by content, `/etc/p-layer.toml` (`socket`,
+`sample_interval`, `user_group`) is validated by `player check`. The service half makes `player-svc`, stops until the hand-made TLS files are in place,
 refuses a host whose live host key is not the committed half, writes `/etc/player.json` and the
 CA's public half, runs `player service setup --if-due`, and enables the service and its renewal
 timer; its handler chain checks as `player-svc`, restarts and waits for `player service status`.

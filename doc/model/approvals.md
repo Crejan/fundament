@@ -46,6 +46,11 @@ endpoint `https` on 8444. Parameters:
 
 The service's key, its used-identifier directory, the daemon's socket and
 the host key it is certified with are the tool's defaults, not parameters.
+Who may have the root daemon change the scheduling of their own threads is
+no parameter either: the type contributes the entitlement `rt-tuning`
+(group `ent-rt-tuning`, the right `thread-scheduling`), and the site states
+its members, and on a local site the group's gid
+([groups.md#entitlements](groups.md#entitlements)).
 
 ## Before the archive exists
 
@@ -151,6 +156,9 @@ On a site that binds a broker or a service for agents, refused at load:
   approval keys, in one of its groups) without an account on each of its
   hosts (`local_users`); an `administrators_group` no account on the
   broker's host carries, since the host then has no such group.
+- an effect of `rt-tuning` on a provider where the role does not run (a
+  provider not on Debian), or a second entitlement bringing
+  `thread-scheduling` to it ([groups.md#entitlements](groups.md#entitlements)).
 
 On a directory or hosted site the memberships are the directory's: the model
 cannot say who of a group has an account on a host, and checks neither.
@@ -164,7 +172,8 @@ naming the import of the host's live key (not `init`). `bind_player` refuses
 the service's input with the same line, so the host is refused its converge
 and the load shows it once. The binding also refuses the host while
 `public/site/ca/approvals.pub` is missing, and while the broker's host has no
-DNS name.
+DNS name. On a local site, a provider where no local user is in the group of
+`rt-tuning` is a finding: the right admits nobody there.
 
 ## Queries
 
@@ -247,13 +256,12 @@ the unit, and writes none of them; it needs no binary.
 
 `fundament.workstation.player` runs on the provider of a `player` binding in
 phase `service`, on Debian, bound by `bind_player`. It installs the root
-daemon and, beside it, the service process `player service serve`. The
-change socket, its group and the tools that change threads are not built.
+daemon and, beside it, the service process `player service serve`.
 Its order of work is the tools' install document's (section 10):
 
 1. Refuses inputs the service cannot run on (a host name outside the tools'
    rule, a broker address that is no `host:port`, a malformed CA or host key
-   line). The release through `fundament.linux.release_archive`: a malformed
+   line, a `user_group` that is neither empty nor a group name). The release through `fundament.linux.release_archive`: a malformed
    one is refused before anything is installed; then copied or fetched to
    `/usr/local/lib/releases/<archive>`, the sha256 checked there, unpacked
    once, refused unless it holds `bin/player`, `BUILD-INFO` and the four
@@ -264,13 +272,17 @@ Its order of work is the tools' install document's (section 10):
 2. `bin/player` to `/usr/local/bin/player` and
    `contrib/p-layer/p-layer.service` to `/etc/systemd/system/` unchanged, by
    content.
-3. `/etc/p-layer.toml` (root, 0644) with the keys the daemon reads today,
-   `socket` and `sample_interval`, written through `validate:` with
-   `player check --config`: the file stands alone and root runs the check,
-   so a refused file never replaces the old one. No key of the service
-   process, the change socket or its group; the reader accepts six keys,
-   three take effect (`socket`, `listen`, `sample_interval`), and `listen`
-   is left out on purpose so no TCP listener opens.
+3. `/etc/p-layer.toml` (root, 0644) with `socket`, `sample_interval` and
+   `user_group`, written through `validate:` with `player check --config`:
+   the file stands alone and root runs the check, so a refused file never
+   replaces the old one. `user_group` is the group of the entitlement that
+   brings `thread-scheduling` on the host (`entitlements.right_group`), by
+   default `ent-rt-tuning`: its members, primary or supplementary, read from
+   the account database at every act, may have the daemon change the
+   scheduling of their own threads. Empty, or a group the host does not
+   have, admits nobody; the group alone decides, root and the service
+   account included. No key of the service process; `listen` is left out on
+   purpose so no TCP listener opens.
 4. No directory: the unit's `RuntimeDirectory=` makes `/run/p-layer`, and the
    daemon its view socket at mode 0666; the role states neither. The
    optional hardening drop-in is not installed.

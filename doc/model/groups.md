@@ -6,10 +6,11 @@ An identity group is a row of `identity.yml` `groups`: a name, a `tier`, and opt
 `description`, `watch` and `gid`
 ([model/README.md#identityyml](../../model/README.md#identityyml)). This page gathers the
 group concept: the three tiers, how a person becomes a member, how a group reaches a host,
-and what a group carries there. The detailed rules stay where they are and are linked:
-[people.md](people.md), [idp.md](idp.md), [../identity.md](../identity.md) and the role
-pages. Parsing is `load_identity.py`, the checks `load_identity.check_identity`,
-`load_people.py` and `idp.py`, the queries `people.py`.
+the entitlements and what they bring, and what a group carries on a host. The detailed rules
+stay where they are and are linked: [people.md](people.md), [idp.md](idp.md),
+[../identity.md](../identity.md) and the role pages. Parsing is `load_identity.py` and
+`entitlements.py`, the checks `load_identity.check_identity`, `entitlements.check_entitlements`,
+`load_people.py` and `idp.py`, the queries `people.py` and `entitlements.py`.
 
 ## The three tiers
 
@@ -23,7 +24,8 @@ group that no access rule names is refused.
 
 **Entitlement.** A right held person by person. A profile holds any number of them beside
 its role group ([people.md#person-profiles](people.md#person-profiles)). No access rule
-names one, so an entitlement never decides a login. The IdP's `recovery_group` must be an
+names one, so an entitlement never decides a login. The group of an
+[entitlement](#entitlements) has this tier. The IdP's `recovery_group` must be an
 entitlement, and no profile and no grant may name it
 ([idp.md#the-recovery-group](idp.md#the-recovery-group)).
 
@@ -108,6 +110,64 @@ host (a sudo rule, a seat group, a fieldbus group) reaches only the members who 
 through their role group. On a directory site the membership is visible on every member
 through SSSD; the login is still HBAC's.
 
+## Entitlements
+
+An entitlement is a model object: a name, a description, the group that stands for it, and
+`brings`, the effects its holders get, each from the product's fixed vocabulary. It is
+declared once, and every host it applies to derives what its holders get there, as a flow is
+declared once in `policy.yml` and every firewall derives its rules from it. A role binds from
+that derived result and never takes the group's name from a site value.
+
+Who declares one:
+
+- **The product.** A service type or class carries an `entitlements` block, `name ->
+  {description, brings}`, active only where its entry is active on the site, as its
+  `accounts` and `grants` blocks are. Its group is `ent-<name>`, fixed by the product.
+- **The site.** `identity.yml` `entitlements` may declare the site's own in the same shape,
+  `{description, brings, hosts, group?}`: `hosts` lists the classes whose hosts deliver it,
+  `group` defaults to `ent-<name>`.
+- **A mapping.** A site row `{group}` alone maps a product entitlement to a group the site
+  already has, so a directory with such a group needs no rename. A site never redefines what a
+  product entitlement brings: a row named like one with any other key is refused, and so is
+  a mapping of one that is not active on the site.
+
+The product's entitlements:
+
+| Entitlement | Contributed by | Group | Brings | Delivered by |
+|---|---|---|---|---|
+| `rt-tuning` | type `player` | `ent-rt-tuning` | right `thread-scheduling`: have the root daemon change the scheduling of one's own threads | `fundament.workstation.player`, `user_group` in `/etc/p-layer.toml` ([approvals.md#the-player-role](approvals.md#the-player-role)) |
+
+The effects (`entitlements.EFFECTS`), each `{<kind>: <value>}` in `brings`; any other key is
+refused:
+
+| Kind | Value | Delivered by |
+|---|---|---|
+| `right` | a right of `entitlements.RIGHTS` | the one product role that delivers it |
+
+Where the effects are delivered: on the converged hosts of the contributing entry (a type's
+providers, a class's hosts), and for a site entitlement on the hosts of the classes it names.
+
+**The group.** An entitlement in force puts its group into the site's groups with tier
+`entitlement` and no gid, without the site declaring it. A site states the gid by writing the
+row itself, `ent-rt-tuning: {tier: entitlement, gid: 3002}`; the rule that every group a
+local person or account names needs a gid then applies unchanged. A declared row with another
+tier, a mapping to a group that is not an entitlement, and two entitlements on one group are
+refused. On a directory site the derived group is created in the directory like any other
+non-builtin group; membership stays the directory's.
+
+**Queries.** `entitlements(site)` the entitlements in force with their groups resolved;
+`entitlement_effects(site, host)` what the host delivers, as `(entitlement, group,
+effect)`; `entitlement_holders(site, name)` the logins the model knows to hold it: the
+accounts whose `groups` name its group, and on a local site the enabled persons whose row
+does. On a directory or hosted directory site a person's membership is no model data, and
+the answer holds the accounts alone.
+
+**Checks.** Refused at load: an effect on a host where its delivering role does not run, two
+entitlements bringing one effect to one host (the role takes one group), a site
+entitlement's class that is no class. A finding on a local site: a right in force on a host
+where no local user is in its group; the host then has no such group, and the right admits
+nobody.
+
 ## What a group carries on a host
 
 By itself, nothing: a group row writes no file, rule or limit on a host. The directory
@@ -115,6 +175,11 @@ server creates every non-builtin group in the directory with its description, an
 creates one realm group per model group, of every tier, without role mappings
 ([../identity.md#keycloak](../identity.md#keycloak)). What a member gets on a host comes from
 one of the following.
+
+### An entitlement's effects
+
+The effects of the entitlement the group stands for, on the hosts where it is in force
+([above](#entitlements)).
 
 ### A sudo rule: a grant
 
@@ -165,33 +230,44 @@ classes that imply it (`desktop`, `realtime`). Every login on those hosts has th
 
 ## A worked example
 
-A local site (no directory service). `identity.yml`:
+A local site (no directory service) with one person and the tuning entitlement.
+`identity.yml`:
 
 ```yaml
 groups:
   crew: {tier: role, gid: 3001}
-  bus-operators: {tier: entitlement, gid: 3002}
+  ent-rt-tuning: {tier: entitlement, gid: 3002}
 access:
   workstation: [crew]
-grants:
-  restart-bus:
-    description: Restart the fieldbus service.
-    group: bus-operators
-    commands: [/usr/bin/systemctl restart fieldbus.service]
-    hosts: [realtime]
 ```
 
-`people.yml` has a profile `operator` with `groups: [crew, bus-operators]`; `persons.yml`
-a person `ada` with `uid: 2001`, `profile: operator` and `groups: [crew, bus-operators]`.
-The hosts: `rig1` of class `realtime`, `ws1` of class `workstation`, `files1` of a class
-the access rules do not name, serving no persons.
+`services.yml` binds a `player` service on `rig1` (beside the approval broker the type
+needs, [approvals.md](approvals.md)). `people.yml` has a profile `operator` with
+`groups: [crew, ent-rt-tuning]`; `persons.yml` a person `ada` with `uid: 2001`,
+`profile: operator` and `groups: [crew, ent-rt-tuning]`. The hosts: `rig1` and `ws1` of
+class `workstation`, `files1` of a class the access rules do not name, serving no persons.
 
-| Host | Local user | Groups created | Sudo rule |
+The service makes the type `player` active, and with it `rt-tuning`: its group is
+`ent-rt-tuning`, its effect the right `thread-scheduling`, delivered on `rig1`, the type's
+provider. The site writes the group's row only to state its gid; without the row the group
+is still there, without a gid, and `ada`'s row naming it is refused for want of one.
+
+| Host | Local user | Groups created | What `ent-rt-tuning` brings |
 |---|---|---|---|
-| `rig1` | `ada`, in `crew` and `bus-operators` | `crew` 3001, `bus-operators` 3002, `ada`'s private group | `%bus-operators ALL=(root)` the restart command |
-| `ws1` | `ada`, in `crew` and `bus-operators` | the same | none: the grant names `realtime` |
-| `files1` | none | none | none |
+| `rig1` | `ada`, in `crew` and `ent-rt-tuning` | `crew` 3001, `ent-rt-tuning` 3002, `ada`'s private group | `user_group = "ent-rt-tuning"` in `/etc/p-layer.toml`: the daemon changes the scheduling of `ada`'s own threads |
+| `ws1` | `ada`, in `crew` and `ent-rt-tuning` | the same | nothing: no `player` there |
+| `files1` | none | none | nothing |
 
-On `rig1` and `ws1` `ada` also has the realtime limits, as every login there does. Had the
-access entry named only `realtime`, `ada` would be on `rig1` alone; without `crew` in her
-row she would be on no host, `bus-operators` notwithstanding.
+Without `ent-rt-tuning` in her row, `ada` still logs in on `rig1` and the daemon changes
+nothing for her; `fundament check` then reports that the right admits nobody on `rig1`.
+Without `crew` she has no account on any host, the entitlement notwithstanding. A site whose
+directory already has a group for this maps the entitlement instead of renaming:
+
+```yaml
+entitlements:
+  rt-tuning: {group: rt-users}
+```
+
+`rt-users` must be a declared group of tier `entitlement`; no `ent-rt-tuning` is derived then,
+and the role writes `user_group = "rt-users"`.
+
