@@ -271,6 +271,35 @@ def test_store_over_git_crypt(world, tmp_path):
     assert {f.ref for f in store.check() if "missing" in f.problem} == {"account/svc-a/keytab"}
 
 
+def test_a_run_on_another_clone_sees_what_was_written_through_the_first(world, tmp_path):
+    """G5: the refresh a run makes before its gate brings clone B to the remote's tip, so a
+    value replaced through A and a mint slot A filled are what B's gate sees. Read with
+    `exists` and the commit that wrote the ref, never the value."""
+    from secret_fakes import derived
+
+    from fundament_secrets import SiteView, Store, StoreConfig
+
+    ref, minted = "host/h1/bmc-login", "account/svc-a/keytab"
+    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"),
+                    {"host": frozenset({"h1"}), "account": None},
+                    (derived(ref, "record", "stop"), derived(minted, "blob", "mint")))
+    a = world.provider(world.a)
+    b = Store(view, {"git-crypt": world.provider(world.b)})
+    a.put(R(ref), b'{"v": "1"}')
+    b.refresh()
+    a.put(R(ref), b'{"v": "2"}', replace=True)
+    a.put(R(minted), b"k")
+
+    def wrote(clone: Path) -> str:
+        return world.git(clone, "log", "-1", "--format=%H", "--", ref).stdout.strip()
+
+    assert wrote(world.b) != wrote(world.a)
+    assert b.gate().to_mint == [minted]  # stale: B's play would mint a second credential
+    assert "fast-forwarded" in b.refresh()["git-crypt"]
+    assert wrote(world.b) == wrote(world.a) and b.exists(ref)
+    assert b.gate().to_mint == []
+
+
 def test_a_put_after_an_interrupted_write_repairs_and_stores(world, tmp_path):
     """Each state a dead write leaves that a write repairs (the store's own rebase, a
     marker without a rebase, a commit not pushed), then a write through the Store: put,

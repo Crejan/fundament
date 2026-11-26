@@ -3,7 +3,8 @@
 Ref `a/b/c` is `<checkout>/a/b/c`, mode 0600. Every write (decision 15) is: lock, clean
 tree, push what is pending, `pull --rebase`, write one file, commit `secret: <op> <ref>`,
 verify the committed blob is ciphertext, push; never force. Two writers conflict only on
-the same ref; the loser's call fails with a clean tree.
+the same ref; the loser's call fails with a clean tree. A run's `refresh` takes the same
+lock and pull before it reads, as a fast-forward only.
 
 Plaintext is kept off the remote by three checks together: the sentinel's git-crypt header
 before every operation (a keyless clone still reports the git-crypt attribute), the
@@ -566,17 +567,22 @@ class GitCrypt(Provider):
         return git.ok("ls-remote", "-q", UPLOAD_PACK, self.settings["remote"])
 
     def _rebase(self, git: _Git, branch: str) -> bool:
-        """`pull --rebase` as fetch, then a rebase onto the upstream under the store's marker;
-        a failure is aborted, never left. The marker is written after the fetch, so a run
-        killed in the network leaves none; it stays only when this process dies inside the
-        rebase, and the next write knows that rebase is its own by the nonce and aborts it.
+        """`pull --rebase` as fetch, then a rebase onto the upstream (`_replay`)."""
+        return self._fetch(git, branch).returncode == 0 and self._replay(git)
+
+    def _fetch(self, git: _Git, branch: str) -> subprocess.CompletedProcess:
+        return git.run("fetch", "-q", UPLOAD_PACK, self.settings["remote"], branch, check=False)
+
+    def _replay(self, git: _Git) -> bool:
+        """The rebase onto the fetched upstream under the store's marker; a failure is
+        aborted, never left. The marker is written after the fetch, so a run killed in the
+        network leaves none; it stays only when this process dies inside the rebase, and the
+        next write knows that rebase is its own by the nonce and aborts it.
 
         The rebase is interactive only to run the store's own sequence editor, which leaves
         the list untouched and writes the nonce into the state directory: it runs once the
         rebase has started and before the first pick. The options keep the list what a plain
         rebase would replay whatever the repo config says."""
-        if not git.ok("fetch", "-q", UPLOAD_PACK, self.settings["remote"], branch):
-            return False
         nonce = _mark(git)
         state = Path(git.out("rev-parse", "--absolute-git-dir")) / "rebase-merge" / NONCE
         editor = f"printf '%s\\n' {nonce} > {shlex.quote(str(state))} && :"
@@ -679,6 +685,42 @@ class GitCrypt(Provider):
         raise StoreDenied(f"{refs}: committed in plaintext in {', '.join(dropped)} under later "
                           "unpushed commits; nothing pushed, nothing changed. Drop each, "
                           f"newest first, in {self.root}: {steps}; {tail}")
+
+    def refresh(self) -> str:
+        """The clone brought to its remote's tip before a run reads it (G5): the
+        transaction's lock, clean tree and pull, which on a clone without commits of its own
+        is a fast-forward. A clone with commits the remote lacks is refused naming both
+        commits, never merged or reset; a fetch that fails is StoreUnreachable, naming the
+        remote. Returns what was done."""
+        git, branch = self._ready(write=True)
+        remote = self.settings["remote"]
+        handle = self._lock(git, "refresh", branch)
+        try:
+            _survivors_gone(git)
+            if git.out("status", "--porcelain"):
+                raise TransactionConflict(f"{self.root}: the checkout is not clean; nothing "
+                                          "changed")
+            fetched = self._fetch(git, branch)
+            if fetched.returncode != 0:
+                url = git.run("remote", "get-url", remote, check=False).stdout.strip()
+                raise StoreUnreachable(f"the store's remote {remote} ({url or 'no URL'}): git "
+                                       f"fetch failed: {fetched.stderr.strip()}")
+            head, tip = git.out("rev-parse", "HEAD"), git.out("rev-parse", "@{upstream}")
+            if head == tip:
+                return f"{remote}/{branch} at {tip[:12]}, nothing to pull"
+            if not git.ok("merge-base", "--is-ancestor", "HEAD", "@{upstream}"):
+                raise TransactionConflict(
+                    f"{self.root}: HEAD {head} holds commits that {remote}/{branch} {tip} "
+                    "lacks; the refresh fast-forwards only, never merges or resets. Resolve "
+                    f"by hand in {self.root} (git pull --rebase if the remote moved, then git "
+                    "push); nothing changed")
+            if not self._replay(git):
+                raise TransactionConflict(f"{self.root}: the fast-forward to {remote}/{branch} "
+                                          f"{tip} failed; nothing changed")
+            self._sentinel()
+            return f"{remote}/{branch} fast-forwarded from {head[:12]} to {tip[:12]}"
+        finally:
+            handle.close()
 
     def _transaction(self, op: str, ref: Ref, data: bytes | None) -> bool:
         git, branch = self._ready(write=True)

@@ -54,9 +54,10 @@ def test_defaults_under_the_passwd_home(home):
 def test_the_settings_file_sets_every_key(home):
     state = home / "secrets" / "converge-state"
     write_settings(home, f'state = "{state}"\noutput = "{state}/reports"\n'
-                         "agent_key_lifetime = 600\n")
+                         "agent_key_lifetime = 600\nstore_refresh = false\n")
     s = load_run_settings("example")
     assert (s.state, s.output, s.agent_key_lifetime) == (state, state / "reports", 600)
+    assert s.store_refresh is False
     assert s.file == settings_file("example")
 
 

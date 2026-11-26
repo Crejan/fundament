@@ -607,3 +607,39 @@ def test_the_old_state_is_left_alone_and_its_known_hosts_carried(world, fake_chi
     assert converge(str(world["site"]), "--limit", "anchor1") == 0
     err = capsys.readouterr().err
     assert err.count(str(old)) == 1 and "copied" not in err
+
+
+@pytest.mark.skipif(shutil.which("git-crypt") is None, reason="git-crypt is not installed")
+def test_converge_refuses_a_store_that_cannot_reach_its_remote(world, fake_child, capsys):
+    """G5: the store is brought to its remote's tip before the gate; a remote out of reach
+    refuses the run with exit 4, naming the remote and the setting that skips the refresh,
+    which every report then names."""
+    import fundament_secrets
+    from fundament_secrets.gitcrypt import GitCrypt
+
+    top = world["top"]
+    remote, clone = top / "store.git", top / "secrets" / "store"
+    git(top, "init", "-q", "--bare", str(remote))
+    git(top, "init", "-q", "--template=", "-b", "main", str(clone))
+    subprocess.run(["git-crypt", "init"], cwd=clone, check=True, capture_output=True)
+    (clone / ".gitattributes").write_text("** filter=git-crypt diff=git-crypt\n"
+                                          ".gitattributes !filter !diff\n")
+    (clone / ".fundament-store").write_text(json.dumps({"format": 1, "site": "example"}))
+    git(clone, "add", "-A")
+    git(clone, "commit", "-qm", "store: init")
+    git(clone, "remote", "add", "origin", str(remote))
+    git(clone, "push", "-q", "-u", "origin", "HEAD:main")
+    clone.chmod(0o700)
+    store = fundament_secrets.open_store(None)
+    store.providers["git-crypt"] = GitCrypt("example", {"checkout": str(clone)})
+    remote.rename(top / "moved.git")
+    assert converge(str(world["site"]), "--limit", "anchor1") == 4
+    err = capsys.readouterr().err
+    assert f"store refresh: the store's remote origin ({remote}): git fetch failed" in err
+    assert "store_refresh = false in " in err
+    assert not (world["state"] / "seen.json").exists()
+    settings = top / ".config" / "fundament" / "secrets" / "converge" / "example.toml"
+    settings.write_text("store_refresh = false\n")
+    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+    assert f"store refresh: skipped: store_refresh = false in {settings}" in \
+        capsys.readouterr().err

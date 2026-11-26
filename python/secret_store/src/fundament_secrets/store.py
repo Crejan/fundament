@@ -387,6 +387,12 @@ class Store:
     def status(self, *, remote: bool = False) -> dict[str, Status]:
         return {t: p.status(remote=remote) for t, p in self.providers.items()}
 
+    def refresh(self) -> dict[str, str]:
+        """Each provider with a copy of its own brought to its remote's tip
+        (`Provider.refresh`): type -> what was done."""
+        return {t: line for t, p in sorted(self.providers.items())
+                if (line := p.refresh()) is not None}
+
     # -- check and gate -----------------------------------------------------------------
 
     def boundary(self) -> list[Finding]:

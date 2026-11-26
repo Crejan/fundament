@@ -42,6 +42,7 @@ from .errors import (
     HostKeyRefused,
     Missing,
     Refused,
+    Unavailable,
 )
 from .settings import (
     RunLock,
@@ -52,6 +53,7 @@ from .settings import (
     remove_run_dir,
     run_dir,
     run_id,
+    settings_file,
     stale_runs,
 )
 
@@ -295,6 +297,24 @@ def carry_old_state(site: str, state: Path, facts: dict[str, Any]) -> None:
         + f"; runs and outputs live under {state}; remove it once nothing there is needed")
 
 
+def refresh_store(store, site: str, facts: dict[str, Any]) -> None:
+    """The store's clones brought to their remotes' tips before anything of the run reads
+    the store: the host-key slots, the automation key and the gate in the child (G5). A
+    remote out of reach, or a clone with commits its remote lacks, refuses the run with
+    exit 4; a store without a remote of its own is left as it is."""
+    from fundament_secrets import StoreUnreachable, TransactionConflict
+
+    try:
+        facts["store_refresh"] = store.refresh()
+    except StoreUnreachable as exc:
+        raise Unavailable(
+            f"store refresh: {exc}; the run is refused before the secret gate, which would "
+            "read a clone that may lag its remote. A controller that works alone offline sets "
+            f"store_refresh = false in {settings_file(site)}") from None
+    except TransactionConflict as exc:
+        raise Unavailable(f"store refresh: {exc}") from None
+
+
 @dataclass(frozen=True)
 class Context:
     """What a verb plans a run from."""
@@ -352,6 +372,9 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     outside = tuple(Path(p) for p in (top, product) if p)
     # The model refuses a site whose name differs from its directory: the settings' name.
     settings = load_run_settings(site_dir.name, outside=outside)
+    if not settings.store_refresh:
+        facts["store_refresh"] = (f"skipped: store_refresh = false in {settings.file}; the "
+                                  "store's clone is read as it is")
     carry_old_state(site_dir.name, settings.state, facts)
     tools = ssh.resolve_tools()
     facts["executables"] = {"python": sys.executable, **tools}
@@ -399,6 +422,8 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             plan.write(run)
             # The view from the snapshot; public halves the gate writes go to the checkout.
             store = open_store(snap, public_root=site_dir / "public")
+            if settings.store_refresh:
+                refresh_store(store, site_dir.name, facts)
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
             seed, halves, empty = _seed(site, snap, store, strict, keys, plan.hosts)
             prepared = ssh.KnownHosts(run, settings.state)

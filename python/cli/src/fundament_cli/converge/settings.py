@@ -7,6 +7,7 @@ the child's configuration is read from is in a run directory.
     state = "/home/op/.local/state/fundament/example"         # default
     output = "/home/op/.local/state/fundament/example/out"    # default: <state>/out
     agent_key_lifetime = 7200                                  # seconds, default
+    store_refresh = true                                       # default; false: offline
 
 The state holds no secret: logs, snapshots, the carried known_hosts and the lock (fix-8).
 It is not under a `secrets` segment, so every tool can read a run's log; the agent socket,
@@ -42,7 +43,7 @@ SUN_PATH = 103
 # What Ansible and ssh add to control_path_dir: a separator, Ansible's 10 hex digits, and
 # ssh's 17-byte temporary suffix while it binds.
 CONTROL_SUFFIX = 28
-_KEYS = {"state": str, "output": str, "agent_key_lifetime": int}
+_KEYS = {"state": str, "output": str, "agent_key_lifetime": int, "store_refresh": bool}
 # The run's sockets (agent, ssh and persistent control paths) under the passwd home, beside
 # the default state, under the store's path rule: short whatever the state setting, so a
 # macOS home fits sun_path. The leading dot keeps it apart from every site's state.
@@ -81,6 +82,9 @@ class RunSettings:
     output: Path
     agent_key_lifetime: int
     file: Path | None  # the settings file read, None for the defaults
+    # The store's clones brought to their remotes' tips before a run reads the store; false
+    # for a controller that works alone offline, named in every report.
+    store_refresh: bool = True
 
 
 def settings_file(site: str) -> Path:
@@ -158,7 +162,8 @@ def load_run_settings(site: str, *, outside: tuple[Path, ...] = (),
     resolved = tuple(Path(os.path.realpath(c)) for c in outside)
     state = _place("state", data.get("state", str(home.joinpath(*STATE_ROOT, site))), resolved)
     output = _place("output", data.get("output", str(state / "out")), resolved)
-    return RunSettings(state, output, lifetime, file if data else None)
+    return RunSettings(state, output, lifetime, file if data else None,
+                       data.get("store_refresh", True))
 
 
 def old_state(site: str) -> Path | None:
