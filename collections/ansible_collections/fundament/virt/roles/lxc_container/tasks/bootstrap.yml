@@ -86,6 +86,69 @@
   when: _ct_sshd.rc != 0
   changed_when: true
 
+# ws-8ug: a guest this run created, whose half the site holds, is born with its slot's host
+# key, so its first ssh contact is verified against the committed half. `pct push` needs the
+# guest running, and `pct create` gave it keys of its own, so the slot key replaces them once
+# the SSH server is in place, and sshd restarts on it before the controller first dials the
+# guest. An existing guest is never touched here: its own converge installs the key
+# (fundament.linux.ssh_host_key).
+- name: "Say that the real run gives {{ _ct.name }} its slot's host key"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _ct.name }}: pct push {{ _vmid }} the private half of {{ _ct.host_key.ref }} to
+      /etc/ssh/ssh_host_ed25519_key (0600), its committed half to the .pub, systemctl
+      try-restart {{ _family.sshd }}
+  when:
+    - ansible_check_mode
+    - &ct_birth_key_when1 _ct_status.rc != 0
+    - &ct_birth_key_when2 _ct.host_key | length > 0
+  changed_when: true
+
+- name: "Give {{ _ct.name }} its slot's host key at birth"
+  when: [not ansible_check_mode, *ct_birth_key_when1, *ct_birth_key_when2]
+  block:
+    # The node's tmpfs, root only, removed below; the node's root holds the guest's disk anyway.
+    - name: "Make a private directory on the node for the key of {{ _ct.name }}"
+      ansible.builtin.tempfile:
+        state: directory
+        path: /run
+        prefix: fundament-ct-key.
+      register: _ct_key_dir
+
+    # The one task that holds the private half: no content in its result or a log.
+    - name: "Place the slot key of {{ _ct.name }} there"
+      fundament.core.secret_file:
+        ref: "{{ _ct.host_key.ref }}"
+        dest: "{{ _ct_key_dir.path }}/ssh_host_ed25519_key"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: "Push the slot key into {{ _ct.name }}"
+      ansible.builtin.command:
+        argv: [pct, push, "{{ _vmid }}", "{{ _ct_key_dir.path }}/ssh_host_ed25519_key",
+               /etc/ssh/ssh_host_ed25519_key, --perms, "0600", --user, "0", --group, "0"]
+      changed_when: true
+
+    - name: "Write the committed half into {{ _ct.name }} and restart sshd on the key"
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ _vmid }}"
+          - --
+          - sh
+          - -c
+          - cat > /etc/ssh/ssh_host_ed25519_key.pub && systemctl try-restart {{ _family.sshd }}
+        stdin: "{{ _ct.host_key.public }}"
+      changed_when: true
+  always:
+    - name: "Remove the key of {{ _ct.name }} from the node"
+      ansible.builtin.file:
+        path: "{{ _ct_key_dir.path }}"
+        state: absent
+      when: _ct_key_dir.path is defined
+
 - name: "Check the sshd drop-in in {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, exec, "{{ _vmid }}", --, test, -f, /etc/ssh/sshd_config.d/03-admin-keys.conf]

@@ -387,6 +387,8 @@ def test_no_jinja_expression_relies_on_an_escaped_newline(role):
 # `creates` or `removes` needs none either: check mode reports it as changed where it would run.
 # Where the debug can ask the program what it would do (ufw's own dry run), its changed_when is
 # that answer instead of `true`. Anything else is listed in SILENT with the reason.
+_BIRTH_KEY = ("its block runs outside check mode only, with an always that removes the node's "
+              "copy; the debug before the block announces it on the block's condition")
 SILENT: dict[tuple[str, str], str] = {
     ("virt.lxc_container", "Save the firewall state of {{ _ct.name }}"):
         "the reset's announcement names the state hash it records",
@@ -412,6 +414,12 @@ SILENT: dict[tuple[str, str], str] = {
         "the always half of the announced install sequence",
     ("virt.incus_container", "Save the firewall state of {{ _ct.name }}"):
         "the reset's announcement names the state hash it records",
+    ("virt.lxc_container", "Push the slot key into {{ _ct.name }}"): _BIRTH_KEY,
+    ("virt.lxc_container",
+     "Write the committed half into {{ _ct.name }} and restart sshd on the key"): _BIRTH_KEY,
+    ("virt.incus_container", "Push the slot key into {{ _ct.name }}"): _BIRTH_KEY,
+    ("virt.incus_container",
+     "Write the committed half into {{ _ct.name }} and restart sshd on the key"): _BIRTH_KEY,
     ("virt.incus_host", "Create the ext4 filesystem (only on a freshly formatted container)"):
         "announced with the format, on the same fact",
     ("storage.nfs_server", "Retrieve the existing key"):

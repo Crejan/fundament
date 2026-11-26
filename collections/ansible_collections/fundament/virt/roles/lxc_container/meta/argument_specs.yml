@@ -7,7 +7,8 @@ argument_specs:
       - Per guest, on the node as root through pct - create from its template when absent,
         reconcile NICs, resolver, size, mounts, features, devices and startup against the
         live config on every run, start it, bootstrap python3, sshd and the automation key
-        for the first converge, and apply its inbound firewall from outside. The guest's own
+        for the first converge (and, for a guest it creates whose half the site holds, its
+        slot's host key), and apply its inbound firewall from outside. The guest's own
         converge follows in its tier.
     options:
       lxc_container_guests:
@@ -15,7 +16,9 @@ argument_specs:
         default: {}
         description: Guest name to its record (vmid, hostname (its FQDN where it has one), size, image, nics, nameservers, search,
           resolver_owner (product, or mesh where the guest's mesh client writes resolv.conf),
-          features, devices, idmap, mounts, received, firewall, onboot, startup, operator_run, whether its run state is the operator's - fix-20). Bound.
+          features, devices, idmap, mounts, received, firewall, onboot, startup, operator_run, whether its run state is the operator's - fix-20,
+          host_key, the ref of its ssh-host-key slot and its committed Ed25519 half `{ref, public}` that a guest this run creates is
+          born with, or empty where the site holds no half). Bound.
       lxc_container_automation_key:
         type: str
         default: ""

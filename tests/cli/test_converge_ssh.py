@@ -285,6 +285,20 @@ def test_the_probe_comparison():
                         rekey=True)[0] is None
 
 
+def test_a_container_born_with_its_slot_key_reads_half_at_first_contact():
+    """ws-8ug: a guest its node created with the slot key, half committed, nothing carried, is
+    strict on the half before the play and its first probe reads `half`: no refusal, no
+    --rekey. Born with its own key it is refused."""
+    half, half_blob = key_line()
+    _own, own_blob = key_line()
+    fp = ssh.fingerprint
+    halves = {"ct1": [f"ct1 {half}"]}
+    assert ssh.trust({"ct1": None}, frozenset(), halves, {}) == (
+        {"ct1": ssh.HALF}, {"ct1": ssh.HALF})
+    assert ssh.accepted("ct1", [fp(half_blob)], halves, {})[0] == ssh.HALF
+    assert ssh.accepted("ct1", [fp(own_blob)], halves, {})[0] is None
+
+
 def test_delivered_host_drops_its_carried_line(tmp_path, site):
     """A host whose probe showed its half loses the line carried from before delivery; every
     other line stays."""

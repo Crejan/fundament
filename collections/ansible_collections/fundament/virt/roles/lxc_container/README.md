@@ -9,6 +9,12 @@ A guest whose record says `operator_run` (presence on-demand, fix-20) is created
 started only when created; a stopped one stays stopped: its config is reconciled, its resolver,
 bootstrap and firewall wait for a converge that finds it running, and it is never rebooted.
 
+A guest this run creates whose half the site holds (the record's `host_key`) is born with its
+slot's host key: after the SSH server is in place, `fundament.core.secret_file` writes the private
+half into a root-only directory on the node's `/run`, `pct push` places it as
+`/etc/ssh/ssh_host_ed25519_key` (0600), the committed half becomes the `.pub`, sshd restarts, and
+the node's copy is removed. Its first ssh contact is then verified against the half.
+
 Inputs: bound (`bind_lxc_container`: the guests, the automation key, the kernel modules the guests'
 tunnels need); `lxc_container_storage`, `lxc_container_disk` when the placement names none;
 `lxc_container_template_storage`.
@@ -20,6 +26,9 @@ takes a cached file starting with it (the node keeps what it has), else, after `
 name by version order that `pveam available --section system` offers; let it name one release line
 (`debian-13-standard`). A prefix that matches nothing or a failed download fails, naming the source and
 the names the index offers that share its first word (`debian-13`).
+The host key goes in at creation only: a guest that exists (created before its half was committed,
+or a creating run that failed before the bootstrap) keeps its own key until its converge installs the
+slot's, and its first contact takes `--rekey`.
 A mount is its path: `pct set -mpN` replaces whatever holds `mpN`, so each path keeps the number
 the live config holds, a new one takes the lowest free number, a pinned `slot` that holds another path
 is refused, and a number the model no longer has is named and left (removal by hand). `resolv.conf` is regenerated at
